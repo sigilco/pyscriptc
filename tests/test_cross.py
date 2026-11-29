@@ -18,6 +18,11 @@ from pyscriptc.llvm import link_binary
 HELLO_LL = ROOT / "packaging" / "zig" / "hello.ll"
 
 
+def _zig_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The `zig` candidate on PATH probes as runnable (the tests fake the path)."""
+    monkeypatch.setattr(zigshim, "probe_zig", lambda _path: True)
+
+
 def _is_pe(path: Path) -> bool:
     data = path.read_bytes()
     if len(data) < 0x40 or data[:2] != b"MZ":
@@ -95,6 +100,7 @@ def test_default_driver_prefers_zig_on_path(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     assert _resolve_default_driver() == "zig"
 
 
@@ -134,6 +140,7 @@ def test_apply_env_defaults_resolution_hierarchy(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.delenv("PYSC_TARGET", raising=False)
     monkeypatch.delenv("PYSC_LINKER", raising=False)
@@ -175,6 +182,7 @@ def test_default_driver_prefers_clang_when_sanitizer_requested(monkeypatch: pyte
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     assert _resolve_default_driver(sanitize=["address"]) == "clang"
     assert _resolve_default_driver(sanitize=["address", "undefined"]) == "clang"
     assert _resolve_default_driver(sanitize=[]) == "zig"
@@ -183,6 +191,7 @@ def test_default_driver_prefers_clang_when_sanitizer_requested(monkeypatch: pyte
 def test_apply_env_defaults_sanitize_overrides_zig_preference(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda cmd: f"/usr/bin/{cmd}" if cmd in ("zig", "clang") else None)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.delenv("PYSC_TARGET", raising=False)
     monkeypatch.delenv("PYSC_SANITIZE", raising=False)
@@ -283,6 +292,7 @@ def test_require_toolchain_selects_the_ziglang_shim_when_nothing_else_resolves(m
     on_path: list[bool] = []
     monkeypatch.setattr(shutil, "which", lambda cmd: "/shim/zig" if cmd == "zig" and on_path else None)
     monkeypatch.setattr(zigshim, "ensure_on_path", lambda: on_path.append(True) or True)
+    _zig_works(monkeypatch)
     args = argparse.Namespace(run=True, emit="bin", driver=None)
     _require_toolchain(args)
     assert args.driver == "zig"
