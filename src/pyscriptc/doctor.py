@@ -76,8 +76,11 @@ def install_shape() -> str:
 def default_driver() -> str:
     if sys.platform == "win32":
         return "zig"
-    if shutil.which("zig") is not None:
-        return "zig"
+    zig_path = shutil.which("zig")
+    if zig_path is not None:
+        # A broken shim (a version manager with no version configured) is not the
+        # driver the compile would use: it is probed and skipped (issue #1443).
+        return "zig" if zigshim.probe_zig(zig_path) else ("clang" if shutil.which("clang") else "none")
     # A wheel-only install (the `ziglang` wheel, no `zig` on PATH) counts:
     # the shim puts the wheel's zig on PATH for the run.
     if zigshim.resolve_zig() is not None:

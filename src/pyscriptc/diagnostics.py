@@ -491,6 +491,22 @@ _ENTRIES = (
         ),
     ),
     Diagnostic(
+        "PS4305",
+        "emitted programs are not supported on a native Windows host yet",
+        (
+            "The emitted-program path links the compiler's C runtime, whose files need "
+            "POSIX headers (`dlfcn.h`, `dirent.h`, `unistd.h`) that MinGW-w64 does not "
+            "provide. The Windows tier is explain/coverage-only by decision (see "
+            "packaging/TOOLCHAIN.md), so a native Windows build of a binary, object or "
+            "assembly is refused before the C toolchain runs."
+        ),
+        (
+            "Use `pyscriptc explain` or `pyscriptc coverage` to validate the workload, or "
+            "cross-compile a Windows target from a macOS or Linux host with zig "
+            "(`--target x86_64-windows-gnu --driver zig`)."
+        ),
+    ),
+    Diagnostic(
         "PS3101",
         "dependency resolution failed",
         "`pyscriptc deps` could not read, resolve, download or verify a PyPI dependency "

@@ -241,3 +241,54 @@ def test_baseline_run_records_spread(tmp_path: Path) -> None:
     assert spread["iqr_over_median"] >= 0
     assert row["binary_bytes"] > 0
     assert row["samples"] == 2
+
+
+def test_baseline_check_fails_loudly_when_a_bench_errors(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """An errored bench measures nothing, so --check must fail even if ratios pass (#1442)."""
+    from benchmarks.baseline import run as baseline_run
+
+    from pyscriptc.target import TARGET_CPYTHON, TARGET_VERSION_INFO
+
+    monkeypatch.setattr(sys, "version_info", TARGET_VERSION_INFO + ("final", 0))
+    monkeypatch.setattr(sys, "version", f"{TARGET_CPYTHON} (main)")
+    monkeypatch.setattr("benchmarks.baseline.run.platform.platform", lambda: "test")
+    monkeypatch.setattr("benchmarks.baseline.run.platform.machine", lambda: "test")
+    monkeypatch.setattr("benchmarks.baseline.run.platform.python_version", lambda: TARGET_CPYTHON)
+
+    def fake_workload(work: Path, workload: dict, runs: int) -> dict:
+        return {
+            "name": workload["name"],
+            "group": workload.get("group", "kernel"),
+            "status": "error",
+            "detail": "boom",
+        }
+
+    monkeypatch.setattr(baseline_run, "_run_workload", fake_workload)
+    ref_file = tmp_path / "reference.json"
+    ref_file.write_text(json.dumps({"cpython": TARGET_CPYTHON, "workloads": []}), encoding="utf-8")
+    code = baseline_run.main(["--check", str(ref_file), "--workloads", "log-info"])
+    assert code == 1
+    captured = capsys.readouterr()
+    assert "bench run had errors:" in captured.err
+    assert "log-info: boom" in captured.err
+    assert "log-info: bench did not measure" in captured.err
+
+
+def test_island_benches_compile_with_allow_host_libpython(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The island tier measures the island: the harness passes --allow-host-libpython (#1442)."""
+    from benchmarks.baseline import run as baseline_run
+
+    seen: dict = {}
+
+    def fake_compile_call(source, call, args, output, *, skip_check=False, ffi=None, allow_host_libpython=False):
+        seen["allow_host_libpython"] = allow_host_libpython
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(baseline_run, "compile_call", fake_compile_call)
+    catalog = json.loads(baseline_run.CATALOG.read_text(encoding="utf-8"))
+    for name in ("log-info", "sum-squares"):
+        workload = next(w for w in catalog["workloads"] if w["name"] == name)
+        baseline_run._run_workload(tmp_path, workload, runs=1)
+        assert seen["allow_host_libpython"] is (workload.get("group") == "island"), name
