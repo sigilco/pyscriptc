@@ -906,6 +906,10 @@ def _subst_type(typ: dict[str, Any], mapping: dict[str, dict[str, Any]]) -> dict
         # The tuple template carries its substituted fields; `_concrete_opt`
         # re-forms the concrete tuple class once every field is bound.
         out["tuple_template"] = [_subst_type(field, mapping) for field in template]
+    elif typ.get("iterator_template") is not None:
+        # The `Iterator[T]` template (issue #1432): `_concrete_opt` re-forms
+        # the concrete cursor class once the element is bound.
+        out["elem"] = _subst_type(tail_elem, mapping)
     elif tail_elem is not None:
         out["elem"] = _subst_type(tail_elem, mapping)
     return out
