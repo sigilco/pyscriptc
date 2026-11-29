@@ -6,6 +6,7 @@ import ast
 import dataclasses
 import hashlib
 import json
+import sys
 from collections import Counter
 from pathlib import Path
 
@@ -143,6 +144,21 @@ def test_typeshed_versions_file_filters_modules_per_target() -> None:
     assert not typeshed.available("importlib.resources.abc", (3, 10))  # a submodule entry gates the import
     assert typeshed.available("os.path", (3, 12))
     assert "annotationlib" not in typeshed.versioned_modules((3, 12))
+
+
+def test_typeshed_oracle_version_accepts_a_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    """PYSC_ORACLE as an executable path (the README usage) resolves the real version (#1441)."""
+
+    from benchmarks.compat2.probes import typeshed
+
+    monkeypatch.setenv("PYSC_ORACLE", sys.executable)
+    assert typeshed.oracle_version() == sys.version_info[:2]
+    monkeypatch.setenv("PYSC_ORACLE", "3.12")
+    assert typeshed.oracle_version() == (3, 12)
+    monkeypatch.setenv("PYSC_ORACLE", str(Path(sys.executable).parent / "no-such-python"))
+    assert typeshed.oracle_version() == typeshed.parse_version(typeshed.TARGET_MINOR)  # fallback
+    monkeypatch.delenv("PYSC_ORACLE")
+    assert typeshed.oracle_version() == typeshed.parse_version(typeshed.TARGET_MINOR)
 
 
 def test_secondary_oracle_set_stays_out_of_the_probe_directory() -> None:
