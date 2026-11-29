@@ -236,6 +236,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # empty display gets.
                 typ = accumulated
             if stmt.value is None:
+                if _type_kind(typ) == "func":
+                    # Issue #1432: a bare `Callable` annotation has no zero
+                    # value to initialize the slot with (a callable cell has
+                    # no null spelling), so it fences instead of crashing.
+                    self.fail(stmt, "PS2002", f"{stmt.target.id}: a bare callable annotation has no initial value")
                 self.locals[stmt.target.id] = typ
                 return [_assign(stmt.target.id, _zero(typ, span), span)]
             try:
