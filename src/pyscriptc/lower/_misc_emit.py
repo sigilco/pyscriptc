@@ -302,7 +302,13 @@ class MiscEmitMixin:
                 f"{class_name} is an island handle: mutate it on the island, or read the result back",
             )
         # boxed:end
-        info = self.classes[class_name]
+        info = self.classes.get(class_name)
+        if info is None:
+            # Issue #1432: the class's own collection fenced (its fence is
+            # already recorded), so the name resolves to a class type with
+            # no record here. The read path fences the same shape; the
+            # write path fences too instead of crashing on the lookup.
+            self.fail(target, "PS2002", f"{class_name} did not lower")
         if info.get("namedtuple"):
             self.fail(target, "PS2002", f"{class_name}.{target.attr} is read-only on a namedtuple")
         hook = self._setattr_hook(class_name)
