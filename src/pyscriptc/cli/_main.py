@@ -1563,7 +1563,9 @@ def _resolve_default_driver(target: str | None = None, sanitize: list[str] | Non
     - If a sanitizer is requested -> prefer clang: `zig cc` compiles with
       `-fsanitize=` but ships no linkable sanitizer runtime, so the link
       fails with `undefined symbol: __asan_init`.
-    - If shutil.which("zig") is found on PATH -> prefer zig.
+    - If a runnable `zig` is found on PATH -> prefer zig. A broken candidate
+      (a version-manager shim with no version configured) is probed and
+      skipped, so a working clang is used instead (issue #1443).
     - If the `ziglang` wheel is importable, its zig counts too (the wheel
       ships the binary; the shim puts it on PATH for the run), so a
       wheel-only install prefers zig.
@@ -1576,15 +1578,41 @@ def _resolve_default_driver(target: str | None = None, sanitize: list[str] | Non
         if shutil.which("clang") is not None:
             return "clang"
         return None
-    if shutil.which("zig") is not None:
-        return "zig"
+    zig_path = shutil.which("zig")
+    if zig_path is not None:
+        return "zig" if _zig_usable(zig_path) else _clang_or_none()
     from pyscriptc import zigshim as _zigshim
 
     if _zigshim.resolve_zig() is not None:
         return "zig"
-    if shutil.which("clang") is not None:
-        return "clang"
-    return None
+    return _clang_or_none()
+
+
+def _zig_usable(path: str) -> bool:
+    """True when the `zig` on PATH actually runs (`zig version` exits 0).
+
+    A broken shim (mise, asdf, nvm-style managers with no version configured)
+    exits non-zero and prints its own error text. Picking it would kill the
+    compile with another tool's error message, so the candidate is probed and
+    a broken one is reported on stderr before the resolution falls back to
+    clang (issue #1443).
+    """
+
+    from pyscriptc import zigshim as _zigshim
+
+    if _zigshim.probe_zig(path):
+        return True
+    print(
+        f"pyscriptc: the zig on PATH ({path}) does not run; falling back to clang. "
+        "Run `pyscriptc doctor` for the toolchain view.",
+        file=sys.stderr,
+    )
+    return False
+
+
+def _clang_or_none() -> str | None:
+    """The clang driver when it is on PATH, else None."""
+    return "clang" if shutil.which("clang") is not None else None
 
 
 def _apply_env_defaults(args: argparse.Namespace) -> None:
@@ -1725,8 +1753,12 @@ def _require_toolchain(args: argparse.Namespace) -> None:
         # A wheel-only install (`pip install ziglang`) has no `zig` on PATH, so
         # default selection found nothing; the shim is the last resort.
         zigshim.ensure_on_path()
-        if shutil.which("zig") is not None:
+        zig_path = shutil.which("zig")
+        if zig_path is not None and _zig_usable(zig_path):
             args.driver = "zig"
+            return
+        if shutil.which("clang") is not None:
+            args.driver = "clang"
             return
         raise IRError(
             "no C toolchain found on PATH (neither zig nor clang), and compiling to a binary needs a C toolchain. "

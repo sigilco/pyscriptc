@@ -202,6 +202,14 @@ def main(argv: list[str] | None = None) -> int:
             )
             return 2
         failures = compare_reports(report, reference)
+        # An errored bench measures nothing, so it is a gate failure even when the
+        # ratio comparison passes (issue #1442).
+        errored = [row for row in rows if row["status"] != "ok"]
+        if errored:
+            print("bench run had errors:", file=sys.stderr)
+            for row in errored:
+                print(f"  {row['name']}: {row.get('detail') or row['status']}", file=sys.stderr)
+            failures.extend(f"{row['name']}: bench did not measure" for row in errored)
         if failures:
             print("reference check failed:", file=sys.stderr)
             for failure in failures:
@@ -261,7 +269,16 @@ def _run_workload(work: Path, workload: dict[str, Any], runs: int) -> dict[str, 
     source = repo_root() / "benchmarks" / "runtime" / workload["entry"]
     binary = work / workload["name"]
     started = time.perf_counter()
-    compiled = compile_call(source, workload["call"], workload["args"], binary)
+    compiled = compile_call(
+        source,
+        workload["call"],
+        workload["args"],
+        binary,
+        # The island benches measure the island tier, and on a bench runner the
+        # host libpython IS the island, so the post-link audit from #1247/#1250
+        # does not apply to them (#1442).
+        allow_host_libpython=workload.get("group") == "island",
+    )
     compile_ms = (time.perf_counter() - started) * 1000.0
     row: dict[str, Any] = {
         "name": workload["name"],
