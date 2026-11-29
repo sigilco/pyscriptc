@@ -43,7 +43,9 @@ def _type(typ: dict[str, Any]) -> dict[str, Any]:
     fails here instead of at the emitter. A tuple-over-TypeVar template
     (issue #412) never reaches the typed record: its `tuple_template`
     field list has no typed spelling, so the raw dict passes through and
-    the substitution re-forms the concrete tuple class before emission.
+    The `Iterator[T]` template (issue #1432) is the same shape: the
+    template marker has no typed spelling, so the raw dict passes through
+    and the substitution re-forms the concrete cursor class.
     """
     if _carries_tuple_template(typ):
         return typ
@@ -52,12 +54,14 @@ def _type(typ: dict[str, Any]) -> dict[str, Any]:
 
 def _carries_tuple_template(typ: dict[str, Any]) -> bool:
     """True when a type (or a type nested in it) carries a tuple-over-TypeVar
-    template (issue #412). The typed record cannot spell the template's
-    field list, so such a type stays a plain dict until the substitution
-    re-forms the concrete tuple class."""
+    template (issue #412) or an `Iterator[T]` template (issue #1432). The
+    typed record cannot spell the template, so such a type stays a plain
+    dict until the substitution re-forms the concrete class."""
     if not isinstance(typ, dict):
         return False
     if typ.get("tuple_template") is not None or typ.get("tuple_var"):
+        return True
+    if typ.get("iterator_template") is not None:
         return True
     for key in ("elem", "key", "value", "return"):
         inner = typ.get(key)
@@ -241,6 +245,12 @@ class AnnotationMixin:
             if any(_has_typevar(field) for field in fields):
                 return typ
             return self._tuple_type(fields, node)
+        if kind == "class" and typ.get("iterator_template") is not None:
+            # The `Iterator[T]` template (issue #1432): once every TypeVar
+            # is concrete, the cursor class is declared with the
+            # substituted element.
+            elem = self._concrete_opt(typ["elem"], node)
+            return typ if _has_typevar(elem) else self._iter_type(elem, node)
         if kind == "class" and typ.get("optional") and isinstance(typ.get("elem"), dict):
             elem = self._concrete_opt(typ["elem"], node)
             return typ if _has_typevar(elem) else self._opt_type(elem, node)
@@ -1021,6 +1031,13 @@ class AnnotationMixin:
         cursor into a list, not a lazy pull."""
         self._reject_banned_type(node, _type({"kind": "list", "elem": elem}))
         name = f"iter_{_type_slug(elem)}"
+        if _has_typevar(elem):
+            # Issue #1432: `Iterator[T]` over a TypeVar is a template, like
+            # the `T | None` optional: no class is declared for it (a
+            # TypeVar field has no layout); `_subst` re-forms the concrete
+            # cursor per instantiation. The typevar field would otherwise
+            # emit a class record the IR validator refuses (PS0001).
+            return _type({"kind": "class", "name": name, "elem": elem, "iterator_template": True})
         existing = self.classes.get(name)
         if existing is None:
             if name in self.declared:
