@@ -180,6 +180,23 @@ def ensure_on_path() -> bool:
     return resolved is not None
 
 
+def probe_zig(path: str) -> bool:
+    """True when the zig candidate actually runs (`zig version` exits 0).
+
+    A broken shim is common in the wild: a version manager (mise, asdf) with no
+    version configured puts a `zig` on PATH that exits non-zero and prints its
+    own error text. The driver resolution probes the candidate before picking
+    it, so a broken shim falls back to clang instead of killing the compile
+    (issue #1443).
+    """
+
+    try:
+        proc = subprocess.run([path, "version"], capture_output=True, text=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return proc.returncode == 0
+
+
 def is_shim(path: str | None) -> bool:
     """True when `path` points at the installed shim rather than a real zig."""
     if not path:

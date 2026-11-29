@@ -87,3 +87,30 @@ def test_emit_llvm_needs_no_toolchain(tmp_path: Path) -> None:
     )
     assert got.returncode == 0, got.stderr
     assert os.path.exists(got.stdout.strip())
+
+
+def test_broken_zig_on_path_falls_back_to_clang(tmp_path: Path) -> None:
+    """A broken zig shim must not kill the compile when a working clang is present (#1443).
+
+    The mise/asdf shim shape: a `zig` on PATH that exits non-zero and prints
+    its own error text.
+    """
+
+    path = write_case(tmp_path, "hello.py", HELLO)
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    broken = bin_dir / "zig"
+    broken.write_text("#!/bin/sh\necho 'mise: no version configured' >&2\nexit 1\n", encoding="utf-8")
+    broken.chmod(0o755)
+    env = {**ENV, "PATH": f"{bin_dir}:{os.environ['PATH']}", "PYSC_NO_TELEMETRY": "1"}
+    got = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--run", "--skip-check"],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+        text=True,
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip() == "hello"
+    assert "does not run" in got.stderr
+    assert "falling back to clang" in got.stderr
