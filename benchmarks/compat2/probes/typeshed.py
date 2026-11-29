@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import itertools
 import os
+import subprocess
 from dataclasses import dataclass
 from functools import cache
 from pathlib import Path
@@ -32,8 +33,30 @@ def parse_version(text: str) -> tuple[int, int]:
     return int(major), int(minor)
 
 
+def oracle_version() -> tuple[int, int]:
+    """PYSC_ORACLE as a minor version (`3.14`) or as an executable path (the README usage).
+
+    A path is versioned by running it with `--version`; an unresolvable path falls back to the
+    pinned target minor so a broken oracle setting never crashes probe generation.
+    """
+
+    value = os.environ.get("PYSC_ORACLE")
+    if not value:
+        return parse_version(TARGET_MINOR)
+    try:
+        return parse_version(value)
+    except ValueError:
+        pass
+    try:
+        out = subprocess.run([value, "--version"], capture_output=True, text=True, check=True).stdout
+        major, minor = out.split()[1].split(".")[:2]
+        return int(major), int(minor)
+    except (OSError, subprocess.SubprocessError, IndexError, ValueError):
+        return parse_version(TARGET_MINOR)
+
+
 STDLIB = stdlib_dir()
-PY_VERSION = parse_version(os.environ["PYSC_ORACLE"]) if os.environ.get("PYSC_ORACLE") else parse_version(TARGET_MINOR)
+PY_VERSION = oracle_version()
 PLATFORM = "linux"
 
 

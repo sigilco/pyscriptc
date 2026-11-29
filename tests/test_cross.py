@@ -18,6 +18,11 @@ from pyscriptc.llvm import link_binary
 HELLO_LL = ROOT / "packaging" / "zig" / "hello.ll"
 
 
+def _zig_works(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The `zig` candidate on PATH probes as runnable (the tests fake the path)."""
+    monkeypatch.setattr(zigshim, "probe_zig", lambda _path: True)
+
+
 def _is_pe(path: Path) -> bool:
     data = path.read_bytes()
     if len(data) < 0x40 or data[:2] != b"MZ":
@@ -95,6 +100,7 @@ def test_default_driver_prefers_zig_on_path(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     assert _resolve_default_driver() == "zig"
 
 
@@ -134,6 +140,7 @@ def test_apply_env_defaults_resolution_hierarchy(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.delenv("PYSC_TARGET", raising=False)
     monkeypatch.delenv("PYSC_LINKER", raising=False)
@@ -175,6 +182,7 @@ def test_default_driver_prefers_clang_when_sanitizer_requested(monkeypatch: pyte
 
     monkeypatch.setattr(shutil, "which", fake_which)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     assert _resolve_default_driver(sanitize=["address"]) == "clang"
     assert _resolve_default_driver(sanitize=["address", "undefined"]) == "clang"
     assert _resolve_default_driver(sanitize=[]) == "zig"
@@ -183,6 +191,7 @@ def test_default_driver_prefers_clang_when_sanitizer_requested(monkeypatch: pyte
 def test_apply_env_defaults_sanitize_overrides_zig_preference(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda cmd: f"/usr/bin/{cmd}" if cmd in ("zig", "clang") else None)
     monkeypatch.setattr(sys, "platform", "darwin")
+    _zig_works(monkeypatch)
     monkeypatch.delenv("PYSC_CC", raising=False)
     monkeypatch.delenv("PYSC_TARGET", raising=False)
     monkeypatch.delenv("PYSC_SANITIZE", raising=False)
@@ -283,6 +292,58 @@ def test_require_toolchain_selects_the_ziglang_shim_when_nothing_else_resolves(m
     on_path: list[bool] = []
     monkeypatch.setattr(shutil, "which", lambda cmd: "/shim/zig" if cmd == "zig" and on_path else None)
     monkeypatch.setattr(zigshim, "ensure_on_path", lambda: on_path.append(True) or True)
+    _zig_works(monkeypatch)
     args = argparse.Namespace(run=True, emit="bin", driver=None)
     _require_toolchain(args)
     assert args.driver == "zig"
+
+
+def test_native_windows_host_refuses_emitted_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A native Windows compile fails with PS4305, not a wall of MinGW header errors (#420).
+
+    The platform check is mocked: the exit criterion is that the refusal fires
+    on a win32 host and names the explain/coverage tier and the cross-compile
+    route.
+    """
+    from pyscriptc.emit.llvm import _driver
+
+    monkeypatch.setattr(_driver.sys, "platform", "win32")
+    with pytest.raises(IRError) as excinfo:
+        link_binary(HELLO_LL, tmp_path / "hello.exe", driver="zig")
+    message = str(excinfo.value)
+    assert "PS4305" in message
+    assert "not supported on a native Windows host" in message
+    assert "pyscriptc explain" in message
+    assert "pyscriptc coverage" in message
+    assert "packaging/TOOLCHAIN.md" in message
+    assert not (tmp_path / "hello.exe").exists()
+
+
+def test_native_windows_host_refusal_covers_compile_unit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The asm/obj path is refused too: it links the same POSIX runtime (#420)."""
+    from pyscriptc.emit.llvm import _driver
+
+    monkeypatch.setattr(_driver.sys, "platform", "win32")
+    with pytest.raises(IRError) as excinfo:
+        _driver.compile_unit(HELLO_LL, tmp_path / "hello.o", "obj", driver="zig")
+    assert "PS4305" in str(excinfo.value)
+
+
+def test_unix_host_cross_compiling_a_windows_target_is_unaffected(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Cross-compiling a Windows target from a Unix host must not hit the refusal (#420)."""
+    from pyscriptc.emit.llvm import _driver
+
+    monkeypatch.setattr(_driver.sys, "platform", "darwin")
+    _driver.refuse_windows_host("x86_64-windows-gnu")
+    _driver.refuse_windows_host(None)
+
+
+def test_ps4305_is_registered_for_explain() -> None:
+    from pyscriptc.diagnostics import explain
+
+    text = explain("PS4305")
+    assert text is not None
+    assert "PS4305" in text
+    assert "Windows" in text
