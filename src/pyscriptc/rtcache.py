@@ -6,6 +6,12 @@ user cache dir and reused. Missing objects build in parallel, written to a temp 
 renamed into place, so concurrent compiles never see a partial object.
 `PYSC_NO_RT_CACHE=1` bypasses the cache (objects are then built next to the output).
 
+A compile that is killed mid-build (OOM, a signal) never reaches its rename or unlink,
+so its `.o.tmp` stays behind. A temp file is never a valid cache entry, so `prepare()`
+sweeps the leftovers, keeping only ones young enough to belong to a compile that is
+still running (a killed process's temp is never written again, so the mtime stops
+moving and the file ages out on a later open).
+
 The `cc --version` probe behind the compiler-identity part of the key costs a
 subprocess per compile, so its answer persists in a `ccid-*` sidecar keyed by
 resolved binary path + mtime + size; a warm cache answers with a read and a
@@ -22,6 +28,11 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
+
+from pyscriptc.cachetemp import STALE_TEMP_AGE_S
+from pyscriptc.cachetemp import sweep_stale_temps as _sweep_stale_temps
+
+__all__ = ["STALE_TEMP_AGE_S", "sweep_stale_temps"]
 
 MAX_WORKERS = 8
 
@@ -211,6 +222,19 @@ def temp_for(final: Path) -> Path:
     return Path(name)
 
 
+def sweep_stale_temps(now: float | None = None) -> int:
+    """Delete the cache dir's leftover `*.o.tmp` files older than STALE_TEMP_AGE_S.
+
+    Every temp is garbage (issue #1431): `run_jobs` renames it onto the final
+    object on success and unlinks it on a clean failure, so only a killed
+    compile leaves one behind. The age bound protects a temp a live compile is
+    still writing, and any race with a concurrent sweep is benign (both target
+    garbage; an unlink of an already-gone file is a no-op). Returns the number
+    of files removed. Best effort: an unreadable or read-only dir sweeps nothing.
+    """
+    return _sweep_stale_temps(cache_dir(), ".o.tmp", now)
+
+
 def prepare() -> bool:
     """Create the cache dir; False means unusable (read-only home): fall back to bypass."""
     if not enabled():
@@ -219,4 +243,5 @@ def prepare() -> bool:
         cache_dir().mkdir(parents=True, exist_ok=True)
     except OSError:
         return False
+    sweep_stale_temps()
     return os.access(cache_dir(), os.W_OK)

@@ -2,13 +2,15 @@
 
 from __future__ import annotations
 
+import os
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import pytest
 
-from pyscriptc import rtcache
+from pyscriptc import cachetemp, rtcache
 from pyscriptc.llvm import link_binary
 
 HELLO_LL = Path(__file__).parent / "fixtures" / "hello.ll"
@@ -102,3 +104,38 @@ def test_concurrent_links(tmp_path, cache):
 def test_stats(cache):
     assert rtcache.stats()["enabled"] is True
     assert rtcache.stats()["dir"] == str(cache)
+
+
+def test_prepare_sweeps_stale_temps(cache):
+    """A killed compile's temp object is swept on the next cache open (issue #1431)."""
+    stale = cache / ".ps_argv.4242.o.tmp"
+    fresh = cache / ".ps_rt.4243.o.tmp"
+    not_temp = cache / "ps_argv-deadbeef.o"
+    cache.mkdir(parents=True)
+    for path in (stale, fresh, not_temp):
+        path.write_bytes(b"")
+    old = time.time() - rtcache.STALE_TEMP_AGE_S - 60
+    os.utime(stale, (old, old))
+
+    assert rtcache.prepare() is True
+    assert not stale.exists(), "the stale temp of a killed compile must be swept"
+    assert fresh.exists(), "a temp a live compile may still be writing stays"
+    assert not_temp.exists(), "real cache entries are never touched"
+
+
+def test_sweep_stale_temps_counts_removed(cache):
+    cache.mkdir(parents=True)
+    paths = []
+    for i in range(3):
+        p = cache / f".m{i}.1.o.tmp"
+        p.write_bytes(b"")
+        old = time.time() - rtcache.STALE_TEMP_AGE_S - 1
+        os.utime(p, (old, old))
+        paths.append(p)
+    assert rtcache.sweep_stale_temps() == 3
+    assert not any(p.exists() for p in paths)
+    assert rtcache.sweep_stale_temps() == 0
+
+
+def test_sweep_stale_temps_missing_dir(tmp_path):
+    assert cachetemp.sweep_stale_temps(tmp_path / "nope", ".o.tmp") == 0
