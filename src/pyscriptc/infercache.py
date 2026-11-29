@@ -39,6 +39,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from pyscriptc.cachetemp import sweep_stale_temps
 from pyscriptc.inferfacts import CallSiteFacts
 from pyscriptc.typefacts import TypeFacts
 
@@ -252,6 +253,7 @@ def store(source: bytes, module: str, dep_hashes: dict[str, str], calls: list[Ca
     tmp = entry.with_name(f".{key}.{os.getpid()}.tmp")
     try:
         entry.parent.mkdir(parents=True, exist_ok=True)
+        sweep_stale_temps(entry.parent, ".tmp")
         tmp.write_text(json.dumps(record_to_json(calls)), encoding="utf-8")
         tmp.replace(entry)
     except OSError:
