@@ -20,6 +20,14 @@ compared: the probe's absolute path becomes probes/divergences/<name> and
 the scratch cwd becomes <cwd>. Everything else is the raw bytes.
 
 Run: python scripts/gen_divergence_ledger.py [--check] [--out PATH]
+
+A broken toolchain must never read as a measurement: before the probe loop
+the generator compiles a trivial hello-world probe. A compile that fails
+without a PSxxxx diagnostic means the C compiler (or the link) is broken,
+not that the probe fenced, and the run aborts non-zero naming the failing
+side, so the ledger is never written from a broken environment (issue
+#1435). The same check runs per probe: a non-fence compile failure there
+is a toolchain error too, not a row.
 """
 
 from __future__ import annotations
@@ -27,6 +35,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -40,7 +49,7 @@ LEDGER = ROOT / "docs" / "reference" / "divergence-ledger.json"
 DOC = "docs/reference/divergences.md"
 AUDIT = ".agents/plans/2026-10-24-cpython-divergence-audit.md"
 
-ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+ENV = {"PYTHONPATH": str(ROOT / "src")}
 TIMEOUT = 180
 
 
@@ -1046,7 +1055,7 @@ def _normalize(text: str, probe: Path, workdir: Path) -> str:
     """Make recorded bytes stable: the probe path, scratch cwd and oracle
     install root are volatile (tracebacks name stdlib files)."""
     return (
-        text.replace(str(probe), str(probe.relative_to(ROOT)))
+        text.replace(str(probe), _probe_name(probe))
         .replace(str(workdir), "<cwd>")
         .replace(_oracle_prefix(), "<oracle>")
     )
@@ -1068,27 +1077,71 @@ def run_oracle(probe: Path, workdir: Path, args: list[str] | None = None) -> dic
     }
 
 
+class ToolchainError(RuntimeError):
+    """The pyscriptc side failed to compile for a reason that is not a PSxxxx fence."""
+
+
+def _probe_name(probe: Path) -> str:
+    """The probe's repo-relative path when it lives in the repo, else its name."""
+    try:
+        return str(probe.relative_to(ROOT))
+    except ValueError:
+        return probe.name
+
+
+def _fenced(text: str) -> bool:
+    """Whether the compile output carries a PSxxxx diagnostic (a legitimate refusal).
+
+    The checker's preflight failures (exit 2, `[rule]` diagnostics) are
+    compiler refusals too, so the preflight note counts as a fence marker.
+    The internal-error code PS0001 is not a fence: it is how the CLI reports
+    a toolchain failure (a broken C compiler, a failed link), and treating it
+    as one is exactly the #1435 failure shape.
+    """
+    if "PS0001" in text:
+        return False
+    return re.search(r"PS\d{4}", text) is not None or "checker preflight" in text
+
+
 def run_pyscriptc(probe: Path, workdir: Path) -> dict[str, Any]:
     """Compile and run the probe and return the recorded side.
 
     A fence is a stage "compile" row: the compile's exit code and stderr are
-    recorded, which pins the refusal the same way a run pins bytes.
+    recorded, which pins the refusal the same way a run pins bytes. A compile
+    that fails with no PSxxxx diagnostic is a broken toolchain (a missing or
+    failing C compiler, a link error), not a refusal; it raises
+    ToolchainError so the run aborts instead of recording every row as fenced
+    (issue #1435).
     """
     binary = workdir / (probe.stem + ".bin")
     proc = subprocess.run(
         [sys.executable, "-m", "pyscriptc", "compile", str(probe), "--emit", "bin", "-o", str(binary)],
         cwd=ROOT,
-        env=ENV,
+        env={**os.environ, **ENV},
         capture_output=True,
         timeout=TIMEOUT,
     )
     if proc.returncode != 0:
+        stderr = proc.stderr.decode("utf-8", "replace")
+        stdout = proc.stdout.decode("utf-8", "replace")
+        if not _fenced(stderr + stdout):
+            raise ToolchainError(
+                "the pyscriptc compile of "
+                f"{_probe_name(probe)} failed without a PSxxxx diagnostic, so the "
+                "C toolchain is broken, not the probe; refusing to record it as a fence. "
+                f"compile stderr:\n{stderr.strip()}"
+            )
         return {
             "stage": "compile",
             "exit": proc.returncode,
-            "stdout": _normalize(proc.stdout.decode("utf-8", "replace"), probe, workdir),
-            "stderr": _normalize(proc.stderr.decode("utf-8", "replace"), probe, workdir),
+            "stdout": _normalize(stdout, probe, workdir),
+            "stderr": _normalize(stderr, probe, workdir),
         }
+    if not binary.exists():
+        raise ToolchainError(
+            f"the pyscriptc compile of {_probe_name(probe)} exited 0 but produced no binary; "
+            "the C toolchain is broken, not the probe"
+        )
     run = subprocess.run([str(binary)], cwd=workdir, capture_output=True, timeout=TIMEOUT)
     return {
         "stage": "run",
@@ -1146,6 +1199,30 @@ def build() -> dict[str, Any]:
     }
 
 
+SANITY_PROBE = """print("sanity")
+"""
+
+
+def check_toolchain() -> None:
+    """Compile a trivial probe before the run (issue #1435).
+
+    A broken C compiler would otherwise turn every probe into a fenced row
+    and the ledger would be written from a broken environment as if it were
+    a measurement. run_pyscriptc already refuses a non-fence compile
+    failure; this surfaces the same error before any probe runs.
+    """
+    with tempfile.TemporaryDirectory(prefix="psc-ledger-sanity-") as tmp:
+        probe = Path(tmp) / "sanity.py"
+        probe.write_text(SANITY_PROBE, encoding="utf-8")
+        try:
+            run_pyscriptc(probe, Path(tmp))
+        except ToolchainError as exc:
+            raise ToolchainError(
+                "the C toolchain failed a hello-world compile; the divergence ledger "
+                "cannot be generated in this environment. " + str(exc).partition("compile stderr:\n")[2]
+            ) from None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -1153,7 +1230,12 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path, default=LEDGER)
     args = parser.parse_args()
-    doc = build()
+    try:
+        check_toolchain()
+        doc = build()
+    except ToolchainError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
     text = json.dumps(doc, indent=2, ensure_ascii=False) + "\n"
     if args.check:
         current = args.out.read_text() if args.out.exists() else ""

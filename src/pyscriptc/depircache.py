@@ -38,6 +38,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+from pyscriptc.cachetemp import sweep_stale_temps
 from pyscriptc.log import emit_event
 
 SCHEMA = 1
@@ -243,6 +244,7 @@ class DepIrCache:
                 return False
             self._sweep(sha)
             path.parent.mkdir(parents=True, exist_ok=True)
+            sweep_stale_temps(path.parent, ".tmp")
             fd, tmp = tempfile.mkstemp(prefix=".entry-", dir=path.parent)
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
                 handle.write(text)
