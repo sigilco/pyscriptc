@@ -605,6 +605,18 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         ):
             self._unify(got["elem"], want["elem"], mapping, node, arg_node)
             return
+        if (
+            _type_kind(want) == "class"
+            and want.get("iterator_template") is not None
+            and _type_kind(got) == "class"
+            and isinstance(got.get("elem"), dict)
+            and self.classes.get(got["name"], {}).get("iterator")
+        ):
+            # The `Iterator[T]` template (issue #1432): the argument is a
+            # concrete cursor, so the TypeVar binds from the cursor's
+            # element, exactly like the concrete `Iterator[int]` case.
+            self._unify(got["elem"], want["elem"], mapping, node, arg_node)
+            return
         self._expect(arg_node, got, want, node.func.id if isinstance(node.func, ast.Name) else "call")
 
     def _fill_generic_args(
