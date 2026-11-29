@@ -145,3 +145,30 @@ def test_stale_shim_is_not_trusted(shim_home: Path, monkeypatch: pytest.MonkeyPa
     assert zigshim.resolve_zig() is None
     assert zigshim.ensure_on_path() is False
     assert not script.exists()
+
+
+@pytest.fixture()
+def broken_zig_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A `zig` that exists on PATH but exits non-zero: the mise-shim shape (#1443)."""
+    bin_dir = tmp_path / "broken-bin"
+    bin_dir.mkdir()
+    script = bin_dir / "zig"
+    script.write_text("#!/bin/sh\necho 'mise no version configured' >&2\nexit 1\n", encoding="utf-8")
+    script.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{bin_dir}:{os.environ['PATH']}")
+    return script
+
+
+def test_probe_zig_rejects_a_broken_candidate(broken_zig_on_path: Path) -> None:
+    assert zigshim.probe_zig(str(broken_zig_on_path)) is False
+
+
+def test_probe_zig_accepts_a_working_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    good = tmp_path / "goodzig"
+    good.write_text("#!/bin/sh\necho '0.14.1'\n", encoding="utf-8")
+    good.chmod(0o755)
+    assert zigshim.probe_zig(str(good)) is True
+
+
+def test_probe_zig_survives_a_missing_candidate(tmp_path: Path) -> None:
+    assert zigshim.probe_zig(str(tmp_path / "no-such-zig")) is False

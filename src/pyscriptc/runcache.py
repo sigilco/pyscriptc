@@ -15,6 +15,7 @@ import os
 from pathlib import Path
 
 import pyscriptc
+from pyscriptc.cachetemp import sweep_stale_temps
 
 _COMPILER_SUFFIXES = (".py", ".c", ".h", ".json", ".pyi")
 _MEM_STAMP: str | None = None
@@ -95,6 +96,7 @@ def compiler_digest() -> str:
     digest = _full_compiler_digest(root)
     try:
         stamp_path.parent.mkdir(parents=True, exist_ok=True)
+        sweep_stale_temps(stamp_path.parent, ".tmp")
         tmp = stamp_path.with_name(f".compiler_digest.{os.getpid()}.tmp")
         tmp.write_text(json.dumps({"version": pyscriptc.__version__, "stamp": stamp, "digest": digest}))
         tmp.replace(stamp_path)

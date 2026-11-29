@@ -273,6 +273,27 @@ def refuse_unsupported_target(text: str, target: str | None) -> None:
     )
 
 
+def refuse_windows_host(target: str | None) -> None:
+    """Refuse an emitted-program build on a native Windows host (PS4305).
+
+    The emitted-program path links the POSIX-only runtime (`dlfcn.h`,
+    `dirent.h`, `unistd.h`), which MinGW-w64 does not provide, so a native
+    Windows compile dies in a wall of C header errors. The Windows tier is
+    explain/coverage-only by decision (#285), so the compiler says so plainly
+    before the toolchain runs. Cross-compiling a Windows target from a Unix
+    host is a different case and stays allowed (issue #420).
+    """
+
+    if sys.platform != "win32":
+        return
+    raise IRError(
+        "PS4305: emitted programs are not supported on a native Windows host yet: the runtime "
+        "needs POSIX headers that MinGW-w64 does not provide. Use `pyscriptc explain` or "
+        "`pyscriptc coverage` to validate the workload, or cross-compile from macOS or Linux "
+        "with zig (`--target x86_64-windows-gnu`). See packaging/TOOLCHAIN.md."
+    )
+
+
 def link_binary(
     llvm_path: Path,
     output: Path,
@@ -321,6 +342,7 @@ def link_binary(
     runtime's own include surface.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
+    refuse_windows_host(target)
     if driver == "zig":
         # `pip install ziglang` alone satisfies this: the wheel ships the zig
         # binary but only exposes `python-zig`, so pyscriptc installs a `zig`
@@ -734,6 +756,7 @@ def compile_unit(
     debug_info: bool = False,
 ) -> None:
     """Compile the module's `.ll` alone to assembly (`asm`) or an object (`obj`)."""
+    refuse_windows_host(target)
     if driver == "zig":
         zigshim.ensure_on_path()
     if target is not None and driver != "zig":
