@@ -235,6 +235,8 @@ def test_dependency_source_none_reports_no_lock(uv: dict[str, Any], tmp_path: Pa
 def test_an_https_wheel_reference_is_accepted() -> None:
     depsource.check_requirement("pkg @ https://example.com/pkg-1.0-py3-none-any.whl#sha256=00", "test")
     depsource.check_requirement('pkg[extra]>=1; platform_release >= "5/1"', "test")
+    depsource.check_requirement("pkg @ https://user@example.com/pkg-1.0-py3-none-any.whl", "test")
+    depsource.check_requirement("https://user@example.com/pkg-1.0-py3-none-any.whl", "test")
 
 
 # ------------------------------------------------------------ precedence and conflicts
