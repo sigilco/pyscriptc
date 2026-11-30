@@ -19,6 +19,7 @@ from typing import Any
 from pyscriptc.classbase import BASE_KINDS
 from pyscriptc.emit._ir import _items, _opt_int, _opt_str, _span_of
 from pyscriptc.errors import IRError, format_diagnostic
+from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.imports import REQUIRES_LIBPYTHON
 from pyscriptc.ir import IR_VERSION, SUBSET
 from pyscriptc.lower import lower_file
@@ -431,7 +432,7 @@ def _empty_module(target: Path) -> dict[str, Any]:
 
 
 def _lower(
-    target: Path, bridge: Any = None
+    target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]], list[dict[str, Any]]]:
     from pyscriptc.config import load_config
 
@@ -440,7 +441,9 @@ def _lower(
         excluded, failures = _unusable_files(target)
         exclude = frozenset(excluded) if excluded else None
         unit_failures: list[dict[str, Any]] = []
-        module, _ = lower_directory(target, bridge=bridge, config=config, exclude=exclude, unit_failures=unit_failures)
+        module, _ = lower_directory(
+            target, bridge=bridge, ffi=ffi, config=config, exclude=exclude, unit_failures=unit_failures
+        )
         failed_paths = {item["file"] for item in unit_failures}
         resolved = target.resolve()
         units, skipped = _discover(target, exclude=exclude)
@@ -460,7 +463,7 @@ def _lower(
         if bridge is not None and not hasattr(bridge, "inferred_type"):
             bridge = bridge.for_file(target)
         try:
-            module, _ = lower_file(str(target), bridge=bridge, config=config)
+            module, _ = lower_file(str(target), bridge=bridge, ffi=ffi, config=config)
         except Exception as exc:
             return _empty_module(target), [str(target)], [{"file": str(target), "reason": str(exc)}], []
         return module, [str(target)], [], []
@@ -546,7 +549,13 @@ def _wheel_map(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return mapping
 
 
-def build_report(target: Path, bridge: Any = None) -> dict[str, Any]:
+def build_report(target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None) -> dict[str, Any]:
+    """The coverage report of a file or package tree.
+
+    `ffi` holds the loaded extern manifests of the compile being measured, so
+    an import a manifest binds lowers here the way it does there.
+    """
+
     # N2 (issue #1308): the coverage pass lowers under the default island
     # routing so a closed-table import is reported as a routing fact, not as
     # a fence the tree is punished for. The advisory note rides the same
@@ -554,7 +563,7 @@ def build_report(target: Path, bridge: Any = None) -> dict[str, Any]:
     from pyscriptc.stdlib_queue import island_policy as _island_policy
 
     with _island_policy([], default=True):
-        module, files, failed_files, skipped_files = _lower(target, bridge)
+        module, files, failed_files, skipped_files = _lower(target, bridge, ffi)
     known = _dependency_map(target)
     sources: dict[str, str | None] = {}
     trees: dict[str, list[_Def]] = {}
