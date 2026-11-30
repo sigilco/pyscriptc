@@ -559,6 +559,8 @@ def stage_bundle(
     dependency_roots: list[str] | None = None,
     with_headers: bool = False,
     strip_runtime: bool = False,
+    artifact_manifest: Any | None = None,
+    dep_cache: Path | None = None,
 ) -> Path:
     """Copy the pack runtime next to the binary: `name/bin/name` plus `name/lib/`.
 
@@ -621,7 +623,16 @@ def stage_bundle(
         include_src = pack_directory / "include"
         if include_src.is_dir():
             shutil.copytree(include_src, staging / "include")
+    if artifact_manifest is not None:
+        # Issue #1462: dependencies declared to the compiler stage from the
+        # locked, verified wheel blobs the manifest names, never from the
+        # compiler host's own site-packages.
+        from pyscriptc import bundlestaging
+
+        bundlestaging.stage_artifacts(artifact_manifest, dep_cache, lib_dir, version)
     if dependency_roots:
+        # The host-scan path stays for roots no locked wheel covers — a
+        # warned legacy fallback while declarations move over.
         sitedeps.stage_site_packages(lib_dir, version, dependency_roots)
     # Issue #661: the staged program data tree (issue #665) sits beside the
     # binary the compile produced, and the binary moves into `bin/`. The
@@ -642,6 +653,10 @@ def stage_bundle(
         version=version,
         site_packages=site_packages,
     )
+    if artifact_manifest is not None:
+        # The staged record lands after every payload byte so its `sizes`
+        # split (dependency vs runtime payload) counts the whole bundle.
+        bundlestaging.write_manifest(staging, artifact_manifest, site_packages)
     if out_dir.exists():
         shutil.rmtree(str(out_dir))
     shutil.move(str(staging), str(out_dir))
