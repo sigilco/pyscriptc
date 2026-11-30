@@ -20,7 +20,19 @@ from typing import Any
 
 # boxed:begin
 import pyscriptc
-from pyscriptc import bindeps, embed, engine_gate, island_engine, onefile, runcache, sitedeps, stdlibzip
+from pyscriptc import (
+    bindeps,
+    bundleartifacts,
+    bundlestaging,
+    bundletarget,
+    embed,
+    engine_gate,
+    island_engine,
+    onefile,
+    runcache,
+    sitedeps,
+    stdlibzip,
+)
 
 # boxed:end
 from pyscriptc.cli._report import (
@@ -1947,6 +1959,25 @@ def _check_overlap_disabled() -> bool:
     return os.environ.get("PYSC_NO_CHECK_OVERLAP", "") in ("1", "true", "yes")
 
 
+def _bundle_artifact_manifest(
+    source_path: Path, dep_roots: list[str], excluded_roots: list[str]
+) -> bundleartifacts.ArtifactManifest:
+    """The locked wheels a bundle stages for this host's runtime target (issue #1462).
+
+    Resolution reuses the cached lock the compile's deps report produced;
+    the manifest selects exactly the wheels the bundle runtime accepts,
+    the staged payload narrows to the transitive closure the program's
+    import roots need (a root matches a wheel by its verified import names
+    as well as its distribution spelling, so `yaml` stages `PyYAML`), and
+    `--bundle-exclude` drops the roots the host still supplies.
+    """
+    resolution = deps.resolve(deps.load_spec(source_path))
+    target = bundletarget.target_from_lock(embed.read_lock(), embed.host_platform())
+    manifest = bundleartifacts.resolve_manifest(resolution.lock_text, target, deps.cache_root())
+    staged = bundlestaging.select_artifacts(manifest, dep_roots, deps.cache_root())
+    return bundlestaging.exclude_artifacts(staged, excluded_roots)
+
+
 def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     try:
         dbg = resolve(args.debug, args.debug_dir, getattr(args, "timings", False))
@@ -2622,8 +2653,39 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             if resolved_embed == "bundle"
             else []
         )
+        # Issue #1462: declared dependencies stage their locked, verified
+        # wheel blobs into the bundle, narrowed to the transitive closure the
+        # program's import roots need. A root no locked wheel provides — and a
+        # compile with no dependency source at all — keeps the host-scan
+        # staging as a warned legacy fallback.
+        artifact_manifest: bundleartifacts.ArtifactManifest | None = None
+        host_roots: list[str] = []
         if resolved_embed == "bundle":
-            sitedeps.check_pure(dep_roots)
+            if dep_report is not None:
+                artifact_manifest = _bundle_artifact_manifest(
+                    source_path, dep_roots, getattr(args, "bundle_exclude", []) or []
+                )
+                provided = bundlestaging.provided_names(artifact_manifest)
+                host_roots = [root for root in dep_roots if root.lower() not in provided]
+                if host_roots:
+                    print(
+                        "warning: "
+                        + ", ".join(host_roots)
+                        + " staged from the compiler host's site-packages (legacy path): no "
+                        "locked wheel provides them (declare the dependency, or "
+                        "--bundle-exclude the root if the host supplies it or the import is dead)",
+                        file=sys.stderr,
+                    )
+            elif dep_roots:
+                host_roots = dep_roots
+                print(
+                    "warning: staging dependencies from the compiler host's site-packages "
+                    "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
+                    "locked wheels stage instead",
+                    file=sys.stderr,
+                )
+        if resolved_embed == "bundle":
+            sitedeps.check_pure(host_roots)
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()
@@ -2643,9 +2705,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 embed.python_version(),
                 binary,
                 stdlib_mode=getattr(args, "embed_stdlib", None) or stdlibzip.DEFAULT_MODE,
-                dependency_roots=dep_roots,
+                dependency_roots=host_roots,
                 with_headers=bool(getattr(args, "embed_headers", False)),
                 strip_runtime=bool(getattr(args, "strip_runtime", False)),
+                artifact_manifest=artifact_manifest,
+                dep_cache=deps.cache_root(),
             )
             outputs["bin"] = str(staged)
             binary = staged

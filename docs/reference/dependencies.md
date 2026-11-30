@@ -123,3 +123,5 @@ Wheel URLs are left out, because an index URL can carry credentials.
 - Dynamic `dependencies` of a `pyproject.toml` are not read, because that needs the build backend. Provide a lock or a requirements file.
 - Poetry, PDM, Hatch and Pipenv lock formats are not read.
 - `pyscriptc build` (console scripts) does not use dependencies yet.
+- An `--embed-python=bundle` compile of a program with no declared dependency source still stages its third-party imports from the compiler host's own site-packages (the legacy path, with a warning); declaring dependencies switches the bundle to the locked, verified wheels.
+- Bundle staging refuses a wheel carrying a `.data` scheme outside `purelib`/`platlib` (`PS3107`): the island site tree has no answer for installer-owned roots such as `scripts` or `headers`.
