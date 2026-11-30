@@ -39,6 +39,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.config import POLICY_TO_LANE, lane_for
+from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.reflection import mechanism_of, routes_to_island
 from pyscriptc.stdlib_queue import PACK_MODULES, canonical_module, module_status
 
@@ -102,6 +103,7 @@ SOURCE_DATA = "native-packages"
 SOURCE_METADATA = "metadata"
 SOURCE_HEURISTIC = "heuristic"
 SOURCE_RELATIVE = "relative"
+SOURCE_MANIFEST = "ffi-manifest"
 
 
 def _ladder(lane: str) -> str:
@@ -689,13 +691,24 @@ def _classify_base(name: str, distribution: str = "") -> Verdict:
     )
 
 
+def _manifest_names(ffi: list[FfiManifest] | None) -> set[str]:
+    """The module names the extern manifests claim, aliases included."""
+
+    names: set[str] = set()
+    for manifest in ffi or []:
+        names.add(manifest.module)
+        for alias in manifest.aliases:
+            names.add(alias)
+    return names
+
+
 def _group_key(verdict: Verdict) -> str:
     """The name a verdict is grouped under: the import root, not the submodule."""
 
     return _top_level(verdict.name)
 
 
-def _fence_entries(target: Path) -> list[dict[str, Any]]:
+def _fence_entries(target: Path, ffi: list[FfiManifest] | None = None) -> list[dict[str, Any]]:
     """The lowered fences of the target, or an empty list when it cannot lower.
 
     The classifier itself stays compiler-free; this seam borrows the coverage
@@ -706,7 +719,7 @@ def _fence_entries(target: Path) -> list[dict[str, Any]]:
     try:
         from pyscriptc.coverage import build_report as coverage_report
 
-        return coverage_report(target)["fences"]
+        return coverage_report(target, ffi=ffi)["fences"]
     except Exception:
         return []
 
@@ -765,6 +778,7 @@ def build_report(
     target: Path,
     distributions: dict[str, str] | None = None,
     policy: dict[str, str] | None = None,
+    ffi: list[FfiManifest] | None = None,
 ) -> dict[str, Any]:
     """Classify every import of a file or package tree.
 
@@ -772,9 +786,12 @@ def build_report(
     so a caller that resolved the dependency graph can pass it in. Without it
     the classifier uses the data file and the metadata of the running
     interpreter. `policy` is the `[tool.pyscriptc.imports]` table; it is the
-    only way an import reaches the island lane.
+    only way an import reaches the island lane. `ffi` holds loaded extern
+    manifests: an import of a module one of them claims is bound natively,
+    ahead of the classifier and the policy table, as the compile binds it.
     """
 
+    bound_names = _manifest_names(ffi)
     sites = collect_imports(target)
     dist_map: dict[str, str] = {}
     if distributions is not None:
@@ -796,6 +813,14 @@ def build_report(
                 "",
                 SOURCE_RELATIVE,
             )
+        elif canonical_module(name) in bound_names:
+            verdict = _verdict(
+                name,
+                KIND_NATIVE,
+                LANE_EXTERN,
+                "bound by an extern manifest; compiles natively against its C library",
+                source=SOURCE_MANIFEST,
+            )
         else:
             verdict = classify(name, dist_map.get(_top_level(name), ""), policy)
         key = _group_key(verdict)
@@ -803,7 +828,16 @@ def build_report(
         if key in grouped:
             existing = grouped[key]
             # A native-backed root wins over a pure guess for the same root.
-            if existing.kind == KIND_PURE and verdict.kind != KIND_PURE:
+            # A manifest binds exact module names only, so a sibling import
+            # under the same root that no manifest claims wins over it: the
+            # row must not hide that import's lane.
+            existing_bound = existing.source == SOURCE_MANIFEST
+            bound = verdict.source == SOURCE_MANIFEST
+            if existing_bound != bound:
+                replace = existing_bound
+            else:
+                replace = existing.kind == KIND_PURE and verdict.kind != KIND_PURE
+            if replace:
                 sites_json: list[dict[str, Any]] = existing.sites
                 grouped[key] = verdict
                 existing = verdict
@@ -826,7 +860,7 @@ def build_report(
         group: Verdict = grouped[key]
         row_value: dict[str, Any] = verdict_row(group)
         rows.append(row_value)
-    fences = _fence_entries(target)
+    fences = _fence_entries(target, ffi)
     roots: list[str] = []
     for item in rows:
         item_name: str = item["name"]
@@ -867,7 +901,11 @@ def build_report(
             message_text: str = fence["message"]
             if routes_to_island(str(message_text)):
                 reflection = True
-        routing = _capability_of(item_lane, codes, reflection)
+        # A manifest-bound import lowers natively: it takes the native
+        # rule, not the island answer of an `extern` lane with no manifest.
+        item_source: str = item["source"]
+        capability_lane = LANE_NATIVE if item_source == SOURCE_MANIFEST else item_lane
+        routing = _capability_of(capability_lane, codes, reflection)
         mechanism_set: dict[str, str] = {}
         for fence in item_fences:
             message_text: str = fence["message"]

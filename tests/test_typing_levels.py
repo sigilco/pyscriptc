@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import ast
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -592,3 +593,82 @@ def test_a_level_changes_no_lowering(tmp_path: Path) -> None:
         unit = lower_source(source, filename=str(pkg / "m.py"))
         outputs.append(json.dumps(unit, sort_keys=True, default=str))
     assert len(set(outputs)) == 1
+
+
+# --- recursive returned values (issue #1457) ---------------------------------
+
+# The persistence shape behind issue #1457: a local built from a call the peek
+# cannot read and then extended from itself, the way a query string grows.
+_SELF_EXTENDED_QUERY = """
+class Store:
+    def search(self, term: str):
+        sql = self.base_query()
+        sql = sql + " WHERE body MATCH ?"
+        return sql
+"""
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(_SELF_EXTENDED_QUERY, id="self-extended"),
+        pytest.param("def f():\n    x = -x\n    return x\n", id="self-negated"),
+        pytest.param("def f():\n    a = b\n    b = c + 1\n    c = a\n    return a\n", id="mutual-cycle"),
+    ],
+)
+def test_scan_cyclic_returned_value_stays_unproven(source: str) -> None:
+    assert ("PS1001", "return-inference") in {(code, family) for code, family, _line in _scan(source)}
+
+
+def test_scan_cyclic_returned_value_still_reads_a_later_binding() -> None:
+    source = "def f():\n    x = x + 1\n    x = 0\n    return x\n"
+    assert _scan(source) == []
+
+
+def test_scan_returned_value_takes_the_first_proven_binding_in_order() -> None:
+    # `a` resolves through `b` before its own later literal, so both returns
+    # read `str` and the body proves its type.
+    source = 'def f(flag: bool):\n    a = b\n    a = 0\n    b = "x"\n    if flag:\n        return a\n    return "y"\n'
+    assert _scan(source) == []
+
+
+@pytest.mark.parametrize("base", ['"seed"', "unknown()"], ids=["proven", "unproven"])
+def test_scan_long_binding_chain_does_not_recurse(base: str) -> None:
+    depth = sys.getrecursionlimit() * 2
+    body = [f"    v0 = {base}"]
+    body.extend(f"    v{index} = v{index - 1}" for index in range(1, depth))
+    source = "\n".join(["def f():", *body, f"    return v{depth - 1}", ""])
+
+    findings = _scan(source)
+
+    assert (findings == []) is (base == '"seed"')
+
+
+def test_scan_deep_concatenation_does_not_recurse() -> None:
+    # Built as a tree: the parser has its own nesting limit on source text.
+    value: ast.expr = ast.Constant(value="a")
+    for _ in range(sys.getrecursionlimit() * 2):
+        value = ast.BinOp(left=value, op=ast.Add(), right=ast.Constant(value="b"))
+    tree = ast.parse("def f():\n    return 0\n")
+    function = tree.body[0]
+    assert isinstance(function, ast.FunctionDef)
+    function.body = [ast.Return(value=value)]
+
+    assert scan_tree(tree, Path("mod.py")) == []
+
+
+def test_assess_reports_a_persistence_package_with_a_cyclic_return(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from pyscriptc import cli
+
+    pkg = tmp_path / "persistence"
+    pkg.mkdir()
+    (pkg / "__init__.py").write_text("", encoding="utf-8")
+    (pkg / "store.py").write_text(_SELF_EXTENDED_QUERY, encoding="utf-8")
+
+    code = cli.main(["assess", str(pkg), "--json"])
+
+    assert code == 0
+    report = json.loads(capsys.readouterr().out)
+    assert any(finding["message"] == "search needs a return annotation" for finding in report["typing"]["findings"])
