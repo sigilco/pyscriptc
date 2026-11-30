@@ -662,7 +662,12 @@ void ps_ffi_sqlite_conn_close(void *handle) {
 
 void ps_ffi_sqlite_cur_close(void *handle) {
     ps_sqlite_cursor *cur = handle;
-    if (cur != NULL && cur->stmt != NULL) {
+    if (cur == NULL) {
+        /* A raising execute leaves the caller's cursor slot empty, and the
+           scope exit still closes it. */
+        return;
+    }
+    if (cur->stmt != NULL) {
         sqlite3_finalize(cur->stmt);
         cur->stmt = NULL;
     }

@@ -40,6 +40,19 @@ def test_vendor_pin_is_complete() -> None:
     assert "Public domain" in pin["license"]
 
 
+def test_amalgamation_unit_enables_fts5_and_names_the_pin() -> None:
+    """The adapter-owned unit sets FTS5 and includes the pinned source as is.
+
+    The object cache keys on the unit's content, not on the file it includes,
+    so the unit names the pinned hash: a pin bump has to change the unit.
+    """
+    pin = tomllib.loads((ADAPTER / "vendor" / "VENDOR.toml").read_text(encoding="utf-8"))
+    unit = (ADAPTER / "ps_sqlite_amalgamation.c").read_text(encoding="utf-8")
+    assert f"pinned sqlite3.c sha256: {pin['sqlite3.c_sha256']}" in unit
+    directives = [line for line in unit.splitlines() if line.startswith(("#define", "#include"))]
+    assert directives == ["#define SQLITE_ENABLE_FTS5 1", '#include "vendor/sqlite3.c"']
+
+
 def test_manifest_validates_under_load_manifest() -> None:
     ffi_manifest = pytest.importorskip("pyscriptc.ffi_manifest", reason="F0 parser (#182) not on this base yet")
     manifest = ffi_manifest.load_manifest(ADAPTER / "ffi.toml")
@@ -51,7 +64,7 @@ def test_manifest_validates_under_load_manifest() -> None:
     assert {c.name: c.value for c in manifest.consts} == {"OK": 0, "ROW": 100, "DONE": 101}
     close = manifest.function("close")
     assert close is not None and [ref.param for ref in close.consumes] == ["db"]
-    assert [p.name for p in manifest.unit_paths()] == ["sqlite3.c", "ps_ffi_sqlite.c"]
+    assert [p.name for p in manifest.unit_paths()] == ["ps_sqlite_amalgamation.c", "ps_ffi_sqlite.c"]
     # The connection's methods and the cursor's methods (issue #1343).
     assert set(manifest.methods_of("Connection")) == {"execute", "executemany", "commit", "close"}
     assert set(manifest.methods_of("Cursor")) == {"fetchone", "fetchall", "close"}
@@ -145,12 +158,12 @@ def test_thunk_matches_cpython_sqlite3(tmp_path: Path) -> None:
         pytest.skip("no host C compiler")
     fetcher = _load_fetcher()
     try:
-        vendor = fetcher.fetch()
+        fetcher.fetch()
     except OSError as exc:  # offline: the pin can not be fetched
         pytest.skip(f"cannot fetch the pinned sqlite amalgamation: {exc}")
     strict = ["-O1", "-Wall", "-Werror", f"-I{RUNTIME}"]
     units = [
-        (vendor / "sqlite3.c", ["-O1", "-w", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION"]),
+        (ADAPTER / "ps_sqlite_amalgamation.c", ["-O1", "-w", "-DSQLITE_THREADSAFE=0", "-DSQLITE_OMIT_LOAD_EXTENSION"]),
         (ADAPTER / "ps_ffi_sqlite.c", strict),
         (ADAPTER / "tests" / "host_main.c", strict),
     ]

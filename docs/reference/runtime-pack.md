@@ -20,6 +20,8 @@ The pack for each supported platform (macOS arm64 and Linux x86_64 in the first 
 
 The lock file pins the release tag, the asset name, the sha256 and the CPython micro version. A pack that does not match the lock is refused before anything is linked.
 
+The wheel ships a copy of the lock as package data (`pyscriptc/runtime.lock.toml`), so `--embed-python=bundle` works from a clean install with no checkout. The `packaging/runtime.lock.toml` file stays the source of truth: a bump updates both copies in the same change, and `tests/test_runtime_lock_package.py` fails when they differ.
+
 ## Fetching and caching
 
 ```sh

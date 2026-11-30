@@ -304,18 +304,23 @@ def _lower_units(
         ffi=ffi,
         bridged=bridged,
     )
-    exports, failed = _catalog(
-        [*units, *(catalog_units or [])],
-        program,
-        entry=entry,
-        target=target,
-        config=config,
-        bridge=bridge_for,
-        island_group=island_group,
-        unit_failures=unit_failures,
-        roots=root_set,
-        dep_cache=dep_cache,
-    )
+    # The `--ffi` manifests bind every unit of the tree (issue #1453), and
+    # the catalog pass is a lowering pass too: without the table here a
+    # sibling's handle annotation fenced, its definition left the export
+    # table and the caller's import fenced after it.
+    with ffi_modules(ffi or []):
+        exports, failed = _catalog(
+            [*units, *(catalog_units or [])],
+            program,
+            entry=entry,
+            target=target,
+            config=config,
+            bridge=bridge_for,
+            island_group=island_group,
+            unit_failures=unit_failures,
+            roots=root_set,
+            dep_cache=dep_cache,
+        )
     _catalog_event(root, units, catalog_units or [], exports, failed)
     if dep_cache is not None:
         for name, _path, _is_package in catalog_units or []:

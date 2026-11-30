@@ -514,20 +514,27 @@ _ENTRIES = (
         "Fix the metadata or lock as the message says; pyscriptc never builds sdists, so pick a version with a wheel.",
     ),
     Diagnostic(
-        "PS3103",
-        "ambiguous dependency sources",
-        "A project holds two lock artifacts (uv.lock and pylock.toml), or loose manifests "
-        "(`[project].dependencies`, requirements.in, requirements.txt) that declare different dependencies. "
-        "pyscriptc does not guess which one is intended.",
-        'Name the source with `dependency-source = "..."` in [tool.pyscriptc] or pyscriptc.toml, '
-        "or remove the source you do not use.",
+        "PS3105",
+        "bundle target not described",
+        (
+            "Locked wheels for a bundle are selected against the bundle runtime, described by its "
+            "runtime lock row. The row is missing or unsupported, or a dependency marker depends on "
+            "something it does not declare (`platform_release`, `platform_version`)."
+        ),
+        (
+            "Pick a platform the runtime lock describes, add the field the message names to its row, "
+            "or lock a dependency set whose markers do not depend on the target's kernel release."
+        ),
     ),
     Diagnostic(
-        "PS3104",
-        "stale dependency lock",
-        "A dependency that `[project].dependencies` or a PEP 723 block declares is missing from the lock "
-        "artifact that takes precedence over it.",
-        "Update the lock (`uv lock`, or re-export pylock.toml), or select the manifest with `dependency-source`.",
+        "PS3106",
+        "no compatible locked wheel for the bundle target",
+        (
+            "A locked package that applies to the bundle target has no wheel the bundle runtime can "
+            "load (interpreter, ABI, platform or OS floor), is locked from a non-wheel source, or the "
+            "lock cannot be used for the target. An sdist is never built."
+        ),
+        "Lock a version that publishes a wheel for the target the message names.",
     ),
 )
 
