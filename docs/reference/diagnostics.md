@@ -65,6 +65,7 @@ A code is never reused or renumbered; the stability contract is in [Stability an
 | `PS3101` | `pyscriptc deps` could not read, resolve, download or verify a PyPI dependency (bad PEP 723 or pyproject metadata, sdist-only package, stale lock under --frozen, hash mismatch). | Fix the metadata or lock as the message says; pyscriptc never builds sdists, so pick a version with a wheel. |
 | `PS3102` | A `pyscriptc.toml`, a `[tool.pyscriptc]` table, or PEP 723 script metadata failed schema validation. | Fix the key named in the message; `pyscriptc explain` lists no other config diagnostics. |
 | `PS3105` | Locked wheels for a bundle are selected against the bundle runtime, described by its runtime lock row. The row is missing or unsupported, or a dependency marker depends on something it does not declare (`platform_release`, `platform_version`). | Pick a platform the runtime lock describes, add the field the message names to its row, or lock a dependency set whose markers do not depend on the target's kernel release. |
+| `PS3106` | A locked package that applies to the bundle target has no wheel the bundle runtime can load (interpreter, ABI, platform or OS floor), is locked from a non-wheel source, or the lock cannot be used for the target. An sdist is never built. | Lock a version that publishes a wheel for the target the message names. |
 
 ### Externs, targets and the object model
 

@@ -526,6 +526,16 @@ _ENTRIES = (
             "or lock a dependency set whose markers do not depend on the target's kernel release."
         ),
     ),
+    Diagnostic(
+        "PS3106",
+        "no compatible locked wheel for the bundle target",
+        (
+            "A locked package that applies to the bundle target has no wheel the bundle runtime can "
+            "load (interpreter, ABI, platform or OS floor), is locked from a non-wheel source, or the "
+            "lock cannot be used for the target. An sdist is never built."
+        ),
+        "Lock a version that publishes a wheel for the target the message names.",
+    ),
 )
 
 DIAGNOSTICS: dict[str, Diagnostic] = {entry.code: entry for entry in _ENTRIES}
