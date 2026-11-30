@@ -1,9 +1,9 @@
 {
-  "target": "examples/multitarget/ffi_accel/kern.py",
+  "target": "examples/multitarget/ffi_veclib/kern.py",
   "planeMap": {
     "moduleTopLevel": "native",
     "functions": {
-      "__main__.main": "native"
+      "main": "native"
     },
     "classes": {},
     "topLevelFences": 0,
@@ -13,7 +13,7 @@
   "fallback": {
     "moduleTopLevel": "native",
     "functions": {
-      "__main__.main": "native"
+      "main": "native"
     },
     "classes": {},
     "topLevelFences": 0,

@@ -1,0 +1,52 @@
+# The FFI seam against a real ecosystem library: the system SQLite.
+#
+# No shim, no stand-in: [[source]] is the adapter unit only (the
+# marshalling glue), `libs` names the real libsqlite3 the linker
+# links, and the [[fn]] rows bind the library's own symbols
+# (sqlite3_open_v2, sqlite3_prepare_v2, sqlite3_step,
+# sqlite3_column_text, sqlite3_close_v2). The compiler surface is the
+# one a CUDA or TensorRT adapter uses: the vendor's headers on the
+# include path, the vendor's library on libs, typed py signatures over
+# the vendor's real API.
+#
+# Build and run from the repo root (libsqlite3 must be findable; on
+# macOS with Homebrew, CPATH and LIBRARY_PATH below):
+#
+#   export CPATH="/opt/homebrew/opt/sqlite/include:$CPATH"
+#   export LIBRARY_PATH="/opt/homebrew/opt/sqlite/lib:$LIBRARY_PATH"
+#   uv run pyscriptc compile examples/multitarget/ffi_sqlite/kern.py \
+#       --ffi examples/multitarget/ffi_sqlite/ffi.toml --emit bin --run
+
+[manifest]
+module = "ffi_sqlite"
+ps_abi = 1
+format = 1
+libs = ["sqlite3"]
+
+[[source]]
+path = "adapter.c"
+
+[[handle]]
+name = "Db"
+c_type = "ffi_sqlite_db *"
+frees = "ps_ffi_sqlite_close"
+
+[[fn]]
+name = "open"
+py = "(path: str) -> Db"
+c_symbol = "sqlite3_open_v2"
+abi = "ps_ffi_sqlite_open"
+
+[[fn]]
+name = "execute"
+py = "(db: Db, sql: str) -> list[str]"
+c_symbol = "sqlite3_prepare_v2 + sqlite3_step + sqlite3_column_text"
+abi = "ps_ffi_sqlite_execute"
+borrows = ["db"]
+
+[[fn]]
+name = "close"
+py = "(db: Db) -> None"
+c_symbol = "sqlite3_close_v2"
+abi = "ps_ffi_sqlite_close"
+consumes = ["db"]

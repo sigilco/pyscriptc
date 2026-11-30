@@ -125,23 +125,23 @@ An annotation overlay applied to yt-dlp's untyped parameters moved 66 of 7,646 f
 A class-body constant table (3,949 fences) is the larger lever, but it is a compiler feature, not an inference one.
 The [libraries and fallback guide](libraries.md) is the reference for what the fallback tier does and does not do.
 
-## Pattern 4: one typed core, three deployment tiers
+## Pattern 4: one typed core, several deployment tiers
 
-**When it fits.** A multi-service system where the same annotated logic runs on a CPU server, an MCU-class device or a gateway, and a GPU-adjacent ML service; the compiler never builds a GPU or MCU backend, it emits compatible output for the toolchain that already owns the platform (the issue [#496](https://github.com/sigilco/pyscriptc/issues/496) rule).
+**When it fits.** A multi-service system where the same annotated logic runs on a CPU server, an MCU-class device or a gateway, and a GPU-adjacent ML service. The compiler never builds a GPU, MCU or vector backend: each tier reaches the ecosystem library or the runtime that already owns the platform (the issue [#496](https://github.com/sigilco/pyscriptc/issues/496) rule), and the examples link the real thing.
 
 **How to do it.** Keep the shared logic in one annotated file (`examples/multitarget/ingest_logic.py`), then compile the same source per tier:
 
 ```bash
 uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin -o ingest_server
 uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin \
-  --target wasm32-wasi-musl -o ingest_wasm.wasm && wasmtime ingest_wasm.wasm
+  --target wasm32-wasi-musl -o ingest.wasm && wasmtime ingest.wasm
 uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin \
   --target wasm32-wasi-p2 -o ingest_p2.wasm && wasmtime ingest_p2.wasm   # WASI 0.2 component
 mkdir -p /tmp/ib
 uv run pyscriptc compile examples/multitarget/kernels.py --emit binding -o /tmp/ib/kern
-uv run python examples/multitarget/gpu_host.py /tmp/ib                  # compiled kernels in process
+uv run --with numpy python examples/multitarget/gpu_host.py /tmp/ib     # compiled kernels beside real numpy
 ```
 
-**Receipt.** All four commands were run end to end on macOS arm64 and print the same `temp:critical` / `humidity:warn` lines from the same source as CPython 3.14 does; the WASI p2 output is a real component (`wasm-tools component wit` reads a `wasi:cli/run@0.2.x` import). The GPU host loads the compiled kernels through the generated ctypes loader and prints CPython-matching `score`/`clamped`/`level` values. `examples/multitarget/ffi_accel/` shows the third seam: a typed `--ffi` manifest binding an external native runtime, statically linked at compile time.
+**Receipt.** All commands were run end to end on macOS arm64; the native binary, both WASI targets and CPython print the same lines from the same source, the p2 output is a real component (`wasm-tools component wit` reads a `wasi:cli/run@0.2.x` import), and the GPU host prints `numpy agrees on every value: True`, comparing the compiled kernels against real numpy in the same process. The FFI examples link real ecosystem libraries through a typed `--ffi` manifest: the system SQLite (`examples/multitarget/ffi_sqlite/`, whose output byte-matches CPython's own sqlite3 on the same SQL, and whose binary's load commands name `/usr/lib/libsqlite3.dylib`) and the OpenMP runtime (`examples/multitarget/ffi_omp/`, `libs = ["omp"]`, the runtime's own thread-pool API). A device host embeds the same WASI module through the runtime's library API (`examples/multitarget/wasi_host/host.py`).
 
-**The limit.** The WASI surface is the preview1 surface (divergence 31: no subprocess, no sockets, preopen-only filesystem), and the p2 wrap needs `wasm-tools` on PATH. The first-cut ctypes binding covers `int`/`float`/`bool` parameters and `int`/`float`/`bool`/`None` returns only -- container-shaped kernels stay host-side. A real GPU adapter is consumer-side work: the `--ffi` manifest points at the vendor's translation unit and the compiler never grows a CUDA backend.
+**The limit.** The WASI surface is the preview1 surface (divergence 31: no subprocess, no sockets, preopen-only filesystem), and the p2 wrap needs `wasm-tools` on PATH. The first-cut ctypes binding covers `int`/`float`/`bool` parameters and `int`/`float`/`bool`/`None` returns only: container-shaped kernels stay host-side. The FFI manifest links Unix-style libraries (`libs` -> `-l`, `lib_dirs` -> `-L`) but cannot yet spell a macOS framework link, which blocks the Accelerate/Metal examples (#1481); until then the working real-library examples are SQLite and OpenMP. A GPU adapter is consumer-side work: the `--ffi` manifest points at the vendor's translation unit and the compiler never grows a CUDA backend.
