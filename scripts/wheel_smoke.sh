@@ -16,6 +16,8 @@ trap 'rm -rf "$work"' EXIT
 uv venv "$work/venv"
 uv pip install --python "$work/venv/bin/python" dist/pyscriptc-*-any.whl
 printf 'def main() -> None:\n    print("hello")\n' > "$work/hello.py"
+# The runtime lock must resolve inside the installed package, not a checkout (#1452).
+"$work/venv/bin/python" -I -c 'import sys; from pyscriptc import embed; p = embed.lock_path(); assert "site-packages" in str(p), p; embed.lock_pack(); print(p)'
 
 # Repo venv and pyrefly dirs are off PATH on purpose: the wheel is the only
 # source of the compiler.
