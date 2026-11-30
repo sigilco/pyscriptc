@@ -28,6 +28,19 @@ CONFIG_CODE = "PS3102"
 
 PEP723_RE = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
 
+# The named values of `dependency-source` (the dependency model, issue #1466);
+# any other value is a path to a requirements or lock file.
+DEPENDENCY_SOURCES: list[str] = [
+    "auto",
+    "pep723",
+    "uv.lock",
+    "pylock.toml",
+    "pyproject.toml",
+    "requirements.in",
+    "requirements.txt",
+    "none",
+]
+
 LANES: list[str] = ["compile", "replace", "extern", "island", "refuse"]
 DEFAULT_LANE = "compile"
 
@@ -49,6 +62,7 @@ _KEYS: Dict[str, list[str]] = {
     "fail-on": ["str"],
     "stub-path": ["str", "list"],
     "ffi": ["str", "list"],
+    "dependency-source": ["str"],
     "imports": ["dict"],
     "typing": ["dict"],
     # boxed:begin
@@ -193,6 +207,7 @@ class Config:
     fail_on: str | None
     stub_path: tuple[str, ...]
     ffi: tuple[str, ...]
+    dependency_source: str | None
     imports: Dict[str, str]
     typing: Dict[str, Any]
     # boxed:begin
@@ -222,6 +237,7 @@ class Config:
         # boxed:end
         requires_python: str | None = None,
         dependencies: tuple[str, ...] | None = None,
+        dependency_source: str | None = None,
     ) -> None:
         empty_src: tuple[str, ...] = _as_tuple([])
         self.origin = origin
@@ -246,6 +262,7 @@ class Config:
         # boxed:end
         self.requires_python = requires_python
         self.dependencies = empty_src if dependencies is None else dependencies
+        self.dependency_source = dependency_source
 
     # boxed:begin
     def fallback_definitions(self) -> bool:
@@ -573,6 +590,13 @@ def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
                     choice_names.append(choice)
                 choice_want = "|".join(choice_names)
                 raise ConfigError(f"{_where(table, key)} must be one of {choice_want}, got {choice_str!r}")
+    if "dependency-source" in data:
+        chosen: str = data["dependency-source"]
+        if chosen not in DEPENDENCY_SOURCES and not chosen.endswith((".toml", ".txt", ".in", ".lock")):
+            raise ConfigError(
+                f"{_where(table, 'dependency-source')} must be one of {'|'.join(DEPENDENCY_SOURCES)} "
+                f"or a path to a requirements or lock file, got {chosen!r}"
+            )
     for key in ("src", "stub-path", "ffi"):
         if key in data:
             val_list: list[str] = data[key]
@@ -637,6 +661,9 @@ def _from_table(table: dict[str, Any], origin: Path, source: str) -> Config:
     if "typing" in table:
         typing = table["typing"]
         _validate_typing("tool.pyscriptc.typing" if source == "pyproject.toml" else "pyscriptc.typing", typing)
+    dependency_source: str | None = None
+    if "dependency-source" in table:
+        dependency_source = table["dependency-source"]
     return Config(
         origin=origin,
         source=source,
@@ -654,6 +681,7 @@ def _from_table(table: dict[str, Any], origin: Path, source: str) -> Config:
         fallback=fallback,
         island=island,
         # boxed:end
+        dependency_source=dependency_source,
     )
 
 
@@ -759,6 +787,7 @@ def load_config(source: Path) -> Config:
             typing=meta_project.typing,
             requires_python=requires,
             dependencies=deps,
+            dependency_source=meta_project.dependency_source,
         )
     if project is None:
         return Config(origin=start, source=meta_source, requires_python=requires, dependencies=deps)
@@ -791,6 +820,7 @@ def load_config(source: Path) -> Config:
             typing=merged_typing,
             requires_python=requires,
             dependencies=deps,
+            dependency_source=project.dependency_source or (meta_project.dependency_source if meta_project else None),
         )
     return project
 
