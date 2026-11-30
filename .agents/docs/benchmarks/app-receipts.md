@@ -41,7 +41,7 @@ A scenario is a directory with a `scenario.toml`. `scenarios/smoke/` is the refe
 | `dependencies.site` | an already staged site directory; needs `lock` |
 | `variants[]` | one per way of compiling |
 | `variants[].name` | unique, same pattern as `name` |
-| `variants[].compile` | extra `pyscriptc compile` arguments; `{source}`, `{scenario}`, `{lock}` and `{deps}` are replaced. `-o`, `--emit`, `--out-dir`, `--run`, `--target`, `--print` and `--specializations` belong to the harness |
+| `variants[].compile` | extra `pyscriptc compile` arguments; `{source}`, `{scenario}`, `{repo}`, `{lock}` and `{deps}` are replaced. `-o`, `--emit`, `--out-dir`, `--run`, `--target`, `--print` and `--specializations` belong to the harness |
 | `variants[].target` | a name or triple of the receipt target matrix for a cross build |
 | `variants[].planes` | expectations: `requires_libpython`, `module_top_level`, `min_native`, `max_island`, `max_demoted`, `native` and `island` (definition names) |
 
@@ -50,7 +50,7 @@ A scenario is a directory with a `scenario.toml`. `scenarios/smoke/` is the refe
 1. The oracle runs once, as `python -S -B`, with `PYTHONPATH` holding only the source copy and the prepared site directories. It never imports `site`, so no installed `site-packages` is visible to it; the `site` builtins (`exit`, `quit`, `help`) are absent too, so a scenario uses `sys.exit`. Its output has to reproduce `expected`. An oracle that is not CPython 3.14 is refused, including one passed with `--oracle`.
 2. The variant is compiled with `--emit bin` from the source copy.
 3. Artifact size, dependency payload size, the plane map and `requiresLibpython` are read from the files and the compiler's `.report.json`.
-4. The artifact runs once and stdout, stderr and the exit code are byte-compared with the oracle.
+4. The artifact runs once and stdout, stderr and the exit code are byte-compared with the oracle. A bundle is expected to carry its dependency tree; a single-file host-libpython artifact cannot, so the prepared locked site is put on its `PYTHONPATH` for the run.
 5. Only a matching variant is timed. Every sample is compared again.
 
 Every run uses the same run directory path, recreated with the input files, a fresh `HOME` (so a onefile artifact extracts on every sample) and a minimal environment that inherits nothing but `PATH`. Output that depends on a temporary path, on the program path in `sys.argv[0]` or in a traceback, or on the clock cannot be an expectation.
@@ -99,6 +99,11 @@ A lock-backed scenario without `dependencies.site` uses the locked artifact prov
 | `metrics.extensions` | one measurement per extra measurer |
 
 `nativeShare` is the static share of definitions in the plane map. It says nothing about which definitions executed.
+
+
+## Backend-core scenario
+
+`scenarios/backend-core/` is the mixed-plane application receipt. Its sqlite persistence and FTS5 workflow compile through the pyscriptc-sqlite FFI manifest across sibling modules, while YAML configuration, session-key handling and the framework-style dispatch boundary run on the island. The `native-core` variant links host libpython and runs against the prepared locked site; the `mixed-bundle` variant stages the locked PyYAML target wheel through the bundle artifact path. The sqlite amalgamation is not committed; run `uv run python packaging/adapters/pyscriptc-sqlite/fetch_vendor.py` once before compiling that scenario, as the network receipt job does.
 
 ## Reading the numbers
 

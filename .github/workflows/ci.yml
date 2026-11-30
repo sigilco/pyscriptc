@@ -1087,6 +1087,8 @@ jobs:
         env:
           PYSC_NETWORK_TESTS: "1"
         run: uv run pytest -q tests/test_deps_receipt.py
+      - name: Fetch the pinned sqlite amalgamation
+        run: uv run python packaging/adapters/pyscriptc-sqlite/fetch_vendor.py
       - name: The dependency artifact receipt matrix compiles and matches CPython
         env:
           PYSC_NETWORK_TESTS: "1"
@@ -1095,4 +1097,5 @@ jobs:
           benchmarks/app_receipts/scenarios/deps-pure
           benchmarks/app_receipts/scenarios/deps-pyyaml
           benchmarks/app_receipts/scenarios/deps-cryptography
+          benchmarks/app_receipts/scenarios/backend-core
           --outdir nightly/app-receipts
