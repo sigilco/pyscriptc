@@ -1003,6 +1003,12 @@ def run_cmd(args: argparse.Namespace) -> int:
         if code != 0:
             return code
         if use_cache:
+            # The compile may have written the dependency cache lock, which is
+            # part of the key: store under the key the next run will compute.
+            final_key = _run_key(args)
+            if final_key != key:
+                key = final_key
+                binary = runcache.binary_path(key, name)
             try:
                 os.replace(str(build), str(binary.parent))
                 log.info("run.cache_store", key=key, binary=str(binary))
@@ -1085,6 +1091,26 @@ def _handle_run_report(report_target: Any, binary: Path, source_path: Path) -> N
 # boxed:end
 
 
+def _dependency_fingerprint(source: Path) -> str:
+    """The dependency inputs of a run-cache entry: manifests, locks and the cache lock.
+
+    A source whose inputs cannot be selected (an ambiguity, a bad file) gets a
+    fixed marker: the compile that follows reports the error when it matters.
+    """
+    from pyscriptc import deps, depsource
+
+    try:
+        selection = depsource.discover(source)
+        found = depsource.fingerprint(selection)
+        if selection.lock is None and selection.kind != depsource.KIND_NONE:
+            cached = deps.spec_of(selection).lock_path
+            if cached.is_file():
+                found += ":" + deps.file_digest(cached.read_bytes())
+        return found
+    except (SpikeError, OSError):
+        return "unselected"
+
+
 def _run_key(args: argparse.Namespace) -> str:
     """The content-hash key of the binary `run` and `verify` share.
 
@@ -1117,6 +1143,7 @@ def _run_key(args: argparse.Namespace) -> str:
             f"skip_check={args.skip_check}",
             f"checker={args.checker}",
             f"ffi={','.join(ffi_paths)}",
+            f"deps={_dependency_fingerprint(source)}",
             # boxed:begin
             f"fallback={getattr(args, 'fallback', None)}",
             f"island={getattr(args, 'island', False)}",
@@ -1425,6 +1452,8 @@ def _verify_binary(args: argparse.Namespace, name: str, key: str, scratch: Path)
         return build / name, False, code, output.getvalue()
     if not use_cache:
         return build / name, False, 0, output.getvalue()
+    # as in `run_cmd`: the compile may have written the dependency cache lock
+    cached = runcache.binary_path(_run_key(args), name)
     try:
         cached.parent.mkdir(parents=True, exist_ok=True)
         os.replace(str(build), str(cached.parent))

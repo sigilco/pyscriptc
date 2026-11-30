@@ -515,6 +515,28 @@ def test_dependency_source_none_turns_activation_off(uv: dict[str, Any], tmp_pat
     assert depsource.activation(root / "main.py") is None
 
 
+def test_the_run_cache_key_follows_the_dependency_inputs(uv: dict[str, Any], tmp_path: Path) -> None:
+    from pyscriptc.cli._main import _dependency_fingerprint
+
+    root = tree(tmp_path / "p", {"pyproject.toml": PROJECT, "uv.lock": "version = 1\n", "main.py": PROGRAM})
+    before = _dependency_fingerprint(root / "main.py")
+    assert _dependency_fingerprint(root / "main.py") == before
+    (root / "uv.lock").write_text("version = 2\n", encoding="utf-8")
+    assert _dependency_fingerprint(root / "main.py") != before
+
+
+def test_the_run_cache_key_follows_the_cache_lock(uv: dict[str, Any], tmp_path: Path) -> None:
+    from pyscriptc.cli._main import _dependency_fingerprint
+
+    root = tree(tmp_path / "p", {"pyproject.toml": PROJECT, "main.py": PROGRAM})
+    unresolved = _dependency_fingerprint(root / "main.py")
+    deps.run_deps(root)
+    resolved = _dependency_fingerprint(root / "main.py")
+    assert resolved != unresolved
+    deps.run_deps(root)
+    assert _dependency_fingerprint(root / "main.py") == resolved
+
+
 # ------------------------------------------------------------ network (opt-in)
 
 
