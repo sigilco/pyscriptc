@@ -1,0 +1,35 @@
+schema = 1
+name = "backend-core"
+description = "Backend-core mixed-plane application receipt"
+source = "src"
+entry = "backend"
+lock = "src/pylock.toml"
+network = true
+iterations = 2
+timeout = 30
+compile_timeout = 600
+
+[inputs]
+files = ["inputs/backend.yml"]
+
+[oracle]
+command = ["{python}", "{entry}"]
+
+[expected]
+stdout = "expected/stdout"
+stderr = "expected/stderr"
+exit_code = 0
+
+[[variants]]
+name = "native-core"
+compile = ["--skip-check", "--program", "--island", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml", "--allow-host-libpython"]
+
+[variants.planes]
+requires_libpython = true
+
+[[variants]]
+name = "mixed-bundle"
+compile = ["--skip-check", "--program", "--island", "--embed-python=bundle", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml"]
+
+[variants.planes]
+requires_libpython = true

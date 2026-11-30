@@ -347,6 +347,7 @@ class _VariantRun:
         replacements = {
             "{source}": str(self.source),
             "{scenario}": str(self.scenario.root),
+            "{repo}": str(ROOT),
             "{lock}": str(self.scenario.lock) if self.scenario.lock else None,
             "{deps}": str(prepared.site_dirs[0]) if prepared.site_dirs else None,
         }

@@ -41,7 +41,7 @@ A scenario is a directory with a `scenario.toml`. `scenarios/smoke/` is the refe
 | `dependencies.site` | an already staged site directory; needs `lock` |
 | `variants[]` | one per way of compiling |
 | `variants[].name` | unique, same pattern as `name` |
-| `variants[].compile` | extra `pyscriptc compile` arguments; `{source}`, `{scenario}`, `{lock}` and `{deps}` are replaced. `-o`, `--emit`, `--out-dir`, `--run`, `--target`, `--print` and `--specializations` belong to the harness |
+| `variants[].compile` | extra `pyscriptc compile` arguments; `{source}`, `{scenario}`, `{repo}`, `{lock}` and `{deps}` are replaced. `-o`, `--emit`, `--out-dir`, `--run`, `--target`, `--print` and `--specializations` belong to the harness |
 | `variants[].target` | a name or triple of the receipt target matrix for a cross build |
 | `variants[].planes` | expectations: `requires_libpython`, `module_top_level`, `min_native`, `max_island`, `max_demoted`, `native` and `island` (definition names) |
 
@@ -99,6 +99,11 @@ A lock-backed scenario without `dependencies.site` uses the locked artifact prov
 | `metrics.extensions` | one measurement per extra measurer |
 
 `nativeShare` is the static share of definitions in the plane map. It says nothing about which definitions executed.
+
+
+## Backend-core scenario
+
+`scenarios/backend-core/` is the mixed-plane application receipt. Its sqlite persistence and FTS5 workflow compile through the pyscriptc-sqlite FFI manifest across sibling modules, while YAML configuration and the framework-style dispatch boundary run on the island. The `mixed-bundle` variant stages the locked PyYAML target wheel through the bundle artifact path. The sqlite amalgamation is not committed; run `uv run python packaging/adapters/pyscriptc-sqlite/fetch_vendor.py` once before compiling that scenario, as the network receipt job does.
 
 ## Reading the numbers
 
