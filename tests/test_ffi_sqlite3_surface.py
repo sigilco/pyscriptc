@@ -460,6 +460,37 @@ main()
     assert b"refused: sqlite3: " in native[0]
 
 
+def test_failed_execute_into_a_local_raises_instead_of_crashing(tmp_path: Path) -> None:
+    """`cur = db.execute(...)` that raises leaves no cursor to close.
+
+    The scope exit closes the caller's cursor slot whether or not the
+    execute filled it, so the close thunk has to accept the empty slot.
+    """
+    source = """
+import sqlite3
+
+
+def main() -> None:
+    db = sqlite3.connect(":memory:")
+    try:
+        cur = db.execute("SELEKT 1")
+        print(len(cur.fetchall()))
+    except RuntimeError as exc:
+        print("caught:", str(exc))
+    cur = db.execute("SELEKT 2")
+    print(len(cur.fetchall()))
+
+
+main()
+"""
+    path = tmp_path / "failed.py"
+    path.write_text(source, encoding="utf-8")
+    native = _run(_build(tmp_path, "failed", path), tmp_path)
+    assert native[2] == 1, native
+    assert native[0] == b'caught: sqlite3: near "SELEKT": syntax error\n'
+    assert b'RuntimeError: sqlite3: near "SELEKT": syntax error' in native[1]
+
+
 def test_probe_builds_clean_under_the_sanitizer(tmp_path: Path) -> None:
     """The probe run is leak-free: the connection, the rows, the cells."""
     import sqlite3
