@@ -203,6 +203,10 @@ that keeps the FFI off the island and off `PyObject`. ctypes-style
 vocabulary is the subset's (`int`, `float`, `bool`, `str`, `bytes`,
 handles, fixed `list`/`dict` where a thunk accepts them).
 
+**Program mode (issue #1453).** The table is a property of the compile, not of the entry module. `lower_directory` and the dependency-root path of `lower_file` install it with `ffi_modules` around both lowering passes over the units: the catalog pass that learns each unit's exports and the real pass. The catalog pass is the one that decides whether a definition is exported, so running it without the table fences a sibling's handle annotation (`PS1106`) and then every import of the definition (`PS2001`, `PS2002`). A new pass that lowers units has to sit inside the same context. Ownership does not change at a module boundary: a returned handle belongs to the caller, a handle parameter is a borrow (`PS4011` on a consuming call).
+
+**The native/island seam is closed to handles.** A native handle is a pointer the island marshaller has no arm for, and island code imports the module through CPython, so under `--fallback=cpython` a handle never crosses. A single-file compile refuses the call with `PS1003`. In a program, the per-module plane split moves a caller that passes a handle to a sibling's island definition onto the island with it; when the same caller also calls a compiled definition, the compile refuses with `PS2002` naming that callee. Island code that owns its own handles beside a native entry is fine, the two never meet.
+
 ## 4. Static linking
 
 Today `link_binary` (`llvm.py:40-102`) is two-stage: every unit
