@@ -33,8 +33,10 @@ aliases = ["pyscriptc_sqlite"]
 ps_abi = 1
 format = 1
 
+# The amalgamation compiles through the adapter-owned unit, which sets the
+# compile options (FTS5, issue #1454) and includes vendor/sqlite3.c unmodified.
 [[source]]
-path = "vendor/sqlite3.c"
+path = "ps_sqlite_amalgamation.c"
 
 [[source]]
 path = "ps_ffi_sqlite.c"

@@ -417,6 +417,8 @@ defaults, which are thread-safe and extension-enabled and add a few
 hundred KB; the host thunk test keeps the two defines for its own
 differential build.
 
+FTS5 (2026-11-29, issue #1454) keeps that format unchanged. The manifest lists the adapter-owned `ps_sqlite_amalgamation.c`, which defines `SQLITE_ENABLE_FTS5` and includes the pinned `vendor/sqlite3.c` unmodified, so every consumer of the manifest gets the option and the fetch-time hash check is untouched. The object cache keys on a unit's own content, so the unit names the pinned `sqlite3.c` hash and a test holds it equal to `vendor/VENDOR.toml`. A per-source flag key waits for a second adapter that needs one.
+
 ### 6c. The pyscriptc-arrow data-plane adapter (2026-11-13, issue #1209)
 
 The first data-plane manifest: the Arrow C Data Interface and C Stream
