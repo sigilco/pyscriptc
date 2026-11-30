@@ -43,7 +43,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict
 
-from pyscriptc import bundlestaging, licenses, sitedeps, stdlibzip
+from pyscriptc import licenses, sitedeps, stdlibzip
 from pyscriptc.target import TARGET_MINOR
 
 MODES = ("host", "bundle", "auto")
@@ -559,7 +559,7 @@ def stage_bundle(
     dependency_roots: list[str] | None = None,
     with_headers: bool = False,
     strip_runtime: bool = False,
-    artifact_manifest: bundlestaging.ArtifactManifest | None = None,
+    artifact_manifest: Any | None = None,
     dep_cache: Path | None = None,
 ) -> Path:
     """Copy the pack runtime next to the binary: `name/bin/name` plus `name/lib/`.
@@ -627,6 +627,8 @@ def stage_bundle(
         # Issue #1462: dependencies declared to the compiler stage from the
         # locked, verified wheel blobs the manifest names, never from the
         # compiler host's own site-packages.
+        from pyscriptc import bundlestaging
+
         bundlestaging.stage_artifacts(artifact_manifest, dep_cache, lib_dir, version)
     if dependency_roots:
         # The host-scan path stays for roots no locked wheel covers — a
