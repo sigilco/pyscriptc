@@ -702,6 +702,10 @@ def imports_external_modules(source: Path) -> bool:
             top = name.split(".", 1)[0]
             if not top or top in sys.stdlib_module_names:
                 continue
+            from pyscriptc.stdlib_queue import PACK_MODULES
+
+            if top in PACK_MODULES or name in PACK_MODULES:
+                continue
             found = False
             for root in roots:
                 module = root / f"{top}.py"
