@@ -172,3 +172,8 @@ exclude = [
     "benchmarks/compat2/bundle.py",
     "benchmarks/compat2/corpus/spec.py",
 ]
+
+[tool.pyscriptc.imports]
+# packaging 26.3's own specifiers/ranges cycle is outside the self-host
+# subset; the compiler carries it on the embedded-CPython island instead.
+packaging = "island"
