@@ -1310,10 +1310,11 @@ def unpacked_import_names(root: Path) -> tuple[str, ...]:
 def write_artifact_manifest(cache: Path, resolution: Resolution, results: list[DepResult]) -> Path:
     """Write the dependency artifact manifest; returns its content-addressed path.
 
-    The manifest is the machine-readable form of the resolution: provenance, and
-    every locked distribution with its lane, its chosen pure wheel and all its
-    locked wheels, so a later target-specific selection or bundle stage needs no
-    second resolution. The cache status is left out: the same inputs give the
+    The manifest is the machine-readable record of the resolution: provenance, and
+    every locked distribution with its lane, its chosen pure wheel and the file
+    name and sha256 of all its locked wheels. Wheel URLs stay out, because an
+    index URL can carry credentials; target selection (`bundleartifacts`) reads
+    the lock text. The cache status is left out too: the same inputs give the
     same bytes whether the lock was just written or reused.
     """
     provenance = resolution.provenance()
@@ -1324,7 +1325,7 @@ def write_artifact_manifest(cache: Path, resolution: Resolution, results: list[D
         result = results[index]
         wheels: list[Dict[str, str]] = []
         for wheel in package.wheels:
-            wheels.append({"filename": wheel.filename, "url": wheel.url, "sha256": wheel.sha256})
+            wheels.append({"filename": wheel.filename, "sha256": wheel.sha256})
         row = _report_row(result)
         row["wheels"] = wheels
         rows.append(row)

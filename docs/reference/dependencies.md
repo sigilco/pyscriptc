@@ -109,7 +109,8 @@ The `run` cache is keyed on the selected input files and the cache lock, so a ch
 | `shadowed` | sources that are present and not used |
 
 `artifactManifest` names the dependency artifact manifest, a content-addressed JSON file in the cache.
-It holds the same provenance (without `status`) and, for each locked distribution, its lane, the chosen pure wheel and every locked wheel with its URL and sha256.
+It holds the same provenance (without `status`) and, for each locked distribution, its lane, the chosen pure wheel and the file name and sha256 of every locked wheel.
+Wheel URLs are left out, because an index URL can carry credentials.
 
 ## Refusals and known gaps
 
