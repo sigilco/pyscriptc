@@ -6,7 +6,7 @@ description: "Which dependency manifest or lock pyscriptc reads, what wins on co
 # Dependencies
 
 pyscriptc reads the dependency declaration a project already has.
-`pyscriptc deps`, `compile`, `run`, `verify` and `coverage` share one resolution, so they see the same packages.
+`pyscriptc deps`, `compile`, `run`, `verify`, `coverage` and `build` share one resolution, so they see the same packages.
 
 ## Inputs
 
@@ -73,6 +73,7 @@ A script with a block reads this key only from its own `[tool.pyscriptc]` table 
 A PEP 723 script resolves what its block declares.
 A project source resolves only when the program, followed through its local modules, imports something that is neither the standard library nor found beside the source or under the project's module roots.
 A compile that needs nothing external reads no lock, runs no uv and reports no conflict.
+Each console script of `pyscriptc build` compiles as a program inside its project, so it resolves the project's inputs under the same precedence and only when it imports something external.
 
 Declared pure-Python dependencies become compile-from-source roots, exactly as for a PEP 723 script, so an import that used to take the default island route can now stop on a fence inside the dependency.
 Keep one on the island with `[tool.pyscriptc.imports]` (`name = "island"`), or turn resolution off with `dependency-source = "none"`.
@@ -122,4 +123,3 @@ Wheel URLs are left out, because an index URL can carry credentials.
 - The staleness check compares names. A changed version specifier that the locked version no longer satisfies is not detected; run `uv lock`.
 - Dynamic `dependencies` of a `pyproject.toml` are not read, because that needs the build backend. Provide a lock or a requirements file.
 - Poetry, PDM, Hatch and Pipenv lock formats are not read.
-- `pyscriptc build` (console scripts) does not use dependencies yet.
