@@ -432,10 +432,20 @@ class _VariantRun:
             command += [str(artifact.executable), *self.scenario.args]
             self.sandbox.reset()
             assert self.prepared is not None
+            run_env = dict(self.prepared.run_env)
+            # A host-libpython file artifact has no dependency tree; the
+            # locked staging directory is its runtime dependency surface. A
+            # onefile artifact is also one file, but its `-o` bundle tree
+            # remains beside it and already carries the same dependencies.
+            carries_tree = artifact.output.is_dir() and any(
+                path.is_dir() for path in artifact.output.glob("lib/python*/site-packages")
+            )
+            if artifact.root.is_file() and not carries_tree and self.prepared.site_dirs and "PYTHONPATH" not in run_env:
+                run_env["PYTHONPATH"] = os.pathsep.join(str(directory) for directory in self.prepared.site_dirs)
             return run_process(
                 command,
                 cwd=self.sandbox.run_dir,
-                env=self.sandbox.env(self.prepared.run_env),
+                env=self.sandbox.env(run_env),
                 stdin=_stdin(self.scenario),
                 timeout=self.scenario.timeout,
             )

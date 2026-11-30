@@ -44,8 +44,9 @@ class PreparedDependencies:
     # same artifacts.
     compile_args: tuple[str, ...] = ()
     compile_env: Mapping[str, str] = field(default_factory=dict)
-    # Extra environment for the artifact's runs. Empty by default: an
-    # application artifact has to carry its own dependencies.
+    # Extra environment for the artifact's runs. Empty by default: a bundle
+    # carries its own dependencies. The harness puts the prepared site on a
+    # host-linked file artifact's PYTHONPATH when it has no dependency tree.
     run_env: Mapping[str, str] = field(default_factory=dict)
 
 

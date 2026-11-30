@@ -26,6 +26,12 @@ compile = ["--skip-check", "--program", "--island", "--ffi", "{repo}/packaging/a
 
 [variants.planes]
 requires_libpython = true
+module_top_level = "native"
+min_native = 7
+max_island = 6
+max_demoted = 0
+native = ["__main__.main", "workflow.run", "store.open_store", "store.add_message", "store.sweep", "search.hits", "search.count"]
+island = ["config._data", "config.int_value", "config.str_value", "dispatch.run", "handlers.service_summary", "keys.session_key"]
 
 [[variants]]
 name = "mixed-bundle"
@@ -33,3 +39,9 @@ compile = ["--skip-check", "--program", "--island", "--embed-python=bundle", "--
 
 [variants.planes]
 requires_libpython = true
+module_top_level = "native"
+min_native = 7
+max_island = 6
+max_demoted = 0
+native = ["__main__.main", "workflow.run", "store.open_store", "store.add_message", "store.sweep", "search.hits", "search.count"]
+island = ["config._data", "config.int_value", "config.str_value", "dispatch.run", "handlers.service_summary", "keys.session_key"]
