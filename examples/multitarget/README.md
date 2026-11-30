@@ -15,15 +15,15 @@ that already owns the platform.
 
 ## Files
 
-- `ingest_logic.py` — the shared typed core. Compiles unchanged to a
+- `ingest_logic.py` -- the shared typed core. Compiles unchanged to a
   native binary and to both WASI targets; the same source under
   CPython prints the same lines.
-- `kernels.py` — numeric kernels with binding-compatible signatures;
+- `kernels.py` -- numeric kernels with binding-compatible signatures;
   the GPU tier loads them through the generated ctypes loader.
-- `gpu_host.py` — the GPU tier host: compiled kernels as a C-ABI
+- `gpu_host.py` -- the GPU tier host: compiled kernels as a C-ABI
   shared library in process, next to the service's own torch/JAX/CUDA
-  code (which stays untouched — that is the seam, not a GPU backend).
-- `ffi_accel/` — the FFI seam: a typed TOML manifest binds an external
+  code (which stays untouched -- that is the seam, not a GPU backend).
+- `ffi_accel/` -- the FFI seam: a typed TOML manifest binds an external
   native runtime (stubbed here; a real GPU adapter swaps the shim's
   bodies for the vendor API) and the linker statically links it.
 
@@ -33,6 +33,6 @@ The first-cut ctypes binding covers `int`, `float` and `bool`
 parameters and `int` / `float` / `bool` / `None` returns, so
 `kernels.py` exports cleanly while container-shaped functions (`list`
 in, `dict` out, or `str` anywhere) stay host-side until the str/bytes
-C ABI is stabilized — `kernels.py`'s `score` exports,
+C ABI is stabilized -- `kernels.py`'s `score` exports,
 `ingest_logic.py`'s `classify` does not. Compile with `--debug` to see
 the `binding: N exported, M skipped` line naming the counts.

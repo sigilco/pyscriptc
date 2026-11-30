@@ -8,7 +8,7 @@ the linker compiles and statically links the manifest's C sources.
 This example stubs the external library with a tiny C shim so the demo
 runs on any machine; a real adapter points `[[source]]` at the
 vendor's own translation unit instead. The compiler surface is the
-same either way — that is the point.
+same either way -- that is the point.
 
 ## Files
 
