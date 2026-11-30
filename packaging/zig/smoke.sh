@@ -157,7 +157,7 @@ if [ -f "$adapter/vendor/sqlite3.c" ] && [ -f "$adapter/vendor/sqlite3.h" ]; the
         IFS='|' read -r name target runner <<<"$entry"
         out="$work/sqlite-$name"
         build "$here/sqlite.ll" "$target" "$out" --include "$root/src/pyscriptc/runtime" --include "$adapter" \
-            "$adapter/vendor/sqlite3.c" "$adapter/ps_ffi_sqlite.c" \
+            "$adapter/ps_sqlite_amalgamation.c" "$adapter/ps_ffi_sqlite.c" \
             || fail "sqlite $name did not build"
         case "$runner" in
             native)

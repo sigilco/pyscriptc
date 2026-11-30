@@ -1020,6 +1020,18 @@ ROWS: list[dict[str, Any]] = [
         "the six ASCII whitespace bytes with a b'...' literal repr; the row replays byte-identical "
         "and the probe probes/differential/bytes_methods_semantics.py pins every issue row",
     ),
+    _row(
+        "D113",
+        "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other "
+        "optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text "
+        "come from the pinned vendored SQLite and a custom tokenizer or auxiliary function cannot be "
+        "registered",
+        None,
+        docs=f"{DOC}#113",
+        note="the host lane is byte-identical on create, insert, update, delete, MATCH, rank, rounded bm25, "
+        "highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe "
+        "needs the adapter manifest, which the ledger generator does not pass",
+    ),
 ]
 
 
