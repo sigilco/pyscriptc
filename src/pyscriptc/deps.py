@@ -1078,7 +1078,7 @@ def analyse(
     results: list[DepResult] = []
     for pkg in packages:
         lane, reason = classify_tags(pkg)
-        result = DepResult(pkg.name, pkg.version, lane, reason, pkg.marker)
+        result = DepResult(pkg.name, pkg.version, lane, reason, marker=pkg.marker)
         wheel = select_pure_wheel(pkg)
         if wheel is not None:
             result.wheel = wheel.filename
