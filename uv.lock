@@ -753,6 +753,7 @@ name = "pyscriptc"
 version = "0.10.0"
 source = { editable = "." }
 dependencies = [
+    { name = "packaging" },
     { name = "pyrefly" },
 ]
 
@@ -789,6 +790,7 @@ packaging = [
 [package.metadata]
 requires-dist = [
     { name = "mypy", marker = "extra == 'oracle-mypy'", specifier = ">=2.4,<2.5" },
+    { name = "packaging", specifier = ">=26.3" },
     { name = "pyrefly", specifier = ">=1.4.0,<1.5" },
     { name = "pyright", marker = "extra == 'oracle-pyright'", specifier = ">=1.1.400" },
     { name = "ziglang", marker = "extra == 'zig'", specifier = ">=0.16,<0.18" },

@@ -20,6 +20,10 @@ classifiers = [
     "Topic :: Software Development :: Compilers",
 ]
 dependencies = [
+    # Wheel tags, PEP 508 markers and PEP 751 selection for the bundle target
+    # (issue #1461). `Pylock.select` arrived in 26.1; before 26.3 a lock marker
+    # naming an undefined variable raises a bare KeyError.
+    "packaging>=26.3",
     "pyrefly>=1.4.0,<1.5",
 ]
 
