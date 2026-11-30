@@ -735,12 +735,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument("--json", action="store_true", help="print the report as JSON")
     deps_parser: argparse.ArgumentParser = sub.add_parser(
         "deps",
-        help="resolve PyPI dependencies (PEP 723 or pyproject) and cache pure-Python wheels",
+        help="resolve a project's declared PyPI dependencies and cache pure-Python wheels",
         parents=[common],
     )
-    deps_parser.add_argument(
-        "source", help="a .py script with a `# /// script` block, a pyproject.toml or its directory"
-    )
+    deps_parser.add_argument("source", help="a script, a project directory, or a pyproject, requirements or lock file")
     deps_parser.add_argument("--json", action="store_true", help="print the report as JSON")
     deps_parser.add_argument("--frozen", action="store_true", help="use the existing lock, never resolve")
     deps_parser.add_argument("--upgrade", action="store_true", help="re-resolve to the newest allowed versions")
@@ -1005,6 +1003,12 @@ def run_cmd(args: argparse.Namespace) -> int:
         if code != 0:
             return code
         if use_cache:
+            # The compile may have written the dependency cache lock, which is
+            # part of the key: store under the key the next run will compute.
+            final_key = _run_key(args)
+            if final_key != key:
+                key = final_key
+                binary = runcache.binary_path(key, name)
             try:
                 os.replace(str(build), str(binary.parent))
                 log.info("run.cache_store", key=key, binary=str(binary))
@@ -1087,6 +1091,26 @@ def _handle_run_report(report_target: Any, binary: Path, source_path: Path) -> N
 # boxed:end
 
 
+def _dependency_fingerprint(source: Path) -> str:
+    """The dependency inputs of a run-cache entry: manifests, locks and the cache lock.
+
+    A source whose inputs cannot be selected (an ambiguity, a bad file) gets a
+    fixed marker: the compile that follows reports the error when it matters.
+    """
+    from pyscriptc import deps, depsource
+
+    try:
+        selection = depsource.discover(source)
+        found = depsource.fingerprint(selection)
+        if selection.lock is None and selection.kind != depsource.KIND_NONE:
+            cached = deps.spec_of(selection).lock_path
+            if cached.is_file():
+                found += ":" + deps.file_digest(cached.read_bytes())
+        return found
+    except (SpikeError, OSError):
+        return "unselected"
+
+
 def _run_key(args: argparse.Namespace) -> str:
     """The content-hash key of the binary `run` and `verify` share.
 
@@ -1119,6 +1143,7 @@ def _run_key(args: argparse.Namespace) -> str:
             f"skip_check={args.skip_check}",
             f"checker={args.checker}",
             f"ffi={','.join(ffi_paths)}",
+            f"deps={_dependency_fingerprint(source)}",
             # boxed:begin
             f"fallback={getattr(args, 'fallback', None)}",
             f"island={getattr(args, 'island', False)}",
@@ -1427,6 +1452,8 @@ def _verify_binary(args: argparse.Namespace, name: str, key: str, scratch: Path)
         return build / name, False, code, output.getvalue()
     if not use_cache:
         return build / name, False, 0, output.getvalue()
+    # as in `run_cmd`: the compile may have written the dependency cache lock
+    cached = runcache.binary_path(_run_key(args), name)
     try:
         cached.parent.mkdir(parents=True, exist_ok=True)
         os.replace(str(build), str(cached.parent))
@@ -2025,11 +2052,21 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # installed per lowering pass (`lower_once`): the gate may lower
         # the tree twice, and the context is a module-level switch.
         # boxed:end
-        dep_roots, checker_roots, dep_lanes = _dependency_roots(source_path, config, island_default=island_default)
+        # One resolution feeds the module roots and the data staging.
+        dep_report = deps.compile_report(source_path)
+        dep_roots, checker_roots, dep_lanes = (
+            _dependency_roots(source_path, config, island_default=island_default, report=dep_report)
+            if dep_report is not None
+            else ([], [], {})
+        )
         binary: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
         if ((args.target and "windows" in args.target) or sys.platform == "win32") and not binary.suffix:
             binary = binary.with_suffix(".exe")
-        data_root = _stage_dependency_data(source_path, config, args, binary, island_default=island_default)
+        data_root = (
+            _stage_dependency_data(source_path, config, args, binary, island_default=island_default, report=dep_report)
+            if dep_report is not None
+            else None
+        )
         # boxed:begin
         from pyscriptc import package as _package
 
@@ -2694,7 +2731,7 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
 
 def _dependency_roots(
-    source_path: Path, config: Config, island_default: bool = False
+    source_path: Path, config: Config, island_default: bool = False, report: dict[str, Any] | None = None
 ) -> tuple[list[Path], list[Path], dict[str, dict[str, str]]]:
     """The dependency source roots the compile may import (issue #398).
 
@@ -2715,16 +2752,19 @@ def _dependency_roots(
     lane and the lane hint, so a refused import names the distribution and
     what would unblock it.
 
-    A source with no declared dependencies has no roots and no resolver
-    call, so a compile that declares nothing never touches the network.
+    A source with no declared dependencies, or a project source that imports
+    nothing external, has no roots and no resolver call, so such a compile
+    never touches the network (`depsource.activation`). `report` is the
+    compile's one deps report when the caller already holds it.
     """
 
-    if not config.dependencies:
+    if report is None:
+        report = deps.compile_report(source_path)
+    if report is None:
         no_roots: list[Path] = []
         no_checker_roots: list[Path] = []
         no_lanes: dict[str, dict[str, str]] = {}
         return no_roots, no_checker_roots, no_lanes
-    report = deps.run_deps(source_path)
     roots: list[Path] = []
     checker_roots: list[Path] = []
     lanes: dict[str, dict[str, str]] = {}
@@ -2795,7 +2835,12 @@ def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
 
 
 def _stage_dependency_data(
-    source_path: Path, config: Config, args: argparse.Namespace, binary: Path, island_default: bool = False
+    source_path: Path,
+    config: Config,
+    args: argparse.Namespace,
+    binary: Path,
+    island_default: bool = False,
+    report: dict[str, Any] | None = None,
 ) -> Path | None:
     """Stage the pure wheels' data files beside the emitted binary (issue #410).
 
@@ -2811,11 +2856,12 @@ def _stage_dependency_data(
 
     from pyscriptc.deps import data_files, stage_data_files
 
-    if not config.dependencies:
-        return None
     if getattr(args, "emit", "") not in ("bin", "llvm") and not getattr(args, "run", False):
         return None
-    report = deps.run_deps(source_path)
+    if report is None:
+        report = deps.compile_report(source_path)
+    if report is None:
+        return None
     collected: list[tuple[str, list[tuple[str, bytes]]]] = []
     for package in report["packages"]:
         policy = _dependency_lane(package["name"], config, island_default=island_default)
