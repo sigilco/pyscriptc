@@ -124,3 +124,24 @@ The call-site pins run when the source needs them (issue [#1305](https://github.
 An annotation overlay applied to yt-dlp's untyped parameters moved 66 of 7,646 fenced definitions to native on the `url`-shaped parameters alone, and 223 when every remaining parameter was annotated `str`, because the wrong annotations create type-mismatch and name-resolution fences of their own.
 A class-body constant table (3,949 fences) is the larger lever, but it is a compiler feature, not an inference one.
 The [libraries and fallback guide](libraries.md) is the reference for what the fallback tier does and does not do.
+
+## Pattern 4: one typed core, three deployment tiers
+
+**When it fits.** A multi-service system where the same annotated logic runs on a CPU server, an MCU-class device or a gateway, and a GPU-adjacent ML service; the compiler never builds a GPU or MCU backend, it emits compatible output for the toolchain that already owns the platform (the issue [#496](https://github.com/sigilco/pyscriptc/issues/496) rule).
+
+**How to do it.** Keep the shared logic in one annotated file (`examples/multitarget/ingest_logic.py`), then compile the same source per tier:
+
+```bash
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin -o ingest_server
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin \
+  --target wasm32-wasi-musl -o ingest_wasm.wasm && wasmtime ingest_wasm.wasm
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin \
+  --target wasm32-wasi-p2 -o ingest_p2.wasm && wasmtime ingest_p2.wasm   # WASI 0.2 component
+mkdir -p /tmp/ib
+uv run pyscriptc compile examples/multitarget/kernels.py --emit binding -o /tmp/ib/kern
+uv run python examples/multitarget/gpu_host.py /tmp/ib                  # compiled kernels in process
+```
+
+**Receipt.** All four commands were run end to end on macOS arm64 and print the same `temp:critical` / `humidity:warn` lines from the same source as CPython 3.14 does; the WASI p2 output is a real component (`wasm-tools component wit` reads a `wasi:cli/run@0.2.x` import). The GPU host loads the compiled kernels through the generated ctypes loader and prints CPython-matching `score`/`clamped`/`level` values. `examples/multitarget/ffi_accel/` shows the third seam: a typed `--ffi` manifest binding an external native runtime, statically linked at compile time.
+
+**The limit.** The WASI surface is the preview1 surface (divergence 31: no subprocess, no sockets, preopen-only filesystem), and the p2 wrap needs `wasm-tools` on PATH. The first-cut ctypes binding covers `int`/`float`/`bool` parameters and `int`/`float`/`bool`/`None` returns only — container-shaped kernels stay host-side. A real GPU adapter is consumer-side work: the `--ffi` manifest points at the vendor's translation unit and the compiler never grows a CUDA backend.

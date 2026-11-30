@@ -126,3 +126,17 @@ The fixture `examples/access_logs.csv` holds 4000 rows. The run prints the repor
 ```
 
 Pass a second path in `--args` to write the report to a file as well. The same function is the `pipeline` workload of `benchmarks/baseline`, which carries the speed and memory numbers into the nightly gate.
+
+## Multi-target: one source, three tiers
+
+`examples/multitarget/` is one annotated program compiled per deployment tier: a native CPU binary, a WASI preview1 module for gateways, a WASI 0.2 component (`--target wasm32-wasi-p2`), and compiled kernels loaded in process through a generated ctypes loader next to real GPU-framework code. A separate `--ffi` manifest example binds an external native runtime. Each command and its printed value:
+
+```bash
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin -o /tmp/ingest_server
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin --target wasm32-wasi-musl -o /tmp/ingest_wasm.wasm
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin --target wasm32-wasi-p2 -o /tmp/ingest_p2.wasm
+mkdir -p /tmp/ib && uv run pyscriptc compile examples/multitarget/kernels.py --emit binding -o /tmp/ib/kern
+uv run python examples/multitarget/gpu_host.py /tmp/ib
+```
+
+Every tier prints the same lines CPython prints from the same source (`temp:critical`, `humidity:warn`; the GPU host prints the kernel scores and levels). The WASI runs need a WASI runtime (`wasmtime`) and the p2 wrap needs `wasm-tools` on PATH. See [proven patterns](../guide/proven-patterns.md#pattern-4-one-typed-core-three-deployment-tiers) for the shape and the limits.
