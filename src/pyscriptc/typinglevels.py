@@ -811,7 +811,44 @@ def _returned_value_kind(
     parameter the signature annotated, or a call to a function the
     module defines with a known return. A value the peek cannot lower
     leaves the return unproven, and the annotation stays missing.
+
+    A binary or unary operation takes the kind of its first operand. A
+    name takes the kind of its annotated parameter, else of the first of
+    the body's bindings that proves one, in order. The walk keeps its own
+    stack and reads each name once (issue #1457), so a name bound from
+    itself (`sql = sql + clause`), a cycle of names or a long chain of
+    bindings ends in an answer and never exhausts the interpreter stack.
     """
+
+    bindings = _body_bindings(fn)
+    pending: list[ast.expr] = [value]
+    seen: list[str] = []
+    while pending:
+        expr = pending.pop()
+        while isinstance(expr, (ast.BinOp, ast.UnaryOp)):
+            expr = expr.left if isinstance(expr, ast.BinOp) else expr.operand
+        if not isinstance(expr, ast.Name):
+            kind = _literal_value_kind(expr, returns)
+            if kind is not None:
+                return kind
+            continue
+        if expr.id in seen:
+            continue
+        seen.append(expr.id)
+        annotation = _parameter_annotation(expr.id, fn)
+        if annotation is not None:
+            kind = _annotation_value_kind(annotation)
+            if kind is not None:
+                return kind
+            continue
+        # The stack pops from the end: push in reverse to try the first
+        # binding, and everything it reads, before the next one.
+        pending.extend(reversed(bindings.get(expr.id, [])))
+    return None
+
+
+def _literal_value_kind(value: ast.expr, returns: dict[str, str]) -> str | None:
+    """The kind of a value that names no other binding, or None."""
 
     if isinstance(value, ast.Constant):
         if value.value is None:
@@ -823,12 +860,6 @@ def _returned_value_kind(
         return type(value).__name__
     if isinstance(value, ast.Dict):
         return "dict"
-    if isinstance(value, ast.BinOp):
-        return _returned_value_kind(value.left, fn, returns)
-    if isinstance(value, ast.UnaryOp):
-        return _returned_value_kind(value.operand, fn, returns)
-    if isinstance(value, ast.Name):
-        return _name_value_kind(value.id, fn, returns)
     if isinstance(value, ast.Call):
         # A call the module defines with a known return is the body's own
         # fact; a builtin's result is the alias table's, which the report
@@ -837,27 +868,31 @@ def _returned_value_kind(
     return None
 
 
-def _name_value_kind(name: str, fn: ast.FunctionDef | ast.AsyncFunctionDef, returns: dict[str, str]) -> str | None:
-    """The kind of a name the body bound to a proven value, or None.
+def _parameter_annotation(name: str, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> ast.expr | None:
+    """The annotation of the named parameter, or None.
 
-    A parameter the signature annotated is the function's own fact; a
-    local the body bound to a literal or to a call the peek proves is
-    the body's own fact. Anything else proves nothing.
+    An annotated parameter is the function's own fact: it answers for the
+    name whatever the body binds to it later.
     """
 
     for arg in list(fn.args.posonlyargs) + list(fn.args.args) + list(fn.args.kwonlyargs):
         if arg.arg == name and arg.annotation is not None:
-            return _annotation_value_kind(arg.annotation)
+            return arg.annotation
+    return None
+
+
+def _body_bindings(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, list[ast.expr]]:
+    """The values the function body binds to each plain name, in order."""
+
+    bindings: dict[str, list[ast.expr]] = {}
     for stmt in fn.body:
         if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1:
             continue
         target = stmt.targets[0]
-        if not isinstance(target, ast.Name) or target.id != name:
+        if not isinstance(target, ast.Name):
             continue
-        kind = _returned_value_kind(stmt.value, fn, returns)
-        if kind is not None:
-            return kind
-    return None
+        bindings.setdefault(target.id, []).append(stmt.value)
+    return bindings
 
 
 def _annotation_value_kind(annotation: ast.expr) -> str | None:
