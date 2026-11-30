@@ -33,6 +33,7 @@ DESCRIPTIONS: dict[str, str] = {
     "fail-on": "exit code rule for `pyscriptc coverage`",
     "stub-path": "extra stub roots, relative to this file",
     "ffi": "extern manifests, relative to this file",
+    "dependency-source": "the dependency input to use: a source name, or a path to a requirements or lock file",
     "imports": "import lane per top-level module name",
     "typing": "typing strictness levels: `mode`, and the per-level glob lists",
     "fallback": "fallback mode settings: `definitions`, or the tier `cpython`",
