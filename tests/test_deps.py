@@ -297,6 +297,14 @@ def test_hash_mismatch_is_refused(fake: dict[str, Any], tmp_path: Path) -> None:
     assert not (tmp_path / "cache" / "deps" / "blobs").exists()
 
 
+def test_report_rows_keep_the_marker_out_of_the_wheel_column(fake: dict[str, Any], tmp_path: Path) -> None:
+    fake["lock"] = pylock(
+        [wheel_entry("fast", "1.0", [("fast-1.0-cp314-cp314-win_amd64.whl", "a" * 64)], "os_name == 'nt'")]
+    )
+    (pkg,) = deps.run_deps(_script(tmp_path))["packages"]
+    assert pkg["marker"] == "os_name == 'nt'" and pkg["wheel"] is None
+
+
 def test_none_any_wheel_with_extension_is_native(fake: dict[str, Any], tmp_path: Path) -> None:
     fake["lock"] = pylock([wheel_entry("sneaky", "1.0", [("sneaky-1.0-py3-none-any.whl", sha(NATIVE_IN_ANY))])])
     fake["blobs"]["sneaky-1.0-py3-none-any.whl"] = NATIVE_IN_ANY
