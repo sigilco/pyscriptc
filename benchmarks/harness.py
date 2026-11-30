@@ -163,7 +163,7 @@ def measure_command(command: list[str]) -> Sample:
     group high-water mark, so a tiny binary and CPython look the same size.
     """
 
-    sampler = _rss_sampler()
+    sampler = rss_sampler()
     with tempfile.TemporaryDirectory(prefix="pyscriptc-sample-") as tmp:
         peak_path = Path(tmp) / "peak"
         with tempfile.TemporaryFile() as stdout, tempfile.TemporaryFile() as stderr:
@@ -175,7 +175,7 @@ def measure_command(command: list[str]) -> Sample:
             )
             stdout.seek(0)
             stderr.seek(0)
-            rss_kb, elapsed_ms = _read_peak(peak_path)
+            rss_kb, elapsed_ms = read_peak(peak_path)
             return Sample(
                 elapsed_ms=elapsed_ms,
                 rss_kb=rss_kb,
@@ -185,7 +185,9 @@ def measure_command(command: list[str]) -> Sample:
             )
 
 
-def _rss_sampler() -> Path:
+def rss_sampler() -> Path:
+    """Build (once) and return the C sampler that reads a child's ``VmHWM``."""
+
     source = Path(__file__).resolve().parent / "baseline" / "rss_sample.c"
     binary = Path(tempfile.gettempdir()) / "pyscriptc-rss-sample"
     if binary.exists() and binary.stat().st_mtime >= source.stat().st_mtime:
@@ -203,7 +205,7 @@ def _rss_sampler() -> Path:
     return binary
 
 
-def _read_peak(path: Path) -> tuple[int, float]:
+def read_peak(path: Path) -> tuple[int, float]:
     try:
         rss_text, elapsed_text = path.read_text(encoding="utf-8").split()
     except (OSError, ValueError) as exc:

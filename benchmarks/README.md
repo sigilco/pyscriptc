@@ -14,6 +14,8 @@ These folders follow [scriptc's `benchmarks/`](https://github.com/vercel-labs/sc
 | | `benchmarks/net` | the network receipt: loopback HTTP client, compiled against CPython, and sustained `http.server` throughput with p50/p99. Opt-in, no baseline gate
 | | `benchmarks/library` | the library receipt: a pure-Python PyPI package (certifi) resolved through the deps lane, compiled from the unpacked wheel, output diffed against CPython. Opt-in, no baseline gate
 
+`benchmarks/app_receipts` is the application receipt: a scenario directory compiled per variant, byte-compared with pinned CPython, and measured into versioned JSON (`.agents/docs/benchmarks/app-receipts.md`). Opt-in, no baseline gate.
+
 ```bash
 uv run python -m benchmarks.baseline.run --check
 uv run python -m benchmarks.runtime.run --runs=5
@@ -23,6 +25,7 @@ uv run python -m benchmarks.compat.score --out benchmarks/compat/iterations/NNN.
 uv run python -m benchmarks.compat.delta
 uv run python -m benchmarks.net.run
 uv run python -m benchmarks.library.run
+uv run python -m benchmarks.app_receipts.run
 ```
 
 A row is timed only after its stdout matches CPython. A call outside the lowered subset, or any syntax outside `gates-v1`, is a fence: the runner records it and does not emit a time.
