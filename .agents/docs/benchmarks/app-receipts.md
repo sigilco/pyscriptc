@@ -27,6 +27,7 @@ A scenario is a directory with a `scenario.toml`. `scenarios/smoke/` is the refe
 | `source` | the source tree directory; it is copied before use |
 | `entry` | the file or package directory to compile, relative to `source` |
 | `lock` | optional `pylock.toml` or `uv.lock`; recorded by digest |
+| `network` | true when preparing the scenario may download locked artifacts; omitted from the default scenario list unless `PYSC_NETWORK_TESTS=1` |
 | `iterations` | samples per timed metric, default 5 |
 | `timeout`, `compile_timeout` | seconds per program run (60) and per compile (600) |
 | `inputs.args` | program arguments, given to the oracle and the artifact |
@@ -83,6 +84,8 @@ Every measurement is an object with `status`: `measured` with its fields, or `un
 | measurement | fields when measured |
 | --- | --- |
 | `dependencies` | `provider`, `distributions` |
+
+A lock-backed scenario without `dependencies.site` uses the locked artifact provider: the same target-wheel selection, sha256 verification and exact wheel extraction as bundle staging. Its extension evidence `dependencyArtifacts` records every artifact filename, sha256, tag, per-distribution payload size and license-tree presence.
 | `oracle` | `exitCode`, `stdoutBytes`, `stdoutSha256`, `stderrBytes`, `stderrSha256`, `matchesExpected` |
 | `compile` | `durationMs` |
 | `parity` | `stdout`, `stderr`, `exitCode` (booleans), `actualExitCode`, `firstRunMs` |

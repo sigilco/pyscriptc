@@ -1087,3 +1087,12 @@ jobs:
         env:
           PYSC_NETWORK_TESTS: "1"
         run: uv run pytest -q tests/test_deps_receipt.py
+      - name: The dependency artifact receipt matrix compiles and matches CPython
+        env:
+          PYSC_NETWORK_TESTS: "1"
+        run: >-
+          uv run python -m benchmarks.app_receipts.run
+          benchmarks/app_receipts/scenarios/deps-pure
+          benchmarks/app_receipts/scenarios/deps-pyyaml
+          benchmarks/app_receipts/scenarios/deps-cryptography
+          --outdir nightly/app-receipts

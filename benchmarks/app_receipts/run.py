@@ -20,10 +20,17 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
+import tomllib
 from pathlib import Path
 
+from benchmarks.app_receipts.artifact_dependencies import (
+    DependencyArtifacts,
+    LockedArtifactProvider,
+    dependency_manifest_payload,
+)
 from benchmarks.app_receipts.dependencies import LockedSiteDirectory
 from benchmarks.app_receipts.harness import (
     Extensions,
@@ -39,7 +46,14 @@ SCENARIOS = Path(__file__).resolve().parent / "scenarios"
 
 
 def default_scenarios() -> list[Path]:
-    return sorted(path.parent for path in SCENARIOS.glob(f"*/{MANIFEST_NAME}"))
+    paths = sorted(path.parent for path in SCENARIOS.glob(f"*/{MANIFEST_NAME}"))
+    if os.environ.get("PYSC_NETWORK_TESTS") == "1":
+        return paths
+    return [
+        path
+        for path in paths
+        if not tomllib.loads((path / MANIFEST_NAME).read_text(encoding="utf-8")).get("network", False)
+    ]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -91,11 +105,25 @@ def main(argv: list[str] | None = None) -> int:
         print("two scenarios share a name, so their receipts would overwrite each other", file=sys.stderr)
         return 2
 
-    extensions = Extensions(
-        dependencies=LockedSiteDirectory(Path(args.deps_site).resolve()) if args.deps_site else None
-    )
     failures = 0
     for scenario in scenarios:
+        artifact_backed = (
+            scenario.lock is not None
+            and scenario.lock.name.startswith("pylock")
+            and not args.deps_site
+            and scenario.dependency_site is None
+        )
+        extensions = Extensions(
+            dependencies=(
+                LockedSiteDirectory(Path(args.deps_site).resolve())
+                if args.deps_site
+                else LockedArtifactProvider()
+                if artifact_backed
+                else None
+            ),
+            payload_readers=(dependency_manifest_payload,) if artifact_backed else (),
+            measurers=(DependencyArtifacts(),) if artifact_backed else (),
+        )
         try:
             document = measure_scenario(
                 scenario,
