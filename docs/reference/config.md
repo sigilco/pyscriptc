@@ -13,7 +13,8 @@ Sources, nearest first:
 3. The script's own PEP 723 inline metadata (`# /// script`), read for `requires-python` and `dependencies`.
 
 Nearest directory wins between the two TOML sources.
-Project config wins over PEP 723 for the keys it sets; PEP 723 is the only source of script dependency metadata.
+Project config wins over PEP 723 for the keys it sets.
+Dependency declarations are not config: [Dependencies](dependencies.md) states which manifest or lock is read and what `dependency-source` selects.
 
 ## Keys
 
@@ -27,6 +28,7 @@ target = ""           # zig cc cross-compilation triple
 fail-on = "any"       # exit rule for pyscriptc coverage
 stub-path = "stubs"   # extra stub roots, relative to this file
 ffi = "ffi.toml"      # extern manifests, relative to this file
+dependency-source = "auto"  # which manifest or lock supplies dependencies
 
 [tool.pyscriptc.imports]
 orjson = "replace"    # curated native replacement
@@ -124,7 +126,8 @@ A script may open with:
 
 The block is parsed as TOML.
 More than one `# /// script` block is an error.
-`requires-python` and `dependencies` are validated and reported by `pyscriptc config`; resolving the dependencies is the separate `pyscriptc deps` command.
+`requires-python` and `dependencies` are validated and reported by `pyscriptc config`.
+A compile resolves them, and the same model covers `pyproject.toml`, lock and requirements inputs; see [Dependencies](dependencies.md).
 
 Each dependency is also mapped to a lane, shown by `pyscriptc config` as `dependency-lanes` in its JSON.
 The `[imports]` table wins when it names the distribution or its import name; otherwise the offline import classifier decides.

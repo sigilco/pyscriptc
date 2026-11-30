@@ -108,6 +108,7 @@ export default {
       children: [
         { title: "CLI", path: "/reference/cli/" },
         { title: "Config", path: "/reference/config/" },
+        { title: "Dependencies", path: "/reference/dependencies/" },
         { title: "Diagnostics", path: "/reference/diagnostics/" },
         { title: "Divergences from CPython", path: "/reference/divergences/" },
         { title: "Runtime pack and licenses", path: "/reference/runtime-pack/" },
