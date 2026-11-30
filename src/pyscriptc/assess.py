@@ -22,6 +22,7 @@ from typing import Any
 from pyscriptc import coverage, imports, stdlib_queue, verify
 from pyscriptc.emit._ir import _str_map
 from pyscriptc.errors import IRError
+from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.reflection import mechanism_of, routes_to_island
 
 SCHEMA_VERSION = 1
@@ -269,6 +270,26 @@ def _typing_section(target: Path, target_files: list[str]) -> dict[str, Any]:
     return typinglevels.typing_report(policy, files, findings)
 
 
+def _extern_manifests(target: Path, paths: list[str]) -> list[FfiManifest]:
+    """The extern manifests a compile of the target loads, refusals included.
+
+    The `--ffi` paths come first, then the `ffi` key of the target's config.
+    The loader is the compile's own, so a bad manifest fails the assessment
+    with the same PS4xxx code. A config that does not load declares no
+    manifests here: the coverage pass reports that failure.
+    """
+
+    from pyscriptc import cli
+    from pyscriptc.config import Config, load_config
+
+    try:
+        config = load_config(target)
+    except Exception:
+        config = Config()
+    cli._load_compiler()
+    return cli._load_ffi(argparse.Namespace(ffi=paths), config)
+
+
 def assess(
     target: Path,
     *,
@@ -281,7 +302,11 @@ def assess(
     timeout: float = verify.DEFAULT_TIMEOUT,
     compile_args: Any = None,
 ) -> dict[str, Any]:
-    """Run full assessment on target."""
+    """Run full assessment on target.
+
+    `compile_args.ffi` names extern manifests; they and the config's own
+    apply to every analysis pass, as they do to a compile of the target.
+    """
     target = Path(target)
     if not target.exists():
         raise IRError(f"source not found: {target}")
@@ -289,10 +314,11 @@ def assess(
 
     argv = list(run_argv or [])
     stdin = Path(stdin_path).read_bytes() if stdin_path and Path(stdin_path).exists() else b""
+    manifests = _extern_manifests(target, list(getattr(compile_args, "ffi", None) or []))
 
     # 1. Run coverage
     try:
-        cov_report = coverage.build_report(target)
+        cov_report = coverage.build_report(target, ffi=manifests)
     except Exception as exc:
         cov_report = {
             "schemaVersion": 2,
@@ -315,7 +341,7 @@ def assess(
 
     # 2. Run imports
     try:
-        imp_report = imports.build_report(target)
+        imp_report = imports.build_report(target, ffi=manifests)
     except Exception as exc:
         imp_report = {
             "schemaVersion": 2,
@@ -631,7 +657,10 @@ def assess(
                 "distribution": item.get("distribution", ""),
             }
         )
-        if not is_own and routing != "native" and imp_name not in untyped_imports_needed:
+        # A manifest-bound import has no island route to recommend, whatever
+        # fences its uses carry.
+        extern_bound = item.get("source", "") == imports.SOURCE_MANIFEST
+        if not is_own and not extern_bound and routing != "native" and imp_name not in untyped_imports_needed:
             if imp_name not in sys.stdlib_module_names and imp_name not in stdlib_queue.QUEUE:
                 untyped_imports_needed[imp_name] = {
                     "name": imp_name,
