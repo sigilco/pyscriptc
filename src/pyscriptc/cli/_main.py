@@ -1956,9 +1956,7 @@ def _check_overlap_disabled() -> bool:
     return os.environ.get("PYSC_NO_CHECK_OVERLAP", "") in ("1", "true", "yes")
 
 
-def _bundle_artifact_manifest(
-    source_path: Path, dep_roots: list[str], excluded_roots: list[str]
-) -> Any:
+def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_roots: list[str]) -> Any:
     """The locked wheels a bundle stages for this host's runtime target (issue #1462).
 
     Resolution reuses the cached lock the compile's deps report produced;
