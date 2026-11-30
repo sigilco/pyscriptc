@@ -1,0 +1,40 @@
+# The one scenario that proves the harness end to end. It measures nothing
+# interesting on purpose: no dependency, no island, two compile variants.
+schema = 1
+name = "smoke"
+description = "Count the words of an input file; checks stdout, stderr and a non-zero exit."
+source = "src"
+entry = "main.py"
+iterations = 5
+timeout = 30
+
+[inputs]
+args = ["words.txt"]
+files = ["inputs/words.txt"]
+
+[oracle]
+command = ["{python}", "{entry}"]
+
+[expected]
+stdout = "expected/stdout"
+stderr = "expected/stderr"
+exit_code = 3
+
+[[variants]]
+name = "native"
+compile = ["--skip-check"]
+
+[variants.planes]
+requires_libpython = false
+module_top_level = "native"
+max_island = 0
+max_demoted = 0
+native = ["count_words", "main"]
+
+[[variants]]
+name = "debug-info"
+compile = ["--skip-check", "--debug-info"]
+
+[variants.planes]
+requires_libpython = false
+max_island = 0
