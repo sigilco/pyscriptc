@@ -18,7 +18,9 @@ from typing import Any
 import pytest
 from tests.test_deps import make_wheel, pylock, sha, wheel_entry
 
-from pyscriptc import cli, deps, depsource
+from pyscriptc import cli, deps, depsource, embed
+from pyscriptc.bundleartifacts import select_wheels
+from pyscriptc.bundletarget import target_from_lock
 from pyscriptc.config import ConfigError, load_config
 from pyscriptc.depsource import AmbiguousSourceError, DepsError, StaleLockError
 
@@ -406,6 +408,15 @@ def test_the_manifest_dependencies_key_the_cache_lock(uv: dict[str, Any], tmp_pa
     assert deps.run_deps(root)["lockProvenance"] == "resolved"
 
 
+def test_the_resolved_lock_text_feeds_bundle_wheel_selection(uv: dict[str, Any], tmp_path: Path) -> None:
+    """The normalized result is the input of the target artifact selection (#1461)."""
+    root = tree(tmp_path / "p", {"pyproject.toml": PROJECT})
+    resolution = deps.resolve(deps.load_spec(root))
+    target = target_from_lock(embed.read_lock(), "linux-x86_64")
+    (chosen,) = select_wheels(resolution.lock_text, target)
+    assert (chosen.distribution, chosen.sha256) == ("tinydep", sha(TINY))
+
+
 def test_the_artifact_manifest_carries_provenance_and_every_wheel(uv: dict[str, Any], tmp_path: Path) -> None:
     uv["lock"] = pylock(
         [
@@ -427,6 +438,7 @@ def test_the_artifact_manifest_carries_provenance_and_every_wheel(uv: dict[str, 
     assert document["provenance"] == record and document["schema"] == 1
     rows = {p["name"]: p for p in document["packages"]}
     assert [w["sha256"] for w in rows["fast"]["wheels"]] == ["a" * 64, "b" * 64]
+    assert "https://" not in path.read_text(encoding="utf-8")
     assert rows["tinydep"]["source_root"]
     text = deps.render_text(report)
     assert "input: pyproject" in text

@@ -514,6 +514,22 @@ _ENTRIES = (
         "Fix the metadata or lock as the message says; pyscriptc never builds sdists, so pick a version with a wheel.",
     ),
     Diagnostic(
+        "PS3103",
+        "ambiguous dependency sources",
+        "A project holds two lock artifacts (uv.lock and pylock.toml), or loose manifests "
+        "(`[project].dependencies`, requirements.in, requirements.txt) that declare different dependencies. "
+        "pyscriptc does not guess which one is intended.",
+        'Name the source with `dependency-source = "..."` in [tool.pyscriptc] or pyscriptc.toml, '
+        "or remove the source you do not use.",
+    ),
+    Diagnostic(
+        "PS3104",
+        "stale dependency lock",
+        "A dependency that `[project].dependencies` or a PEP 723 block declares is missing from the lock "
+        "artifact that takes precedence over it.",
+        "Update the lock (`uv lock`, or re-export pylock.toml), or select the manifest with `dependency-source`.",
+    ),
+    Diagnostic(
         "PS3105",
         "bundle target not described",
         (
