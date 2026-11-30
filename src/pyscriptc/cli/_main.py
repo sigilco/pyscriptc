@@ -22,9 +22,6 @@ from typing import Any
 import pyscriptc
 from pyscriptc import (
     bindeps,
-    bundleartifacts,
-    bundlestaging,
-    bundletarget,
     embed,
     engine_gate,
     island_engine,
@@ -1961,7 +1958,7 @@ def _check_overlap_disabled() -> bool:
 
 def _bundle_artifact_manifest(
     source_path: Path, dep_roots: list[str], excluded_roots: list[str]
-) -> bundleartifacts.ArtifactManifest:
+) -> Any:
     """The locked wheels a bundle stages for this host's runtime target (issue #1462).
 
     Resolution reuses the cached lock the compile's deps report produced;
@@ -1971,6 +1968,8 @@ def _bundle_artifact_manifest(
     as well as its distribution spelling, so `yaml` stages `PyYAML`), and
     `--bundle-exclude` drops the roots the host still supplies.
     """
+    from pyscriptc import bundleartifacts, bundlestaging, bundletarget
+
     resolution = deps.resolve(deps.load_spec(source_path))
     target = bundletarget.target_from_lock(embed.read_lock(), embed.host_platform())
     manifest = bundleartifacts.resolve_manifest(resolution.lock_text, target, deps.cache_root())
@@ -2658,10 +2657,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # program's import roots need. A root no locked wheel provides — and a
         # compile with no dependency source at all — keeps the host-scan
         # staging as a warned legacy fallback.
-        artifact_manifest: bundleartifacts.ArtifactManifest | None = None
+        artifact_manifest: Any | None = None
         host_roots: list[str] = []
         if resolved_embed == "bundle":
             if dep_report is not None:
+                from pyscriptc import bundlestaging
+
                 artifact_manifest = _bundle_artifact_manifest(
                     source_path, dep_roots, getattr(args, "bundle_exclude", []) or []
                 )
