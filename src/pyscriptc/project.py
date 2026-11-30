@@ -69,6 +69,14 @@ def lower_script(
     pyproject: Path,
     name: str,
     bridge: Any = None,
+    ffi: list[Any] | None = None,
+    target: str | None = None,
+    dep_roots: list[Path] | None = None,
+    dep_lane_report: dict[str, dict[str, str]] | None = None,
+    resource_root: str = "",
+    compile_config: Any = None,
+    staged_data: list[tuple[Path, bytes]] | None = None,
+    bridged: bool = False,
 ) -> tuple[dict[str, Any], str]:
     """The IR for one console script's binary.
 
@@ -81,17 +89,49 @@ def lower_script(
     process exit code, the contract the generated console script has
     (`sys.exit(main())`). A module-level script body in the entry module is
     the fallback when the attribute is not a lowered function.
+
+    The remaining arguments are the main compile pipeline's (issue #1467):
+    FFI manifests, the cross-compile triple, the resolved dependency roots
+    and lane report, the staged data root, the loaded config and the
+    program's staged data files. Project mode adds no lowering of its own:
+    a console script compiles exactly the way a program directory does.
     """
 
-    target = config.entry_points(pyproject)[name]
-    module, attr = target.split(":")
+    spec = script_entry(pyproject, name)
+    module, attr = spec.split(":")
     entry_file = script_file(pyproject, module)
     root = _tree_root(entry_file, module, pyproject)
     prefix = prefix_of(module, root)
-    merged, _source = lower_directory(root, program_mode=True, bridge=bridge, entry=module, prefix=prefix)
+    merged, _source = lower_directory(
+        root,
+        program_mode=True,
+        bridge=bridge,
+        entry=module,
+        prefix=prefix,
+        ffi=ffi,
+        target=target,
+        dep_roots=dep_roots,
+        dep_lane_report=dep_lane_report,
+        resource_root=resource_root,
+        config=compile_config,
+        staged_data=staged_data,
+        bridged=bridged,
+    )
     merged["sourceFile"] = str(entry_file)
     _retarget_entry(merged, module, attr)
     return merged, ""
+
+
+def tree_root(pyproject: Path, module: str) -> Path:
+    """The compile unit of a console script: the directory the tree walk covers.
+
+    A module inside a package lowers with its package; a top-level module
+    lowers with the first project root. The compile pipeline reads this as
+    its `source`, so dependency discovery, import scans and the checker see
+    the same tree `lower_script` lowers.
+    """
+
+    return _tree_root(script_file(pyproject, module), module, pyproject)
 
 
 def script_file(pyproject: Path, module: str) -> Path:
