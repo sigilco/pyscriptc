@@ -735,12 +735,10 @@ def build_parser() -> argparse.ArgumentParser:
     doctor_parser.add_argument("--json", action="store_true", help="print the report as JSON")
     deps_parser: argparse.ArgumentParser = sub.add_parser(
         "deps",
-        help="resolve PyPI dependencies (PEP 723 or pyproject) and cache pure-Python wheels",
+        help="resolve a project's declared PyPI dependencies and cache pure-Python wheels",
         parents=[common],
     )
-    deps_parser.add_argument(
-        "source", help="a .py script with a `# /// script` block, a pyproject.toml or its directory"
-    )
+    deps_parser.add_argument("source", help="a script, a project directory, or a pyproject, requirements or lock file")
     deps_parser.add_argument("--json", action="store_true", help="print the report as JSON")
     deps_parser.add_argument("--frozen", action="store_true", help="use the existing lock, never resolve")
     deps_parser.add_argument("--upgrade", action="store_true", help="re-resolve to the newest allowed versions")
@@ -2025,11 +2023,21 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # installed per lowering pass (`lower_once`): the gate may lower
         # the tree twice, and the context is a module-level switch.
         # boxed:end
-        dep_roots, checker_roots, dep_lanes = _dependency_roots(source_path, config, island_default=island_default)
+        # One resolution feeds the module roots and the data staging.
+        dep_report = deps.compile_report(source_path)
+        dep_roots, checker_roots, dep_lanes = (
+            _dependency_roots(source_path, config, island_default=island_default, report=dep_report)
+            if dep_report is not None
+            else ([], [], {})
+        )
         binary: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
         if ((args.target and "windows" in args.target) or sys.platform == "win32") and not binary.suffix:
             binary = binary.with_suffix(".exe")
-        data_root = _stage_dependency_data(source_path, config, args, binary, island_default=island_default)
+        data_root = (
+            _stage_dependency_data(source_path, config, args, binary, island_default=island_default, report=dep_report)
+            if dep_report is not None
+            else None
+        )
         # boxed:begin
         from pyscriptc import package as _package
 
@@ -2694,7 +2702,7 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
 
 def _dependency_roots(
-    source_path: Path, config: Config, island_default: bool = False
+    source_path: Path, config: Config, island_default: bool = False, report: dict[str, Any] | None = None
 ) -> tuple[list[Path], list[Path], dict[str, dict[str, str]]]:
     """The dependency source roots the compile may import (issue #398).
 
@@ -2715,16 +2723,19 @@ def _dependency_roots(
     lane and the lane hint, so a refused import names the distribution and
     what would unblock it.
 
-    A source with no declared dependencies has no roots and no resolver
-    call, so a compile that declares nothing never touches the network.
+    A source with no declared dependencies, or a project source that imports
+    nothing external, has no roots and no resolver call, so such a compile
+    never touches the network (`depsource.activation`). `report` is the
+    compile's one deps report when the caller already holds it.
     """
 
-    if not config.dependencies:
+    if report is None:
+        report = deps.compile_report(source_path)
+    if report is None:
         no_roots: list[Path] = []
         no_checker_roots: list[Path] = []
         no_lanes: dict[str, dict[str, str]] = {}
         return no_roots, no_checker_roots, no_lanes
-    report = deps.run_deps(source_path)
     roots: list[Path] = []
     checker_roots: list[Path] = []
     lanes: dict[str, dict[str, str]] = {}
@@ -2795,7 +2806,12 @@ def _collect_program_data(source_path: Path) -> list[tuple[Path, bytes]]:
 
 
 def _stage_dependency_data(
-    source_path: Path, config: Config, args: argparse.Namespace, binary: Path, island_default: bool = False
+    source_path: Path,
+    config: Config,
+    args: argparse.Namespace,
+    binary: Path,
+    island_default: bool = False,
+    report: dict[str, Any] | None = None,
 ) -> Path | None:
     """Stage the pure wheels' data files beside the emitted binary (issue #410).
 
@@ -2811,11 +2827,12 @@ def _stage_dependency_data(
 
     from pyscriptc.deps import data_files, stage_data_files
 
-    if not config.dependencies:
-        return None
     if getattr(args, "emit", "") not in ("bin", "llvm") and not getattr(args, "run", False):
         return None
-    report = deps.run_deps(source_path)
+    if report is None:
+        report = deps.compile_report(source_path)
+    if report is None:
+        return None
     collected: list[tuple[str, list[tuple[str, bytes]]]] = []
     for package in report["packages"]:
         policy = _dependency_lane(package["name"], config, island_default=island_default)

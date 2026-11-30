@@ -1,12 +1,14 @@
 """`pyscriptc deps`: resolve PyPI dependencies and materialise pure-Python wheels.
 
 Partial slice of PyPI support.
-Dependencies come from a PEP 723 `# /// script` block or `[project].dependencies`
-in `pyproject.toml`. `uv` resolves them (universal, for the host CPython
-minor) into a PEP 751 lock (`pylock.*.toml`), never building an sdist, so no
-`setup.py` or build backend runs. Packages behind environment markers stay in
-the lock and are classified too, so the lane table is a superset. Every locked
-distribution lands in one lane:
+`depsource` picks the one dependency input of a source (a PEP 723 block,
+`[project].dependencies`, `uv.lock`, `pylock.toml` or a requirements file).
+`resolve` turns it into one PEP 751 lock with its provenance: lock artifacts
+are consumed as they are, loose manifests go through `uv` (universal, for the
+target CPython minor) into a cached `pylock.*.toml`. No sdist is ever built, so
+no `setup.py` or build backend runs. Packages behind environment markers stay
+in the lock and are classified too, so the lane table is a superset. Every
+locked distribution lands in one lane:
 
 - `pure`: a `none-any` wheel exists. It is downloaded, checked against the
   lock's sha256 and its own RECORD, and unpacked into the content-addressed
@@ -41,21 +43,20 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict
 
-from pyscriptc import depircache
-from pyscriptc.config import ConfigError, read_pep723
-from pyscriptc.errors import SpikeError
+from pyscriptc import depircache, depsource
+from pyscriptc.depsource import DepsError, Selection, StaleLockError, normalize_name, requirement_name
 from pyscriptc.log import emit_event
 from pyscriptc.target import TARGET_MINOR
 
-DEPS_CODE = "PS3101"
 LOCK_TOOL_KEY = "pyscriptc"
 EXTENSION_SUFFIXES = (".so", ".pyd", ".dylib", ".dll")
 SKIPPED_ANYWHERE = "tests"
 UNKNOWN_IMPORT_NAMES = "unknown"
 UNPACK_SCHEMA_VERSION = 2
 SDIST = 1
-
-NAME_RE = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
+LOCAL = 2  # a directory, VCS or non-wheel archive entry of a lock
+EMPTY_LOCK = 'lock-version = "1.0"\ncreated-by = "pyscriptc"\n'
+MANIFEST_SCHEMA = 1
 
 LANE_HINTS = {
     "pure": "compile from source",
@@ -75,11 +76,6 @@ POLICY_HINTS = {
 }
 
 
-class DepsError(SpikeError):
-    def __init__(self, message: str) -> None:
-        super().__init__(DEPS_CODE, message)
-
-
 def _toml_loads(text: str) -> Dict[str, Any]:
     try:
         import tomllib
@@ -96,13 +92,14 @@ def _toml_loads(text: str) -> Dict[str, Any]:
 
 @dataclass(frozen=True)
 class DepSpec:
-    """What the user asked for: one script or one project."""
+    """The selected dependency input of one script or one project."""
 
     origin: Path
     kind: str  # "script" or "project"
     requires_python: str | None
     first_requirement: str
     all_requirements: str  # newline-joined, "" when none
+    selection: Selection
 
     def requirement_list(self) -> list[str]:
         """The requirement strings in order, [] when none."""
@@ -112,111 +109,37 @@ class DepSpec:
 
     @property
     def root(self) -> Path:
-        return self.origin.parent
+        return self.selection.project_dir
 
     @property
     def lock_path(self) -> Path:
-        if self.kind == "script":
-            return self.root / f"pylock.{self.origin.stem}.toml"
+        """The lock this input caches into: pyscriptc's output, never a user input."""
+        script = self.selection.script
+        if self.kind == "script" and script is not None:
+            return script.parent / f"pylock.{script.stem}.toml"
+        manifest = self.selection.manifest
+        if self.selection.kind == depsource.KIND_REQUIREMENTS and manifest is not None:
+            if manifest.name not in (depsource.REQUIREMENTS_IN, depsource.REQUIREMENTS_TXT):
+                return self.root / f"pylock.{manifest.stem.replace('.', '-')}.toml"
         return self.root / "pylock.pyscriptc.toml"
 
-    @property
-    def uv_lock(self) -> Path:
-        """uv's own lock, honoured when present (never written by us)."""
-        if self.kind == "script":
-            return self.origin.with_name(self.origin.name + ".lock")
-        return self.root / "uv.lock"
 
-
-def normalize_name(name: str) -> str:
-    """PEP 503 normalised project name."""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def requirement_name(requirement: str) -> str:
-    match = NAME_RE.match(requirement)
-    if match is None:
-        raise DepsError(f"cannot read a project name from requirement {requirement!r}")
-    name: str | None = match.group(1)
-    if name is None:
-        raise DepsError(f"cannot read a project name from requirement {requirement!r}")
-    return normalize_name(name)
-
-
-def _pep723_table(meta: Dict[str, Any] | None) -> Dict[str, Any]:
-    """The PEP 723 table, `{}` when the script block is absent."""
-    if meta is None:
-        return {}
-    return meta
-
-
-def _opt_str(table: Dict[str, Any], key: str) -> str | None:
-    """A string-valued table entry, None when absent (Any read proven at the site)."""
-    if key not in table:
-        return None
-    value: str = table[key]
-    return value
-
-
-def _opt_list(table: Dict[str, Any], key: str) -> list[str] | None:
-    """A list-of-strings table entry, None when absent or mistyped."""
-    if key not in table:
-        return None
-    value: list[str] = table[key]
-    if not isinstance(value, list):
-        raise DepsError(f"{key} must be a list of requirement strings")
-    for item in value:
-        if not isinstance(item, str):
-            raise DepsError(f"{key} must be a list of requirement strings")
-    return value
-
-
-def _check_requirements(value: list[str] | None, where: str) -> tuple[str, str]:
-    """Validate the requirement list.
-
-    The tuple carries (first requirement, all requirements joined with
-    newlines) so a one-element requirement list and a many-element one
-    share the fixed two-field shape the record holds; the empty list is
-    ("", "").
-    """
-    if value is None:
-        return ("", "")
-    for item in value:
-        if not isinstance(item, str):
-            raise DepsError(f"{where} must be a list of requirement strings")
-        requirement_name(item)
-    if not value:
-        return ("", "")
-    first: str = value[0]
-    return (first, "\n".join(value))
+def spec_of(selection: Selection) -> DepSpec:
+    requirements: list[str] = list(selection.requirements)
+    first = requirements[0] if requirements else ""
+    kind = "script" if selection.script is not None else "project"
+    return DepSpec(selection.origin, kind, selection.requires_python, first, "\n".join(requirements), selection)
 
 
 def load_spec(path: Path) -> DepSpec:
-    """Read dependencies from a `.py` script, a `pyproject.toml` or a directory holding one."""
-    path = path.resolve()
-    if path.is_dir():
-        path = path / "pyproject.toml"
-    if not path.is_file():
-        raise DepsError(f"{path}: not found (expected a .py script, a pyproject.toml or a project directory)")
-    text = path.read_text(encoding="utf-8")
-    if path.name == "pyproject.toml":
-        data: Dict[str, Any] = _toml_loads(text)
-        project: Dict[str, Any] = {}
-        if "project" in data:
-            project = data["project"]
-        checked = _check_requirements(_opt_list(project, "dependencies"), "[project].dependencies")
-        wants_python = _opt_str(project, "requires-python")
-        return DepSpec(path, "project", wants_python, checked[0], checked[1])
-    try:
-        meta_block: Dict[str, Any] | None = read_pep723(text)
-    except ConfigError as exc:
-        failed: Dict[str, Any] | None = None
-        meta_block = failed
-        raise DepsError(str(exc)) from exc
-    meta_table: Dict[str, Any] = _pep723_table(meta_block)
-    checked = _check_requirements(_opt_list(meta_table, "dependencies"), "PEP 723 `dependencies`")
-    wants_python = _opt_str(meta_table, "requires-python")
-    return DepSpec(path, "script", wants_python, checked[0], checked[1])
+    """The dependency input of a script, a project directory, a manifest or a lock."""
+    selection = depsource.discover(path)
+    if selection.kind == depsource.KIND_NONE and selection.script is None and not selection.explicit:
+        raise DepsError(
+            f"{selection.origin}: no dependency source found (a pyproject.toml, uv.lock, pylock.toml, "
+            "requirements.in or requirements.txt)"
+        )
+    return spec_of(selection)
 
 
 # ---------------------------------------------------------------- lock
@@ -273,8 +196,21 @@ def input_digest(spec: DepSpec, python: str) -> str:
     parts.append(json.dumps(python))
     parts.append(', "requires-python": ')
     parts.append(json.dumps(requires))
+    # A requirements input also depends on its includes, constraints and index
+    # options, so the content of every file in the include closure is keyed.
+    files = spec.selection.requirement_files
+    if files:
+        hashes: list[str] = []
+        for one in files:
+            hashes.append(file_digest(one.read_bytes()))
+        parts.append(', "requirement-files": ')
+        parts.append(json.dumps(hashes))
     payload = "{" + "".join(parts) + "}"
     return hashlib.sha256(payload.encode()).hexdigest()
+
+
+def file_digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
 
 
 def parse_pylock(text: str) -> list[LockedPackage]:
@@ -294,6 +230,11 @@ def parse_pylock(text: str) -> list[LockedPackage]:
         wheel_rows: list[Dict[str, Any]] = []
         if "wheels" in e:
             wheel_rows = e["wheels"]
+        # A direct wheel reference locks as an `archive` entry (PEP 751).
+        if "archive" in e:
+            archive: Dict[str, Any] = e["archive"]
+            if _archive_location(archive).endswith(".whl"):
+                wheel_rows = [archive]
         for wheel in wheel_rows:
             w: Dict[str, Any] = wheel
             url: str = ""
@@ -322,16 +263,30 @@ def parse_pylock(text: str) -> list[LockedPackage]:
         if "marker" in e:
             marker_value: str = e["marker"]
             marker = marker_value
+        flags: int = SDIST if "sdist" in e else 0
+        if "directory" in e or "vcs" in e or ("archive" in e and not wheels):
+            flags = flags | LOCAL
         packages.append(
             LockedPackage(
                 normalize_name(e["name"]),
                 _version_string(e),
                 wheels,
-                SDIST if "sdist" in e else 0,
+                flags,
                 marker,
             )
         )
     return _sort_packages_by_name(packages)
+
+
+def _archive_location(archive: Dict[str, Any]) -> str:
+    """The URL or path of an `archive` entry, "" when it names neither."""
+    if "url" in archive:
+        url: str = archive["url"]
+        return url
+    if "path" in archive:
+        path: str = archive["path"]
+        return path
+    return ""
 
 
 def _sort_packages_by_name(packages: list[LockedPackage]) -> list[LockedPackage]:
@@ -366,6 +321,15 @@ def _version_string(entry: Dict[str, Any]) -> str:
 
 
 def lock_digest(text: str) -> str | None:
+    """The input digest a pyscriptc cache lock was resolved from, else None."""
+    return _lock_tool_value(text, "input-digest")
+
+
+def _locked_resolver(text: str) -> str | None:
+    return _lock_tool_value(text, "resolver")
+
+
+def _lock_tool_value(text: str, key: str) -> str | None:
     data: Dict[str, Any] = _toml_loads(text)
     if "tool" not in data:
         return None
@@ -373,9 +337,9 @@ def lock_digest(text: str) -> str | None:
     if LOCK_TOOL_KEY not in tool_block:
         return None
     tool: Dict[str, Any] = tool_block[LOCK_TOOL_KEY]
-    if "input-digest" not in tool:
+    if key not in tool:
         return None
-    value: str = tool["input-digest"]
+    value: str = tool[key]
     return value
 
 
@@ -423,44 +387,182 @@ def _uv(args: list[str], cwd: Path) -> str:
     return proc.stdout
 
 
-def resolve(spec: DepSpec, *, frozen: bool = False, upgrade: bool = False, offline: bool = False) -> tuple[str, str]:
-    """Return (pylock text, provenance). Provenance is `uv.lock`, `lock` (reused) or `resolved`."""
-    # `[*a, *b]` does not lower: append in order instead, so the command
-    # line is identical without the star. The offline flag comes last, as
-    # the starred concat put it.
-    common: list[str] = []
+@dataclass(frozen=True)
+class Resolution:
+    """The normalized result every consumer of a project's dependencies reads."""
+
+    spec: DepSpec
+    lock_text: str  # PEP 751
+    status: str  # "uv.lock", "pylock", "lock" (cache reused), "resolved" or "none"
+    lock: Path  # the lock artifact consumed, or the cache lock
+    resolver: str | None  # the uv command that produced the lock; None when read directly
+    input_digest: str  # over the declared inputs
+    lock_digest: str  # sha256 of the lock artifact
+    packages: list[LockedPackage]  # every locked distribution with all its wheels
+
+    def provenance(self) -> Dict[str, Any]:
+        selection = self.spec.selection
+        manifest = selection.manifest
+        record: Dict[str, Any] = {}
+        record["kind"] = selection.kind
+        record["status"] = self.status
+        record["manifest"] = str(manifest) if manifest is not None else None
+        record["requirementFiles"] = [str(one) for one in selection.requirement_files]
+        record["lock"] = None if self.status == "none" else str(self.lock)
+        record["resolver"] = self.resolver
+        record["inputDigest"] = self.input_digest
+        record["lockDigest"] = self.lock_digest
+        record["shadowed"] = list(selection.shadowed)
+        return record
+
+
+def _command_label(args: list[str], replaced: Dict[str, str]) -> str:
+    """The resolver command with machine-local paths replaced by stable names."""
+    words: list[str] = ["uv"]
+    for one in args:
+        words.append(replaced.get(one, one))
+    return " ".join(words)
+
+
+def _locked_packages(selection: Selection, text: str) -> list[LockedPackage]:
+    """The lock's distributions, without the project's own source-tree entry."""
+    found: list[LockedPackage] = []
+    for package in parse_pylock(text):
+        if package.name == selection.package and package.flags & LOCAL:
+            continue
+        found.append(package)
+    return found
+
+
+def _check_lock_covers(selection: Selection, packages: list[LockedPackage], lock: Path) -> None:
+    """PS3104 when a declared dependency is absent from the lock that wins.
+
+    Only requirements without an environment marker are checked: a lock may
+    legitimately drop a marked one. Version specifier drift is not detected.
+    """
+    locked: set[str] = set()
+    for package in packages:
+        locked.add(package.name)
+    missing: list[str] = []
+    for requirement in selection.requirements:
+        if ";" in requirement:
+            continue
+        name = requirement_name(requirement)
+        if name != selection.package and name not in locked:
+            missing.append(name)
+    if missing:
+        manifest = selection.manifest
+        declared = manifest.name if manifest is not None else "the manifest"
+        raise StaleLockError(
+            f"{lock.name} is out of date with {declared}: {', '.join(missing)} declared but not locked; "
+            "update the lock (`uv lock`, or re-export pylock.toml)"
+        )
+
+
+def _from_uv_lock(spec: DepSpec, lock: Path, offline: bool) -> Resolution:
+    selection = spec.selection
+    args = ["export", "--format", "pylock.toml", "--frozen", "--no-dev", "--no-emit-project", "--no-header"]
+    replaced: Dict[str, str] = {}
+    script = selection.script
+    if script is not None:
+        args.append("--script")
+        args.append(str(script))
+        replaced[str(script)] = script.name
+    else:
+        args.append("--no-default-groups")
     if offline:
-        common.append("--offline")
-    if spec.uv_lock.is_file():
-        args = ["export", "--format", "pylock.toml", "--frozen", "--no-dev", "--no-emit-project", "--no-header"]
-        if spec.kind == "script":
-            args.append("--script")
-            args.append(str(spec.origin))
-        for one in common:
-            args.append(one)
-        return _uv(args, spec.root), "uv.lock"
+        args.append("--offline")
+    before = lock.read_bytes()
+    text = _uv(args, spec.root)
+    packages = _locked_packages(selection, text)
+    _check_lock_covers(selection, packages, lock)
+    return Resolution(
+        spec,
+        text,
+        "uv.lock",
+        lock,
+        _command_label(args, replaced),
+        input_digest(spec, host_python()),
+        file_digest(before),
+        packages,
+    )
+
+
+def _from_pylock(spec: DepSpec, lock: Path) -> Resolution:
+    data = lock.read_bytes()
+    text = data.decode("utf-8")
+    packages = _locked_packages(spec.selection, text)
+    _check_lock_covers(spec.selection, packages, lock)
+    return Resolution(spec, text, "pylock", lock, None, input_digest(spec, host_python()), file_digest(data), packages)
+
+
+def _cached(spec: DepSpec, text: str, status: str, resolver: str | None, digest: str) -> Resolution:
+    return Resolution(
+        spec,
+        text,
+        status,
+        spec.lock_path,
+        resolver,
+        digest,
+        file_digest(text.encode("utf-8")),
+        _locked_packages(spec.selection, text),
+    )
+
+
+def resolve(spec: DepSpec, *, frozen: bool = False, upgrade: bool = False, offline: bool = False) -> Resolution:
+    """Turn the selected input into one lock.
+
+    `uv.lock` and `pylock.toml` are read and never written. A loose manifest
+    reuses its cached lock while the input digest matches and re-resolves when
+    it does not.
+    """
+    selection = spec.selection
+    lock_artifact = selection.lock
+    if lock_artifact is not None:
+        if upgrade:
+            raise DepsError(
+                f"--upgrade never rewrites {lock_artifact.name}; update it with the tool that owns it "
+                "(`uv lock --upgrade`)"
+            )
+        if selection.kind == depsource.KIND_PYLOCK:
+            return _from_pylock(spec, lock_artifact)
+        return _from_uv_lock(spec, lock_artifact, offline)
 
     python = host_python()
     digest = input_digest(spec, python)
     lock = spec.lock_path
+    if selection.kind == depsource.KIND_NONE and selection.script is None:
+        return _cached(spec, EMPTY_LOCK, "none", None, digest)
     if lock.is_file() and not upgrade:
         text = lock.read_text(encoding="utf-8")
         if lock_digest(text) == digest:
-            return text, "lock"
+            return _cached(spec, text, "lock", _locked_resolver(text), digest)
         if frozen:
             raise DepsError(f"{lock.name} is stale for the current dependencies; rerun without --frozen")
     elif frozen:
         raise DepsError(f"--frozen needs {lock.name} (or uv's lock) beside {spec.origin.name}")
+    resolver: str | None = None
     if not spec.all_requirements:
-        text = 'lock-version = "1.0"\ncreated-by = "pyscriptc"\n'
+        text = EMPTY_LOCK
     else:
         # `TemporaryDirectory(prefix=...)` is kwarg-fenced, so the scratch
         # directory is `mkdtemp()` plus an explicit `rmtree` in a `finally`.
         tmp = Path(tempfile.mkdtemp())
         try:
-            req = tmp / "requirements.in"
+            replaced: Dict[str, str] = {}
+            cwd = spec.root
+            if selection.requirement_files:
+                # uv reads the user's file itself, so its includes, constraints
+                # and index options apply exactly as written.
+                req = selection.requirement_files[0]
+                cwd = req.parent
+                replaced[str(req)] = req.name
+            else:
+                req = tmp / "requirements.in"
+                _write_text(req, spec.all_requirements + "\n")
+                replaced[str(req)] = f"<{spec.origin.name} dependencies>"
             out = tmp / "pylock.toml"
-            _write_text(req, spec.all_requirements + "\n")
+            replaced[str(out)] = lock.name
             args = ["pip", "compile", str(req), "--format", "pylock.toml", "-o", str(out)]
             args.append("--no-build")
             args.append("--universal")
@@ -468,18 +570,21 @@ def resolve(spec: DepSpec, *, frozen: bool = False, upgrade: bool = False, offli
             args.append(python)
             args.append("--no-header")
             args.append("--quiet")
-            for one in common:
-                args.append(one)
+            if offline:
+                args.append("--offline")
             if upgrade:
                 args.append("--upgrade")
-            _uv(args, spec.root)
+            _uv(args, cwd)
+            resolver = _command_label(args, replaced)
             text = out.read_text(encoding="utf-8")
         finally:
             shutil.rmtree(str(tmp))
     stamp = f'\n\n[tool.{LOCK_TOOL_KEY}]\ninput-digest = "{digest}"\npython = "{python}"\n'
+    if resolver is not None:
+        stamp = stamp + f"resolver = {json.dumps(resolver)}\n"
     text = _strip_trailing_newlines(text) + stamp
     _write_text(lock, text)
-    return text, "resolved"
+    return _cached(spec, text, "resolved", resolver, digest)
 
 
 def _write_text(path: Path, text: str) -> None:
@@ -563,6 +668,8 @@ def classify_tags(pkg: LockedPackage, python: str | None = None) -> tuple[str, s
     if pkg.wheels:
         abis = ", ".join(sorted(_wheel_abis(pkg)))
         return "native", f"only ABI or platform specific wheels ({len(pkg.wheels)} wheels, ABI {abis})"
+    if pkg.flags & LOCAL:
+        return "sdist", "local, VCS or archive source tree; building it would run a build backend"
     if pkg.flags & SDIST:
         return "sdist", "source distribution only"
     return "sdist", "no wheel in the lock"
@@ -929,15 +1036,17 @@ def _materialise_event(name: str | None, sha256: str, dest: Path, skipped: list[
     emit_event("info", "deps.materialise", fields)
 
 
-def _resolve_event(spec: DepSpec, lock_text: str, provenance: str, packages: list[LockedPackage]) -> None:
+def _resolve_event(resolution: Resolution) -> None:
     """Emit the ``deps.resolve`` record after the lock is loaded or written."""
-    lock_digest_val: str | None = lock_digest(lock_text)
+    spec = resolution.spec
     fields: dict[str, Any] = {}
     fields["source"] = str(spec.origin)
     fields["kind"] = spec.kind
-    fields["provenance"] = provenance
-    fields["lock_digest"] = lock_digest_val or ""
-    fields["package_count"] = len(packages)
+    fields["input"] = spec.selection.kind
+    fields["provenance"] = resolution.status
+    fields["input_digest"] = resolution.input_digest
+    fields["lock_digest"] = resolution.lock_digest
+    fields["package_count"] = len(resolution.packages)
     emit_event("info", "deps.resolve", fields)
 
 
@@ -1198,6 +1307,39 @@ def unpacked_import_names(root: Path) -> tuple[str, ...]:
     return tuple(found)
 
 
+def write_artifact_manifest(cache: Path, resolution: Resolution, results: list[DepResult]) -> Path:
+    """Write the dependency artifact manifest; returns its content-addressed path.
+
+    The manifest is the machine-readable form of the resolution: provenance, and
+    every locked distribution with its lane, its chosen pure wheel and all its
+    locked wheels, so a later target-specific selection or bundle stage needs no
+    second resolution. The cache status is left out: the same inputs give the
+    same bytes whether the lock was just written or reused.
+    """
+    provenance = resolution.provenance()
+    del provenance["status"]
+    rows: list[Dict[str, Any]] = []
+    for index in range(len(results)):
+        package = resolution.packages[index]
+        result = results[index]
+        wheels: list[Dict[str, str]] = []
+        for wheel in package.wheels:
+            wheels.append({"filename": wheel.filename, "url": wheel.url, "sha256": wheel.sha256})
+        row = _report_row(result)
+        row["wheels"] = wheels
+        rows.append(row)
+    document: Dict[str, Any] = {}
+    document["schema"] = MANIFEST_SCHEMA
+    document["python"] = host_python()
+    document["provenance"] = provenance
+    document["packages"] = rows
+    data = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
+    path = cache / "manifests" / f"{file_digest(data)}.json"
+    if not path.is_file():
+        _atomic_write(path, data)
+    return path
+
+
 def run_deps(
     source: Path,
     *,
@@ -1208,11 +1350,10 @@ def run_deps(
     cache_dir: Path | None = None,
 ) -> dict[str, Any]:
     spec = load_spec(source)
-    text, provenance = resolve(spec, frozen=frozen, upgrade=upgrade, offline=offline)
+    resolution = resolve(spec, frozen=frozen, upgrade=upgrade, offline=offline)
     cache = cache_root(cache_dir)
-    packages = parse_pylock(text)
-    _resolve_event(spec, text, provenance, packages)
-    results = analyse(packages, cache, download=download, offline=offline)
+    _resolve_event(resolution)
+    results = analyse(resolution.packages, cache, download=download, offline=offline)
     lanes: dict[str, int] = {}
     for r in results:
         lanes[r.lane] = lanes.get(r.lane, 0) + 1
@@ -1239,8 +1380,10 @@ def run_deps(
     report["python"] = host_python()
     report["requiresPython"] = spec.requires_python
     report["dependencies"] = spec.requirement_list()
-    report["lock"] = str(spec.uv_lock if provenance == "uv.lock" else spec.lock_path)
-    report["lockProvenance"] = provenance
+    report["lock"] = None if resolution.status == "none" else str(resolution.lock)
+    report["lockProvenance"] = resolution.status
+    report["provenance"] = resolution.provenance()
+    report["artifactManifest"] = str(write_artifact_manifest(cache, resolution, results))
     report["cache"] = str(cache)
     report["lanes"] = sorted_lanes
     report["packages"] = rows
@@ -1275,6 +1418,13 @@ def _report_row(result: DepResult) -> Dict[str, Any]:
     return row
 
 
+def compile_report(source: Path) -> dict[str, Any] | None:
+    """The deps report a compile of `source` consumes, None when it needs none."""
+    if depsource.activation(source) is None:
+        return None
+    return run_deps(source)
+
+
 def source_roots(source: Path, *, cache_dir: Path | None = None) -> list[Path]:
     """The unpacked pure-wheel roots a compile may import (issue #398).
 
@@ -1306,6 +1456,18 @@ def render_text(report: dict[str, Any]) -> str:
     packages: list[dict[str, Any]] = report["packages"]
     lanes: dict[str, int] = report["lanes"]
     lines: list[str] = [f"{source}: {len(packages)} locked distribution(s), lock {provenance}"]
+    if "provenance" in report:
+        record: dict[str, Any] = report["provenance"]
+        kind: str = record["kind"]
+        digest: str = record["lockDigest"]
+        locked: str = "none"
+        if record["lock"] is not None:
+            path: str = record["lock"]
+            locked = f"{path} (sha256 {digest[:12]})"
+        lines.append(f"  input: {kind}, lock {locked}")
+        shadowed: list[str] = record["shadowed"]
+        if shadowed:
+            lines.append(f"  not used: {', '.join(shadowed)}")
     if not packages:
         lines.append("  no dependencies")
     width: int = 1
@@ -1347,10 +1509,10 @@ def register(sub: Any, common: argparse.ArgumentParser) -> None:
     """Add the `deps` subcommand to the CLI's subparsers."""
     parser = sub.add_parser(
         "deps",
-        help="resolve PyPI dependencies (PEP 723 or pyproject) and cache pure-Python wheels",
+        help="resolve a project's declared PyPI dependencies and cache pure-Python wheels",
         parents=[common],
     )
-    parser.add_argument("source", help="a .py script with a `# /// script` block, a pyproject.toml or its directory")
+    parser.add_argument("source", help="a script, a project directory, or a pyproject, requirements or lock file")
     parser.add_argument("--json", action="store_true", help="print the report as JSON")
     parser.add_argument("--frozen", action="store_true", help="use the existing lock, never resolve")
     parser.add_argument("--upgrade", action="store_true", help="re-resolve to the newest allowed versions")

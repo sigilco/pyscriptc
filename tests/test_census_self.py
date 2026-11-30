@@ -375,7 +375,11 @@ def test_self_census_ballpark() -> None:
     # and the type-label parse in lower/__init__.py, the exception __str__
     # dispatch and the runtime codec lookup add about 540 lines, taking the
     # census to about 101,220, so the ceiling moves to 102k.
-    assert 11_000 <= census["lines"] <= 102_000
+    # The dependency model (#1466): depsource.py (source discovery,
+    # precedence and requirements parsing) and the normalized resolution in
+    # deps.py add about 1k lines, taking the census to about 102,800, so the
+    # ceiling moves to 104k.
+    assert 11_000 <= census["lines"] <= 104_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
