@@ -10,11 +10,9 @@ def main() -> None:
     path = "backend.yml"
     retention: int = int_value(path, "retention_days")
     now_ts: int = int_value(path, "now_ts")
-    session_user: str = str_value(path, "session_user")
-    session_secret: str = str_value(path, "session_secret")
     action: str = str_value(path, "dispatch")
 
-    key: str = session_key(session_user, session_secret, now_ts)
+    key: str = session_key(path)
     print("session-key", key[:12])
     dispatched: str = run(action, path)
     print("dispatch", dispatched)
