@@ -8,15 +8,20 @@ and exit code as the built binary.
 from __future__ import annotations
 
 import ast
+import json
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+from tests.test_deps_compile import PURE_WHEEL, _pylock, _wheel_entry, sha
 from tests.test_gates import run_cli
 
+from pyscriptc import cli, deps
 from pyscriptc.config import ConfigError, entry_points, project_roots
-from pyscriptc.project import _retarget_entry
+from pyscriptc.project import _retarget_entry, lower_script
 
 _IR_KEYS = frozenset({"kind", "functions", "classes", "body", "span"})
 _SRC = Path(__file__).resolve().parents[1] / "src" / "pyscriptc"
@@ -322,3 +327,152 @@ def test_retarget_entry_leaves_a_missing_attribute_alone() -> None:
     _retarget_entry(module, "mylib.hello", "main")
     assert module["entry"] == "main"
     assert [fn["name"] for fn in module["functions"]] == ["other"]
+
+
+# ------------------------------------------------------------ issue #1467
+# The console-script build goes through the main compile pipeline: the
+# pyproject's dependency context feeds the compile of each script, the
+# report carries script provenance, and the embed/bundle flags of a direct
+# compile exist on `build` too.
+
+needs_clang = pytest.mark.skipif(shutil.which("clang") is None, reason="needs clang")
+
+DEPS_PYPROJECT = (
+    '[project]\nname = "mylib"\nversion = "0.1.0"\ndependencies = ["tinydep"]\n\n'
+    '[project.scripts]\nhello = "mylib.hello:main"\n'
+)
+
+DEP_HELLO = (
+    "import tinydep\n\n\ndef main() -> int:\n"
+    "    print(tinydep.greet('project'))\n    print(tinydep.VERSION)\n    return 0\n"
+)
+
+
+@pytest.fixture
+def fake_deps(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """uv and the wheel fetch faked: `tinydep` resolves to the pure wheel."""
+    lock = _pylock([_wheel_entry("tinydep", "1.0", "tinydep-1.0-py3-none-any.whl", sha(PURE_WHEEL))])
+    blobs = {"tinydep-1.0-py3-none-any.whl": PURE_WHEEL}
+
+    def run_uv(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        if argv[1:3] == ["pip", "compile"]:
+            Path(argv[argv.index("-o") + 1]).write_text(lock, encoding="utf-8")
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        if argv[1] == "export":
+            return subprocess.CompletedProcess(argv, 0, lock, "")
+        raise AssertionError(argv)
+
+    def urlopen(url: str) -> bytes:
+        return blobs[url.rsplit("/", 1)[-1]]
+
+    monkeypatch.setattr(deps, "_run_uv", run_uv)
+    monkeypatch.setattr(deps, "_urlopen", urlopen)
+    monkeypatch.setenv("PYSC_UV", "uv")
+    monkeypatch.setenv("PYSC_NO_TELEMETRY", "1")
+    monkeypatch.setenv("PYSC_CACHE_DIR", str(tmp_path / "cache"))
+
+
+def dep_project(tmp_path: Path) -> Path:
+    return write_project(
+        tmp_path,
+        "mylib",
+        {
+            "src/mylib/__init__.py": "",
+            "src/mylib/hello.py": DEP_HELLO,
+        },
+        DEPS_PYPROJECT,
+    )
+
+
+def test_lower_script_takes_the_dependency_roots(tmp_path: Path) -> None:
+    """The lowering seam: dep roots reach `lower_directory` through `lower_script`."""
+    wheel = tmp_path / "dep" / "tinydep"
+    wheel.mkdir(parents=True)
+    (wheel / "__init__.py").write_text("from .core import greet\n\nVERSION = '1.0'\n", encoding="utf-8")
+    (wheel / "core.py").write_text("def greet(name: str) -> str:\n    return 'hi ' + name\n", encoding="utf-8")
+    root = write_project(
+        tmp_path,
+        "mylib",
+        {"src/mylib/__init__.py": "", "src/mylib/hello.py": DEP_HELLO},
+        SIMPLE_PYPROJECT,
+    )
+    module_ir, _text = lower_script(root / "pyproject.toml", "hello", dep_roots=[wheel.parent])
+    assert module_ir["fences"] == []
+    names = {fn["name"] for fn in module_ir["functions"]}
+    assert "tinydep.core.greet" in names
+
+
+def test_the_script_tree_root_activates_dependency_resolution(fake_deps: None, tmp_path: Path) -> None:
+    """The pyproject is the dependency context: `[project].dependencies` resolves."""
+    from pyscriptc import project
+
+    root = dep_project(tmp_path)
+    tree = project.tree_root(root / "pyproject.toml", "mylib.hello")
+    assert tree == root / "src" / "mylib"
+    report = deps.compile_report(tree)
+    assert report is not None
+    assert [p["name"] for p in report["packages"]] == ["tinydep"]
+    assert len(report["sourceRoots"]) == 1
+
+
+@needs_clang
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_a_script_with_a_declared_dependency_runs_without_the_dev_env(fake_deps: None, tmp_path: Path) -> None:
+    """[project.scripts] + [project].dependencies: the binary carries the dep."""
+    root = dep_project(tmp_path)
+    got = cli.main(["build", str(root), "--skip-check", "--out-dir", str(tmp_path / "build")])
+    assert got == 0
+    binary = tmp_path / "build" / "hello"
+    assert binary.is_file()
+    # The artifact runs with no developer environment: no PYTHONPATH at all.
+    ran = subprocess.run(
+        [str(binary)],
+        capture_output=True,
+        text=True,
+        env={"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "HOME": str(tmp_path)},
+    )
+    # The oracle: CPython with the project source and the unpacked wheel.
+    report = deps.run_deps(root)
+    pure_root = next(Path(p["source_root"]) for p in report["packages"] if p["lane"] == "pure")
+    expected = subprocess.run(
+        [sys.executable, "-c", "import sys\nimport mylib.hello\nsys.exit(mylib.hello.main())\n"],
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": f"{root / 'src'}:{pure_root}"},
+    )
+    assert ran.stdout == expected.stdout
+    assert ran.returncode == expected.returncode
+    # The report a direct compile emits, plus the script provenance.
+    data = json.loads((tmp_path / "build" / "hello.report.json").read_text(encoding="utf-8"))
+    assert data["script"] == {
+        "name": "hello",
+        "entry": "mylib.hello:main",
+        "project": str(root / "pyproject.toml"),
+    }
+
+
+def test_build_takes_the_embed_and_bundle_flags() -> None:
+    """The dependency-resolution seam under `env -i` (#1462 pending): the flags parse."""
+    args = cli.build_parser().parse_args(
+        [
+            "build",
+            ".",
+            "--embed-python",
+            "bundle",
+            "--embed-stdlib",
+            "minimal",
+            "--bundle-exclude",
+            "fastdep",
+            "--island",
+            "--onefile",
+            "--strip-runtime",
+            "--allow-host-libpython",
+        ]
+    )
+    assert args.embed_python == "bundle"
+    assert args.embed_stdlib == "minimal"
+    assert args.bundle_exclude == ["fastdep"]
+    assert args.island
+    assert args.onefile
+    assert args.strip_runtime
+    assert args.allow_host_libpython
