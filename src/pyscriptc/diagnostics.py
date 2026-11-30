@@ -513,6 +513,19 @@ _ENTRIES = (
         "(bad PEP 723 or pyproject metadata, sdist-only package, stale lock under --frozen, hash mismatch).",
         "Fix the metadata or lock as the message says; pyscriptc never builds sdists, so pick a version with a wheel.",
     ),
+    Diagnostic(
+        "PS3105",
+        "bundle target not described",
+        (
+            "Locked wheels for a bundle are selected against the bundle runtime, described by its "
+            "runtime lock row. The row is missing or unsupported, or a dependency marker depends on "
+            "something it does not declare (`platform_release`, `platform_version`)."
+        ),
+        (
+            "Pick a platform the runtime lock describes, add the field the message names to its row, "
+            "or lock a dependency set whose markers do not depend on the target's kernel release."
+        ),
+    ),
 )
 
 DIAGNOSTICS: dict[str, Diagnostic] = {entry.code: entry for entry in _ENTRIES}
