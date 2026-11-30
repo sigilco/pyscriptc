@@ -2146,6 +2146,17 @@
         "stderr": ""
       },
       "status": "identical"
+    },
+    {
+      "id": "D113",
+      "seam": "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text come from the pinned vendored SQLite and a custom tokenizer or auxiliary function cannot be registered",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#113",
+      "probe": null,
+      "note": "the host lane is byte-identical on create, insert, update, delete, MATCH, rank, rounded bm25, highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe needs the adapter manifest, which the ledger generator does not pass",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
     }
   ]
 }
