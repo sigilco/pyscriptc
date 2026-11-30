@@ -379,7 +379,10 @@ def test_self_census_ballpark() -> None:
     # bundleartifacts.py add about 600 lines. The dependency model (#1466):
     # depsource.py and the normalized resolution in deps.py add about 1k
     # lines, so the ceiling moves to 104k for both.
-    assert 11_000 <= census["lines"] <= 104_000
+    # Locked artifact staging (#1462): bundlestaging.py and the embed/CLI
+    # wiring add about 420 lines; with the parallel offload-boundary lane the
+    # census is 104,388, so the ceiling moves to 106k.
+    assert 11_000 <= census["lines"] <= 106_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
