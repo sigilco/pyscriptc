@@ -1532,6 +1532,15 @@ def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
                 found.append(stmt)
                 continue
             if isinstance(stmt, ast.If):
+                # `TYPE_CHECKING` is false at runtime. Its imports are type-
+                # checker-only, so they cannot close an import-time cycle
+                # (packaging 26.3 uses this shape between specifiers and ranges).
+                if _type_checking_guard(stmt.test):
+                    walk(stmt.orelse)
+                    continue
+                if _negated_type_checking_guard(stmt.test):
+                    walk(stmt.body)
+                    continue
                 walk(stmt.body)
                 walk(stmt.orelse)
                 continue
@@ -1557,6 +1566,18 @@ def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
 
     walk(tree.body)
     return found
+
+
+def _type_checking_guard(test: ast.expr) -> bool:
+    """True for the conventional false-at-runtime `TYPE_CHECKING` guard."""
+
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _negated_type_checking_guard(test: ast.expr) -> bool:
+    return isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and _type_checking_guard(test.operand)
 
 
 def _base_of(module: str, is_package: bool, level: int) -> list[str] | None:
