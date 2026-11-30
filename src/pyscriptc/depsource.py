@@ -62,6 +62,7 @@ LOOSE_ORDER = (PYPROJECT, REQUIREMENTS_IN, REQUIREMENTS_TXT)
 
 NAME_RE = re.compile(r"^\s*([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)")
 _ENV_RE = re.compile(r"\$\{([A-Za-z_][A-Za-z0-9_]*)\}")
+_SCHEME_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://|(git|hg|svn|bzr)\+")
 _PYLOCK_RE = re.compile(r"pylock(\.[^.]+)?\.toml")
 _ARCHIVE_SUFFIXES = (".whl", ".tar.gz", ".tgz", ".tar.bz2", ".tar.xz", ".zip", ".tar")
 _NO_BUILD = "pyscriptc never builds from source and never runs a build backend"
@@ -160,10 +161,10 @@ def check_requirement(requirement: str, where: str) -> None:
     spec = requirement.strip()
     head = spec.split(" ;", 1)[0].split(";", 1)[0].strip()
     url = ""
-    if "@" in head:
-        url = head.split("@", 1)[1].strip()
-    elif "://" in head or head.startswith(("git+", "hg+", "svn+", "bzr+")):
+    if _SCHEME_RE.match(head):
         url = head
+    elif "@" in head:
+        url = head.split("@", 1)[1].strip()
     elif head.startswith((".", "/", "~")) or "/" in head or "\\" in head or head.lower().endswith(_ARCHIVE_SUFFIXES):
         raise DepsError(f"{where}: local path requirement {spec!r} is refused; {_NO_BUILD}")
     if url:
@@ -182,8 +183,6 @@ def _requirement_list(value: Any, where: str) -> tuple[str, ...]:
         return ()
     if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
         raise DepsError(f"{where} must be a list of requirement strings")
-    for item in value:
-        requirement_name(item)
     return tuple(value)
 
 
