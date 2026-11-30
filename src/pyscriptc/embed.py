@@ -78,18 +78,25 @@ def lock_path() -> Path:
     """The path of the runtime lock file in the installed package or the repo."""
     # `__file__` is not lowered, so the package directory comes from
     # `importlib.resources.files` (the same lookup a frozen build answers with
-    # the data directory beside the binary, where `packaging/` travels). The
-    # search keeps the two roots the pre-typed code walked: the repo root
-    # (two levels up from the package dir in a dev checkout) and the package
-    # dir's parent (`src/`, or the install root that ships the `packaging/`
-    # directory next to the package). Neither exists: the repo-root path is
-    # returned so the caller's error names the layout the release build ships.
+    # the data directory beside the binary). The first root is the package
+    # itself: the wheel ships `pyscriptc/runtime.lock.toml` as package data, so
+    # a clean install finds the lock with no checkout and no `packaging/`
+    # directory. The next two roots are the ones the release binary and the
+    # dev checkout use: the package dir's parent (the install root that ships
+    # `packaging/` next to the package) and the repo root (two levels up from
+    # the package dir in a dev checkout). None exists: the in-package path is
+    # returned so the caller's error names the file the wheel should carry.
     root = Path(str(importlib.resources.files("pyscriptc")))
+    packaged = root / "runtime.lock.toml"
+    if packaged.is_file():
+        return packaged
     beside = root.parent / "packaging" / "runtime.lock.toml"
     if beside.is_file():
         return beside
     repo = root.parent.parent / "packaging" / "runtime.lock.toml"
-    return repo
+    if repo.is_file():
+        return repo
+    return packaged
 
 
 @dataclass(frozen=True)
@@ -131,7 +138,10 @@ def read_lock(path: Path | None = None) -> Dict[str, Any]:
         with open(str(target), "rb") as handle:
             raw: str = handle.read().decode()
     except FileNotFoundError as exc:
-        raise EmbedError(f"runtime lock file not found: {target}") from exc
+        raise EmbedError(
+            f"runtime lock file not found: {target} (an installed pyscriptc ships it as "
+            "pyscriptc/runtime.lock.toml; reinstall the package if it is missing)"
+        ) from exc
     except OSError as exc:
         raise EmbedError(f"cannot read the runtime lock file {target}: {exc}") from exc
     try:
