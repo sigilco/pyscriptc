@@ -495,25 +495,24 @@ def _policy_entries(target: Path) -> dict[str, dict[str, Any]]:
 def _dependency_map(target: Path) -> dict[str, dict[str, Any]]:
     """The recorded import-name map of the target's locked dependencies.
 
-    Read from the unpacked wheels' `.imports` records (issue #408) without
-    touching the network: a tree whose config declares no dependencies has
-    nothing to read, and a resolution failure is not a coverage failure. The
+    Read from the unpacked wheels' `.imports` records (issue #408). A target
+    that needs no resolution (`depsource.activation`) has nothing to read, and
+    a resolution failure is not a coverage failure. The
     `[imports]` island policy entries are merged last and win, because they
     are the only route that lane has.
     """
 
-    from pyscriptc.config import load_config
+    from pyscriptc import depsource
 
-    config = load_config(target)
     mapping: dict[str, dict[str, Any]] = {}
-    if config.dependencies:
-        report: dict[str, Any] | None = None
-        try:
+    report: dict[str, Any] | None = None
+    try:
+        if depsource.activation(target) is not None:
             report = deps_run_deps(target, cache_dir=None)
-        except Exception:
-            pass
-        if report is not None:
-            mapping = _wheel_map(report)
+    except Exception:
+        pass
+    if report is not None:
+        mapping = _wheel_map(report)
     mapping.update(_policy_entries(target))
     return mapping
 

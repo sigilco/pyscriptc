@@ -378,6 +378,7 @@ def config_cmd(args: argparse.Namespace) -> int:
         "fail-on": config.fail_on,
         "requires-python": config.requires_python,
         "dependencies": list(config.dependencies),
+        "dependency-source": config.dependency_source,
         "stub-path": list(config.stub_path),
         "ffi": list(config.ffi),
         "dependency-lanes": config.dependency_lanes(),
@@ -391,7 +392,7 @@ def config_cmd(args: argparse.Namespace) -> int:
     print(f"source: {data['source']}")
     if data["origin"]:
         print(f"origin: {data['origin']}")
-    for key in ("entry", "checker", "driver", "target", "fail-on", "requires-python"):
+    for key in ("entry", "checker", "driver", "target", "fail-on", "requires-python", "dependency-source"):
         if data[key] is not None:
             print(f"{key}: {data[key]}")
     if data["src"]:
