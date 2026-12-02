@@ -284,7 +284,7 @@ def delegate_compile(args: Any, source: Path) -> int | None:
             "module": source.stem,
         }
         argv = substitute(descriptor.compile_argv, values)
-        code = run_process(argv)
+        code = run_process(argv, cwd=Path(temp))
         if code != 0:
             raise _err("PS4307", f"delegate {descriptor.name} build failed with exit code {code}")
         if not artifact.is_file():
@@ -324,7 +324,7 @@ def delegate_run(args: Any, source: Path) -> int:
             "module": source.stem,
         }
         build = substitute(descriptor.compile_argv, values)
-        code = run_process(build)
+        code = run_process(build, cwd=temp_path)
         if code != 0:
             raise _err("PS4307", f"delegate {descriptor.name} build failed with exit code {code}")
         if not artifact.is_file():
