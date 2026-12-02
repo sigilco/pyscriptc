@@ -19,7 +19,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pyscriptc import coverage, imports, stdlib_queue, verify
+from pyscriptc import boundary, coverage, imports, stdlib_queue, verify
 from pyscriptc.emit._ir import _str_map
 from pyscriptc.errors import IRError
 from pyscriptc.ffi_manifest import FfiManifest
@@ -899,6 +899,11 @@ def assess(
 
     typing_section = _typing_section(target, target_files)
 
+    # Issue #1458: the offload-boundary report folds the plane maps into
+    # ranked demotion causes. It reads the same assessed imports, so a
+    # manifest-bound import never counts as an island boundary.
+    boundary_report = boundary.build(file_results, assessed_imports)
+
     return {
         "schemaVersion": SCHEMA_VERSION,
         "target": str(target),
@@ -906,6 +911,7 @@ def assess(
         "microMismatch": micro_mismatch,
         "summary": summary,
         "typing": typing_section,
+        "boundary": boundary_report,
         "planeMap": overall_plane_map,
         "fallback": overall_plane_map,
         "islandImports": [i["name"] for i in assessed_imports if i["routing"] == "island"],
@@ -1106,6 +1112,10 @@ def render_text(
                 lines.append(f"  {fn_name}: {plane}")
         lines.append("")
 
+    boundary_section: dict[str, Any] | None = report.get("boundary")
+    if boundary_section is not None:
+        _render_boundary(lines, boundary_section, show_all=show_all, top_n=top_n)
+
     imps_list: list[dict[str, Any]] = report["imports"]
     if imps_list:
         lines.append("Imports:")
@@ -1287,6 +1297,57 @@ def render_text(
                 )
 
     return "\n".join(lines)
+
+
+_BOUNDARY_KIND = "kind"
+
+
+def _render_boundary(
+    lines: list[str],
+    boundary_section: dict[str, Any],
+    *,
+    show_all: bool,
+    top_n: int,
+) -> None:
+    """The offload-boundary section of the assess text report (issue #1458).
+
+    One line per ranked demotion cause, with the kind telling forced island
+    boundaries from accidental demotions, and the suggestion naming the
+    candidate extraction unit a typed boundary would free.
+    """
+
+    summary: dict[str, Any] = boundary_section.get("summary", {})
+    island_defs: int = summary.get("islandDefinitions", 0)
+    if island_defs == 0:
+        return
+    lines.append("Offload boundaries:")
+    lines.append(
+        f"  {island_defs} island definitions "
+        f"({summary.get('forcedIsland', 0)} forced, {summary.get('accidental', 0)} accidental, "
+        f"{summary.get('deliberate', 0)} deliberate)"
+    )
+    causes: list[dict[str, Any]] = boundary_section.get("topCauses", [])
+    overflow = 0
+    shown = causes
+    if not show_all and len(causes) > top_n:
+        shown = causes[:top_n]
+        overflow = len(causes) - top_n
+    for entry in shown:
+        kind: str = entry[_BOUNDARY_KIND]
+        root: dict[str, Any] = entry.get("root", {})
+        root_file: str = root.get("file", "")
+        root_line: int = int(root.get("line", 0))
+        where = f"{root_file}:{root_line}" if root_line else root_file
+        lines.append(
+            f"  - {entry['cause']} [{kind}]: "
+            f"{entry['affectedDefinitions']} definition(s) in {entry['affectedModules']} module(s) ({where})"
+        )
+        suggestion: str = entry.get("suggestion", "")
+        if suggestion:
+            lines.append(f"      {suggestion}")
+    if overflow > 0:
+        lines.append(f"  ... and {overflow} more cause(s) (use --all for full list)")
+    lines.append("")
 
 
 def _render_assess_typing(lines: list[str], typing_section: dict[str, Any]) -> None:

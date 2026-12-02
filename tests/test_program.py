@@ -272,6 +272,25 @@ def test_a_lazy_import_cycle_is_not_an_import_time_cycle(tmp_path: Path) -> None
     assert got.returncode == 0, got.stderr
 
 
+def test_a_type_checking_import_is_not_an_import_time_cycle(tmp_path: Path) -> None:
+    # TYPE_CHECKING is false at runtime, so packaging-style type-only edges
+    # cannot close a circular import even when both modules are reachable.
+    root = write_tree(
+        tmp_path,
+        "typecheckcycle",
+        {
+            "__main__.py": "import a\nimport b\n\nprint(a.one() + b.two())\n",
+            "a.py": (
+                "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    import b\n"
+                "\n\ndef one() -> int:\n    return 1\n"
+            ),
+            "b.py": "import a\n\n\ndef two() -> int:\n    return 2\n",
+        },
+    )
+    got = run_cli("compile", str(root), "--skip-check", "--emit", "ir", "-o", str(tmp_path / "tc.ir.json"))
+    assert got.returncode == 0, got.stderr
+
+
 def test_a_lazy_import_cycle_matches_cpython(tmp_path: Path) -> None:
     # The same lazy cycle, run as a binary: the output is CPython's.
     root = write_tree(

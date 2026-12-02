@@ -1,0 +1,25 @@
+schema = 1
+name = "deps-cryptography"
+description = "Locked dependency artifact bundling receipt: deps-cryptography"
+source = "src"
+entry = "main.py"
+lock = "src/pylock.toml"
+network = true
+iterations = 2
+timeout = 30
+compile_timeout = 600
+
+[oracle]
+command = ["{python}", "{entry}"]
+
+[expected]
+stdout = "expected/stdout"
+stderr = "expected/stderr"
+exit_code = 0
+
+[[variants]]
+name = "bundle"
+compile = ["--skip-check", "--island", "--embed-python=bundle"]
+
+[variants.planes]
+requires_libpython = true
