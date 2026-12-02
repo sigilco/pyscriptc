@@ -138,6 +138,18 @@ class EntryMixin:
                 if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
                     targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
                     prebound.update(t.id for t in targets if isinstance(t, ast.Name))
+        constant_initial: set[str] = set()
+        for stmt in live:
+            if isinstance(stmt, ast.AnnAssign):
+                value = stmt.value
+                targets = [stmt.target]
+            elif isinstance(stmt, ast.Assign):
+                value = stmt.value
+                targets = list(stmt.targets)
+            else:
+                continue
+            if isinstance(value, ast.Constant):
+                constant_initial.update(t.id for t in targets if isinstance(t, ast.Name))
         entry_stores: dict[str, int] = {}
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -155,11 +167,10 @@ class EntryMixin:
                 ):
                     mutated.add(n.value.id)
         for name, count in entry_stores.items():
-            # The binding assignment itself is not a mutation. A name first
-            # bound inside the entry diverts only when a later store replaces
-            # it; a name bound before the entry diverts on its first entry
-            # store.
-            if count > (0 if name in prebound else 1):
+            # A non-literal initializer must execute inside the entry even
+            # when this is its first binding, so only a literal first binding
+            # may stay a module constant; a later store still diverts it.
+            if count > (0 if name in prebound or name not in constant_initial else 1):
                 mutated.add(name)
         return mutated - hidden
 
