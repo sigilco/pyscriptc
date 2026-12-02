@@ -141,6 +141,54 @@ argv = ["{artifact}"]
     assert "not on PATH" in got.stderr
 
 
+def test_delegate_rejects_repeated_kernel_functions(tmp_path: Path) -> None:
+    descriptor = write_copy_delegate(tmp_path)
+    source = write_case(tmp_path, "app.py", "def total() -> None:\n    pass\n")
+
+    got = run_cli(
+        "run",
+        str(source),
+        "--skip-check",
+        "--delegate",
+        str(descriptor),
+        "--kernel",
+        "total=one",
+        "--kernel",
+        "total=two",
+    )
+
+    assert got.returncode == 1
+    assert "PS4308" in got.stderr
+    assert "distinct functions" in got.stderr
+
+
+def test_delegate_descriptors_refuse_unknown_keys(tmp_path: Path) -> None:
+    descriptor = tmp_path / "unknown.toml"
+    descriptor.write_text(
+        """
+[delegate]
+schema = 1
+name = "unknown"
+kind = "compile"
+
+[compile]
+argv = ["cp", "{handoff}", "{artifact}"]
+unexpected = true
+
+[run]
+argv = ["{artifact}"]
+""".lstrip(),
+        encoding="utf-8",
+    )
+    source = write_case(tmp_path, "app.py", "print('x')\n")
+
+    got = run_cli("run", str(source), "--skip-check", "--delegate", str(descriptor))
+
+    assert got.returncode == 1
+    assert "PS4306" in got.stderr
+    assert "unknown [compile] key" in got.stderr
+
+
 def test_codon_scalar_probe_byte_compares_cpython_when_installed(tmp_path: Path) -> None:
     if shutil.which("codon") is None:
         pytest.skip("codon is not installed")
