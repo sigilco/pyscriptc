@@ -335,7 +335,7 @@ class EmitterBase:
     def emit_function(self, fn: dict[str, Any]) -> None:
         raise NotImplementedError
 
-    def emit_main(self, name: str, args: list[Any], library: bool = False) -> None:
+    def emit_main(self, name: str, args: list[Any], library: bool = False, module_inits: bool = False) -> None:
         raise NotImplementedError
 
     def emit_noop_library_main(self) -> None:

@@ -130,13 +130,34 @@ class EntryMixin:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 hidden.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and n.id in bound)
         mutated: set[str] = set()
+        prebound: set[str] = set()
+        if self._script_line is not None:
+            for stmt in live:
+                if stmt.lineno >= self._script_line:
+                    break
+                if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+                    prebound.update(t.id for t in targets if isinstance(t, ast.Name))
+        constant_initial: set[str] = set()
+        for stmt in live:
+            if isinstance(stmt, ast.AnnAssign):
+                value = stmt.value
+                targets = [stmt.target]
+            elif isinstance(stmt, ast.Assign):
+                value = stmt.value
+                targets = list(stmt.targets)
+            else:
+                continue
+            if isinstance(value, ast.Constant):
+                constant_initial.update(t.id for t in targets if isinstance(t, ast.Name))
+        entry_stores: dict[str, int] = {}
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
             if self._script_line is not None and stmt.lineno >= self._script_line:
                 for n in ast.walk(stmt):
                     if isinstance(n, ast.Name) and n.id in bound and isinstance(n.ctx, (ast.Store, ast.Del)):
-                        mutated.add(n.id)
+                        entry_stores[n.id] = entry_stores.get(n.id, 0) + 1
             for n in ast.walk(stmt):
                 if (
                     isinstance(n, ast.Subscript)
@@ -145,6 +166,12 @@ class EntryMixin:
                     and isinstance(n.ctx, (ast.Store, ast.Del))
                 ):
                     mutated.add(n.value.id)
+        for name, count in entry_stores.items():
+            # A non-literal initializer must execute inside the entry even
+            # when this is its first binding, so only a literal first binding
+            # may stay a module constant; a later store still diverts it.
+            if count > (0 if name in prebound or name not in constant_initial else 1):
+                mutated.add(name)
         return mutated - hidden
 
     def _entry_function(self, stmts: list[ast.stmt], functions: list[ast.FunctionDef]) -> list[ast.FunctionDef]:

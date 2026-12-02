@@ -164,3 +164,10 @@ Per-file relevant counts for the scripts corpus:
 ## Detector handoff
 
 The E1 implementer reuses the rules verbatim (guard shape from `_is_main_guard`, docstring = position-0 string `Expr`, inert set, one-level guard inventory) and the record shape above. `benchmarks/compat2/entrypoints.py` is the landed detector; it validates each record against the current compiler and emits the predicted-flip list.
+
+## Program module initialization semantics
+
+A program module body runs exactly once, at the first import that reaches it, matching CPython.
+The synthesized `<module>.__init__` is called at that import site; the process entry does not pre-run every reachable module.
+`moduleInits` exists only for an explicit `--call` entry, which bypasses the program entry and therefore runs the recorded initializers before the called function.
+A module nothing imports never runs, and a repeated import reuses the already initialized module.

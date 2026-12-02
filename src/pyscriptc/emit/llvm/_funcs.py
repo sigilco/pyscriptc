@@ -180,7 +180,7 @@ class FuncsMixin(EmitterBase):
         if dwarf is not None:
             dwarf.exit_function()
 
-    def emit_main(self, name: str, args: list[Any], library: bool = False) -> None:
+    def emit_main(self, name: str, args: list[Any], library: bool = False, module_inits: bool = False) -> None:
         fn: dict[str, Any] | None = _opt_record(self.functions, name)
         if fn is None:
             raise IRError(f"no function {name} to call")
@@ -226,7 +226,8 @@ class FuncsMixin(EmitterBase):
             # boxed:end
             for init in _items(module, "globals"):
                 self.emit_expr(init)
-            self._emit_module_inits()
+            if module_inits:
+                self._emit_module_inits()
             values: list[str] = []
             for index in range(len(params)):
                 param = params[index]
@@ -263,7 +264,8 @@ class FuncsMixin(EmitterBase):
         # boxed:end
         for init in _items(module, "globals"):
             self.emit_expr(init)
-        self._emit_module_inits()
+        if module_inits:
+            self._emit_module_inits()
         values = []
         for index in range(len(params)):
             param = params[index]
