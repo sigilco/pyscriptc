@@ -32,6 +32,7 @@ from pyscriptc import (
 )
 
 # boxed:end
+from pyscriptc.backend_provenance import backend_provenance
 from pyscriptc.cli._report import (
     config_cmd,
     coverage_cmd,
@@ -2508,6 +2509,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "fallback": fallback_map,
             "requiresLibpython": requires_lp,
             "islandImports": list(config.island_imports()),
+            "backendBindings": backend_provenance(manifests),
         }
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance

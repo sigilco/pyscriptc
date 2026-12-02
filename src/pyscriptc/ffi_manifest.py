@@ -97,7 +97,7 @@ CONST_TYPES = frozenset({"int", "float", "str"})
 
 # The keys each section accepts. Anything else is `PS4005`.
 _MANIFEST_KEYS = frozenset({"module", "aliases", "ps_abi", "format", "libs", "lib_dirs", "include_dirs"})
-_SOURCE_KEYS = frozenset({"path", "objects"})
+_SOURCE_KEYS = frozenset({"path", "objects", "depends"})
 _HANDLE_KEYS = frozenset({"name", "c_type", "frees"})
 _CONST_KEYS = frozenset({"name", "type", "value"})
 _FN_KEYS = frozenset({"name", "py", "c_symbol", "abi", "borrows", "consumes", "probe"})
@@ -110,6 +110,7 @@ _METHOD_KEYS = frozenset(
 # An attribute of a handle (issue #1343): the value is a getter thunk's
 # return, so the row names the handle, the attribute's type and the abi.
 _ATTR_KEYS = frozenset({"name", "handle", "type", "abi", "probe"})
+_BACKEND_KEYS = frozenset({"name", "capability", "version", "abi"})
 # A Python identifier, the only name shape the manifest accepts.
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -172,6 +173,7 @@ class ManifestSource:
 
     path: str
     objects: tuple[str, ...]
+    depends: tuple[str, ...] = ()
 
     def resolved(self, base: Path) -> list[Path]:
         """The paths of this source, resolved relative to the manifest file."""
@@ -347,6 +349,21 @@ class ManifestFunction:
 
 
 @dataclass(frozen=True)
+class BackendBinding:
+    """The unstable backend-capability identity of one manifest.
+
+    This is the pilot contract, not a public plugin ABI: `abi` is 0 and the
+    compiler is free to change the schema until the sqlite, curl and crypto
+    lanes prove it.
+    """
+
+    name: str
+    capability: str
+    version: str
+    abi: int
+
+
+@dataclass(frozen=True)
 class FfiManifest:
     """A validated manifest: the module surface plus the link inputs.
 
@@ -371,6 +388,7 @@ class FfiManifest:
     methods: tuple[ManifestMethod, ...] = ()
     attrs: tuple[ManifestAttr, ...] = ()
     aliases: tuple[str, ...] = ()
+    backend: BackendBinding | None = None
 
     def claims(self, module: str) -> bool:
         """Whether this manifest answers to the import name `module`.
@@ -538,6 +556,20 @@ def load_manifests(paths: list[Path | str], *, ps_abi: int = CURRENT_PS_ABI) -> 
                     "",
                 )
             claimed[name] = manifest.path
+    capabilities: dict[str, Path] = {}
+    for manifest in manifests:
+        backend = manifest.backend
+        if backend is None:
+            continue
+        owner = capabilities.get(backend.capability)
+        if owner is not None:
+            raise FfiManifestError(
+                "PS4007",
+                f"the backend capability {backend.capability} is already claimed by {owner}",
+                manifest.path,
+                "",
+            )
+        capabilities[backend.capability] = manifest.path
     return manifests
 
 
@@ -619,6 +651,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     )
     attrs = _build_attrs(data, path=path, handle_names=handle_names)
     _reject_name_collisions(handles, consts, functions, path=path)
+    backend = _build_backend(data, path=path)
 
     return FfiManifest(
         module,
@@ -636,7 +669,53 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
         methods,
         attrs,
         tuple(aliases),
+        backend=backend,
     )
+
+
+def backend_index(manifests: list[FfiManifest] | tuple[FfiManifest, ...]) -> dict[str, FfiManifest]:
+    """The deterministic capability-to-manifest table of a compile."""
+    return {manifest.backend.capability: manifest for manifest in manifests if manifest.backend is not None}
+
+
+def resolve_backend(manifests: list[FfiManifest] | tuple[FfiManifest, ...], capability: str) -> FfiManifest | None:
+    """The unique manifest implementing `capability`, or None when absent."""
+    return backend_index(manifests).get(capability)
+
+
+def _build_backend(data: dict[str, Any], *, path: Path | None) -> BackendBinding | None:
+    """Validate the optional pilot `[backend]` table."""
+    if "backend" not in data:
+        return None
+    where = "[backend]"
+    table_val: dict[str, Any] = {}
+    raw: Any = data["backend"]
+    if isinstance(raw, dict):
+        table_val = raw
+    else:
+        raise FfiManifestError("PS4005", "[backend] is not a table", path, where)
+    table = table_val
+    _reject_unknown_keys(table, _BACKEND_KEYS, path=path, where=where)
+    name = _require_str(table, "name", path=path, where=where)
+    capability = _require_str(table, "capability", path=path, where=where)
+    version = _require_str(table, "version", path=path, where=where)
+    if not re.match(r"^[a-z][a-z0-9_.-]*$", name):
+        raise FfiManifestError(
+            "PS4005", f"the backend name {name!r} is not a lowercase capability identifier", path, where
+        )
+    if not re.match(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", capability):
+        raise FfiManifestError(
+            "PS4005", f"the backend capability {capability!r} is not a dotted lowercase identifier", path, where
+        )
+    abi_val = _require_pin_int(table, "abi", code="PS4017", path=path, where=where)
+    if abi_val != 0:
+        raise FfiManifestError(
+            "PS4017",
+            f"the backend abi {abi_val} is not supported; the pilot contract is abi 0",
+            path,
+            where,
+        )
+    return BackendBinding(name=name, capability=capability, version=version, abi=abi_val)
 
 
 def _check_link_name(library: str, *, key: str, path: Path | None, where: str) -> None:
@@ -684,6 +763,7 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
         _reject_unknown_keys(entry, _SOURCE_KEYS, path=path, where=where)
         source_path = _optional_str(entry, "path", path=path, where=where)
         objects = _optional_str_list(entry, "objects", path=path, where=where)
+        depends = _optional_str_list(entry, "depends", path=path, where=where)
         if not source_path and not objects:
             raise FfiManifestError("PS4005", "a source entry has neither path nor objects", path, where)
         if source_path and objects:
@@ -695,6 +775,14 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
                 path,
                 where,
             )
+        for dep in depends:
+            if not _is_relative_path(dep):
+                raise FfiManifestError(
+                    "PS4005",
+                    f"the dependency path {dep!r} must be relative to the manifest file",
+                    path,
+                    where,
+                )
         for obj in objects:
             if not _is_relative_path(obj):
                 raise FfiManifestError(
@@ -703,7 +791,7 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
                     path,
                     where,
                 )
-        sources.append(ManifestSource(source_path or "", objects))
+        sources.append(ManifestSource(source_path or "", objects, depends))
     return tuple(sources)
 
 

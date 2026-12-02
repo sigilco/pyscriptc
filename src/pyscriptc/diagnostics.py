@@ -444,6 +444,15 @@ _ENTRIES = (
         "Use `with` and an explicit `close()` for resource lifetime.",
     ),
     Diagnostic(
+        "PS4017",
+        "backend capability binding invalid",
+        (
+            "The `[backend]` table is the pilot capability contract of a backend manifest. "
+            "It must pin `abi = 0`; every other value names a contract this compiler does not implement."
+        ),
+        "Write the manifest against backend abi 0, or remove the backend table until the contract stabilizes.",
+    ),
+    Diagnostic(
         "PS4101",
         "no executable build on a mobile target",
         (

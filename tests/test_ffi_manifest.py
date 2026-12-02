@@ -19,9 +19,11 @@ from pyscriptc.ffi_manifest import (
     FfiManifest,
     FfiManifestError,
     HandleRef,
+    backend_index,
     load_manifest,
     load_manifests,
     parse_manifest_text,
+    resolve_backend,
     type_ir,
 )
 
@@ -1087,3 +1089,70 @@ def test_the_manifest_is_a_frozen_dataclass() -> None:
 def test_handle_names_are_exposed_as_a_set() -> None:
     parsed = parse_manifest_text(manifest('[[handle]]\nname = "C"\nc_type = "sqlite3 *"\n'))
     assert parsed.handle_names == {"C"}
+
+
+def test_backend_binding_parses_and_resolves_deterministically() -> None:
+    parsed = parse_manifest_text(
+        manifest(
+            """
+            [backend]
+            name = "bundled-sqlite"
+            capability = "db.sqlite"
+            version = "3.54.1"
+            abi = 0
+            """
+        )
+    )
+    assert parsed.backend is not None
+    assert parsed.backend.name == "bundled-sqlite"
+    assert parsed.backend.capability == "db.sqlite"
+    assert parsed.backend.abi == 0
+    assert backend_index([parsed]) == {"db.sqlite": parsed}
+    assert resolve_backend([parsed], "db.sqlite") is parsed
+    assert resolve_backend([parsed], "db.missing") is None
+
+
+def test_backend_binding_rejects_unknown_key_and_wrong_abi() -> None:
+    err = fails(
+        manifest(
+            """
+            [backend]
+            name = "x"
+            capability = "db.x"
+            version = "1"
+            abi = 0
+            extra = true
+            """
+        ),
+        "PS4005",
+    )
+    assert "unknown key" in str(err)
+    fails(
+        manifest(
+            """
+            [backend]
+            name = "x"
+            capability = "db.x"
+            version = "1"
+            abi = 1
+            """
+        ),
+        "PS4017",
+    )
+
+
+def test_load_manifests_rejects_duplicate_backend_capabilities(tmp_path: Path) -> None:
+    body = """
+[backend]
+name = "one"
+capability = "db.sqlite"
+version = "1"
+abi = 0
+"""
+    first = write(tmp_path, manifest(body), "one.toml")
+    second_text = manifest(body).replace('module = "pyscriptc_sqlite"', 'module = "other_sqlite"')
+    second = write(tmp_path, second_text, "two.toml")
+    with pytest.raises(FfiManifestError) as excinfo:
+        load_manifests([first, second])
+    assert excinfo.value.code == "PS4007"
+    assert "db.sqlite" in str(excinfo.value)
