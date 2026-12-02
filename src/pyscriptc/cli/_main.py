@@ -2010,8 +2010,14 @@ def _load_ffi(args: argparse.Namespace, config: Config) -> list[FfiManifest]:
     declares a `[[source]]` unit that is not on disk is refused here too:
     the compiler must not start a build that cannot finish.
     """
-    paths: list[Path] = [Path(item) for item in getattr(args, "ffi", None) or []]
-    paths.extend(config.ffi_manifests)
+    paths: list[Path] = []
+    seen: set[Path] = set()
+    for item in [*(getattr(args, "ffi", None) or []), *config.ffi_manifests]:
+        path = Path(item).expanduser().resolve()
+        if path in seen:
+            continue
+        seen.add(path)
+        paths.append(path)
     if not paths:
         return []
     manifests: list[FfiManifest] = load_manifests(paths)
