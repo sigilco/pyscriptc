@@ -1,0 +1,5 @@
+[pyscriptc.imports]
+"ruamel.yaml" = "island"
+snowballstemmer = "island"
+croniter = "island"
+dateutil = "island"
