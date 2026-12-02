@@ -1,0 +1,10 @@
+session-key 45c3cf1f5e2c
+dispatch ops/30
+cron-next 1767258000
+stem index search
+fts-before 3
+hit gamma backend backend backend old search
+hit alpha backend search index
+hit beta backend retention sweep
+swept 1
+fts-after 2
