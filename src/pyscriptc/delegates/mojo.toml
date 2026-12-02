@@ -1,0 +1,7 @@
+[delegate]
+schema = 1
+name = "mojo"
+kind = "binding"
+
+[gate]
+skip = false

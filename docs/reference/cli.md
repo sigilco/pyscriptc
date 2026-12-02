@@ -22,6 +22,8 @@ pyscriptc compile SOURCE [options]
 | `--out-dir DIR` | `DIR` | write artifacts to DIR/<source name> instead of beside the source (useful for directory compiles) |
 | `-o PATH` | `PATH` | output path; defaults to the source stem |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable. Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata |
+| `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
+| `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
@@ -71,6 +73,8 @@ pyscriptc run SOURCE [options]
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
+| `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | run through a foreign target descriptor instead of compiling with pyscriptc |
+| `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 
 ### `verify`
 

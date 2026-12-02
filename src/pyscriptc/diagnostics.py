@@ -526,6 +526,46 @@ _ENTRIES = (
         ),
     ),
     Diagnostic(
+        "PS4306",
+        "delegate descriptor invalid",
+        (
+            "A foreign delegate target is a reviewed TOML contract: its schema pin, name, kind and command "
+            "tables must validate before pyscriptc invokes a foreign toolchain. Unknown delegate names and "
+            "malformed or unsigned command placeholders are refused here."
+        ),
+        "Use one of the built-in descriptors or fix the TOML contract the message names.",
+    ),
+    Diagnostic(
+        "PS4307",
+        "delegate toolchain failed",
+        (
+            "The selected foreign delegate could not compile or validate the handoff source: its tool is "
+            "missing, cannot start, or returned a nonzero build status. pyscriptc does not silently fall "
+            "back to its own compiler because that would hide which semantics the program ran under."
+        ),
+        "Install or fix the foreign toolchain named in the message, or remove --delegate.",
+    ),
+    Diagnostic(
+        "PS4308",
+        "delegate kernel marker invalid",
+        (
+            "`--kernel NAME[.loop]=DECORATOR` edits only the temporary handoff source. The target function "
+            "must exist, a loop marker must find a for loop in that function, and binding-style delegates "
+            "do not accept source kernel markers."
+        ),
+        "Spell the marker as NAME=DECORATOR or NAME.loop=DECORATOR against a function present in the source.",
+    ),
+    Diagnostic(
+        "PS4309",
+        "delegate handoff artifact invalid",
+        (
+            "The foreign handoff must not overwrite or masquerade as Python source, and a compile delegate "
+            "must produce the artifact its descriptor declares. The `.py` collision check is deliberate: "
+            "silently replacing the input module would corrupt later imports and reruns."
+        ),
+        "Choose a non-.py artifact path, or fix the delegate descriptor so its build writes the declared artifact.",
+    ),
+    Diagnostic(
         "PS4310",
         "foreign binding crosses the island boundary",
         (
