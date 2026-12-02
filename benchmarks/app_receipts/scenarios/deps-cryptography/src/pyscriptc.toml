@@ -1,0 +1,4 @@
+[pyscriptc.imports]
+cryptography = "island"
+cffi = "island"
+pycparser = "island"

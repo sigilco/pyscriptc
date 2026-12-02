@@ -1,0 +1,5 @@
+retention_days: 30
+now_ts: 1767225600
+session_user: ops
+session_secret: backend-v0
+dispatch: service_summary

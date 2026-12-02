@@ -40,6 +40,7 @@ _TOP_KEYS = {
     "source",
     "entry",
     "lock",
+    "network",
     "iterations",
     "timeout",
     "compile_timeout",
@@ -110,6 +111,7 @@ class Scenario:
     # The entry, relative to the source tree.
     entry: str
     lock: Path | None
+    network: bool
     iterations: int
     timeout: float
     compile_timeout: float
@@ -162,6 +164,9 @@ class _Loader:
         if source is not None and entry:
             self._entry(source, entry)
         lock = self._path(self._string(raw, "lock", "manifest"), "lock")
+        network = raw.get("network", False)
+        if not isinstance(network, bool):
+            self.problems.append("manifest.network must be a boolean")
         iterations = self._integer(raw, "iterations", "manifest", default=DEFAULT_ITERATIONS, minimum=1)
         timeout = self._seconds(raw, "timeout", DEFAULT_TIMEOUT)
         compile_timeout = self._seconds(raw, "compile_timeout", DEFAULT_COMPILE_TIMEOUT)
@@ -205,6 +210,7 @@ class _Loader:
             source=source,
             entry=entry,
             lock=lock,
+            network=network,
             iterations=iterations,
             timeout=timeout,
             compile_timeout=compile_timeout,
