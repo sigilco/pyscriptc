@@ -2684,9 +2684,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             binding_code: str = binding.render_binding_module(stem, shlib_name, emitted, skipped)
             binding_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text(binding_path, binding_code)
+            header_path: Path = base.parent / f"{stem}_binding.h"
+            modulemap_path: Path = base.parent / "module.modulemap"
+            _write_text(header_path, binding.render_binding_header(stem, emitted))
+            _write_text(modulemap_path, binding.render_binding_modulemap(stem))
 
             outputs["shared"] = str(shlib_path)
             outputs["binding"] = str(binding_path)
+            outputs["header"] = str(header_path)
+            outputs["modulemap"] = str(modulemap_path)
             log.info(
                 "emit.binding",
                 output=str(binding_path),
