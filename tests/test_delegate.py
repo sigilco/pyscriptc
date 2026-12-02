@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -289,3 +290,33 @@ def test_mojo_delegate_reuses_the_binding_export_lane(tmp_path: Path) -> None:
         or list(tmp_path.glob("libmathmod.dylib*"))
         or (tmp_path / "mathmod.dll").is_file()
     )
+
+
+def test_mojo_binding_exports_a_mojo_consumer(tmp_path: Path) -> None:
+    if shutil.which("mojo") is None or sys.platform == "win32":
+        pytest.skip("matching mojo toolchain not installed")
+    source = write_case(tmp_path, "mathmod.py", "def add(a: int, b: int) -> int:\n    return a + b\n")
+
+    built = run_cli("compile", str(source), "--skip-check", "--delegate", "mojo", "-o", str(tmp_path / "mathmod"))
+    assert built.returncode == 0, built.stderr
+    libraries = [
+        path
+        for path in list(tmp_path.glob("libmathmod.so*")) + list(tmp_path.glob("libmathmod.dylib*"))
+        if not path.name.endswith(".o")
+    ]
+    assert libraries
+    consumer = write_case(
+        tmp_path,
+        "consumer.mojo",
+        "from std.ffi import OwnedDLHandle, c_long_long\n"
+        "\n"
+        "def main() raises:\n"
+        f'    var lib = OwnedDLHandle("{libraries[0].as_posix()}")\n'
+        '    var add = lib.get_function[c_long_long]("ps_export_add")\n'
+        "    print(add(c_long_long(20), c_long_long(22)))\n",
+    )
+
+    got = subprocess.run(["mojo", "run", str(consumer)], capture_output=True, text=True, check=False)
+
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "42\n"
