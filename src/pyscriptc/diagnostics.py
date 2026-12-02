@@ -516,6 +516,20 @@ _ENTRIES = (
         ),
     ),
     Diagnostic(
+        "PS4310",
+        "foreign binding crosses the island boundary",
+        (
+            "A ctypes or foreign-language binding is a zero-island contract: the exported call and "
+            "the module initialization must run without the embedded CPython plane. An island "
+            "dependency there would make the host inherit interpreter lifecycle, ownership and GIL "
+            "behavior it never asked for."
+        ),
+        (
+            "Move the exported function and its transitive helpers to the native plane, or keep "
+            "the island dependency outside the exported binding surface."
+        ),
+    ),
+    Diagnostic(
         "PS3101",
         "dependency resolution failed",
         "`pyscriptc deps` could not read, resolve, download or verify a PyPI dependency "
