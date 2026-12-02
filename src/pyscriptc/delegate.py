@@ -91,10 +91,21 @@ def parse_descriptor(text: str, *, path: Path) -> DelegateDescriptor:
         raise _err("PS4306", f"delegate descriptor {path}: [gate] accepts only skip")
     compile_table = data.get("compile", {})
     run_table = data.get("run", {})
+    if not isinstance(compile_table, dict):
+        raise _err("PS4306", f"delegate descriptor {path}: [compile] must be a table")
+    if not isinstance(run_table, dict):
+        raise _err("PS4306", f"delegate descriptor {path}: [run] must be a table")
+    for section, entries, allowed in (
+        ("compile", compile_table, frozenset({"argv", "artifact_suffix"})),
+        ("run", run_table, frozenset({"argv", "pass_argv"})),
+    ):
+        unknown_keys = sorted(set(entries) - allowed)
+        if unknown_keys:
+            raise _err("PS4306", f"delegate descriptor {path}: unknown [{section}] key {unknown_keys[0]}")
     if kind == "compile":
-        if not isinstance(compile_table, dict) or not isinstance(compile_table.get("argv"), list):
+        if not isinstance(compile_table.get("argv"), list):
             raise _err("PS4306", f"delegate descriptor {path}: [compile].argv is required for a compile delegate")
-        if not isinstance(run_table, dict) or not isinstance(run_table.get("argv"), list):
+        if not isinstance(run_table.get("argv"), list):
             raise _err("PS4306", f"delegate descriptor {path}: [run].argv is required for a compile delegate")
     compile_argv = _argv(compile_table.get("argv", []), path=path, section="compile")
     run_argv = _argv(run_table.get("argv", []), path=path, section="run")
@@ -190,6 +201,14 @@ def _find_first_loop(lines: list[str], def_index: int, def_indent: str) -> tuple
     return -1, ""
 
 
+def kernel_specs(args: Any) -> list[str]:
+    specs = list(getattr(args, "kernel", []) or [])
+    names = [parse_kernel(spec).name for spec in specs]
+    if len(names) != len(set(names)):
+        raise _err("PS4308", "repeated --kernel entries must name distinct functions")
+    return specs
+
+
 def validate_gate(descriptor: DelegateDescriptor, source: Path) -> None:
     if descriptor.gate_skip:
         return
@@ -225,20 +244,25 @@ def substitute(argv: tuple[str, ...], values: dict[str, str]) -> list[str]:
     return out
 
 
-def run_process(argv: list[str], *, missing_code: str = "PS4307") -> int:
+def run_process(argv: list[str], *, missing_code: str = "PS4307", cwd: Path | None = None) -> int:
     if not argv:
         raise _err("PS4306", "delegate descriptor produced an empty command")
     executable = argv[0]
     if os.sep not in executable and shutil.which(executable) is None:
         raise _err(missing_code, f"delegate tool {executable!r} is not on PATH")
     try:
-        return subprocess.run(argv, check=False).returncode
+        return subprocess.run(argv, check=False, cwd=cwd).returncode
     except OSError as exc:
         raise _err(missing_code, f"delegate tool {executable!r} could not run: {exc.strerror or exc}") from exc
 
 
 def delegate_compile(args: Any, source: Path) -> int | None:
     """Compile through the selected delegate instead of pyscriptc's LLVM pipeline."""
+    if not source.is_file():
+        raise _err(
+            "PS4309", f"delegate source {source} must be a Python file; directory programs are not delegated yet"
+        )
+    kernels = kernel_specs(args)
     descriptor = load_delegate(args.delegate)
     if descriptor.kind == "binding":
         if getattr(args, "kernel", None):
@@ -249,7 +273,7 @@ def delegate_compile(args: Any, source: Path) -> int | None:
         return None  # the caller resumes the normal compile path
     validate_gate(descriptor, source)
     with tempfile.TemporaryDirectory(prefix="pyscriptc-delegate-") as temp:
-        handoff = instrument_source(source, list(getattr(args, "kernel", []) or []), Path(temp))
+        handoff = instrument_source(source, kernels, Path(temp))
         artifact = artifact_path(source, getattr(args, "output", None), descriptor.artifact_suffix)
         artifact.parent.mkdir(parents=True, exist_ok=True)
         values = {
@@ -270,12 +294,17 @@ def delegate_compile(args: Any, source: Path) -> int | None:
             command = substitute(descriptor.run_argv, values)
             if descriptor.pass_argv:
                 command.extend(list(getattr(args, "run_argv", []) or []))
-            return run_process(command)
+            return run_process(command, cwd=artifact.parent)
         return 0
 
 
 def delegate_run(args: Any, source: Path) -> int:
     """Build if needed and run through the selected delegate, streaming stdout/stderr."""
+    if not source.is_file():
+        raise _err(
+            "PS4309", f"delegate source {source} must be a Python file; directory programs are not delegated yet"
+        )
+    kernels = kernel_specs(args)
     descriptor = load_delegate(args.delegate)
     if descriptor.kind != "compile":
         raise _err("PS4309", f"delegate {descriptor.name} is a {descriptor.kind} target and has no executable run lane")
@@ -285,7 +314,7 @@ def delegate_run(args: Any, source: Path) -> int:
         raise _err("PS4309", f"delegate {descriptor.name} does not accept program arguments")
     with tempfile.TemporaryDirectory(prefix="pyscriptc-delegate-") as temp:
         temp_path = Path(temp)
-        handoff = instrument_source(source, list(getattr(args, "kernel", []) or []), temp_path)
+        handoff = instrument_source(source, kernels, temp_path)
         artifact = temp_path / f"{source.stem}{descriptor.artifact_suffix}"
         values = {
             "source": str(source),
@@ -298,7 +327,9 @@ def delegate_run(args: Any, source: Path) -> int:
         code = run_process(build)
         if code != 0:
             raise _err("PS4307", f"delegate {descriptor.name} build failed with exit code {code}")
+        if not artifact.is_file():
+            raise _err("PS4309", f"delegate {descriptor.name} did not produce the declared artifact {artifact}")
         command = substitute(descriptor.run_argv, values)
         if descriptor.pass_argv:
             command.extend(run_argv)
-        return run_process(command)
+        return run_process(command, cwd=artifact.parent)
