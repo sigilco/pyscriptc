@@ -27,8 +27,8 @@ compile = ["--skip-check", "--program", "--ffi", "{repo}/packaging/adapters/pysc
 [variants.planes]
 requires_libpython = false
 module_top_level = "native"
-min_native = 13
+min_native = 16
 max_island = 0
 max_demoted = 0
-native = ["__main__.main", "workflow.run", "store.open_store", "store.add_message", "store.sweep", "search.hits", "search.count", "config._data", "config.int_value", "config.str_value", "handlers.service_summary", "keys.session_key", "schedule.next_ts", "stemming.stem_query"]
+native = ["__main__.main", "workflow.run", "dispatch.run", "store.open_store", "store.add_message", "store.sweep", "search.hits", "search.count", "config._data", "config.int_value", "config.str_value", "handlers.service_summary", "keys.session_key", "schedule.next_ts", "stemming.stem_word", "stemming.stem_query"]
 island = []
