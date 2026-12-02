@@ -203,6 +203,28 @@ def analyze_binding(
     return emitted, skipped
 
 
+def island_binding_violations(emitted: list[dict[str, Any]], plane_map: dict[str, Any] | None) -> list[tuple[str, str]]:
+    """The exported calls that would cross into the embedded-CPython plane.
+
+    Foreign bindings are zero-island by contract: a host language cannot inherit
+    the island's GIL, object ownership or interpreter lifecycle accidentally.
+    """
+    if not plane_map:
+        return []
+    violations: list[tuple[str, str]] = []
+    demoted: dict[str, str] = plane_map.get("demotedBy") or {}
+    if plane_map.get("moduleTopLevel") == "island":
+        reason = demoted.get("<module>", "the module top level routes to the island")
+        violations.append(("<module>", reason))
+    plane_functions = _opt_record(plane_map, "functions")
+    planes: dict[str, str] = plane_functions if plane_functions is not None else {}
+    for fn in emitted:
+        name = _node_name(fn)
+        if planes.get(name) == "island":
+            violations.append((name, demoted.get(name, "the function routes to the island")))
+    return violations
+
+
 def shim_symbol(name: str) -> str:
     """The C symbol of the guarded wrapper for an exported function.
 
