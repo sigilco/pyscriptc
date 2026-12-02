@@ -130,13 +130,22 @@ class EntryMixin:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 hidden.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and n.id in bound)
         mutated: set[str] = set()
+        prebound: set[str] = set()
+        if self._script_line is not None:
+            for stmt in live:
+                if stmt.lineno >= self._script_line:
+                    break
+                if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+                    prebound.update(t.id for t in targets if isinstance(t, ast.Name))
+        entry_stores: dict[str, int] = {}
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
             if self._script_line is not None and stmt.lineno >= self._script_line:
                 for n in ast.walk(stmt):
                     if isinstance(n, ast.Name) and n.id in bound and isinstance(n.ctx, (ast.Store, ast.Del)):
-                        mutated.add(n.id)
+                        entry_stores[n.id] = entry_stores.get(n.id, 0) + 1
             for n in ast.walk(stmt):
                 if (
                     isinstance(n, ast.Subscript)
@@ -145,6 +154,13 @@ class EntryMixin:
                     and isinstance(n.ctx, (ast.Store, ast.Del))
                 ):
                     mutated.add(n.value.id)
+        for name, count in entry_stores.items():
+            # The binding assignment itself is not a mutation. A name first
+            # bound inside the entry diverts only when a later store replaces
+            # it; a name bound before the entry diverts on its first entry
+            # store.
+            if count > (0 if name in prebound else 1):
+                mutated.add(name)
         return mutated - hidden
 
     def _entry_function(self, stmts: list[ast.stmt], functions: list[ast.FunctionDef]) -> list[ast.FunctionDef]:
