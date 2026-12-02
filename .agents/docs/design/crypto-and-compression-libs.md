@@ -152,6 +152,10 @@ Windows is the weakest lane overall and should not decide anything here: the rep
 
 The conclusion for the lanes is consistent: **the vendored-source option is the only one that works on all lanes**, and the system-library option only works on the desktop POSIX lane, which is where the current `-lz` link already lives.
 
+## Implementation note: the OpenSSL primitive backend
+
+The 2026-12 trusted-native-boundaries plan adds one deliberate exception to the system-OpenSSL rejection above: `packaging/adapters/pyscriptc-crypto` binds OpenSSL for secure random, HKDF-SHA256 and AES-GCM. That exception does not reopen the digest decision. Fixed-output digests and HMAC remain owned/vendored because they are small, byte-exact and portable; AEAD, key derivation and asymmetric cryptography have wider key-format, constant-time and correctness surface and are exactly the kind of security primitive pyscriptc should not hand-roll. The adapter is a narrow `pyscriptc_crypto` capability lane, not a `cryptography` package compatibility layer.
+
 ## Recommendation
 
 Vendor, in this order, and keep everything else as it is.
