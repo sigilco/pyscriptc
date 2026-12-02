@@ -295,7 +295,7 @@ def delegate_compile(args: Any, source: Path) -> int | None:
             raise _err("PS4307", f"delegate {descriptor.name} build failed with exit code {code}")
         if not artifact.is_file():
             raise _err("PS4309", f"delegate {descriptor.name} did not produce the declared artifact {artifact}")
-        print(artifact)
+        print(artifact, flush=True)
         if getattr(args, "run", False):
             command = substitute(descriptor.run_argv, values)
             if descriptor.pass_argv:
