@@ -216,6 +216,33 @@ def _sqlite_manifest() -> Path:
     return ADAPTER / "ffi.toml"
 
 
+def test_config_declared_manifest_is_loaded_once_for_run(tmp_path: Path) -> None:
+    manifest_dir = tmp_path / "adapter"
+    manifest_dir.mkdir()
+    (manifest_dir / "ffi.toml").write_text(
+        '[manifest]\nmodule = "demo_kv"\nps_abi = 1\nformat = 1\n\n'
+        '[[fn]]\nname = "size"\npy = "(path: str) -> int"\nc_symbol = "kv_size"\nabi = "ps_ffi_kv_size"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "kvapp"\nversion = "0.1.0"\n\n[tool.pyscriptc]\nffi = ["adapter/ffi.toml"]\n',
+        encoding="utf-8",
+    )
+    script = tmp_path / "app.py"
+    script.write_text('print("ok")\n', encoding="utf-8")
+
+    got = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "run", str(script), "--skip-check"],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
+
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "ok\n"
+
+
 @pytest.mark.skipif(shutil.which("clang") is None and shutil.which("zig") is None, reason="clang or zig required")
 def test_receipt_assess_and_run_report_agree_on_the_sqlite_probe(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
