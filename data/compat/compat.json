@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-11-29",
-  "commit": "e0522f7c6061c4bef33efeb29a33c06752d1a2dd",
+  "generated": "2026-12-02",
+  "commit": "f981cdf34cd88ddcd395b396d48811fd017d8707",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-11-29",
-    "commit": "e0522f7c6061c4bef33efeb29a33c06752d1a2dd",
+    "date": "2026-12-02",
+    "commit": "f981cdf34cd88ddcd395b396d48811fd017d8707",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3779
+    "fences": 3778
   },
   "builtins": [
     {
@@ -1826,7 +1826,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 690,
+      "fences": 691,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -2040,7 +2040,7 @@
         "blocked": 54
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 94,
+      "fences": 92,
       "definitions": 171,
       "fenced_definitions": 47,
       "top_families": [
@@ -2060,7 +2060,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 47
+          "count": 45
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1951,
+      "count": 1949,
       "packages": 18
     },
     {
@@ -2820,7 +2820,7 @@
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 156,
+      "count": 157,
       "packages": 11
     },
     {
@@ -2956,6 +2956,15 @@
       "packages_partial": 11,
       "packages_none": 8,
       "fences": 3779
+    },
+    {
+      "date": "2026-12-02",
+      "commit": "f981cdf34cd88ddcd395b396d48811fd017d8707",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3778
     }
   ]
 }
