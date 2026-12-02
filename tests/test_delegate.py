@@ -264,6 +264,27 @@ def test_codon_scalar_probe_byte_compares_cpython_when_installed(tmp_path: Path)
     assert delegated.stdout == oracle.stdout == "delegate-scalar 42 45 21\n"
 
 
+def test_codon_loop_kernel_compiles_and_runs_when_installed(tmp_path: Path) -> None:
+    if shutil.which("codon") is None:
+        pytest.skip("codon is not installed")
+    source = write_case(
+        tmp_path,
+        "app.py",
+        "def total() -> int:\n"
+        "    out = 0\n"
+        "    for i in range(4):\n"
+        "        out += i\n"
+        "    return out\n"
+        "\n"
+        "print('par', total())\n",
+    )
+
+    delegated = run_cli("run", str(source), "--skip-check", "--delegate", "codon", "--kernel", "total.loop=par")
+
+    assert delegated.returncode == 0, delegated.stderr
+    assert delegated.stdout == "par 6\n"
+
+
 def test_micropython_scalar_probe_byte_compares_cpython_when_installed(tmp_path: Path) -> None:
     if shutil.which("mpy-cross") is None or shutil.which("micropython") is None:
         pytest.skip("micropython and mpy-cross are not installed")
