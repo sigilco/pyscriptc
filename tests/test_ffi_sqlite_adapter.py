@@ -59,6 +59,12 @@ def test_manifest_validates_under_load_manifest() -> None:
     # The v3 surface (issue #1343) claims the stdlib module name, so
     # `import sqlite3` lowers through this manifest.
     assert manifest.module == "sqlite3"
+    assert manifest.backend is not None
+    pin = tomllib.loads((ADAPTER / "vendor" / "VENDOR.toml").read_text(encoding="utf-8"))
+    assert manifest.backend.name == "bundled-sqlite"
+    assert manifest.backend.capability == "db.sqlite"
+    assert manifest.backend.version == pin["version"]
+    assert manifest.backend.abi == 0
     assert {fn.name for fn in manifest.functions} == {"connect", "close"}
     assert {h.name for h in manifest.handles} == {"Connection", "Cursor"}
     assert {c.name: c.value for c in manifest.consts} == {"OK": 0, "ROW": 100, "DONE": 101}

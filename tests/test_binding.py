@@ -122,6 +122,24 @@ def greet(name: str = "world") -> str:
 """
 
 
+ISLAND_EXPORT_SOURCE = """
+from pyscriptc._annotations import island
+
+
+@island
+def secret(x: int) -> int:
+    return x + 1
+
+
+X: int = secret(1)
+
+
+def add(a: int, b: int) -> int:
+    return a + b
+"""
+
+
+
 MIXED_SOURCE = """
 def add(a: int, b: int) -> int:
     return a + b
@@ -379,3 +397,16 @@ def test_binding_round_trips_str_and_bytes(tmp_path: Path) -> None:
     finally:
         sys.path.remove(str(tmp_path))
         sys.modules.pop("buffermod_binding", None)
+
+
+@needs_clang
+def test_binding_refuses_island_exports(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "islandmod.py", ISLAND_EXPORT_SOURCE)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check", "--fallback=cpython")
+
+    assert got.returncode == 1
+    assert "PS4310" in got.stderr
+    assert "add" in got.stderr
+    assert "module top level is island" in got.stderr
+    assert not (tmp_path / "islandmod_binding.py").exists()
+

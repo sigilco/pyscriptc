@@ -169,7 +169,7 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D18",
-        "https:// rides the system libcurl; PSC_CURL_DYNAMIC=1 raises OSError instead",
+        "HTTP client semantics ride the system libcurl; the no-curl plaintext fallback is degraded",
         None,
         docs=f"{DOC}#18",
         note="needs a live TLS endpoint; connection-refused text is platform-dependent",

@@ -320,7 +320,7 @@
     },
     {
       "id": "D18",
-      "seam": "https:// rides the system libcurl; PSC_CURL_DYNAMIC=1 raises OSError instead",
+      "seam": "HTTP client semantics ride the system libcurl; the no-curl plaintext fallback is degraded",
       "listed": true,
       "docs": "docs/reference/divergences.md#18",
       "probe": null,

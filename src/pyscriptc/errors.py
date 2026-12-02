@@ -26,6 +26,13 @@ class AuditError(SpikeError):
         super().__init__("PS4304", message)
 
 
+class ExportBoundaryError(SpikeError):
+    """An exported foreign-binding call would cross into the island plane."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__("PS4310", message)
+
+
 class VersionError(SpikeError):
     def __init__(self, message: str) -> None:
         super().__init__("PS3001", message)

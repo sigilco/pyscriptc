@@ -1,14 +1,11 @@
-"""https:// over libcurl, linked at build time (issue #235).
+"""HTTP over libcurl, linked at build time.
 
 The driver adds libcurl's link flags (resolved through `curl-config --libs`
 or `pkg-config libcurl`) to the link line of a program whose emitted IR
-reaches an https:// URL, and only those. When neither tool finds libcurl
-the compile fails with a diagnostic naming the package to install, and
-`PSC_CURL_DYNAMIC=1` opts out of the build-time link (the https request
-then raises URLError at run time, the way it did before the curl path
-existed). No network here: the unit tests drive `curl_link_flags` with a
-mocked tool lookup, and the smoke compiles a program with the dynamic opt
-out and checks the run-time refusal, which fires before any connection.
+calls the HTTP client. When neither tool finds libcurl the compile fails
+with a diagnostic naming the package to install, and `PSC_CURL_DYNAMIC=1`
+opts out of the build-time link: plaintext then uses the owned degraded
+fallback and https raises URLError at run time.
 """
 
 from __future__ import annotations
@@ -31,7 +28,7 @@ HTTP_LL = "define i32 @main() {\n  ret i32 0\n}\n"
 
 
 def _link_record(tmp_path: Path, **kwargs) -> list[list[str]]:
-    """Link a no-https module with the runtime object cache off, so the
+    """Link a no-http module with the runtime object cache off, so the
     recorded cc argv is exact."""
     ll = tmp_path / "m.ll"
     ll.write_text(HTTP_LL, encoding="utf-8")
@@ -40,15 +37,21 @@ def _link_record(tmp_path: Path, **kwargs) -> list[list[str]]:
     return record
 
 
-def test_http_only_program_adds_no_flags() -> None:
-    assert _driver.curl_link_flags(HTTP_IR) == []
+def test_http_program_uses_the_curl_flags(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
+
+    def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return subprocess.CompletedProcess(argv, 0, stdout="-lcurl\n", stderr="")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert _driver.curl_link_flags(HTTP_IR) == ["-lcurl"]
 
 
 def test_program_without_the_http_client_adds_no_flags() -> None:
     assert _driver.curl_link_flags('@other = constant [8 x i8] c"https://\\00"\n') == []
 
 
-def test_https_flags_come_from_curl_config(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_http_flags_come_from_curl_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: f"/usr/bin/{name}")
     seen: list[list[str]] = []
 
@@ -57,18 +60,18 @@ def test_https_flags_come_from_curl_config(monkeypatch: pytest.MonkeyPatch) -> N
         return subprocess.CompletedProcess(argv, 0, stdout="-lcurl -lssl\n", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    assert _driver.curl_link_flags(HTTPS_IR) == ["-lcurl", "-lssl"]
+    assert _driver.curl_link_flags(HTTP_IR) == ["-lcurl", "-lssl"]
     assert seen == [["/usr/bin/curl-config", "--libs"]]
 
 
-def test_https_flags_fall_back_to_pkg_config(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_http_flags_fall_back_to_pkg_config(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: "/usr/bin/pkg-config" if name == "pkg-config" else None)
 
     def fake_run(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(argv, 0, stdout="-lcurl\n", stderr="")
 
     monkeypatch.setattr(subprocess, "run", fake_run)
-    assert _driver.curl_link_flags(HTTPS_IR) == ["-lcurl"]
+    assert _driver.curl_link_flags(HTTP_IR) == ["-lcurl"]
 
 
 def test_missing_libcurl_fails_with_a_naming_diagnostic(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -130,11 +133,11 @@ def test_dynamic_build_raises_urlerror_at_run_time(tmp_path: Path, monkeypatch: 
     assert got.stdout == "42\n"
 
 
-def test_no_curl_symbol_on_a_no_https_link(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """A program that never reaches https:// links with no curl symbol.
+def test_no_curl_symbol_on_a_no_http_link(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """A program that never calls the HTTP client links with no curl symbol.
 
     The driver only defines PSC_HAVE_CURL (and only adds libcurl's link
-    flags) when the IR reaches an https:// URL, so ps_http_curl.c compiles
+    flags) when the IR calls the HTTP client, so ps_http_curl.c compiles
     to the stub: no curl_* reference reaches the object files and the link
     succeeds on any platform, including Mach-O where an undefined symbol is
     a hard error whatever the declaration says.
@@ -150,13 +153,13 @@ def test_no_curl_symbol_on_a_no_https_link(monkeypatch: pytest.MonkeyPatch, tmp_
     assert "-lm" in link
 
 
-def test_https_ir_gains_the_define_and_the_flags(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    """The mirror side: when the IR reaches https://, the runtime units
+def test_http_ir_gains_the_define_and_the_flags(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The mirror side: when the IR calls the HTTP client, the runtime units
     compile with PSC_HAVE_CURL and the link line carries libcurl's flags."""
     monkeypatch.setattr(_driver, "curl_link_flags", lambda text, target=None: ["-lcurl"])
     monkeypatch.setenv("PYSC_NO_RT_CACHE", "1")
     ll = tmp_path / "m.ll"
-    ll.write_text(HTTPS_IR + HTTP_LL, encoding="utf-8")
+    ll.write_text(HTTP_IR + HTTP_LL, encoding="utf-8")
     record: list[list[str]] = []
     # The link itself may fail where the host lacks the libcurl dev .so; the
     # recorded argv is complete either way, and the argv is what this pins.
@@ -173,14 +176,17 @@ def test_https_ir_gains_the_define_and_the_flags(monkeypatch: pytest.MonkeyPatch
     assert "-lcurl" in record[-1]
 
 
-def test_a_compiled_no_https_binary_has_no_curl_symbol(tmp_path: Path) -> None:
-    """End to end: compile a urlopen http:// program and check the binary.
+def test_a_degraded_http_binary_has_no_curl_symbol(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """End to end: compile a degraded-fallback urlopen http:// program and check the binary.
 
     `nm` on the output must find no curl symbol, the regression the macOS
     CI hit (`Undefined symbols for architecture arm64: _curl_easy_strerror`).
     Skipped where nm is unavailable (the assertion needs a symbol table)."""
     if shutil.which("nm") is None:
         pytest.skip("needs nm")
+    from tests import test_gates
+
+    monkeypatch.setitem(test_gates.ENV, _driver.PS_CURL_DYNAMIC_ENV, "1")
     path = write_case(
         tmp_path,
         "http_only.py",
