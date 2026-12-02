@@ -390,12 +390,16 @@ def test_network_scenarios_are_opt_in_for_the_default_list(monkeypatch: pytest.M
     assert "smoke" in names
     assert "deps-pure" not in names
     assert "backend-core" not in names
+    assert "hermes-server-core" not in names
     monkeypatch.setenv("PYSC_NETWORK_TESTS", "1")
     names = [path.name for path in default_scenarios()]
     assert "deps-pure" in names
     assert "backend-core" in names
+    assert "hermes-server-core" in names
     backend = load_scenario(next(path for path in default_scenarios() if path.name == "backend-core"))
     assert [variant.name for variant in backend.variants] == ["native-core", "mixed-bundle"]
+    hermes = load_scenario(next(path for path in default_scenarios() if path.name == "hermes-server-core"))
+    assert [variant.name for variant in hermes.variants] == ["native-core", "mixed-bundle"]
 
 
 # -- processes ----------------------------------------------------------------
