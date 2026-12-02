@@ -6,9 +6,10 @@ The generated loader module uses `ctypes.CDLL` to expose the module's typed
 public functions directly to CPython without requiring `Python.h` or CPython
 extension modules.
 
-First-cut scope: top-level functions with int, float, bool parameters and
-returns. Any unsupported function, class, or method is skipped with a named note
-in the generated module docstring and a nonzero count in the compile summary.
+ABI v1 scope: top-level functions with int, float, bool, str and bytes
+parameters and returns (plus None returns). Unsupported functions, classes and
+methods are skipped with a named note in the generated module docstring and a
+nonzero count in the compile summary.
 """
 
 from __future__ import annotations
@@ -32,14 +33,16 @@ from pyscriptc.emit._ir import (
     _type_of,
 )
 
-_SUPPORTED_PARAM_KINDS = frozenset({"int", "float", "bool"})
-_SUPPORTED_RETURN_KINDS = frozenset({"int", "float", "bool", "none"})
+_SUPPORTED_PARAM_KINDS = frozenset({"int", "float", "bool", "str", "bytes"})
+_SUPPORTED_RETURN_KINDS = frozenset({"int", "float", "bool", "none", "str", "bytes"})
 
 _CTYPES_TYPE_MAP = {
     "int": "ctypes.c_int64",
     "float": "ctypes.c_double",
     "bool": "ctypes.c_bool",
     "none": "None",
+    "str": "_PsStr",
+    "bytes": "_PsStr",
 }
 
 _PY_TYPE_MAP = {
@@ -47,6 +50,8 @@ _PY_TYPE_MAP = {
     "float": "float",
     "bool": "bool",
     "none": "None",
+    "str": "str",
+    "bytes": "bytes",
 }
 
 # The C types the shim wrapper and the guard callback use for each supported
@@ -58,12 +63,16 @@ _C_TYPE_MAP = {
     "float": "double",
     "bool": "bool",
     "none": "void",
+    "str": "ps_bind_str",
+    "bytes": "ps_bind_str",
 }
 
 _C_ZERO_MAP = {
     "int": "0",
     "float": "0.0",
     "bool": "false",
+    "str": "(ps_bind_str){0, NULL, 0, 0}",
+    "bytes": "(ps_bind_str){0, NULL, 0, 0}",
 }
 
 
@@ -135,6 +144,8 @@ def _python_const_repr(typ: dict[str, Any], raw_val: str) -> str:
         else:
             val = bool(raw_val)
         return repr(val)
+    if kind == "bytes":
+        return "b" + repr(raw_val)
     return repr(raw_val)
 
 
@@ -240,8 +251,53 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("#include <stdbool.h>")
     lines.append("#include <stddef.h>")
     lines.append("#include <stdint.h>")
+    lines.append("#include <stdlib.h>")
+    lines.append("#include <string.h>")
     lines.append("")
     lines.append('#include "ps_rt.h"')
+    lines.append("")
+    lines.append("/* The public ABI v1 buffer carrier. It matches the emitted `%ps.str`")
+    lines.append("   aggregate: byte length, data pointer, code-point count and flags.")
+    lines.append("   Input buffers are copied into runtime-owned immutable storage because")
+    lines.append("   the compiled runtime may retain a value; result buffers are copied into")
+    lines.append("   caller-owned storage and released with ps_bind_free. */")
+    lines.append("typedef struct {")
+    lines.append("    int64_t len;")
+    lines.append("    char *data;")
+    lines.append("    int64_t nchars;")
+    lines.append("    int32_t flags;")
+    lines.append("} ps_bind_str;")
+    lines.append("")
+    lines.append("static ps_bind_str ps_bind_copy_in(ps_bind_str value) {")
+    lines.append("    char *copy = (char *)malloc(value.len > 0 ? (size_t)value.len : 1);")
+    lines.append("    if (copy == NULL) {")
+    lines.append("        ps_bind_str empty = {0, NULL, 0, 0};")
+    lines.append("        return empty;")
+    lines.append("    }")
+    lines.append("    if (value.len > 0 && value.data != NULL) {")
+    lines.append("        memcpy(copy, value.data, (size_t)value.len);")
+    lines.append("    }")
+    lines.append("    ps_own(copy);")
+    lines.append("    value.data = copy;")
+    lines.append("    return value;")
+    lines.append("}")
+    lines.append("")
+    lines.append("static ps_bind_str ps_bind_copy_out(ps_bind_str value) {")
+    lines.append("    char *copy = (char *)malloc(value.len > 0 ? (size_t)value.len : 1);")
+    lines.append("    if (copy == NULL) {")
+    lines.append("        ps_bind_str empty = {0, NULL, 0, 0};")
+    lines.append("        return empty;")
+    lines.append("    }")
+    lines.append("    if (value.len > 0 && value.data != NULL) {")
+    lines.append("        memcpy(copy, value.data, (size_t)value.len);")
+    lines.append("    }")
+    lines.append("    value.data = copy;")
+    lines.append("    return value;")
+    lines.append("}")
+    lines.append("")
+    lines.append("void ps_bind_free(void *ptr) {")
+    lines.append("    free(ptr);")
+    lines.append("}")
     lines.append("")
     lines.append("")
     lines.append("/* The module entry, guarded like every exported call: a raise in a")
@@ -267,17 +323,42 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
         if ret_kind is None:
             ret_kind = "none"
         c_ret = _C_TYPE_MAP[ret_kind]
-        c_sig = ", ".join(_C_TYPE_MAP[_kind(_type_of(p))] for p in params) or "void"
         target = f"ps_bind_target_{index}"
         struct = f"ps_bind_args_{index}"
-        call_args = ", ".join(f"args->p{i}" for i in range(len(params)))
+        target_ret = "void" if ret_kind in ("str", "bytes") else c_ret
+        target_parts: list[str] = []
+        if ret_kind in ("str", "bytes"):
+            target_parts.append("ps_bind_str *out")
+        for param in params:
+            pkind = _kind(_type_of(param))
+            if pkind in ("str", "bytes"):
+                target_parts.extend(("int64_t", "char *", "int64_t", "int32_t"))
+            else:
+                target_parts.append(_C_TYPE_MAP[pkind])
+        target_sig = ", ".join(target_parts) or "void"
+        call_items: list[str] = []
+        if ret_kind in ("str", "bytes"):
+            call_items.append("&raw")
+        for i, param in enumerate(params):
+            if _kind(_type_of(param)) in ("str", "bytes"):
+                call_items.extend(
+                    (
+                        f"args->p{i}.len",
+                        f"args->p{i}.data",
+                        f"args->p{i}.nchars",
+                        f"args->p{i}.flags",
+                    )
+                )
+            else:
+                call_items.append(f"args->p{i}")
+        call_args = ", ".join(call_items)
 
         # The target comes in as a pointer the loader resolved with dlsym on
         # the library itself, not as a call to a symbol: a compiled function
         # named `read` or `write` would otherwise be interposed by the libc
         # symbol already in the process' global scope.
         lines.append(f"/* {name} */")
-        lines.append(f"typedef {c_ret} (*{target})({c_sig});")
+        lines.append(f"typedef {target_ret} (*{target})({target_sig});")
         lines.append("")
         lines.append("typedef struct {")
         lines.append(f"    {target} target;")
@@ -290,7 +371,12 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
         lines.append(f"static int32_t ps_bind_call_{index}(void *env) {{")
         lines.append(f"    {struct} *args = ({struct} *)env;")
         if ret_kind != "none":
-            lines.append(f"    args->result = args->target({call_args});")
+            if ret_kind in ("str", "bytes"):
+                lines.append("    ps_bind_str raw = {0, NULL, 0, 0};")
+                lines.append(f"    args->target({call_args});")
+                lines.append("    args->result = ps_bind_copy_out(raw);")
+            else:
+                lines.append(f"    args->result = args->target({call_args});")
         else:
             lines.append(f"    args->target({call_args});")
         lines.append("    return 0;")
@@ -303,8 +389,10 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
         lines.append(f"{c_ret} {wrapper}({c_sig_params}) {{")
         lines.append(f"    {struct} args;")
         lines.append("    args.target = target;")
-        for i in range(len(params)):
+        for i, param in enumerate(params):
             lines.append(f"    args.p{i} = p{i};")
+            if _kind(_type_of(param)) in ("str", "bytes"):
+                lines.append(f"    args.p{i} = ps_bind_copy_in(args.p{i});")
         if ret_kind != "none":
             lines.append(f"    args.result = {_C_ZERO_MAP[ret_kind]};")
             lines.append(f"    if (ps_bind_guard(ps_bind_call_{index}, &args) != 0) {{")
@@ -391,6 +479,18 @@ def render_binding_module(
     lines.append("")
     lines.append("_lib = ctypes.CDLL(str(_LIB_PATH))")
     lines.append("")
+    lines.append("")
+    lines.append("class _PsStr(ctypes.Structure):")
+    lines.append('    """ABI v1 buffer carrier matching the compiled `%ps.str` aggregate."""')
+    lines.append("")
+    lines.append("    _fields_ = [")
+    lines.append('        ("len", ctypes.c_int64),')
+    lines.append('        ("data", ctypes.c_void_p),')
+    lines.append('        ("nchars", ctypes.c_int64),')
+    lines.append('        ("flags", ctypes.c_int32),')
+    lines.append("    ]")
+    lines.append("")
+    lines.append("")
     lines.append("# The exception guard the shim parks a raise in; see CompiledError.")
     lines.append("_bind_pending = _lib.ps_bind_pending")
     lines.append("_bind_pending.argtypes = []")
@@ -404,6 +504,9 @@ def render_binding_module(
     lines.append("_bind_clear = _lib.ps_bind_clear")
     lines.append("_bind_clear.argtypes = []")
     lines.append("_bind_clear.restype = None")
+    lines.append("_bind_free = _lib.ps_bind_free")
+    lines.append("_bind_free.argtypes = [ctypes.c_void_p]")
+    lines.append("_bind_free.restype = None")
     lines.append("")
     lines.append("")
     lines.append("def _raise_compiled_error() -> None:")
@@ -422,6 +525,30 @@ def render_binding_module(
     lines.append("def _check() -> None:")
     lines.append("    if _bind_pending():")
     lines.append("        _raise_compiled_error()")
+    lines.append("")
+    lines.append("")
+    lines.append("def _pack_buffer(value):")
+    lines.append('    """Copy a Python str or bytes value into the ABI v1 carrier."""')
+    lines.append("    if isinstance(value, str):")
+    lines.append('        data = value.encode("utf-8")')
+    lines.append("        nchars = len(value)")
+    lines.append("        flags = 1 if len(data) == nchars else 0")
+    lines.append("    else:")
+    lines.append("        data = bytes(value)")
+    lines.append("        nchars = 0")
+    lines.append("        flags = 0")
+    lines.append("    backing = (")
+    lines.append("        ctypes.create_string_buffer(data, len(data)) if data else ctypes.create_string_buffer(1)")
+    lines.append("    )")
+    lines.append("    return _PsStr(len(data), ctypes.cast(backing, ctypes.c_void_p), nchars, flags), backing")
+    lines.append("")
+    lines.append("")
+    lines.append("def _unpack_buffer(result, as_str: bool):")
+    lines.append('    """Copy out and release a caller-owned ABI v1 result buffer."""')
+    lines.append("    size = int(result.len or 0)")
+    lines.append('    raw = ctypes.string_at(result.data, size) if result.data and size else b""')
+    lines.append("    _bind_free(result.data)")
+    lines.append('    return raw.decode("utf-8") if as_str else raw')
     lines.append("")
     lines.append("")
     lines.append("# Initialize runtime state and module globals")
@@ -453,7 +580,7 @@ def render_binding_module(
 
         sig_parts: list[str] = []
         call_parts: list[str] = []
-        for p in params:
+        for param_index, p in enumerate(params):
             pname = _opt_str(p, "name")
             ptype_str = _PY_TYPE_MAP[_kind(_type_of(p))]
             default = _opt_default(p)
@@ -462,7 +589,10 @@ def render_binding_module(
                 sig_parts.append(f"{pname}: {ptype_str} = {val_repr}")
             else:
                 sig_parts.append(f"{pname}: {ptype_str}")
-            call_parts.append(pname)
+            if _kind(_type_of(p)) in ("str", "bytes"):
+                call_parts.append(f"_a{param_index}")
+            else:
+                call_parts.append(pname)
 
         ret_annot: str = _PY_TYPE_MAP[kind_key]
         sig_str = ", ".join(sig_parts)
@@ -479,6 +609,10 @@ def render_binding_module(
         lines.append("")
         lines.append("")
         lines.append(f"def {name}({sig_str}) -> {ret_annot}:")
+        for param_index, p in enumerate(params):
+            if _kind(_type_of(p)) in ("str", "bytes"):
+                pname = _opt_str(p, "name")
+                lines.append(f"    _a{param_index}, _k{param_index} = _pack_buffer({pname})")
         args = ", ".join([f"_{name}_ptr", call_str]) if call_str else f"_{name}_ptr"
         if ret_kind == "none":
             lines.append(f"    _{name}({args})")
@@ -486,7 +620,10 @@ def render_binding_module(
         else:
             lines.append(f"    _result = _{name}({args})")
             lines.append("    _check()")
-            lines.append("    return _result")
+            if ret_kind in ("str", "bytes"):
+                lines.append(f"    return _unpack_buffer(_result, {ret_kind == 'str'})")
+            else:
+                lines.append("    return _result")
         lines.append("")
         lines.append(f"{name}.argtypes = [{', '.join(argtypes)}]")
         lines.append(f"{name}.restype = {restype}")

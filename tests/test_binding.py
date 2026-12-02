@@ -108,6 +108,20 @@ except ValueError as exc:
 print("still alive", flush=True)
 """
 
+BUFFER_SOURCE = """
+def echo(text: str) -> str:
+    return text
+
+
+def join_bytes(left: bytes, right: bytes) -> bytes:
+    return left + right
+
+
+def greet(name: str = "world") -> str:
+    return "hello " + name
+"""
+
+
 MIXED_SOURCE = """
 def add(a: int, b: int) -> int:
     return a + b
@@ -213,7 +227,6 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
 
     # Docstring contains named notes for skipped items
     assert "Skipped:" in content
-    assert "greet" in content
     assert "process_items" in content
     assert "Counter" in content
 
@@ -222,7 +235,7 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
     try:
         binding_mod = importlib.import_module("mixed_binding")
         assert binding_mod.add(10, 20) == 30
-        assert not hasattr(binding_mod, "greet")
+        assert binding_mod.greet("ctypes") == "ctypes"
         assert not hasattr(binding_mod, "process_items")
     finally:
         sys.path.remove(str(tmp_path))
@@ -231,9 +244,9 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
     # Check compile summary carries nonzero skipped count
     summary = json.loads((dbg_dir / "summary.json").read_text())
     assert "binding" in summary
-    assert summary["binding"]["emitted"] == ["add"]
-    assert summary["binding"]["skippedCount"] >= 3
-    assert summary["bindingSkipped"] >= 3
+    assert summary["binding"]["emitted"] == ["add", "greet"]
+    assert summary["binding"]["skippedCount"] >= 2
+    assert summary["bindingSkipped"] >= 2
 
 
 @needs_clang
@@ -346,3 +359,23 @@ def test_binding_sanitize_smoke(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     binding = tmp_path / "san_binding.py"
     assert binding.is_file()
+
+
+@needs_clang
+def test_binding_round_trips_str_and_bytes(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "buffermod.py", BUFFER_SOURCE)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    sys.path.insert(0, str(tmp_path))
+    try:
+        binding_mod = importlib.import_module("buffermod_binding")
+        assert binding_mod.echo("hé") == "hé"
+        assert binding_mod.echo("") == ""
+        assert binding_mod.join_bytes(b"a\x00b", b"cd") == b"a\x00bcd"
+        assert binding_mod.join_bytes(b"", b"") == b""
+        assert binding_mod.greet() == "hello world"
+        assert binding_mod.greet("ctypes") == "hello ctypes"
+    finally:
+        sys.path.remove(str(tmp_path))
+        sys.modules.pop("buffermod_binding", None)
