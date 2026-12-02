@@ -1,19 +1,18 @@
-/* The https:// hop over libcurl's easy API, linked at build time (issue #235,
-libcurl first). For an https:// URL the runtime performs the whole request
-through libcurl: libcurl is an HTTP client, not a TLS stream, so it does not
-implement the PsHttpTransport contract of ps_tls.h. It takes the URL, the
-method, the request headers, the body and the timeout the HTTP layer hands
-over, follows redirects and fills the same response shapes the plaintext
-transport fills, so the redirect loop in ps_http.c treats both schemes alike.
+/* The HTTP client over libcurl's easy API, linked at build time (issue #235,
+libcurl first). For an http:// or https:// URL the runtime performs the
+whole request through libcurl: redirects, TLS verification, header and body
+semantics all live in one semantic authority. The owned plaintext transport
+in ps_http.c remains only as the explicit degraded fallback of a no-curl
+build.
 
 Linking: the compiler driver compiles this file with PSC_HAVE_CURL and adds
 -lcurl (resolved through curl-config or pkg-config libcurl) to the link line
-of a program whose emitted IR calls ps_http_request over an https:// URL, and
-only for those, so an http-only program carries no libcurl dependency and no
-curl symbol reaches its link line. This file is part of the runtime the link
+of a program whose emitted IR calls ps_http_request. A program with no HTTP
+client call carries no libcurl dependency and no curl symbol reaches its
+link line. This file is part of the runtime the link
 always includes, so the surface is spelled here instead of through
 <curl/curl.h>. Without PSC_HAVE_CURL the whole libcurl block compiles out and
-ps_http_curl_https below still exists (returning 0), so ps_http.c keeps a
+ps_http_curl_request below still exists (returning 0), so ps_http.c keeps a
 plain strong reference and nothing depends on weak-symbol link behavior,
 which Mach-O does not give for undefined symbols: the old `__attribute__
 ((weak))` declarations broke every macOS link that skipped -lcurl.
@@ -106,9 +105,9 @@ static void ps_curl_wire_error(CURLcode rc, const char *errbuf) {
     }
     char msg[512];
     if (errbuf[0] != '\0') {
-        snprintf(msg, sizeof msg, "HTTPS request failed: %s", errbuf);
+        snprintf(msg, sizeof msg, "HTTP request failed: %s", errbuf);
     } else {
-        snprintf(msg, sizeof msg, "HTTPS request failed: %s", curl_easy_strerror(rc));
+        snprintf(msg, sizeof msg, "HTTP request failed: %s", curl_easy_strerror(rc));
     }
     ps_curl_fail(msg);
 }
@@ -140,12 +139,12 @@ static size_t ps_curl_header(char *ptr, size_t size, size_t nmemb, void *userdat
     return total;
 }
 
-/* One https:// request over the easy API. Returns 1 with the response
+/* One HTTP request over the easy API. Returns 1 with the response
    filled (status, the header block, the body), 0 when libcurl is not
    linked (the caller raises the documented URLError). Wire failures raise
    OSError here; a 4xx/5xx status comes back as the status and the HTTP
    layer raises the HTTPError it always raises. */
-int ps_http_curl_https(
+int ps_http_curl_request(
     const char *url,
     const char *method,
     const char *extra_headers,
@@ -158,7 +157,7 @@ int ps_http_curl_https(
 ) {
     CURL *easy = curl_easy_init();
     if (easy == NULL) {
-        ps_curl_fail("HTTPS request failed: curl_easy_init returned NULL");
+        ps_curl_fail("HTTP request failed: curl_easy_init returned NULL");
     }
     char errbuf[256];
     errbuf[0] = '\0';
@@ -254,8 +253,8 @@ int ps_http_curl_https(
    wasm target or Windows), or the target has no urlopen story at all (the
    HTTP stub in ps_http.c owns WASI). The symbol stays defined so ps_http.c
    links without any weak-symbol dependency, and the https:// request raises
-   the documented URLError. */
-int ps_http_curl_https(
+   the documented URLError; plaintext falls back to ps_http.c. */
+int ps_http_curl_request(
     const char *url,
     const char *method,
     const char *extra_headers,
