@@ -577,3 +577,11 @@ Tooling:
 - Vendored C trees enlarge every binary that uses them (order 200-500 KB
   per `http-seam-design.md:41-44`); manifests make that opt-in per compile,
   which is the point of `--ffi` being a flag and not ambient.
+
+## 6b2. Foreign binding header proof (2026-12-02)
+
+`--emit binding` now writes `<stem>_binding.h` and `module.modulemap` beside the shared library and ctypes loader.
+The public C symbols are `ps_export_<name>` functions plus `ps_bind_init`, `ps_bind_free` and the `ps_bind_*` error inspection calls.
+A C host can include the header or a Clang-based host can consume the module map without knowing the compiler's internal aggregate calling convention.
+String and bytes values use `ps_bind_str`; returned buffers are owned by the caller and released with `ps_bind_free`.
+The committed consumer tests exercise scalar calls, string ownership and a guarded exception path across that boundary from C and, on a host with Swift, through a Swift consumer importing the generated Clang module.
