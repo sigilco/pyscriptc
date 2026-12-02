@@ -47,4 +47,6 @@ Compile artifacts must not overwrite or masquerade as Python source and must use
 
 A delegated run is not pyscriptc output and is not covered by the pyscriptc/CPython divergence ledger. Codon and MicroPython each have their own language subset, numeric behavior and library support. In particular, parallel reductions can combine floating-point additions in a different order; Codon documents that the low bits of a floating-point reduction can differ from a serial execution. Treat that as target semantics, not as a pyscriptc lowering divergence.
 
-`probes/delegates/scalar.py` is the shared conformance seed: the test suite byte-compares it against CPython when the relevant foreign tools are installed. The corpus is intentionally small in this first contract; grow it per delegate rather than implying whole-Python compatibility.
+`mpy-cross` and `micropython` must come from matching MicroPython releases; otherwise the runtime refuses the `.mpy` artifact as incompatible.
+
+`probes/delegates/scalar.py` is the shared conformance seed: the test suite byte-compares it against CPython when the relevant foreign tools are installed. The Mojo lane is covered separately by a conditional consumer that dlopens the emitted binding library and calls the exported integer ABI. The corpus is intentionally small in this first contract; grow it per delegate rather than implying whole-Python compatibility.
