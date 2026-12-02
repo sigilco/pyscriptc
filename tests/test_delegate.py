@@ -284,4 +284,8 @@ def test_mojo_delegate_reuses_the_binding_export_lane(tmp_path: Path) -> None:
 
     assert got.returncode == 0, got.stderr
     assert (tmp_path / "mathmod_binding.h").is_file()
-    assert list(tmp_path.glob("libmathmod.so*")) or (tmp_path / "mathmod.dll").is_file()
+    assert (
+        list(tmp_path.glob("libmathmod.so*"))
+        or list(tmp_path.glob("libmathmod.dylib*"))
+        or (tmp_path / "mathmod.dll").is_file()
+    )
