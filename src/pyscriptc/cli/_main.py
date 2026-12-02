@@ -2469,9 +2469,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             shim_path: Path = base.parent / f"{stem}_binding_shim.c"
             shim_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text(shim_path, binding.render_binding_shim(stem, emitted))
+            binding_ll_path: Path = base.parent / f"{stem}_binding.ll"
+            llvm_text = ll_path.read_text(encoding="utf-8")
+            _write_text(binding_ll_path, llvm_text.rstrip() + "\n\n" + binding.render_binding_llvm_shim(emitted))
 
             link_binary(
-                ll_path,
+                binding_ll_path,
                 shlib_path,
                 driver=args.driver or "clang",
                 target=args.target,
