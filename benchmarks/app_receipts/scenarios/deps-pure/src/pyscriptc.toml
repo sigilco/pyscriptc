@@ -1,0 +1,3 @@
+[pyscriptc.imports]
+python-dateutil = "island"
+six = "island"
