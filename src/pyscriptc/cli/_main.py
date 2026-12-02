@@ -44,6 +44,7 @@ from pyscriptc.cli._report import (
     reduce_cmd,
 )
 from pyscriptc.config import Config, apply_to_args, entry_points, load_config
+from pyscriptc.delegate import delegate_compile, delegate_run
 from pyscriptc.errors import AuditError, CheckFailed, ExportBoundaryError, FitError, IRError, SpikeError, VersionError
 from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.log import enable_debug, get_logger
@@ -273,6 +274,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable. "
         "Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata",
+    )
+    compile_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo)",
+    )
+    compile_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
     )
     # boxed:begin
     compile_parser.add_argument(
@@ -507,6 +520,18 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="MANIFEST",
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
+    )
+    run_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="run through a foreign target descriptor instead of compiling with pyscriptc",
+    )
+    run_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
     )
     verify_parser: argparse.ArgumentParser = sub.add_parser(
         "verify",
@@ -1082,6 +1107,8 @@ def run_cmd(args: argparse.Namespace) -> int:
     source: Path = Path(args.source)
     if not source.exists():
         raise IRError(f"source not found: {source}")
+    if getattr(args, "delegate", None):
+        return delegate_run(args, source)
     run_argv: list[str] = getattr(args, "run_argv")  # noqa: B009 - lowered getattr reads the Namespace slot
     run_env = _run_environment(source)
     use_cache: bool = runcache.enabled() and not args.no_cache
@@ -1668,6 +1695,10 @@ def compile_cmd(args: argparse.Namespace) -> int:
     _load_compiler()
     started = time.monotonic()
     _compile_env_defaults(args)
+    if getattr(args, "delegate", None):
+        delegated = delegate_compile(args, Path(args.source))
+        if delegated is not None:
+            return delegated
     fence_families: dict[str, Any] = {}
     fence_codes: dict[str, Any] = {}
     state: dict[str, Any] = {}
