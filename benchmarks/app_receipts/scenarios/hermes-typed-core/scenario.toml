@@ -1,0 +1,34 @@
+schema = 1
+name = "hermes-typed-core"
+description = "Hermes typed-core native offload receipt"
+source = "src"
+entry = "backend"
+lock = "src/pylock.toml"
+network = false
+iterations = 2
+timeout = 30
+compile_timeout = 600
+
+[inputs]
+files = ["inputs/backend.yml"]
+
+[oracle]
+command = ["{python}", "{entry}"]
+
+[expected]
+stdout = "expected/stdout"
+stderr = "expected/stderr"
+exit_code = 0
+
+[[variants]]
+name = "native-core"
+compile = ["--skip-check", "--program", "--ffi", "{repo}/packaging/adapters/pyscriptc-sqlite/ffi.toml"]
+
+[variants.planes]
+requires_libpython = false
+module_top_level = "native"
+min_native = 13
+max_island = 0
+max_demoted = 0
+native = ["__main__.main", "workflow.run", "store.open_store", "store.add_message", "store.sweep", "search.hits", "search.count", "config._data", "config.int_value", "config.str_value", "handlers.service_summary", "keys.session_key", "schedule.next_ts", "stemming.stem_query"]
+island = []

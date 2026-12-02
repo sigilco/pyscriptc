@@ -112,8 +112,10 @@ def kinds(variant: dict[str, Any]) -> list[str]:
 
 def test_the_committed_scenarios_load() -> None:
     directories = default_scenarios()
-    assert [directory.name for directory in directories] == ["smoke"]
-    smoke = load_scenario(directories[0])
+    names = [directory.name for directory in directories]
+    assert "smoke" in names
+    assert "hermes-typed-core" in names
+    smoke = load_scenario(directories[names.index("smoke")])
     assert smoke.expected_exit_code == 3
     assert [variant.name for variant in smoke.variants] == ["native", "debug-info"]
 
@@ -490,7 +492,7 @@ def test_the_command_line_validates_and_rejects(
 def test_the_smoke_scenario_end_to_end(tmp_path: Path) -> None:
     if resolve_oracle() is None:
         pytest.skip("no pinned CPython 3.14 oracle on this host")
-    smoke = default_scenarios()[0]
+    smoke = next(path for path in default_scenarios() if path.name == "smoke")
     assert main([str(smoke), "--outdir", str(tmp_path), "--iterations", "2"]) == 0
     (receipt,) = tmp_path.glob("smoke.*.json")
     document = json.loads(receipt.read_text(encoding="utf-8"))
