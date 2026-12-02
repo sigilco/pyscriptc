@@ -385,6 +385,19 @@ def test_the_dependency_payload_is_read_from_the_artifact_tree(tmp_path: Path) -
     assert size == {"status": "measured", "kind": "directory", "bytes": payload["bytes"] + 10, "files": 3}
 
 
+def test_network_scenarios_are_opt_in_for_the_default_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    names = [path.name for path in default_scenarios()]
+    assert "smoke" in names
+    assert "deps-pure" not in names
+    assert "backend-core" not in names
+    monkeypatch.setenv("PYSC_NETWORK_TESTS", "1")
+    names = [path.name for path in default_scenarios()]
+    assert "deps-pure" in names
+    assert "backend-core" in names
+    backend = load_scenario(next(path for path in default_scenarios() if path.name == "backend-core"))
+    assert [variant.name for variant in backend.variants] == ["native-core", "mixed-bundle"]
+
+
 # -- processes ----------------------------------------------------------------
 
 
@@ -424,7 +437,7 @@ def passing_document(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> dict[st
     [
         (("schemaVersion",), 2, "schemaVersion"),
         (("extra",), 1, "unknown key 'extra'"),
-        (("host", "population"), "linux-x86_64", "population"),
+        (("host", "population"), "other-population", "population"),
         (("summary", "passed"), 0, "summary"),
         (("variants", 0, "status"), "byte-mismatch", "does not follow"),
         (("variants", 0, "parity", "stdout"), False, "did not match"),
@@ -483,3 +496,77 @@ def test_the_smoke_scenario_end_to_end(tmp_path: Path) -> None:
         assert variant["metrics"]["planes"]["native"] == 2
         assert variant["metrics"]["requiresLibpython"]["value"] is False
         assert variant["metrics"]["coldStart"]["status"] == "measured"
+
+
+# -- locked artifact dependency receipts --------------------------------------
+
+
+def test_locked_artifact_provider_refuses_a_native_wheel_the_target_cannot_load(tmp_path: Path) -> None:
+    from benchmarks.app_receipts.artifact_dependencies import LockedArtifactProvider
+
+    root = tmp_path / "scenario"
+    (root / "src").mkdir(parents=True)
+    (root / "expected").mkdir()
+    (root / "src" / "main.py").write_text("print('x')\n", encoding="utf-8")
+    (root / "expected" / "stdout").write_text("x\n", encoding="utf-8")
+    lock = root / "src" / "pylock.toml"
+    lock.write_text(
+        'lock-version = "1.0"\ncreated-by = "test"\nrequires-python = ">=3.14"\n'
+        '[[packages]]\nname = "native-dep"\nversion = "1.0"\n'
+        'wheels = [{ url = "https://files.pythonhosted.org/packages/x/native_dep-1.0-cp314-cp314-win_amd64.whl", '
+        'size = 1, hashes = { sha256 = "' + "0" * 64 + '" } }]\n',
+        encoding="utf-8",
+    )
+    (root / "scenario.toml").write_text(
+        'schema = 1\nname = "native-missing"\nsource = "src"\nentry = "main.py"\nlock = "src/pylock.toml"\n'
+        'network = true\n[expected]\nstdout = "expected/stdout"\n[[variants]]\nname = "bundle"\n',
+        encoding="utf-8",
+    )
+    scenario = load_scenario(root)
+    with pytest.raises(DependencyError, match="cannot select|PS3106"):
+        LockedArtifactProvider().prepare(scenario, tmp_path / "work")
+
+
+def test_dependency_manifest_evidence_has_hashes_sizes_and_licenses(tmp_path: Path) -> None:
+    from benchmarks.app_receipts.artifact_dependencies import DependencyArtifacts, dependency_manifest_payload
+
+    root = tmp_path / "bundle"
+    executable = root / "bin" / "app"
+    executable.parent.mkdir(parents=True)
+    executable.write_bytes(b"x")
+    site = root / "lib" / "python3.14.9" / "site-packages"
+    info = site / "tinydep-1.0.dist-info"
+    info.mkdir(parents=True)
+    payload = site / "tinydep.py"
+    license_file = info / "licenses" / "LICENSE"
+    license_file.parent.mkdir()
+    payload.write_bytes(b"print(1)\n")
+    license_file.write_bytes(b"license text\n")
+    (info / "RECORD").write_text("tinydep.py,,\ntinydep-1.0.dist-info/licenses/LICENSE,,\n", encoding="utf-8")
+    document = {
+        "schema": "pyscriptc.bundle-artifacts",
+        "lockSha256": "1" * 64,
+        "sizes": {"dependencyBytes": 23, "dependencyFiles": 2},
+        "artifacts": [
+            {
+                "distribution": "tinydep",
+                "version": "1.0",
+                "filename": "tinydep-1.0-py3-none-any.whl",
+                "sha256": "2" * 64,
+                "tag": "py3-none-any",
+                "size": 100,
+                "uncompressedSize": 23,
+                "importNames": ["tinydep"],
+                "pure": True,
+            }
+        ],
+    }
+    (root / "dependency-manifest.json").write_text(json.dumps(document), encoding="utf-8")
+    artifact = measure.Artifact(executable=executable, root=root, output=root)
+    payload_metric = dependency_manifest_payload(artifact)
+    assert payload_metric["bytes"] == 23
+    evidence = DependencyArtifacts().measure(type("Context", (), {"artifact": artifact})())
+    row = evidence["artifacts"][0]
+    assert row["sha256"] == "2" * 64
+    assert row["payloadBytes"] == len(b"print(1)\n") + len(b"license text\n")
+    assert row["licenseTree"] is True

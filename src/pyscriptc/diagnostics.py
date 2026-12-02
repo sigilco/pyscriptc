@@ -566,6 +566,20 @@ _ENTRIES = (
         ),
         "Lock a version that publishes a wheel for the target the message names.",
     ),
+    Diagnostic(
+        "PS3107",
+        "locked wheel cannot be staged into the bundle",
+        (
+            "A wheel in the dependency manifest fails the bundle layout: its tag does not match the "
+            "bundle target, or it carries a `.data` scheme outside `purelib`/`platlib` "
+            "(headers, scripts, data or another installer-owned root) that the island site-packages "
+            "has no answer for. The wheel is refused rather than staged in a wrong place."
+        ),
+        (
+            "Pick a wheel variant the bundle target accepts, or exclude the package and provide the "
+            "import another way (a host-provided or dead import covered by --bundle-exclude)."
+        ),
+    ),
 )
 
 DIAGNOSTICS: dict[str, Diagnostic] = {entry.code: entry for entry in _ENTRIES}

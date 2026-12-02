@@ -194,6 +194,22 @@ pyscriptc build DIRECTORY [options]
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver (see compile) |
 | `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc` (see compile) |
 | `--linker DRIVER` | `clang\|zig` | link driver (see compile) |
+| `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi) |
+| `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
+| `--island` |  | alias of --fallback=cpython (see compile --island) |
+| `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links (see compile --embed-python) |
+| `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle (see compile --embed-stdlib) |
+| `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry; repeatable (see compile --bundle-exclude) |
+| `--island-engine ENGINE` | `ENGINE` | island engine descriptor to use (see compile --island-engine) |
+| `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle (see compile --embed-headers) |
+| `--onefile` |  | write each bundle as one executable; needs --embed-python=bundle (see compile --onefile) |
+| `--strip-runtime` |  | strip the staged libpython of a bundle (see compile --strip-runtime) |
+| `--allow-host-libpython` |  | accept a binary that links the build host's libpython (see compile --allow-host-libpython) |
+| `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code (see compile --sanitize) |
+| `--debug-info` |  | emit DWARF debug metadata (see compile --debug-info) |
+| `--debug[=WHAT]` | `WHAT` | print a compact stage table to stderr (see compile --debug) |
+| `--debug-dir DIR` | `DIR` | write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR |
+| `--timings` |  | print per-stage wall times to stderr (see compile --timings) |
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 
