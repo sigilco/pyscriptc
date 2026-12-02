@@ -43,6 +43,21 @@ def _source_inputs(manifest: FfiManifest) -> list[dict[str, str]]:
     return inputs
 
 
+def is_curated_backend_manifest(manifest: FfiManifest) -> bool:
+    """True when the manifest is one of the repository-curated adapters.
+
+    Curated adapters are reviewed and versioned with the compiler. A copied
+    manifest outside `packaging/adapters` is custom even when its contents
+    are identical, because the compiler cannot prove the copy's provenance.
+    """
+    root = Path(__file__).resolve().parents[2] / "packaging" / "adapters"
+    try:
+        manifest.path.resolve().relative_to(root)
+    except ValueError:
+        return False
+    return True
+
+
 def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
     """The deterministic backend audit rows carried by a compile report."""
     rows: list[dict[str, Any]] = []
@@ -51,6 +66,7 @@ def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
         backend = manifest.backend
         if backend is None:
             continue
+        trust = "curated" if is_curated_backend_manifest(manifest) else "pinned-manifest-sha256"
         rows.append(
             {
                 "name": backend.name,
@@ -64,6 +80,8 @@ def backend_provenance(manifests: list[FfiManifest]) -> list[dict[str, Any]]:
                 "libs": list(manifest.libs),
                 "libDirs": list(manifest.lib_dirs),
                 "includeDirs": list(manifest.include_dirs),
+                "trust": trust,
+                "dynamicDependencies": [{"name": lib, "source": "libs"} for lib in manifest.libs],
             }
         )
     return rows

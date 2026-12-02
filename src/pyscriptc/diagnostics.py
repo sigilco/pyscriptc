@@ -453,6 +453,16 @@ _ENTRIES = (
         "Write the manifest against backend abi 0, or remove the backend table until the contract stabilizes.",
     ),
     Diagnostic(
+        "PS4018",
+        "custom backend requires an explicit trust pin",
+        (
+            "A `[backend]` manifest outside the curated adapter set must be pinned in the project config as "
+            '`trusted-backends = ["<capability>=<manifest-sha256>"]`. The pin makes backend selection explicit, '
+            "deterministic, and auditable; update it deliberately when the reviewed manifest changes."
+        ),
+        "Review the manifest and native inputs, then add the printed capability/hash pin to the project config.",
+    ),
+    Diagnostic(
         "PS4101",
         "no executable build on a mobile target",
         (
