@@ -139,7 +139,6 @@ def add(a: int, b: int) -> int:
 """
 
 
-
 MIXED_SOURCE = """
 def add(a: int, b: int) -> int:
     return a + b
@@ -409,4 +408,3 @@ def test_binding_refuses_island_exports(tmp_path: Path) -> None:
     assert "add" in got.stderr
     assert "module top level is island" in got.stderr
     assert not (tmp_path / "islandmod_binding.py").exists()
-
