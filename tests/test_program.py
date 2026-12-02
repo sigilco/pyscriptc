@@ -99,6 +99,30 @@ def test_a_module_body_runs_once_when_imported_twice(tmp_path: Path) -> None:
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_a_call_entry_initializes_the_imported_module_once(tmp_path: Path) -> None:
+    root = write_tree(
+        tmp_path,
+        "callinit",
+        {
+            "__main__.py": "import a\n\nprint(a.one())\n",
+            "a.py": "print('init a')\n\n\ndef one() -> int:\n    return 1\n",
+        },
+    )
+    got = run_cli(
+        "compile",
+        str(root),
+        "--skip-check",
+        "--run",
+        "--call",
+        "a.one",
+        "-o",
+        str(tmp_path / "callinit-bin"),
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "init a\n1\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_from_import_binds_module_members(tmp_path: Path) -> None:
     root = write_tree(
         tmp_path,
