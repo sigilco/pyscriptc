@@ -73,9 +73,8 @@ def test_analyze_binding_reads_functions_and_classes_through_the_seam() -> None:
         "classes": [{"name": "Point"}],
     }
     emitted, skipped = analyze_binding(module)
-    assert [_ir._node_name(fn) for fn in emitted] == ["add"]
+    assert [_ir._node_name(fn) for fn in emitted] == ["add", "greet"]
     skipped_names = [name for name, _reason in skipped]
-    assert "greet" in skipped_names
     assert "Point" in skipped_names
     assert "main" not in skipped_names
     assert "main" not in [_ir._node_name(fn) for fn in emitted]
