@@ -23,6 +23,7 @@ import pyscriptc
 from pyscriptc import bindeps, embed, engine_gate, island_engine, onefile, runcache, sitedeps, stdlibzip
 
 # boxed:end
+from pyscriptc.backend_provenance import backend_provenance
 from pyscriptc.cli._report import (
     config_cmd,
     coverage_cmd,
@@ -2345,6 +2346,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "fallback": fallback_map,
             "requiresLibpython": requires_lp,
             "islandImports": list(config.island_imports()),
+            "backendBindings": backend_provenance(manifests),
         }
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
