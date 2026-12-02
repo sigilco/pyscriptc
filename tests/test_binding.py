@@ -408,3 +408,59 @@ def test_binding_refuses_island_exports(tmp_path: Path) -> None:
     assert "add" in got.stderr
     assert "module top level is island" in got.stderr
     assert not (tmp_path / "islandmod_binding.py").exists()
+
+
+@needs_clang
+def test_binding_header_supports_a_c_foreign_consumer(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "mathmod.py",
+        BUFFER_SOURCE
+        + "\n"
+        + "def add(a: int, b: int) -> int:\n    return a + b\n"
+        + "def bad_div(a: int, b: int) -> int:\n    return a // b\n",
+    )
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    header = tmp_path / "mathmod_binding.h"
+    modulemap = tmp_path / "module.modulemap"
+    assert header.is_file()
+    assert modulemap.is_file()
+    header_text = header.read_text(encoding="utf-8")
+    assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header_text
+    assert "ps_bind_str ps_export_echo(ps_bind_str p0);" in header_text
+    assert 'header "mathmod_binding.h"' in modulemap.read_text(encoding="utf-8")
+
+    consumer = tmp_path / "consumer.c"
+    consumer.write_text(
+        '#include "mathmod_binding.h"\n'
+        "#include <stdio.h>\n"
+        "#include <string.h>\n"
+        "int main(void) {\n"
+        "    ps_bind_init();\n"
+        '    ps_bind_str in = {5, (char *)"hello", 5, 0};\n'
+        "    ps_bind_str out = ps_export_echo(in);\n"
+        "    int64_t sum = ps_export_add(20, 22);\n"
+        "    ps_export_bad_div(1, 0);\n"
+        '    printf("%lld:%.*s:%lld:%s\\n", (long long)sum, (int)out.len, out.data,\n'
+        "           (long long)out.nchars, ps_bind_name());\n"
+        "    ps_bind_clear();\n"
+        "    ps_bind_free(out.data);\n"
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    library = next(path for path in tmp_path.glob("libmathmod.*") if path.suffix in (".so", ".dylib", ".dll"))
+    exe = tmp_path / "consumer"
+    cc = shutil.which("clang") or shutil.which("cc")
+    assert cc is not None
+    built = subprocess.run(
+        [cc, str(consumer), str(library), "-o", str(exe), f"-Wl,-rpath,{tmp_path}"],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    ran = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "42:hello:5:ZeroDivisionError\n"
