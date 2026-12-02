@@ -62,6 +62,7 @@ _KEYS: Dict[str, list[str]] = {
     "fail-on": ["str"],
     "stub-path": ["str", "list"],
     "ffi": ["str", "list"],
+    "trusted-backends": ["str", "list"],
     "dependency-source": ["str"],
     "imports": ["dict"],
     "typing": ["dict"],
@@ -207,6 +208,7 @@ class Config:
     fail_on: str | None
     stub_path: tuple[str, ...]
     ffi: tuple[str, ...]
+    trusted_backends: tuple[str, ...]
     dependency_source: str | None
     imports: Dict[str, str]
     typing: Dict[str, Any]
@@ -229,6 +231,7 @@ class Config:
         fail_on: str | None = None,
         stub_path: tuple[str, ...] | None = None,
         ffi: tuple[str, ...] | None = None,
+        trusted_backends: tuple[str, ...] | None = None,
         imports: Dict[str, str] | None = None,
         typing: Dict[str, Any] | None = None,
         # boxed:begin
@@ -250,6 +253,7 @@ class Config:
         self.fail_on = fail_on
         self.stub_path = empty_src if stub_path is None else stub_path
         self.ffi = empty_src if ffi is None else ffi
+        self.trusted_backends = empty_src if trusted_backends is None else trusted_backends
         empty_imports: Dict[str, str] = {}
         self.imports = empty_imports if imports is None else imports
         empty_typing: Dict[str, Any] = {}
@@ -597,12 +601,19 @@ def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
                 f"{_where(table, 'dependency-source')} must be one of {'|'.join(DEPENDENCY_SOURCES)} "
                 f"or a path to a requirements or lock file, got {chosen!r}"
             )
-    for key in ("src", "stub-path", "ffi"):
+    for key in ("src", "stub-path", "ffi", "trusted-backends"):
         if key in data:
             val_list: list[str] = data[key]
             for item in val_list:
                 if not isinstance(item, str):
                     raise ConfigError(f"{_where(table, key)} must be a list of strings")
+    if "trusted-backends" in data:
+        entries: list[str] = data["trusted-backends"]
+        for item in entries:
+            if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+=[0-9a-f]{64}", item):
+                raise ConfigError(
+                    f"{_where(table, 'trusted-backends')} entries must be '<capability>=<sha256>', got {item!r}"
+                )
     if "imports" in data:
         imports: Dict[str, Any] = data["imports"]
         for name, lane in imports.items():
@@ -675,6 +686,7 @@ def _from_table(table: dict[str, Any], origin: Path, source: str) -> Config:
         fail_on=fail_on,
         stub_path=_paths(table, "stub-path"),
         ffi=_paths(table, "ffi"),
+        trusted_backends=_paths(table, "trusted-backends"),
         imports=imports,
         typing=typing,
         # boxed:begin

@@ -585,3 +585,18 @@ The public C symbols are `ps_export_<name>` functions plus `ps_bind_init`, `ps_b
 A C host can include the header or a Clang-based host can consume the module map without knowing the compiler's internal aggregate calling convention.
 String and bytes values use `ps_bind_str`; returned buffers are owned by the caller and released with `ps_bind_free`.
 The committed consumer tests exercise scalar calls, string ownership and a guarded exception path across that boundary from C and, on a host with Swift, through a Swift consumer importing the generated Clang module.
+
+## 6c. Trusted custom backend manifests (2026-12-02)
+
+A manifest that declares `[backend]` outside the repository-curated `packaging/adapters/` tree is a custom backend.
+Custom backends fail closed with `PS4018` unless the project config pins the exact reviewed manifest bytes:
+
+```toml
+[tool.pyscriptc]
+ffi = ["adapter/ffi.toml"]
+trusted-backends = ["demo.math=<manifest-sha256>"]
+```
+
+The pin is deliberately the manifest hash, not merely the capability name: changing the backend manifest is a supply-chain decision and requires an explicit config update.
+Compile reports carry the backend provenance row, including the manifest hash, hashed native inputs, link flags, trust kind, and declared dynamic library dependencies.
+Curated adapters under `packaging/adapters/` are trusted because they are reviewed and versioned with the compiler; copying one outside that tree makes it custom.
