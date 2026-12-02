@@ -189,6 +189,45 @@ argv = ["{artifact}"]
     assert "unknown [compile] key" in got.stderr
 
 
+def test_delegate_compile_enforces_the_declared_artifact_suffix(tmp_path: Path) -> None:
+    descriptor = tmp_path / "mpyshaped.toml"
+    descriptor.write_text(
+        """
+[delegate]
+schema = 1
+name = "mpyshaped"
+kind = "compile"
+
+[compile]
+argv = ["/usr/bin/cp", "{handoff}", "{artifact}"]
+artifact_suffix = ".mpy"
+
+[run]
+argv = ["/home/ubuntu/.pyenv/versions/3.12.16/bin/python3", "{artifact}"]
+""".lstrip(),
+        encoding="utf-8",
+    )
+    source = write_case(tmp_path, "app.py", "print('x')\n")
+
+    got = run_cli(
+        "compile", str(source), "--skip-check", "--delegate", str(descriptor), "-o", str(tmp_path / "app.out")
+    )
+
+    assert got.returncode == 1
+    assert "PS4309" in got.stderr
+    assert "declared .mpy suffix" in got.stderr
+
+
+def test_builtin_delegate_names_do_not_escape_the_package(tmp_path: Path) -> None:
+    source = write_case(tmp_path, "app.py", "print('x')\n")
+
+    got = run_cli("run", str(source), "--skip-check", "--delegate", "../codon")
+
+    assert got.returncode == 1
+    assert "PS4306" in got.stderr
+    assert "unknown delegate" in got.stderr
+
+
 def test_codon_scalar_probe_byte_compares_cpython_when_installed(tmp_path: Path) -> None:
     if shutil.which("codon") is None:
         pytest.skip("codon is not installed")

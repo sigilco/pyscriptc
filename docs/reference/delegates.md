@@ -41,7 +41,7 @@ pass_argv = true
 
 `[gate] skip = true` admits source that is already outside CPython grammar. Codon needs it because loop pragmas such as `@par` before a loop are not valid CPython syntax. The default `false` first validates the handoff source with CPython's parser, before kernel injection.
 
-Compile artifacts must not overwrite or masquerade as Python source. A `.py` artifact path, a missing declared artifact, or a directory program on this first surface is `PS4309`. Missing or failing foreign tools are `PS4307`; malformed descriptors are `PS4306`.
+Compile artifacts must not overwrite or masquerade as Python source and must use the descriptor's declared artifact suffix. A `.py` artifact path, a wrong suffix, a missing declared artifact, or a directory program on this first surface is `PS4309`. Missing or failing foreign tools are `PS4307`; malformed descriptors are `PS4306`.
 
 ## Semantic boundary
 
