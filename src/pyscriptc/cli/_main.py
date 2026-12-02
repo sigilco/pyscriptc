@@ -33,7 +33,7 @@ from pyscriptc.cli._report import (
     reduce_cmd,
 )
 from pyscriptc.config import Config, apply_to_args, entry_points, load_config
-from pyscriptc.errors import AuditError, CheckFailed, FitError, IRError, SpikeError, VersionError
+from pyscriptc.errors import AuditError, CheckFailed, ExportBoundaryError, FitError, IRError, SpikeError, VersionError
 from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.log import enable_debug, get_logger
 
@@ -2465,6 +2465,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             binding_parts: tuple[list[dict[str, Any]], list[tuple[str, str]]] = binding.analyze_binding(module)
             emitted: list[dict[str, Any]] = binding_parts[0]
             skipped: list[tuple[str, str]] = binding_parts[1]
+            island_violations: list[tuple[str, str]] = binding.island_binding_violations(emitted, fallback_map)
+            if island_violations:
+                detail = "; ".join(f"{name}: {reason}" for name, reason in island_violations)
+                raise ExportBoundaryError(
+                    "foreign bindings are zero-island; every exported call and the module initialization "
+                    f"must stay native ({detail})"
+                )
             dbg.set_binding(emitted, skipped)
             shim_path: Path = base.parent / f"{stem}_binding_shim.c"
             shim_path.parent.mkdir(parents=True, exist_ok=True)
