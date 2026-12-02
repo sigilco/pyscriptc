@@ -83,6 +83,7 @@ pyscriptc = [
     "runtime/*.h",
     "native_packages.json",
     "runtime.lock.toml",
+    "delegates/*.toml",
     "target.json",
     "_pyright_stubs/*/__init__.pyi",
     "_typeshed/LICENSE",
