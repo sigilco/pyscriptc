@@ -584,4 +584,4 @@ Tooling:
 The public C symbols are `ps_export_<name>` functions plus `ps_bind_init`, `ps_bind_free` and the `ps_bind_*` error inspection calls.
 A C host can include the header or a Clang-based host can consume the module map without knowing the compiler's internal aggregate calling convention.
 String and bytes values use `ps_bind_str`; returned buffers are owned by the caller and released with `ps_bind_free`.
-The committed consumer test exercises scalar calls, string ownership and a guarded exception path across that boundary.
+The committed consumer tests exercise scalar calls, string ownership and a guarded exception path across that boundary from C and, on a host with Swift, through a Swift consumer importing the generated Clang module.

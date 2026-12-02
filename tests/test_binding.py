@@ -464,3 +464,60 @@ def test_binding_header_supports_a_c_foreign_consumer(tmp_path: Path) -> None:
     ran = subprocess.run([str(exe)], capture_output=True, text=True)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == "42:hello:5:ZeroDivisionError\n"
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or shutil.which("swiftc") is None, reason="Swift host required")
+def test_binding_modulemap_supports_a_swift_foreign_consumer(tmp_path: Path) -> None:
+    source = (
+        BUFFER_SOURCE
+        + "\n"
+        + "def add(a: int, b: int) -> int:\n    return a + b\n"
+        + "def bad_div(a: int, b: int) -> int:\n    return a // b\n"
+    )
+    path = write_case(tmp_path, "mathmod.py", source)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    consumer = tmp_path / "consumer.swift"
+    consumer.write_text(
+        "import mathmodBinding\n\n"
+        "ps_bind_init()\n"
+        "let sum = ps_export_add(20, 22)\n"
+        "var inputBytes: [CChar] = [104, 101, 108, 108, 111]\n"
+        "let input = inputBytes.withUnsafeMutableBufferPointer { buffer in\n"
+        "    ps_bind_str(len: Int64(buffer.count), data: buffer.baseAddress, nchars: Int64(buffer.count), flags: 0)\n"
+        "}\n"
+        "let output = ps_export_echo(input)\n"
+        "_ = ps_export_bad_div(1, 0)\n"
+        'var errorName = "none"\n'
+        "if let name = ps_bind_name() {\n"
+        "    errorName = String(cString: name)\n"
+        "}\n"
+        'print("\\(sum):\\(output.len):\\(errorName)")\n'
+        "ps_bind_clear()\n"
+        "ps_bind_free(output.data)\n",
+        encoding="utf-8",
+    )
+    library = next(path for path in tmp_path.glob("libmathmod.*") if path.suffix in (".so", ".dylib", ".dll"))
+    exe = tmp_path / "swift-consumer"
+    built = subprocess.run(
+        [
+            shutil.which("swiftc") or "swiftc",
+            str(consumer),
+            "-I",
+            str(tmp_path),
+            str(library),
+            "-o",
+            str(exe),
+            "-Xlinker",
+            "-rpath",
+            "-Xlinker",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    ran = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "42:5:ZeroDivisionError\n"
