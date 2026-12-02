@@ -13,6 +13,7 @@ with a 16 byte tag. */
 
 #include <openssl/evp.h>
 #include <openssl/hmac.h>
+#include <openssl/pem.h>
 #include <openssl/rand.h>
 
 #include "ps_rt.h"
@@ -231,4 +232,112 @@ void ps_ffi_crypto_aes_gcm_decrypt(
     ps_crypto_out_bytes(buf, plaintext_len, out);
     OPENSSL_cleanse(buf, (size_t)plaintext_len);
     free(buf);
+}
+
+static EVP_PKEY *ps_crypto_pem_key(const unsigned char *pem, int64_t pem_len, int private_key, int expected_type) {
+    if (!ps_crypto_int_size(pem_len)) {
+        ps_crypto_value_error("PEM key is out of range");
+    }
+    BIO *bio = BIO_new_mem_buf(pem, (int)pem_len);
+    if (bio == NULL) {
+        ps_crypto_runtime_error("OpenSSL key decoding failed");
+    }
+    EVP_PKEY *key = private_key ? PEM_read_bio_PrivateKey(bio, NULL, NULL, NULL) : PEM_read_bio_PUBKEY(bio, NULL, NULL, NULL);
+    BIO_free(bio);
+    if (key == NULL) {
+        ps_crypto_value_error(private_key ? "invalid private key PEM" : "invalid public key PEM");
+    }
+    if (EVP_PKEY_id(key) != expected_type) {
+        EVP_PKEY_free(key);
+        ps_crypto_value_error(private_key ? "private key has the wrong algorithm" : "public key has the wrong algorithm");
+    }
+    return key;
+}
+
+static void ps_crypto_sign_sha256_impl(
+    int64_t pem_len,
+    const unsigned char *pem,
+    int64_t message_len,
+    const unsigned char *message,
+    void *out,
+    int expected_type
+) {
+    if (!ps_crypto_int_size(message_len)) {
+        ps_crypto_value_error("signed message is out of range");
+    }
+    EVP_PKEY *key = ps_crypto_pem_key(pem, pem_len, 1, expected_type);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    size_t sig_len = 0;
+    unsigned char *sig = NULL;
+    int ok = ctx != NULL && EVP_DigestSignInit(ctx, NULL, EVP_sha256(), NULL, key) == 1
+        && EVP_DigestSignUpdate(ctx, message, (size_t)message_len) == 1
+        && EVP_DigestSignFinal(ctx, NULL, &sig_len) == 1;
+    if (ok) {
+        sig = malloc(sig_len + 1);
+        ok = sig != NULL && EVP_DigestSignFinal(ctx, sig, &sig_len) == 1 && sig_len <= INT_MAX;
+    }
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(key);
+    if (!ok) {
+        free(sig);
+        ps_crypto_runtime_error("OpenSSL SHA-256 signing failed");
+    }
+    ps_crypto_out_bytes(sig, (int64_t)sig_len, out);
+    OPENSSL_cleanse(sig, sig_len);
+    free(sig);
+}
+
+static int64_t ps_crypto_verify_sha256_impl(
+    int64_t pem_len,
+    const unsigned char *pem,
+    int64_t message_len,
+    const unsigned char *message,
+    int64_t signature_len,
+    const unsigned char *signature,
+    int expected_type
+) {
+    if (!ps_crypto_int_size(message_len) || !ps_crypto_int_size(signature_len)) {
+        ps_crypto_value_error("signature input is out of range");
+    }
+    EVP_PKEY *key = ps_crypto_pem_key(pem, pem_len, 0, expected_type);
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    int ok = ctx != NULL && EVP_DigestVerifyInit(ctx, NULL, EVP_sha256(), NULL, key) == 1
+        && EVP_DigestVerifyUpdate(ctx, message, (size_t)message_len) == 1;
+    int verdict = ok ? EVP_DigestVerifyFinal(ctx, signature, (size_t)signature_len) : -1;
+    EVP_MD_CTX_free(ctx);
+    EVP_PKEY_free(key);
+    if (verdict < 0) {
+        ps_crypto_runtime_error("OpenSSL SHA-256 verification failed");
+    }
+    return verdict == 1 ? 1 : 0;
+}
+
+void ps_ffi_crypto_rsa_sign_sha256(int64_t pem_len, const unsigned char *pem, int64_t message_len, const unsigned char *message, void *out) {
+    ps_crypto_sign_sha256_impl(pem_len, pem, message_len, message, out, EVP_PKEY_RSA);
+}
+
+int64_t ps_ffi_crypto_rsa_verify_sha256(
+    int64_t pem_len,
+    const unsigned char *pem,
+    int64_t message_len,
+    const unsigned char *message,
+    int64_t signature_len,
+    const unsigned char *signature
+) {
+    return ps_crypto_verify_sha256_impl(pem_len, pem, message_len, message, signature_len, signature, EVP_PKEY_RSA);
+}
+
+void ps_ffi_crypto_ecdsa_sign_sha256(int64_t pem_len, const unsigned char *pem, int64_t message_len, const unsigned char *message, void *out) {
+    ps_crypto_sign_sha256_impl(pem_len, pem, message_len, message, out, EVP_PKEY_EC);
+}
+
+int64_t ps_ffi_crypto_ecdsa_verify_sha256(
+    int64_t pem_len,
+    const unsigned char *pem,
+    int64_t message_len,
+    const unsigned char *message,
+    int64_t signature_len,
+    const unsigned char *signature
+) {
+    return ps_crypto_verify_sha256_impl(pem_len, pem, message_len, message, signature_len, signature, EVP_PKEY_EC);
 }
