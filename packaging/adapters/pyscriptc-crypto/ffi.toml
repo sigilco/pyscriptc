@@ -36,3 +36,27 @@ name = "aes_gcm_decrypt"
 py = "(key: bytes, nonce: bytes, ciphertext: bytes, aad: bytes) -> bytes"
 c_symbol = "EVP_aes_*_gcm"
 abi = "ps_ffi_crypto_aes_gcm_decrypt"
+
+[[fn]]
+name = "rsa_sign_sha256"
+py = "(private_pem: bytes, message: bytes) -> bytes"
+c_symbol = "EVP_DigestSign"
+abi = "ps_ffi_crypto_rsa_sign_sha256"
+
+[[fn]]
+name = "rsa_verify_sha256"
+py = "(public_pem: bytes, message: bytes, signature: bytes) -> int"
+c_symbol = "EVP_DigestVerify"
+abi = "ps_ffi_crypto_rsa_verify_sha256"
+
+[[fn]]
+name = "ecdsa_sign_sha256"
+py = "(private_pem: bytes, message: bytes) -> bytes"
+c_symbol = "EVP_DigestSign"
+abi = "ps_ffi_crypto_ecdsa_sign_sha256"
+
+[[fn]]
+name = "ecdsa_verify_sha256"
+py = "(public_pem: bytes, message: bytes, signature: bytes) -> int"
+c_symbol = "EVP_DigestVerify"
+abi = "ps_ffi_crypto_ecdsa_verify_sha256"
