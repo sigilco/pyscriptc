@@ -227,6 +227,99 @@ def shim_symbol(name: str) -> str:
     return f"ps_bind__{safe}"
 
 
+def target_symbol(name: str) -> str:
+    """The stable scalar-ABI LLVM wrapper symbol for an exported function."""
+    return f"ps_bind_target_{name}"
+
+
+def render_binding_llvm_shim(emitted: list[dict[str, Any]]) -> str:
+    """Generate LLVM target wrappers with a stable scalar C ABI.
+
+    The compiled user functions carry the compiler's internal aggregate
+    calling convention. That convention is target-dependent once it reaches
+    machine code, so the C guard never calls it directly: these LLVM wrappers
+    reconstruct `%ps.str` values from explicit scalar arguments and spill
+    aggregate returns through a caller-supplied pointer.
+    """
+    chunks: list[str] = []
+    for fn in emitted:
+        name = _node_name(fn)
+        source_symbol = _fn_symbol(name)
+        params = _items(fn, "params")
+        rtyp = _opt_record(fn, "returnType")
+        ret_kind = _kind_or_none(rtyp) if rtyp is not None else None
+        if ret_kind is None:
+            ret_kind = "none"
+        llvm_ret = {
+            "int": "i64",
+            "float": "double",
+            "bool": "i1",
+            "none": "void",
+            "str": "%ps.str",
+            "bytes": "%ps.str",
+        }[ret_kind]
+        wrapper_ret = "void" if ret_kind in ("str", "bytes") else llvm_ret
+        scalar_types = {"int": "i64", "float": "double", "bool": "i1"}
+        target_parts: list[str] = []
+        if ret_kind in ("str", "bytes"):
+            target_parts.append("ptr %out")
+        for i, param in enumerate(params):
+            pkind = _kind(_type_of(param))
+            if pkind in ("str", "bytes"):
+                target_parts.extend((f"i64 %p{i}_len", f"ptr %p{i}_data", f"i64 %p{i}_nchars", f"i32 %p{i}_flags"))
+            else:
+                target_parts.append(f"{scalar_types[pkind]} %p{i}")
+        call_parts: list[str] = []
+        prologue: list[str] = []
+        for i, param in enumerate(params):
+            pkind = _kind(_type_of(param))
+            scalar = scalar_types.get(pkind)
+            if scalar is not None:
+                call_parts.append(f"{scalar} %p{i}")
+            else:
+                prologue.extend(
+                    (
+                        f"  %s{i}a = insertvalue %ps.str poison, i64 %p{i}_len, 0",
+                        f"  %s{i}b = insertvalue %ps.str %s{i}a, ptr %p{i}_data, 1",
+                        f"  %s{i}c = insertvalue %ps.str %s{i}b, i64 %p{i}_nchars, 2",
+                        f"  %s{i}d = insertvalue %ps.str %s{i}c, i32 %p{i}_flags, 3",
+                    )
+                )
+                call_parts.append(f"%ps.str %s{i}d")
+        sig = ", ".join(target_parts) if target_parts else ""
+        call = ", ".join(call_parts) if call_parts else ""
+        lines = [f"define {wrapper_ret} @{target_symbol(name)}({sig}) {{", "entry:"]
+        lines.extend(prologue)
+        if ret_kind == "none":
+            lines.append(f"  call void @{source_symbol}({call})")
+            lines.append("  ret void")
+        elif ret_kind in ("str", "bytes"):
+            lines.append(f"  %r = call %ps.str @{source_symbol}({call})")
+            lines.extend(
+                (
+                    "  %r0 = extractvalue %ps.str %r, 0",
+                    "  %r1 = extractvalue %ps.str %r, 1",
+                    "  %r2 = extractvalue %ps.str %r, 2",
+                    "  %r3 = extractvalue %ps.str %r, 3",
+                    "  %o0 = getelementptr %ps.str, ptr %out, i32 0, i32 0",
+                    "  store i64 %r0, ptr %o0",
+                    "  %o1 = getelementptr %ps.str, ptr %out, i32 0, i32 1",
+                    "  store ptr %r1, ptr %o1",
+                    "  %o2 = getelementptr %ps.str, ptr %out, i32 0, i32 2",
+                    "  store i64 %r2, ptr %o2",
+                    "  %o3 = getelementptr %ps.str, ptr %out, i32 0, i32 3",
+                    "  store i32 %r3, ptr %o3",
+                    "  ret void",
+                )
+            )
+        else:
+            lines.append(f"  %r = call {llvm_ret} @{source_symbol}({call})")
+            lines.append(f"  ret {llvm_ret} %r")
+        lines.append("}")
+        chunks.append("\n".join(lines))
+    return "\n\n".join(chunks) + ("\n" if chunks else "")
+
+
 def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     """Generate the C shim that runs every exported call under an exception guard.
 
@@ -562,7 +655,7 @@ def render_binding_module(
 
     for fn in emitted:
         name = _node_name(fn)
-        target_symbol = _fn_symbol(name)
+        target_sym = target_symbol(name)
         params = _items(fn, "params")
         ret_type: dict[str, Any] | None = _opt_record(fn, "returnType")
         resolved_ret_type: dict[str, Any] = ret_type if ret_type is not None else {}
@@ -599,7 +692,7 @@ def render_binding_module(
         call_str = ", ".join(call_parts)
 
         lines.append(f"# {name}")
-        lines.append(f"_{name}_impl = getattr(_lib, {repr(target_symbol)})")
+        lines.append(f"_{name}_impl = getattr(_lib, {repr(target_sym)})")
         lines.append(f"_{name}_impl.argtypes = [{', '.join(argtypes)}]")
         lines.append(f"_{name}_impl.restype = {restype}")
         lines.append(f"_{name}_ptr = ctypes.cast(_{name}_impl, ctypes.c_void_p)")
