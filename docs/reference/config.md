@@ -55,6 +55,7 @@ The accepted keys, their types and their allowed values:
 | `fail-on` | `string` | blockers or any | exit code rule for `pyscriptc coverage` |
 | `stub-path` | `string` or `list` |  | extra stub roots, relative to this file |
 | `ffi` | `string` or `list` |  | extern manifests, relative to this file |
+| `trusted-backends` | `string` or `list` |  |  |
 | `dependency-source` | `string` |  | the dependency input to use: a source name, or a path to a requirements or lock file |
 | `imports` | `table` |  | import lane per top-level module name |
 | `typing` | `table` |  | typing strictness levels: `mode`, and the per-level glob lists |

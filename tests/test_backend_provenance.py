@@ -57,6 +57,8 @@ objects = ["prebuilt.o"]
     assert row["libs"] == ["curl"]
     assert row["libDirs"] == ["vendor/lib"]
     assert row["includeDirs"] == ["vendor/include"]
+    assert row["trust"] == "pinned-manifest-sha256"
+    assert row["dynamicDependencies"] == [{"name": "curl", "source": "libs"}]
     assert [(item["path"], item["kind"]) for item in row["inputs"]] == [
         ("impl.c", "source"),
         ("included.h", "dependency"),
@@ -119,6 +121,11 @@ path = "impl.c"
         encoding="utf-8",
     )
     source = write_case(tmp_path, "program.py", "print('ok')\n")
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\n\n[tool.pyscriptc]\ntrusted-backends = ["net.http={digest}"]\n',
+        encoding="utf-8",
+    )
 
     got = run_cli("compile", str(source), "--skip-check", "--ffi", str(manifest_path))
 
@@ -129,3 +136,112 @@ path = "impl.c"
     assert rows[0]["capability"] == "net.http"
     assert rows[0]["inputs"][0]["path"] == "impl.c"
     assert rows[0]["manifestSha256"] == hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+
+
+def manifest_for_trust_test(tmp_path: Path) -> Path:
+    (tmp_path / "impl.c").write_text("int demo_backend_impl(void) { return 1; }\n", encoding="utf-8")
+    path = tmp_path / "ffi.toml"
+    path.write_text(
+        """
+[manifest]
+module = "demo_backend"
+ps_abi = 1
+format = 1
+
+[backend]
+name = "demo"
+capability = "net.http"
+version = "1.0"
+abi = 0
+
+[[source]]
+path = "impl.c"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    return path
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="clang required")
+def test_custom_backend_requires_an_explicit_manifest_pin(tmp_path: Path) -> None:
+    manifest_path = manifest_for_trust_test(tmp_path)
+    source = write_case(tmp_path, "program.py", "print('ok')\n")
+
+    got = run_cli("compile", str(source), "--skip-check", "--ffi", str(manifest_path))
+
+    assert got.returncode == 1
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    assert f'trusted-backends = ["net.http={digest}"]' in got.stderr
+    assert "PS4018" in got.stderr
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="clang required")
+def test_a_wrong_custom_backend_pin_is_refused(tmp_path: Path) -> None:
+    manifest_path = manifest_for_trust_test(tmp_path)
+    source = write_case(tmp_path, "program.py", "print('ok')\n")
+    wrong = "0" * 64
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\n\n[tool.pyscriptc]\ntrusted-backends = ["net.http={wrong}"]\n',
+        encoding="utf-8",
+    )
+
+    got = run_cli("compile", str(source), "--skip-check", "--ffi", str(manifest_path))
+
+    assert got.returncode == 1
+    assert "PS4018" in got.stderr
+
+
+@pytest.mark.skipif(shutil.which("clang") is None, reason="clang required")
+def test_a_trusted_custom_backend_compiles_and_runs(tmp_path: Path) -> None:
+    (tmp_path / "impl.c").write_text("long demo_add1(long x) { return x + 1; }\n", encoding="utf-8")
+    manifest_path = tmp_path / "ffi.toml"
+    manifest_path.write_text(
+        """
+[manifest]
+module = "demo_backend"
+ps_abi = 1
+format = 1
+
+[backend]
+name = "demo"
+capability = "demo.math"
+version = "1.0"
+abi = 0
+
+[[source]]
+path = "impl.c"
+
+[[fn]]
+name = "add1"
+py = "(x: int) -> int"
+c_symbol = "demo_add1"
+abi = "demo_add1"
+""".lstrip(),
+        encoding="utf-8",
+    )
+    digest = hashlib.sha256(manifest_path.read_bytes()).hexdigest()
+    (tmp_path / "pyproject.toml").write_text(
+        f'[project]\nname = "demo"\nversion = "0.1.0"\n\n[tool.pyscriptc]\ntrusted-backends = ["demo.math={digest}"]\n',
+        encoding="utf-8",
+    )
+    source = write_case(
+        tmp_path,
+        "program.py",
+        "import demo_backend\n\n\ndef answer() -> int:\n    return demo_backend.add1(41)\n",
+    )
+
+    got = run_cli(
+        "compile",
+        str(source),
+        "--skip-check",
+        "--run",
+        "--call",
+        "answer",
+        "--ffi",
+        str(manifest_path),
+        "-o",
+        str(tmp_path / "program"),
+    )
+
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "42\n"

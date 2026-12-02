@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -32,7 +33,7 @@ from pyscriptc import (
 )
 
 # boxed:end
-from pyscriptc.backend_provenance import backend_provenance
+from pyscriptc.backend_provenance import backend_provenance, is_curated_backend_manifest
 from pyscriptc.cli._report import (
     config_cmd,
     coverage_cmd,
@@ -2021,8 +2022,24 @@ def _load_ffi(args: argparse.Namespace, config: Config) -> list[FfiManifest]:
     if not paths:
         return []
     manifests: list[FfiManifest] = load_manifests(paths)
+    trusted: dict[str, str] = {}
+    for item in config.trusted_backends:
+        capability, _, digest = item.partition("=")
+        trusted[capability] = digest
     for manifest in manifests:
         _require_manifest_units(manifest)
+        backend = manifest.backend
+        if backend is None or is_curated_backend_manifest(manifest):
+            continue
+        digest = hashlib.sha256(manifest.path.read_bytes()).hexdigest()
+        if trusted.get(backend.capability) != digest:
+            raise FfiManifestError(
+                "PS4018",
+                "custom backend capability "
+                f'{backend.capability} requires trusted-backends = ["{backend.capability}={digest}"] '
+                "in the project config",
+                path=manifest.path,
+            )
     return manifests
 
 
