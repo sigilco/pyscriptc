@@ -216,7 +216,8 @@ def island_binding_violations(emitted: list[dict[str, Any]], plane_map: dict[str
     if plane_map.get("moduleTopLevel") == "island":
         reason = demoted.get("<module>", "the module top level routes to the island")
         violations.append(("<module>", reason))
-    planes: dict[str, str] = plane_map.get("functions") or {}
+    plane_functions = _opt_record(plane_map, "functions")
+    planes: dict[str, str] = plane_functions if plane_functions is not None else {}
     for fn in emitted:
         name = _node_name(fn)
         if planes.get(name) == "island":
