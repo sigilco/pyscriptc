@@ -444,6 +444,15 @@ _ENTRIES = (
         "Use `with` and an explicit `close()` for resource lifetime.",
     ),
     Diagnostic(
+        "PS4017",
+        "backend capability binding invalid",
+        (
+            "The `[backend]` table is the pilot capability contract of a backend manifest. "
+            "It must pin `abi = 0`; every other value names a contract this compiler does not implement."
+        ),
+        "Write the manifest against backend abi 0, or remove the backend table until the contract stabilizes.",
+    ),
+    Diagnostic(
         "PS4101",
         "no executable build on a mobile target",
         (
@@ -504,6 +513,20 @@ _ENTRIES = (
             "Use `pyscriptc explain` or `pyscriptc coverage` to validate the workload, or "
             "cross-compile a Windows target from a macOS or Linux host with zig "
             "(`--target x86_64-windows-gnu --driver zig`)."
+        ),
+    ),
+    Diagnostic(
+        "PS4310",
+        "foreign binding crosses the island boundary",
+        (
+            "A ctypes or foreign-language binding is a zero-island contract: the exported call and "
+            "the module initialization must run without the embedded CPython plane. An island "
+            "dependency there would make the host inherit interpreter lifecycle, ownership and GIL "
+            "behavior it never asked for."
+        ),
+        (
+            "Move the exported function and its transitive helpers to the native plane, or keep "
+            "the island dependency outside the exported binding surface."
         ),
     ),
     Diagnostic(
