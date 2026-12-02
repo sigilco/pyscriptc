@@ -435,6 +435,12 @@ differential build.
 
 FTS5 (2026-11-29, issue #1454) keeps that format unchanged. The manifest lists the adapter-owned `ps_sqlite_amalgamation.c`, which defines `SQLITE_ENABLE_FTS5` and includes the pinned `vendor/sqlite3.c` unmodified, so every consumer of the manifest gets the option and the fetch-time hash check is untouched. The object cache keys on a unit's own content, so the unit names the pinned `sqlite3.c` hash and a test holds it equal to `vendor/VENDOR.toml`. A per-source flag key waits for a second adapter that needs one.
 
+### 6b1. The pyscriptc-crypto primitive backend (2026-12-02, issue #1499)
+
+The first security-backend manifest is `packaging/adapters/pyscriptc-crypto/ffi.toml`. It is deliberately not a `cryptography` compatibility pack: the module is `pyscriptc_crypto`, and the surface is the small primitive lane Hermes-shaped applications need first: OpenSSL secure random bytes, HKDF-SHA256 and AES-GCM plus PEM-key RSA/ECDSA SHA-256 signing and verification. AES-GCM carries the authentication tag as the final 16 bytes of the ciphertext byte string, and authentication failure raises `ValueError` rather than releasing unauthenticated plaintext.
+
+This adapter is a backend lane, not a contradiction of the fixed-digest decision. Owned md5/sha1/sha2/HMAC implementations stay in the runtime because they are fixed-format primitives; AEAD, key derivation and later asymmetric operations bind a vetted crypto library. The OpenSSL dependency is explicit in the manifest (`libs = ["crypto"]`) rather than hidden in the compiler driver.
+
 ### 6c. The pyscriptc-arrow data-plane adapter (2026-11-13, issue #1209)
 
 The first data-plane manifest: the Arrow C Data Interface and C Stream
