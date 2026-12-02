@@ -59,6 +59,10 @@ def load_delegate(name_or_path: str) -> DelegateDescriptor:
         except OSError as exc:
             raise _err("PS4306", f"delegate descriptor {path} could not be read: {exc.strerror or exc}") from exc
         return parse_descriptor(text, path=path)
+    if not re.fullmatch(r"[a-z][a-z0-9_-]*", name_or_path):
+        raise _err(
+            "PS4306", f"unknown delegate {name_or_path!r}; expected codon, micropython, mojo, or a descriptor TOML path"
+        )
     resource = resources.files("pyscriptc").joinpath("delegates", f"{name_or_path}.toml")
     if not resource.is_file():
         raise _err(
@@ -228,6 +232,8 @@ def artifact_path(source: Path, output: str | None, suffix: str) -> Path:
         raise _err(
             "PS4309", f"delegate artifact {resolved} collides with the Python source namespace; choose a non-.py output"
         )
+    if suffix and resolved.suffix != suffix:
+        raise _err("PS4309", f"delegate artifact {resolved} must use the declared {suffix} suffix")
     return resolved
 
 
@@ -281,7 +287,7 @@ def delegate_compile(args: Any, source: Path) -> int | None:
             "handoff": str(handoff),
             "artifact": str(artifact),
             "artifact_dir": str(artifact.parent),
-            "module": source.stem,
+            "module": artifact.stem,
         }
         argv = substitute(descriptor.compile_argv, values)
         code = run_process(argv, cwd=Path(temp))
@@ -321,7 +327,7 @@ def delegate_run(args: Any, source: Path) -> int:
             "handoff": str(handoff),
             "artifact": str(artifact),
             "artifact_dir": str(artifact.parent),
-            "module": source.stem,
+            "module": artifact.stem,
         }
         build = substitute(descriptor.compile_argv, values)
         code = run_process(build, cwd=temp_path)
