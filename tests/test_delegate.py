@@ -99,6 +99,28 @@ def test_delegate_compile_and_run_use_the_foreign_toolchain(tmp_path: Path) -> N
     assert ran.stdout == "delegated ok\n"
 
 
+def test_delegate_compile_run_prints_the_artifact_before_streaming_output(tmp_path: Path) -> None:
+    descriptor = write_copy_delegate(tmp_path)
+    source = write_case(tmp_path, "app.py", "import sys\nprint('delegated', sys.argv[1])\n")
+    artifact = tmp_path / "app.out"
+
+    got = run_cli(
+        "compile",
+        str(source),
+        "--skip-check",
+        "--delegate",
+        str(descriptor),
+        "-o",
+        str(artifact),
+        "--run",
+        "--",
+        "ok",
+    )
+
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == f"{artifact}\ndelegated ok\n"
+
+
 def test_delegate_compile_refuses_python_source_artifact_collisions(tmp_path: Path) -> None:
     descriptor = write_copy_delegate(tmp_path)
     source = write_case(tmp_path, "app.py", "print('x')\n")
