@@ -150,17 +150,15 @@ _THREAD_SYMBOLS = (
 )
 
 
-# The https:// hop needs libcurl at build time: the flag set is empty for a
-# program whose emitted IR never reaches an https:// URL, so http-only
-# programs carry no libcurl dependency. `PSC_CURL_DYNAMIC=1` opts out of the
+# The HTTP client rides libcurl at build time: the flag set is empty for a
+# program whose emitted IR never calls ps_http_request, so non-HTTP programs
+# carry no libcurl dependency. `PSC_CURL_DYNAMIC=1` opts out of the
 # build-time link: ps_http_curl.c compiles without PSC_HAVE_CURL then, its
-# stub returns 0 and the https:// request raises URLError at run time
-# instead. PSC_HAVE_CURL is the compile-time side of the same decision: the
-# driver defines it for the runtime units exactly when the link line gains
-# libcurl, so a program that does not link libcurl never references a curl
-# symbol (Mach-O has no undefined-weak-symbol story, so the old
-# __attribute__((weak)) declarations broke every macOS link that skipped
-# -lcurl).
+# stub returns 0, plaintext falls back to the owned degraded client and an
+# https:// request raises URLError at run time. PSC_HAVE_CURL is the
+# compile-time side of the same decision: the driver defines it for the
+# runtime units exactly when the link line gains libcurl, so a program that
+# does not link libcurl never references a curl symbol.
 PS_HTTP_CURL_SYMBOL = "@ps_http_request("
 PS_CURL_DYNAMIC_ENV = "PSC_CURL_DYNAMIC"
 PS_HAVE_CURL_DEFINE = "PSC_HAVE_CURL"
@@ -169,15 +167,9 @@ PS_HAVE_CURL_DEFINE = "PSC_HAVE_CURL"
 PS_HAVE_ZLIB_DEFINE = "PSC_HAVE_ZLIB"
 
 
-def _https_reachable(text: str) -> bool:
-    """The emitted IR calls the HTTP client over an https:// URL.
-
-    The scheme literal rides in the IR as a string constant; the client
-    entry point anchors the call so a program that only imports
-    urllib.parse (or embeds the scheme in a comment string) does not trip
-    the detection.
-    """
-    return PS_HTTP_CURL_SYMBOL in text and "https://" in text
+def _http_client_reachable(text: str) -> bool:
+    """The emitted IR calls the HTTP client."""
+    return PS_HTTP_CURL_SYMBOL in text
 
 
 # The archive open symbols (#1241): the compressed members of a `.tar.gz`
@@ -196,15 +188,16 @@ def curl_link_flags(text: str, target: str | None = None) -> list[str]:
 
     Resolved through `curl-config --libs` first, `pkg-config libcurl` when
     curl-config is absent or fails. A program that cannot reach an https://
-    URL adds nothing, and `PSC_CURL_DYNAMIC=1` skips the build-time link
-    (the runtime then raises URLError for https at run time). When the
-    program does need libcurl and neither tool resolves it, the error names
-    libcurl and the way to install it instead of a linker wall. wasm targets
-    never link libcurl: ps_http.c owns their whole urlopen story as a stub.
+    call adds nothing, and `PSC_CURL_DYNAMIC=1` skips the build-time link
+    (plaintext then uses the owned degraded fallback and https raises
+    URLError at run time). When the program does need libcurl and neither
+    tool resolves it, the error names libcurl and the way to install it
+    instead of a linker wall. wasm targets never link libcurl: ps_http.c
+    owns their whole urlopen story as a stub.
     """
     if target is not None and target.startswith("wasm32"):
         return []
-    if not _https_reachable(text):
+    if not _http_client_reachable(text):
         return []
     if os.environ.get(PS_CURL_DYNAMIC_ENV, "").strip() == "1":
         return []
@@ -219,13 +212,13 @@ def curl_link_flags(text: str, target: str | None = None) -> list[str]:
         if proc.returncode == 0 and proc.stdout.strip():
             return [str(part) for part in proc.stdout.split()]
     raise IRError(
-        "this program makes an https:// request and the runtime links libcurl "
+        "this program makes an HTTP request and the runtime links libcurl "
         "for it at build time, but neither curl-config nor pkg-config found "
         "libcurl on this machine: install the libcurl development package "
         "(Debian/Ubuntu: apt install libcurl-dev or libcurl4-openssl-dev; "
         "macOS: brew install curl; Fedora: dnf install libcurl-devel) or set "
-        "PSC_CURL_DYNAMIC=1 to build without it (https then raises URLError "
-        "at run time)"
+        "PSC_CURL_DYNAMIC=1 to build without it (plaintext uses the degraded fallback; "
+        "https then raises URLError at run time)"
     )
 
 
