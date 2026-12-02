@@ -105,6 +105,10 @@ A lock-backed scenario without `dependencies.site` uses the locked artifact prov
 
 `scenarios/backend-core/` is the mixed-plane application receipt. Its sqlite persistence and FTS5 workflow compile through the pyscriptc-sqlite FFI manifest across sibling modules, while YAML configuration, session-key handling and the framework-style dispatch boundary run on the island. The `native-core` variant links host libpython and runs against the prepared locked site; the `mixed-bundle` variant stages the locked PyYAML target wheel through the bundle artifact path. The sqlite amalgamation is not committed; run `uv run python packaging/adapters/pyscriptc-sqlite/fetch_vendor.py` once before compiling that scenario, as the network receipt job does.
 
+## Hermes server-core scenario
+
+`scenarios/hermes-server-core/` is the Hermes-facing server-core island receipt. It keeps sqlite persistence, retention and FTS5 search native through the pyscriptc-sqlite backend, while the Hermes server-core dependency closure runs on the island: ruamel.yaml 0.18.16 parses configuration, croniter 6.2.4 computes the next schedule instant through python-dateutil 2.9.0.post0/six 1.17.0, and snowballstemmer 3.1.1 normalizes search terms. The locked artifact site is the byte-checked dependency evidence; the scenario is a packaging and plane-boundary receipt, not yet a native Hermes offload claim. Third-party imports stay inside island functions so a framework-style module import does not demote the native entry point.
+
 ## Reading the numbers
 
 `population` is `<system>-<machine>`, plus `-<label>` with `--host-label` and `+<runner>` under an emulator. Never merge two populations into one reference: use `--host-label` to keep two machines of one platform apart.
