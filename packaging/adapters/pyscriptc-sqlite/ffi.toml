@@ -33,10 +33,17 @@ aliases = ["pyscriptc_sqlite"]
 ps_abi = 1
 format = 1
 
+[backend]
+name = "bundled-sqlite"
+capability = "db.sqlite"
+version = "3.54.1"
+abi = 0
+
 # The amalgamation compiles through the adapter-owned unit, which sets the
 # compile options (FTS5, issue #1454) and includes vendor/sqlite3.c unmodified.
 [[source]]
 path = "ps_sqlite_amalgamation.c"
+depends = ["vendor/sqlite3.c", "vendor/sqlite3.h"]
 
 [[source]]
 path = "ps_ffi_sqlite.c"

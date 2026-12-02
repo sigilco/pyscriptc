@@ -81,7 +81,18 @@ Field rules:
 - `[[source]]` is either `path` (one C source the target cc compiles) or
   `objects` (prebuilt archives and objects that go straight on the link
   line), never both. The compiler refuses a declared unit that is not on
-  disk (`PS4009`) before the build starts.
+  disk (`PS4009`) before the build starts. `depends` names additional files
+  the unit includes or reads; they do not join the link line, but artifact
+  provenance hashes them so an adapter cannot hide a vendored input behind
+  a preprocessor include.
+- `[backend]` is the pilot capability identity, unstable at `abi = 0`:
+  `name` is the implementation (`bundled-sqlite`), `capability` is the
+  semantic slot it implements (`db.sqlite`), and `version` is the backend
+  implementation version. One compile may resolve a capability to exactly
+  one manifest; duplicate claims are refused. The compile report records the
+  manifest digest, source/object digests and link inputs as artifact
+  provenance. This table is internal until the sqlite, HTTP and crypto lanes
+  prove the contract.
 - Ownership is per-arg, not per-call: a `[[fn]]` entry may carry
   `borrows = ["db"]` / `consumes = ["stmt"]` annotations listing which
   `[[handle]]` args the call borrows vs frees. Default is borrow; only
@@ -131,6 +142,7 @@ CLI's existing handler catches it) with a stable code:
 | `PS4006` | a signature or type is outside the vocabulary |
 | `PS4007` | a name is declared twice, or two manifests claim one module |
 | `PS4008` | a reference names something the manifest does not declare |
+| `PS4017` | the backend capability table or its abi pin is invalid |
 | `PS4009` | a declared source or object path does not exist on disk |
 
 The codes are registered in `src/pyscriptc/diagnostics.py`, so
