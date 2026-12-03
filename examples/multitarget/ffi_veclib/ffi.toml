@@ -1,0 +1,39 @@
+# The FFI seam against a real ecosystem library: Apple Accelerate
+# (vDSP), the vector/SIMD library the platform's ML stacks are built
+# on. This is the CPU-side sibling of a CUDA adapter: the vendor's own
+# library, the vendor's own symbols, typed py signatures.
+#
+# Nothing here is a stand-in: [[source]] is the marshalling glue only
+# (the runtime's PsSeq handles into the float arrays vDSP wants), and
+# the [[fn]] rows bind the library's real symbols (vDSP_vmul,
+# vDSP_sve). The compiler never learns about SIMD: the seam is the
+# vendor's API reached through a typed manifest, exactly the shape a
+# CUDA or TensorRT adapter has.
+#
+# KNOWN GAP (#1481): the manifest schema cannot spell a framework
+# link. `libs` becomes `-l<name>` and macOS frameworks want
+# `-framework <name>`; Accelerate's binary also lives in the dyld
+# shared cache, so no symlink stands in for it. The link therefore
+# fails with `undefined symbol: _vDSP_vmul` until #1481 lands. The
+# other two examples (ffi_sqlite, ffi_omp) link real libraries today
+# and are the working shape.
+
+[manifest]
+module = "ffi_veclib"
+ps_abi = 1
+format = 1
+
+[[source]]
+path = "adapter.c"
+
+[[fn]]
+name = "vmul"
+py = "(a: list[float], b: list[float]) -> list[float]"
+c_symbol = "vDSP_vmul"
+abi = "ps_ffi_veclib_vmul"
+
+[[fn]]
+name = "sum"
+py = "(a: list[float]) -> float"
+c_symbol = "vDSP_sve"
+abi = "ps_ffi_veclib_sum"

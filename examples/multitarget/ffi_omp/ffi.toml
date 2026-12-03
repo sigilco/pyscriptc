@@ -1,0 +1,59 @@
+# The FFI seam against a real ecosystem library: OpenMP (libomp), the
+# runtime that owns the CPU's thread pool and the SIMD scheduling the
+# GPU ecosystem's kernels are written against.
+#
+# Nothing here is a stand-in: `libs` names the real libomp and
+# `lib_dirs` the directory it sits in, so the linker finds the real
+# libomp, the include path carries the real omp.h, and the [[fn]] rows
+# bind the runtime's own symbols (omp_get_max_threads,
+# omp_get_num_threads, omp_set_num_threads, omp_get_wtime). The
+# compiler surface is the one a CUDA or TensorRT adapter uses: the
+# vendor's headers on the include path, the vendor's library on libs,
+# typed py signatures over the vendor's real API.
+#
+# Build and run from the repo root (the paths assume Homebrew's
+# libomp; adjust lib_dirs/include_dirs for another install):
+#
+#   uv run pyscriptc compile examples/multitarget/ffi_omp/kern.py \
+#       --ffi examples/multitarget/ffi_omp/ffi.toml --emit bin --run
+
+# The include and lib paths are absolute Homebrew paths today; the
+# manifest schema resolves include_dirs relative to the manifest file,
+# so a vendored header tree travels with the manifest, but a system
+# install (Homebrew, apt) is named by absolute path. See the README
+# for the Linux spelling (apt/dnf package names).
+
+[manifest]
+module = "ffi_omp"
+ps_abi = 1
+format = 1
+libs = ["omp"]
+lib_dirs = ["/opt/homebrew/opt/libomp/lib"]
+include_dirs = ["/opt/homebrew/opt/libomp/include"]
+
+[[source]]
+path = "adapter.c"
+
+[[fn]]
+name = "max_threads"
+py = "() -> int"
+c_symbol = "omp_get_max_threads"
+abi = "ps_ffi_omp_max_threads"
+
+[[fn]]
+name = "num_threads"
+py = "() -> int"
+c_symbol = "omp_get_num_threads"
+abi = "ps_ffi_omp_num_threads"
+
+[[fn]]
+name = "set_num_threads"
+py = "(n: int) -> None"
+c_symbol = "omp_set_num_threads"
+abi = "ps_ffi_omp_set_num_threads"
+
+[[fn]]
+name = "wtime"
+py = "() -> float"
+c_symbol = "omp_get_wtime"
+abi = "ps_ffi_omp_wtime"

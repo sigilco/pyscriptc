@@ -1,0 +1,68 @@
+/* The FFI adapter unit for Apple Accelerate (vDSP), the platform's
+   vector library. The library is the real one (the framework Accelerate
+   on the link line); this file is only the marshalling glue the
+   manifest needs: the runtime's PsSeq handles carry tagged 8-byte
+   slots, so the adapter copies the slots into the float arrays vDSP
+   wants and copies the result back into a fresh sequence. The library
+   does the vector work. */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+#include <Accelerate/Accelerate.h>
+#include "ps_rt.h"
+
+/* The float payload of one list slot. The runtime's list slot is 8
+   bytes wide and holds the double for a float list, so the copy is a
+   reinterpret of the slot as a double. */
+static double slot_double(const PsSeq *s, int64_t i) {
+    double cell = 0.0;
+    ps_seq_get((PsSeq *)s, i, &cell);
+    return cell;
+}
+
+/* A fresh sequence of n float slots, holding the doubles as given. */
+static PsSeq *seq_of_doubles(const double *values, int64_t n) {
+    PsSeq *out = ps_seq_new((int64_t)sizeof(double), 0);
+    for (int64_t i = 0; i < n; i++) {
+        ps_seq_push(out, &values[i]);
+    }
+    return out;
+}
+
+/* vmul(a, b) -> list[float]: the elementwise product, computed by the
+   library's vDSP_vmul over the SIMD units of the host CPU. */
+void *ps_ffi_veclib_vmul(void *a_handle, void *b_handle) {
+    PsSeq *a = a_handle;
+    PsSeq *b = b_handle;
+    int64_t n = ps_seq_len(a);
+    if (ps_seq_len(b) != n) {
+        ps_raise_cstr(PS_VALUEERROR, "ffi_veclib: vmul needs two lists of the same length.");
+    }
+    double *fa = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    double *fb = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    double *fc = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    for (int64_t i = 0; i < n; i++) {
+        fa[i] = slot_double(a, i);
+        fb[i] = slot_double(b, i);
+    }
+    vDSP_vmul(fa, 1, fb, 1, fc, 1, (vDSP_Length)n);
+    PsSeq *out = seq_of_doubles(fc, n);
+    free(fa);
+    free(fb);
+    free(fc);
+    return out;
+}
+
+/* sum(a) -> float: the library's vDSP_sve, the vector sum. */
+double ps_ffi_veclib_sum(void *a_handle) {
+    PsSeq *a = a_handle;
+    int64_t n = ps_seq_len(a);
+    double *fa = (double *)malloc((size_t)(n > 0 ? n : 1) * sizeof(double));
+    for (int64_t i = 0; i < n; i++) {
+        fa[i] = slot_double(a, i);
+    }
+    float total = 0.0f;
+    vDSP_sve(fa, 1, &total, (vDSP_Length)n);
+    free(fa);
+    return (double)total;
+}
