@@ -57,7 +57,7 @@
     ]
   },
   "r0": {
-    "date": "2026-11-28",
+    "date": "2026-12-05",
     "rung": "R0",
     "label": "Vendored real script",
     "corpus": "benchmarks/real_scripts/scripts",
@@ -169,6 +169,12 @@
       },
       {
         "date": "2026-11-28",
+        "passed": 3,
+        "total": 39,
+        "rate": 0.0769
+      },
+      {
+        "date": "2026-12-05",
         "passed": 3,
         "total": 39,
         "rate": 0.0769
