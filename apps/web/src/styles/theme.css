@@ -66,6 +66,8 @@
   --color-code-ink: #edebe4;
   --color-code-muted: #9a978e;
   --color-code-accent: #8fbbf2;
+  --color-code-error: #f08a80;
+  --color-code-warn: #e5c07b;
 
   /* Hero motion layer only: the logo head teal and the Python yellow.
      Never use outside the landing hero animation. */
@@ -115,6 +117,8 @@
   --color-code-ink: #e6e4dd;
   --color-code-muted: #8d8b84;
   --color-code-accent: #8fbbf2;
+  --color-code-error: #f08a80;
+  --color-code-warn: #e5c07b;
 
   --motion-teal: #31e8f5;
   --motion-yellow: #fbbf24;
@@ -155,6 +159,8 @@
     --color-code-ink: #e6e4dd;
     --color-code-muted: #8d8b84;
     --color-code-accent: #8fbbf2;
+    --color-code-error: #f08a80;
+    --color-code-warn: #e5c07b;
 
     --motion-teal: #31e8f5;
     --motion-yellow: #fbbf24;
