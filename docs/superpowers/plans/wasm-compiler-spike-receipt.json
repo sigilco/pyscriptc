@@ -25,5 +25,9 @@
     "pyodideTransferEstimateBytes": 6367788,
     "firstActivationEstimateBytes": 31910761,
     "hardBudgetBytes": 36700160
+  },
+  "memoryCap": {
+    "wasmMaxMemoryBytes": 268435456,
+    "linkerFlag": "--max-memory=268435456"
   }
 }
