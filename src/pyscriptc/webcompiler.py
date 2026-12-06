@@ -11,7 +11,7 @@ from __future__ import annotations
 import traceback
 from typing import Any
 
-from pyscriptc.config import Config
+from pyscriptc.configmodel import Config
 from pyscriptc.emit.llvm import emit_llvm
 from pyscriptc.errors import SpikeError
 from pyscriptc.ir import validate_module
