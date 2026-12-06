@@ -23,7 +23,7 @@ from pyscriptc.builtins import EXCEPTIONS, USER_EXC_BASE
 from pyscriptc.classids import ClassIdTable
 from pyscriptc.coro import CoroMixin
 from pyscriptc.errors import format_diagnostic, span_of
-from pyscriptc.ffi_manifest import is_handle_type  # noqa: F401  # moved-verbatim import
+from pyscriptc.ffitypes import is_handle_type  # noqa: F401  # moved-verbatim import
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version, types_equal
 from pyscriptc.lower._annotations import _type
 from pyscriptc.lower._boxed_resolve import BoxedResolveMixin

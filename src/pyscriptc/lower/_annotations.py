@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 from pyscriptc import _irnode as _ir
 from pyscriptc.boxed import island_class_type
 from pyscriptc.builtins import EXCEPTIONS
-from pyscriptc.ffi_manifest import handle_type
+from pyscriptc.ffitypes import handle_type
 from pyscriptc.ir import type_key
 from pyscriptc.lower._core import (
     _BARE_CONTAINER_NAMES,

@@ -11,8 +11,10 @@ from __future__ import annotations
 from collections.abc import Iterable, Iterator
 from collections.abc import Iterator as _Iterator
 from contextlib import contextmanager
+from typing import TYPE_CHECKING
 
-from pyscriptc.ffi_manifest import FfiManifest
+if TYPE_CHECKING:
+    from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.sigrec import (
     Sig,
     T,
