@@ -1,12 +1,12 @@
 {
   "schema": "2",
   "generated": "2026-12-06",
-  "commit": "528abe31449f9269d22f46e1545883a2511a2762",
+  "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
     "coverage": "pyscriptc coverage over benchmarks/compat/top100/src",
-    "score": ""
+    "score": "nightly/visible-score.json"
   },
   "channel": {
     "released": "0.10.0",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-06",
-    "commit": "528abe31449f9269d22f46e1545883a2511a2762",
+    "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -31,7 +31,7 @@
     "packages_full": 2,
     "packages_partial": 11,
     "packages_none": 8,
-    "weighted_pass": 0.0,
+    "weighted_pass": 958.1,
     "fences": 3780
   },
   "builtins": [
@@ -2538,7 +2538,90 @@
       "pypi": "https://pypi.org/project/zipp/"
     }
   ],
-  "language": [],
+  "language": [
+    {
+      "id": "lang",
+      "label": "language",
+      "probes": 440,
+      "outcomes": {
+        "fence": 108,
+        "pass": 332
+      },
+      "weighted_pass": 332.0,
+      "fence_codes": {
+        "PS2002": 60,
+        "PS1001": 16,
+        "PS2003": 11,
+        "PS1004": 10,
+        "PS2001": 6,
+        "PS2004": 3,
+        "PS1106": 2
+      }
+    },
+    {
+      "id": "builtins",
+      "label": "builtins",
+      "probes": 403,
+      "outcomes": {
+        "excluded": 2,
+        "fence": 233,
+        "pass": 168
+      },
+      "weighted_pass": 165.3,
+      "fence_codes": {
+        "PS1106": 108,
+        "PS2001": 56,
+        "PS2002": 33,
+        "PS2003": 23,
+        "PS1103": 9,
+        "PS1003": 3,
+        "PS1104": 1
+      }
+    },
+    {
+      "id": "stdlib",
+      "label": "stdlib modules",
+      "probes": 12849,
+      "outcomes": {
+        "build-error": 1,
+        "excluded": 1395,
+        "fence": 10314,
+        "pass": 1139
+      },
+      "weighted_pass": 402.8,
+      "fence_codes": {
+        "PS2002": 6489,
+        "PS1106": 2720,
+        "PS2001": 966,
+        "PS2003": 55,
+        "PS1001": 37,
+        "PS1003": 33,
+        "PS1104": 12,
+        "PS1103": 2
+      }
+    },
+    {
+      "id": "top100",
+      "label": "PyPI packages",
+      "probes": 86,
+      "outcomes": {
+        "build-error": 5,
+        "fence": 79,
+        "pass": 2
+      },
+      "weighted_pass": 10.0,
+      "fence_codes": {
+        "PS2002": 63,
+        "PS1001": 8,
+        "PS1106": 2,
+        "PS1201": 2,
+        "PS1101": 1,
+        "PS1103": 1,
+        "PS1104": 1,
+        "PS1203": 1
+      }
+    }
+  ],
   "ladder": {
     "corpus": "benchmarks/scripts_corpus",
     "rungs": [
@@ -2885,8 +2968,8 @@
     },
     {
       "date": "2026-12-06",
-      "commit": "528abe31449f9269d22f46e1545883a2511a2762",
-      "weighted_pass": 0.0,
+      "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
+      "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
