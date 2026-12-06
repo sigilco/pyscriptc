@@ -1,0 +1,238 @@
+/* The examples page (served at /examples/). It reads the shared site tokens
+   in theme.css: the same paper/graphite canvas, ink ladder, hairlines and
+   logo blue as the landing page, compat and compare pages. Status colors are
+   data here: the lane badge carries --color-status-* and nothing else does.
+   No literal hex outside the near-black code ground tokens. */
+
+.examples-body {
+  background: var(--color-bg-base);
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  margin: 0;
+  min-height: 100vh;
+}
+
+/* The floating pill navbar is position:fixed; clear it. */
+.examples-nav-spacer {
+  height: 5.5rem;
+}
+
+.examples-page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 0 1.5rem 4rem;
+}
+
+/* Only the page content gets the accent link color. The shared header and
+   footer carry their own ink colors and must not be repainted here. */
+.examples-page a {
+  color: var(--color-accent);
+  text-decoration: none;
+  text-underline-offset: 0.2em;
+}
+.examples-page a:hover {
+  text-decoration: underline;
+}
+
+.examples-body code {
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  background: var(--color-accent-soft);
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+  color: var(--color-text-primary);
+}
+
+.examples-body :focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* Heading */
+
+.examples-hero h1 {
+  margin: 0;
+  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
+  letter-spacing: 0.01em;
+  color: var(--color-text-primary);
+}
+
+/* Filter chips */
+
+.example-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 1.75rem 0 2rem;
+}
+.example-chip {
+  appearance: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-family: var(--font-sans);
+  font-size: 0.85rem;
+  font-weight: 600;
+  padding: 0.4rem 0.95rem;
+  cursor: pointer;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+.example-chip:hover {
+  color: var(--color-text-primary);
+  border-color: var(--color-accent-border);
+}
+.example-chip[aria-pressed="true"] {
+  background: var(--color-text-primary);
+  border-color: var(--color-text-primary);
+  color: var(--color-bg-base);
+}
+
+/* Card grid */
+
+.examples-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+@media (max-width: 52rem) {
+  .examples-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.example-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+  background: var(--color-bg-card);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-card);
+  padding: 1.35rem 1.4rem 1.1rem;
+}
+.example-card[hidden] {
+  display: none;
+}
+
+.example-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+.example-card-head h3 {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--color-text-primary);
+}
+
+/* Lane badge: status color is data, carried by the dot and the label. */
+.lane-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.lane-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 999px;
+  background: var(--color-status-none);
+}
+.lane-native .lane-dot {
+  background: var(--color-status-full);
+}
+.lane-island .lane-dot {
+  background: var(--color-status-partial);
+}
+.lane-blocked .lane-dot {
+  background: var(--color-status-none);
+}
+.lane-native {
+  color: var(--color-status-full);
+}
+.lane-island {
+  color: var(--color-status-partial);
+}
+.lane-blocked {
+  color: var(--color-status-none);
+}
+
+.example-desc {
+  margin: 0;
+  font-size: 0.9rem;
+  line-height: 1.55;
+  color: var(--color-text-secondary);
+}
+
+/* Syntax-highlighted excerpt: shiki github-dark spans on the code token. */
+.example-code {
+  border-radius: var(--radius-control);
+  overflow: hidden;
+  border: 1px solid var(--color-border);
+}
+.example-code pre.shiki {
+  background: var(--color-code) !important;
+  margin: 0;
+  padding: 0.85rem 1rem;
+  font-size: 0.78rem;
+  line-height: 1.6;
+  overflow-x: auto;
+}
+.example-code code {
+  background: transparent;
+  padding: 0;
+  font-size: inherit;
+  color: var(--color-code-ink);
+}
+
+/* Terminal block: the exact command, the run line and the real output. */
+.example-term {
+  margin: 0;
+  background: var(--color-code);
+  color: var(--color-code-ink);
+  border-radius: var(--radius-control);
+  padding: 0.85rem 1rem;
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 15rem;
+  overflow-y: auto;
+}
+.example-term .term-prompt {
+  color: var(--color-code-accent);
+}
+.example-term .term-note {
+  color: var(--color-code-muted);
+}
+
+.example-card-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-top: auto;
+  padding-top: 0.35rem;
+  font-size: 0.8rem;
+}
+.example-source {
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.example-playground {
+  font-weight: 600;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}

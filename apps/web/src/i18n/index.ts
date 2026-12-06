@@ -169,5 +169,22 @@ export function useI18n() {
       ctaHeading: m.landing_cta_heading(),
       ctaCmd: m.landing_cta_cmd(),
     },
+    examples: {
+      title: m.examples_title(),
+      filters: {
+        all: m.examples_filter_all(),
+        "data-jobs": m.examples_filter_data_jobs(),
+        "command-line": m.examples_filter_command_line(),
+        "ci-steps": m.examples_filter_ci_steps(),
+        services: m.examples_filter_services(),
+      },
+      lanes: {
+        native: m.examples_lane_native(),
+        island: m.examples_lane_island(),
+        blocked: m.examples_lane_blocked(),
+      },
+      sourceLabel: m.examples_source_label(),
+      playground: m.examples_playground(),
+    },
   };
 }

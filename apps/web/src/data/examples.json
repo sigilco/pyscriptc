@@ -1,0 +1,98 @@
+{
+  "schema": "examples/1",
+  "generated": "2026-12-06T08:34:13Z",
+  "commit": "7a7350727cda1a45cf166924a1bc576b7456ed50",
+  "categories": [
+    "data-jobs",
+    "command-line",
+    "ci-steps",
+    "services"
+  ],
+  "examples": [
+    {
+      "id": "log-pipeline",
+      "title": "Access-log report",
+      "description": "Parse a CSV of requests, group by status and path, and print p50 to p99 latency as JSON.",
+      "category": "data-jobs",
+      "lane": "native",
+      "source": "examples/log_pipeline.py",
+      "excerpt": "def calc_percentile(sorted_values: list[float], q: float) -> float:\n    n: int = len(sorted_values)\n    if n == 0:\n        return 0.0\n    pos: float = q * float(n - 1)\n    low: int = int(pos)\n    high: int = low + 1\n    if high >= n:\n        high = n - 1\n    frac: float = pos - float(low)\n    return round(sorted_values[low] * (1.0 - frac) + sorted_values[high] * frac, 2)",
+      "command": "pyscriptc compile examples/log_pipeline.py --call pipeline --args '[\"examples/access_logs.csv\"]' --emit bin -o pipeline",
+      "run": "./pipeline",
+      "output": "{\"total_records\": 4000, \"total_bytes\": 65566670, \"status_classes\": {\"2xx\": 1579, \"3xx\": 529, \"4xx\": 1079, \"5xx\": 813}, \"paths\": {\"/api/v1/checkout\": 424, \"/api/v1/orders\": 395, \"/api/v1/products\": 391, \"/api/v1/users\": 374, \"/api/v1/users/profile\": 396, \"/health\": 408, \"/index.html\": 410, \"/metrics\": 416, \"/static/css/app.css\": 390, \"/static/js/bundle.js\": 396}, \"latencies\": {\"p50\": 125.23, \"p90\": 221.89, \"p95\": 236.96, \"p99\": 247.11}}\n"
+    },
+    {
+      "id": "request-filter",
+      "title": "Edge request filter",
+      "description": "A proxy hook: admit only successful GETs under /api from one JSON record.",
+      "category": "services",
+      "lane": "native",
+      "source": "examples/access_log.py",
+      "excerpt": "def admit(record: str) -> int:\n    fields: dict[str, str] = json.loads(record)\n    method: str = fields[\"method\"]\n    path: str = fields[\"path\"]\n    status: str = fields[\"status\"]\n    if method != \"GET\":\n        return 1\n    if not path.startswith(\"/api\"):\n        return 1\n    if status != \"200\":\n        return 1\n    return 0",
+      "command": "pyscriptc compile examples/access_log.py --call admit --args '[\"{\\\"method\\\":\\\"GET\\\",\\\"path\\\":\\\"/api/health\\\",\\\"status\\\":\\\"200\\\"}\"]' --emit bin -o admit",
+      "run": "./admit",
+      "output": "0\n"
+    },
+    {
+      "id": "release-stamp",
+      "title": "Release window stamp",
+      "description": "A CI step: add days to an ISO date, write it to a file, and print what was written.",
+      "category": "ci-steps",
+      "lane": "native",
+      "source": "examples/release_note.py",
+      "excerpt": "def stamp(day: str, extra_days: int, dest: str) -> str:\n    start: datetime.date = datetime.date.fromisoformat(day)\n    end: datetime.date = start + datetime.timedelta(extra_days, 0, 0)\n    text: str = end.isoformat()\n    path: pathlib.Path = pathlib.Path(dest)\n    path.write_text(text)\n    return path.read_text()",
+      "command": "pyscriptc compile examples/release_note.py --call stamp --args '[\"2026-12-05\", 14, \"/tmp/pyscriptc-release-window.txt\"]' --emit bin -o stamp",
+      "run": "./stamp",
+      "output": "2026-12-19\n"
+    },
+    {
+      "id": "request-id",
+      "title": "Request ID from a log line",
+      "description": "Pull the first integer token out of a log line.",
+      "category": "command-line",
+      "lane": "native",
+      "source": "examples/request_id.py",
+      "excerpt": "def request_id(line: str) -> str:\n    hits: list[str] = re.findall(r\"\\d+\", line)\n    if len(hits) == 0:\n        return \"\"\n    return hits[0]",
+      "command": "pyscriptc compile examples/request_id.py --call request_id --args '[\"id=88421 status=500\"]' --emit bin -o reqid",
+      "run": "./reqid",
+      "output": "88421\n"
+    },
+    {
+      "id": "record-fingerprint",
+      "title": "Record fingerprint",
+      "description": "Hash a two-integer record after a base64 round trip.",
+      "category": "data-jobs",
+      "lane": "native",
+      "source": "examples/blob_digest.py",
+      "excerpt": "def fingerprint(left: int, right: int) -> str:\n    packed: bytes = struct.pack(\"<ii\", left, right)\n    wrapped: bytes = base64.b64encode(packed)\n    back: bytes = base64.b64decode(wrapped)\n    if back != packed:\n        return \"\"\n    return hashlib.sha256(packed).hexdigest()",
+      "command": "pyscriptc compile examples/blob_digest.py --call fingerprint --args '[1, 2]' --emit bin -o fp",
+      "run": "./fp",
+      "output": "34fb5c825de7ca4aea6e712f19d439c1da0c92c37b423936c5f618545ca4fa1f\n"
+    },
+    {
+      "id": "word-count",
+      "title": "Word count tool",
+      "description": "A two-module program built from a directory: count the words, print the most frequent.",
+      "category": "command-line",
+      "lane": "native",
+      "source": "examples/wordcount/",
+      "excerpt": "import tally\n\ntext = \"one two two three three three\"\nwords: list[str] = text.split()\ncounts: dict[str, int] = tally.count_words(words)\nprint(tally.top(counts))",
+      "command": "pyscriptc compile examples/wordcount --emit bin -o wordcount",
+      "run": "./wordcount",
+      "output": "three 3\n"
+    },
+    {
+      "id": "flask-service",
+      "title": "Flask service",
+      "description": "A web app behind one command; the island lane needs Python and Flask at run time.",
+      "category": "services",
+      "lane": "island",
+      "source": "examples/web/flask_app.py",
+      "excerpt": "@app.route(\"/\")\ndef index() -> str:\n    return \"hello from flask\\n\"\n\n\n@app.route(\"/health\")\ndef health() -> str:\n    return \"ok\\n\"",
+      "command": "pyscriptc compile examples/web/flask_app.py --island --embed-python host --allow-host-libpython --emit bin -o flaskapp",
+      "run": "./flaskapp",
+      "output": "$ curl http://127.0.0.1:8080/\nhello from flask\n$ curl http://127.0.0.1:8080/health\nok",
+      "note": "Island lane: Flask runs inside the embedded Python runtime. The binary needs Flask importable at run time (PYTHONPATH or a venv with Flask installed)."
+    }
+  ]
+}
