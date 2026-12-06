@@ -16,7 +16,6 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pyscriptc import embed, rtcache, zigshim
 from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import _items, _name_list, _opt_module_fallback, _opt_str, _opt_str_or_none
 from pyscriptc.emit.llvm._abi import AbiMixin
@@ -43,6 +42,8 @@ def _cc_argv(cc: str) -> list[str]:
     """
     argv = cc.split()
     if argv and argv[0] == "zig" and shutil.which("zig") is None:
+        from pyscriptc import zigshim
+
         resolved = zigshim.resolve_zig()
         if resolved is not None:
             argv[0] = resolved
@@ -350,6 +351,8 @@ def link_binary(
         # binary but only exposes `python-zig`, so pyscriptc installs a `zig`
         # PATH shim pointing at `python -m ziglang`. A stale shim (its venv
         # is gone) is not trusted and gets rebuilt or rejected here.
+        from pyscriptc import zigshim
+
         zigshim.ensure_on_path()
     if target is not None and driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")
@@ -445,6 +448,8 @@ def link_binary(
                 raise IRError(
                     "an engine runtime pack links the pinned runtime for this host; cross-compiling it is explain-only"
                 )
+            from pyscriptc import embed
+
             pypy_pack = embed.lock_pypy_pack()
             pack_directory = embed.ensure_pypy_pack(pypy_pack)
             pypy_parts: tuple[str, list[str]] = embed.pypy_link_flags(pack_directory, pypy_pack.python)
@@ -458,7 +463,10 @@ def link_binary(
             # this interpreter has a shared libpython (the wheel or venv case) and
             # bundle otherwise (the release binary, where sysconfig describes the
             # build machine). See src/pyscriptc/embed.py and issue #657.
-            embed_mode = embed.resolve_mode(embed_mode)
+            if engine_pack is None:
+                from pyscriptc import embed
+
+                embed_mode = embed.resolve_mode(embed_mode)
             if embed_mode == "bundle":
                 if target is not None:
                     raise IRError(
@@ -580,6 +588,8 @@ def link_binary(
     sources.extend(ffi_sources)
     # zig cannot compile C sources inside a link invocation for Mach-O, so
     # every unit goes to .o first and the link line carries objects only.
+    from pyscriptc import rtcache
+
     use_cache = rtcache.prepare()
     ll_obj = output.with_name(f"{output.name}.{llvm_path.stem}.o")
     ll_kind: list[str] = ["-x", "ir"] if driver == "clang" else []
@@ -756,6 +766,8 @@ def compile_unit(
     """Compile the module's `.ll` alone to assembly (`asm`) or an object (`obj`)."""
     refuse_windows_host(target)
     if driver == "zig":
+        from pyscriptc import zigshim
+
         zigshim.ensure_on_path()
     if target is not None and driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")

@@ -23,6 +23,14 @@ The browser profile does not support the CPython island, FFI, delegates, subproc
 Filesystem access is limited to an ephemeral in-memory `/workspace` preopen for each execution worker.
 Compiler inference/checker integration that depends on host checker processes is outside the first browser profile.
 
+
+## Compiler port boundary
+
+The browser compiler kernel is the existing source-lowering and LLVM-emission path.
+Host toolchain adaptation is explicitly outside that kernel: `pyscriptc.embed`, `pyscriptc.rtcache`, `pyscriptc.zigshim`, and their dependency modules load lazily only when the host linker or island runtime-pack path invokes them.
+A browser `compile_source` call therefore imports the lowering/emission modules without importing the host subprocess, runtime-pack, cache, or zig-shim plane.
+The browser toolchain worker is the WASM implementation of that toolchain port; it receives LLVM and performs clang/lld process-equivalent work inside browser workers rather than through Python subprocesses.
+
 ## Runtime assets
 
 `packaging/wasm/build_compiler_payload.py` builds the zstd-compressed Python payload from the same `src/pyscriptc` tree used by the host compiler, excluding runtime C sources because the browser uses prebuilt objects.
