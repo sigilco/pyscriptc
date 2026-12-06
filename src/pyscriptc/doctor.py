@@ -50,6 +50,7 @@ def _zig_tool() -> dict[str, Any]:
         "found": path is not None,
         "path": path,
         "version": _version([path], "version") if path else None,
+        "supported": bool(path and zigshim.probe_zig(path)),
         "via_shim": zigshim.is_shim(path),
         "via_wheel": zigshim.is_wheel_zig(path),
     }

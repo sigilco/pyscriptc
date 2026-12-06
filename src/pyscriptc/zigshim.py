@@ -180,21 +180,47 @@ def ensure_on_path() -> bool:
     return resolved is not None
 
 
-def probe_zig(path: str) -> bool:
-    """True when the zig candidate actually runs (`zig version` exits 0).
+SUPPORTED_ZIG_RANGE = ">=0.16.0,<0.18.0"
 
-    A broken shim is common in the wild: a version manager (mise, asdf) with no
-    version configured puts a `zig` on PATH that exits non-zero and prints its
-    own error text. The driver resolution probes the candidate before picking
-    it, so a broken shim falls back to clang instead of killing the compile
-    (issue #1443).
-    """
 
+def zig_version(path: str) -> str | None:
+    """The candidate's `zig version` output, or None when it does not run."""
     try:
         proc = subprocess.run([path, "version"], capture_output=True, text=True, timeout=15)
     except (OSError, subprocess.SubprocessError):
-        return False
-    return proc.returncode == 0
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout.strip().splitlines()[0] if proc.stdout.strip() else None
+
+
+def parse_zig_version(text: str) -> tuple[int, int, int] | None:
+    """A semantic zig version tuple, or None for an unparseable build string."""
+    parts = text.split(".")
+    if len(parts) < 3:
+        return None
+    try:
+        return (int(parts[0]), int(parts[1]), int(parts[2].split("-", 1)[0]))
+    except ValueError:
+        return None
+
+
+def supported_zig_version(text: str) -> bool:
+    """True for the CI-verified zig range pyscriptc accepts as a C driver."""
+    version = parse_zig_version(text)
+    return version is not None and version[0] == 0 and 16 <= version[1] < 18
+
+
+def probe_zig(path: str) -> bool:
+    """True when the candidate runs and is in the supported zig range.
+
+    A broken version-manager shim is not runnable (issue #1443), and an old
+    but runnable zig can produce confusing undefined-symbol link failures
+    (issue #1448); neither is a usable default driver.
+    """
+
+    version = zig_version(path)
+    return version is not None and supported_zig_version(version)
 
 
 def is_shim(path: str | None) -> bool:
