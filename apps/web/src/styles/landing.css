@@ -1,0 +1,438 @@
+/* Landing page sections (slice 2, issue #1529). Token-driven only:
+   colors come from theme.css, no ad-hoc hex outside the hero motion layer. */
+
+/* --- section frame ---------------------------------------------------- */
+
+.ld-wrap {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 56px 20px 0;
+}
+
+.ld-h2-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.ld-h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.15;
+  color: var(--color-text-primary);
+}
+
+.ld-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.ld-link:hover {
+  color: var(--color-accent);
+}
+
+/* --- buttons ---------------------------------------------------------- */
+
+.ld-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 42px;
+  padding: 0 20px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-sans);
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 1;
+  white-space: nowrap;
+  text-decoration: none;
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.ld-btn--primary {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+}
+
+.ld-btn--primary:hover {
+  background: var(--color-accent-strong);
+}
+
+.ld-btn--ghost {
+  background: transparent;
+  color: var(--color-text-primary);
+  border-color: var(--color-border-strong);
+}
+
+.ld-btn--ghost:hover {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+
+.ld-agent {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.ld-agent-fallback {
+  display: block;
+  max-width: 560px;
+  padding: 12px 14px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-elev);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+
+.ld-agent-note {
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+/* --- hero ------------------------------------------------------------- */
+
+.ld-hero {
+  position: relative;
+  min-height: 560px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.ld-hero-mesh {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(9, 1fr);
+  grid-template-rows: repeat(11, 1fr);
+  align-items: center;
+  padding: 16px;
+  overflow: hidden;
+}
+
+.ld-mesh-word {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-align: center;
+  opacity: 0;
+  text-shadow: 0 0 16px currentColor;
+  animation: ld-mesh-pulse 4.5s cubic-bezier(0.32, 0.72, 0, 1) infinite;
+  will-change: opacity;
+}
+
+@keyframes ld-mesh-pulse {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.9;
+  }
+  65% {
+    opacity: 0.85;
+  }
+}
+
+.ld-hero-lens {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(
+    42% 56% at 50% 46%,
+    var(--color-bg-base) 55%,
+    transparent 100%
+  );
+}
+
+.ld-hero-copy {
+  position: relative;
+  z-index: 2;
+  text-align: center;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 88px 20px 64px;
+}
+
+.ld-hero h1 {
+  font-size: clamp(2.5rem, 7vw, 3.375rem);
+  letter-spacing: -0.035em;
+  line-height: 1.04;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  margin: 0;
+  text-wrap: balance;
+}
+
+.ld-hero-sub {
+  font-size: clamp(1rem, 2.2vw, 1.125rem);
+  color: var(--color-text-secondary);
+  margin: 20px auto 0;
+  max-width: 560px;
+  line-height: 1.6;
+}
+
+.ld-hero-actions {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin-top: 28px;
+}
+
+.ld-hero-install {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-top: 16px;
+}
+
+/* --- gains row ---------------------------------------------------------- */
+
+.ld-gains {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 20px;
+  padding-top: 8px;
+}
+
+.ld-gain {
+  padding: 16px 0 0;
+  border-top: 2px solid var(--color-text-primary);
+}
+
+.ld-gain-value {
+  font-size: 20px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--color-text-primary);
+  letter-spacing: -0.01em;
+}
+
+.ld-gain-value--metric {
+  font-size: 30px;
+  color: var(--color-accent);
+}
+
+.ld-gain-unit {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--color-text-secondary);
+  padding-top: 7px;
+}
+
+.ld-gain-desc {
+  font-size: 13px;
+  color: var(--color-text-muted);
+  margin-top: 6px;
+  line-height: 1.5;
+}
+
+/* --- taxonomy + list rows ---------------------------------------------- */
+
+.ld-rows {
+  margin-top: 8px;
+}
+
+.ld-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 12px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ld-row-name {
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--color-text-primary);
+}
+
+.ld-row-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--color-text-secondary);
+  align-self: start;
+  padding-top: 2px;
+}
+
+.ld-row-tag::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: var(--color-text-muted);
+}
+
+.ld-row-tag--native::before {
+  background: var(--color-status-full);
+}
+
+.ld-row-tag--island::before {
+  background: var(--color-status-partial);
+}
+
+.ld-row-tag--blocked::before {
+  background: var(--color-status-none);
+}
+
+.ld-row-desc {
+  grid-column: 1 / -1;
+  color: var(--color-text-secondary);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* --- measured bars ------------------------------------------------------ */
+
+.ld-versus {
+  padding: 14px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.ld-versus-label {
+  font-weight: 700;
+  font-size: 14px;
+  color: var(--color-text-primary);
+  margin-bottom: 10px;
+}
+
+.ld-bar-line {
+  display: grid;
+  grid-template-columns: 76px 1fr 72px;
+  gap: 10px;
+  align-items: center;
+  font-size: 13px;
+  padding: 3px 0;
+}
+
+.ld-bar-who {
+  color: var(--color-text-muted);
+}
+
+.ld-bar-track {
+  height: 10px;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.ld-bar-fill {
+  height: 100%;
+  border-radius: 10px;
+}
+
+.ld-bar-fill--native {
+  background: var(--color-accent);
+}
+
+.ld-bar-fill--python {
+  background: color-mix(in srgb, var(--color-text-muted) 45%, transparent);
+}
+
+.ld-bar-value {
+  text-align: right;
+  font-weight: 700;
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+
+/* --- FAQ ----------------------------------------------------------------- */
+
+.ld-faq .ld-row-name {
+  font-size: 15px;
+}
+
+/* --- final CTA ------------------------------------------------------------ */
+
+.ld-cta {
+  text-align: center;
+  padding-bottom: 24px;
+}
+
+.ld-cta .ld-h2 {
+  font-size: 24px;
+}
+
+.ld-cta .ld-agent {
+  align-items: center;
+  margin-top: 18px;
+}
+
+.ld-cta-term {
+  margin-top: 28px;
+  text-align: left;
+  background: var(--color-code);
+  color: var(--color-code-ink);
+  border-radius: var(--radius-card);
+  overflow: hidden;
+}
+
+.ld-cta-term pre {
+  margin: 0;
+  padding: 16px 18px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* --- editor slot (slice 3 mounts the live editor here) -------------------- */
+
+.ld-editor-slot {
+  /* intentionally empty until the landing editor lands */
+}
+
+/* --- responsive ------------------------------------------------------------ */
+
+@media (max-width: 720px) {
+  .ld-gains {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
+
+  .ld-hero {
+    min-height: 0;
+  }
+
+  .ld-hero-copy {
+    padding: 64px 20px 48px;
+  }
+
+  .ld-bar-line {
+    grid-template-columns: 60px 1fr 60px;
+    gap: 8px;
+    font-size: 12px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ld-mesh-word {
+    animation: none;
+    opacity: 0;
+  }
+}

@@ -1,0 +1,64 @@
+---
+// Primary CTA: copies the agent setup prompt to the clipboard. Slice 7
+// wires the real prompt; until then it copies the placeholder prompt from
+// the messages file. If the clipboard is refused, the prompt is shown as
+// selectable text instead.
+import { useI18n } from "../../i18n";
+
+interface Props {
+  phLabel?: string;
+}
+
+const { phLabel = "agent_setup" } = Astro.props;
+const i18n = useI18n();
+---
+
+<div class="ld-agent">
+  <button
+    type="button"
+    class="ld-btn ld-btn--primary"
+    data-agent-setup
+    data-ph-event="cta_click"
+    data-ph-label={phLabel}
+  >
+    <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="9" y="9" width="12" height="12" rx="2" />
+      <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+    </svg>
+    <span data-agent-label>{i18n.landing.agentCta}</span>
+  </button>
+  <span class="ld-agent-note" data-agent-note hidden>{i18n.landing.agentFallback}</span>
+  <pre class="ld-agent-fallback" data-agent-fallback hidden></pre>
+</div>
+
+<script>
+  import { m } from "../../i18n";
+
+  const PROMPT = m.landing_agent_prompt();
+  const COPIED = m.landing_agent_copied();
+  const FALLBACK = m.landing_agent_fallback();
+
+  for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-agent-setup]")) {
+    btn.addEventListener("click", async () => {
+      const label = btn.querySelector<HTMLElement>("[data-agent-label]");
+      const wrap = btn.closest<HTMLElement>(".ld-agent");
+      const fallback = wrap?.querySelector<HTMLElement>("[data-agent-fallback]");
+      const note = wrap?.querySelector<HTMLElement>("[data-agent-note]");
+      try {
+        await navigator.clipboard.writeText(PROMPT);
+        if (label) label.textContent = COPIED;
+        if (note) note.hidden = true;
+        if (fallback) fallback.hidden = true;
+      } catch {
+        if (fallback) {
+          fallback.textContent = PROMPT;
+          fallback.hidden = false;
+        }
+        if (note) {
+          note.textContent = FALLBACK;
+          note.hidden = false;
+        }
+      }
+    });
+  }
+</script>
