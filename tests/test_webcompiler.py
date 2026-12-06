@@ -78,6 +78,16 @@ def test_compile_source_refuses_unsupported_wasi_surface() -> None:
     assert "ps_sub_" in result["error"]["message"]
 
 
+def test_compile_source_does_not_read_project_config(tmp_path: Path, monkeypatch) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.pyscriptc.imports]\nnomoremod = "refuse"\n')
+    monkeypatch.chdir(tmp_path)
+    result = compile_source("import nomoremod\ndef main() -> int:\n    return 0\n")
+    assert result["success"] is False
+    assert result["error"]["code"] == "PSW005"
+    assert "nomoremod is not in the closed import table" in result["diagnostics"]
+    assert "refused by the `imports` policy" not in result["diagnostics"]
+
+
 def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     repo = Path(__file__).resolve().parents[1]
     script = repo / "packaging" / "wasm" / "build_compiler_payload.py"

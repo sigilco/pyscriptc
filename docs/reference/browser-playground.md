@@ -28,7 +28,7 @@ Compiler inference/checker integration that depends on host checker processes is
 
 The browser compiler kernel is the existing source-lowering and LLVM-emission path.
 Host toolchain adaptation is explicitly outside that kernel: `pyscriptc.embed`, `pyscriptc.rtcache`, `pyscriptc.zigshim`, and their dependency modules load lazily only when the host linker or island runtime-pack path invokes them.
-A browser `compile_source` call therefore imports the lowering/emission modules without importing the host subprocess, runtime-pack, cache, or zig-shim plane. The API lowers the caller's source string directly rather than staging it through a temporary file, so the single-module browser input plane is in-memory rather than host-filesystem-backed.
+A browser `compile_source` call therefore imports the lowering/emission modules without importing the host subprocess, runtime-pack, cache, or zig-shim plane. The API lowers the caller's source string directly rather than staging it through a temporary file, so the single-module browser input plane is in-memory rather than host-filesystem-backed. It also passes an explicit default config, so a `pyproject.toml`, `pyscriptc.toml`, or PEP 723 block visible to the host/Pyodide filesystem cannot change browser compilation policy.
 The browser toolchain worker is the WASM implementation of that toolchain port; it receives LLVM and performs clang/lld process-equivalent work inside browser workers rather than through Python subprocesses.
 
 ## Self-hosting inventory
