@@ -8,9 +8,10 @@ mixins before this base, so the real methods win. State is assigned in
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pyscriptc.dwarf import DwarfEmitter
+if TYPE_CHECKING:
+    from pyscriptc.dwarf import DwarfEmitter
 
 
 class EmitterBase:

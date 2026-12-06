@@ -68,11 +68,12 @@ print(json.dumps({"success": result["success"], "modules": modules}))
         "pyscriptc.ffi_manifest",
         "pyscriptc.config",
         "pyscriptc.emit.llvm._driver",
+        "pyscriptc.dwarf",
     }
     assert host_plane.isdisjoint(payload["modules"])
     # The inventory is allowed to shrink, but new kernel imports need an explicit
     # payload-size/self-hosting review rather than arriving as import side effects.
-    assert len(payload["modules"]) <= 118
+    assert len(payload["modules"]) <= 117
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
