@@ -193,7 +193,14 @@ class StdlibBindMixin:
             return
         if stmt.level or not stmt.module:
             if self.package is None:
-                fences.append(Fence("PS2002", "relative import is not lowered", span_of(stmt, self.filename), None))
+                fences.append(
+                    Fence(
+                        "PS2002",
+                        "relative import needs project mode; use pyscriptc build",
+                        span_of(stmt, self.filename),
+                        None,
+                    )
+                )
                 return
             self._bind_package_import(stmt, fences)
             return
