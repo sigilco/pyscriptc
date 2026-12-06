@@ -13,7 +13,7 @@
     "cf:build": "pnpm install --frozen-lockfile --dir ../../docs/.docmd && pnpm install --frozen-lockfile && pnpm run site:build",
     "validate": "node scripts/validate.mts",
     "docs:validate": "node scripts/validate-docs.mts",
-    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\" \"test/compiler-assets.test.mts\"",
+    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\" \"test/compiler-assets.test.mts\" \"test/browser-compiler-smoke.test.mts\"",
     "test:analytics": "node --test --experimental-strip-types \"test/analytics.test.mts\"",
     "dev": "astro dev",
     "preview": "astro preview",
@@ -23,14 +23,14 @@
     "predev": "pnpm run sync-data && pnpm run sync-compiler-assets"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@visx/group": "^4.0.0",
     "@visx/scale": "^4.0.0",
     "@visx/shape": "^4.0.0",
     "astro": "^7.4.2",
     "daisyui": "^5.7.50",
     "posthog-js": "^1.440.0",
-    "pyodide": "^314.0.8",
-    "@bjorn3/browser_wasi_shim": "^0.4.2"
+    "pyodide": "^314.0.8"
   },
   "devDependencies": {
     "@astrojs/react": "^7.1.1",
@@ -40,6 +40,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "playwright-core": "^1.65.2",
     "react": "^19.3.1",
     "react-cosmos": "^7.4.1",
     "react-cosmos-plugin-vite": "^7.4.0",
