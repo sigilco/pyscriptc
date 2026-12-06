@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-11-26",
-  "commit": "d26d9ca20b239c3e56b6c317b06531defd8dd762",
+  "generated": "2026-11-28",
+  "commit": "95568d8fc2e11844fb48bb3740993e8b01974215",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
@@ -327,7 +327,7 @@
           "module": "builtins",
           "construct": "`**kwargs` forwarding",
           "code": "PS1202",
-          "diagnostic": "update declares **kwargs: keyword forwarding (**kwargs) collects keyword arguments into a mapping at run time, and the native lane keeps no keyword mapping for a parameter; this code routes to the island lane (requires libpython); typed idiom: PEP 692 Unpack[TypedDict] declares the accepted keyword keys"
+          "diagnostic": "update declares **kwargs: keyword forwarding (**kwargs) collects keyword arguments into a mapping at run time, and an unannotated one gives the native lane no value type for that mapping; this code routes to the island lane (requires libpython); typed idiom: annotate the parameter `**kwargs: T`"
         }
       ]
     }
