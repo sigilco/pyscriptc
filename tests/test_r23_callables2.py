@@ -37,6 +37,93 @@ def _fence(tmp_path: Path, name: str, source: str, text: str) -> None:
     assert text in got.stderr, got.stderr
 
 
+def test_forward_local_capture(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r23_forward_capture.py",
+        "\n".join(
+            [
+                "def outer() -> int:",
+                "    def inner() -> int:",
+                "        return x + 1",
+                "    x = 4",
+                "    return inner()",
+                "",
+                "def probe() -> int:",
+                "    return outer()",
+                "",
+            ]
+        ),
+    )
+
+
+def test_forward_local_capture_writeback(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r23_forward_writeback.py",
+        "\n".join(
+            [
+                "def outer() -> int:",
+                "    def bump() -> None:",
+                "        nonlocal x",
+                "        x = x + 2",
+                "    x: int = 4",
+                "    bump()",
+                "    return x",
+                "",
+                "def probe() -> int:",
+                "    return outer()",
+                "",
+            ]
+        ),
+    )
+
+
+def test_forward_local_capture_conditional_binding(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r23_forward_conditional.py",
+        "\n".join(
+            [
+                "def outer(flag: bool) -> int:",
+                "    def inner() -> int:",
+                "        return x",
+                "    if flag:",
+                "        x = 3",
+                "    else:",
+                "        x = 4",
+                "    return inner()",
+                "",
+                "def probe() -> int:",
+                "    return outer(True) * 10 + outer(False)",
+                "",
+            ]
+        ),
+    )
+
+
+def test_forward_local_capture_transitive(tmp_path: Path) -> None:
+    _oracle_diff(
+        tmp_path,
+        "r23_forward_transitive.py",
+        "\n".join(
+            [
+                "def outer() -> int:",
+                "    def inner() -> int:",
+                "        def deep() -> int:",
+                "            return x + 1",
+                "        return deep()",
+                "    x = 4",
+                "    return inner()",
+                "",
+                "def probe() -> int:",
+                "    return outer()",
+                "",
+            ]
+        ),
+    )
+
+
 def test_unannotated_function_rebind(tmp_path: Path) -> None:
     _oracle_diff(
         tmp_path,
