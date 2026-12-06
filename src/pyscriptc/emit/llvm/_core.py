@@ -4,9 +4,10 @@ primitives (slots, temporaries, lines, calls) the other areas share.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pyscriptc.dwarf import DwarfEmitter
+if TYPE_CHECKING:
+    from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import (
     _field_index,
     _field_name,

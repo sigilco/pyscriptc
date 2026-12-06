@@ -54,6 +54,7 @@ HOST_ONLY_FILES = {
     "engine_manifest.py",
     "factsbridge.py",
     "ffi_manifest.py",
+    "dwarf.py",
     "imports.py",
     "infercache.py",
     "infercoverage.py",
