@@ -43,6 +43,7 @@ zig = ["ziglang>=0.16,<0.18"]
 Homepage = "https://github.com/sigilco/pyscriptc"
 Repository = "https://github.com/sigilco/pyscriptc"
 Issues = "https://github.com/sigilco/pyscriptc/issues"
+Documentation = "https://pyscriptc.pages.dev"
 Reference = "https://github.com/vercel-labs/scriptc"
 
 [project.scripts]

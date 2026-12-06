@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/assets/logo-512.png" width="270" alt="pyscriptc"></p>
+<p align="center"><img src="https://raw.githubusercontent.com/sigilco/pyscriptc/master/docs/assets/logo-512.png" width="270" alt="pyscriptc"></p>
 
 <h1 align="center">pyscriptc</h1>
 
@@ -8,11 +8,19 @@
 <a href="https://pypi.org/project/pyscriptc/"><img alt="PyPI" src="https://img.shields.io/pypi/v/pyscriptc"></a>
 <a href="https://pypi.org/project/pyscriptc/"><img alt="PyPI downloads per month" src="https://img.shields.io/pypi/dm/pyscriptc"></a>
 <a href="https://github.com/sigilco/pyscriptc/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/sigilco/pyscriptc/actions/workflows/ci.yml/badge.svg"></a>
-<a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
+<a href="https://github.com/sigilco/pyscriptc/blob/master/LICENSE"><img alt="License" src="https://img.shields.io/badge/license-Apache--2.0-blue"></a>
 <a href="https://buy.polar.sh/polar_cl_Mv1gdlG7bw3I70EC9IHtfeSHJj4PEKvA7JAUz23CFhj"><img alt="Sponsor" src="https://img.shields.io/badge/sponsor-%2330363D.svg?style=for-the-badge&logo=GitHub-Sponsors&logoColor=%23EA4AAA"></a>
 </p>
 
 pyscriptc compiles typed Python to native executables. Types are checked from your annotations and type hints, then lowered to machine code for supported code; outside the supported subset the compiler names the refusal with a stable PSxxxx diagnostic.
+
+### Install
+
+```bash
+uv tool install pyscriptc
+```
+
+Or with pip: `pip install pyscriptc`. PyPI: https://pypi.org/project/pyscriptc/
 
 ### Quick start
 
@@ -83,7 +91,7 @@ A plain install carries no C toolchain (the wheel is about 100 MB per platform).
 
 </details>
 
-Release builds send pseudonymous usage events (PostHog EU) so we learn which unsupported constructs block users. Opt out with `PYSC_NO_TELEMETRY=1`, `DO_NOT_TRACK=1` or `pyscriptc telemetry disable`; details in the [telemetry guide](https://pyscriptc.pages.dev/guide/telemetry/) and the [privacy notice](PRIVACY.md).
+Release builds send pseudonymous usage events (PostHog EU) so we learn which unsupported constructs block users. Opt out with `PYSC_NO_TELEMETRY=1`, `DO_NOT_TRACK=1` or `pyscriptc telemetry disable`; details in the [telemetry guide](https://pyscriptc.pages.dev/guide/telemetry/) and the [privacy notice](https://github.com/sigilco/pyscriptc/blob/master/PRIVACY.md).
 
 The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: the `pyscriptc` binary runs there (experimental) and `coverage` works. Emitted programs are experimental cross-compilation only: `pyscriptc compile FILE --target x86_64-windows-gnu --driver zig` builds a Windows binary from Linux or macOS, but no CI job runs the output and Windows semantics are unverified. Native Windows compiles are not supported yet.
 
@@ -138,8 +146,8 @@ Per-module and per-library support status is tracked on the [compat site](https:
 
 ## Contributing
 
-See [Contributing](https://pyscriptc.pages.dev/project/contributing/) for setup and conventions. Reported behavior is covered by the [Code of Conduct](CODE_OF_CONDUCT.md).
+See [Contributing](https://pyscriptc.pages.dev/project/contributing/) for setup and conventions. Reported behavior is covered by the [Code of Conduct](https://github.com/sigilco/pyscriptc/blob/master/CODE_OF_CONDUCT.md).
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](https://github.com/sigilco/pyscriptc/blob/master/LICENSE).
