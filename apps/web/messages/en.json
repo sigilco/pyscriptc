@@ -128,7 +128,6 @@
   "landing_agent_fallback": "Copy the prompt below and paste it to your agent.",
   "landing_docs_cta": "Read the docs",
   "landing_install_cmd": "uv tool install pyscriptc",
-  "landing_agent_prompt": "Get one of my Python scripts shipping as a native binary with pyscriptc.\n1. Run: uv tool install pyscriptc, then pyscriptc doctor.\n2. Read https://pyscriptc.pages.dev/llms.txt before changing code.\n3. Ask me which script. Run pyscriptc assess on it and show what is native, island or blocked.\n4. Add type annotations where needed. Do not change behaviour.\n5. pyscriptc compile SCRIPT --emit bin -o app, then pyscriptc verify SCRIPT.\n6. For a blocked line, run pyscriptc explain CODE. Offer to shrink it with pyscriptc reduce. Ask before opening an issue.",
   "landing_gain_onefile_title": "One file",
   "landing_gain_onefile_desc": "No Python, venv or pip on the target for native builds.",
   "landing_gain_speed_title": "faster",
