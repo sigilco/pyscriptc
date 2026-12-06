@@ -83,6 +83,10 @@ function formatMiB(bytes: number): string {
   return (bytes / 1024 / 1024).toFixed(1);
 }
 
+const INSTALL_COMMAND = "uv tool install pyscriptc";
+const BUILD_COMMAND = "pyscriptc compile main.py --emit bin -o main";
+const INSTALL_DOCS_HREF = "/docs/getting-started/";
+
 export default function PlaygroundApp({
   version,
   activationMiB,
@@ -103,6 +107,7 @@ export default function PlaygroundApp({
   const [assetProgress, setAssetProgress] = useState<Record<string, { bytes: number; cache: string }>>({});
   const [livePreview, setLivePreview] = useState(true);
   const [shareState, setShareState] = useState<"idle" | "copied">("idle");
+  const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const workers = useRef<{ frontend?: Worker; toolchain?: Worker; execution?: Worker }>({});
   const sourceRef = useRef(EXAMPLE);
   const livePreviewRef = useRef(true);
@@ -110,6 +115,7 @@ export default function PlaygroundApp({
   const compileBusy = useRef(false);
   const pendingCompile = useRef<string | null>(null);
   const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const copyTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -137,6 +143,7 @@ export default function PlaygroundApp({
       for (const worker of Object.values(workers.current)) worker?.terminate();
       if (liveTimer.current) clearTimeout(liveTimer.current);
       if (shareTimer.current) clearTimeout(shareTimer.current);
+      if (copyTimer.current) clearTimeout(copyTimer.current);
     },
     [],
   );
@@ -345,6 +352,17 @@ export default function PlaygroundApp({
     });
   };
 
+  const copyCommand = (key: string, text: string) => {
+    void navigator.clipboard
+      ?.writeText(text)
+      .then(() => {
+        setCopiedKey(key);
+        if (copyTimer.current) clearTimeout(copyTimer.current);
+        copyTimer.current = setTimeout(() => setCopiedKey(null), 2000);
+      })
+      .catch(() => {});
+  };
+
   const ready = workerState === "ready";
   const busy = workerState === "loading" || runState === "compiling" || runState === "running";
   const downloadedBytes = Object.values(assetProgress).reduce((sum, item) => sum + item.bytes, 0);
@@ -530,10 +548,49 @@ export default function PlaygroundApp({
                 </>
               )}
 
+              {runState === "done" && exitCode === 0 && (
+                <div className="pg-card pg-install">
+                  <p>{m.pg_install_desc()}</p>
+                  <div className="pg-install-cmds">
+                    <div className="pg-install-cmd">
+                      <code className="pg-install-code">{INSTALL_COMMAND}</code>
+                      <button
+                        type="button"
+                        className="pg-btn"
+                        onClick={() => copyCommand("install", INSTALL_COMMAND)}
+                      >
+                        {copiedKey === "install" ? m.pg_copied() : m.pg_copy()}
+                      </button>
+                    </div>
+                    <div className="pg-install-cmd">
+                      <code className="pg-install-code">{BUILD_COMMAND}</code>
+                      <button
+                        type="button"
+                        className="pg-btn"
+                        onClick={() => copyCommand("build", BUILD_COMMAND)}
+                      >
+                        {copiedKey === "build" ? m.pg_copied() : m.pg_copy()}
+                      </button>
+                    </div>
+                  </div>
+                  <a className="pg-install-docs" href={INSTALL_DOCS_HREF}>
+                    {m.pg_install_docs()}
+                  </a>
+                  <span className="sr-only" aria-live="polite">
+                    {copiedKey ? m.pg_copied_announce() : ""}
+                  </span>
+                </div>
+              )}
+
               {workerState === "idle" && runState === "idle" && !diagnostics && (
-                <p className="pg-muted" style={{ fontSize: "0.8125rem" }}>
-                  {m.pg_status_initial()}
-                </p>
+                <>
+                  <p className="pg-muted" style={{ fontSize: "0.8125rem" }}>
+                    {m.pg_status_initial()}
+                  </p>
+                  <a className="pg-idle-install" href={INSTALL_DOCS_HREF}>
+                    {m.pg_idle_install()}
+                  </a>
+                </>
               )}
             </div>
           </section>

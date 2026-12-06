@@ -18,7 +18,7 @@
 }
 
 .examples-page {
-  max-width: 72rem;
+  max-width: 60rem;
   margin: 0 auto;
   padding: 0 1.5rem 4rem;
 }
@@ -52,8 +52,8 @@
 
 .examples-hero h1 {
   margin: 0;
-  font-size: clamp(1.9rem, 4.5vw, 2.75rem);
-  letter-spacing: 0.01em;
+  font-size: clamp(2.1rem, 5.5vw, 2.625rem);
+  letter-spacing: -0.01em;
   color: var(--color-text-primary);
 }
 
@@ -104,14 +104,14 @@
   }
 }
 
+/* Editorial cards: no box, a heavy top rule instead (the bolo examples
+   frame). The terminal block is the only dark surface on the card. */
 .example-card {
   display: flex;
   flex-direction: column;
-  gap: 0.85rem;
-  background: var(--color-bg-card);
-  border: 1px solid var(--color-border);
-  border-radius: var(--radius-card);
-  padding: 1.35rem 1.4rem 1.1rem;
+  gap: 0.625rem;
+  padding: 1.25rem 0;
+  border-top: 2px solid var(--color-text-primary);
 }
 .example-card[hidden] {
   display: none;
@@ -174,43 +174,25 @@
   color: var(--color-text-secondary);
 }
 
-/* Syntax-highlighted excerpt: shiki github-dark spans on the code token. */
-.example-code {
-  border-radius: var(--radius-control);
-  overflow: hidden;
-  border: 1px solid var(--color-border);
-}
-.example-code pre.shiki {
-  background: var(--color-code) !important;
-  margin: 0;
-  padding: 0.85rem 1rem;
-  font-size: 0.78rem;
-  line-height: 1.6;
-  overflow-x: auto;
-}
-.example-code code {
-  background: transparent;
-  padding: 0;
-  font-size: inherit;
-  color: var(--color-code-ink);
-}
-
 /* Terminal block: the exact command, the run line and the real output. */
 .example-term {
   margin: 0;
   background: var(--color-code);
   color: var(--color-code-ink);
-  border-radius: var(--radius-control);
-  padding: 0.85rem 1rem;
+  border-radius: var(--radius-card);
+  padding: 1rem 1.125rem;
   font-family: var(--font-mono);
-  font-size: 0.76rem;
-  line-height: 1.65;
+  font-size: 0.78rem;
+  line-height: 1.7;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   max-height: 15rem;
   overflow-y: auto;
 }
 .example-term .term-prompt {
+  color: var(--color-code-accent);
+}
+.example-term .term-out {
   color: var(--color-code-accent);
 }
 .example-term .term-note {
@@ -220,8 +202,8 @@
 .example-card-foot {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
   margin-top: auto;
   padding-top: 0.35rem;
   font-size: 0.8rem;
@@ -231,8 +213,45 @@
   font-family: var(--font-mono);
   overflow-wrap: anywhere;
 }
-.example-playground {
+.example-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-left: auto;
+}
+.example-copy {
+  appearance: none;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-control);
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 0.3rem 0.7rem;
+  cursor: pointer;
+  transition:
+    border-color 0.15s ease,
+    color 0.15s ease;
+}
+.example-copy:hover {
+  border-color: var(--color-accent-border);
+  color: var(--color-accent);
+}
+.example-try {
   font-weight: 600;
   font-size: 0.82rem;
   white-space: nowrap;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
 }
