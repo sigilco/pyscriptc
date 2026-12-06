@@ -13,7 +13,7 @@
     "cf:build": "pnpm install --frozen-lockfile --dir ../../docs/.docmd && pnpm install --frozen-lockfile && pnpm run site:build",
     "validate": "node scripts/validate.mts",
     "docs:validate": "node scripts/validate-docs.mts",
-    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\" \"test/compiler-assets.test.mts\" \"test/browser-compiler-smoke.test.mts\" \"test/compat-explorer.test.mts\"",
+    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\" \"test/compiler-assets.test.mts\" \"test/browser-compiler-smoke.test.mts\" \"test/compat-explorer.test.mts\" \"test/playground-share.test.mts\"",
     "test:analytics": "node --test --experimental-strip-types \"test/analytics.test.mts\"",
     "dev": "astro dev",
     "preview": "astro preview",

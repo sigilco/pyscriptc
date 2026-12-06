@@ -36,6 +36,7 @@ test('browser compiler compiles and runs in Chromium', { timeout: 180_000, skip:
     const consoleMessages: string[] = [];
     page.on('console', (message) => consoleMessages.push(message.text()));
     await page.goto(`${url}/playground/`);
+    await page.getByRole('button', { name: 'Run', exact: true }).click();
     await page.getByRole('button', { name: /load compiler/i }).click();
     await page.getByText('Program exited successfully.').waitFor({ timeout: 120_000 });
     assert.match(await page.locator('body').innerText(), /sum 6 sqrt 4 sha ba7816bf/);
