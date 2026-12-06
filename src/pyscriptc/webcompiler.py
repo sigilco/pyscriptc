@@ -12,7 +12,7 @@ import traceback
 from typing import Any
 
 from pyscriptc.configmodel import Config
-from pyscriptc.emit.llvm import emit_llvm
+from pyscriptc.emit.llvm._emitter import emit_llvm
 from pyscriptc.errors import SpikeError
 from pyscriptc.ir import validate_module
 from pyscriptc.lower import lower_source, render_fences
