@@ -207,7 +207,7 @@ The stdlib subsets that touch the outside world keep to a closed surface; each n
 
 ## What stays unsupported
 
-- Runtime reflection: `inspect.signature`, `getattr` dispatch, `**kwargs` forwarding, annotation reads.
+- Runtime reflection: `inspect.signature`, `getattr` dispatch, annotation reads.
 - Typing names used as values: `cast`, `NewType`, `get_type_hints`, `Annotated` outside an annotation.
 - Dynamic object model features: `issubclass`, `type(v)`, `vars`, `__import__`.
 - Anything not covered above stops the build with a named `PSxxxx` code, never a guess.

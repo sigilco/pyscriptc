@@ -18,7 +18,7 @@ GETATTR = "def f(obj: int, name: str) -> int:\n    return getattr(obj, name)\n"
 METACLASS = "class Model(metaclass=type):\n    pass\n"
 TYPE_SYNTH = 'def f() -> int:\n    type("X", (), {})\n    return 1\n'
 KWARGS_PARAM = "def f(x: int) -> int:\n    def g(**kwargs) -> int:\n        return 1\n\n    return x\n"
-KWARGS_CALL = "def g(x: int) -> int:\n    return x\n\n\ndef f(d: dict[str, int]) -> int:\n    return g(**d)\n"
+KWARGS_CALL = "def f(d: dict[str, int]) -> int:\n    print(**d)\n    return 0\n"
 
 
 def fence_messages(source: str, name: str = "case.py") -> list[str]:
@@ -62,7 +62,7 @@ def test_annotations_carries_no_fake_table() -> None:
 @pytest.mark.parametrize(
     ("source", "idiom"),
     [
-        (KWARGS_PARAM, "PEP 692 Unpack[TypedDict]"),
+        (KWARGS_PARAM, "annotate the parameter `**kwargs: T`"),
         (KWARGS_CALL, "pass the keyword arguments explicitly"),
     ],
 )

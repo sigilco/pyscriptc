@@ -164,8 +164,8 @@ def kwargs_parameter_note() -> str:
 
     return (
         f"{KEYWORD_PREFIX} collects keyword arguments into a mapping at run time, "
-        "and the native lane keeps no keyword mapping for a parameter; "
-        f"this code {ISLAND_SUFFIX}; typed idiom: PEP 692 Unpack[TypedDict] declares the accepted keyword keys"
+        "and an unannotated one gives the native lane no value type for that mapping; "
+        f"this code {ISLAND_SUFFIX}; typed idiom: annotate the parameter `**kwargs: T`"
     )
 
 
