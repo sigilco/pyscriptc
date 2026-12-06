@@ -161,5 +161,16 @@
   "landing_faq_3_q": "Can I back out?",
   "landing_faq_3_a": "Delete the build step. Your source never changed language.",
   "landing_cta_heading": "Try it on one script",
-  "landing_cta_cmd": "$ uvx pyscriptc assess app.py"
+  "landing_cta_cmd": "$ uvx pyscriptc assess app.py",
+  "examples_title": "Things people ship",
+  "examples_filter_all": "All",
+  "examples_filter_data_jobs": "Data jobs",
+  "examples_filter_command_line": "Command line",
+  "examples_filter_ci_steps": "CI steps",
+  "examples_filter_services": "Services",
+  "examples_lane_native": "Native",
+  "examples_lane_island": "Island",
+  "examples_lane_blocked": "Blocked",
+  "examples_source_label": "Source",
+  "examples_playground": "Open in the playground"
 }
