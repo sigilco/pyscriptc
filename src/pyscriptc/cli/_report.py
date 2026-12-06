@@ -42,11 +42,13 @@ def coverage_cmd(args: argparse.Namespace) -> int:
     if mode is None:
         config = load_config(Path(args.source))
         mode = config.fail_on
+    rc = 0
     if mode == "any" and summary["fences"]:
-        return 1
-    if mode == "blockers" and summary["rootFences"]:
-        return 1
-    return 0
+        rc = 1
+    elif mode == "blockers" and summary["rootFences"]:
+        rc = 1
+    _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="fences" if rc else "ok"))
+    return rc
 
 
 def _family_fences(by_family: dict[str, dict[str, int]]) -> dict[str, int]:
@@ -493,8 +495,10 @@ def explain_cmd(args: argparse.Namespace) -> int:
     log.info("_cli().explain.lookup", code=args.code, known=text is not None)
     if text is None:
         print(f"unknown diagnostic code: {args.code}", file=sys.stderr)
+        _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="unknown-code"))
         return 2
     print(text)
+    _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="ok"))
     return 0
 
 

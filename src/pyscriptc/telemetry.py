@@ -6,7 +6,7 @@ names and the diagnostic codes (PSxxxx, counts only) behind those fences, the
 linked binary size, and the checker/emit/driver flags; for `run` the exit
 code, the duration, whether the binary came from the content-hash cache and
 the toolchain flags; for `coverage` the aggregate fence and definition
-counts). The id is a random
+counts; for `explain` and `coverage` the explain-tier outcome). The id is a random
 uuid4 stored in `telemetry-id` next to the config file; no hardware is read.
 Every event also carries `$ip: null`, `$geoip_disable` and `$process_person_profile: false`.
 Never sent: file names, paths, source text, per-fence identifiers (the file,
@@ -329,6 +329,18 @@ def base_properties() -> dict:
         "platform": sys.platform,
         "internal": internal(),
     }
+
+
+def win_explain_properties(*, outcome: str) -> dict:
+    """Build the `win.explain` payload.
+
+    `outcome` is `ok` or `unknown-code` for `explain`, and `ok` or `fences`
+    for `coverage`. The fixed outcome vocabulary carries no file, path,
+    source, diagnostic code argument or coverage detail.
+    """
+    props = base_properties()
+    props["outcome"] = outcome
+    return props
 
 
 def compile_properties(
