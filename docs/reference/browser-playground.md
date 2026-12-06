@@ -8,6 +8,7 @@ description: Client-side WASM compiler subset and its limits.
 The `/playground/` site compiles typed Python fully in the browser.
 The existing pyscriptc frontend runs under Pyodide, pinned WASM clang/lld compile and link the emitted LLVM, and the resulting WASI preview1 module runs in a browser worker.
 No server receives source, LLVM, compiler work, or program output.
+After the explicit compiler load, live preview is enabled by default; edits are debounced before compile and run, and the toggle can disable automatic compilation.
 
 The first activation is explicit because the compiler assets are large.
 Compressed static compiler assets are about 18.7 MiB; with compressed Pyodide transfer the first activation is estimated at 24.9 MiB.
@@ -30,4 +31,4 @@ Compiler inference/checker integration that depends on host checker processes is
 `packaging/wasm/build_sysroot_pack.py` builds the reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
 
 The compressed asset test verifies size and SHA-256 pins after zstd decompression. The toolchain worker decodes zstd with the pinned `zstddec` WASM decoder.
-`docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt. `docs/superpowers/plans/wasm-compiler-payload-receipt.json` records the zstd payload-minimization receipt.
+`docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt. `docs/superpowers/plans/wasm-compiler-payload-receipt.json` records the zstd payload-minimization receipt. `docs/superpowers/plans/wasm-compiler-live-preview-receipt.json` records the live-preview latency receipt.
