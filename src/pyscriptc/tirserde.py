@@ -651,6 +651,11 @@ def dict_to_node(d: Any) -> Any:
         if "key" in d and "value" in d:
             return Pair(dict_to_node(d["key"]), dict_to_node(d["value"]))
         raise TypeError(f"a kindless dict is not dict IR: {sorted(d)}")
+    if kind == "tuple-const":
+        # A module tuple constant is a compile-time record shape the list and
+        # dict literals carry until the emitter materializes it in place. Keep
+        # the dict whole: it is not an expression record in the typed HIR.
+        return d
     if d.get("kind") == "call" and not _CALL_KEYS.issuperset(d):
         # Some calls carry keys the typed call record has no slot for: the
         # island call's island_fn/island_npos/island_nkw, print's sep/end/file,

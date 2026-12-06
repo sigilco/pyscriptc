@@ -187,6 +187,8 @@ class ExprsMixin(EmitterBase):
             return self.emit_compare(expr)
         if kind == "call":
             return self.emit_call(expr)
+        if kind == "tuple-const":
+            return self.emit_tuple_const(expr)
         if kind == "list":
             return self.emit_list(expr)
         if kind == "dict":
@@ -374,6 +376,35 @@ class ExprsMixin(EmitterBase):
         if node.kind == "const" or node.kind == "name":
             return
         self.emit_expr(dict_to_dict(node))
+
+    def emit_tuple_const(self, expr: dict[str, Any]) -> str:
+        """Materialize a compile-time tuple constant where the enclosing value is emitted."""
+        typ: dict[str, Any] = expr["type"]
+        class_name: str = typ["name"]
+        reg = self._alloc_class(class_name)
+        for index, elem in enumerate(expr["elems"]):
+            value = self.emit_expr(elem)
+            field = self._field(class_name, f"_{index}")
+            slot = self._field_ptr(class_name, reg, field)
+            field_type: dict[str, Any] = _field_type(field)
+            field_kind: str = dict_to_type(field_type).kind
+            if field_kind == "none":
+                self.line(f"store i8 0, ptr {slot}")
+                continue
+            if field_kind in {"str", "bytes"}:
+                length = self.tmp()
+                ptr = self.tmp()
+                self.line(f"{length} = extractvalue %ps.str {value}, 0")
+                self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+                len_ptr = self.tmp()
+                data_ptr = self.tmp()
+                self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
+                self.line(f"store i64 {length}, ptr {len_ptr}")
+                self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+                self.line(f"store ptr {ptr}, ptr {data_ptr}")
+                continue
+            self.line(f"store {_llvm_type(field_type)} {value}, ptr {slot}")
+        return reg
 
     def emit_list(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)

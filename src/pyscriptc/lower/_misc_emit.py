@@ -563,7 +563,7 @@ class MiscEmitMixin:
         kind = value.get("kind")
         if kind == "tuple-const":
             elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
-            return self._materialize_tuple(elems, span)
+            return {**value, "elems": elems, "span": span}
         if kind == "list":
             elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
             return {**value, "elems": elems, "span": span}
