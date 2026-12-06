@@ -19,5 +19,13 @@
   "implementation": {
     "toolchainWarmup": "clang22 and lld22 downloads, zstd decode, and WebAssembly compilation start after toolchain readiness",
     "livePreview": "enabled after the explicit Load compiler gate with a 700 ms edit debounce"
+  },
+  "productionPreviewTiming": {
+    "loadClickToFirstOutputMs": 4866,
+    "warmEditToOutputMs": 1313,
+    "warmEditIncludesDebounceMs": 700,
+    "outputProof": "sum 6 sqrt 4 sha ba7816bf / prod 321",
+    "ok": true,
+    "note": "Cloudflare Pages branch preview in headless Chromium"
   }
 }
