@@ -41,6 +41,18 @@ def _cc_argv(cc: str) -> list[str]:
     return argv
 
 
+def _apple_link_target(target: str | None) -> bool:
+    """True when the final linker is Mach-O rather than ELF/COFF/wasm."""
+    if target is not None:
+        return "macos" in target or "apple" in target or "darwin" in target
+    return sys.platform == "darwin"
+
+
+def gc_sections_link_flag(target: str | None) -> str:
+    """The linker flag that collects unused function sections on this target."""
+    return "-Wl,-dead_strip" if _apple_link_target(target) else "-Wl,--gc-sections"
+
+
 def sanitize_flags(sanitize: list[str] | None) -> list[str]:
     """`-fsanitize=a,b` argv fragment, or [] when no sanitizers are requested."""
     if not sanitize:
@@ -312,6 +324,7 @@ def link_binary(
     if (is_wasm or is_wasi_p2) and output.suffix != ".wasm":
         output = output.with_suffix(".wasm")
     san_flags = sanitize_flags(sanitize)
+    section_flags: list[str] = ["-ffunction-sections"]
     dbg_flags: list[str] = ["-g"] if debug_info else []
     pic_flags: list[str] = ["-fPIC"] if shared else []
     curl_flags = curl_link_flags(text, target)
@@ -515,6 +528,7 @@ def link_binary(
         + wasm_flags
         + dbg_flags
         + san_flags
+        + section_flags
         + ll_kind
         + ["-c", str(llvm_path), "-o", str(ll_obj)]
         + target_flags
@@ -535,7 +549,7 @@ def link_binary(
     # the runtime exactly as it did before the FFI gate.
     for source in sources:
         src = Path(source)
-        flags: list[str] = ["-O2"] + pic_flags + wasm_flags + san_flags + defines + target_flags
+        flags: list[str] = ["-O2"] + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags.extend(ffi_include_flags)
@@ -570,6 +584,7 @@ def link_binary(
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
+            gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
             *target_flags,

@@ -11,6 +11,7 @@ from pathlib import Path
 import pytest
 
 from pyscriptc import cachetemp, rtcache
+from pyscriptc.emit.llvm._driver import gc_sections_link_flag
 from pyscriptc.llvm import link_binary
 
 HELLO_LL = Path(__file__).parent / "fixtures" / "hello.ll"
@@ -51,6 +52,23 @@ def test_cold_then_warm_hit(tmp_path, cache):
     assert "miss=0" in warm[0][1]
     assert {o: o.stat().st_mtime_ns for o in cache.glob("*.o")} == stamps
     assert len(warm) < len(cold)
+
+
+def test_link_uses_function_sections_and_gc(tmp_path, cache):
+    record = _link(tmp_path)
+    compiles = [argv for argv in record[1:] if "-c" in argv]
+    links = [argv for argv in record[1:] if "-c" not in argv and argv[0] != "#"]
+    assert compiles
+    assert all("-ffunction-sections" in argv for argv in compiles)
+    assert links
+    assert any("-Wl,--gc-sections" in argv or "-Wl,-dead_strip" in argv for argv in links)
+
+
+def test_gc_sections_flag_matches_macho_and_other_linkers() -> None:
+    assert gc_sections_link_flag("aarch64-macos") == "-Wl,-dead_strip"
+    assert gc_sections_link_flag("aarch64-apple-ios") == "-Wl,-dead_strip"
+    assert gc_sections_link_flag("x86_64-linux-musl") == "-Wl,--gc-sections"
+    assert gc_sections_link_flag("wasm32-wasi-musl") == "-Wl,--gc-sections"
 
 
 def test_invalidation_on_source_change(tmp_path, cache):
