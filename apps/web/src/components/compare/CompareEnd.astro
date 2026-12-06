@@ -1,0 +1,31 @@
+---
+// Shared page ending for the compare section: try pyscriptc, send the
+// blocked line, contribute, reach out. Same four beats as the landing
+// close, kept quiet.
+import { siteLinks } from "../../config/links";
+import { useI18n } from "../../i18n";
+
+const i18n = useI18n();
+const c = i18n.compare;
+
+const items = [
+  { name: c.endTry, desc: c.endTryDesc, href: "/docs/getting-started/" },
+  { name: c.endBlocked, desc: c.endBlockedDesc, href: `${siteLinks.github}/issues` },
+  { name: c.endContribute, desc: c.endContributeDesc, href: siteLinks.github },
+  { name: c.endReach, desc: c.endReachDesc, href: siteLinks.x },
+];
+---
+
+<section class="cp-end" aria-label="Next steps">
+  <div class="cp-end-rows">
+    {items.map((item) => (
+      <div class="cp-end-row">
+        <span class="cp-end-name">{item.name}</span>
+        <span class="cp-end-desc">{item.desc}</span>
+        <a class="cp-end-link" href={item.href} data-ph-event="outbound_click" data-ph-label="compare_end">
+          {item.name}
+        </a>
+      </div>
+    ))}
+  </div>
+</section>
