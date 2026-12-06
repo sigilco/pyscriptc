@@ -22,7 +22,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import type_ir
+from pyscriptc.ffitypes import type_ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _TRUTHY,

@@ -15,7 +15,7 @@ directions stay `self._method()` so the move is behavior-identical.
 from __future__ import annotations
 
 import ast
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import t_class, t_leaf, t_list
@@ -32,7 +32,7 @@ from pyscriptc.coro import enabled
 
 # boxed:end
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import FfiManifest, is_handle_type, type_ir
+from pyscriptc.ffitypes import is_handle_type, type_ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _MISSING,
@@ -69,6 +69,9 @@ from pyscriptc.stdmore import (
     module_constant,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+
+if TYPE_CHECKING:
+    from pyscriptc.ffi_manifest import FfiManifest
 
 
 # boxed:begin

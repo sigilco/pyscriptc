@@ -133,13 +133,13 @@
       "status": "fully"
     },
     {
-      "definitions": 74,
-      "fenced": 26,
-      "fences": 50,
-      "file": "ffi_manifest.py",
+      "definitions": 7,
+      "fenced": 2,
+      "fences": 3,
+      "file": "ffitypes.py",
       "island": 0,
-      "module": "pyscriptc.ffi_manifest",
-      "native": 48,
+      "module": "pyscriptc.ffitypes",
+      "native": 5,
       "plane": "mixed",
       "status": "partly"
     },
@@ -200,12 +200,12 @@
     },
     {
       "definitions": 16,
-      "fenced": 10,
-      "fences": 26,
+      "fenced": 11,
+      "fences": 30,
       "file": "stdlib_queue.py",
       "island": 0,
       "module": "pyscriptc.stdlib_queue",
-      "native": 6,
+      "native": 5,
       "plane": "mixed",
       "status": "partly"
     },
@@ -454,7 +454,7 @@
     {
       "definitions": 92,
       "fenced": 68,
-      "fences": 93,
+      "fences": 94,
       "file": "lower/__init__.py",
       "island": 0,
       "module": "pyscriptc.lower",
@@ -684,12 +684,12 @@
     },
     {
       "definitions": 52,
-      "fenced": 40,
-      "fences": 52,
+      "fenced": 41,
+      "fences": 54,
       "file": "lower/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib",
-      "native": 12,
+      "native": 11,
       "plane": "mixed",
       "status": "partly"
     },
@@ -1346,15 +1346,15 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 41,
-    "definitions": 2450,
+    "definitions": 2383,
     "emptyModules": 2,
-    "fencedDefinitions": 1432,
-    "fences": 2530,
+    "fencedDefinitions": 1410,
+    "fences": 2490,
     "islandDefinitions": 3,
     "mixedModules": 74,
     "modules": 122,
-    "nativeDefinitionShare": 0.4143,
-    "nativeDefinitions": 1015,
+    "nativeDefinitionShare": 0.407,
+    "nativeDefinitions": 970,
     "nativeReadyModules": 5
   },
   "target": "src/pyscriptc"

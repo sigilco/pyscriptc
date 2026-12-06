@@ -13,7 +13,7 @@ import ast
 from typing import Any
 
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import is_handle_type
+from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.lower._core import Fence, _has_typevar, _type_kind
 from pyscriptc.lower._stmt import _always_returns
