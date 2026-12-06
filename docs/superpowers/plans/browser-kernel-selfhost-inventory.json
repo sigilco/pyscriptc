@@ -298,15 +298,15 @@
       "status": "partly"
     },
     {
-      "definitions": 0,
-      "fenced": 0,
-      "fences": 0,
+      "definitions": 1,
+      "fenced": 1,
+      "fences": 1,
       "file": "emit/llvm/__init__.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm",
       "native": 0,
-      "plane": "empty",
-      "status": "fully"
+      "plane": "compatibility",
+      "status": "refused"
     },
     {
       "definitions": 51,
@@ -353,15 +353,15 @@
       "status": "partly"
     },
     {
-      "definitions": 16,
-      "fenced": 7,
-      "fences": 34,
-      "file": "emit/llvm/_driver.py",
+      "definitions": 2,
+      "fenced": 0,
+      "fences": 0,
+      "file": "emit/llvm/_emitter.py",
       "island": 0,
-      "module": "pyscriptc.emit.llvm._driver",
-      "native": 9,
-      "plane": "mixed",
-      "status": "partly"
+      "module": "pyscriptc.emit.llvm._emitter",
+      "native": 2,
+      "plane": "native-ready",
+      "status": "fully"
     },
     {
       "definitions": 23,
@@ -1345,17 +1345,17 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 41,
-    "definitions": 2365,
-    "emptyModules": 2,
-    "fencedDefinitions": 1405,
-    "fences": 2475,
+    "compatibilityModules": 42,
+    "definitions": 2352,
+    "emptyModules": 1,
+    "fencedDefinitions": 1399,
+    "fences": 2442,
     "islandDefinitions": 0,
-    "mixedModules": 74,
+    "mixedModules": 73,
     "modules": 122,
-    "nativeDefinitionShare": 0.4059,
-    "nativeDefinitions": 960,
-    "nativeReadyModules": 5
+    "nativeDefinitionShare": 0.4052,
+    "nativeDefinitions": 953,
+    "nativeReadyModules": 6
   },
   "target": "src/pyscriptc"
 }

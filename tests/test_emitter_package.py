@@ -35,7 +35,7 @@ def test_llvm_module_is_a_shim_that_reexports_the_emitter() -> None:
 def test_the_emitter_lives_in_the_emit_package() -> None:
     from pyscriptc.emit.llvm import Emitter
 
-    assert Emitter.__module__ == "pyscriptc.emit.llvm._driver"
+    assert Emitter.__module__ == "pyscriptc.emit.llvm._emitter"
     source = (SRC / "llvm.py").read_text(encoding="utf-8")
     assert len(source.splitlines()) < 60, "llvm.py is a shim, not the emitter"
 
@@ -515,6 +515,7 @@ def test_every_emitter_area_lives_in_its_own_module() -> None:
         "_calls.py",
         "_core.py",
         "_driver.py",
+        "_emitter.py",
         "_exprs.py",
         "_funcs.py",
         "_ndarray.py",
@@ -536,8 +537,11 @@ def test_every_emitter_area_lives_in_its_own_module() -> None:
         if name == "_base.py":
             assert [c.name for c in classes] == ["EmitterBase"], name
             continue
+        if name == "_driver.py":
+            assert not classes, name
+            continue
         assert len(classes) == 1, name
-        assert classes[0].name.endswith("Mixin") or name == "_driver.py", name
+        assert classes[0].name.endswith("Mixin") or name == "_emitter.py", name
 
 
 def test_the_emitter_is_composed_of_the_area_mixins() -> None:

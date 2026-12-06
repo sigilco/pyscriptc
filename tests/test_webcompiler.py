@@ -67,6 +67,7 @@ print(json.dumps({"success": result["success"], "modules": modules}))
         "pyscriptc.mobile",
         "pyscriptc.ffi_manifest",
         "pyscriptc.config",
+        "pyscriptc.emit.llvm._driver",
     }
     assert host_plane.isdisjoint(payload["modules"])
     # The inventory is allowed to shrink, but new kernel imports need an explicit
