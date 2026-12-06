@@ -306,6 +306,53 @@ class ClosuresMixin:
         name, env, _ = built
         return node_to_dict(_closure_node(name, env, expect, span))
 
+    def _future_capture_type(self, name: str) -> dict[str, Any] | None:
+        """The type of a local the enclosing body binds after this def."""
+        found: dict[str, Any] | None = None
+        conflict = False
+
+        def note(typ: dict[str, Any] | None) -> None:
+            nonlocal found, conflict
+            if typ is None or typ.get("kind") in {"none", "any"}:
+                return
+            if found is None:
+                found = typ
+            elif not types_equal(found, typ):
+                conflict = True
+
+        stack = list(reversed(self.fn_body))
+        while stack:
+            node = stack.pop()
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda, ast.ClassDef)):
+                continue
+            stack.extend(reversed(list(ast.iter_child_nodes(node))))
+            if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.target.id == name:
+                try:
+                    note(self._annotation(node.annotation))
+                except Fence:
+                    pass
+            elif isinstance(node, ast.Assign) and any(
+                isinstance(target, ast.Name) and target.id == name for target in node.targets
+            ):
+                note(self._infer_type_of(node.value))
+            elif isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.target.id == name:
+                iter_typ = self._infer_type_of(node.iter)
+                if iter_typ is not None:
+                    kind = iter_typ.get("kind")
+                    if kind in {"list", "set"}:
+                        note(iter_typ.get("elem"))
+                    elif kind == "dict":
+                        note(iter_typ.get("key"))
+                    elif kind == "class":
+                        fields = self._tuple_fields_of(iter_typ)
+                        if fields and all(types_equal(fields[0], field) for field in fields):
+                            note(fields[0])
+                    elif kind == "str":
+                        note({"kind": "str"})
+                    elif kind == "bytes":
+                        note({"kind": "int"})
+        return None if conflict else found
+
     def _build_callable(
         self,
         name: str,
@@ -325,12 +372,15 @@ class ClosuresMixin:
         env: list[dict[str, Any]] = []
         for free in self._free_names(body):
             typ = self.locals.get(free, self.captures.get(free))
+            if typ is None:
+                typ = self._future_capture_type(free)
             if typ is not None:
                 env.append({"name": free, "type": typ})
-                if free in self.locals:
+                if free in self.locals or free not in self.captures:
                     # The env stores a pointer to this local, so a cell handed
                     # to a closure that outlives the frame must be heap
-                    # storage, not an alloca.
+                    # storage, not an alloca. A forward local is boxed before
+                    # its assignment statement binds the name.
                     self.boxed_names.add(free)
         ftype = _func_type([param["type"] for param in params], ret)
         saved = {field: getattr(self, field) for field in _FN_STATE}
