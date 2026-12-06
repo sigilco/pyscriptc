@@ -291,6 +291,41 @@ test("the assembler ships a sitemap and lists the Astro pages in llms.txt", () =
   assert.ok(assemble.includes("## Site Pages"), "the llms section is named");
 });
 
+// -- landing terminal preview (slice 8, issue #1535) --
+
+const distDir = join(webRoot, "dist");
+const hasDist = existsSync(join(distDir, "index.html"));
+
+test("the landing ships the terminal preview's static final frame", { skip: !hasDist }, () => {
+  const html = readFileSync(join(distDir, "index.html"), "utf8");
+  // The final frame is real HTML text: the whole session end state is in
+  // the markup for no-JS and reduced-motion readers, not an image or a
+  // canvas painted later.
+  assert.ok(html.includes("ld-term-body"), "terminal body missing");
+  assert.ok(html.includes("ld-term-line--vim"), "vim buffer lines missing from the final frame");
+  for (const needle of ["sum_squares.py", "pyscriptc compile", "./sum_squares"]) {
+    assert.ok(html.includes(needle), `${needle} missing from the final frame`);
+  }
+  assert.ok(html.includes("ld-term-result-val--native"), "measured results table missing");
+  assert.ok(
+    html.includes("Measured on this machine at build time"),
+    "the measuring-host footnote is missing",
+  );
+});
+
+test("terminal frame numbers come from the generated data file", () => {
+  const data = JSON.parse(readFileSync(join(webRoot, "src", "data", "terminalFrames.json"), "utf8"));
+  for (const key of ["wallS", "peakBytes"]) {
+    assert.equal(typeof data.pythonRun[key], "number", `pythonRun.${key} must be a measured number`);
+    assert.equal(typeof data.nativeRun[key], "number", `nativeRun.${key} must be a measured number`);
+  }
+  assert.equal(typeof data.sizes.binaryBytes, "number");
+  assert.ok(data.host.label && data.host.python && data.host.pyscriptc, "host versions recorded");
+  // The 2,000,000 bound is the int64 ceiling for native ints; the demo must
+  // not silently grow past it.
+  assert.ok(data.n <= 2_000_000, "demo size exceeds the native int64 bound");
+});
+
 // -- scripts keep working (the check that caught theme.css) --
 
 test("assemble refuses to ship a tree without every part", () => {

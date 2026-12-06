@@ -207,5 +207,16 @@
   "compare_end_try_desc": "Install it and compile one script.",
   "compare_end_blocked_desc": "pyscriptc reduce shrinks a refusal to the smallest case.",
   "compare_end_contribute_desc": "Pick a blocker and send a pull request.",
-  "compare_end_reach_desc": "Tell us what you want to ship."
+  "compare_end_reach_desc": "Tell us what you want to ship.",
+  "landing_term_heading": "The same program, measured both ways",
+  "landing_term_sub": "Typed in vim, run on Python, compiled, run again. Every number shown was measured on this machine.",
+  "landing_term_pause": "Pause",
+  "landing_term_resume": "Resume",
+  "landing_term_replay": "Replay",
+  "landing_term_col_python": "Python",
+  "landing_term_col_native": "pyscriptc",
+  "landing_term_time": "Wall time",
+  "landing_term_size": "File size",
+  "landing_term_size_note": "The Python column is the script alone; running it also needs a Python install.",
+  "landing_term_note": "Measured on this machine at build time: {host}, Python {python}, pyscriptc {pyscriptc}."
 }
