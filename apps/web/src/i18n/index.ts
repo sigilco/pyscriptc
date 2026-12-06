@@ -207,6 +207,11 @@ export function useI18n() {
       },
       sourceLabel: m.examples_source_label(),
       playground: m.examples_playground(),
+      copyCommand: m.examples_copy_command(),
+      copied: m.examples_copied(),
+      copiedAnnounce: m.examples_copied_announce(),
+      copyFailed: m.examples_copy_failed(),
+      tryBrowser: m.examples_try_browser(),
     },
     compare: {
       indexHeading: m.compare_index_heading(),
