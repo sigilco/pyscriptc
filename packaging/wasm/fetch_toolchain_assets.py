@@ -4,11 +4,12 @@
 from __future__ import annotations
 
 import argparse
-import gzip
 import hashlib
 import json
 import urllib.request
 from pathlib import Path
+
+from zstd_compress import compress_zstd
 
 RELEASE = "https://github.com/cppstudio-io/wasm-clang-runtime/releases/download/v0.1.0"
 MEMFS = "https://raw.githubusercontent.com/binji/wasm-clang/master/memfs"
@@ -37,11 +38,9 @@ def fetch(output: Path) -> dict[str, object]:
         (output / name).write_bytes(raw)
         if name == "sysroot22.tar":
             continue
-        gzname = f"{name}.gz"
-        with (output / gzname).open("wb") as out:
-            with gzip.GzipFile(filename="", mode="wb", fileobj=out, compresslevel=9, mtime=0) as gz:
-                gz.write(raw)
-        rows.append({"file": gzname, "sha256": digest, "bytes": len(raw)})
+        zstname = f"{name}.zst"
+        (output / zstname).write_bytes(compress_zstd(raw))
+        rows.append({"file": zstname, "sha256": digest, "bytes": len(raw)})
     return {"assets": rows, "sysroot": str(output / "sysroot22.tar")}
 
 

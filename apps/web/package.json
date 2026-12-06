@@ -30,7 +30,8 @@
     "astro": "^7.4.2",
     "daisyui": "^5.7.50",
     "posthog-js": "^1.440.0",
-    "pyodide": "^314.0.8"
+    "pyodide": "^314.0.8",
+    "zstddec": "0.3.4"
   },
   "devDependencies": {
     "@astrojs/react": "^7.1.1",

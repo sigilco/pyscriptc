@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import concurrent.futures
-import gzip
 import hashlib
 import io
 import json
@@ -14,6 +13,8 @@ import subprocess
 import tarfile
 import tempfile
 from pathlib import Path
+
+from zstd_compress import compress_zstd
 
 from pyscriptc.emit.llvm._driver import WASM_RUNTIME_EXCLUDED_SOURCES
 from pyscriptc.target import TARGET_CPYTHON
@@ -72,22 +73,22 @@ def build(repo: Path, output: Path, zig: str) -> dict[str, object]:
     }
     manifest_bytes = (json.dumps(manifest, indent=2, sort_keys=True) + "\n").encode()
     output.parent.mkdir(parents=True, exist_ok=True)
-    with output.open("wb") as raw:
-        with gzip.GzipFile(filename="", mode="wb", fileobj=raw, compresslevel=9, mtime=0) as gz:
-            with tarfile.open(fileobj=gz, mode="w", format=tarfile.GNU_FORMAT) as tar:
-                directory = tarfile.TarInfo("rt")
-                directory.type = tarfile.DIRTYPE
-                directory.mode = 0o755
-                tar.addfile(directory)
-                info = tarfile.TarInfo("manifest.json")
-                info.size = len(manifest_bytes)
-                info.mode = 0o644
-                tar.addfile(info, io.BytesIO(manifest_bytes))
-                for path, data in objects:
-                    info = tarfile.TarInfo(path)
-                    info.size = len(data)
-                    info.mode = 0o644
-                    tar.addfile(info, io.BytesIO(data))
+    uncompressed = io.BytesIO()
+    with tarfile.open(fileobj=uncompressed, mode="w", format=tarfile.GNU_FORMAT) as tar:
+        directory = tarfile.TarInfo("rt")
+        directory.type = tarfile.DIRTYPE
+        directory.mode = 0o755
+        tar.addfile(directory)
+        info = tarfile.TarInfo("manifest.json")
+        info.size = len(manifest_bytes)
+        info.mode = 0o644
+        tar.addfile(info, io.BytesIO(manifest_bytes))
+        for path, data in objects:
+            info = tarfile.TarInfo(path)
+            info.size = len(data)
+            info.mode = 0o644
+            tar.addfile(info, io.BytesIO(data))
+    output.write_bytes(compress_zstd(uncompressed.getvalue()))
     return {
         "path": str(output),
         "size": output.stat().st_size,
