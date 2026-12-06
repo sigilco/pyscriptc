@@ -1,18 +1,17 @@
 ---
+import PlaygroundLayout from "../../layouts/PlaygroundLayout.astro";
 import PlaygroundApp from "../../components/playground/PlaygroundApp";
-import "../../styles/global.css";
+import { loadPlaygroundData } from "../../lib/playground-data";
+
+const data = loadPlaygroundData();
 ---
 
-<!doctype html>
-<html lang="en">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>pyscriptc playground</title>
-    <meta name="description" content="Compile typed Python to WASI fully in your browser." />
-    <link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png" />
-  </head>
-  <body class="bg-[#07080a] text-slate-200 antialiased font-sans min-h-screen">
-    <PlaygroundApp client:only="react" />
-  </body>
-</html>
+<PlaygroundLayout title="Playground · pyscriptc" description="Compile typed Python in your browser, fully client-side.">
+  <PlaygroundApp
+    client:load
+    version={data.version}
+    activationMiB={data.activationMiB}
+    downloadBytes={data.downloadBytes}
+    examples={data.examples}
+  />
+</PlaygroundLayout>

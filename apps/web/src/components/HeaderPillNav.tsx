@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 
-export type SiteSection = "docs" | "compat" | "examples" | "compare";
+export type SiteSection = "docs" | "compat" | "examples" | "compare" | "playground";
 
 export interface HeaderPillNavProps {
   active?: SiteSection;
@@ -8,6 +8,7 @@ export interface HeaderPillNavProps {
   compatUrl?: string;
   examplesUrl?: string;
   compareUrl?: string;
+  playgroundUrl?: string;
   githubUrl?: string;
 }
 
@@ -87,6 +88,7 @@ export const HeaderPillNav: React.FC<HeaderPillNavProps> = ({
   compatUrl = "/compat/",
   examplesUrl = "/docs/examples/",
   compareUrl = "/compare/",
+  playgroundUrl = "/playground/",
   githubUrl = "https://github.com/sigilco/pyscriptc",
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -96,6 +98,7 @@ export const HeaderPillNav: React.FC<HeaderPillNavProps> = ({
     { section: "compat", label: "Compat", href: compatUrl },
     { section: "examples", label: "Examples", href: examplesUrl },
     { section: "compare", label: "Compare", href: compareUrl },
+    { section: "playground", label: "Playground", href: playgroundUrl },
     { label: "GitHub", href: githubUrl, external: true },
   ];
 

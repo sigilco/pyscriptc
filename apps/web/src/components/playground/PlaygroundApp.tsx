@@ -1,14 +1,17 @@
-import { useRef, useState, type ChangeEvent } from "react";
+import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { m } from "../../i18n";
+import { decodeSharedSource, playgroundHrefForSource } from "../../lib/playground-share";
+import type { PlaygroundExample } from "../../lib/playground-data";
 
-type WorkerState = "idle" | "loading" | "ready" | "error";
+type WorkerState = "idle" | "consent" | "loading" | "ready" | "error";
 type RunState = "idle" | "compiling" | "running" | "done" | "error";
+type LoadPhase = "download" | "start";
 
-const RECEIPT_LABELS: Record<string, string> = {
-  activationMs: m.pg_activation(),
-  frontendMs: m.pg_frontend(),
-  linkMs: m.pg_link(),
-  roundTripMs: m.pg_round_trip(),
+const RECEIPT_LABELS: Record<string, () => string> = {
+  activationMs: m.pg_activation,
+  frontendMs: m.pg_frontend,
+  linkMs: m.pg_link,
+  roundTripMs: m.pg_round_trip,
 };
 
 const EXAMPLE = `import math
@@ -26,6 +29,13 @@ def main() -> int:
 if __name__ == "__main__":
     raise SystemExit(main())
 `;
+
+interface PlaygroundAppProps {
+  version: string;
+  activationMiB: number;
+  downloadBytes: number;
+  examples: PlaygroundExample[];
+}
 
 function createWorker(path: string, onEvent: (event: MessageEvent) => void) {
   const worker = new Worker(path, { type: "module" });
@@ -69,10 +79,21 @@ function request(worker: Worker, message: Record<string, unknown>) {
   });
 }
 
-export default function PlaygroundApp() {
+function formatMiB(bytes: number): string {
+  return (bytes / 1024 / 1024).toFixed(1);
+}
+
+export default function PlaygroundApp({
+  version,
+  activationMiB,
+  downloadBytes,
+  examples,
+}: PlaygroundAppProps) {
   const [source, setSource] = useState(EXAMPLE);
+  const [exampleId, setExampleId] = useState("");
   const [workerState, setWorkerState] = useState<WorkerState>("idle");
   const [runState, setRunState] = useState<RunState>("idle");
+  const [loadPhase, setLoadPhase] = useState<LoadPhase>("start");
   const [status, setStatus] = useState<string>(m.pg_status_initial());
   const [diagnostics, setDiagnostics] = useState("");
   const [stdout, setStdout] = useState("");
@@ -81,26 +102,73 @@ export default function PlaygroundApp() {
   const [receipt, setReceipt] = useState<Record<string, number>>({});
   const [assetProgress, setAssetProgress] = useState<Record<string, { bytes: number; cache: string }>>({});
   const [livePreview, setLivePreview] = useState(true);
+  const [shareState, setShareState] = useState<"idle" | "copied">("idle");
   const workers = useRef<{ frontend?: Worker; toolchain?: Worker; execution?: Worker }>({});
   const sourceRef = useRef(EXAMPLE);
   const livePreviewRef = useRef(true);
   const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const compileBusy = useRef(false);
   const pendingCompile = useRef<string | null>(null);
+  const shareTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get("example");
+    const example = wanted ? examples.find((entry) => entry.id === wanted) : undefined;
+    if (example) {
+      sourceRef.current = example.code;
+      setSource(example.code);
+      setExampleId(example.id);
+      return;
+    }
+    const code = params.get("code");
+    if (code) {
+      void decodeSharedSource(code).then((text) => {
+        if (text !== null) {
+          sourceRef.current = text;
+          setSource(text);
+        }
+      });
+    }
+  }, [examples]);
+
+  useEffect(
+    () => () => {
+      for (const worker of Object.values(workers.current)) worker?.terminate();
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+      if (shareTimer.current) clearTimeout(shareTimer.current);
+    },
+    [],
+  );
+
+  const terminateWorkers = () => {
+    for (const worker of Object.values(workers.current)) worker?.terminate();
+    workers.current = {};
+  };
 
   const loadCompiler = async () => {
     if (workerState === "loading" || workerState === "ready") return;
+    terminateWorkers();
     setWorkerState("loading");
-    setStatus(m.pg_status_loading_workers());
+    setLoadPhase("start");
+    setStatus(m.pg_status_initial());
     const started = performance.now();
     try {
       const frontend = createWorker("/compiler-workers/frontend-worker.js", (event) => {
-        if (event.data?.type === "progress") setStatus(event.data.detail || event.data.stage);
+        if (event.data?.type === "progress") {
+          const stage = event.data.stage;
+          if (stage === "loading-compiler") setLoadPhase("download");
+          setStatus(event.data.detail || event.data.stage);
+        }
       });
       const toolchain = createWorker("/compiler-workers/toolchain-worker.js", (event) => {
         if (event.data?.type === "asset-progress") {
-          setAssetProgress((old) => ({ ...old, [event.data.name]: { bytes: event.data.compressedBytes || 0, cache: event.data.cache || "unknown" } }));
-          setStatus(`Downloaded ${event.data.name}`);
+          setLoadPhase("download");
+          setAssetProgress((old) => ({
+            ...old,
+            [event.data.name]: { bytes: event.data.compressedBytes || 0, cache: event.data.cache || "unknown" },
+          }));
+          setStatus(m.pg_status_asset({ name: String(event.data.name) }));
         }
       });
       const execution = createWorker("/compiler-workers/execution-worker.js", () => {});
@@ -117,6 +185,7 @@ export default function PlaygroundApp() {
       setStatus(m.pg_status_ready());
       if (livePreviewRef.current) void compileAndRun(sourceRef.current);
     } catch (error) {
+      terminateWorkers();
       setWorkerState("error");
       setStatus(error instanceof Error ? error.message : String(error));
     }
@@ -156,9 +225,14 @@ export default function PlaygroundApp() {
       };
       execution.addEventListener("message", executionListener);
       let executed;
-      const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error("program timed out after 10 seconds")), 10_000));
+      const timeout = new Promise((_, reject) =>
+        setTimeout(() => reject(new Error(m.pg_status_timeout())), 10_000),
+      );
       try {
-        executed = await Promise.race([request(execution, { type: "run", wasm: linked.wasm, stdin: "" }), timeout]) as any;
+        executed = (await Promise.race([
+          request(execution, { type: "run", wasm: linked.wasm, stdin: "" }),
+          timeout,
+        ])) as any;
       } catch (error) {
         execution.terminate();
         workers.current.execution = createWorker("/compiler-workers/execution-worker.js", () => {});
@@ -168,9 +242,18 @@ export default function PlaygroundApp() {
       }
       const totalMs = performance.now() - compileStarted;
       setExitCode(executed.exitCode);
-      setReceipt((old) => ({ ...old, frontendMs: Math.round(frontendMs), linkMs: Math.round(linkMs), roundTripMs: Math.round(totalMs) }));
+      setReceipt((old) => ({
+        ...old,
+        frontendMs: Math.round(frontendMs),
+        linkMs: Math.round(linkMs),
+        roundTripMs: Math.round(totalMs),
+      }));
       setRunState("done");
-      setStatus(executed.exitCode === 0 ? m.pg_status_success() : `Program exited with status ${executed.exitCode}.`);
+      setStatus(
+        executed.exitCode === 0
+          ? m.pg_status_success()
+          : m.pg_status_exit({ code: String(executed.exitCode) }),
+      );
     } catch (error) {
       setRunState("error");
       setStatus(error instanceof Error ? error.message : String(error));
@@ -218,80 +301,265 @@ export default function PlaygroundApp() {
     const value = event.target.value;
     sourceRef.current = value;
     setSource(value);
+    setExampleId("");
     if (workerState === "ready" && livePreviewRef.current) scheduleLiveCompile(value);
   };
 
+  const handleExampleChange = (event: ChangeEvent<HTMLSelectElement>) => {
+    const id = event.target.value;
+    const example = examples.find((entry) => entry.id === id);
+    if (!example) {
+      setExampleId("");
+      return;
+    }
+    sourceRef.current = example.code;
+    setSource(example.code);
+    setExampleId(example.id);
+    setDiagnostics("");
+    setStdout("");
+    setStderr("");
+    setExitCode(null);
+    if (workerState === "ready" && livePreviewRef.current) scheduleLiveCompile(example.code, 0);
+  };
+
+  const handleRun = () => {
+    if (workerState === "idle" || workerState === "consent") {
+      setWorkerState("consent");
+      setStatus(m.pg_status_initial());
+      return;
+    }
+    if (workerState === "ready") void compileAndRun();
+  };
+
+  const handleShare = () => {
+    void playgroundHrefForSource(sourceRef.current).then((href) => {
+      const url = `${window.location.origin}${href}`;
+      void navigator.clipboard
+        ?.writeText(url)
+        .then(() => {
+          setShareState("copied");
+          if (shareTimer.current) clearTimeout(shareTimer.current);
+          shareTimer.current = setTimeout(() => setShareState("idle"), 2000);
+        })
+        .catch(() => {});
+    });
+  };
+
   const ready = workerState === "ready";
+  const busy = workerState === "loading" || runState === "compiling" || runState === "running";
+  const downloadedBytes = Object.values(assetProgress).reduce((sum, item) => sum + item.bytes, 0);
+  const downloadPercent = Math.min(100, Math.round((downloadedBytes / downloadBytes) * 100));
+  const phaseLabel =
+    workerState === "loading"
+      ? loadPhase === "download"
+        ? m.pg_phase_download()
+        : m.pg_phase_start()
+      : runState === "compiling"
+        ? m.pg_phase_compile()
+        : runState === "running"
+          ? m.pg_phase_run()
+          : ready
+            ? m.pg_phase_ready()
+            : "";
+  const statusDot = busy ? "pg-status-dot--busy" : ready ? "pg-status-dot--ready" : "";
+
   return (
-    <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
-      <div className="flex flex-col gap-3 border-b border-white/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{m.pg_eyebrow()}</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-100">{m.pg_title()}</h1>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            {m.pg_subtitle()}
-          </p>
+    <div>
+      <header className="pg-head">
+        <div className="pg-head-titles">
+          <h1 className="pg-title">{m.pg_title()}</h1>
+          <p className="pg-subtitle">{m.pg_subtitle()}</p>
         </div>
-        <a href="/" className="text-sm text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200">{m.pg_back()}</a>
-      </div>
-
-      {workerState !== "ready" && (
-        <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-5">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <h2 className="text-base font-medium text-slate-100">{m.pg_load_title()}</h2>
-              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
-                {m.pg_load_desc()}
-              </p>
-            </div>
-            <button onClick={loadCompiler} disabled={workerState === "loading"} className="rounded-lg bg-sky-400 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-300 disabled:cursor-wait disabled:opacity-60">
-              {workerState === "loading" ? m.pg_loading_button() : m.pg_load_button()}
-            </button>
-          </div>
+        <div className="pg-toolbar">
+          <select
+            id="pg-example"
+            className="pg-select"
+            value={exampleId}
+            onChange={handleExampleChange}
+            aria-label={m.pg_example_label()}
+          >
+            <option value="">{m.pg_example_custom()}</option>
+            {examples.map((entry) => (
+              <option key={entry.id} value={entry.id}>
+                {entry.title}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            className="pg-btn"
+            onClick={handleShare}
+            data-ph-event="playground_action"
+            data-ph-label="share_link"
+          >
+            {shareState === "copied" ? m.pg_share_copied() : m.pg_share()}
+          </button>
+          <span className="pg-status-line">
+            <span className={`pg-status-dot ${statusDot}`} aria-hidden="true" />
+            <span>{m.pg_build_info({ version })}</span>
+            {phaseLabel && <span>{phaseLabel}</span>}
+          </span>
+          <button
+            type="button"
+            className="pg-btn pg-btn--primary"
+            onClick={handleRun}
+            disabled={workerState === "loading" || workerState === "error" || runState === "compiling" || runState === "running"}
+            data-ph-event="playground_action"
+            data-ph-label="run"
+          >
+            {runState === "compiling" ? m.pg_compiling() : runState === "running" ? m.pg_running() : m.pg_run()}
+          </button>
         </div>
-      )}
+      </header>
 
-      <div className="grid flex-1 gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(340px,0.8fr)]">
-        <section className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0d10]">
-          <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
-            <span className="text-sm font-medium text-slate-300">main.py</span>
-            <button onClick={toggleLivePreview} disabled={!ready} className="rounded-md border border-white/10 px-3 py-1.5 text-sm text-slate-300 transition hover:border-white/20 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+      <div className="pg-grid">
+        <section className="pg-pane" aria-label="main.py">
+          <div className="pg-pane-bar">
+            <span>main.py</span>
+            <span className="pg-spacer" />
+            <button
+              type="button"
+              className="pg-btn"
+              onClick={toggleLivePreview}
+              disabled={!ready}
+              aria-pressed={livePreview}
+            >
               {livePreview ? m.pg_live_on() : m.pg_live_off()}
             </button>
-            <button onClick={() => void compileAndRun()} disabled={!ready} className="rounded-md bg-emerald-400 px-3 py-1.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
-              {runState === "compiling" ? m.pg_compiling() : runState === "running" ? m.pg_running() : m.pg_compile_run()}
-            </button>
           </div>
-          <textarea value={source} onChange={handleSourceChange} spellCheck={false} className="min-h-[420px] flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-slate-200 outline-none" />
+          <textarea
+            value={source}
+            onChange={handleSourceChange}
+            spellCheck={false}
+            className="pg-editor"
+            aria-label="main.py"
+          />
         </section>
 
-        <section className="flex min-h-[480px] flex-col gap-4">
-          <div className="rounded-xl border border-white/10 bg-[#0b0d10] p-4">
-            <h2 className="text-sm font-medium text-slate-200">{m.pg_status_heading()}</h2>
-            <p className="mt-2 text-sm leading-6 text-slate-400">{status}</p>
-            {Object.keys(assetProgress).length > 0 && (
-              <div className="mt-3 space-y-1 text-xs text-slate-500">
-                {Object.entries(assetProgress).map(([name, item]) => (
-                  <div key={name} className="flex justify-between gap-3">
-                    <span className="font-mono">{name}</span>
-                    <span>{(item.bytes / (1024 * 1024)).toFixed(2)} MiB · {item.cache}</span>
+        <div className="pg-side">
+          <section className="pg-pane pg-out" aria-label={m.pg_output()}>
+            <div className="pg-pane-bar">
+              <span>{m.pg_output()}</span>
+              <span className="pg-wasm-tag">{m.pg_wasm_label()}</span>
+            </div>
+            <div className="pg-out-body">
+              {workerState === "consent" && (
+                <div className="pg-card" role="group" aria-label={m.pg_consent_title()}>
+                  <h2>{m.pg_consent_title()}</h2>
+                  <p>{m.pg_consent_desc({ size: String(activationMiB) })}</p>
+                  <div className="pg-consent-actions">
+                    <button
+                      type="button"
+                      className="pg-btn pg-btn--primary"
+                      onClick={() => void loadCompiler()}
+                      data-ph-event="playground_action"
+                      data-ph-label="load_compiler"
+                    >
+                      {m.pg_load_button()}
+                    </button>
+                    <button
+                      type="button"
+                      className="pg-btn"
+                      onClick={() => {
+                        setWorkerState("idle");
+                        setStatus(m.pg_status_initial());
+                      }}
+                    >
+                      {m.pg_consent_dismiss()}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {workerState === "loading" && (
+                <div>
+                  <p className="pg-muted" style={{ fontSize: "0.8125rem" }}>
+                    {loadPhase === "download"
+                      ? `${m.pg_phase_download()}… ${formatMiB(downloadedBytes)} of about ${formatMiB(downloadBytes)} MiB`
+                      : `${m.pg_phase_start()}…`}
+                  </p>
+                  <div
+                    className="pg-progress"
+                    role="progressbar"
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-valuenow={downloadPercent}
+                    aria-label={m.pg_status_heading()}
+                  >
+                    <div style={{ width: `${downloadPercent}%` }} />
+                  </div>
+                  {Object.keys(assetProgress).length > 0 && (
+                    <div className="pg-assets">
+                      {Object.entries(assetProgress).map(([name, item]) => (
+                        <div key={name}>
+                          {name} · {(item.bytes / 1024 / 1024).toFixed(1)} MiB · {item.cache}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {workerState === "error" && (
+                <div className="pg-error">
+                  <h2>{m.pg_error_title()}</h2>
+                  <p>{status}</p>
+                  <div className="pg-consent-actions">
+                    <button
+                      type="button"
+                      className="pg-btn pg-btn--primary"
+                      onClick={() => void loadCompiler()}
+                    >
+                      {m.pg_error_retry()}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {diagnostics && <pre className="pg-diagnostics">{diagnostics}</pre>}
+
+              {(stdout || stderr || runState === "done") && (
+                <>
+                  <pre className="pg-out-pre pg-out-stdout">{stdout || <span className="pg-muted">{m.pg_stdout_placeholder()}</span>}</pre>
+                  {stderr && <pre className="pg-out-pre pg-out-stderr">{stderr}</pre>}
+                  {exitCode !== null && (
+                    <p className="pg-muted" style={{ fontSize: "0.75rem", marginTop: "0.5rem" }}>
+                      {m.pg_exit_code({ code: String(exitCode) })}
+                    </p>
+                  )}
+                </>
+              )}
+
+              {workerState === "idle" && runState === "idle" && !diagnostics && (
+                <p className="pg-muted" style={{ fontSize: "0.8125rem" }}>
+                  {m.pg_status_initial()}
+                </p>
+              )}
+            </div>
+          </section>
+
+          <div className="pg-card">
+            <h2>{m.pg_status_heading()}</h2>
+            <p>{status}</p>
+            {Object.keys(receipt).length > 0 && (
+              <dl className="pg-receipt">
+                {Object.entries(receipt).map(([key, value]) => (
+                  <div key={key} style={{ display: "contents" }}>
+                    <dt>{RECEIPT_LABELS[key]?.() ?? key}</dt>
+                    <dd>{value} ms</dd>
                   </div>
                 ))}
-              </div>
-            )}
-            {Object.keys(receipt).length > 0 && (
-              <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-500">
-                {Object.entries(receipt).map(([key, value]) => <div key={key} className="rounded bg-white/[0.03] px-2 py-1"><dt>{RECEIPT_LABELS[key] || key}</dt><dd className="text-slate-300">{value} ms</dd></div>)}
               </dl>
             )}
+            <p className="pg-muted" style={{ fontSize: "0.6875rem", marginTop: "0.5rem" }}>
+              {m.pg_build_info({ version })}
+            </p>
           </div>
-          {diagnostics && <pre className="max-h-48 overflow-auto rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-100">{diagnostics}</pre>}
-          <div className="flex-1 rounded-xl border border-white/10 bg-black/30 p-4">
-            <h2 className="text-sm font-medium text-slate-200">{m.pg_output()} {exitCode !== null && <span className="ml-2 text-xs text-slate-500">exit {exitCode}</span>}</h2>
-            <pre className="mt-3 min-h-24 whitespace-pre-wrap font-mono text-sm leading-6 text-slate-200">{stdout || <span className="text-slate-600">{m.pg_stdout_placeholder()}</span>}</pre>
-            {stderr && <pre className="mt-3 whitespace-pre-wrap font-mono text-sm leading-6 text-red-300">{stderr}</pre>}
+
+          <div className="pg-notes">
+            <span>{m.pg_wasm_note()}</span>
           </div>
-        </section>
+        </div>
       </div>
     </div>
   );
