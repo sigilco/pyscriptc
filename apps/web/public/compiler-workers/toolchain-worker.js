@@ -110,7 +110,7 @@ self.onmessage = async (event) => {
     await api.run(clang, 'clang', '-cc1', '-emit-obj', '-disable-free', '-triple', 'wasm32-wasip1', '-ferror-limit', '19', '-O2', '-o', 'input.o', '-x', 'ir', 'input.ll');
     postMessage({ id, type: 'progress', stage: 'lld', detail: 'Linking the WASI executable' });
     const lld = await api.getModule('lld22');
-    await api.run(lld, 'wasm-ld', '--export-dynamic', '-z', 'stack-size=1048576', '-Llib/wasm32-wasip1', 'lib/wasm32-wasip1/crt1.o', 'input.o', ...RT_OBJECTS, '-lc', '-lm', '-lclang_rt.builtins', '-o', 'out.wasm');
+    await api.run(lld, 'wasm-ld', '--export-dynamic', '-z', 'stack-size=1048576', '--max-memory=268435456', '-Llib/wasm32-wasip1', 'lib/wasm32-wasip1/crt1.o', 'input.o', ...RT_OBJECTS, '-lc', '-lm', '-lclang_rt.builtins', '-o', 'out.wasm');
     const bytes = api.memfs.getFileContents('out.wasm');
     postMessage({ id, type: 'result', wasm: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });
   } catch (error) {
