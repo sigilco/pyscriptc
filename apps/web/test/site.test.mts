@@ -178,6 +178,26 @@ test("the compare index lists the seven tools from the facts files", () => {
   assert.deepEqual(slugs, ["codon", "cython", "mypyc", "nuitka", "numba", "pyinstaller", "pypy"]);
 });
 
+test("the method-and-data links point at the docs page", () => {
+  const section = readFileSync(
+    join(repoRoot, "apps", "web", "src", "components", "landing", "MeasuredSection.astro"),
+    "utf8",
+  );
+  assert.ok(
+    section.includes("${siteLinks.docs}project/method-and-data/"),
+    "the landing measured link targets the docs method-and-data page",
+  );
+  const compat = readFileSync(join(repoRoot, "apps", "web", "src", "pages", "compat", "index.astro"), "utf8");
+  assert.ok(
+    compat.includes("${siteLinks.docs}project/method-and-data/"),
+    "the compat data note targets the docs method-and-data page",
+  );
+  const page = readFileSync(join(repoRoot, "docs", "project", "method-and-data.md"), "utf8");
+  assert.ok(page.includes("data/compat/compat.json"), "the page names the compat data file");
+  assert.ok(page.includes("data/compat/receipts.json"), "the page names the receipts data file");
+  assert.ok(page.includes("benchmarks/baseline/reference.json"), "the page names the baseline file");
+});
+
 test("every compare facts file carries sources and a checked date", () => {
   const dataDir = join(repoRoot, "apps", "web", "src", "data", "compare");
   for (const name of readdirSync(dataDir).filter((n) => n.endsWith(".json"))) {
