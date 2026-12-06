@@ -60,6 +60,7 @@ const REQUIRED = [
   "examples/index.html",
   "sitemap.xml",
   "agent.md",
+  "playground/index.html",
 ];
 
 function fail(message: string): never {

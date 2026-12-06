@@ -41,6 +41,7 @@ test("deploy tree carries the three site parts", { skip: !hasDeploy }, () => {
     "receipts/data/receipts.json",
     "examples/index.html",
     "agent.md",
+    "playground/index.html",
   ]) {
     assert.ok(existsSync(join(deploy, rel)), `missing ${rel}`);
   }
@@ -53,6 +54,7 @@ test("deploy redirect rules are present", { skip: !hasDeploy }, () => {
   assert.ok(text.includes("/compare  /compare/  308"));
   assert.ok(text.includes("/receipts  /receipts/  308"));
   assert.ok(text.includes("/examples /examples/ 308"));
+  assert.ok(text.includes("/playground /playground/ 308"));
 });
 
 test("theme.css ships next to the docs index (docmd customCss gap)", { skip: !hasDeploy }, () => {
