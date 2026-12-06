@@ -9,6 +9,7 @@ import FinalCTA from "../components/FinalCTA.astro";
 import CompareLinkSection from "../components/CompareLinkSection.astro";
 import Footer from "../components/Footer.astro";
 import Analytics from "../components/Analytics.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 import "../styles/global.css";
 ---
 
@@ -47,6 +48,7 @@ import "../styles/global.css";
       content="Compile standard annotated Python to standalone native binaries. No separate runtime to bundle."
     />
     <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <ThemeScript />
   </head>
   <body class="bg-[#07080a] text-slate-200 antialiased font-sans selection:bg-slate-500/25 selection:text-slate-100 min-h-screen">
     <!-- Floating Pill Navigation Bar (KISS, without Get Started button) -->

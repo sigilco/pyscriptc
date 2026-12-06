@@ -7,6 +7,7 @@ import React from "react";
 import { HeaderPillNav } from "../components/HeaderPillNav";
 import Footer from "../components/Footer.astro";
 import Analytics from "../components/Analytics.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 import "../styles/global.css";
 import "../styles/compare.css";
 
@@ -46,9 +47,10 @@ const url = "https://pyscriptc.pages.dev/compare/";
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
     <slot name="head" />
+    <ThemeScript />
   </head>
   <body class="compare-body">
-    <HeaderPillNav client:load theme="dark" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" receiptsUrl="/receipts/" />
+    <HeaderPillNav client:load active="compare" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" />
     <div class="compare-nav-spacer" aria-hidden="true"></div>
     <main class="container compare-page">
       <slot />

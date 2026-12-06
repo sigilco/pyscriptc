@@ -7,6 +7,7 @@ import React from "react";
 import { HeaderPillNav } from "../components/HeaderPillNav";
 import Footer from "../components/Footer.astro";
 import Analytics from "../components/Analytics.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 import "../styles/global.css";
 import "../styles/receipts.css";
 
@@ -46,9 +47,10 @@ const url = "https://pyscriptc.pages.dev/receipts/";
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
     <slot name="head" />
+    <ThemeScript />
   </head>
   <body class="receipts-body">
-    <HeaderPillNav client:load theme="dark" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" receiptsUrl="/receipts/" />
+    <HeaderPillNav client:load docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" />
     <div class="receipts-nav-spacer" aria-hidden="true"></div>
     <main class="container receipts-page">
       <slot />
