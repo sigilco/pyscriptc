@@ -36,6 +36,7 @@ HOST_ONLY_FILES = {
     "bundletarget.py",
     "cachetemp.py",
     "check.py",
+    "config.py",
     "coverage.py",
     "debug.py",
     "delegate.py",

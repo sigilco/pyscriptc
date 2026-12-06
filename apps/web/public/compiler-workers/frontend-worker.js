@@ -3,8 +3,8 @@ import { loadPyodide } from '/compiler-assets/pyodide/pyodide.mjs';
 let pyodidePromise = null;
 let ready = false;
 
-const PAYLOAD_SHA256 = 'e73c230224e4e83e058b334efb39f4ad385fc37a6e095543ca063b46d1754718';
-const PAYLOAD_BYTES = 475278;
+const PAYLOAD_SHA256 = 'c2728801b64d7819d523b9e66d233a1530080a5dba3952fa26589a6e9d7d0370';
+const PAYLOAD_BYTES = 470391;
 
 async function sha256Hex(bytes) {
   const digest = await crypto.subtle.digest('SHA-256', bytes);
