@@ -1,0 +1,18 @@
+{
+  "cold": {
+    "label": "cold-local",
+    "shellMs": 41,
+    "activationMs": 3938,
+    "compileRunMs": 1825,
+    "ok": true
+  },
+  "warm": {
+    "label": "warm-cache",
+    "shellMs": 29,
+    "activationMs": 3868,
+    "compileRunMs": 1831,
+    "ok": true
+  },
+  "logs": [],
+  "generatedAt": "2026-12-06T05:16:55.023Z"
+}
