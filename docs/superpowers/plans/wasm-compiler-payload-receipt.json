@@ -1,0 +1,30 @@
+{
+  "generatedAt": "2026-12-06T07:05:00Z",
+  "baseline": {
+    "receipt": "docs/superpowers/plans/wasm-compiler-spike-receipt.json",
+    "firstActivationEstimateBytes": 31910761
+  },
+  "current": {
+    "staticZstdBytes": 19641965,
+    "pyodideTransferEstimateBytes": 6432504,
+    "firstActivationEstimateBytes": 26074469,
+    "targetBudgetBytes": 26214400,
+    "hardBudgetBytes": 36700160
+  },
+  "reduction": {
+    "bytes": 5836292,
+    "mib": 5.57
+  },
+  "localTiming": {
+    "coldActivationMs": 4392,
+    "warmActivationMs": 4380,
+    "compileRunMs": 1833,
+    "outputProof": "sum 6 sqrt 4 sha ba7816bf",
+    "ok": true
+  },
+  "techniques": [
+    "zstd-compressed pinned compiler assets decoded in the toolchain worker",
+    "runtime C/H sources excluded from the Python compiler payload because the browser links prebuilt runtime objects",
+    "zstd-compressed compiler payload extracted through Python 3.14 compression.zstd in Pyodide"
+  ]
+}
