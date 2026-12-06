@@ -1,13 +1,14 @@
 import { useRef, useState } from "react";
+import { m } from "../../i18n";
 
 type WorkerState = "idle" | "loading" | "ready" | "error";
 type RunState = "idle" | "compiling" | "running" | "done" | "error";
 
 const RECEIPT_LABELS: Record<string, string> = {
-  activationMs: "activation",
-  frontendMs: "frontend",
-  linkMs: "link",
-  roundTripMs: "compile + run",
+  activationMs: m.pg_activation(),
+  frontendMs: m.pg_frontend(),
+  linkMs: m.pg_link(),
+  roundTripMs: m.pg_round_trip(),
 };
 
 const EXAMPLE = `import math
@@ -72,25 +73,29 @@ export default function PlaygroundApp() {
   const [source, setSource] = useState(EXAMPLE);
   const [workerState, setWorkerState] = useState<WorkerState>("idle");
   const [runState, setRunState] = useState<RunState>("idle");
-  const [status, setStatus] = useState("Compiler assets are not loaded yet.");
+  const [status, setStatus] = useState<string>(m.pg_status_initial());
   const [diagnostics, setDiagnostics] = useState("");
   const [stdout, setStdout] = useState("");
   const [stderr, setStderr] = useState("");
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<Record<string, number>>({});
+  const [assetProgress, setAssetProgress] = useState<Record<string, { bytes: number; cache: string }>>({});
   const workers = useRef<{ frontend?: Worker; toolchain?: Worker; execution?: Worker }>({});
 
   const loadCompiler = async () => {
     if (workerState === "loading" || workerState === "ready") return;
     setWorkerState("loading");
-    setStatus("Loading compiler workers…");
+    setStatus(m.pg_status_loading_workers());
     const started = performance.now();
     try {
       const frontend = createWorker("/compiler-workers/frontend-worker.js", (event) => {
         if (event.data?.type === "progress") setStatus(event.data.detail || event.data.stage);
       });
       const toolchain = createWorker("/compiler-workers/toolchain-worker.js", (event) => {
-        if (event.data?.type === "asset-progress") setStatus(`Downloaded ${event.data.name}`);
+        if (event.data?.type === "asset-progress") {
+          setAssetProgress((old) => ({ ...old, [event.data.name]: { bytes: event.data.compressedBytes || 0, cache: event.data.cache || "unknown" } }));
+          setStatus(`Downloaded ${event.data.name}`);
+        }
       });
       const execution = createWorker("/compiler-workers/execution-worker.js", () => {});
       workers.current = { frontend, toolchain, execution };
@@ -103,7 +108,7 @@ export default function PlaygroundApp() {
       ]);
       setReceipt((old) => ({ ...old, activationMs: Math.round(performance.now() - started) }));
       setWorkerState("ready");
-      setStatus("Compiler ready. Compile and run when you are ready.");
+      setStatus(m.pg_status_ready());
     } catch (error) {
       setWorkerState("error");
       setStatus(error instanceof Error ? error.message : String(error));
@@ -120,22 +125,22 @@ export default function PlaygroundApp() {
     setExitCode(null);
     const compileStarted = performance.now();
     try {
-      setStatus("Running the pyscriptc frontend in Pyodide…");
+      setStatus(m.pg_status_frontend());
       const frontendResult = await request(frontend, { type: "compile", source, filename: "main.py" });
       const result = frontendResult.result;
       if (!result.success) {
-        setDiagnostics(result.diagnostics || result.error?.message || "Compilation failed");
+        setDiagnostics(result.diagnostics || result.error?.message || m.pg_compile_failed());
         setRunState("error");
-        setStatus(result.error?.message || "Compilation failed");
+        setStatus(result.error?.message || m.pg_compile_failed());
         return;
       }
       const frontendMs = performance.now() - compileStarted;
       const linkStarted = performance.now();
-      setStatus("Compiling and linking with browser clang/lld…");
+      setStatus(m.pg_status_link());
       const linked = await request(toolchain, { type: "compile", llvm: result.llvm });
       const linkMs = performance.now() - linkStarted;
       setRunState("running");
-      setStatus("Running the WASI program…");
+      setStatus(m.pg_status_running());
       const executionListener = (event: MessageEvent) => {
         const data = event.data;
         if (data?.type !== "stream") return;
@@ -158,7 +163,7 @@ export default function PlaygroundApp() {
       setExitCode(executed.exitCode);
       setReceipt((old) => ({ ...old, frontendMs: Math.round(frontendMs), linkMs: Math.round(linkMs), roundTripMs: Math.round(totalMs) }));
       setRunState("done");
-      setStatus(executed.exitCode === 0 ? "Program exited successfully." : `Program exited with status ${executed.exitCode}.`);
+      setStatus(executed.exitCode === 0 ? m.pg_status_success() : `Program exited with status ${executed.exitCode}.`);
     } catch (error) {
       setRunState("error");
       setStatus(error instanceof Error ? error.message : String(error));
@@ -170,26 +175,26 @@ export default function PlaygroundApp() {
     <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
       <div className="flex flex-col gap-3 border-b border-white/10 pb-5 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">pyscriptc playground</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-100">Compile Python in your browser</h1>
+          <p className="text-xs uppercase tracking-[0.24em] text-slate-500">{m.pg_eyebrow()}</p>
+          <h1 className="mt-2 text-3xl font-semibold tracking-tight text-slate-100">{m.pg_title()}</h1>
           <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            A typed Python subset is compiled client-side to a WASI executable. Source and output never leave this browser.
+            {m.pg_subtitle()}
           </p>
         </div>
-        <a href="/" className="text-sm text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200">Back to pyscriptc</a>
+        <a href="/" className="text-sm text-slate-400 underline decoration-slate-700 underline-offset-4 hover:text-slate-200">{m.pg_back()}</a>
       </div>
 
       {workerState !== "ready" && (
         <div className="rounded-xl border border-sky-400/20 bg-sky-400/5 p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <h2 className="text-base font-medium text-slate-100">Load the browser compiler</h2>
+              <h2 className="text-base font-medium text-slate-100">{m.pg_load_title()}</h2>
               <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
-                First activation downloads about 31 MiB of compressed compiler assets. Warm reloads reuse cached assets. Compilation and execution run in workers, not on the page thread.
+                {m.pg_load_desc()}
               </p>
             </div>
             <button onClick={loadCompiler} disabled={workerState === "loading"} className="rounded-lg bg-sky-400 px-4 py-2 text-sm font-medium text-slate-950 transition hover:bg-sky-300 disabled:cursor-wait disabled:opacity-60">
-              {workerState === "loading" ? "Loading compiler…" : "Load compiler"}
+              {workerState === "loading" ? m.pg_loading_button() : m.pg_load_button()}
             </button>
           </div>
         </div>
@@ -200,7 +205,7 @@ export default function PlaygroundApp() {
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <span className="text-sm font-medium text-slate-300">main.py</span>
             <button onClick={compileAndRun} disabled={!ready || runState === "compiling" || runState === "running"} className="rounded-md bg-emerald-400 px-3 py-1.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
-              {runState === "compiling" ? "Compiling…" : runState === "running" ? "Running…" : "Compile and run"}
+              {runState === "compiling" ? m.pg_compiling() : runState === "running" ? m.pg_running() : m.pg_compile_run()}
             </button>
           </div>
           <textarea value={source} onChange={(event) => setSource(event.target.value)} spellCheck={false} className="min-h-[420px] flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-slate-200 outline-none" />
@@ -208,8 +213,18 @@ export default function PlaygroundApp() {
 
         <section className="flex min-h-[480px] flex-col gap-4">
           <div className="rounded-xl border border-white/10 bg-[#0b0d10] p-4">
-            <h2 className="text-sm font-medium text-slate-200">Status</h2>
+            <h2 className="text-sm font-medium text-slate-200">{m.pg_status_heading()}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">{status}</p>
+            {Object.keys(assetProgress).length > 0 && (
+              <div className="mt-3 space-y-1 text-xs text-slate-500">
+                {Object.entries(assetProgress).map(([name, item]) => (
+                  <div key={name} className="flex justify-between gap-3">
+                    <span className="font-mono">{name}</span>
+                    <span>{(item.bytes / (1024 * 1024)).toFixed(2)} MiB · {item.cache}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {Object.keys(receipt).length > 0 && (
               <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-500">
                 {Object.entries(receipt).map(([key, value]) => <div key={key} className="rounded bg-white/[0.03] px-2 py-1"><dt>{RECEIPT_LABELS[key] || key}</dt><dd className="text-slate-300">{value} ms</dd></div>)}
@@ -218,8 +233,8 @@ export default function PlaygroundApp() {
           </div>
           {diagnostics && <pre className="max-h-48 overflow-auto rounded-xl border border-amber-400/20 bg-amber-400/5 p-4 text-xs leading-5 text-amber-100">{diagnostics}</pre>}
           <div className="flex-1 rounded-xl border border-white/10 bg-black/30 p-4">
-            <h2 className="text-sm font-medium text-slate-200">Output {exitCode !== null && <span className="ml-2 text-xs text-slate-500">exit {exitCode}</span>}</h2>
-            <pre className="mt-3 min-h-24 whitespace-pre-wrap font-mono text-sm leading-6 text-slate-200">{stdout || <span className="text-slate-600">stdout appears here</span>}</pre>
+            <h2 className="text-sm font-medium text-slate-200">{m.pg_output()} {exitCode !== null && <span className="ml-2 text-xs text-slate-500">exit {exitCode}</span>}</h2>
+            <pre className="mt-3 min-h-24 whitespace-pre-wrap font-mono text-sm leading-6 text-slate-200">{stdout || <span className="text-slate-600">{m.pg_stdout_placeholder()}</span>}</pre>
             {stderr && <pre className="mt-3 whitespace-pre-wrap font-mono text-sm leading-6 text-red-300">{stderr}</pre>}
           </div>
         </section>
