@@ -11,7 +11,7 @@ const assets = [
   ["sysroot22.tar.zst", "f078515b94bda0fce54d0d353d3f38cfd452dccf7e31388badd44b4c73c2a754", 3584000],
   ["memfs.zst", "2c72ee42bd9430029dda8c6bafc9f37143f6fe88d5f1ea950a70259ab748bcfe", 345442],
   ["pyscriptc-runtime-wasm32-wasi.tar.zst", "94c36576ba0288cc38ff6b410412adb3391d28bf0f739eb11c322f87a94b1628", 3553280],
-  ["pyscriptc-web.tar.zst", "8e9178950b64ff136c4146ebad43b979ccdb5c41e692db2a60fa92f039007bf8", 2979840],
+  ["pyscriptc-web.tar.zst", "2544c4213939393ee819c39d47bf193ec2b3b679478141f6c1665cd49615a1a3", 2969600],
 ] as const;
 
 function sha256(data: Buffer) {

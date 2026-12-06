@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pyscriptc.errors import SpikeError
+from pyscriptc.targetfamilies import is_mobile_target_name
 
 # The stable diagnostic code for "this target has no executable build".
 # Registered in `pyscriptc.diagnostics`, so `pyscriptc explain PS4101` works.
@@ -124,7 +125,7 @@ def normalize_target(target: str | None) -> str | None:
 
 def is_mobile_target(target: str | None) -> bool:
     """True when `target` is one of the three mobile triples."""
-    return target is not None and target in _mobile_targets()
+    return is_mobile_target_name(target)
 
 
 def mobile_target(target: str) -> MobileTarget:

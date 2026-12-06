@@ -32,10 +32,10 @@
     },
     {
       "file": "pyscriptc-web.tar.zst",
-      "compressedBytes": 486786,
-      "bytes": 2979840,
-      "sha256": "8e9178950b64ff136c4146ebad43b979ccdb5c41e692db2a60fa92f039007bf8",
-      "compressedSha256": "f71dca84dd590b15956244cb41db6290e7b373d599ddc8813f1ecc73fc8a71a1"
+      "compressedBytes": 484421,
+      "bytes": 2969600,
+      "sha256": "2544c4213939393ee819c39d47bf193ec2b3b679478141f6c1665cd49615a1a3",
+      "compressedSha256": "03128e10b0b5c3688b476a906ded8d5fae31a2932d27e18e1d3055893e7dd38a"
     },
     {
       "file": "sysroot22.tar.zst",
