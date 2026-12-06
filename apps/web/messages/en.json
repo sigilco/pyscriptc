@@ -144,6 +144,7 @@
   "landing_agent_fallback": "Copy the prompt below and paste it to your agent.",
   "landing_docs_cta": "Read the docs",
   "landing_install_cmd": "uv tool install pyscriptc",
+  "landing_pypi_downloads": "{count} downloads per month on PyPI",
   "landing_gain_onefile_title": "One file",
   "landing_gain_onefile_desc": "No Python, venv or pip on the target for native builds.",
   "landing_gain_speed_title": "faster",

@@ -328,6 +328,48 @@ test("terminal frame numbers come from the generated data file", () => {
   assert.ok(data.n <= 2_000_000, "demo size exceeds the native int64 bound");
 });
 
+// -- shell polish (issue #1571) --
+
+test("site stats come from a committed data file refreshed at build time", () => {
+  const stats = JSON.parse(readFileSync(join(webRoot, "src", "data", "siteStats.json"), "utf8")) as {
+    githubStars: number;
+    pypiMonthlyDownloads: number;
+    fetchedAt: string;
+  };
+  for (const key of ["githubStars", "pypiMonthlyDownloads"] as const) {
+    assert.equal(typeof stats[key], "number", `siteStats.${key} must be a number`);
+    assert.ok(stats[key] >= 0, `siteStats.${key} must not be negative`);
+  }
+  assert.match(stats.fetchedAt, /^\d{4}-\d{2}-\d{2}$/, "fetchedAt is a date");
+  const pkg = JSON.parse(readFileSync(join(webRoot, "package.json"), "utf8")) as {
+    scripts: Record<string, string>;
+  };
+  assert.ok(pkg.scripts["fetch-stats"], "fetch-stats script exists");
+  assert.ok(pkg.scripts.prebuild.includes("fetch-stats"), "prebuild refreshes the stats");
+  const script = readFileSync(join(webRoot, "scripts", "fetch-site-stats.mts"), "utf8");
+  assert.ok(script.includes("siteStats.json"), "the script writes the data file");
+});
+
+test("the nav drops Compare, ships the star count and a detached theme button", () => {
+  const nav = readFileSync(join(webRoot, "src", "components", "HeaderPillNav.tsx"), "utf8");
+  assert.ok(!nav.includes('label: "Compare"'), "Compare is not a navbar link");
+  assert.ok(nav.includes("siteStats.json"), "the star count reads the data file");
+  assert.ok(nav.includes("site-mobile-menu"), "the mobile menu has a stable id");
+  assert.ok(nav.includes("Escape"), "the mobile menu closes on Escape");
+  assert.ok(nav.includes("pointerdown"), "the mobile menu closes on outside click");
+  const footer = readFileSync(join(webRoot, "src", "components", "Footer.astro"), "utf8");
+  assert.ok(!footer.includes("X @josocjoq"), "the X link is labelled exactly X");
+  assert.ok(footer.includes("footer_x"), "the X link keeps its analytics label");
+});
+
+test("the docs sidebar lists the compare pages", () => {
+  const config = readFileSync(join(repoRoot, "docs", ".docmd", "docmd.config.js"), "utf8");
+  assert.ok(config.includes('title: "Compare"'), "the nav has a Compare group");
+  assert.ok(config.includes("/compare/"), "the group links the compare index");
+  assert.ok(config.includes("apps/web/src/data/compare/"), "tool entries come from the facts files");
+  assert.ok(config.includes('position: "header"'), "the options menu (theme switch) sits in the header");
+});
+
 // -- scripts keep working (the check that caught theme.css) --
 
 test("assemble refuses to ship a tree without every part", () => {
