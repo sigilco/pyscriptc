@@ -7,7 +7,8 @@ pattern that actually has two or more groups still raises ValueError here.
 Regex flavor: byte-oriented, no POSIX regcomp. Literal chars, '.',
 classes with ranges and negation, alternation, groups (capturing and
 '(?:)'), '*', '+', '?', '{m,n}' with a lazy suffix, anchors '^', '$',
-'\b', '\B', absolute anchors '\A\Z\z', class escapes '\d\D\w\W\s\S',
+'\b', '\B', absolute anchors '\A\Z\z', lookahead and fixed-width
+lookbehind assertions, class escapes '\d\D\w\W\s\S',
 '\n\t\r\b', hex escapes '\xNN', octal escapes, backreferences '\1'-'\9',
 and escaped punctuation. CPython flag ints are honored the
 way a byte engine can: I folds ASCII case, M lets '^'/'$' see line
@@ -34,6 +35,8 @@ enum {
     OP_SPLIT,
     OP_JUMP,
     OP_SAVE,
+    OP_LOOK,
+    OP_LOOK_END,
     OP_MATCH
 };
 
@@ -509,6 +512,77 @@ static void compile_escape(Comp *c) {
     emit(c, op);
 }
 
+static int look_width_range(Op *ops, int endpc, int pc, unsigned char *state, int *mins, int *maxs, int *lo, int *hi) {
+    if (pc == endpc) {
+        *lo = 0;
+        *hi = 0;
+        return 1;
+    }
+    if (pc > endpc || state[pc] == 1) {
+        return 0;
+    }
+    if (state[pc] == 2) {
+        *lo = mins[pc];
+        *hi = maxs[pc];
+        return mins[pc] >= 0;
+    }
+    state[pc] = 1;
+    Op op = ops[pc];
+    int valid = 0;
+    int alo = 0;
+    int ahi = 0;
+    if (op.op == OP_SPLIT) {
+        int blo = 0;
+        int bhi = 0;
+        valid = look_width_range(ops, endpc, op.a, state, mins, maxs, &alo, &ahi) &&
+                look_width_range(ops, endpc, op.b, state, mins, maxs, &blo, &bhi);
+        *lo = alo < blo ? alo : blo;
+        *hi = ahi > bhi ? ahi : bhi;
+    } else if (op.op == OP_JUMP) {
+        valid = look_width_range(ops, endpc, op.a, state, mins, maxs, lo, hi);
+    } else if (op.op == OP_CHAR || op.op == OP_ANY || op.op == OP_CLASS) {
+        valid = look_width_range(ops, endpc, pc + 1, state, mins, maxs, lo, hi);
+        *lo += 1;
+        *hi += 1;
+    } else if (op.op == OP_SAVE || op.op == OP_BOL || op.op == OP_EOL || op.op == OP_ABS_BOL || op.op == OP_ABS_EOL ||
+               op.op == OP_WB || op.op == OP_NWB) {
+        valid = look_width_range(ops, endpc, pc + 1, state, mins, maxs, lo, hi);
+    } else if (op.op == OP_LOOK) {
+        valid = look_width_range(ops, endpc, op.b + 1, state, mins, maxs, lo, hi);
+    }
+    if (valid) {
+        mins[pc] = *lo;
+        maxs[pc] = *hi;
+    }
+    state[pc] = valid ? 2 : 0;
+    return valid;
+}
+
+static int lookbehind_fixed_width(Comp *c, int start, int end, int *width) {
+    int64_t n = c->len;
+    unsigned char *state = calloc((size_t)n, 1);
+    int *mins = malloc((size_t)n * sizeof(int));
+    int *maxs = malloc((size_t)n * sizeof(int));
+    if (state == NULL || mins == NULL || maxs == NULL) {
+        abort();
+    }
+    for (int64_t i = 0; i < n; i++) {
+        mins[i] = -1;
+        maxs[i] = -1;
+    }
+    int lo = 0;
+    int hi = 0;
+    int valid = look_width_range(c->ops, end, start, state, mins, maxs, &lo, &hi);
+    free(state);
+    free(mins);
+    free(maxs);
+    if (valid && lo == hi) {
+        *width = lo;
+        return 1;
+    }
+    return 0;
+}
+
 static void compile_atom(Comp *c) {
     if (c->i >= c->n) {
         re_err(c, "unexpected end of pattern");
@@ -518,11 +592,52 @@ static void compile_atom(Comp *c) {
     if (ch == '(') {
         c->i++;
         int cap = 1;
+        int look_ahead = 0;
+        int look_positive = 0;
         if (c->i + 1 < c->n && c->p[c->i] == '?' && c->p[c->i + 1] == ':') {
             cap = 0;
             c->i += 2;
+        } else if (c->i + 1 < c->n && c->p[c->i] == '?' && (c->p[c->i + 1] == '=' || c->p[c->i + 1] == '!')) {
+            cap = 0;
+            look_ahead = 1;
+            look_positive = c->p[c->i + 1] == '=';
+            c->i += 2;
+        } else if (c->i + 2 < c->n && c->p[c->i] == '?' && c->p[c->i + 1] == '<' &&
+                   (c->p[c->i + 2] == '=' || c->p[c->i + 2] == '!')) {
+            cap = 0;
+            look_ahead = 0;
+            look_positive = c->p[c->i + 2] == '=';
+            c->i += 3;
+            int look = emit(c, (Op){OP_LOOK, look_positive, 0, 0});
+            compile_alt(c);
+            if (c->i >= c->n || c->p[c->i] != ')') {
+                re_err(c, "missing )");
+                return;
+            }
+            c->i++;
+            int end = emit(c, (Op){OP_LOOK_END, 0, 0, 0});
+            c->ops[look].b = end;
+            int width = 0;
+            if (!lookbehind_fixed_width(c, look + 1, end, &width)) {
+                re_err(c, "look-behind requires fixed-width pattern");
+                return;
+            }
+            c->ops[look].a = look_positive | (width << 1);
+            return;
         } else if (c->i < c->n && c->p[c->i] == '?') {
             re_err(c, "unsupported regular expression");
+            return;
+        }
+        if (look_ahead) {
+            int look = emit(c, (Op){OP_LOOK, look_positive, 0, 1});
+            compile_alt(c);
+            if (c->i >= c->n || c->p[c->i] != ')') {
+                re_err(c, "missing )");
+                return;
+            }
+            c->i++;
+            int end = emit(c, (Op){OP_LOOK_END, 0, 0, 0});
+            c->ops[look].b = end;
             return;
         }
         int g = 0;
@@ -586,6 +701,8 @@ static void relocate(Op *ops, int count, int delta) {
             if (ops[i].op == OP_SPLIT) {
                 ops[i].b += delta;
             }
+        } else if (ops[i].op == OP_LOOK) {
+            ops[i].b += delta;
         }
     }
 }
@@ -599,6 +716,8 @@ static void append_ops(Comp *c, Op *ops, int count, int base_was) {
             if (op.op == OP_SPLIT) {
                 op.b += delta;
             }
+        } else if (op.op == OP_LOOK) {
+            op.b += delta;
         }
         emit(c, op);
     }
@@ -839,6 +958,49 @@ static int word_at(Eng *e, int64_t sp) {
     return is_word((unsigned char)e->text[sp]);
 }
 
+static int eng_run(Eng *e, int pc, int64_t sp);
+
+static int look_submatch(Eng *e, int pc, int64_t sp, int64_t *end, int64_t cs[32], int64_t ce[32]) {
+    Eng sub = *e;
+    sub.stack = NULL;
+    sub.top = 0;
+    sub.scap = 0;
+    sub.pool = NULL;
+    sub.end = -1;
+    int hit = eng_run(&sub, pc, sp);
+    e->fuel = sub.fuel;
+    if (hit) {
+        *end = sub.end;
+        memcpy(cs, sub.cs, sizeof sub.cs);
+        memcpy(ce, sub.ce, sizeof sub.ce);
+    }
+    free(sub.stack);
+    return hit;
+}
+
+static int look_test(Eng *e, int pc, int64_t sp, int positive, int ahead, int width) {
+    int64_t end = -1;
+    int64_t cs[32];
+    int64_t ce[32];
+    if (ahead) {
+        int hit = look_submatch(e, pc, sp, &end, cs, ce);
+        if (positive && hit) {
+            memcpy(e->cs, cs, sizeof e->cs);
+            memcpy(e->ce, ce, sizeof e->ce);
+        }
+        return positive ? hit : !hit;
+    }
+    int hit = 0;
+    if (sp >= width) {
+        hit = look_submatch(e, pc, sp - width, &end, cs, ce) && end == sp;
+    }
+    if (positive && hit) {
+        memcpy(e->cs, cs, sizeof e->cs);
+        memcpy(e->ce, ce, sizeof e->ce);
+    }
+    return positive ? hit : !hit;
+}
+
 static int eng_run(Eng *e, int pc, int64_t sp) {
     while (1) {
         if (--e->fuel < 0) {
@@ -982,6 +1144,18 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             }
             pc++;
             break;
+        case OP_LOOK:
+            if (look_test(e, pc + 1, sp, op.c ? op.a : op.a & 1, op.c, op.c ? 0 : op.a >> 1)) {
+                pc = op.b + 1;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_LOOK_END:
+            e->end = sp;
+            return 1;
         case OP_MATCH:
             e->end = sp;
             return 1;
