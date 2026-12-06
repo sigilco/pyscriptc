@@ -21,6 +21,32 @@
 // {{PYSC_DOCS_URL}} in page sources. Each placeholder reads its environment
 // variable and falls back to the default in plugins/placeholders.js (next to
 // this config).
+import { readdirSync, readFileSync } from "node:fs";
+
+// The compare pages are Astro pages served at /compare/ next to the docs,
+// outside the docmd tree. docmd resolves root-relative nav paths inside the
+// docs base, so the group links to absolute site URLs; the https prefix also
+// marks them external, which keeps docmd's SPA router from intercepting the
+// click (it only skips cross-origin or target=_blank links).
+const SITE_URL = (process.env.PYSC_SITE_URL || "https://pyscriptc.pages.dev").replace(/\/+$/, "");
+
+function compareNavChildren() {
+  const children = [{ title: "Overview", path: `${SITE_URL}/compare/` }];
+  try {
+    const compareDir = new URL("../../apps/web/src/data/compare/", import.meta.url);
+    const tools = readdirSync(compareDir)
+      .filter((name) => name.endsWith(".json"))
+      .map((name) => JSON.parse(readFileSync(new URL(name, compareDir), "utf8")))
+      .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    for (const tool of tools) {
+      children.push({ title: tool.name, path: `${SITE_URL}/compare/${tool.slug}/` });
+    }
+  } catch {
+    /* facts files unreadable: the Overview link still ships */
+  }
+  return children;
+}
+
 export default {
   title: "pyscriptc",
   description:
@@ -64,7 +90,10 @@ export default {
       defaultCollapsed: false,
     },
     optionsMenu: {
-      position: "sidebar-top",
+      // Header placement puts the search trigger and the theme switch on the
+      // right of the page header; theme.css renders the switch as the same
+      // detached circle the landing pill nav carries.
+      position: "header",
       components: {
         search: true,
         themeSwitch: true,
@@ -104,6 +133,12 @@ export default {
         { title: "Mobile apps", path: "/guide/mobile/" },
         { title: "Examples", path: "/examples/" },
       ],
+    },
+    {
+      title: "Compare",
+      icon: "scale",
+      collapsible: true,
+      children: compareNavChildren(),
     },
     {
       title: "Reference",

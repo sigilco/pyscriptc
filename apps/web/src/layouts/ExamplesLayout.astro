@@ -47,14 +47,13 @@ const url = "https://pyscriptc.pages.dev/examples/";
     <slot name="head" />
     <ThemeScript />
   </head>
-  <body class="examples-body">
+  <body data-spa-enabled="false" class="examples-body">
     <HeaderPillNav
       client:load
       active="examples"
       docsUrl="/docs/"
       compatUrl="/compat/"
       examplesUrl="/examples/"
-      compareUrl="/compare/"
     />
     <div class="examples-nav-spacer" aria-hidden="true"></div>
     <main class="container examples-page">

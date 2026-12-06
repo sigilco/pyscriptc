@@ -136,6 +136,7 @@ export function useI18n() {
       agentFallback: m.landing_agent_fallback(),
       docsCta: m.landing_docs_cta(),
       installCmd: m.landing_install_cmd(),
+      pypiDownloads: (count: string) => m.landing_pypi_downloads({ count }),
       gainOneFileTitle: m.landing_gain_onefile_title(),
       gainOneFileDesc: m.landing_gain_onefile_desc(),
       gainSpeedUnit: m.landing_gain_speed_title(),
