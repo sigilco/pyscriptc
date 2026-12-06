@@ -66,6 +66,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
         "pyscriptc.cachetemp",
     }
     assert host_plane.isdisjoint(payload["modules"])
+    # The inventory is allowed to shrink, but new kernel imports need an explicit
+    # payload-size/self-hosting review rather than arriving as import side effects.
+    assert len(payload["modules"]) <= 118
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:

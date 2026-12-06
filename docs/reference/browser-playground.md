@@ -31,6 +31,24 @@ Host toolchain adaptation is explicitly outside that kernel: `pyscriptc.embed`, 
 A browser `compile_source` call therefore imports the lowering/emission modules without importing the host subprocess, runtime-pack, cache, or zig-shim plane. The API lowers the caller's source string directly rather than staging it through a temporary file, so the single-module browser input plane is in-memory rather than host-filesystem-backed.
 The browser toolchain worker is the WASM implementation of that toolchain port; it receives LLVM and performs clang/lld process-equivalent work inside browser workers rather than through Python subprocesses.
 
+## Self-hosting inventory
+
+`docs/superpowers/plans/browser-kernel-selfhost-inventory.json` is the machine-readable inventory for moving browser-kernel modules off the Pyodide compatibility plane.
+It is distilled from `pyscriptc assess src/pyscriptc --json --skip-check` by `packaging/wasm/build_selfhost_inventory.py` and filtered through the same inclusion and host-only exclusion rules as the browser compiler payload.
+
+The current inventory covers 123 kernel modules: 4 native-ready, 76 mixed, 41 compatibility-plane, and 2 empty package modules.
+Across those modules, 1,043 of 2,524 assessed definitions are already native, while 1,478 definitions still carry at least one fence; the native-definition share is a progress measure, not a claim that the mixed modules can already self-compile.
+The largest fence clusters are the restlower registry, coroutine lowering, ndarray emission/lowering, tuple keys, class lowering, and the main lowerer, so those are the kernel areas that gate meaningful WASM self-hosting rather than the already-excluded host toolchain plane.
+
+Regenerate the inventory after changing kernel module boundaries or retiring self-host fences:
+
+```bash
+uv run pyscriptc assess src/pyscriptc --json --skip-check > /tmp/pyscriptc-assess.json
+uv run python packaging/wasm/build_selfhost_inventory.py \
+  --assess /tmp/pyscriptc-assess.json \
+  --output docs/superpowers/plans/browser-kernel-selfhost-inventory.json
+```
+
 ## Runtime assets
 
 `packaging/wasm/build_compiler_payload.py` builds the zstd-compressed Python payload from the same `src/pyscriptc` tree used by the host compiler, excluding runtime C sources because the browser uses prebuilt objects. It also excludes host-only CLI, project/dependency, checker-subprocess, packaging, cache, MIR, island-runtime, and toolchain-shim modules because the browser kernel never invokes those planes.
