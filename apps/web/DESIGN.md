@@ -96,13 +96,14 @@ The accent is the deep blue family. The bright teal is the one color that reads 
 ### Standard Component Patterns
 - **Floating Pill Capsule Navigation (`HeaderPillNav`):**
   - Floating capsule anchored with `fixed top-5 left-0 right-0 z-50 flex justify-center`.
-  - pyscriptc logo plus a mono `pyscriptc` wordmark, then the section links (Docs, Compat, Examples, Compare, GitHub); the active section gets the `accent-soft` pill.
-  - A sun/moon line-icon toggle at the end of the pill switches `data-theme` and persists `pyscriptc-theme`; the icon glyphs are CSS-driven (`.site-theme-icon-sun` / `.site-theme-icon-moon` in `global.css`) so the right one shows before hydration.
-  - Minimal hamburger menu trigger on mobile viewports.
+  - pyscriptc logo plus a mono `pyscriptc` wordmark, then the section links (Docs, Compat, Examples, Playground); the active section gets the `accent-soft` pill. Compare is not a nav link: the compare pages live in the docs sidebar as a Compare group and stay public for SEO.
+  - GitHub is the prominent nav item: a solid accent pill button with the mark, the label and the live star count. The count is fetched at build time into `src/data/siteStats.json` (`scripts/fetch-site-stats.mts`, committed fallback, no runtime third-party call).
+  - The sun/moon line-icon toggle is a detached circular button to the right of the pill (same glass chrome), switching `data-theme` and persisting `pyscriptc-theme`; the icon glyphs are CSS-driven (`.site-theme-icon-sun` / `.site-theme-icon-moon` in `global.css`) so the right one shows before hydration. On the docs, the options menu sits in the page header and `theme.css` renders the same circular switch.
+  - Minimal hamburger menu trigger on mobile viewports; the menu closes on outside pointerdown and Escape (focus returns to the trigger).
   - Sits on `bg-[var(--color-glass)] border-[var(--color-border)] backdrop-blur-xl`.
-  - Shared by the landing page, compat, compare and receipts, so the pages read as one site. The docs carry their own docmd header; `theme-sync.js` keeps the theme choice in sync.
+  - Shared by the landing page, compat, compare, receipts, examples and playground, so the pages read as one site. The docs carry their own docmd header; `theme-sync.js` keeps the theme choice in sync.
 - **Footer (`Footer.astro`):**
-  - Single quiet row: logo and mono wordmark, then Privacy, GitHub, X (@josocjoq) and LinkedIn links; a muted meta line carries the copyright and the "Made with ❤️ from Spain" tag.
+  - Single quiet row: logo and mono wordmark, then Privacy, GitHub, X and LinkedIn links (social links are labelled exactly `X` and `LinkedIn`); a muted meta line carries the copyright and the "Made with ❤️ from Spain" tag.
   - Hairline top border on `--color-bg-base`, 13px muted links that turn accent on hover.
 - **Metric Cards (`BenchmarkRow`):**
   - Prominent metric value positioned at the **top** of the card in high-contrast typography (`text-5xl sm:text-6xl font-black`).

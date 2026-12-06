@@ -4,10 +4,12 @@
 // messages; the mesh is deterministic CSS, no JS.
 import { siteLinks } from "../../config/links";
 import { useI18n } from "../../i18n";
+import siteStats from "../../data/siteStats.json";
 import { TOP_100_PYPI_PACKAGES } from "../HeroMeshGrid";
 import AgentButton from "./AgentButton.astro";
 
 const i18n = useI18n();
+const pypiDownloads = new Intl.NumberFormat("en-US").format(siteStats.pypiMonthlyDownloads);
 
 const COLS = 9;
 const ROWS = 11;
@@ -57,5 +59,6 @@ const cells: MeshCell[] = Array.from({ length: TOTAL }, (_, i) => {
       </a>
     </div>
     <div class="ld-hero-install">{i18n.landing.installCmd}</div>
+    <div class="ld-hero-proof">{i18n.landing.pypiDownloads(pypiDownloads)}</div>
   </div>
 </section>

@@ -6,7 +6,8 @@
   "description": "The pyscriptc site: landing page and compat page (one Astro app)",
   "scripts": {
     "sync-data": "node scripts/sync-data.mts",
-    "prebuild": "pnpm run sync-data && pnpm run sync-compiler-assets",
+    "fetch-stats": "node scripts/fetch-site-stats.mts",
+    "prebuild": "pnpm run fetch-stats && pnpm run sync-data && pnpm run sync-compiler-assets",
     "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && astro build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "site:build": "pnpm run build && pnpm --dir ../../docs/.docmd run docs:build && node scripts/assemble.mts",
@@ -20,7 +21,7 @@
     "cosmos": "cosmos",
     "cosmos:export": "cosmos-export",
     "sync-compiler-assets": "node scripts/sync-compiler-assets.mts",
-    "predev": "pnpm run sync-data && pnpm run sync-compiler-assets"
+    "predev": "pnpm run fetch-stats && pnpm run sync-data && pnpm run sync-compiler-assets"
   },
   "dependencies": {
     "@bjorn3/browser_wasi_shim": "^0.4.2",

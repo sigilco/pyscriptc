@@ -57,8 +57,8 @@ const url = `https://pyscriptc.pages.dev${path}`;
     <slot name="head" />
     <ThemeScript />
   </head>
-  <body class="compare-body">
-    <HeaderPillNav client:load active="compare" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" />
+  <body data-spa-enabled="false" class="compare-body">
+    <HeaderPillNav client:load docsUrl="/docs/" compatUrl="/compat/" />
     <div class="compare-nav-spacer" aria-hidden="true"></div>
     <main class="container compare-page">
       <slot />
