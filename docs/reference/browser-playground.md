@@ -26,7 +26,8 @@ Compiler inference/checker integration that depends on host checker processes is
 
 `packaging/wasm/build_compiler_payload.py` builds the compressed Python payload from the same `src/pyscriptc` tree used by the host compiler.
 `packaging/wasm/build_runtime_pack.py` builds the wasm-safe runtime object pack with the same target flags and source exclusions as the host wasm link driver.
-The browser toolchain uses pinned clang/lld WASM assets and a reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
+`packaging/wasm/fetch_toolchain_assets.py` downloads and verifies the pinned upstream clang/lld/memfs inputs.
+`packaging/wasm/build_sysroot_pack.py` builds the reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
 
 The compressed asset test verifies size and SHA-256 pins.
 `docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt.
