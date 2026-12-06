@@ -479,8 +479,9 @@ void ps_sub_decode(int64_t n, const char *p, int enc, int err, PsBuf *out) {
     } else {
         while (i < n) {
             unsigned char c = (unsigned char)p[i];
-            unsigned int cp;
-            int w;
+            unsigned int cp = 0;
+            int w = 0;
+            int consumed = 1;
             int bad = 0;
             const char *why = "invalid start byte";
             if (c < 0x80) {
@@ -490,78 +491,75 @@ void ps_sub_decode(int64_t n, const char *p, int enc, int err, PsBuf *out) {
             }
             if (enc == 1) {
                 /* ascii: a byte above 0x7f is not a code point here. */
-                w = 0;
-                cp = 0;
                 bad = 1;
                 why = "ordinal not in range(128)";
-            } else if ((c & 0xE0) == 0xC0) {
-                w = 2;
-                cp = (unsigned int)(c & 0x1F);
-            } else if ((c & 0xF0) == 0xE0) {
-                w = 3;
-                cp = (unsigned int)(c & 0x0F);
-            } else if ((c & 0xF8) == 0xF0) {
-                w = 4;
-                cp = (unsigned int)(c & 0x07);
             } else {
-                w = 0;
-                cp = 0;
-                bad = 1;
-                why = "invalid start byte";
-            }
-            if (!bad && i + w > n) {
-                bad = 1;
-                why = "unexpected end of data";
-            }
-            for (int k = 1; !bad && k < w; k++) {
-                unsigned char cc = (unsigned char)p[i + k];
-                if ((cc & 0xC0) != 0x80) {
-                    bad = 1;
-                    why = "invalid continuation byte";
+                if ((c & 0xE0) == 0xC0 && c >= 0xC2) {
+                    w = 2;
+                    cp = (unsigned int)(c & 0x1F);
+                } else if ((c & 0xF0) == 0xE0) {
+                    w = 3;
+                    cp = (unsigned int)(c & 0x0F);
+                } else if ((c & 0xF8) == 0xF0 && c <= 0xF4) {
+                    w = 4;
+                    cp = (unsigned int)(c & 0x07);
                 } else {
+                    bad = 1;
+                    why = "invalid start byte";
+                }
+                for (int k = 1; !bad && k < w; k++) {
+                    if (i + k >= n) {
+                        bad = 1;
+                        why = "unexpected end of data";
+                        break;
+                    }
+                    unsigned char cc = (unsigned char)p[i + k];
+                    unsigned char lo = 0x80;
+                    unsigned char hi = 0xBF;
+                    if (k == 1 && w == 3 && c == 0xE0) {
+                        lo = 0xA0;
+                    } else if (k == 1 && w == 3 && c == 0xED) {
+                        hi = 0x9F;
+                    } else if (k == 1 && w == 4 && c == 0xF0) {
+                        lo = 0x90;
+                    } else if (k == 1 && w == 4 && c == 0xF4) {
+                        hi = 0x8F;
+                    }
+                    if (cc < lo || cc > hi) {
+                        bad = 1;
+                        why = "invalid continuation byte";
+                        break;
+                    }
                     cp = (cp << 6) | (unsigned int)(cc & 0x3F);
+                    consumed++;
+                }
+                if (!bad) {
+                    ps_sub_emit_utf8(&g, cp);
+                    i += w;
+                    continue;
                 }
             }
-            if (!bad && w == 2 && cp < 0x80) {
-                bad = 1;
-                why = "invalid start byte";
-            }
-            if (!bad && w == 3 && cp < 0x800) {
-                bad = 1;
-                why = "invalid start byte";
-            }
-            if (!bad && w == 4 && cp < 0x10000) {
-                bad = 1;
-                why = "invalid start byte";
-            }
-            if (!bad && (cp > 0x10FFFF || (cp >= 0xD800 && cp <= 0xDFFF))) {
-                bad = 1;
-                why = "invalid continuation byte";
-            }
-            if (!bad) {
-                ps_sub_emit_utf8(&g, cp);
-                i += w;
-                continue;
-            }
             if (err == 1) {
-                /* replace: one U+FFFD for the broken byte. */
+                /* replace: one U+FFFD for the malformed sequence. */
                 ps_sub_emit_replacement(&g);
-                i++;
+                i += consumed;
                 continue;
             }
             if (err == 2) {
-                /* ignore: the broken byte drops out. */
-                i++;
+                /* ignore: the malformed sequence drops out. */
+                i += consumed;
                 continue;
             }
             if (err == 3) {
-                /* backslashreplace: the byte escapes as \xHH. */
-                ps_sub_emit_backslash(&g, c);
-                i++;
+                /* backslashreplace escapes each byte of the malformed sequence. */
+                for (int k = 0; k < consumed; k++) {
+                    ps_sub_emit_backslash(&g, (unsigned char)p[i + k]);
+                }
+                i += consumed;
                 continue;
             }
             {
-                char msg[160];
+                char msg[192];
                 if (why[0] == 'u') {
                     /* "unexpected end of data" names the whole partial
                        sequence, like CPython's decoder. */
@@ -572,6 +570,16 @@ void ps_sub_decode(int64_t n, const char *p, int enc, int err, PsBuf *out) {
                         enc == 1 ? "ascii" : "utf-8",
                         (long long)i,
                         (long long)(n - 1),
+                        why
+                    );
+                } else if (consumed > 1) {
+                    snprintf(
+                        msg,
+                        sizeof msg,
+                        "'%s' codec can't decode bytes in position %lld-%lld: %s",
+                        enc == 1 ? "ascii" : "utf-8",
+                        (long long)i,
+                        (long long)(i + consumed - 1),
                         why
                     );
                 } else {
