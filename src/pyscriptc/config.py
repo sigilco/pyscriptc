@@ -103,7 +103,7 @@ def entry_points(pyproject: Path) -> dict[str, str]:
         raise ConfigError(f"{pyproject}: [project.scripts] must be a table")
     out: dict[str, str] = {}
     for name, target in scripts.items():
-        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z_]\w*", name):
+        if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]*", name):
             raise ConfigError(f"{pyproject}: [project.scripts].{name!r} is not a valid console script name")
         if not isinstance(target, str):
             raise ConfigError(
