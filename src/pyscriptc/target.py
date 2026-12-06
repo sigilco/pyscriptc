@@ -10,13 +10,11 @@ interpreter, so a 3.11 host emits what a 3.14 host emits.
 from __future__ import annotations
 
 import json
-from pathlib import Path
-
-TARGET_FILE = Path(__file__).resolve().parent / "target.json"
+from importlib import resources
 
 
 def _read_target() -> dict[str, str]:
-    return json.loads(TARGET_FILE.read_text(encoding="utf-8"))
+    return json.loads(resources.files("pyscriptc").joinpath("target.json").read_text(encoding="utf-8"))
 
 
 _TARGET = _read_target()
