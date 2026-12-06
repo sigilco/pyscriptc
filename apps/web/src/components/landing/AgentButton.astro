@@ -1,7 +1,7 @@
 ---
-// Primary CTA: copies the agent setup prompt to the clipboard. Slice 7
-// wires the real prompt; until then it copies the placeholder prompt from
-// the messages file. If the clipboard is refused, the prompt is shown as
+// Primary CTA: copies the agent setup prompt to the clipboard. The prompt
+// text lives in src/data/agentPrompt.ts (also served at /agent.md and in the
+// llms exports). If the clipboard is refused, the prompt is shown as
 // selectable text instead.
 import { useI18n } from "../../i18n";
 
@@ -32,9 +32,10 @@ const i18n = useI18n();
 </div>
 
 <script>
+  import { AGENT_PROMPT } from "../../data/agentPrompt";
   import { m } from "../../i18n";
 
-  const PROMPT = m.landing_agent_prompt();
+  const PROMPT = AGENT_PROMPT;
   const COPIED = m.landing_agent_copied();
   const FALLBACK = m.landing_agent_fallback();
 
