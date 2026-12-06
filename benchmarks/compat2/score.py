@@ -162,7 +162,7 @@ def _build(
     started = time.monotonic()
     try:
         proc = subprocess.run(
-            [sys.executable, "-m", "pyscriptc", "compile", *args, "--skip-check"],
+            [sys.executable, "-m", "pyscriptc", "compile", *args, "--allow-host-libpython", "--skip-check"],
             cwd=cwd, env=env, capture_output=True, text=True, timeout=timeout,
         )  # fmt: skip
     except subprocess.TimeoutExpired:
