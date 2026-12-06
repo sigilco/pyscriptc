@@ -5,14 +5,14 @@
     "firstActivationEstimateBytes": 31910761
   },
   "current": {
-    "staticZstdBytes": 19350108,
+    "staticZstdBytes": 19350055,
     "pyodideTransferEstimateBytes": 6432504,
-    "firstActivationEstimateBytes": 25782612,
+    "firstActivationEstimateBytes": 25782559,
     "targetBudgetBytes": 26214400,
     "hardBudgetBytes": 36700160
   },
   "reduction": {
-    "bytes": 6128149,
+    "bytes": 6128202,
     "mib": 5.84
   },
   "localTiming": {
