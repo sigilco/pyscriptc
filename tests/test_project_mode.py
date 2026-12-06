@@ -192,8 +192,11 @@ def test_build_outside_a_project_refuses(tmp_path: Path) -> None:
 
 def test_entry_points_read_and_validate(tmp_path: Path) -> None:
     path = tmp_path / "pyproject.toml"
-    path.write_text("[project]\nname = 'x'\n\n[project.scripts]\nhello = 'mylib.hello:main'\nflat = 'cli:run'\n")
-    assert entry_points(path) == {"hello": "mylib.hello:main", "flat": "cli:run"}
+    path.write_text(
+        "[project]\nname = 'x'\n\n[project.scripts]\nhello = 'mylib.hello:main'\nflat = 'cli:run'\n"
+        "cao-server = 'cao.cli:main'\n"
+    )
+    assert entry_points(path) == {"hello": "mylib.hello:main", "flat": "cli:run", "cao-server": "cao.cli:main"}
     path.write_text("[project]\nname = 'x'\n")
     assert entry_points(path) == {}
     path.write_text("[project]\nname = 'x'\n\n[project.scripts]\nbad = 'nocolon'\n")
@@ -205,6 +208,26 @@ def test_entry_points_read_and_validate(tmp_path: Path) -> None:
     path.write_text("[project]\nname = 'x'\n\n[project.scripts]\nbad = 'm:not an attr'\n")
     with pytest.raises(ConfigError, match="attribute name"):
         entry_points(path)
+
+
+def test_hyphenated_script_name_builds_verbatim(tmp_path: Path) -> None:
+    root = write_project(
+        tmp_path,
+        "cao",
+        {
+            "src/cao/__init__.py": "",
+            "src/cao/cli.py": "def main() -> int:\n    print('cao')\n    return 0\n",
+        },
+        '[project]\nname = "cao"\nversion = "0.1.0"\n\n[project.scripts]\ncao-server = "cao.cli:main"\n',
+    )
+    got = run_cli("build", str(root), "--script", "cao-server", "--skip-check", "--out-dir", str(tmp_path / "build"))
+    assert got.returncode == 0, got.stderr
+    binary = Path(got.stdout.strip().splitlines()[-1])
+    assert binary.name == "cao-server"
+    assert binary.exists()
+    actual = subprocess.run([str(binary)], capture_output=True, text=True)
+    assert actual.returncode == 0
+    assert actual.stdout == "cao\n"
 
 
 def test_project_roots_default_and_override(tmp_path: Path) -> None:
