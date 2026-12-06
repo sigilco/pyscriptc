@@ -55,4 +55,5 @@ That prints `285`, the same value CPython returns, from a native binary.
   - [Diagnostic codes](/reference/diagnostics/)
   - [Mobile apps](/guide/mobile/)
   - [Browser playground](/reference/browser-playground/)
+  - [Direct WASM backend evaluation](/reference/wasm-backend-evaluation/)
   - [Stability and contracts](/reference/stability/)
