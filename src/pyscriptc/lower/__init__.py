@@ -68,7 +68,6 @@ from pyscriptc.lower._stmt import (
     _stmt_breaks_this_loop,
     _stmt_continues_this_loop,
 )
-from pyscriptc.mobile import MOBILE_EXCLUDED_SYMBOLS, is_mobile_target, mobile_fence_hint
 from pyscriptc.roots import RootSet
 from pyscriptc.stdlib_queue import (
     PACK_MODULES,
@@ -79,6 +78,7 @@ from pyscriptc.stdlib_queue import (
     staged_resources,
 )
 from pyscriptc.stdmore import PTR_CLASSES, member_callable, module_constant
+from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
 
@@ -842,8 +842,10 @@ class Lowerer(
         link an undefined symbol. The fence keeps the same code the desktop
         build gives and adds the mobile reason.
         """
-        if not is_mobile_target(self.target):
+        if not is_mobile_target_name(self.target):
             return
+        from pyscriptc.mobile import mobile_fence_hint
+
         hint = mobile_fence_hint(key)
         if hint is None:
             return
@@ -856,8 +858,10 @@ class Lowerer(
         mobile archive leaves out defines a known set of symbols, so a call
         that names one of them cannot link, whatever the surface is called.
         """
-        if not is_mobile_target(self.target):
+        if not is_mobile_target_name(self.target):
             return
+        from pyscriptc.mobile import MOBILE_EXCLUDED_SYMBOLS, mobile_fence_hint
+
         surface = MOBILE_EXCLUDED_SYMBOLS.get(symbol)
         if surface is None:
             return

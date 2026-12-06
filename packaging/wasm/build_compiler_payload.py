@@ -68,6 +68,7 @@ HOST_ONLY_FILES = {
     "mirlower.py",
     "mirprint.py",
     "mirverify.py",
+    "mobile.py",
     "onefile.py",
     "owninfer.py",
     "package.py",

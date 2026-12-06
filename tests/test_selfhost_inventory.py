@@ -20,7 +20,7 @@ def test_selfhost_inventory_distills_kernel_assessment(tmp_path: Path, monkeypat
     source = repo / "src" / "pyscriptc"
     source.mkdir(parents=True)
     (source / "webcompiler.py").write_text("# browser kernel\n")
-    (source / "mobile.py").write_text("# target policy\n")
+    (source / "targetfamilies.py").write_text("# target policy\n")
     (source / "runtime").mkdir()
     (source / "runtime" / "rt.c").write_text("/* host input */\n")
     assess = tmp_path / "assess.json"
@@ -39,7 +39,7 @@ def test_selfhost_inventory_distills_kernel_assessment(tmp_path: Path, monkeypat
                         "fences": 5,
                     },
                     {
-                        "file": "mobile.py",
+                        "file": "targetfamilies.py",
                         "status": "fully",
                         "definitions": 2,
                         "native": 2,
@@ -63,7 +63,7 @@ def test_selfhost_inventory_distills_kernel_assessment(tmp_path: Path, monkeypat
     assert inventory["summary"]["mixedModules"] == 1
     rows = {row["module"]: row for row in inventory["modules"]}
     assert rows["pyscriptc.webcompiler"]["plane"] == "mixed"
-    assert rows["pyscriptc.mobile"]["plane"] == "native-ready"
+    assert rows["pyscriptc.targetfamilies"]["plane"] == "native-ready"
     assert not any(row["file"].startswith("runtime/") for row in inventory["modules"])
 
 
