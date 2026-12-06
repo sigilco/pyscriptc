@@ -7,8 +7,9 @@ pattern that actually has two or more groups still raises ValueError here.
 Regex flavor: byte-oriented, no POSIX regcomp. Literal chars, '.',
 classes with ranges and negation, alternation, groups (capturing and
 '(?:)'), '*', '+', '?', '{m,n}' with a lazy suffix, anchors '^', '$',
-'\b', '\B', class escapes '\d\D\w\W\s\S', '\n\t\r\b', backreferences
-'\1'-'\9', and escaped punctuation. CPython flag ints are honored the
+'\b', '\B', absolute anchors '\A\Z\z', class escapes '\d\D\w\W\s\S',
+'\n\t\r\b', hex escapes '\xNN', octal escapes, backreferences '\1'-'\9',
+and escaped punctuation. CPython flag ints are honored the
 way a byte engine can: I folds ASCII case, M lets '^'/'$' see line
 bounds, S lets '.' match '\n', X strips whitespace and '#' comments
 outside classes, and A/U are no-ops on the ASCII alphabet. L, T,
@@ -25,6 +26,8 @@ enum {
     OP_CLASS,
     OP_BOL,
     OP_EOL,
+    OP_ABS_BOL,
+    OP_ABS_EOL,
     OP_WB,
     OP_NWB,
     OP_BACK,
@@ -200,7 +203,118 @@ static int has_top_alt(Comp *c) {
     return 0;
 }
 
-static void add_class_escape(Comp *c, Bits *bits, char e) {
+static int is_oct_digit(char ch) { return ch >= '0' && ch <= '7'; }
+
+static int hex_value(char ch) {
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+    }
+    if (ch >= 'a' && ch <= 'f') {
+        return ch - 'a' + 10;
+    }
+    if (ch >= 'A' && ch <= 'F') {
+        return ch - 'A' + 10;
+    }
+    return -1;
+}
+
+/* c->i is just after the escape letter. Return 1 for a decoded escape,
+0 when the letter does not start this escape form, and -1 after an error. */
+static int decode_hex_escape(Comp *c, char e, int *out) {
+    if (e != 'x') {
+        return 0;
+    }
+    if (c->i + 1 >= c->n) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    int hi = hex_value(c->p[c->i]);
+    int lo = hex_value(c->p[c->i + 1]);
+    if (hi < 0 || lo < 0) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    *out = hi * 16 + lo;
+    c->i += 2;
+    return 1;
+}
+
+static int decode_octal_escape(Comp *c, char e, int *out) {
+    int value;
+    if (e == '0') {
+        value = 0;
+    } else if (e >= '1' && e <= '7' && c->i + 1 < c->n && is_oct_digit(c->p[c->i]) &&
+               is_oct_digit(c->p[c->i + 1])) {
+        value = e - '0';
+    } else {
+        return 0;
+    }
+    int digits = 1;
+    while (digits < 3 && c->i < c->n && is_oct_digit(c->p[c->i])) {
+        value = value * 8 + (c->p[c->i] - '0');
+        c->i++;
+        digits++;
+    }
+    if (value > 255) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    *out = value;
+    return 1;
+}
+
+static int decode_single_escape(Comp *c, char e, int *out) {
+    int rc = decode_hex_escape(c, e, out);
+    if (rc != 0) {
+        return rc > 0;
+    }
+    rc = decode_octal_escape(c, e, out);
+    if (rc != 0) {
+        return rc > 0;
+    }
+    if (e == 'n') {
+        *out = '\n';
+        return 1;
+    }
+    if (e == 't') {
+        *out = '\t';
+        return 1;
+    }
+    if (e == 'r') {
+        *out = '\r';
+        return 1;
+    }
+    if (e == 'b') {
+        *out = '\b';
+        return 1;
+    }
+    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || (e >= '0' && e <= '9')) {
+        re_err(c, "bad escape");
+        return 0;
+    }
+    *out = (unsigned char)e;
+    return 1;
+}
+
+static int read_class_char(Comp *c, int *out) {
+    if (c->i >= c->n) {
+        re_err(c, "unterminated character set");
+        return 0;
+    }
+    if (c->p[c->i] != '\\') {
+        *out = (unsigned char)c->p[c->i++];
+        return 1;
+    }
+    if (c->i + 1 >= c->n) {
+        re_err(c, "bad escape");
+        return 0;
+    }
+    char e = c->p[c->i + 1];
+    c->i += 2;
+    return decode_single_escape(c, e, out);
+}
+
+static void add_class_escape(Bits *bits, char e) {
     if (e == 'd') {
         for (int ch = '0'; ch <= '9'; ch++) {
             bit_set(bits, ch);
@@ -240,35 +354,11 @@ static void add_class_escape(Comp *c, Bits *bits, char e) {
         bit_set(bits, '\v');
         return;
     }
-    if (e == 'S') {
-        for (int ch = 0; ch < 256; ch++) {
-            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f' && ch != '\v') {
-                bit_set(bits, ch);
-            }
+    for (int ch = 0; ch < 256; ch++) {
+        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f' && ch != '\v') {
+            bit_set(bits, ch);
         }
-        return;
     }
-    if (e == 'n') {
-        bit_set(bits, '\n');
-        return;
-    }
-    if (e == 't') {
-        bit_set(bits, '\t');
-        return;
-    }
-    if (e == 'r') {
-        bit_set(bits, '\r');
-        return;
-    }
-    if (e == 'b') {
-        bit_set(bits, '\b');
-        return;
-    }
-    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || (e >= '0' && e <= '9')) {
-        re_err(c, "bad escape");
-        return;
-    }
-    bit_set(bits, (unsigned char)e);
 }
 
 static void compile_class(Comp *c) {
@@ -286,40 +376,34 @@ static void compile_class(Comp *c) {
     }
     while (c->i < c->n && !(c->p[c->i] == ']' && !first)) {
         first = 0;
-        unsigned char ch;
-        if (c->p[c->i] == '\\') {
-            if (c->i + 1 >= c->n) {
-                re_err(c, "bad escape");
-                return;
-            }
+        if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
             char e = c->p[c->i + 1];
-            c->i += 2;
             if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
-                add_class_escape(c, &bits, e);
+                c->i += 2;
+                add_class_escape(&bits, e);
+                if (c->err) {
+                    return;
+                }
                 continue;
             }
-            add_class_escape(c, &bits, e);
-            ch = (unsigned char)e;
-            if (e == 'n') {
-                ch = '\n';
-            } else if (e == 't') {
-                ch = '\t';
-            } else if (e == 'r') {
-                ch = '\r';
-            } else if (e == 'b') {
-                ch = '\b';
-            }
-        } else {
-            ch = (unsigned char)c->p[c->i++];
+        }
+        int ch;
+        if (!read_class_char(c, &ch)) {
+            return;
         }
         if (c->i + 1 < c->n && c->p[c->i] == '-' && c->p[c->i + 1] != ']') {
             c->i++;
-            unsigned char end;
-            if (c->p[c->i] == '\\') {
-                re_err(c, "unsupported class range");
+            if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
+                char e = c->p[c->i + 1];
+                if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
+                    re_err(c, "unsupported class range");
+                    return;
+                }
+            }
+            int end;
+            if (!read_class_char(c, &end)) {
                 return;
             }
-            end = (unsigned char)c->p[c->i++];
             if (end < ch) {
                 re_err(c, "bad character range");
                 return;
@@ -327,12 +411,8 @@ static void compile_class(Comp *c) {
             for (int k = ch; k <= end; k++) {
                 bit_set(&bits, k);
             }
-        } else if (!(c->p[c->i - 1] == '\\' && (ch == 'd' || ch == 'w' || ch == 's'))) {
-            /* Single characters were already set for ordinary chars. Escapes that
-            expanded a set returned early. A plain character still needs a bit. */
-            if (c->i >= 1 && c->p[c->i - 1] != '\\') {
-                bit_set(&bits, ch);
-            }
+        } else {
+            bit_set(&bits, ch);
         }
     }
     if (c->i >= c->n || c->p[c->i] != ']') {
@@ -369,16 +449,38 @@ static void compile_escape(Comp *c) {
     }
     char e = c->p[++c->i];
     c->i++;
-    if (e >= '1' && e <= '9') {
-        int g = e - '0';
-        Op op = {OP_BACK, g, 0, 0};
+    if (e == 'A') {
+        Op op = {OP_ABS_BOL, 0, 0, 0};
         emit(c, op);
         return;
+    }
+    if (e == 'Z' || e == 'z') {
+        Op op = {OP_ABS_EOL, 0, 0, 0};
+        emit(c, op);
+        return;
+    }
+    if (e == '0' || (e >= '1' && e <= '9')) {
+        int ch;
+        int rc = decode_octal_escape(c, e, &ch);
+        if (rc < 0) {
+            return;
+        }
+        if (rc > 0) {
+            Op op = {OP_CHAR, 0, 0, ch};
+            emit(c, op);
+            return;
+        }
+        if (e >= '1' && e <= '9') {
+            int g = e - '0';
+            Op op = {OP_BACK, g, 0, 0};
+            emit(c, op);
+            return;
+        }
     }
     if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
         Bits bits;
         memset(&bits, 0, sizeof bits);
-        add_class_escape(c, &bits, e);
+        add_class_escape(&bits, e);
         c->bits = realloc(c->bits, (size_t)(c->nbits + 1) * sizeof(Bits));
         if (c->bits == NULL) {
             abort();
@@ -386,12 +488,6 @@ static void compile_escape(Comp *c) {
         c->bits[c->nbits] = bits;
         Op op = {OP_CLASS, c->nbits, 0, 0};
         c->nbits++;
-        emit(c, op);
-        return;
-    }
-    if (e == 'n' || e == 't' || e == 'r') {
-        char ch = e == 'n' ? '\n' : e == 't' ? '\t' : '\r';
-        Op op = {OP_CHAR, 0, 0, (unsigned char)ch};
         emit(c, op);
         return;
     }
@@ -405,11 +501,11 @@ static void compile_escape(Comp *c) {
         emit(c, op);
         return;
     }
-    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || e == '0') {
-        re_err(c, "bad escape");
+    int ch;
+    if (!decode_single_escape(c, e, &ch)) {
         return;
     }
-    Op op = {OP_CHAR, 0, 0, (unsigned char)e};
+    Op op = {OP_CHAR, 0, 0, ch};
     emit(c, op);
 }
 
@@ -799,6 +895,24 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             break;
         case OP_EOL:
             if (sp == e->tlen || (e->text[sp] == '\n' && ((e->flags & RE_M) || sp == e->tlen - 1))) {
+                pc++;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_ABS_BOL:
+            if (sp == 0) {
+                pc++;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_ABS_EOL:
+            if (sp == e->tlen) {
                 pc++;
                 break;
             }
