@@ -1,9 +1,9 @@
 /* The receipts page (served at /receipts/). It reads the shared site tokens in
-   theme.css: the same obsidian canvas, ink ladder, hairlines and logo blue as
+   theme.css: the same paper/graphite canvas, ink ladder, hairlines and logo blue as
    the landing page, the compat page and the compare page, so all four read as
    one site. No literal hex here: every color is a token, and every value has
-   a light-mode counterpart through [data-theme="light"]. No client JS: static
-   HTML. */
+   a dark-mode counterpart through [data-theme="dark"] and prefers-color-scheme.
+   No client JS: static HTML. */
 
 .receipts-body {
   background: var(--color-bg-base);
