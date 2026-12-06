@@ -49,6 +49,7 @@ from pyscriptc.lower._core import (
     _show,
     _type_kind,
     _type_rt,
+    _uses_temp_names,
     module_needs_slot,
 )
 from pyscriptc.lower._coro_adapter import coro_module  # noqa: F401  # moved-verbatim import
@@ -1640,6 +1641,12 @@ class Lowerer(
         else:
             self.global_slots[name] = {"type": typ, "active": False}
         self._activate_slot(name, node)
+        if self.prelude:
+            temps = {str(stmt.get("target")) for stmt in self.prelude if stmt.get("kind") == "assign"}
+            uses_temps = _uses_temp_names(value, temps)
+            self.prelude = []
+            if uses_temps:
+                self.fail(node, "PS2002", "a module assignment with temporary values is not lowered")
         init = self._global_set(name, value, span_of(node, self.filename))
         self.global_inits.append(init["expr"])
 
