@@ -1261,7 +1261,7 @@ MODULE_CLASSES: dict[str, tuple[str, ...]] = {
     "importlib.resources": ("Path",),
     "csv": ("CsvWriter", "CsvDictWriter"),
     "argparse": ("ArgParser", "Namespace", "SubParsers"),
-    "logging": ("StdLogger",),
+    "logging": ("Logger",),
     "urllib.request": ("HttpRequest", "HttpResponse"),
     "urllib.error": ("HTTPError", "URLError"),
     "queue": ("Queue", "Empty", "Full"),
@@ -1392,7 +1392,7 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
     "HttpServerWriter": [],
     "Namespace": [],
     # The logger carries the name getLogger recorded.
-    "StdLogger": [("_name", _S)],
+    "Logger": [("_name", _S)],
     # The archive handles are opaque runtime pointers: the member list lives
     # in the runtime record the open call returns.
     "TarFile": [],
@@ -1513,7 +1513,7 @@ PTR_CLASSES: frozenset[str] = (
         "SubParsers",
         "DefaultSelector",
         "Hash",
-        "StdLogger",
+        "Logger",
         # Runtime-owned pointer records already emitted as pointers; a module
         # slot keeps their identity instead of re-running the constructor.
         "BytesIO",
@@ -1539,8 +1539,6 @@ PTR_CLASSES: frozenset[str] = (
     }
 )
 
-# `Logger` is a common user class name, so the stdlib record uses the
-# collision-free internal name StdLogger.
 TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("pyscriptc_ndarray", "ndarray"): "ndarray",
     ("datetime", "date"): "Date",
@@ -1557,7 +1555,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("csv", "DictWriter"): "CsvDictWriter",
     ("argparse", "ArgumentParser"): "ArgParser",
     ("argparse", "Namespace"): "Namespace",
-    ("logging", "Logger"): "StdLogger",
+    ("logging", "Logger"): "Logger",
     ("re", "Pattern"): "Pattern",
     ("re", "Match"): "Match",
     ("hashlib", "sha256"): "Hash",
@@ -1678,7 +1676,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "popleft": {"params": [], "return": "elem", "symbol": "ps_deque_popleft"},
     },
     "Hmac": {"digest": sig([], _BY, "ps_hmac_finish")},
-    "StdLogger": {
+    "Logger": {
         "debug": sig([_S], _N, "ps_log_debug"),
         "info": sig([_S], _N, "ps_log_info"),
         "warning": sig([_S], _N, "ps_log_warning"),
@@ -1824,7 +1822,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "warnings": {"warn": sig([_S], _N, "ps_warn")},
     "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
     "logging": {
-        "getLogger": sig([_S], t_class("StdLogger"), "ps_log_new_ptr"),
+        "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         "debug": sig([_S], _N, "ps_island_log_debug"),
         "info": sig([_S], _N, "ps_island_log_info"),
         "warning": sig([_S], _N, "ps_island_log_warning"),
