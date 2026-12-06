@@ -15,7 +15,7 @@ from __future__ import annotations
 import ast
 
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import handle_type, type_ir
+from pyscriptc.ffitypes import handle_type, type_ir
 from pyscriptc.lower._core import _FUTURE_OK, Binding, Fence, _package_base
 from pyscriptc.lower._stdlib_shared import _ERASED_MODULES
 from pyscriptc.stdlib_queue import (
