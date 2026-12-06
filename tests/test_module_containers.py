@@ -151,6 +151,21 @@ def test_module_scope_container_one_allocation(tmp_path: Path) -> None:
     assert "call ptr @ps_global_get_ptr" in text
 
 
+def test_unannotated_list_of_tuples_fences_instead_of_crashing(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "table.py",
+        "TBL = [(1, 2), (3, 4)]\n\n\ndef probe() -> int:\n    return TBL[0][0]\n",
+    )
+    got = run_cli(
+        "compile", str(path), "--skip-check", "--emit", "bin", "--call", "probe", "-o", str(tmp_path / "table")
+    )
+    assert got.returncode == 3
+    assert "PS2002" in got.stderr
+    assert "temporary values" in got.stderr
+    assert "KeyError" not in got.stderr
+
+
 def test_definition_only_module_stays_definition_only() -> None:
     from pyscriptc.lower import lower_source
 

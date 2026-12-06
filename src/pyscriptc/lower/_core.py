@@ -362,6 +362,18 @@ def _module_closed(value: dict[str, Any]) -> bool:
     return True
 
 
+def _uses_temp_names(value: dict[str, Any], names: set[str]) -> bool:
+    """Whether a lowered value references one of the temporary names."""
+    if value.get("kind") == "name" and value.get("id") in names:
+        return True
+    for child in value.values():
+        if isinstance(child, dict) and _uses_temp_names(child, names):
+            return True
+        if isinstance(child, list) and any(isinstance(item, dict) and _uses_temp_names(item, names) for item in child):
+            return True
+    return False
+
+
 def module_needs_slot(value: dict[str, Any]) -> bool:
     """A module value whose reads must be the same object every time.
 
