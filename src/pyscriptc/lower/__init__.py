@@ -2564,7 +2564,7 @@ def render_fences(module: dict[str, Any], source: str) -> str:
             names.add(def_name)
         return names
 
-    from pyscriptc.coverage import family_of
+    from pyscriptc.fencefamilies import family_of
 
     def _resolves_to(fence: dict[str, Any]) -> set[str]:
         msg: str = fence["message"] if "message" in fence else ""
