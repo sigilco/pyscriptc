@@ -137,6 +137,8 @@ export function useI18n() {
       docsCta: m.landing_docs_cta(),
       installCmd: m.landing_install_cmd(),
       pypiDownloads: (count: string) => m.landing_pypi_downloads({ count }),
+      installCopyLabel: m.landing_install_copy_label(),
+      installCopied: m.landing_install_copied(),
       gainOneFileTitle: m.landing_gain_onefile_title(),
       gainOneFileDesc: m.landing_gain_onefile_desc(),
       gainSpeedUnit: m.landing_gain_speed_title(),
@@ -160,6 +162,8 @@ export function useI18n() {
       metricTime: m.landing_metric_time(),
       seriesNative: m.landing_series_native(),
       seriesPython: m.landing_series_python(),
+      barRatio: (native: string, pct: number, python: string) =>
+        m.landing_bar_ratio({ native, pct, python }),
       faqHeading: m.landing_faq_heading(),
       faq: [
         { q: m.landing_faq_1_q(), a: m.landing_faq_1_a() },
@@ -183,8 +187,6 @@ export function useI18n() {
       editorPlayground: m.landing_editor_playground(),
       termHeading: m.landing_term_heading(),
       termSub: m.landing_term_sub(),
-      termPause: m.landing_term_pause(),
-      termResume: m.landing_term_resume(),
       termReplay: m.landing_term_replay(),
       termColPython: m.landing_term_col_python(),
       termColNative: m.landing_term_col_native(),

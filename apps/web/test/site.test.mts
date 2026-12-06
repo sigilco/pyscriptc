@@ -370,6 +370,29 @@ test("the docs sidebar lists the compare pages", () => {
   assert.ok(config.includes('position: "header"'), "the options menu (theme switch) sits in the header");
 });
 
+// -- landing measured bars (issue #1572) --
+
+test("measured bar track and fill are block-level so width and height apply", () => {
+  // Regression: the bars are spans; without display:block the percentage
+  // width and the 10px track height are ignored and nothing renders.
+  const css = readFileSync(join(webRoot, "src", "styles", "landing.css"), "utf8");
+  for (const cls of ["ld-bar-track", "ld-bar-fill"]) {
+    const rule = new RegExp(`\\.${cls}\\s*\\{[^}]*display:\\s*block`, "s");
+    assert.ok(rule.test(css), `.${cls} must be display:block or the bars collapse`);
+  }
+});
+
+test("every measured bar renders with a nonzero width", { skip: !hasDist }, () => {
+  const html = readFileSync(join(distDir, "index.html"), "utf8");
+  const widths = [...html.matchAll(/class="ld-bar-fill[^"]*"[^>]*style="width:([\d.]+)%/g)].map((m) =>
+    Number.parseFloat(m[1]),
+  );
+  assert.ok(widths.length >= 4, `expected at least 4 bar fills, found ${widths.length}`);
+  for (const w of widths) {
+    assert.ok(w > 0, `a measured bar has zero width (${w}%)`);
+  }
+});
+
 // -- scripts keep working (the check that caught theme.css) --
 
 test("assemble refuses to ship a tree without every part", () => {
