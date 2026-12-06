@@ -15,6 +15,7 @@ const RT_OBJECTS = [
 const zstdDecoder = new ZSTDDecoder();
 const zstdReady = zstdDecoder.init();
 const memoryAssets = new Map();
+const modulePromises = new Map();
 let apiPromise = null;
 let ready = false;
 
@@ -77,6 +78,21 @@ async function compileStreaming(name) {
   return WebAssembly.compile(await readBuffer(name));
 }
 
+function getToolModule(api, name) {
+  if (!modulePromises.has(name)) {
+    const promise = api.getModule(name);
+    modulePromises.set(name, promise);
+    promise.catch(() => modulePromises.delete(name));
+  }
+  return modulePromises.get(name);
+}
+
+function warmCompilerModules(api) {
+  void Promise.all([getToolModule(api, 'clang22'), getToolModule(api, 'lld22')])
+    .then(() => postMessage({ type: 'toolchain-warm' }))
+    .catch(() => {});
+}
+
 async function boot() {
   if (!apiPromise) {
     apiPromise = (async () => {
@@ -108,15 +124,16 @@ self.onmessage = async (event) => {
     if (!ready) {
       ready = true;
       postMessage({ type: 'ready' });
+      warmCompilerModules(api);
     }
     if (type !== 'compile') return;
     postMessage({ id, type: 'progress', stage: 'clang', detail: 'Compiling LLVM with browser clang' });
     await api.ready;
     api.memfs.addFile('input.ll', event.data.llvm);
-    const clang = await api.getModule('clang22');
+    const clang = await getToolModule(api, 'clang22');
     await api.run(clang, 'clang', '-cc1', '-emit-obj', '-disable-free', '-triple', 'wasm32-wasip1', '-ferror-limit', '19', '-O2', '-o', 'input.o', '-x', 'ir', 'input.ll');
     postMessage({ id, type: 'progress', stage: 'lld', detail: 'Linking the WASI executable' });
-    const lld = await api.getModule('lld22');
+    const lld = await getToolModule(api, 'lld22');
     await api.run(lld, 'wasm-ld', '--export-dynamic', '-z', 'stack-size=1048576', '--max-memory=268435456', '-Llib/wasm32-wasip1', 'lib/wasm32-wasip1/crt1.o', 'input.o', ...RT_OBJECTS, '-lc', '-lm', '-lclang_rt.builtins', '-o', 'out.wasm');
     const bytes = api.memfs.getFileContents('out.wasm');
     postMessage({ id, type: 'result', wasm: bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) });

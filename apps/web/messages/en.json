@@ -118,5 +118,7 @@
   "pg_activation": "activation",
   "pg_frontend": "frontend",
   "pg_link": "link",
-  "pg_round_trip": "compile + run"
+  "pg_round_trip": "compile + run",
+  "pg_live_on": "Live preview on",
+  "pg_live_off": "Live preview off"
 }
