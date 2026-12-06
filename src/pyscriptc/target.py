@@ -11,9 +11,13 @@ from __future__ import annotations
 
 import json
 from importlib import resources
+from pathlib import Path
 
 
 def _read_target() -> dict[str, str]:
+    direct = Path(__file__).with_name("target.json")
+    if direct.is_file():
+        return json.loads(direct.read_text(encoding="utf-8"))
     return json.loads(resources.files("pyscriptc").joinpath("target.json").read_text(encoding="utf-8"))
 
 
