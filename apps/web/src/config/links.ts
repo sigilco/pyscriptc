@@ -1,5 +1,5 @@
 export const siteLinks = {
-  playground: import.meta.env.PUBLIC_PLAYGROUND_URL || "#playground",
+  playground: import.meta.env.PUBLIC_PLAYGROUND_URL || "/playground/",
   docs: import.meta.env.PUBLIC_DOCS_URL || "/docs/",
   compat: import.meta.env.PUBLIC_COMPAT_URL || "/compat/",
   compare: import.meta.env.PUBLIC_COMPARE_URL || "/compare/",
