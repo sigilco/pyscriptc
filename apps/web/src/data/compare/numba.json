@@ -1,0 +1,81 @@
+{
+  "slug": "numba",
+  "name": "Numba",
+  "kind": "JIT compiler",
+  "cardLine": "Pick Numba if: you want to speed up numeric functions in place.",
+  "title": "pyscriptc or Numba: which should compile your Python?",
+  "description": "Numba JIT-compiles decorated functions inside a running Python process; pyscriptc compiles a typed subset to a standalone native binary ahead of time. Which should compile your Python, and when.",
+  "shortAnswer": "Choose Numba if you want decorated numeric or array functions to run faster inside a running Python process. Choose pyscriptc if you want a standalone native program compiled once, before distribution, with no Python needed on the target.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You want to ship a program, not accelerate functions in place",
+    "You want the build to name what it cannot compile"
+  ],
+  "picksTool": [
+    "Your hot code is numeric or array-heavy inside a Python app",
+    "You want JIT speed with no build step",
+    "Object mode can cover what nopython mode cannot"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Python functions, decorated with @jit or @njit",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "Machine code inside the running Python process",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "No; argument types are inferred at call time",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "nopython mode supports a documented subset; object mode covers the rest",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Object mode falls back to the interpreter",
+      "src": [0, 1]
+    }
+  ],
+  "howWeChecked": "Numba facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.pages.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "Numba documentation",
+      "url": "https://numba.readthedocs.io/en/stable/"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in Numba alternative?",
+      "a": "No. Numba accelerates decorated functions inside a running Python process; pyscriptc compiles a typed subset into a standalone program. They solve different problems: in-place speedup versus a shippable binary.",
+      "src": [0]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite. The comparison guide's single-machine micro-benchmark ran a numeric loop through Numba's nopython mode about 40x faster than Python 3.14, while the dict-heavy task stayed within one order of magnitude for every tool; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Numba decorates functions at run time; pyscriptc compiles the typed subset ahead of time. Neither changes your source language.",
+      "src": []
+    }
+  ]
+}
