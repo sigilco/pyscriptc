@@ -119,6 +119,23 @@ def test_copy_on_alias_inside_function_fences(tmp_path: Path) -> None:
     )
 
 
+def test_module_list_of_tuple_constants_reads_in_function(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tupleconst.py",
+        "PHRASES = [('x', 'label'), ('y', 'other')]\n\n\n"
+        "def f() -> str:\n"
+        "    out = ''\n"
+        "    for pat, label in PHRASES:\n"
+        "        out = out + pat + label + ';'\n"
+        "    return out + PHRASES[0][1]\n\n\n"
+        "print(f())\n",
+    )
+    got = run_cli("compile", str(path), "--run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip() == "xlabel;yother;label"
+
+
 def test_reads_of_module_constant_still_lower(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,

@@ -1906,6 +1906,19 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 typ = self._tuple_type([elem["type"] for elem in elems], node)
                 return {"kind": "tuple-const", "elems": elems, "type": typ}
             return None
+        if isinstance(node, ast.List) and node.elts and not any(isinstance(elt, ast.Starred) for elt in node.elts):
+            elems = [self._module_fold(elt) for elt in node.elts]
+            if all(e is not None and e.get("type") is not None for e in elems):
+                elem_type = elems[0]["type"]
+                if all(types_equal(elem_type, elem["type"]) for elem in elems[1:]):
+                    typ = {"kind": "list", "elem": elem_type}
+                    return {
+                        "kind": "list",
+                        "elems": elems,
+                        "type": typ,
+                        "span": span_of(node, self.filename),
+                    }
+            return None
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
             if node.value.id in self.constants:
                 found = self.constants[node.value.id]

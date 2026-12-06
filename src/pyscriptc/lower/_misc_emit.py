@@ -526,8 +526,8 @@ class MiscEmitMixin:
             if _node_kind(value) != "const":
                 self.fail(stmt, "PS2002", "a module assignment must be a constant")
             elems.append(value)
-        self._tuple_type([elem["type"] for elem in elems], node)
-        self._store_constant(name, {"kind": "tuple-const", "elems": elems}, stmt)
+        typ = self._tuple_type([elem["type"] for elem in elems], node)
+        self._store_constant(name, {"kind": "tuple-const", "elems": elems, "type": typ}, stmt)
 
     def _is_none(self, node: ast.Compare, span: dict[str, Any], negated: bool) -> dict[str, Any]:
         left, right = node.left, node.comparators[0]
@@ -552,6 +552,32 @@ class MiscEmitMixin:
         if slot is None or not slot.get("active"):
             return None
         return node.id
+
+    def _reify_module_constant(self, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """The read-time expression for a stored module constant.
+
+        Tuple fields are compile-time records, not IR expressions. Materialize
+        them where the constant is read so a list of tuples can re-emit inside
+        a function body without dangling module-scope temporaries.
+        """
+        kind = value.get("kind")
+        if kind == "tuple-const":
+            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            return self._materialize_tuple(elems, span)
+        if kind == "list":
+            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            return {**value, "elems": elems, "span": span}
+        if kind == "dict":
+            pairs = [
+                {
+                    **pair,
+                    "key": self._reify_module_constant(pair["key"], span),
+                    "value": self._reify_module_constant(pair["value"], span),
+                }
+                for pair in value["pairs"]
+            ]
+            return {**value, "pairs": pairs, "span": span}
+        return {**value, "span": span}
 
     def _materialize_tuple(
         self, elems: list[dict[str, Any]], span: dict[str, Any], node: ast.AST | None = None
