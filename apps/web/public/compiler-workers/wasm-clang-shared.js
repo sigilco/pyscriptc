@@ -405,7 +405,8 @@ class App {
     const origFstat = wasi_snapshot_preview1.fd_filestat_get;
     wasi_snapshot_preview1.fd_filestat_get = function(fd, buf, ...rest) {
       const ret = origFstat.call(this, fd, buf, ...rest);
-      if (ret === 0) {
+      app.mem.check();
+      if (ret === 0 && app.mem.u8[buf + 16] === 4) {  // FILETYPE_REGULAR_FILE
         if (writeFds.has(fd)) {
           fillSize(buf, writeFds.get(fd).len);
         } else if (openPaths.has(fd)) {
@@ -420,8 +421,8 @@ class App {
         dirfd, flags, pathPtr, pathLen, buf, ...rest) {
       const ret = origPathFstat.call(this, dirfd, flags, pathPtr, pathLen,
                                      buf, ...rest);
-      if (ret === 0) {
-        app.mem.check();
+      app.mem.check();
+      if (ret === 0 && app.mem.u8[buf + 16] === 4) {  // FILETYPE_REGULAR_FILE
         const size = lookupSize(app.mem.readStr(pathPtr, pathLen));
         if (size !== null) fillSize(buf, size);
       }
