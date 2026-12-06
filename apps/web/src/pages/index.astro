@@ -6,6 +6,7 @@ import TerminalPreview from "../components/landing/TerminalPreview.astro";
 import EditorSlot from "../components/landing/EditorSlot.astro";
 import TaxonomySection from "../components/landing/TaxonomySection.astro";
 import MeasuredSection from "../components/landing/MeasuredSection.astro";
+import CompatTeaser from "../components/landing/CompatTeaser.astro";
 import FaqSection from "../components/landing/FaqSection.astro";
 import LandingCta from "../components/landing/LandingCta.astro";
 import Footer from "../components/Footer.astro";
@@ -54,10 +55,11 @@ const description = i18n.landing.heroSub;
     <main id="main-content" class="relative overflow-x-hidden flex flex-col w-full">
       <LandingHero />
       <GainsRow />
-      <TerminalPreview />
-      <EditorSlot />
-      <TaxonomySection />
       <MeasuredSection />
+      <TerminalPreview />
+      <TaxonomySection />
+      <EditorSlot />
+      <CompatTeaser />
       <FaqSection />
       <LandingCta />
     </main>

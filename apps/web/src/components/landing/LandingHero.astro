@@ -1,44 +1,64 @@
 ---
 // Landing hero: the package-word mesh (hero motion layer only), the H1,
-// the agent setup CTA and the docs link. Copy comes from paraglide
+// the agent setup CTA and the docs link. The mesh is a purely decorative
+// background layer: pointer-events none, aria-hidden, no focusable nodes,
+// sparse enough that no word sits behind the heading, paragraph or CTAs,
+// and static under prefers-reduced-motion. Copy comes from paraglide
 // messages; the mesh is deterministic CSS, no JS.
 import { siteLinks } from "../../config/links";
 import { useI18n } from "../../i18n";
 import siteStats from "../../data/siteStats.json";
 import { TOP_100_PYPI_PACKAGES } from "../HeroMeshGrid";
 import AgentButton from "./AgentButton.astro";
+import InstallChip from "./InstallChip.astro";
 
 const i18n = useI18n();
 const pypiDownloads = new Intl.NumberFormat("en-US").format(siteStats.pypiMonthlyDownloads);
 
-const COLS = 9;
-const ROWS = 11;
+const COLS = 8;
+const ROWS = 7;
 const TOTAL = COLS * ROWS;
+
+// Central keep-out: the copy block is centered, so cells in the middle
+// band never render. The outer two columns survive at every row and the
+// top and bottom rows survive at every column.
+const KEEP_OUT_COLS = [2, 3, 4, 5];
+const KEEP_OUT_ROWS = [1, 2, 3, 4, 5];
 
 interface MeshCell {
   name: string;
   color: string;
   delay: string;
+  col: number;
+  row: number;
 }
 
-const cells: MeshCell[] = Array.from({ length: TOTAL }, (_, i) => {
-  const name = TOP_100_PYPI_PACKAGES[i % TOP_100_PYPI_PACKAGES.length];
+const cells: MeshCell[] = [];
+for (let i = 0; i < TOTAL; i++) {
+  const col = i % COLS;
+  const row = Math.floor(i / COLS);
+  if (KEEP_OUT_COLS.includes(col) && KEEP_OUT_ROWS.includes(row)) continue;
+  const name = TOP_100_PYPI_PACKAGES[(i * 7) % TOP_100_PYPI_PACKAGES.length];
   let hash = 0;
   for (const ch of name) hash = (hash + ch.charCodeAt(0)) % 5;
-  const lit = (i * 7) % 11 < 3 && !(COLS > 6 && i % COLS >= 2 && i % COLS <= COLS - 3);
-  const delay = lit ? -(1.9 + (i % 5) * 0.15) : ((i * 13) % 90) / 10;
-  return {
+  const delay = -(((i * 13) % 45) / 10);
+  cells.push({
     name,
     color: hash < 2 ? "var(--motion-yellow)" : "var(--motion-teal)",
     delay: `${delay.toFixed(2)}s`,
-  };
-});
+    col,
+    row,
+  });
+}
 ---
 
 <section class="ld-hero" aria-labelledby="landing-hero-title">
   <div class="ld-hero-mesh" aria-hidden="true">
     {cells.map((cell) => (
-      <span class="ld-mesh-word" style={`color:${cell.color};animation-delay:${cell.delay}`}>
+      <span
+        class="ld-mesh-word"
+        style={`grid-column:${cell.col + 1};grid-row:${cell.row + 1};color:${cell.color};animation-delay:${cell.delay}`}
+      >
         {cell.name}
       </span>
     ))}
@@ -58,7 +78,9 @@ const cells: MeshCell[] = Array.from({ length: TOTAL }, (_, i) => {
         {i18n.landing.docsCta}
       </a>
     </div>
-    <div class="ld-hero-install">{i18n.landing.installCmd}</div>
+    <div class="ld-hero-install">
+      <InstallChip />
+    </div>
     <div class="ld-hero-proof">{i18n.landing.pypiDownloads(pypiDownloads)}</div>
   </div>
 </section>
