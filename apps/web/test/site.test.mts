@@ -40,6 +40,7 @@ test("deploy tree carries the three site parts", { skip: !hasDeploy }, () => {
     "receipts/index.html",
     "receipts/data/receipts.json",
     "examples/index.html",
+    "agent.md",
   ]) {
     assert.ok(existsSync(join(deploy, rel)), `missing ${rel}`);
   }
@@ -67,6 +68,27 @@ test("llms.txt lists every public data file exactly once", { skip: !hasDeploy },
     assert.equal(count, 1, "data section duplicated");
     assert.ok(text.includes(`[${name}](`), `${name} missing from llms.txt`);
   }
+});
+
+test("agent.md ships the setup prompt and the llms exports carry the agent section", { skip: !hasDeploy }, () => {
+  const agentMd = readFileSync(join(deploy, "agent.md"), "utf8");
+  const prompt = readFileSync(join(webRoot, "src", "data", "agentPrompt.ts"), "utf8");
+  const lifted = /export const AGENT_PROMPT = `([\s\S]*?)`;/.exec(prompt)?.[1];
+  assert.ok(lifted, "AGENT_PROMPT not found in agentPrompt.ts");
+  assert.ok(agentMd.includes(lifted), "agent.md does not carry the prompt verbatim");
+  for (const name of ["llms.txt", "llms-full.txt"]) {
+    const text = readFileSync(join(deploy, name), "utf8");
+    assert.equal(text.split("## Agent Setup").length - 1, 1, `${name} agent section duplicated or missing`);
+  }
+});
+
+test("the agent prompt has one source", () => {
+  const prompt = readFileSync(join(webRoot, "src", "data", "agentPrompt.ts"), "utf8");
+  assert.ok(/export const AGENT_PROMPT = `[^`]+`;/.test(prompt), "agentPrompt.ts must export a backtick-free template literal");
+  const button = readFileSync(join(webRoot, "src", "components", "landing", "AgentButton.astro"), "utf8");
+  assert.ok(button.includes("data/agentPrompt"), "the button must read the shared prompt file");
+  const assembler = readFileSync(join(webRoot, "scripts", "assemble.mts"), "utf8");
+  assert.ok(assembler.includes("agent.md"), "the assembler must ship agent.md");
 });
 
 test("no placeholder survives in a built page", { skip: !hasDeploy }, () => {

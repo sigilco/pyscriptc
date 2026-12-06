@@ -7,6 +7,7 @@
 //   deploy/compare/        the compare page      (apps/web dist/compare, base /compare)
 //   deploy/receipts/       the receipts page     (apps/web dist/receipts, base /receipts)
 //   deploy/examples/       the examples page     (apps/web dist/examples, base /examples)
+//   deploy/agent.md        the agent entry point (built from src/data/agentPrompt.ts)
 //   deploy/_headers        response headers      (apps/web/_headers)
 //   deploy/_redirects      /docs, /compat, /compare, /receipts and /examples 308 to their trailing-slash form
 //   deploy/sitemap.xml     every HTML page in the tree, generated here
@@ -58,6 +59,7 @@ const REQUIRED = [
   "receipts/data/receipts.json",
   "examples/index.html",
   "sitemap.xml",
+  "agent.md",
 ];
 
 function fail(message: string): never {
@@ -107,6 +109,11 @@ appendLlmsDataSection();
 // llms exports for the non-docs pages.
 writeSitemap();
 appendLlmsSiteSection();
+
+// The agent entry point: agent.md at the deploy root plus an Agent section
+// on the root llms exports. The prompt text is lifted verbatim from
+// src/data/agentPrompt.ts so the button, agent.md and llms.txt cannot drift.
+writeAgentFiles();
 
 const problems: string[] = [];
 for (const rel of REQUIRED) {
@@ -290,6 +297,82 @@ function appendLlmsSiteSection(): void {
   const targets: Array<[string, string, string]> = [
     ["llms.txt", "## Site Pages", shortSection],
     ["llms-full.txt", "## Site Pages Reference", fullSection],
+  ];
+  for (const [name, marker, section] of targets) {
+    const path = join(deploy, name);
+    if (!existsSync(path)) fail(`${name} not found in deploy: run the docmd build first`);
+    const text = readFileSync(path, "utf8");
+    const head = text.includes("\n" + marker) ? text.split("\n" + marker, 1)[0] : text;
+    writeFileSync(path, head.trimEnd() + "\n\n" + section, "utf8");
+  }
+}
+
+// -- agent entry point --
+
+function agentPrompt(): string {
+  const source = readFileSync(join(webRoot, "src", "data", "agentPrompt.ts"), "utf8");
+  const match = /export const AGENT_PROMPT = `([\s\S]*?)`;/.exec(source);
+  if (!match) fail("cannot lift AGENT_PROMPT from src/data/agentPrompt.ts");
+  return match[1];
+}
+
+function writeAgentFiles(): void {
+  const site = SITE_ORIGIN;
+  const skillUrl = "https://github.com/sigilco/pyscriptc/blob/master/skills/pyscriptc/SKILL.md";
+  const prompt = agentPrompt();
+
+  const agentMd = `# pyscriptc for agents
+
+pyscriptc compiles typed Python into a native program that runs without
+Python installed. Parts it cannot compile yet can run on Python, as islands
+inside the program. This file is the agent entry point; the user docs are at
+${site}/docs/ and the llms export at ${site}/llms.txt.
+
+## Setup prompt
+
+The landing page button "Set up with your agent" copies this prompt:
+
+\`\`\`
+${prompt}
+\`\`\`
+
+## Command map
+
+- \`uv tool install pyscriptc\`, then \`pyscriptc doctor\` checks the toolchain.
+- \`pyscriptc assess FILE\` reports what is native, island or blocked per definition.
+- \`pyscriptc compile FILE --emit bin -o app\` builds the binary; \`./app\` runs it.
+- \`pyscriptc verify FILE\` compiles, runs the program under Python 3.14 and natively, and byte-compares stdout, stderr and the exit code.
+- \`pyscriptc coverage FILE\` lists every fence with file, line and a typed idiom hint.
+- \`pyscriptc explain CODE\` describes one diagnostic code.
+- \`pyscriptc reduce FILE --fence CODE\` shrinks a refusal to a minimal reproducer.
+- \`pyscriptc logs\` prints the audit-log path and its last lines.
+
+## Skill and docs
+
+A skill that teaches an agent the check, annotate and compile loop lives in
+the repository at [skills/pyscriptc/SKILL.md](${skillUrl}). Typing rules are
+in the docs at ${site}/docs/guide/python-subset/ and the agent-facing style
+rules in the repository at .agents/docs/python-style.md. Numbered runtime
+differences from Python are in ${site}/docs/reference/divergences/. Live
+per-module and per-builtin support status is the compat data under
+${site}/compat/data/.
+`;
+  writeFileSync(join(deploy, "agent.md"), agentMd, "utf8");
+
+  const shortSection =
+    "## Agent Setup\n\n" +
+    `Agents start at [agent.md](${site}/agent.md): the setup prompt the landing button copies, the command map, and pointers to the docs, the repository skill at ${skillUrl} and the compat data.\n`;
+  const fullSection =
+    "## Agent Setup Reference\n\n" +
+    `### [agent.md](${site}/agent.md)\nDescription: the agent entry point for pyscriptc.\nDirect link: ${site}/agent.md\n\n` +
+    "Setup prompt (what the landing button copies):\n\n" +
+    "```\n" +
+    prompt +
+    "\n```\n\n---\n";
+
+  const targets: Array<[string, string, string]> = [
+    ["llms.txt", "## Agent Setup", shortSection],
+    ["llms-full.txt", "## Agent Setup Reference", fullSection],
   ];
   for (const [name, marker, section] of targets) {
     const path = join(deploy, name);

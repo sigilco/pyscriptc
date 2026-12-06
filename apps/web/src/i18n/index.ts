@@ -134,7 +134,6 @@ export function useI18n() {
       agentCta: m.landing_agent_cta(),
       agentCopied: m.landing_agent_copied(),
       agentFallback: m.landing_agent_fallback(),
-      agentPrompt: m.landing_agent_prompt(),
       docsCta: m.landing_docs_cta(),
       installCmd: m.landing_install_cmd(),
       gainOneFileTitle: m.landing_gain_onefile_title(),
