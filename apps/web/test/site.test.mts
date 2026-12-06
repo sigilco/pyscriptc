@@ -149,11 +149,18 @@ test("the nightly carries the R0 lane", () => {
   assert.ok(workflow.includes("nightly-failure"));
 });
 
-test("the compat page shows the R0 rate with its denominator", () => {
+test("the compat page is data-driven and shows the redesign seams", () => {
   const page = readFileSync(join(repoRoot, "apps", "web", "src", "pages", "compat", "index.astro"), "utf8");
-  assert.ok(page.includes("data.ladder.r0"), "the page reads the r0 section");
-  assert.ok(page.includes("r0.total"), "the page shows the corpus size");
-  assert.ok(page.includes("r0.history"), "the page shows the trend");
+  assert.ok(page.includes("data/compat/compat.json"), "the page reads the compat data");
+  assert.ok(page.includes("buildEntries"), "the page builds the entry model from the data");
+  assert.ok(page.includes("getHeatRows"), "the page renders the per-category heat grids");
+  const explorer = readFileSync(
+    join(repoRoot, "apps", "web", "src", "components", "compat", "CompatExplorer.tsx"),
+    "utf8",
+  );
+  assert.ok(explorer.includes("table-scroll"), "the table sits in a fixed-height scroll box");
+  const css = readFileSync(join(repoRoot, "apps", "web", "src", "styles", "compat.css"), "utf8");
+  assert.ok(css.includes("position: sticky"), "the table header is sticky");
 });
 
 test("the compare page claims only the reproducible baseline", () => {

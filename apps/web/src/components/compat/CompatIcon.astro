@@ -1,0 +1,26 @@
+---
+// One compat glyph (verdict or kind) as inline SVG. The path data lives in
+// lib/compat-icons.ts so the React island draws the same shapes.
+import { COMPAT_ICONS } from "../../lib/compat-icons";
+
+interface Props {
+  name: string;
+  size?: number;
+}
+
+const { name, size = 14 } = Astro.props;
+---
+
+<svg
+  aria-hidden="true"
+  width={size}
+  height={size}
+  viewBox="0 0 24 24"
+  fill="none"
+  stroke="currentColor"
+  stroke-width="2"
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  style="flex:none"
+  set:html={COMPAT_ICONS[name] ?? ""}
+/>
