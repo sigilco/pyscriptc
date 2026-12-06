@@ -1,18 +1,18 @@
 {
-  "generatedAt": "2026-12-06T08:35:00Z",
+  "generatedAt": "2026-12-06T09:21:21Z",
   "baseline": {
     "receipt": "docs/superpowers/plans/wasm-compiler-spike-receipt.json",
     "firstActivationEstimateBytes": 31910761
   },
   "current": {
-    "staticZstdBytes": 19350055,
+    "staticZstdBytes": 19350085,
     "pyodideTransferEstimateBytes": 6432504,
-    "firstActivationEstimateBytes": 25782559,
+    "firstActivationEstimateBytes": 25782589,
     "targetBudgetBytes": 26214400,
     "hardBudgetBytes": 36700160
   },
   "reduction": {
-    "bytes": 6128202,
+    "bytes": 6128172,
     "mib": 5.84
   },
   "localTiming": {
