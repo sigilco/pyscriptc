@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import subprocess
 import sys
 import zipfile
 from pathlib import Path
@@ -36,6 +38,31 @@ def test_compile_source_returns_standalone_wasm_llvm() -> None:
     assert isinstance(llvm, str)
     assert "define i32 @__main_argc_argv" in llvm
     assert "declare ptr @ps_island_start" not in llvm
+
+
+def test_browser_kernel_excludes_host_toolchain_plane() -> None:
+    probe = r"""
+import json
+import sys
+before = set(sys.modules)
+from pyscriptc.webcompiler import compile_source
+result = compile_source("def main() -> int:\n    return 0\n")
+modules = sorted(m for m in sys.modules if m.startswith("pyscriptc") and m not in before)
+print(json.dumps({"success": result["success"], "modules": modules}))
+"""
+    proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True)
+    payload = json.loads(proc.stdout)
+    assert payload["success"] is True
+    host_plane = {
+        "pyscriptc.embed",
+        "pyscriptc.rtcache",
+        "pyscriptc.zigshim",
+        "pyscriptc.licenses",
+        "pyscriptc.sitedeps",
+        "pyscriptc.stdlibzip",
+        "pyscriptc.cachetemp",
+    }
+    assert host_plane.isdisjoint(payload["modules"])
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
