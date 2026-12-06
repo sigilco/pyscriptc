@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-06",
-  "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
+  "commit": "370d2b7f61dc7581e96f1c7eb84faba85537d134",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-06",
-    "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
+    "commit": "370d2b7f61dc7581e96f1c7eb84faba85537d134",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3789
+    "fences": 3793
   },
   "builtins": [
     {
@@ -1872,7 +1872,7 @@
         "blocked": 61
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 187,
+      "fences": 191,
       "definitions": 133,
       "fenced_definitions": 70,
       "top_families": [
@@ -1892,7 +1892,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 107
+          "count": 109
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1944,
+      "count": 1946,
       "packages": 18
     },
     {
@@ -2826,13 +2826,13 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 150,
+      "count": 151,
       "packages": 12
     },
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 99,
+      "count": 100,
       "packages": 12
     },
     {
@@ -2968,12 +2968,12 @@
     },
     {
       "date": "2026-12-06",
-      "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
+      "commit": "370d2b7f61dc7581e96f1c7eb84faba85537d134",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3789
+      "fences": 3793
     }
   ]
 }

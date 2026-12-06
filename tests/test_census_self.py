@@ -382,7 +382,10 @@ def test_self_census_ballpark() -> None:
     # Locked artifact staging (#1462): bundlestaging.py and the embed/CLI
     # wiring add about 420 lines; with the parallel offload-boundary lane the
     # census is 104,388, so the ceiling moves to 106k.
-    assert 11_000 <= census["lines"] <= 106_000
+    # Optional-import fallback binding (#1337): the static branch pass in
+    # lower/_entry.py and the PS3098 registry entry add about 100 lines,
+    # taking the census to 106,096, so the ceiling moves to 107k.
+    assert 11_000 <= census["lines"] <= 107_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
@@ -454,6 +457,9 @@ def test_self_census_ballpark() -> None:
     # TARGET_VERSION_INFO now), sigregistry.py and stubs.py moves one fence
     # each: the added import carries the same dynamic-annotation row the
     # replaced `sys.version_info` read did.
+    # Optional-import fallback binding (#1337): the branch and helper
+    # signatures in lower/_entry.py add four dynamic-annotation fences
+    # (24 -> 28), the same shape as the file's other AST helpers.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
