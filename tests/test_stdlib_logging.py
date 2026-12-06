@@ -77,6 +77,42 @@ def test_logger_name_is_carried(tmp_path: Path) -> None:
     assert native == oracle
 
 
+def test_module_level_logger_global_matches_cpython(tmp_path: Path) -> None:
+    for assignment in (
+        "logger = logging.getLogger(__name__)",
+        "logger: logging.Logger = logging.getLogger(__name__)",
+    ):
+        native, oracle = _run_both(
+            tmp_path,
+            "logglobal.py",
+            [
+                "import logging",
+                assignment,
+                "",
+                "",
+                "def run() -> int:",
+                "    logger.warning('module warning')",
+                "    logger.error('module error')",
+                "    return 0",
+                "",
+                'if __name__ == "__main__":',
+                "    run()",
+            ],
+        )
+        assert native == oracle
+        assert native.splitlines() == ["module warning", "module error"]
+
+
+def test_module_level_logger_probe_matches_cpython(tmp_path: Path) -> None:
+    probe = ROOT / "probes" / "differential" / "logging_module_global.py"
+    binary = tmp_path / "logging-module-global"
+    built = run_cli("compile", str(probe), "--emit", "bin", "-o", str(binary), "--run")
+    oracle = subprocess.run([sys.executable, str(probe)], cwd=ROOT, capture_output=True, text=True)
+    assert oracle.returncode == built.returncode == 0, built.stderr
+    assert oracle.stdout == built.stdout
+    assert oracle.stderr == built.stderr
+
+
 def test_module_level_logging_island(tmp_path: Path) -> None:
     native, oracle = _run_both(
         tmp_path,
