@@ -100,17 +100,6 @@
       "status": "partly"
     },
     {
-      "definitions": 19,
-      "fenced": 1,
-      "fences": 1,
-      "file": "dwarf.py",
-      "island": 0,
-      "module": "pyscriptc.dwarf",
-      "native": 18,
-      "plane": "mixed",
-      "status": "partly"
-    },
-    {
       "definitions": 16,
       "fenced": 2,
       "fences": 2,
@@ -321,12 +310,12 @@
     },
     {
       "definitions": 146,
-      "fenced": 1,
-      "fences": 1,
+      "fenced": 2,
+      "fences": 2,
       "file": "emit/llvm/_base.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._base",
-      "native": 145,
+      "native": 144,
       "plane": "mixed",
       "status": "partly"
     },
@@ -343,25 +332,25 @@
     },
     {
       "definitions": 29,
-      "fenced": 10,
-      "fences": 26,
+      "fenced": 2,
+      "fences": 10,
       "file": "emit/llvm/_core.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._core",
-      "native": 19,
+      "native": 27,
       "plane": "mixed",
       "status": "partly"
     },
     {
-      "definitions": 2,
-      "fenced": 0,
-      "fences": 0,
+      "definitions": 3,
+      "fenced": 2,
+      "fences": 8,
       "file": "emit/llvm/_emitter.py",
       "island": 0,
       "module": "pyscriptc.emit.llvm._emitter",
-      "native": 2,
-      "plane": "native-ready",
-      "status": "fully"
+      "native": 1,
+      "plane": "mixed",
+      "status": "partly"
     },
     {
       "definitions": 23,
@@ -1346,16 +1335,16 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 42,
-    "definitions": 2352,
+    "definitions": 2334,
     "emptyModules": 1,
-    "fencedDefinitions": 1399,
-    "fences": 2442,
+    "fencedDefinitions": 1393,
+    "fences": 2434,
     "islandDefinitions": 0,
     "mixedModules": 73,
-    "modules": 122,
-    "nativeDefinitionShare": 0.4052,
-    "nativeDefinitions": 953,
-    "nativeReadyModules": 6
+    "modules": 121,
+    "nativeDefinitionShare": 0.4032,
+    "nativeDefinitions": 941,
+    "nativeReadyModules": 5
   },
   "target": "src/pyscriptc"
 }

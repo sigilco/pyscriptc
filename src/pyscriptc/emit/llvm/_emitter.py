@@ -5,7 +5,6 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import _items, _name_list, _opt_module_fallback, _opt_str, _opt_str_or_none
 from pyscriptc.emit.llvm._abi import AbiMixin
 from pyscriptc.emit.llvm._calls import CallsMixin
@@ -39,6 +38,15 @@ class Emitter(
     emission is the file that owns it. The composition order does not matter:
     no area calls `super()`, they all go through `self`.
     """
+
+
+def _dwarf_emitter(module: dict[str, Any], debug_info: bool) -> Any:
+    """The debug-metadata emitter, loaded only for debug-info emission."""
+    if not debug_info:
+        return None
+    from pyscriptc.dwarf import DwarfEmitter
+
+    return DwarfEmitter(_opt_str(module, "sourceFile"))
 
 
 def emit_llvm(
@@ -81,7 +89,7 @@ def emit_llvm(
         and call is None
         and not (library or binding)
     ):
-        dwarf = DwarfEmitter(_opt_str(module, "sourceFile")) if debug_info else None
+        dwarf = _dwarf_emitter(module, debug_info)
         emitter = Emitter(module, dwarf, wasm=wasm)
         emitter.library = library
         emitter.binding = binding
@@ -89,7 +97,7 @@ def emit_llvm(
     # boxed:end
     if not _items(module, "functions"):
         raise IRError("module has no functions to emit")
-    dwarf = DwarfEmitter(_opt_str(module, "sourceFile")) if debug_info else None
+    dwarf = _dwarf_emitter(module, debug_info)
     return Emitter(module, dwarf, wasm=wasm).emit(
         call, [] if args is None else args, standalone, library=library, binding=binding
     )
