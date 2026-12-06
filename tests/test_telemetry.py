@@ -485,7 +485,7 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
     assert rc == 0
     telemetry.flush()
     events = [p["event"] for p in captured]
-    assert events == ["cli.invoked"]
+    assert events == ["cli.invoked", "win.explain"]
 
     # flush is bounded: a hung post must not block longer than the budget.
     def slow(request, timeout=None):
@@ -503,8 +503,8 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
     assert time.monotonic() - started < telemetry._FLUSH_BUDGET_S + 0.5
 
 
-def test_coverage_command_sends_exactly_two_events(captured, monkeypatch, tmp_path):
-    """coverage: cli.invoked plus coverage.reported, delivered before exit."""
+def test_coverage_command_sends_exactly_three_events(captured, monkeypatch, tmp_path):
+    """coverage: cli.invoked plus coverage.reported and win.explain, delivered before exit."""
     monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
     src = tmp_path / "prog.py"
     src.write_text("def f(x: int) -> int:\n    return x + 1\n")
@@ -515,5 +515,39 @@ def test_coverage_command_sends_exactly_two_events(captured, monkeypatch, tmp_pa
     names = [p["event"] for p in captured]
     assert names.count("cli.invoked") == 1
     assert names.count("coverage.reported") == 1
+    assert names.count("win.explain") == 1
     reported = [p for p in captured if p["event"] == "coverage.reported"][0]
     assert isinstance(reported["properties"]["fences"], int)
+
+
+def test_win_explain_properties_schema():
+    props = telemetry.win_explain_properties(outcome="ok")
+    for key in ("pyscriptc_version", "python_version", "platform", "internal"):
+        assert key in props
+    assert props["outcome"] == "ok"
+    assert set(props) == {"pyscriptc_version", "python_version", "platform", "internal", "outcome"}
+
+
+def test_win_explain_event_for_known_and_unknown_codes(captured, monkeypatch, capsys):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    assert _run_cli(["explain", "PS0001"]) == 0
+    assert _run_cli(["explain", "PS9999"]) == 2
+    capsys.readouterr()
+    events = _events(captured, "win.explain")
+    assert [event["properties"]["outcome"] for event in events] == ["ok", "unknown-code"]
+    for event in events:
+        assert "PS0001" not in json.dumps(event)
+        assert "PS9999" not in json.dumps(event)
+
+
+def test_win_explain_event_for_coverage_outcomes(captured, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    src = tmp_path / "prog.py"
+    src.write_text(_FENCED_SRC)
+    assert _run_cli(["coverage", str(src)]) == 0
+    assert _run_cli(["coverage", str(src), "--fail-on", "any"]) == 1
+    capsys.readouterr()
+    events = _events(captured, "win.explain")
+    assert [event["properties"]["outcome"] for event in events] == ["ok", "fences"]
+    blob = json.dumps(events)
+    assert str(tmp_path) not in blob and "prog" not in blob.replace("pyscriptc", "")
