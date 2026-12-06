@@ -64,6 +64,7 @@ print(json.dumps({"success": result["success"], "modules": modules}))
         "pyscriptc.sitedeps",
         "pyscriptc.stdlibzip",
         "pyscriptc.cachetemp",
+        "pyscriptc.mobile",
     }
     assert host_plane.isdisjoint(payload["modules"])
     # The inventory is allowed to shrink, but new kernel imports need an explicit
