@@ -764,14 +764,12 @@ jobs:
   # try/except lowers through the WebAssembly exception-handling proposal, so
   # the runtime must be wasmtime >= v50; older runtimes fail with "exceptions
   # proposal not enabled".
-  # continue-on-error while the lane settles; it becomes required once it has
-  # been green for 3 consecutive runs.
+  # Required after three consecutive green master runs.
   wasm-smoke:
     name: wasm32-wasi-musl smoke
     runs-on: ubuntu-24.04
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v5
       - name: Cache zig tarball
