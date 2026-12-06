@@ -1,8 +1,9 @@
 ---
-// Slot for the live landing editor (slice 3 of the site redesign). Kept
-// deliberately empty: the editor component mounts inside this section.
+// Landing editor slot (slice 3 of the site redesign, issue #1530). The
+// section keeps its id for anchor links; LandingEditor mounts inside.
+import LandingEditor from "./LandingEditor";
 ---
 
 <section id="editor" class="ld-editor-slot" aria-label="Try it in the browser">
-  <!-- Landing editor mounts here (slice 3). -->
+  <LandingEditor client:load />
 </section>

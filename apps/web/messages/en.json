@@ -172,5 +172,18 @@
   "examples_lane_island": "Island",
   "examples_lane_blocked": "Blocked",
   "examples_source_label": "Source",
-  "examples_playground": "Open in the playground"
+  "examples_playground": "Open in the playground",
+  "landing_editor_example": "Example",
+  "landing_editor_preset_label": "Example program",
+  "landing_editor_preset_classify": "Classify a message",
+  "landing_editor_preset_transform": "Verify a data job",
+  "landing_editor_preset_fetch": "Fetch over HTTP",
+  "landing_editor_preset_flask": "Flask service",
+  "landing_editor_tabs_label": "Editor panes",
+  "landing_editor_tab_output": "Output",
+  "landing_editor_tab_build": "Build",
+  "landing_editor_tab_why": "Why",
+  "landing_editor_run": "Run",
+  "landing_editor_footer": "Edit it, then press Run. The output comes from the compiler itself.",
+  "landing_editor_playground": "Open in the playground"
 }
