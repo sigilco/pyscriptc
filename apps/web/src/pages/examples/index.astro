@@ -8,7 +8,6 @@ import ExamplesLayout from "../../layouts/ExamplesLayout.astro";
 import ExampleCard from "../../components/examples/ExampleCard.astro";
 import { useI18n } from "../../i18n";
 import { loadPlaygroundData } from "../../lib/playground-data";
-import { codeToHtml } from "shiki";
 import data from "../../data/examples.json";
 
 interface ExampleEntry {
@@ -39,14 +38,6 @@ const filters = ["all", ...document.categories] as const;
 // Examples whose source is a single .py file get a ?example= deep link into
 // the playground; the rest keep the plain /playground/ link.
 const playgroundIds = new Set(loadPlaygroundData().examples.map((entry) => entry.id));
-
-const highlighted = new Map<string, string>();
-for (const entry of document.examples) {
-  highlighted.set(
-    entry.id,
-    await codeToHtml(entry.excerpt, { lang: "python", theme: "github-dark" }),
-  );
-}
 ---
 
 <ExamplesLayout>
@@ -71,7 +62,6 @@ for (const entry of document.examples) {
     {document.examples.map((entry) => (
       <ExampleCard
         entry={entry}
-        highlightedHtml={highlighted.get(entry.id)!}
         playgroundHref={playgroundIds.has(entry.id) ? `/playground/?example=${entry.id}` : "/playground/"}
       />
     ))}
@@ -79,6 +69,8 @@ for (const entry of document.examples) {
 </ExamplesLayout>
 
 <script>
+  import { m } from "../../i18n";
+
   const chips = document.querySelectorAll<HTMLButtonElement>(".example-chip");
   const cards = document.querySelectorAll<HTMLElement>(".example-card");
   for (const chip of chips) {
@@ -91,6 +83,38 @@ for (const entry of document.examples) {
         const category = card.dataset.category ?? "";
         card.hidden = filter !== "all" && category !== filter;
       }
+    });
+  }
+
+  const COPIED = m.examples_copied();
+  const COPIED_ANNOUNCE = m.examples_copied_announce();
+  const COPY_FAILED = m.examples_copy_failed();
+  const LABEL = m.examples_copy_command();
+  const REVERT_MS = 2000;
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>("[data-copy-text]")) {
+    const card = button.closest<HTMLElement>(".example-card");
+    const label = button.querySelector<HTMLElement>("[data-copy-label]");
+    const status = card?.querySelector<HTMLElement>("[data-copy-status]");
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    button.addEventListener("click", () => {
+      const text = button.dataset.copyText ?? "";
+      void navigator.clipboard
+        ?.writeText(text)
+        .then(() => {
+          if (label) label.textContent = COPIED;
+          if (status) status.textContent = COPIED_ANNOUNCE;
+        })
+        .catch(() => {
+          if (status) status.textContent = COPY_FAILED;
+        })
+        .finally(() => {
+          if (timer) clearTimeout(timer);
+          timer = setTimeout(() => {
+            if (label) label.textContent = LABEL;
+            if (status) status.textContent = "";
+          }, REVERT_MS);
+        });
     });
   }
 </script>
