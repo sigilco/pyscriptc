@@ -13,23 +13,29 @@ interface Versus {
   native: string;
   python: string;
   nativeShare: number;
+  nativePct: number;
 }
 
 const share = (native: number, python: number) =>
   python === 0 ? 0 : Math.min(Math.max(native / python, 0), 1);
+
+const memoryShare = share(landingBench.nativePeakMB, landingBench.pythonPeakMB);
+const timeShare = share(landingBench.nativeWallMs, landingBench.pythonWallMs);
 
 const rows: Versus[] = [
   {
     label: i18n.landing.metricMemory,
     native: `${landingBench.nativePeakMB.toFixed(1)} MB`,
     python: `${landingBench.pythonPeakMB.toFixed(1)} MB`,
-    nativeShare: share(landingBench.nativePeakMB, landingBench.pythonPeakMB),
+    nativeShare: memoryShare,
+    nativePct: Math.round(memoryShare * 100),
   },
   {
     label: i18n.landing.metricTime,
     native: `${landingBench.nativeWallMs.toFixed(2)} ms`,
     python: `${landingBench.pythonWallMs.toFixed(1)} ms`,
-    nativeShare: share(landingBench.nativeWallMs, landingBench.pythonWallMs),
+    nativeShare: timeShare,
+    nativePct: Math.round(timeShare * 100),
   },
 ];
 ---
@@ -49,6 +55,9 @@ const rows: Versus[] = [
   {rows.map((row) => (
     <div class="ld-versus">
       <div class="ld-versus-label">{row.label}</div>
+      <p class="sr-only">
+        {i18n.landing.barRatio(i18n.landing.seriesNative, row.nativePct, i18n.landing.seriesPython)}
+      </p>
       <div class="ld-bar-line">
         <span class="ld-bar-who">{i18n.landing.seriesNative}</span>
         <span class="ld-bar-track">
