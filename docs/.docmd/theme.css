@@ -3,60 +3,102 @@
  * docmd.config.js (docmd emits each entry as a stylesheet link after the
  * theme CSS, via layout.ejs customCssFiles). Overrides the variable blocks
  * from @docmd/live's docmd-main.css (`:root` light, `:root[data-theme=dark]`)
- * so the docs match the site tokens in
- * apps/web/src/styles/theme.css: obsidian canvas, ink ladder, hairlines and
- * the logo blue as the only chromatic accent. Keep the two in sync.
+ * so the docs map onto the site tokens in apps/web/src/styles/theme.css:
+ * paper canvas in light mode, graphite in dark mode, hairlines and the logo
+ * blue as the only chromatic accent. Keep the two in sync.
+ *
+ * docmd's theme-init script always sets data-theme (light or dark) before
+ * paint; the prefers-color-scheme block below covers a no-script render.
  */
 
+@font-face {
+  font-family: "Host Grotesk Variable";
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/host-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+
 :root {
-  --bg-color: #fafafa;
-  --text-color: #344054;
-  --text-muted: #667085;
-  --text-heading: #101828;
+  --font-family-sans: "Host Grotesk Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+
+  --bg-color: #faf9f6;
+  --text-color: #5e6068;
+  --text-muted: #8c8a83;
+  --text-heading: #17191d;
   --link-color: #1e5aa8;
   --link-color-hover: #174b9a;
-  --border-color: #e4e7ec;
-  --border-color-codeblock: #10182822;
-  --header-bg: rgba(250, 250, 250, 0.85);
-  --header-border: #e4e7ec;
-  --sidebar-bg: #f4f5f7;
-  --sidebar-text: #475467;
-  --sidebar-link-active-bg: rgba(30, 90, 168, 0.08);
+  --border-color: #e3e0d8;
+  --border-color-codeblock: #17191d22;
+  --header-bg: rgba(250, 249, 246, 0.85);
+  --header-border: #e3e0d8;
+  --sidebar-bg: #f0eee8;
+  --sidebar-text: #5e6068;
+  --sidebar-link-active-bg: #e5edf8;
   --sidebar-link-active-text: #174b9a;
-  --code-bg: #f2f4f7;
-  --code-text: #344054;
-  --scrollbar-thumb: #d0d5dd;
-  --scrollbar-thumb-hover: #98a2b3;
-  --sidebar-group-bg: rgba(30, 90, 168, 0.04);
+  --code-bg: #f0eee8;
+  --code-text: #17191d;
+  --scrollbar-thumb: #d4d0c6;
+  --scrollbar-thumb-hover: #b8b4a8;
+  --sidebar-group-bg: rgba(30, 90, 168, 0.05);
   --glow-color: rgba(23, 75, 154, 0.08);
   --glow-color-strong: rgba(23, 75, 154, 0.14);
   --halo-soft: 0 0 0 3px rgba(30, 90, 168, 0.14);
 }
 
 :root[data-theme="dark"] {
-  --bg-color: #07080a;
-  --text-color: #9aa3b2;
-  --text-muted: #7c8798;
-  --text-heading: #f2f4f7;
-  --link-color: #6c9bd8;
-  --link-color-hover: #8fb3e4;
-  --border-color: #1c2027;
-  --border-color-codeblock: #f8fafc17;
-  --header-bg: rgba(14, 16, 19, 0.78);
-  --header-border: #1c2027;
-  --sidebar-bg: #0e1013;
-  --sidebar-text: #9aa3b2;
-  --sidebar-link-active-bg: rgba(77, 128, 196, 0.12);
-  --sidebar-link-active-text: #cfe0f5;
-  --code-bg: #0e1013;
-  --code-text: #e3e8ef;
-  --scrollbar-thumb: #1c2027;
-  --scrollbar-thumb-hover: #33384a;
-  --sidebar-group-bg: rgba(77, 128, 196, 0.07);
-  --glow-color: rgba(77, 128, 196, 0.14);
-  --glow-color-strong: rgba(77, 128, 196, 0.22);
-  --halo-soft: 0 0 0 3px rgba(77, 128, 196, 0.16);
-  --docmd-tooltip-bg: #0e1013;
-  --docmd-tooltip-color: #f2f4f7;
-  --docmd-tooltip-border: #1c2027;
+  --bg-color: #121417;
+  --text-color: #a2a6af;
+  --text-muted: #6f737c;
+  --text-heading: #eeede8;
+  --link-color: #7fa8e0;
+  --link-color-hover: #9bbded;
+  --border-color: #2c3038;
+  --border-color-codeblock: #eeede817;
+  --header-bg: rgba(18, 20, 23, 0.8);
+  --header-border: #2c3038;
+  --sidebar-bg: #191c21;
+  --sidebar-text: #a2a6af;
+  --sidebar-link-active-bg: #1a2433;
+  --sidebar-link-active-text: #9bbded;
+  --code-bg: #0b0c0e;
+  --code-text: #e6e4dd;
+  --scrollbar-thumb: #2c3038;
+  --scrollbar-thumb-hover: #3d434f;
+  --sidebar-group-bg: rgba(127, 168, 224, 0.08);
+  --glow-color: rgba(127, 168, 224, 0.14);
+  --glow-color-strong: rgba(127, 168, 224, 0.22);
+  --halo-soft: 0 0 0 3px rgba(127, 168, 224, 0.18);
+  --docmd-tooltip-bg: #191c21;
+  --docmd-tooltip-color: #eeede8;
+  --docmd-tooltip-border: #2c3038;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg-color: #121417;
+    --text-color: #a2a6af;
+    --text-muted: #6f737c;
+    --text-heading: #eeede8;
+    --link-color: #7fa8e0;
+    --link-color-hover: #9bbded;
+    --border-color: #2c3038;
+    --border-color-codeblock: #eeede817;
+    --header-bg: rgba(18, 20, 23, 0.8);
+    --header-border: #2c3038;
+    --sidebar-bg: #191c21;
+    --sidebar-text: #a2a6af;
+    --sidebar-link-active-bg: #1a2433;
+    --sidebar-link-active-text: #9bbded;
+    --code-bg: #0b0c0e;
+    --code-text: #e6e4dd;
+    --scrollbar-thumb: #2c3038;
+    --scrollbar-thumb-hover: #3d434f;
+    --sidebar-group-bg: rgba(127, 168, 224, 0.08);
+    --glow-color: rgba(127, 168, 224, 0.14);
+    --glow-color-strong: rgba(127, 168, 224, 0.22);
+    --halo-soft: 0 0 0 3px rgba(127, 168, 224, 0.18);
+    --docmd-tooltip-bg: #191c21;
+    --docmd-tooltip-color: #eeede8;
+    --docmd-tooltip-border: #2c3038;
+  }
 }
