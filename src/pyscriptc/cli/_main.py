@@ -1762,7 +1762,8 @@ def _resolve_default_driver(target: str | None = None, sanitize: list[str] | Non
         return "zig" if _zig_usable(zig_path) else _clang_or_none()
     from pyscriptc import zigshim as _zigshim
 
-    if _zigshim.resolve_zig() is not None:
+    resolved = _zigshim.resolve_zig()
+    if resolved is not None and _zigshim.probe_zig(resolved):
         return "zig"
     return _clang_or_none()
 
@@ -1779,10 +1780,15 @@ def _zig_usable(path: str) -> bool:
 
     from pyscriptc import zigshim as _zigshim
 
-    if _zigshim.probe_zig(path):
+    version = _zigshim.zig_version(path)
+    if version is not None and _zigshim.supported_zig_version(version):
         return True
+    if version is None:
+        detail = "does not run"
+    else:
+        detail = f"is version {version}, outside the supported range {_zigshim.SUPPORTED_ZIG_RANGE}"
     print(
-        f"pyscriptc: the zig on PATH ({path}) does not run; falling back to clang. "
+        f"pyscriptc: the zig on PATH ({path}) {detail}; falling back to clang. "
         "Run `pyscriptc doctor` for the toolchain view.",
         file=sys.stderr,
     )
@@ -1963,6 +1969,21 @@ def _require_toolchain(args: argparse.Namespace) -> None:
             f"Run `pyscriptc doctor` to see what was found. "
             f"`--emit ir` and `--emit llvm` need no toolchain."
         )
+    if driver == "zig":
+        zig_path = shutil.which("zig")
+        if zig_path is not None:
+            version = zigshim.zig_version(zig_path)
+            if version is None:
+                raise IRError(
+                    f"the zig on PATH ({zig_path}) does not run, and --driver zig requires a working zig. "
+                    f"{_toolchain_hint()} Run `pyscriptc doctor` to see what was found, or use --driver clang."
+                )
+            if not zigshim.supported_zig_version(version):
+                raise IRError(
+                    f"the zig on PATH ({zig_path}) is version {version}; pyscriptc requires zig "
+                    f"{zigshim.SUPPORTED_ZIG_RANGE} for `zig cc` links. Install a supported zig or use --driver clang. "
+                    "See packaging/TOOLCHAIN.md."
+                )
 
 
 def _require_island_engine(args: argparse.Namespace) -> island_engine.EngineDescriptor | None:
