@@ -1,4 +1,4 @@
-import { WASI, File, OpenFile, ConsoleStdout } from '/wasi-shim/index.js';
+import { WASI, File, OpenFile, PreopenDirectory, ConsoleStdout } from '/wasi-shim/index.js';
 
 const CAP = 1024 * 1024;
 postMessage({ type: 'ready' });
@@ -22,7 +22,7 @@ self.onmessage = async (event) => {
       if (stderrBytes < CAP) { stderrLines.push(line); stderrBytes += line.length + 1; postMessage({ id, type: 'stream', stream: 'stderr', text: line + '\n' }); }
     });
     const stdinText = event.data.stdin || '';
-    const fds = [new OpenFile(new File(new TextEncoder().encode(stdinText))), stdout, stderr];
+    const fds = [new OpenFile(new File(new TextEncoder().encode(stdinText))), stdout, stderr, new PreopenDirectory('/workspace', new Map())];
     const wasi = new WASI(['program.wasm'], [], fds);
     const bytes = event.data.wasm instanceof ArrayBuffer ? event.data.wasm : event.data.wasm.buffer;
     const instance = await WebAssembly.instantiate(bytes, { wasi_snapshot_preview1: wasi.wasiImport });

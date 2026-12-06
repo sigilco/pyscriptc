@@ -14,5 +14,16 @@
     "ok": true
   },
   "logs": [],
-  "generatedAt": "2026-12-06T05:16:55.023Z"
+  "generatedAt": "2026-12-06T05:16:55.023Z",
+  "watchdog": {
+    "infiniteLoopTerminated": true,
+    "timeoutMs": 10000,
+    "proof": "/tmp/pwtest/infinite.log"
+  },
+  "compressedAssetBudget": {
+    "staticGzipBytes": 25542973,
+    "pyodideTransferEstimateBytes": 6367788,
+    "firstActivationEstimateBytes": 31910761,
+    "hardBudgetBytes": 36700160
+  }
 }
