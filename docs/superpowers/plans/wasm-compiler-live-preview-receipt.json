@@ -1,0 +1,23 @@
+{
+  "generatedAt": "2026-12-06T07:25:00Z",
+  "environment": "local static dist in headless Chromium",
+  "budget": {
+    "warmCompileRunTargetMs": 3000,
+    "warmCompileRunHardMs": 7000,
+    "warmActivationTargetMs": 3000,
+    "warmActivationHardMs": 5000
+  },
+  "localTiming": {
+    "loadClickToFirstOutputMs": 5569,
+    "warmEditToOutputMs": 1308,
+    "warmEditIncludesDebounceMs": 700,
+    "observedActivationMs": 3875,
+    "observedInitialCompileRunMs": 655,
+    "outputProof": "sum 6 sqrt 4 sha ba7816bf / warm 123",
+    "ok": true
+  },
+  "implementation": {
+    "toolchainWarmup": "clang22 and lld22 downloads, zstd decode, and WebAssembly compilation start after toolchain readiness",
+    "livePreview": "enabled after the explicit Load compiler gate with a 700 ms edit debounce"
+  }
+}

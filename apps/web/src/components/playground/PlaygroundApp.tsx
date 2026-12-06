@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef, useState, type ChangeEvent } from "react";
 import { m } from "../../i18n";
 
 type WorkerState = "idle" | "loading" | "ready" | "error";
@@ -80,7 +80,13 @@ export default function PlaygroundApp() {
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<Record<string, number>>({});
   const [assetProgress, setAssetProgress] = useState<Record<string, { bytes: number; cache: string }>>({});
+  const [livePreview, setLivePreview] = useState(true);
   const workers = useRef<{ frontend?: Worker; toolchain?: Worker; execution?: Worker }>({});
+  const sourceRef = useRef(EXAMPLE);
+  const livePreviewRef = useRef(true);
+  const liveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const compileBusy = useRef(false);
+  const pendingCompile = useRef<string | null>(null);
 
   const loadCompiler = async () => {
     if (workerState === "loading" || workerState === "ready") return;
@@ -109,13 +115,14 @@ export default function PlaygroundApp() {
       setReceipt((old) => ({ ...old, activationMs: Math.round(performance.now() - started) }));
       setWorkerState("ready");
       setStatus(m.pg_status_ready());
+      if (livePreviewRef.current) void compileAndRun(sourceRef.current);
     } catch (error) {
       setWorkerState("error");
       setStatus(error instanceof Error ? error.message : String(error));
     }
   };
 
-  const compileAndRun = async () => {
+  const compileAndRunNow = async (sourceText = sourceRef.current) => {
     const { frontend, toolchain, execution } = workers.current;
     if (!frontend || !toolchain || !execution) return;
     setRunState("compiling");
@@ -126,7 +133,7 @@ export default function PlaygroundApp() {
     const compileStarted = performance.now();
     try {
       setStatus(m.pg_status_frontend());
-      const frontendResult = await request(frontend, { type: "compile", source, filename: "main.py" });
+      const frontendResult = await request(frontend, { type: "compile", source: sourceText, filename: "main.py" });
       const result = frontendResult.result;
       if (!result.success) {
         setDiagnostics(result.diagnostics || result.error?.message || m.pg_compile_failed());
@@ -170,6 +177,50 @@ export default function PlaygroundApp() {
     }
   };
 
+  const compileAndRun = async (sourceText = sourceRef.current) => {
+    if (compileBusy.current) {
+      pendingCompile.current = sourceText;
+      return;
+    }
+    compileBusy.current = true;
+    try {
+      await compileAndRunNow(sourceText);
+    } finally {
+      compileBusy.current = false;
+      const next = pendingCompile.current;
+      pendingCompile.current = null;
+      if (next !== null) void compileAndRun(next);
+    }
+  };
+
+  const scheduleLiveCompile = (sourceText: string, delay = 700) => {
+    if (liveTimer.current) clearTimeout(liveTimer.current);
+    liveTimer.current = setTimeout(() => {
+      liveTimer.current = null;
+      void compileAndRun(sourceText);
+    }, delay);
+  };
+
+  const toggleLivePreview = () => {
+    const next = !livePreview;
+    livePreviewRef.current = next;
+    setLivePreview(next);
+    if (!next) {
+      if (liveTimer.current) clearTimeout(liveTimer.current);
+      liveTimer.current = null;
+      pendingCompile.current = null;
+      return;
+    }
+    if (workerState === "ready") scheduleLiveCompile(sourceRef.current, 0);
+  };
+
+  const handleSourceChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    const value = event.target.value;
+    sourceRef.current = value;
+    setSource(value);
+    if (workerState === "ready" && livePreviewRef.current) scheduleLiveCompile(value);
+  };
+
   const ready = workerState === "ready";
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-7xl flex-col gap-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -204,11 +255,14 @@ export default function PlaygroundApp() {
         <section className="flex min-h-[480px] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#0b0d10]">
           <div className="flex items-center justify-between border-b border-white/10 px-4 py-3">
             <span className="text-sm font-medium text-slate-300">main.py</span>
-            <button onClick={compileAndRun} disabled={!ready || runState === "compiling" || runState === "running"} className="rounded-md bg-emerald-400 px-3 py-1.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
+            <button onClick={toggleLivePreview} disabled={!ready} className="rounded-md border border-white/10 px-3 py-1.5 text-sm text-slate-300 transition hover:border-white/20 hover:text-slate-100 disabled:cursor-not-allowed disabled:opacity-40">
+              {livePreview ? m.pg_live_on() : m.pg_live_off()}
+            </button>
+            <button onClick={() => void compileAndRun()} disabled={!ready} className="rounded-md bg-emerald-400 px-3 py-1.5 text-sm font-medium text-slate-950 transition hover:bg-emerald-300 disabled:cursor-not-allowed disabled:opacity-40">
               {runState === "compiling" ? m.pg_compiling() : runState === "running" ? m.pg_running() : m.pg_compile_run()}
             </button>
           </div>
-          <textarea value={source} onChange={(event) => setSource(event.target.value)} spellCheck={false} className="min-h-[420px] flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-slate-200 outline-none" />
+          <textarea value={source} onChange={handleSourceChange} spellCheck={false} className="min-h-[420px] flex-1 resize-none bg-transparent p-4 font-mono text-sm leading-6 text-slate-200 outline-none" />
         </section>
 
         <section className="flex min-h-[480px] flex-col gap-4">

@@ -35,10 +35,18 @@ test('browser compiler compiles and runs in Chromium', { timeout: 180_000, skip:
     const page = await browser.newPage();
     await page.goto(`${url}/playground/`);
     await page.getByRole('button', { name: /load compiler/i }).click();
-    await page.getByText('Compiler ready. Compile and run when you are ready.').waitFor({ timeout: 90_000 });
-    await page.getByRole('button', { name: /compile and run/i }).click();
-    await page.getByText('Program exited successfully.').waitFor({ timeout: 60_000 });
+    await page.getByText('Program exited successfully.').waitFor({ timeout: 120_000 });
     assert.match(await page.locator('body').innerText(), /sum 6 sqrt 4 sha ba7816bf/);
+
+    await page.locator('textarea').fill(`def main() -> int:
+    print("live", 42)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
+`);
+    await page.getByText('live 42').waitFor({ timeout: 30_000 });
   } finally {
     await browser.close();
     await new Promise((resolve) => server.close(resolve));
