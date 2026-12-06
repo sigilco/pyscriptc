@@ -1,0 +1,194 @@
+[
+  {
+    "id": "classify",
+    "file": "classify.py",
+    "code": "def classify(tag: str) -> str:\n    match tag:\n        case \"stream\":\n            return \"streaming\"\n        case \"ping\" | \"pong\":\n            return \"keepalive\"\n    return \"unknown\"\n\nprint(classify(\"pong\"))\n",
+    "command": "pyscriptc compile classify.py --emit bin -o classify",
+    "output": [
+      {
+        "text": "$ pyscriptc compile classify.py --emit bin -o classify",
+        "tone": "cmd"
+      },
+      {
+        "text": "classify",
+        "tone": "muted"
+      },
+      {
+        "text": "$ ./classify",
+        "tone": "cmd"
+      },
+      {
+        "text": "keepalive",
+        "tone": "hl"
+      }
+    ],
+    "build": [
+      {
+        "text": "$ pyscriptc compile classify.py --emit bin -o classify",
+        "tone": "cmd"
+      },
+      {
+        "text": "classify",
+        "tone": "muted"
+      }
+    ],
+    "why": "Compiled to machine code. The binary runs with no Python installed.",
+    "highlighted": "<pre class=\"shiki github-dark\" style=\"background-color:#24292e;color:#e1e4e8\" tabindex=\"0\"><code><span class=\"line\"><span style=\"color:#F97583\">def</span><span style=\"color:#B392F0\"> classify</span><span style=\"color:#E1E4E8\">(tag: </span><span style=\"color:#79B8FF\">str</span><span style=\"color:#E1E4E8\">) -> </span><span style=\"color:#79B8FF\">str</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    match</span><span style=\"color:#E1E4E8\"> tag:</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">        case</span><span style=\"color:#9ECBFF\"> \"stream\"</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">            return</span><span style=\"color:#9ECBFF\"> \"streaming\"</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">        case</span><span style=\"color:#9ECBFF\"> \"ping\"</span><span style=\"color:#F97583\"> |</span><span style=\"color:#9ECBFF\"> \"pong\"</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">            return</span><span style=\"color:#9ECBFF\"> \"keepalive\"</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    return</span><span style=\"color:#9ECBFF\"> \"unknown\"</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#79B8FF\">print</span><span style=\"color:#E1E4E8\">(classify(</span><span style=\"color:#9ECBFF\">\"pong\"</span><span style=\"color:#E1E4E8\">))</span></span>\n<span class=\"line\"></span></code></pre>"
+  },
+  {
+    "id": "transform",
+    "file": "transform.py",
+    "code": "def transform(records: list[tuple[int, float]]) -> float:\n    total = 0.0\n    for idx, weight in records:\n        total += (idx * 1.414213) * weight\n    return total\n\nrecords: list[tuple[int, float]] = []\ni = 0\nwhile i < 1_000_000:\n    records.append((i, i * 0.001))\n    i += 1\nprint(transform(records))\n",
+    "command": "pyscriptc verify transform.py",
+    "output": [
+      {
+        "text": "$ pyscriptc verify transform.py",
+        "tone": "cmd"
+      },
+      {
+        "text": "verify ./transform.py: match",
+        "tone": "muted"
+      },
+      {
+        "text": "  oracle: Python 3.14",
+        "tone": "muted"
+      },
+      {
+        "text": "  native: transform, 2235416 bytes",
+        "tone": "muted"
+      },
+      {
+        "text": "  stdout: 19 bytes, match",
+        "tone": "muted"
+      },
+      {
+        "text": "  stderr: 0 bytes, match",
+        "tone": "muted"
+      },
+      {
+        "text": "  exit: 0, match",
+        "tone": "muted"
+      }
+    ],
+    "build": [
+      {
+        "text": "verify ./transform.py: match",
+        "tone": "muted"
+      },
+      {
+        "text": "  oracle: Python 3.14",
+        "tone": "muted"
+      },
+      {
+        "text": "  native: transform, 2235416 bytes",
+        "tone": "muted"
+      },
+      {
+        "text": "  stdout: 19 bytes, match",
+        "tone": "muted"
+      },
+      {
+        "text": "  stderr: 0 bytes, match",
+        "tone": "muted"
+      },
+      {
+        "text": "  exit: 0, match",
+        "tone": "muted"
+      }
+    ],
+    "why": "pyscriptc verify runs the same source under Python and natively, then diffs stdout, stderr and the exit code.",
+    "highlighted": "<pre class=\"shiki github-dark\" style=\"background-color:#24292e;color:#e1e4e8\" tabindex=\"0\"><code><span class=\"line\"><span style=\"color:#F97583\">def</span><span style=\"color:#B392F0\"> transform</span><span style=\"color:#E1E4E8\">(records: list[tuple[</span><span style=\"color:#79B8FF\">int</span><span style=\"color:#E1E4E8\">, </span><span style=\"color:#79B8FF\">float</span><span style=\"color:#E1E4E8\">]]) -> </span><span style=\"color:#79B8FF\">float</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">    total </span><span style=\"color:#F97583\">=</span><span style=\"color:#79B8FF\"> 0.0</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    for</span><span style=\"color:#E1E4E8\"> idx, weight </span><span style=\"color:#F97583\">in</span><span style=\"color:#E1E4E8\"> records:</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">        total </span><span style=\"color:#F97583\">+=</span><span style=\"color:#E1E4E8\"> (idx </span><span style=\"color:#F97583\">*</span><span style=\"color:#79B8FF\"> 1.414213</span><span style=\"color:#E1E4E8\">) </span><span style=\"color:#F97583\">*</span><span style=\"color:#E1E4E8\"> weight</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    return</span><span style=\"color:#E1E4E8\"> total</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">records: list[tuple[</span><span style=\"color:#79B8FF\">int</span><span style=\"color:#E1E4E8\">, </span><span style=\"color:#79B8FF\">float</span><span style=\"color:#E1E4E8\">]] </span><span style=\"color:#F97583\">=</span><span style=\"color:#E1E4E8\"> []</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">i </span><span style=\"color:#F97583\">=</span><span style=\"color:#79B8FF\"> 0</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">while</span><span style=\"color:#E1E4E8\"> i </span><span style=\"color:#F97583\">&#x3C;</span><span style=\"color:#79B8FF\"> 1_000_000</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">    records.append((i, i </span><span style=\"color:#F97583\">*</span><span style=\"color:#79B8FF\"> 0.001</span><span style=\"color:#E1E4E8\">))</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">    i </span><span style=\"color:#F97583\">+=</span><span style=\"color:#79B8FF\"> 1</span></span>\n<span class=\"line\"><span style=\"color:#79B8FF\">print</span><span style=\"color:#E1E4E8\">(transform(records))</span></span>\n<span class=\"line\"></span></code></pre>"
+  },
+  {
+    "id": "fetch",
+    "file": "fetch.py",
+    "code": "import http.client\n\ndef fetch(host: str, path: str) -> int:\n    conn = http.client.HTTPConnection(host)\n    conn.request(\"GET\", path)\n    return conn.getresponse().status\n",
+    "command": "pyscriptc compile fetch.py --emit bin",
+    "output": [
+      {
+        "text": "$ pyscriptc compile fetch.py --emit bin",
+        "tone": "cmd"
+      },
+      {
+        "text": "note: PS2002 (http.client): http.client is not in the closed import table; it routes to the island lane (requires libpython)",
+        "tone": "muted"
+      },
+      {
+        "text": "PS4304: the linked binary fetch dynamically links the build host's libpython (host path), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.",
+        "tone": "bad"
+      }
+    ],
+    "build": [
+      {
+        "text": "note: PS2002 (http.client): http.client is not in the closed import table; it routes to the island lane (requires libpython)",
+        "tone": "muted"
+      },
+      {
+        "text": "PS4304: the linked binary fetch dynamically links the build host's libpython (host path), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.",
+        "tone": "bad"
+      }
+    ],
+    "why": "http.client sits outside the compiled subset, so the build stops and names the line and a code.",
+    "highlighted": "<pre class=\"shiki github-dark\" style=\"background-color:#24292e;color:#e1e4e8\" tabindex=\"0\"><code><span class=\"line\"><span style=\"color:#F97583\">import</span><span style=\"color:#E1E4E8\"> http.client</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#F97583\">def</span><span style=\"color:#B392F0\"> fetch</span><span style=\"color:#E1E4E8\">(host: </span><span style=\"color:#79B8FF\">str</span><span style=\"color:#E1E4E8\">, path: </span><span style=\"color:#79B8FF\">str</span><span style=\"color:#E1E4E8\">) -> </span><span style=\"color:#79B8FF\">int</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">    conn </span><span style=\"color:#F97583\">=</span><span style=\"color:#E1E4E8\"> http.client.HTTPConnection(host)</span></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">    conn.request(</span><span style=\"color:#9ECBFF\">\"GET\"</span><span style=\"color:#E1E4E8\">, path)</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    return</span><span style=\"color:#E1E4E8\"> conn.getresponse().status</span></span>\n<span class=\"line\"></span></code></pre>"
+  },
+  {
+    "id": "flask",
+    "file": "flask_app.py",
+    "code": "from flask import Flask\n\napp = Flask(__name__)\n\n@app.get(\"/health\")\ndef health() -> str:\n    return \"ok\"\n\napp.run()\n",
+    "command": "pyscriptc compile flask_app.py --island --embed-python bundle --emit bin",
+    "output": [
+      {
+        "text": "$ pyscriptc compile flask_app.py --island --embed-python bundle --emit bin",
+        "tone": "cmd"
+      },
+      {
+        "text": "flask_app/bin/flask_app",
+        "tone": "muted"
+      },
+      {
+        "text": "note: PS2002 (flask): flask is not in the closed import table; it routes to the island lane (requires libpython)",
+        "tone": "muted"
+      },
+      {
+        "text": "warning: staging dependencies from the compiler host's site-packages (legacy path); declare them (pyproject, PEP 723 or a lock) so the locked wheels stage instead",
+        "tone": "warn"
+      },
+      {
+        "text": "warning: flask is not installed in this interpreter; the bundle will not carry it",
+        "tone": "warn"
+      },
+      {
+        "text": "$ ./flask_app/bin/flask_app",
+        "tone": "cmd"
+      },
+      {
+        "text": "not run here: app.run() starts a server and waits",
+        "tone": "muted"
+      }
+    ],
+    "build": [
+      {
+        "text": "$ pyscriptc compile flask_app.py --island --embed-python bundle --emit bin",
+        "tone": "cmd"
+      },
+      {
+        "text": "flask_app/bin/flask_app",
+        "tone": "muted"
+      },
+      {
+        "text": "note: PS2002 (flask): flask is not in the closed import table; it routes to the island lane (requires libpython)",
+        "tone": "muted"
+      },
+      {
+        "text": "warning: staging dependencies from the compiler host's site-packages (legacy path); declare them (pyproject, PEP 723 or a lock) so the locked wheels stage instead",
+        "tone": "warn"
+      },
+      {
+        "text": "warning: flask is not installed in this interpreter; the bundle will not carry it",
+        "tone": "warn"
+      }
+    ],
+    "why": "flask routes to the island lane: the program runs on Python inside your file, with the pinned runtime bundled next to it. The target still needs Flask.",
+    "highlighted": "<pre class=\"shiki github-dark\" style=\"background-color:#24292e;color:#e1e4e8\" tabindex=\"0\"><code><span class=\"line\"><span style=\"color:#F97583\">from</span><span style=\"color:#E1E4E8\"> flask </span><span style=\"color:#F97583\">import</span><span style=\"color:#E1E4E8\"> Flask</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">app </span><span style=\"color:#F97583\">=</span><span style=\"color:#E1E4E8\"> Flask(</span><span style=\"color:#79B8FF\">__name__</span><span style=\"color:#E1E4E8\">)</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#B392F0\">@app.get</span><span style=\"color:#E1E4E8\">(</span><span style=\"color:#9ECBFF\">\"/health\"</span><span style=\"color:#E1E4E8\">)</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">def</span><span style=\"color:#B392F0\"> health</span><span style=\"color:#E1E4E8\">() -> </span><span style=\"color:#79B8FF\">str</span><span style=\"color:#E1E4E8\">:</span></span>\n<span class=\"line\"><span style=\"color:#F97583\">    return</span><span style=\"color:#9ECBFF\"> \"ok\"</span></span>\n<span class=\"line\"></span>\n<span class=\"line\"><span style=\"color:#E1E4E8\">app.run()</span></span>\n<span class=\"line\"></span></code></pre>"
+  }
+]
