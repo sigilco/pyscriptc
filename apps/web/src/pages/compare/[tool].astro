@@ -1,0 +1,161 @@
+---
+// One /compare/<tool>/ page per facts file in src/data/compare/. The shared
+// template is this file: question title, short answer, two pick cards, an
+// at-a-glance table, how-we-checked with sources, FAQ, then the CTA and the
+// shared ending. Article and FAQ JSON-LD ride in the head slot.
+import CompareLayout from "../../layouts/CompareLayout.astro";
+import CompareEnd from "../../components/compare/CompareEnd.astro";
+import { COMPARE_TOOLS, type CompareTool } from "../../lib/compare";
+import { siteLinks } from "../../config/links";
+import { useI18n } from "../../i18n";
+
+export function getStaticPaths() {
+  return COMPARE_TOOLS.map((tool) => ({
+    params: { tool: tool.slug },
+    props: { tool },
+  }));
+}
+
+interface Props {
+  tool: CompareTool;
+}
+
+const { tool } = Astro.props;
+const i18n = useI18n();
+const c = i18n.compare;
+
+const pageUrl = `https://pyscriptc.pages.dev/compare/${tool.slug}/`;
+
+function srcMarks(src: number[]): string {
+  return src
+    .map((i) => `<sup class="cp-src"><a href="#cmp-src-${i}">[${i + 1}]</a></sup>`)
+    .join("");
+}
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Article",
+      headline: tool.title,
+      description: tool.description,
+      url: pageUrl,
+      dateModified: tool.checked,
+      author: { "@type": "Organization", name: "sigilco", url: siteLinks.github },
+      about: { "@type": "SoftwareApplication", name: tool.name },
+    },
+    {
+      "@type": "FAQPage",
+      mainEntity: tool.faq.map((f) => ({
+        "@type": "Question",
+        name: f.q,
+        acceptedAnswer: { "@type": "Answer", text: f.a },
+      })),
+    },
+  ],
+};
+---
+
+<CompareLayout title={`${tool.title} · pyscriptc`} description={tool.description} path={`/compare/${tool.slug}/`}>
+  <script slot="head" type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+
+  <article class="cp-article">
+    <p class="cp-back"><a href="/compare/">{c.back}</a></p>
+
+    {tool.factsPendingReview && (
+      <p class="cp-pending">
+        <span class="cp-pending-badge">{c.pendingBadge}</span>
+        {c.pendingNote}
+      </p>
+    )}
+
+    <h1 class="cp-h1">{tool.title}</h1>
+    <p class="cp-answer"><strong>Short answer:</strong> {tool.shortAnswer}</p>
+
+    <div class="cp-picks">
+      <div class="cp-pick">
+        <h2 class="cp-pick-title">{c.pickPyscriptc}</h2>
+        <ul>
+          {tool.picksPyscriptc.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+      <div class="cp-pick">
+        <h2 class="cp-pick-title">{c.pickTool(tool.name)}</h2>
+        <ul>
+          {tool.picksTool.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+    </div>
+
+    <section aria-labelledby="cp-glance">
+      <h2 id="cp-glance" class="ld-h2">{c.glanceHeading}</h2>
+      <div class="cp-table-wrap">
+        <table class="cp-table">
+          <thead>
+            <tr>
+              <th scope="col"></th>
+              <th scope="col">pyscriptc</th>
+              <th scope="col">{tool.name}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {tool.glance.map((row) => (
+              <tr>
+                <th scope="row">{row.aspect}</th>
+                <td>
+                  {row.pyscriptc}
+                  <Fragment set:html={srcMarks(row.src)} />
+                </td>
+                <td>
+                  {row.tool}
+                  <Fragment set:html={srcMarks(row.src)} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <section aria-labelledby="cp-checked">
+      <h2 id="cp-checked" class="ld-h2">{c.checkedHeading}</h2>
+      <p class="cp-checked-text">{tool.howWeChecked}</p>
+      <p class="cp-checked-date">{c.checkedDate(tool.checked)}</p>
+      <ul class="cp-sources">
+        {tool.sources.map((source, i) => (
+          <li id={`cmp-src-${i}`}>
+            <a href={source.url} target="_blank" rel="noopener noreferrer" data-ph-event="outbound_click" data-ph-label="compare_source">
+              {source.label}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+
+    <section aria-labelledby="cp-faq">
+      <h2 id="cp-faq" class="ld-h2">{c.faqHeading}</h2>
+      <div class="cp-faq">
+        {tool.faq.map((item) => (
+          <div class="cp-faq-item">
+            <h3 class="cp-faq-q">{item.q}</h3>
+            <p class="cp-faq-a">
+              {item.a}
+              <Fragment set:html={srcMarks(item.src)} />
+            </p>
+          </div>
+        ))}
+      </div>
+    </section>
+
+    <section class="cp-cta" aria-label="Try it">
+      <a href={siteLinks.compat} class="ld-btn ld-btn--primary" data-ph-event="cta_click" data-ph-label="compare_compat">
+        {c.ctaCompat}
+      </a>
+      <a href="/docs/guide/comparison/" class="ld-btn ld-btn--ghost" data-ph-event="cta_click" data-ph-label="compare_docs">
+        {c.ctaDocs}
+      </a>
+    </section>
+
+    <CompareEnd />
+  </article>
+</CompareLayout>

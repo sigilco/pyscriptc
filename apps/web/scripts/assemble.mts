@@ -9,6 +9,7 @@
 //   deploy/examples/       the examples page     (apps/web dist/examples, base /examples)
 //   deploy/_headers        response headers      (apps/web/_headers)
 //   deploy/_redirects      /docs, /compat, /compare, /receipts and /examples 308 to their trailing-slash form
+//   deploy/sitemap.xml     every HTML page in the tree, generated here
 //
 // Idempotent: deploy/ is wiped on every run. Every part must exist; there is
 // no fallback build here — the parts are built before this script runs.
@@ -37,6 +38,7 @@ const repoRoot = resolve(webRoot, "..", "..");
 const docsOut = join(repoRoot, "dist", "docs");
 const astroOut = join(webRoot, "dist");
 const deploy = join(webRoot, "deploy");
+const SITE_ORIGIN = "https://pyscriptc.pages.dev";
 
 const REQUIRED = [
   "index.html",
@@ -55,6 +57,7 @@ const REQUIRED = [
   "receipts/index.html",
   "receipts/data/receipts.json",
   "examples/index.html",
+  "sitemap.xml",
 ];
 
 function fail(message: string): never {
@@ -96,6 +99,14 @@ copyFileSync(join(webRoot, "_redirects"), join(deploy, "_redirects"));
 // plugin only lists pages; the data files are not pages. Idempotent: an
 // earlier section is replaced, not duplicated.
 appendLlmsDataSection();
+
+// The Astro pages (landing, compat, compare and its per-tool pages,
+// receipts, playground) are not docmd pages, so docmd's sitemap and llms
+// exports do not list them. Generate a root sitemap.xml covering every
+// HTML page in the deploy tree, and append a Site Pages section to the
+// llms exports for the non-docs pages.
+writeSitemap();
+appendLlmsSiteSection();
 
 const problems: string[] = [];
 for (const rel of REQUIRED) {
@@ -198,6 +209,87 @@ function appendLlmsDataSection(): void {
   const targets: Array<[string, string, string]> = [
     ["llms.txt", "## Public Data Files", shortSection],
     ["llms-full.txt", "## Public Data Files Reference", fullSection],
+  ];
+  for (const [name, marker, section] of targets) {
+    const path = join(deploy, name);
+    if (!existsSync(path)) fail(`${name} not found in deploy: run the docmd build first`);
+    const text = readFileSync(path, "utf8");
+    const head = text.includes("\n" + marker) ? text.split("\n" + marker, 1)[0] : text;
+    writeFileSync(path, head.trimEnd() + "\n\n" + section, "utf8");
+  }
+}
+
+// -- sitemap + site pages in llms --
+
+interface SitePage {
+  // Site path, always with a trailing slash for directory pages.
+  path: string;
+  title: string;
+  description: string;
+}
+
+// Every HTML file under deploy/ maps to a site URL: index.html files are
+// directory pages (/compare/nuitka/), anything else keeps its file name.
+function sitePages(): SitePage[] {
+  const pages: SitePage[] = [];
+  const walk = (dir: string): void => {
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = join(dir, entry.name);
+      if (entry.isDirectory()) {
+        walk(full);
+        continue;
+      }
+      if (!entry.name.endsWith(".html")) continue;
+      const rel = relative(deploy, full).split("\\").join("/");
+      const path = rel === "index.html" ? "/" : `/${rel.replace(/index\.html$/, "")}`;
+      const html = readFileSync(full, "utf8");
+      pages.push({ path, title: metaContent(html, "title") ?? path, description: metaContent(html, "description") ?? "" });
+    }
+  };
+  walk(deploy);
+  return pages.sort((a, b) => a.path.localeCompare(b.path));
+}
+
+function metaContent(html: string, kind: "title" | "description"): string | null {
+  if (kind === "title") {
+    const match = /<title>([^<]*)<\/title>/.exec(html);
+    return match ? match[1].trim().replace(/\s*·\s*pyscriptc\s*$/, "") : null;
+  }
+  const match = /<meta\s+name="description"\s+content="([^"]*)"/.exec(html);
+  return match ? match[1].trim() : null;
+}
+
+function writeSitemap(): void {
+  const urls = sitePages()
+    .map(
+      (page) => `  <url>\n    <loc>${SITE_ORIGIN}${page.path}</loc>\n    <changefreq>weekly</changefreq>\n    <priority>${page.path === "/" ? "1.0" : "0.8"}</priority>\n  </url>`,
+    )
+    .join("\n");
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
+  writeFileSync(join(deploy, "sitemap.xml"), xml, "utf8");
+}
+
+// docmd's llms exports already list every docs page, so the appended
+// section covers only the Astro pages (everything outside deploy/docs/).
+function appendLlmsSiteSection(): void {
+  const records = sitePages().filter((page) => !page.path.startsWith("/docs/"));
+  const shortSection =
+    "## Site Pages\n\n" +
+    records.map((r) => `- [${r.title}](${SITE_ORIGIN}${r.path})\n  ${r.description}`).join("\n") +
+    "\n";
+  const fullSection =
+    "## Site Pages Reference\n\n" +
+    records
+      .map(
+        (r) =>
+          `### [${r.title}](${SITE_ORIGIN}${r.path})\nDescription: ${r.description}.\nDirect link: ${SITE_ORIGIN}${r.path}\n\n---\n`,
+      )
+      .join("\n") +
+    "\n";
+
+  const targets: Array<[string, string, string]> = [
+    ["llms.txt", "## Site Pages", shortSection],
+    ["llms-full.txt", "## Site Pages Reference", fullSection],
   ];
   for (const [name, marker, section] of targets) {
     const path = join(deploy, name);

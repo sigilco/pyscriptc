@@ -9,16 +9,24 @@ import Footer from "../components/Footer.astro";
 import Analytics from "../components/Analytics.astro";
 import ThemeScript from "../components/ThemeScript.astro";
 import "../styles/global.css";
+import "../styles/landing.css";
 import "../styles/compare.css";
 
 interface Props {
   title?: string;
+  description?: string;
+  // Site path this page is served at, used for the canonical and og:url.
+  path?: string;
+  ogType?: "website" | "article";
 }
 
-const { title = "How pyscriptc compares · pyscriptc" } = Astro.props;
-const description =
-  "What pyscriptc is, what it is not, and how it relates to PyInstaller, cx_Freeze, Nuitka, Cython, mypyc, Codon and PyPy. Every claim traces to a file in the repository.";
-const url = "https://pyscriptc.pages.dev/compare/";
+const {
+  title = "Which tool should compile your Python? · pyscriptc",
+  description = "pyscriptc compared with Nuitka, PyInstaller, Cython, mypyc, Codon, Numba and PyPy, one page per tool. Every claim carries a source and a checked date.",
+  path = "/compare/",
+  ogType = "article",
+} = Astro.props;
+const url = `https://pyscriptc.pages.dev${path}`;
 ---
 
 <!doctype html>
@@ -33,7 +41,7 @@ const url = "https://pyscriptc.pages.dev/compare/";
     <link rel="canonical" href={url} />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
     <meta property="og:url" content={url} />
     <meta property="og:image" content="https://pyscriptc.pages.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
