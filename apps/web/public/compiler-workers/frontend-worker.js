@@ -15,13 +15,16 @@ async function boot() {
   if (!pyodidePromise) {
     pyodidePromise = (async () => {
       postMessage({ type: 'progress', stage: 'loading-python', detail: 'Loading the Python compiler runtime' });
-      const pyodide = await loadPyodide({ indexURL: '/compiler-assets/pyodide/' });
+      const payloadPromise = (async () => {
+        const response = await fetch('/compiler-assets/pyscriptc-web.tar.zst');
+        if (!response.ok) throw new Error(`compiler payload HTTP ${response.status}`);
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        if (bytes.byteLength !== PAYLOAD_BYTES) throw new Error('compiler payload size mismatch');
+        if (await sha256Hex(bytes) !== PAYLOAD_SHA256) throw new Error('compiler payload sha256 mismatch');
+        return bytes;
+      })();
+      const [pyodide, bytes] = await Promise.all([loadPyodide({ indexURL: '/compiler-assets/pyodide/' }), payloadPromise]);
       postMessage({ type: 'progress', stage: 'loading-compiler', detail: 'Loading the pyscriptc compiler payload' });
-      const response = await fetch('/compiler-assets/pyscriptc-web.tar.zst');
-      if (!response.ok) throw new Error(`compiler payload HTTP ${response.status}`);
-      const bytes = new Uint8Array(await response.arrayBuffer());
-      if (bytes.byteLength !== PAYLOAD_BYTES) throw new Error('compiler payload size mismatch');
-      if (await sha256Hex(bytes) !== PAYLOAD_SHA256) throw new Error('compiler payload sha256 mismatch');
       pyodide.FS.writeFile('/pyscriptc-web.tar.zst', bytes);
       const status = pyodide.runPython(`
 import sys, tarfile
