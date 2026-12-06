@@ -1,0 +1,32 @@
+---
+title: Browser playground
+description: Client-side WASM compiler subset and its limits.
+---
+
+# Browser playground
+
+The `/playground/` site compiles typed Python fully in the browser.
+The existing pyscriptc frontend runs under Pyodide, pinned WASM clang/lld compile and link the emitted LLVM, and the resulting WASI preview1 module runs in a browser worker.
+No server receives source, LLVM, compiler work, or program output.
+
+The first activation is explicit because the compiler assets are large.
+Compressed static compiler assets are about 24.4 MiB; with compressed Pyodide transfer the first activation is estimated at 30.4 MiB.
+Assets are hash-verified and reused through the browser cache where available.
+
+## Supported subset
+
+The browser profile accepts one user-authored Python module for `wasm32-wasi-musl` and stops at standalone LLVM before linking.
+It supports the same wasm-safe typed compute and data surface as the host wasm target, including compiler-supported stdlib modules that do not require unavailable operating-system services.
+
+The browser profile does not support the CPython island, FFI, delegates, subprocesses, sockets, dynamic loading, second-thread threading, package installation, project discovery, or arbitrary imports.
+Filesystem access is limited to an ephemeral in-memory `/workspace` preopen for each execution worker.
+Compiler inference/checker integration that depends on host checker processes is outside the first browser profile.
+
+## Runtime assets
+
+`packaging/wasm/build_compiler_payload.py` builds the compressed Python payload from the same `src/pyscriptc` tree used by the host compiler.
+`packaging/wasm/build_runtime_pack.py` builds the wasm-safe runtime object pack with the same target flags and source exclusions as the host wasm link driver.
+The browser toolchain uses pinned clang/lld WASM assets and a reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
+
+The compressed asset test verifies size and SHA-256 pins.
+`docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt.
