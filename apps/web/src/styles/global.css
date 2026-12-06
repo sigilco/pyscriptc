@@ -12,11 +12,19 @@ html {
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  color-scheme: dark;
+  color-scheme: light;
 }
 
-[data-theme="light"] html {
-  color-scheme: light;
+/* Dark applies on an explicit choice or, with none stored, when the system
+   prefers dark. Mirrors the token blocks in theme.css. */
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) {
+    color-scheme: dark;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
 }
 
 body {
@@ -49,12 +57,32 @@ body {
 }
 
 .dot-grid {
-  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-image: radial-gradient(color-mix(in srgb, var(--color-text-primary) 10%, transparent) 1px, transparent 1px);
   background-size: 24px 24px;
 }
 
-[data-theme="light"] .dot-grid {
-  background-image: radial-gradient(rgba(0, 0, 0, 0.06) 1px, transparent 1px);
+/* Theme toggle icons: the moon shows in light mode (switch to dark), the
+   sun in dark mode. Mirrors the theme resolution in theme.css so the right
+   glyph is up before the boot script hydrates the toggle. */
+.site-theme-icon-sun {
+  display: none;
+}
+.site-theme-icon-moon {
+  display: inline-flex;
+}
+:root[data-theme="dark"] .site-theme-icon-sun {
+  display: inline-flex;
+}
+:root[data-theme="dark"] .site-theme-icon-moon {
+  display: none;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .site-theme-icon-sun {
+    display: inline-flex;
+  }
+  :root:not([data-theme="light"]) .site-theme-icon-moon {
+    display: none;
+  }
 }
 
 .pulse-anim {

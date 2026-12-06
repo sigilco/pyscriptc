@@ -1,0 +1,23 @@
+---
+// Applies the persisted theme before first paint. The `pyscriptc-theme`
+// localStorage value wins; with nothing stored, the OS preference decides.
+// The token CSS in theme.css repeats the same resolution so a no-script
+// render still lands on the right theme.
+---
+
+<script is:inline>
+  (function () {
+    try {
+      var stored = window.localStorage.getItem("pyscriptc-theme");
+      var theme =
+        stored === "light" || stored === "dark"
+          ? stored
+          : window.matchMedia("(prefers-color-scheme: dark)").matches
+            ? "dark"
+            : "light";
+      document.documentElement.setAttribute("data-theme", theme);
+    } catch (e) {
+      /* storage or matchMedia unavailable: the CSS media query still applies */
+    }
+  })();
+</script>

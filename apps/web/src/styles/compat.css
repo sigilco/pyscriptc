@@ -1,8 +1,9 @@
 /* The compat page (served at /compat/). It reads the shared site tokens in
-   theme.css: the same obsidian canvas, ink ladder, hairlines and logo blue as
+   theme.css: the same paper/graphite canvas, ink ladder, hairlines and logo blue as
    the landing page, so both pages are one site. No literal hex here: every
-   color is a token, and every value has a light-mode counterpart through
-   [data-theme="light"]. No client JS: static HTML baked from data/compat/*.json. */
+   color is a token, and every value has a dark-mode counterpart through
+   [data-theme="dark"] and prefers-color-scheme. No client JS: static HTML
+   baked from data/compat/*.json. */
 
 .compat-body {
   background: var(--color-bg-base);
