@@ -16,3 +16,10 @@ mkdirSync(shimTarget, { recursive: true });
 for (const name of readdirSync(shimSource)) {
   if (name.endsWith(".js")) copyFileSync(join(shimSource, name), join(shimTarget, name));
 }
+
+const zstdSource = join(root, "node_modules", "zstddec", "dist", "zstddec.mjs");
+const zstdLicense = join(root, "node_modules", "zstddec", "LICENSE");
+const workerTarget = join(root, "public", "compiler-workers");
+mkdirSync(workerTarget, { recursive: true });
+copyFileSync(zstdSource, join(workerTarget, "zstddec.mjs"));
+copyFileSync(zstdLicense, join(workerTarget, "ZSTDEC_LICENSE"));

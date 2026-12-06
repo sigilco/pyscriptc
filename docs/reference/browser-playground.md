@@ -10,7 +10,7 @@ The existing pyscriptc frontend runs under Pyodide, pinned WASM clang/lld compil
 No server receives source, LLVM, compiler work, or program output.
 
 The first activation is explicit because the compiler assets are large.
-Compressed static compiler assets are about 24.4 MiB; with compressed Pyodide transfer the first activation is estimated at 30.4 MiB.
+Compressed static compiler assets are about 18.7 MiB; with compressed Pyodide transfer the first activation is estimated at 24.9 MiB.
 Assets are hash-verified and reused through the browser cache where available.
 
 ## Supported subset
@@ -24,10 +24,10 @@ Compiler inference/checker integration that depends on host checker processes is
 
 ## Runtime assets
 
-`packaging/wasm/build_compiler_payload.py` builds the compressed Python payload from the same `src/pyscriptc` tree used by the host compiler.
-`packaging/wasm/build_runtime_pack.py` builds the wasm-safe runtime object pack with the same target flags and source exclusions as the host wasm link driver.
+`packaging/wasm/build_compiler_payload.py` builds the zstd-compressed Python payload from the same `src/pyscriptc` tree used by the host compiler, excluding runtime C sources because the browser uses prebuilt objects.
+`packaging/wasm/build_runtime_pack.py` builds the zstd-compressed wasm-safe runtime object pack with the same target flags and source exclusions as the host wasm link driver.
 `packaging/wasm/fetch_toolchain_assets.py` downloads and verifies the pinned upstream clang/lld/memfs inputs.
 `packaging/wasm/build_sysroot_pack.py` builds the reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
 
-The compressed asset test verifies size and SHA-256 pins.
-`docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt.
+The compressed asset test verifies size and SHA-256 pins after zstd decompression. The toolchain worker decodes zstd with the pinned `zstddec` WASM decoder.
+`docs/superpowers/plans/wasm-compiler-spike-receipt.json` records the first local browser timing receipt. `docs/superpowers/plans/wasm-compiler-payload-receipt.json` records the zstd payload-minimization receipt.
