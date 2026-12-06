@@ -49,8 +49,8 @@ const url = "https://pyscriptc.pages.dev/receipts/";
     <slot name="head" />
     <ThemeScript />
   </head>
-  <body class="receipts-body">
-    <HeaderPillNav client:load docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" />
+  <body data-spa-enabled="false" class="receipts-body">
+    <HeaderPillNav client:load docsUrl="/docs/" compatUrl="/compat/" />
     <div class="receipts-nav-spacer" aria-hidden="true"></div>
     <main class="container receipts-page">
       <slot />

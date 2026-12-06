@@ -49,8 +49,8 @@ const url = "https://pyscriptc.pages.dev/compat/";
     <slot name="head" />
     <ThemeScript />
   </head>
-  <body class="compat-body">
-    <HeaderPillNav client:load active="compat" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" />
+  <body data-spa-enabled="false" class="compat-body">
+    <HeaderPillNav client:load active="compat" docsUrl="/docs/" compatUrl="/compat/" />
     <div class="compat-nav-spacer" aria-hidden="true"></div>
     <main class="container compat-page">
       <slot />

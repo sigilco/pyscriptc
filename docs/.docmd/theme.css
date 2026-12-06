@@ -73,6 +73,20 @@
   --docmd-tooltip-border: #2c3038;
 }
 
+/* Shell chrome: the options menu sits in the page header (position "header"
+   in docmd.config.js), so the theme switch reads as the same detached
+   circular button the landing pill nav carries, with the search trigger as
+   a quiet pill beside it. */
+.header-right .docmd-options-menu .theme-toggle-button,
+.sidebar-options-wrapper .docmd-options-menu .theme-toggle-button {
+  border-radius: 999px;
+}
+
+.header-right .docmd-options-menu .docmd-search-trigger,
+.sidebar-options-wrapper .docmd-options-menu .docmd-search-trigger {
+  border-radius: 999px;
+}
+
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg-color: #121417;
