@@ -5,7 +5,8 @@ export const siteLinks = {
   compare: import.meta.env.PUBLIC_COMPARE_URL || "/compare/",
   github: import.meta.env.PUBLIC_GITHUB_URL || "https://github.com/sigilco/pyscriptc",
   pypi: import.meta.env.PUBLIC_PYPI_URL || "https://pypi.org/project/pyscriptc/",
-  x: import.meta.env.PUBLIC_X_URL || "https://x.com/sigilco",
+  x: import.meta.env.PUBLIC_X_URL || "https://x.com/josocjoq",
+  linkedin: import.meta.env.PUBLIC_LINKEDIN_URL || "https://www.linkedin.com/in/quinoterrasa",
   privacy:
     import.meta.env.PUBLIC_PRIVACY_URL ||
     "https://github.com/sigilco/pyscriptc/blob/master/PRIVACY.md",

@@ -37,6 +37,10 @@ export default {
     // page. It emits nothing unless PUBLIC_POSTHOG_TOKEN is set at build
     // time, so a tokenless build ships no analytics code at all.
     "./plugins/analytics.js": {},
+    // The `theme-sync` plugin carries the site theme choice
+    // (pyscriptc-theme, the sun/moon toggle on the Astro pages) into the
+    // docs theme and writes docmd's own switch back to the shared key.
+    "./plugins/theme-sync.js": {},
     // The ai plugin is a core plugin and loads on every build; `assistant:
     // false` makes generateScripts()/getAssets() emit nothing
     // (plugin-ai/dist/index.js checks `pluginOptions.assistant === false`).

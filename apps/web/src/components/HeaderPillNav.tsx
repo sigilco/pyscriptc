@@ -1,98 +1,162 @@
 import React, { useState } from "react";
 
+export type SiteSection = "docs" | "compat" | "examples" | "compare";
+
 export interface HeaderPillNavProps {
-  theme?: "dark" | "light";
+  active?: SiteSection;
   docsUrl?: string;
   compatUrl?: string;
+  examplesUrl?: string;
   compareUrl?: string;
-  receiptsUrl?: string;
   githubUrl?: string;
 }
 
+const THEME_KEY = "pyscriptc-theme";
+
+function SunIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="site-theme-icon-sun"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2" />
+    </svg>
+  );
+}
+
+function MoonIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      width="15"
+      height="15"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="site-theme-icon-moon"
+    >
+      <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
+    </svg>
+  );
+}
+
+function ThemeToggle() {
+  const toggle = () => {
+    const current = document.documentElement.getAttribute("data-theme");
+    const next =
+      current === "dark" ||
+      (current !== "light" &&
+        window.matchMedia("(prefers-color-scheme: dark)").matches)
+        ? "light"
+        : "dark";
+    document.documentElement.setAttribute("data-theme", next);
+    try {
+      window.localStorage.setItem(THEME_KEY, next);
+    } catch {
+      /* storage unavailable: the choice lasts for this page only */
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label="Switch theme"
+      className="inline-flex items-center justify-center w-[30px] h-[30px] ml-1.5 rounded-full border border-[var(--color-border)] text-[var(--color-accent)] hover:bg-[var(--color-accent-soft)] transition-colors"
+    >
+      <SunIcon />
+      <MoonIcon />
+    </button>
+  );
+}
+
 export const HeaderPillNav: React.FC<HeaderPillNavProps> = ({
-  theme = "dark",
-  docsUrl = "/docs",
-  compatUrl = "/compat",
-  compareUrl = "/compare",
-  receiptsUrl = "/receipts",
+  active,
+  docsUrl = "/docs/",
+  compatUrl = "/compat/",
+  examplesUrl = "/docs/examples/",
+  compareUrl = "/compare/",
   githubUrl = "https://github.com/sigilco/pyscriptc",
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const isDark = theme === "dark";
+
+  const links: { section?: SiteSection; label: string; href: string; external?: boolean }[] = [
+    { section: "docs", label: "Docs", href: docsUrl },
+    { section: "compat", label: "Compat", href: compatUrl },
+    { section: "examples", label: "Examples", href: examplesUrl },
+    { section: "compare", label: "Compare", href: compareUrl },
+    { label: "GitHub", href: githubUrl, external: true },
+  ];
+
+  const linkClass = (section?: SiteSection, external?: boolean) =>
+    `px-3 py-[7px] rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors ${
+      !external && section === active
+        ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+        : "text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)]"
+    }`;
 
   return (
-    <header className="fixed top-5 left-0 right-0 z-50 flex justify-center px-4 pointer-events-none">
-      {/* Floating Pill Capsule Bar */}
+    <header className="fixed top-5 left-0 right-0 z-50 flex justify-center px-2 pointer-events-none">
       <nav
-        className={`pointer-events-auto inline-flex items-center gap-2 sm:gap-4 px-4 py-2 sm:px-5 sm:py-2.5 rounded-full border transition-all duration-300 shadow-[0_12px_36px_rgba(0,0,0,0.55)] ${
-          isDark
-            ? "bg-[#0e1013]/90 border-white/10 text-slate-200 backdrop-blur-xl"
-            : "bg-[#fafafa]/90 border-black/10 text-slate-800 backdrop-blur-xl shadow-lg"
-        }`}
+        className="pointer-events-auto inline-flex items-center gap-1 px-2 py-1.5 rounded-full border border-[var(--color-border)] bg-[var(--color-glass)] backdrop-blur-xl shadow-[0_12px_36px_rgba(0,0,0,0.18)]"
         aria-label="Main Navigation"
       >
-        {/* Brand Group (Logomark + Name Combo) */}
         <a
           href="/"
-          className="flex items-center gap-2.5 py-0.5 rounded-full hover:opacity-85 transition-opacity"
+          className="flex items-center gap-2 py-0.5 pl-1.5 pr-2 rounded-full hover:opacity-80 transition-opacity"
           aria-label="pyscriptc home"
         >
           <img
             src="/icon-64.png"
             alt="pyscriptc logo"
-            width={28}
-            height={28}
-            className="w-7 h-7 object-contain shrink-0"
+            width={26}
+            height={26}
+            className="w-[26px] h-[26px] object-contain shrink-0"
           />
-          <span className="font-semibold text-sm tracking-tight text-white">pyscriptc</span>
+          <span className="font-mono font-bold text-sm tracking-tight text-[var(--color-text-primary)]">
+            pyscriptc
+          </span>
         </a>
 
-        {/* Separator */}
-        <span className="text-white/15 hidden md:inline">/</span>
-
-        {/* Desktop Links */}
-        <div className="hidden md:flex items-center gap-2 text-xs font-medium text-slate-400">
-          <a
-            href={docsUrl}
-            className="px-2.5 py-1 rounded-full hover:text-white transition-colors"
-          >
-            Docs
-          </a>
-          <a
-            href={compatUrl}
-            className="px-2.5 py-1 rounded-full hover:text-white transition-colors"
-          >
-            Are We Native Yet?
-          </a>
-          <a
-            href={compareUrl}
-            className="px-2.5 py-1 rounded-full hover:text-white transition-colors"
-          >
-            Compare
-          </a>
-          <a
-            href={receiptsUrl}
-            className="px-2.5 py-1 rounded-full hover:text-white transition-colors"
-          >
-            Receipts
-          </a>
-          <a
-            href={githubUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            data-ph-event="outbound_click"
-            data-ph-label="nav_github"
-            className="px-2.5 py-1 rounded-full hover:text-white transition-colors"
-          >
-            GitHub ↗
-          </a>
+        <div className="hidden md:flex items-center">
+          {links.map((link) =>
+            link.external ? (
+              <a
+                key={link.label}
+                href={link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-ph-event="outbound_click"
+                data-ph-label="nav_github"
+                className={linkClass(link.section, true)}
+              >
+                {link.label}
+              </a>
+            ) : (
+              <a key={link.label} href={link.href} className={linkClass(link.section)}>
+                {link.label}
+              </a>
+            ),
+          )}
         </div>
 
-        {/* Mobile Hamburger Menu Button */}
+        <ThemeToggle />
+
         <div className="md:hidden flex items-center">
           <button
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className="flex items-center justify-center w-7 h-7 rounded-full bg-white/10 hover:bg-white/15 text-slate-200 transition-colors"
+            className="flex items-center justify-center w-7 h-7 rounded-full border border-[var(--color-border)] text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] transition-colors"
             aria-label="Toggle Navigation Menu"
             aria-expanded={mobileMenuOpen}
           >
@@ -113,53 +177,36 @@ export const HeaderPillNav: React.FC<HeaderPillNavProps> = ({
         </div>
       </nav>
 
-      {/* Mobile Breadcrumb Dropdown Drawer */}
       {mobileMenuOpen && (
-        <div
-          className={`pointer-events-auto absolute top-16 left-4 right-4 max-w-xs mx-auto p-3 rounded-2xl border transition-all duration-300 shadow-2xl backdrop-blur-2xl md:hidden ${
-            isDark
-              ? "bg-[#0e1013]/95 border-white/15 text-slate-200"
-              : "bg-[#fafafa]/95 border-black/15 text-slate-800"
-          }`}
-        >
-          <div className="flex flex-col space-y-1 text-xs font-medium">
-            <a
-              href={docsUrl}
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-            >
-              Documentation
-            </a>
-            <a
-              href={compatUrl}
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-            >
-              Are We Native Yet? (Compatibility Matrix)
-            </a>
-            <a
-              href={compareUrl}
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-            >
-              How pyscriptc compares
-            </a>
-            <a
-              href={receiptsUrl}
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-            >
-              Per-target probe receipts
-            </a>
-            <a
-              href={githubUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setMobileMenuOpen(false)}
-              className="px-3 py-2 rounded-lg hover:bg-white/10 transition-colors"
-            >
-              GitHub ↗
-            </a>
+        <div className="pointer-events-auto absolute top-16 left-4 right-4 max-w-xs mx-auto p-2 rounded-2xl border border-[var(--color-border)] bg-[var(--color-glass)] backdrop-blur-2xl shadow-xl md:hidden">
+          <div className="flex flex-col text-[13px] font-semibold">
+            {links.map((link) =>
+              link.external ? (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="px-3 py-2 rounded-lg text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-accent-soft)] transition-colors"
+                >
+                  {link.label}
+                </a>
+              ) : (
+                <a
+                  key={link.label}
+                  href={link.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`px-3 py-2 rounded-lg transition-colors ${
+                    link.section !== undefined && link.section === active
+                      ? "bg-[var(--color-accent-soft)] text-[var(--color-accent)]"
+                      : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)] hover:bg-[var(--color-accent-soft)]"
+                  }`}
+                >
+                  {link.label}
+                </a>
+              ),
+            )}
           </div>
         </div>
       )}
