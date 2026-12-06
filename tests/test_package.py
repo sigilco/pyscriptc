@@ -343,7 +343,7 @@ def test_a_single_file_still_refuses_a_relative_import(tmp_path: Path) -> None:
     path.write_text("from .util import add\n\ndef show() -> int:\n    return add(1, 1)\n", encoding="utf-8")
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "alone.ll"))
     assert got.returncode == 3
-    assert "relative import" in got.stderr
+    assert "relative import needs project mode; use pyscriptc build" in got.stderr
 
 
 def _named_ir_reads(path: Path) -> int:
