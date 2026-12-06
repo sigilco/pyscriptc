@@ -1021,6 +1021,15 @@ ROWS: list[dict[str, Any]] = [
         "and the probe probes/differential/bytes_methods_semantics.py pins every issue row",
     ),
     _row(
+        "D114",
+        "an import-only try/except ImportError optional-dependency guard outside the closed import table "
+        "takes the except branch statically (issue #1337): CPython probes the environment for the first "
+        "module at runtime, so a host that has it uses the first binding where the compiled program keeps "
+        "the fallback binding",
+        "d114_optional_import_fallback.py",
+        docs=f"{DOC}#114",
+    ),
+    _row(
         "D113",
         "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other "
         "optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text "

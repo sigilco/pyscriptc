@@ -157,6 +157,20 @@ _ENTRIES = (
         "or use PEP 695 generics instead of metaclass synthesis.",
     ),
     Diagnostic(
+        "PS3098",
+        "optional import fallback",
+        (
+            "An import-only `try`/`except ImportError` optional-dependency guard outside the closed "
+            "import table compiles its `except` branch without probing the first module at runtime. "
+            "CPython probes the environment for the first module, so the compiled program keeps the "
+            "fallback binding even where that module is installed. The compile prints a note and succeeds."
+        ),
+        (
+            "Import the module you intend directly. If the first module must be probed at runtime, run "
+            "that import through embedded CPython with `--fallback=cpython`."
+        ),
+    ),
+    Diagnostic(
         "PS3099",
         "decorator erased",
         (

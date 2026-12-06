@@ -2157,6 +2157,26 @@
       "cpython": null,
       "pyscriptc": null,
       "status": "unprobed"
+    },
+    {
+      "id": "D114",
+      "seam": "an import-only try/except ImportError optional-dependency guard outside the closed import table takes the except branch statically (issue #1337): CPython probes the environment for the first module at runtime, so a host that has it uses the first binding where the compiled program keeps the fallback binding",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#114",
+      "probe": "probes/divergences/d114_optional_import_fallback.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "b'\\x80\\x05\\x95\\n\\x00\\x00\\x00\\x00\\x00\\x00\\x00}\\x94\\x8c\\x01a\\x94K\\x01s.'\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "{\"a\": 1}\n",
+        "stderr": ""
+      },
+      "status": "divergent"
     }
   ]
 }
