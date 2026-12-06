@@ -1,310 +1,79 @@
 ---
+// The compat page (served at /compat/): "Are we native yet?" headline,
+// per-category heat grids, legend, then one searchable table in a fixed
+// height scroll box. Every number is baked in at build time from
+// data/compat/compat.json through lib/compat-explorer.ts; the table's
+// search, filters and row expansion are the CompatExplorer island.
 import CompatLayout from "../../layouts/CompatLayout.astro";
-import HeatGrid from "../../components/compat/HeatGrid.astro";
-import SupportTable from "../../components/compat/SupportTable.astro";
-import PackageTable from "../../components/compat/PackageTable.astro";
+import CompatIcon from "../../components/compat/CompatIcon.astro";
+import CompatExplorer from "../../components/compat/CompatExplorer";
 import data from "../../../../../data/compat/compat.json";
-import { getHeadlineStat, getCategorySummaries, getIslandHeadline, getIslandCounts, getPlaneShare } from "../../lib/stats";
-import type { SupportRow } from "../../lib/compat";
+import { siteLinks } from "../../config/links";
+import {
+  buildEntries,
+  getCompatHeadline,
+  getHeatRows,
+  VERDICT_LABEL,
+  VERDICT_ORDER,
+  type CompatVerdict,
+} from "../../lib/compat-explorer";
 
-// The compat page is static: every number is baked in at build time from
-// data/compat/compat.json. The page cannot claim more than the data says.
-
-const headline = getHeadlineStat(data);
-const categories = getCategorySummaries(data);
-const islandHeadline = getIslandHeadline(data);
-const islandCounts = getIslandCounts(data);
-const plane = getPlaneShare(data);
+const entries = buildEntries(data, siteLinks.github);
+const headline = getCompatHeadline(entries);
+const heat = getHeatRows(entries);
 const generated = data.generated;
-const commit = data.commit.slice(0, 12);
-const channel = data.channel;
-const island = data.island;
-
-const heatRows = (rows: SupportRow[], anchor: string) =>
-  rows.map((row) => ({
-    id: row.id,
-    label: row.label,
-    status: row.status,
-    detail:
-      `${row.label.replace(/`/g, "")} — ${row.status}` +
-      (row.unsupported.length > 0 ? ` — unsupported: ${row.unsupported.join(", ")}` : ""),
-    anchor,
-  }));
-
-const builtins = data.builtins.map((row) => ({ ...row }));
-const stdlib = data.stdlib.map((row) => ({ ...row }));
-const packages = data.packages.map((row) => ({ ...row }));
-const rungs = data.ladder.rungs;
-const lanes = data.ladder.lanes;
-const r0 = data.ladder.r0;
-// The R0 rate with its denominator: the corpus size is the denominator of
-// the rate, so the site never shows a bare percentage.
-const r0Rate = r0 ? Math.round(r0.rate * 100) : null;
-const fenceRows = data.fences;
-const history = data.history;
-const supportRows = [...data.builtins, ...data.stdlib];
+const commit = data.commit;
+const commitShort = commit.slice(0, 7);
+const verdicts: CompatVerdict[] = [...VERDICT_ORDER];
 ---
 
 <CompatLayout>
-  <header class="compat-hero bento">
-    <div class="bento-cell bento-cell--headline">
-      <h1>ARE WE NATIVE YET?</h1>
-      <p class="lead">
-        Live compatibility status of <a href="https://github.com/sigilco/pyscriptc" data-ph-event="outbound_click" data-ph-label="compat_github">pyscriptc</a>:
-        which builtins, standard-library modules and PyPI packages compile to
-        native code today, and which run on the island tier instead.
-      </p>
-      <p class="meta">
-        generated {generated} at commit <code>{commit}</code> ·
-        released version {channel.released} ·
-        install <code>{channel.install_released}</code>
-      </p>
-    </div>
-    <div class="bento-cell bento-cell--stat">
-      <span class="stat-value">{headline.percent}%</span>
-      <span class="stat-label">
-        {headline.supported} of {headline.total} probed builtins and stdlib
-        modules compile (full or partial)
+  <header class="compat-head">
+    <h1>Are we native yet?</h1>
+    <div class="head-stat">
+      <span class="head-percent">{headline.percent}%</span>
+      <span class="head-count">
+        <b>{headline.some} of {headline.total}</b> are native with some gaps or
+        better, <b>{headline.blocked} have none</b>
       </span>
     </div>
   </header>
 
-  <section id="planes" class="table-section">
-    <h2>Two planes</h2>
-    <p class="section-note">
-      A package can lower to machine code with no interpreter inside it, or it
-      can run on the island tier, where an embedded CPython executes the code
-      the subset cannot lower. The native column is the fence ratio over the
-      package's own definitions. The island column is a run receipt: the
-      package was compiled with the island fallback and its output was
-      compared against CPython.
-    </p>
-    <div class="lane-strip">
-      <div class="lane-card">
-        <span class="lane-name">native</span>
-        <span class="lane-share">{plane.nativeShare}%</span>
-        <span class="lane-count">{plane.native} of {plane.definitions} definitions</span>
-      </div>
-      <div class="lane-card">
-        <span class="lane-name">island</span>
-        <span class="lane-share">{plane.islandShare}%</span>
-        <span class="lane-count">{plane.island} of {plane.definitions} definitions</span>
-      </div>
-      <div class="lane-card">
-        <span class="lane-name">blocked</span>
-        <span class="lane-share">{plane.blockedShare}%</span>
-        <span class="lane-count">{plane.blocked} of {plane.definitions} definitions</span>
-      </div>
-    </div>
-    <p class="section-note">
-      {islandCounts.runs} of {islandCounts.runs + islandCounts.blocked + islandCounts.unmeasured}
-      pinned packages were measured to run on the island tier
-      {island.date ? `on ${island.date}` : ""}
-      ({island.runs} of {island.packages} receipts matched CPython).
-      {islandCounts.unmeasured > 0
-        ? ` ${islandCounts.unmeasured} packages have no receipt yet and read as not measured.`
-        : ""}
-      The probe is <code>{island.source}</code>.
-    </p>
-  </section>
-
-  <section class="summary-strip" aria-label="Category summaries">
-    {categories.map((cat) => (
-      <div class="summary-card">
-        <h3>{cat.label}</h3>
-        <p class="summary-counts">
-          <span class="status-full-text">{cat.full} full</span> ·
-          <span class="status-partial-text">{cat.partial} partial</span> ·
-          <span class="status-none-text">{cat.none} none</span>
-        </p>
-        <p class="summary-total">{cat.total} probed</p>
-      </div>
-    ))}
-  </section>
-
-  <HeatGrid heading="Support at a glance" rows={heatRows(supportRows, "builtins")} />
-
-  <nav class="toc" aria-label="Sections">
-    <a href="#planes">Two planes</a>
-    <a href="#ladder">Adoption ladder</a>
-    <a href="#builtins">Builtins</a>
-    <a href="#stdlib">Standard library</a>
-    <a href="#pypi">Pinned packages</a>
-    <a href="#fences">Fence census</a>
-    <a href="#history">History</a>
-  </nav>
-
-  <section id="ladder" class="table-section">
-    <h2>Adoption ladder</h2>
-    <p class="section-note">
-      How far a script gets: compiles, and compiles plus passes its output
-      checks. Lanes say where each import lands in the compiled tree.
-    </p>
-    <div class="table-scroll">
-      <table class="compat-table">
-        <thead>
-          <tr>
-            <th scope="col">Rung</th>
-            <th scope="col">Corpus</th>
-            <th scope="col">Scripts</th>
-            <th scope="col">Compiled</th>
-            <th scope="col">Passed</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rungs.map((rung) => (
-            <tr>
-              <th scope="row">{rung.rung} — {rung.label}</th>
-              <td><code>{rung.corpus}</code></td>
-              <td>{rung.total}</td>
-              <td>{rung.compiled}</td>
-              <td>{rung.passed}</td>
-            </tr>
-          ))}
-          {r0 && (
-            <tr>
-              <th scope="row">
-                {r0.rung} — {r0.label}
-              </th>
-              <td>
-                <code>{r0.corpus}</code>
-              </td>
-              <td>{r0.total}</td>
-              <td>{r0.passed}</td>
-              <td>
-                {r0.passed} of {r0.total} ({r0Rate}%)
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-    </div>
+  <section class="heat" aria-label="Support by category">
     {
-      r0 && (
-        <div class="lane-strip" data-r0-detail>
-          <div class="lane-card">
-            <span class="lane-name">{r0.rung} rate</span>
-            <span class="lane-share">{r0Rate}%</span>
-            <span class="lane-count">
-              {r0.passed} of {r0.total} vendored scripts lower with zero fences
-            </span>
-          </div>
-          <div class="lane-card">
-            <span class="lane-name">{r0.rung} fences</span>
-            <span class="lane-share">{r0.fences}</span>
-            <span class="lane-count">fences across the corpus</span>
-          </div>
-          {r0.rootCauses.slice(0, 3).map((cause) => (
-            <div class="lane-card">
-              <span class="lane-name">{cause.cause}</span>
-              <span class="lane-share">{cause.scriptsReleased}</span>
-              <span class="lane-count">scripts released</span>
-            </div>
-          ))}
+      heat.map((row) => (
+        <div class="heat-row">
+          <span class="heat-label">
+            <CompatIcon name={row.kind} size={15} />
+            {row.label}
+          </span>
+          <span class="heat-squares">
+            {row.squares.map((square) => (
+              <span class={`heat-square v-${square.verdict}`} title={square.name} />
+            ))}
+          </span>
+          <span class="heat-count">
+            {row.ok}/{row.total}
+          </span>
         </div>
-      )
+      ))
     }
+  </section>
+
+  <div class="legend">
     {
-      r0 && r0.history.length > 1 && (
-        <div class="table-scroll">
-          <table class="compat-table">
-            <caption class="section-note">
-              {r0.rung} trend: the last {r0.history.length} nightly values.
-            </caption>
-            <thead>
-              <tr>
-                <th scope="col">Date</th>
-                <th scope="col">Passed</th>
-                <th scope="col">Corpus</th>
-                <th scope="col">Rate</th>
-              </tr>
-            </thead>
-            <tbody>
-              {r0.history.map((point) => (
-                <tr>
-                  <th scope="row">{point.date}</th>
-                  <td>{point.passed}</td>
-                  <td>{point.total}</td>
-                  <td>{Math.round(point.rate * 100)}%</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )
+      verdicts.map((verdict) => (
+        <span class={`legend-item v-${verdict}`}>
+          <CompatIcon name={verdict} size={14} />
+          {VERDICT_LABEL[verdict]}
+        </span>
+      ))
     }
-    <div class="lane-strip">
-      {lanes.map((lane) => (
-        <div class="lane-card">
-          <span class="lane-name">{lane.lane}</span>
-          <span class="lane-share">{Math.round(lane.share * 100)}%</span>
-          <span class="lane-count">{lane.imports} imports</span>
-        </div>
-      ))}
-    </div>
-  </section>
+    <span class="legend-meta">
+      Data {generated} ·{" "}
+      <a href={`${siteLinks.github}/commit/${commit}`}>commit {commitShort}</a>
+    </span>
+  </div>
 
-  <SupportTable heading="Builtins" anchor="builtins" rows={builtins} />
-  <SupportTable heading="Standard library" anchor="stdlib" rows={stdlib} />
-  <PackageTable rows={packages} />
-
-  <section id="fences" class="table-section">
-    <h2>Fence census</h2>
-    <p class="section-note">
-      Fence diagnostics across the pinned PyPI corpus, by code. A fence is a
-      reported, numbered divergence — never a silent miscompile.
-    </p>
-    <div class="table-scroll">
-      <table class="compat-table">
-        <thead>
-          <tr>
-            <th scope="col">Code</th>
-            <th scope="col">Title</th>
-            <th scope="col">Count</th>
-            <th scope="col">Packages</th>
-          </tr>
-        </thead>
-        <tbody>
-          {fenceRows.map((fence) => (
-            <tr>
-              <th scope="row"><code>{fence.code}</code></th>
-              <td>{fence.title}</td>
-              <td>{fence.count}</td>
-              <td>{fence.packages}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
-
-  <section id="history" class="table-section">
-    <h2>History</h2>
-    <div class="table-scroll">
-      <table class="compat-table">
-        <thead>
-          <tr>
-            <th scope="col">Date</th>
-            <th scope="col">Commit</th>
-            <th scope="col">Packages full</th>
-            <th scope="col">Partial</th>
-            <th scope="col">None</th>
-            <th scope="col">Fences</th>
-          </tr>
-        </thead>
-        <tbody>
-          {history.map((point) => (
-            <tr>
-              <th scope="row">{point.date}</th>
-              <td><code>{point.commit.slice(0, 12)}</code></td>
-              <td>{point.packages_full}</td>
-              <td>{point.packages_partial}</td>
-              <td>{point.packages_none}</td>
-              <td>{point.fences}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  </section>
+  <CompatExplorer client:load entries={entries} repo={siteLinks.github} commit={commit} />
 </CompatLayout>
