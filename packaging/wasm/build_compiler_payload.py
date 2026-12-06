@@ -14,7 +14,77 @@ from pathlib import Path
 from zstd_compress import compress_zstd
 
 INCLUDE_SUFFIXES = {".py", ".json", ".c", ".h", ".toml"}
-EXCLUDE_DIRS = {"__pycache__", "_typeshed", "_pyright_stubs"}
+EXCLUDE_DIRS = {"__pycache__", "_typeshed", "_pyright_stubs", "cli"}
+
+# Host-only planes are not part of the browser compiler kernel: CLI/project
+# discovery, package dependency solving, checker subprocess adapters, host
+# runtime caches/toolchain shims, packaging, delegates, and the experimental
+# MIR lane. The browser API compiles one already-typed module with no bridge,
+# dependency roots, host checker, island fallback, or host linker. Keep this
+# list aligned with `test_browser_kernel_excludes_host_toolchain_plane` and
+# the browser compile feature matrix.
+HOST_ONLY_FILES = {
+    "__main__.py",
+    "assess.py",
+    "backend_provenance.py",
+    "bindeps.py",
+    "binding.py",
+    "boundary.py",
+    "bundle.py",
+    "bundleartifacts.py",
+    "bundlestaging.py",
+    "bundletarget.py",
+    "cachetemp.py",
+    "check.py",
+    "debug.py",
+    "delegate.py",
+    "depircache.py",
+    "deps.py",
+    "depsource.py",
+    "diagnostics.py",
+    "doctor.py",
+    "embed.py",
+    "emit/_mir_in.py",
+    "emitlib.py",
+    "emitter.py",
+    "engine_gate.py",
+    "engine_manifest.py",
+    "factsbridge.py",
+    "imports.py",
+    "infercache.py",
+    "infercoverage.py",
+    "inferfacts.py",
+    "infergate.py",
+    "inferrunner.py",
+    "irverify.py",
+    "island_engine.py",
+    "licenses.py",
+    "llvm.py",
+    "llvverify.py",
+    "log.py",
+    "mir.py",
+    "miremit.py",
+    "mirlower.py",
+    "mirprint.py",
+    "mirverify.py",
+    "onefile.py",
+    "owninfer.py",
+    "package.py",
+    "project.py",
+    "reduce.py",
+    "rtcache.py",
+    "runcache.py",
+    "selfpack.py",
+    "sigregistry.py",
+    "sitedeps.py",
+    "stdlibzip.py",
+    "stubs.py",
+    "telemetry.py",
+    "typefacts.py",
+    "verify.py",
+    "wasm_adapter.py",
+    "zigshim.py",
+}
 
 
 def build(repo: Path, output: Path) -> dict[str, object]:
@@ -29,7 +99,7 @@ def build(repo: Path, output: Path) -> dict[str, object]:
             rel = path.relative_to(root).as_posix()
             # Runtime C/H sources are host compiler inputs; the browser links the
             # prebuilt runtime object pack instead.
-            if rel.startswith("runtime/"):
+            if rel.startswith("runtime/") or rel in HOST_ONLY_FILES:
                 continue
             entries.append((f"pyscriptc/{rel}", path.read_bytes()))
     output.parent.mkdir(parents=True, exist_ok=True)

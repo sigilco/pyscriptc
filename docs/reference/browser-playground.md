@@ -11,7 +11,7 @@ No server receives source, LLVM, compiler work, or program output.
 After the explicit compiler load, live preview is enabled by default; edits are debounced before compile and run, and the toggle can disable automatic compilation.
 
 The first activation is explicit because the compiler assets are large.
-Compressed static compiler assets are about 18.7 MiB; with compressed Pyodide transfer the first activation is estimated at 24.9 MiB.
+Compressed static compiler assets are about 18.5 MiB; with compressed Pyodide transfer the first activation is estimated at 24.6 MiB.
 Assets are hash-verified and reused through the browser cache where available.
 
 ## Supported subset
@@ -33,7 +33,7 @@ The browser toolchain worker is the WASM implementation of that toolchain port; 
 
 ## Runtime assets
 
-`packaging/wasm/build_compiler_payload.py` builds the zstd-compressed Python payload from the same `src/pyscriptc` tree used by the host compiler, excluding runtime C sources because the browser uses prebuilt objects.
+`packaging/wasm/build_compiler_payload.py` builds the zstd-compressed Python payload from the same `src/pyscriptc` tree used by the host compiler, excluding runtime C sources because the browser uses prebuilt objects. It also excludes host-only CLI, project/dependency, checker-subprocess, packaging, cache, MIR, island-runtime, and toolchain-shim modules because the browser kernel never invokes those planes.
 `packaging/wasm/build_runtime_pack.py` builds the zstd-compressed wasm-safe runtime object pack with the same target flags and source exclusions as the host wasm link driver.
 `packaging/wasm/fetch_toolchain_assets.py` downloads and verifies the pinned upstream clang/lld/memfs inputs.
 `packaging/wasm/build_sysroot_pack.py` builds the reduced WASI sysroot containing only the linker inputs needed for LLVM-generated objects.
