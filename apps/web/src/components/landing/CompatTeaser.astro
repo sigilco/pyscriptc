@@ -1,0 +1,28 @@
+---
+// Compat teaser: a quiet pointer to the "Are we native yet?" explorer.
+// The percentage is computed at build time from data/compat/compat.json,
+// the same headline number the compat page shows.
+import { siteLinks } from "../../config/links";
+import { m } from "../../i18n";
+import { buildEntries, getCompatHeadline } from "../../lib/compat-explorer";
+import compatData from "../../../../../data/compat/compat.json";
+
+const headline = getCompatHeadline(buildEntries(compatData, siteLinks.github));
+---
+
+<section class="ld-wrap" aria-labelledby="landing-compat-teaser">
+  <div class="ld-h2-row">
+    <h2 id="landing-compat-teaser" class="ld-h2">{m.landing_compat_teaser_heading()}</h2>
+    <a
+      href={siteLinks.compat}
+      class="ld-link"
+      data-ph-event="outbound_click"
+      data-ph-label="landing_compat"
+    >
+      {m.landing_compat_teaser_link()}
+    </a>
+  </div>
+  <p class="ld-teaser-sub">
+    {m.landing_compat_teaser_line({ percent: headline.percent })}
+  </p>
+</section>

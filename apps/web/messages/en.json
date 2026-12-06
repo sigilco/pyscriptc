@@ -247,5 +247,8 @@
   "landing_term_time": "Wall time",
   "landing_term_size": "File size",
   "landing_term_size_note": "The Python column is the script alone; running it also needs a Python install.",
-  "landing_term_note": "Measured on this machine at build time: {host}, Python {python}, pyscriptc {pyscriptc}."
+  "landing_term_note": "Measured on this machine at build time: {host}, Python {python}, pyscriptc {pyscriptc}.",
+  "landing_compat_teaser_heading": "Are we native yet?",
+  "landing_compat_teaser_line": "{percent}% of the measured constructs are native with some gaps or better. Every construct is classified, with the evidence attached.",
+  "landing_compat_teaser_link": "Open the compat explorer"
 }
