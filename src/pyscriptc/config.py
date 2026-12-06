@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from pyscriptc.configmodel import CONFIG_CODE as CONFIG_CODE
+from pyscriptc.configmodel import DEFAULT_LANE as DEFAULT_LANE
 from pyscriptc.configmodel import Config, ConfigError, _as_tuple
 from pyscriptc.configmodel import lane_for as lane_for
 from pyscriptc.typinglevels import LEVELS
