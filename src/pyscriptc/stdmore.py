@@ -1513,6 +1513,19 @@ PTR_CLASSES: frozenset[str] = (
         "SubParsers",
         "DefaultSelector",
         "Hash",
+        "Logger",
+        # Runtime-owned pointer records already emitted as pointers; a module
+        # slot keeps their identity instead of re-running the constructor.
+        "BytesIO",
+        "CsvDictWriter",
+        "CsvWriter",
+        "Deque",
+        "HttpRequest",
+        "HttpResponse",
+        "SelectorKey",
+        "TextIO",
+        "ThreadCall",
+        "ndarray",
         "TarFile",
         "ZipFile",
         "EmailMessage",
@@ -1809,7 +1822,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "warnings": {"warn": sig([_S], _N, "ps_warn")},
     "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
     "logging": {
-        "getLogger": sig([_S], t_class("Logger"), "ps_log_new"),
+        "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         "debug": sig([_S], _N, "ps_island_log_debug"),
         "info": sig([_S], _N, "ps_island_log_info"),
         "warning": sig([_S], _N, "ps_island_log_warning"),

@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-06",
-  "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
+  "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-06",
-    "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
+    "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3780
+    "fences": 3789
   },
   "builtins": [
     {
@@ -1688,17 +1688,17 @@
         "blocked": 54
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 188,
+      "fences": 203,
       "definitions": 148,
       "fenced_definitions": 52,
       "top_families": [
         {
-          "family": "name-resolution",
+          "family": "construct-other",
           "count": 40
         },
         {
-          "family": "construct-other",
-          "count": 27
+          "family": "name-resolution",
+          "count": 40
         },
         {
           "family": "type-mismatch",
@@ -1708,11 +1708,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 87
+          "count": 85
         },
         {
           "code": "PS2001",
-          "count": 27
+          "count": 42
         },
         {
           "code": "PS1003",
@@ -1780,7 +1780,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 123,
+      "fences": 122,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -1800,7 +1800,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 81
+          "count": 80
         },
         {
           "code": "PS1106",
@@ -2132,7 +2132,7 @@
         "blocked": 277
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 615,
+      "fences": 613,
       "definitions": 558,
       "fenced_definitions": 264,
       "top_families": [
@@ -2152,7 +2152,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 241
+          "count": 239
         },
         {
           "code": "PS2001",
@@ -2458,7 +2458,7 @@
         "blocked": 231
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 576,
+      "fences": 573,
       "definitions": 617,
       "fenced_definitions": 216,
       "top_families": [
@@ -2478,7 +2478,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 339
+          "count": 336
         },
         {
           "code": "PS1106",
@@ -2796,13 +2796,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1952,
+      "count": 1944,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 419,
+      "count": 434,
       "packages": 17
     },
     {
@@ -2826,7 +2826,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 148,
+      "count": 150,
       "packages": 12
     },
     {
@@ -2968,12 +2968,12 @@
     },
     {
       "date": "2026-12-06",
-      "commit": "baebd64d407064d46969aa8a1cf17f3f76fddbed",
+      "commit": "646b4a3411a9867a201d5c9d6d923a0524da70c5",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3780
+      "fences": 3789
     }
   ]
 }

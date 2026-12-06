@@ -59,6 +59,24 @@ def test_stdlib_call_at_module_scope(tmp_path: Path) -> None:
     )
 
 
+def test_io_buffer_call_at_module_scope(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "iobuffer.py",
+        (
+            "import io\n"
+            "buf = io.StringIO('buffered')\n"
+            "\n"
+            "\n"
+            "def read() -> str:\n"
+            "    return buf.read()\n"
+            "\n"
+            "\n"
+            "print(read())\n"
+        ),
+    )
+
+
 def test_os_call_at_module_scope(tmp_path: Path) -> None:
     differential(
         tmp_path,

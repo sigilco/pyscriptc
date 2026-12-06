@@ -851,6 +851,9 @@ class AbiMixin(EmitterBase):
                     "PopenPipe",
                     "PopenText",
                     "PopenPipeText",
+                    # The logger record (issue #1334): the runtime owns the
+                    # name, so the value is the record pointer.
+                    "Logger",
                 }
                 or symbol.startswith("ps_ffi_")
                 # boxed:begin
