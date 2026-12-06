@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+import os
 import subprocess
 import sys
+import tarfile
 import zipfile
 from pathlib import Path
 
@@ -70,6 +73,66 @@ def test_compile_source_refuses_unsupported_wasi_surface() -> None:
     assert result["success"] is False
     assert result["error"]["code"] == "PSW006"
     assert "ps_sub_" in result["error"]["message"]
+
+
+def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
+    repo = Path(__file__).resolve().parents[1]
+    script = repo / "packaging" / "wasm" / "build_compiler_payload.py"
+    zstd_spec = importlib.util.spec_from_file_location("zstd_compress", script.with_name("zstd_compress.py"))
+    assert zstd_spec is not None and zstd_spec.loader is not None
+    zstd_compress = importlib.util.module_from_spec(zstd_spec)
+    zstd_spec.loader.exec_module(zstd_compress)
+    monkeypatch.setitem(sys.modules, "zstd_compress", zstd_compress)
+    spec = importlib.util.spec_from_file_location("build_compiler_payload", script)
+    assert spec is not None and spec.loader is not None
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    monkeypatch.setattr(builder, "compress_zstd", lambda data: data)
+
+    archive = tmp_path / "payload.tar"
+    metadata = builder.build(repo, archive)
+    assert metadata["entries"] < 140
+    with tarfile.open(archive) as tar:
+        names = set(tar.getnames())
+        tar.extractall(tmp_path / "extracted")
+    assert "pyscriptc/webcompiler.py" in names
+    assert "pyscriptc/target.json" in names
+    assert not any(name.startswith("pyscriptc/cli/") for name in names)
+    for rel in ("embed.py", "rtcache.py", "zigshim.py", "typefacts.py", "package.py", "deps.py"):
+        assert f"pyscriptc/{rel}" not in names
+
+    probe = r"""
+import json
+import pyscriptc
+from pyscriptc.webcompiler import compile_source
+cases = {
+    "reference": (
+        "import math\nimport hashlib\ndef main() -> int:\n"
+        "    print(math.sqrt(16), hashlib.sha256(b'abc').hexdigest()[:8])\n"
+        "    return 0\n"
+    ),
+    "class": (
+        "class Box:\n    def __init__(self, x: int) -> None:\n        self.x = x\n"
+        "def main() -> int:\n    return Box(3).x\n"
+    ),
+    "bisect": "import bisect\ndef main() -> int:\n    return bisect.bisect_left([1, 3], 2)\n",
+    "fence": "import threading\ndef main() -> int:\n    threading.Thread(target=lambda: None).start()\n    return 0\n",
+}
+results = {name: compile_source(source) for name, source in cases.items()}
+print(json.dumps({
+    "module": pyscriptc.__file__,
+    "success": {name: bool(result["success"]) for name, result in results.items()},
+    "codes": {name: (result["error"] or {}).get("code") for name, result in results.items()},
+}))
+"""
+    env = dict(os.environ)
+    extracted = tmp_path / "extracted"
+    env["PYTHONPATH"] = str(extracted) + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, check=True, env=env)
+    payload = json.loads(proc.stdout)
+    assert payload["module"].startswith(str(extracted))
+    assert payload["success"] == {"reference": True, "class": True, "bisect": True, "fence": False}
+    assert payload["codes"]["fence"] == "PSW005"
 
 
 def test_compile_source_rejects_non_browser_target() -> None:
