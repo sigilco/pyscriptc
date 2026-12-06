@@ -47,6 +47,7 @@ HOST_ONLY_FILES = {
     "doctor.py",
     "embed.py",
     "emit/_mir_in.py",
+    "emit/llvm/_driver.py",
     "emitlib.py",
     "emitter.py",
     "engine_gate.py",
