@@ -29,5 +29,10 @@
   "memoryCap": {
     "wasmMaxMemoryBytes": 268435456,
     "linkerFlag": "--max-memory=268435456"
+  },
+  "workspace": {
+    "preopen": "/workspace",
+    "writeReadProof": true,
+    "proof": "/tmp/pwtest/workspace.log"
   }
 }
