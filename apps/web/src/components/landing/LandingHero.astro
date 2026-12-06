@@ -1,0 +1,61 @@
+---
+// Landing hero: the package-word mesh (hero motion layer only), the H1,
+// the agent setup CTA and the docs link. Copy comes from paraglide
+// messages; the mesh is deterministic CSS, no JS.
+import { siteLinks } from "../../config/links";
+import { useI18n } from "../../i18n";
+import { TOP_100_PYPI_PACKAGES } from "../HeroMeshGrid";
+import AgentButton from "./AgentButton.astro";
+
+const i18n = useI18n();
+
+const COLS = 9;
+const ROWS = 11;
+const TOTAL = COLS * ROWS;
+
+interface MeshCell {
+  name: string;
+  color: string;
+  delay: string;
+}
+
+const cells: MeshCell[] = Array.from({ length: TOTAL }, (_, i) => {
+  const name = TOP_100_PYPI_PACKAGES[i % TOP_100_PYPI_PACKAGES.length];
+  let hash = 0;
+  for (const ch of name) hash = (hash + ch.charCodeAt(0)) % 5;
+  const lit = (i * 7) % 11 < 3 && !(COLS > 6 && i % COLS >= 2 && i % COLS <= COLS - 3);
+  const delay = lit ? -(1.9 + (i % 5) * 0.15) : ((i * 13) % 90) / 10;
+  return {
+    name,
+    color: hash < 2 ? "var(--motion-yellow)" : "var(--motion-teal)",
+    delay: `${delay.toFixed(2)}s`,
+  };
+});
+---
+
+<section class="ld-hero" aria-labelledby="landing-hero-title">
+  <div class="ld-hero-mesh" aria-hidden="true">
+    {cells.map((cell) => (
+      <span class="ld-mesh-word" style={`color:${cell.color};animation-delay:${cell.delay}`}>
+        {cell.name}
+      </span>
+    ))}
+  </div>
+  <div class="ld-hero-lens" aria-hidden="true"></div>
+  <div class="ld-hero-copy">
+    <h1 id="landing-hero-title">{i18n.landing.heroTitle}</h1>
+    <p class="ld-hero-sub">{i18n.landing.heroSub}</p>
+    <div class="ld-hero-actions">
+      <AgentButton phLabel="hero_agent" />
+      <a
+        href={siteLinks.docs}
+        class="ld-btn ld-btn--ghost"
+        data-ph-event="cta_click"
+        data-ph-label="hero_docs"
+      >
+        {i18n.landing.docsCta}
+      </a>
+    </div>
+    <div class="ld-hero-install">{i18n.landing.installCmd}</div>
+  </div>
+</section>
