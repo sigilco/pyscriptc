@@ -23,9 +23,10 @@ interface ExampleEntry {
 interface Props {
   entry: ExampleEntry;
   highlightedHtml: string;
+  playgroundHref?: string;
 }
 
-const { entry, highlightedHtml } = Astro.props;
+const { entry, highlightedHtml, playgroundHref = "/playground/" } = Astro.props;
 const i18n = useI18n();
 const laneLabel = i18n.examples.lanes[entry.lane] ?? entry.lane;
 ---
@@ -47,6 +48,6 @@ const laneLabel = i18n.examples.lanes[entry.lane] ?? entry.lane;
     <span class="example-source">
       {i18n.examples.sourceLabel}: <code>{entry.source}</code>
     </span>
-    <a class="example-playground" href="/playground">{i18n.examples.playground}</a>
+    <a class="example-playground" href={playgroundHref}>{i18n.examples.playground}</a>
   </footer>
 </article>

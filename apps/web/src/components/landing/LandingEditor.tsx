@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { m } from "../../i18n";
+import { playgroundHrefForSource } from "../../lib/playground-share";
 import presetsData from "../../data/editorPresets.json";
 
 interface EditorLine {
@@ -228,7 +229,16 @@ export default function LandingEditor() {
 
       <div className="ld-editor-foot">
         <span>{m.landing_editor_footer()}</span>
-        <a className="ld-editor-playground" href="/playground">
+        <a
+          className="ld-editor-playground"
+          href="/playground/"
+          onClick={(e) => {
+            e.preventDefault();
+            void playgroundHrefForSource(preset.code).then((href) => {
+              window.location.assign(href);
+            });
+          }}
+        >
           {m.landing_editor_playground()}
         </a>
       </div>
