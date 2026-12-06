@@ -11,6 +11,7 @@ from __future__ import annotations
 import traceback
 from typing import Any
 
+from pyscriptc.config import Config
 from pyscriptc.emit.llvm import emit_llvm
 from pyscriptc.errors import SpikeError
 from pyscriptc.ir import validate_module
@@ -47,7 +48,15 @@ def compile_source(source: str, filename: str = "main.py", target: str = BROWSER
     if not filename.endswith(".py"):
         return _result(error={"code": "PSW002", "message": "browser compile input must be a Python module"})
     try:
-        module = lower_source(source, filename, bridge=None, ffi=[], target=target, dep_lane_report={})
+        module = lower_source(
+            source,
+            filename,
+            bridge=None,
+            ffi=[],
+            target=target,
+            dep_lane_report={},
+            config=Config(),
+        )
         if module is None:
             return _result(error={"code": "PSW003", "message": "lowering produced no module"})
         if module.get("islandSource"):
