@@ -140,6 +140,15 @@ def sanitize_flags(sanitize: list[str] | None) -> list[str]:
 _WASM_TARGET_PREFIX = "wasm32"
 # The symbols that need a second thread. `ps_lock_*` is not here: a lock on
 # the one thread a WASI program has is a working mutex.
+WASM_RUNTIME_EXCLUDED_SOURCES = (
+    "ps_sub.c",
+    "ps_mix.c",
+    "ps_aproc.c",
+    "ps_popen.c",
+    "ps_sock.c",
+    "ps_stream.c",
+)
+
 _THREAD_SYMBOLS = (
     "ps_thread_start2",
     "ps_thread_new",
@@ -557,11 +566,7 @@ def link_binary(
                 f"target {target or ''} refuses {', '.join(system_refused)}: WASI has no "
                 "subprocess story the runtime lowers (see docs/divergences.md)"
             )
-        sources = [
-            source
-            for source in sources
-            if not source.endswith(("ps_sub.c", "ps_mix.c", "ps_aproc.c", "ps_popen.c", "ps_sock.c", "ps_stream.c"))
-        ]
+        sources = [source for source in sources if not source.endswith(WASM_RUNTIME_EXCLUDED_SOURCES)]
         sources.append(str(runtime / "wasm" / "rt_wasm.c"))
     # The `--ffi` manifest units join the same per-unit compile loop as the
     # runtime: a `.c` unit compiles like a runtime file, an archive goes
