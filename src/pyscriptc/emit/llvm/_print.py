@@ -76,6 +76,15 @@ class PrintMixin(EmitterBase):
             fmt = self.format_global("float", b"%.17g\n")
             self.line(f"call i32 (ptr, ...) @printf(ptr {fmt}, double {value})")
             return
+        if kind == "bool":
+            picked = self.tmp()
+            self.line(
+                f"{picked} = select i1 {value}, ptr {self.format_global('boolT', b'True')}, "
+                f"ptr {self.format_global('boolF', b'False')}"
+            )
+            fmt = self.format_global("bool", b"%s\n")
+            self.line(f"call i32 (ptr, ...) @printf(ptr {fmt}, ptr {picked})")
+            return
         if kind == "str":
             fmt = self.format_global("str", b"%.*s\n")
             length = self.tmp()
