@@ -125,6 +125,7 @@ export default {
       collapsible: true,
       children: [
         { title: "Supported CPython versions", path: "/project/versions/" },
+        { title: "Method and data", path: "/project/method-and-data/" },
         { title: "Telemetry", path: "/project/telemetry/" },
         { title: "Contributing", path: "/project/contributing/" },
       ],
