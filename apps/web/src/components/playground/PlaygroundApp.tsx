@@ -79,6 +79,7 @@ export default function PlaygroundApp() {
   const [stderr, setStderr] = useState("");
   const [exitCode, setExitCode] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<Record<string, number>>({});
+  const [assetProgress, setAssetProgress] = useState<Record<string, { bytes: number; cache: string }>>({});
   const workers = useRef<{ frontend?: Worker; toolchain?: Worker; execution?: Worker }>({});
 
   const loadCompiler = async () => {
@@ -91,7 +92,10 @@ export default function PlaygroundApp() {
         if (event.data?.type === "progress") setStatus(event.data.detail || event.data.stage);
       });
       const toolchain = createWorker("/compiler-workers/toolchain-worker.js", (event) => {
-        if (event.data?.type === "asset-progress") setStatus(`Downloaded ${event.data.name}`);
+        if (event.data?.type === "asset-progress") {
+          setAssetProgress((old) => ({ ...old, [event.data.name]: { bytes: event.data.compressedBytes || 0, cache: event.data.cache || "unknown" } }));
+          setStatus(`Downloaded ${event.data.name}`);
+        }
       });
       const execution = createWorker("/compiler-workers/execution-worker.js", () => {});
       workers.current = { frontend, toolchain, execution };
@@ -211,6 +215,16 @@ export default function PlaygroundApp() {
           <div className="rounded-xl border border-white/10 bg-[#0b0d10] p-4">
             <h2 className="text-sm font-medium text-slate-200">{m.pg_status_heading()}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-400">{status}</p>
+            {Object.keys(assetProgress).length > 0 && (
+              <div className="mt-3 space-y-1 text-xs text-slate-500">
+                {Object.entries(assetProgress).map(([name, item]) => (
+                  <div key={name} className="flex justify-between gap-3">
+                    <span className="font-mono">{name}</span>
+                    <span>{(item.bytes / (1024 * 1024)).toFixed(2)} MiB · {item.cache}</span>
+                  </div>
+                ))}
+              </div>
+            )}
             {Object.keys(receipt).length > 0 && (
               <dl className="mt-3 grid grid-cols-2 gap-2 text-xs text-slate-500">
                 {Object.entries(receipt).map(([key, value]) => <div key={key} className="rounded bg-white/[0.03] px-2 py-1"><dt>{RECEIPT_LABELS[key] || key}</dt><dd className="text-slate-300">{value} ms</dd></div>)}
