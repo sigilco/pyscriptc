@@ -1,0 +1,50 @@
+---
+// Gains row: the four headline wins. The speed, leanness and binary-size
+// numbers are computed from benchmarks/baseline/reference.json at build
+// time; the copy is paraglide messages.
+import { m, useI18n } from "../../i18n";
+import { landingBench } from "../../lib/benchmarks";
+
+const i18n = useI18n();
+
+const items = [
+  {
+    value: i18n.landing.gainOneFileTitle,
+    unit: "",
+    metric: false,
+    desc: i18n.landing.gainOneFileDesc,
+  },
+  {
+    value: `${landingBench.speedupX.toFixed(0)}x`,
+    unit: i18n.landing.gainSpeedUnit,
+    metric: true,
+    desc: i18n.landing.gainSpeedDesc,
+  },
+  {
+    value: `${landingBench.leanX.toFixed(1)}x`,
+    unit: i18n.landing.gainLeanUnit,
+    metric: true,
+    desc: m.landing_gain_lean_desc({ kb: landingBench.binaryKB }),
+  },
+  {
+    value: i18n.landing.gainFallbackTitle,
+    unit: "",
+    metric: false,
+    desc: i18n.landing.gainFallbackDesc,
+  },
+];
+---
+
+<section class="ld-wrap" aria-label="What you get">
+  <div class="ld-gains">
+    {items.map((item) => (
+      <div class="ld-gain">
+        <div class={`ld-gain-value${item.metric ? " ld-gain-value--metric" : ""}`}>
+          {item.value}
+          {item.unit && <span class="ld-gain-unit"> {item.unit}</span>}
+        </div>
+        <div class="ld-gain-desc">{item.desc}</div>
+      </div>
+    ))}
+  </div>
+</section>
