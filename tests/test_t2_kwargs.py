@@ -5,9 +5,11 @@ signature (mirroring `*args: T` -> `list[T]`); call sites bind leftover named
 keywords into a dict literal in declaration order, so `kwargs` behaves as a
 plain dict in the body (`in`, `[]`, `.get`, iteration over keys).
 
-The dynamic `f(**d)` call-site unpack stays fenced (PS2002): a `dict[str, T]`
-carries no static key set, so the lowering cannot prove which declared params
-its members bind to nor whether the remainder fits the kwargs dict.
+A dynamic `f(**d)` call-site unpack lowers through runtime binding: the key
+set is unknown statically, so the emitted program scans the spread keys in
+insertion order, fills the matching parameter slots, catches duplicates, packs
+unknown names into a `**kwargs` dict when the callee declares one, and raises
+the CPython `TypeError` forms for unknown or missing bindings.
 
 Starred positional operands with a static length lower: `f(*[1, 2])` and
 `f(*(1, 2))` expand into the known signature positionally, so arity errors are
@@ -224,7 +226,7 @@ def run() -> int:
     assert [arg.kind for arg in call.args] == ["const", "const"]
 
 
-def test_kwdisplay_runtime_operand_stays_fenced() -> None:
+def test_kwdisplay_runtime_operand_lowers_through_runtime_binding() -> None:
     mod = lower_source(
         """
 def probe(a: int, b: int) -> int:
@@ -234,8 +236,11 @@ def run() -> int:
     return probe(**d)
 """
     )
-    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert "PS2002" in {fence["code"] for fence in mod["fences"] + fences}
+    assert mod["fences"] == []
+    assert all(not fn.get("fences") for fn in mod["functions"])
+    run = next(fn for fn in mod["functions"] if fn["name"] == "run")
+    whiles = [stmt for stmt in run["body"] if stmt["kind"] == "while"]
+    assert len(whiles) == 1
 
 
 def test_kwdisplay_into_kwargs_param_packs_the_remainder() -> None:
@@ -267,7 +272,7 @@ def run() -> int:
     assert "PS2002" in {fence["code"] for fence in mod["fences"] + fences}
 
 
-def test_starstar_unpack_stays_fenced() -> None:
+def test_starstar_unpack_into_kwargs_param_lowers() -> None:
     mod = lower_source(
         """
 def probe(**kwargs: int) -> int:
@@ -277,10 +282,166 @@ def run() -> int:
     return probe(**d)
 """
     )
+    assert mod["fences"] == []
+    assert all(not fn.get("fences") for fn in mod["functions"])
+
+
+def test_runtime_dict_splat_matches_cpython_for_plain_and_kwarg_signatures(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "dictsplat.py",
+        "\n".join(
+            [
+                "def plain(a: int, b: int = 4) -> int:",
+                "    return a * 10 + b",
+                "",
+                "def gather(a: int, *xs: int, c: int = 5, **kw: int) -> int:",
+                "    total = a + c",
+                "    for x in xs:",
+                "        total += x",
+                "    for key in kw:",
+                "        total += kw[key]",
+                "    return total",
+                "",
+                "def run() -> int:",
+                '    first: dict[str, int] = {"a": 2, "b": 3}',
+                '    second: dict[str, int] = {"b": 7}',
+                '    rest: dict[str, int] = {"c": 8, "x": 9}',
+                "    return plain(**first) * 10000 + plain(1, **second) * 100 + gather(1, 2, 3, **rest)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+def test_runtime_dict_splat_preserves_argument_evaluation_order(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "dictsplat_order.py",
+        "\n".join(
+            [
+                "def mark(name: str, value: int) -> int:",
+                "    print(name)",
+                "    return value",
+                "",
+                "def probe(a: int, b: int = 0, c: int = 0) -> int:",
+                "    return a + b + c",
+                "",
+                "def run() -> int:",
+                "    return probe(mark('pos', 1), c=mark('kw', 2), **{'b': mark('spread', 4)})",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+def test_runtime_dict_splat_boxes_values_for_optional_parameters(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "dictsplat_optional.py",
+        "\n".join(
+            [
+                "def probe(a: int | None, b: int | None = None) -> int:",
+                "    if a is None:",
+                "        return 0",
+                "    if b is None:",
+                "        return a",
+                "    return a + b",
+                "",
+                "def run() -> int:",
+                '    both: dict[str, int] = {"a": 2, "b": 3}',
+                '    one: dict[str, int] = {"a": 4}',
+                "    return probe(**both) * 100 + probe(**one)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+def test_runtime_dict_splat_unknown_key_raises_typeerror(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "dictsplat_unknown.py",
+        "\n".join(
+            [
+                "def probe(a: int) -> int:",
+                "    return a",
+                "",
+                "def run() -> int:",
+                '    d: dict[str, int] = {"a": 1, "z": 2}',
+                "    return probe(**d)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 1
+    assert "TypeError: probe() got an unexpected keyword argument 'z'" in got.stderr
+
+
+def test_runtime_dict_splat_duplicate_and_missing_raise_typeerror(tmp_path: Path) -> None:
+    duplicate = write_case(
+        tmp_path,
+        "dictsplat_duplicate.py",
+        "\n".join(
+            [
+                "def probe(a: int) -> int:",
+                "    return a",
+                "",
+                "def run() -> int:",
+                '    d: dict[str, int] = {"a": 2}',
+                "    return probe(1, **d)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, duplicate, "run")
+    assert got.returncode == 1
+    assert "TypeError: probe() got multiple values for argument 'a'" in got.stderr
+
+    missing = write_case(
+        tmp_path,
+        "dictsplat_missing.py",
+        "\n".join(
+            [
+                "def probe(a: int, b: int) -> int:",
+                "    return a + b",
+                "",
+                "def run() -> int:",
+                '    d: dict[str, int] = {"a": 2}',
+                "    return probe(**d)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, missing, "run")
+    assert got.returncode == 1
+    assert "TypeError: probe() missing 1 required positional argument: 'b'" in got.stderr
+
+
+def test_runtime_dict_splat_rejects_a_mismatched_value_type() -> None:
+    mod = lower_source(
+        """
+def probe(a: str) -> str:
+    return a
+def run() -> str:
+    d: dict[str, int] = {"a": 1}
+    return probe(**d)
+"""
+    )
     fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert mod["fences"] or fences
-    codes = {fence["code"] for fence in mod["fences"] + fences}
-    assert "PS2002" in codes
+    assert any(
+        fence["code"] == "PS1003" and "keyword spread values" in fence["message"] for fence in mod["fences"] + fences
+    )
 
 
 def test_unannotated_kwargs_keeps_the_parameter_form_fence() -> None:

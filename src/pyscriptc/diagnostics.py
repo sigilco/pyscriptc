@@ -143,10 +143,8 @@ _ENTRIES = (
     Diagnostic(
         "PS1202",
         "parameter form",
-        "Positional-only, keyword-only, *args and **kwargs parameters are not supported. "
-        "An unannotated **kwargs parameter needs a runtime keyword mapping.",
-        "Use plain positional parameters, with defaults where needed. An **kwargs parameter "
-        "runs through embedded CPython (fallback mode); declare its keys with PEP 692 Unpack[TypedDict].",
+        "An unannotated **kwargs parameter has no static value type for the runtime keyword mapping.",
+        "Annotate it as `**kwargs: T`; the annotated form compiles as a `dict[str, T]`.",
     ),
     Diagnostic(
         "PS1203",
@@ -233,10 +231,8 @@ _ENTRIES = (
         "PS2002",
         "construct not supported",
         "A statement, expression, import, or definition has no compiled form. Dynamic forms such "
-        "as **kwargs keyword forwarding or an annotation read at run time are runtime "
-        "reflection and cannot be compiled natively.",
-        "Rewrite it with the typed idiom the message names (PEP 692 Unpack[TypedDict] for "
-        "**kwargs), or compile with --fallback=cpython.",
+        "as an annotation read at run time are runtime reflection and cannot be compiled natively.",
+        "Rewrite it with the typed idiom the message names, or compile with --fallback=cpython.",
     ),
     Diagnostic(
         "PS2003",
