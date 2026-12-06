@@ -100,17 +100,6 @@
       "status": "partly"
     },
     {
-      "definitions": 29,
-      "fenced": 10,
-      "fences": 24,
-      "file": "coverage.py",
-      "island": 0,
-      "module": "pyscriptc.coverage",
-      "native": 19,
-      "plane": "mixed",
-      "status": "partly"
-    },
-    {
       "definitions": 19,
       "fenced": 1,
       "fences": 1,
@@ -131,6 +120,12 @@
       "native": 14,
       "plane": "mixed",
       "status": "partly"
+    },
+    {
+      "file": "fencefamilies.py",
+      "module": "pyscriptc.fencefamilies",
+      "plane": "compatibility",
+      "status": "unassessed"
     },
     {
       "definitions": 74,
@@ -241,17 +236,6 @@
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
-    },
-    {
-      "definitions": 37,
-      "fenced": 36,
-      "fences": 40,
-      "file": "tirhash.py",
-      "island": 0,
-      "module": "pyscriptc.tirhash",
-      "native": 1,
-      "plane": "mixed",
-      "status": "partly"
     },
     {
       "definitions": 40,
@@ -1356,16 +1340,16 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 41,
-    "definitions": 2524,
+    "compatibilityModules": 42,
+    "definitions": 2458,
     "emptyModules": 2,
-    "fencedDefinitions": 1478,
-    "fences": 2594,
+    "fencedDefinitions": 1432,
+    "fences": 2530,
     "islandDefinitions": 3,
-    "mixedModules": 76,
-    "modules": 123,
-    "nativeDefinitionShare": 0.4132,
-    "nativeDefinitions": 1043,
+    "mixedModules": 74,
+    "modules": 122,
+    "nativeDefinitionShare": 0.4162,
+    "nativeDefinitions": 1023,
     "nativeReadyModules": 4
   },
   "target": "src/pyscriptc"
