@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "284767a33451dd442f4c2ce2f262e70cb4736991",
+  "commit": "0b65ac6f0d84fb3f71b41a5695f4abd394a9baee",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "284767a33451dd442f4c2ce2f262e70cb4736991",
+    "commit": "0b65ac6f0d84fb3f71b41a5695f4abd394a9baee",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 0.0,
-    "fences": 3808
+    "fences": 3805
   },
   "builtins": [
     {
@@ -149,13 +149,13 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "str of a user class, isprintable, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
+        "str of a user class, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
       ],
       "fences": [
         "PS2001",
         "PS2003"
       ],
-      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal and isnumeric answer from the Unicode tables over the whole range; the case predicates still raise NotImplementedError on a cased code point the mappings cannot classify (a compile, so not a `no` row); isprintable, istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
+      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal and isnumeric answer from the Unicode tables over the whole range; the case predicates still raise NotImplementedError on a cased code point the mappings cannot classify (a compile, so not a `no` row); istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
     },
     {
       "id": "builtin.list",
@@ -1698,14 +1698,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 93,
+        "native": 94,
         "island": 1,
-        "blocked": 54
+        "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 203,
+      "fences": 200,
       "definitions": 148,
-      "fenced_definitions": 52,
+      "fenced_definitions": 51,
       "top_families": [
         {
           "family": "name-resolution",
@@ -1713,7 +1713,7 @@
         },
         {
           "family": "construct-other",
-          "count": 38
+          "count": 35
         },
         {
           "family": "type-mismatch",
@@ -1727,7 +1727,7 @@
         },
         {
           "code": "PS2001",
-          "count": 42
+          "count": 39
         },
         {
           "code": "PS1003",
@@ -2734,7 +2734,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 440,
+      "count": 437,
       "packages": 17
     },
     {
@@ -2909,12 +2909,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "284767a33451dd442f4c2ce2f262e70cb4736991",
+      "commit": "0b65ac6f0d84fb3f71b41a5695f4abd394a9baee",
       "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3808
+      "fences": 3805
     }
   ]
 }

@@ -107,6 +107,7 @@ _STR_METHODS: dict[str, str] = {
     "isidentifier": "bool",
     "isascii": "bool",
     "isnumeric": "bool",
+    "isprintable": "bool",
     "find": "int",
     "rfind": "int",
     "index": "int",
