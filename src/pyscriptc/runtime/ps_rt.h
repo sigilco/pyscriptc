@@ -565,6 +565,9 @@ void ps_str_strip(int64_t n, char *p, PsBuf *out);
    only, splitlines breaks on \n \r \r\n only, zfill and justify pad by
    bytes. */
 void ps_buf_strip(int64_t n, const char *p, int64_t which, PsBuf *out);
+void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, int64_t nn, const char *np, int64_t maxcount, PsBuf *out);
+void ps_str_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out);
+void ps_buf_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out);
 PsSeq *ps_buf_splitlines(int64_t n, const char *p, int64_t keepends);
 void ps_buf_zfill(int64_t n, const char *p, int64_t width, PsBuf *out);
 void ps_buf_justify(int64_t n, const char *p, int64_t width, int64_t fn, const char *fc, int64_t side, PsBuf *out);

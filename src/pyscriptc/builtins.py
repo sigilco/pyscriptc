@@ -302,6 +302,19 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         if len(arg_types) > 1 or (arg_types and arg_types[0]["kind"] != "int"):
             return None
         return {"kind": receiver["kind"]}
+    if name == "replace" and len(arg_types) == 3:
+        # replace(old, new, count): count caps the replacements.
+        if arg_types[0]["kind"] != receiver["kind"] or arg_types[1]["kind"] != receiver["kind"]:
+            return None
+        if arg_types[2]["kind"] != "int":
+            return None
+        return {"kind": receiver["kind"]}
+    if name in {"strip", "lstrip", "rstrip"} and len(arg_types) == 1:
+        # strip([chars]): the chars argument is a set of code points (or
+        # bytes), not an affix.
+        if arg_types[0]["kind"] != receiver["kind"]:
+            return None
+        return {"kind": receiver["kind"]}
     if name == "join":
         if len(arg_types) != 1 or arg_types[0]["kind"] != "list":
             return None
