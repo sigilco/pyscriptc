@@ -48,6 +48,7 @@
       "listed": true,
       "docs": "docs/reference/divergences.md#3",
       "probe": "probes/divergences/d03_str_predicates.py",
+      "note": "fixed (issue #1591): the category tables ps_unicode.c already carried answer the predicates the way CPython does, so isalpha is the L groups, isalnum the L and N groups and isspace the separator categories plus U+0085; the row replays byte-identical and the probe probes/differential/str_unicode_predicates.py pins the Latin-1 boundary. isdigit/isnumeric/isdecimal and the case predicates keep their own fences",
       "cpython": {
         "stage": "run",
         "exit": 0,
@@ -56,11 +57,11 @@
       },
       "pyscriptc": {
         "stage": "run",
-        "exit": 1,
-        "stdout": "",
-        "stderr": "NotImplementedError: str.isspace needs the Unicode category tables (S4) for U+00A0\n"
+        "exit": 0,
+        "stdout": "True\nFalse\n",
+        "stderr": ""
       },
-      "status": "divergent"
+      "status": "identical"
     },
     {
       "id": "D4",

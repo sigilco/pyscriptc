@@ -60,7 +60,7 @@ static const void *ps_uni_find(const void *base, int64_t count, int64_t stride, 
    prints them (the first letter in the high byte). The table stores the
    category as (first - 'A') * 26 + (second - 'A'), which does not fit a
    nibble pair (Zs is 450), so the letters are recovered by division. */
-static uint16_t ps_uni_cat_packed(uint32_t cp) {
+uint16_t ps_unicode_cat_packed(uint32_t cp) {
     uint32_t code = ps_uni_run_value(ps_uni_cat, PS_UNI_CAT_N, cp);
     if (code == 0) {
         return 0x436Eu; /* "Cn", the unassigned default */
@@ -72,7 +72,7 @@ int ps_str_printable(uint32_t cp) {
     if (cp == 0x20) {
         return 1;
     }
-    uint16_t packed = ps_uni_cat_packed(cp);
+    uint16_t packed = ps_unicode_cat_packed(cp);
     char c0 = (char)(packed >> 8);
     /* The control and format characters, the surrogates, the private
        use and the unassigned escape, and every separator (Zs, Zl, Zp)
@@ -194,7 +194,7 @@ static void ps_uni_put(PsGrow *grow, uint32_t cp) {
 
 void ps_unicode_category(int64_t n, const char *s, PsBuf *out) {
     uint32_t cp = ps_uni_one(n, s, "unicodedata.category() argument is not a one-character string");
-    uint16_t packed = ps_uni_cat_packed(cp);
+    uint16_t packed = ps_unicode_cat_packed(cp);
     char buf[2];
     buf[0] = (char)(packed >> 8);
     buf[1] = (char)packed;
