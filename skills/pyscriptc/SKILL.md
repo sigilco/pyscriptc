@@ -88,20 +88,20 @@ from the repository root works the same way.
 
 The per-construct table with probed fences is the user docs page
 `docs/guide/python-subset.md` (served at
-https://pyscriptc.pages.dev/docs/guide/python-subset/). The agent-facing
+https://pyscriptc.dev/docs/guide/python-subset/). The agent-facing
 rules are `.agents/docs/python-style.md` in the repository. Numbered runtime
 differences from Python are `docs/reference/divergences.md`. Live
 per-module and per-builtin support status is generated compat data, never a
-markdown table: https://pyscriptc.pages.dev/compat/data/ (compat.json,
+markdown table: https://pyscriptc.dev/compat/data/ (compat.json,
 support.json, what_will_fail.json).
 
 ## Where things live
 
-- User docs: https://pyscriptc.pages.dev/docs/ (llms export:
-  https://pyscriptc.pages.dev/llms.txt, agent entry point:
-  https://pyscriptc.pages.dev/agent.md)
+- User docs: https://pyscriptc.dev/docs/ (llms export:
+  https://pyscriptc.dev/llms.txt, agent entry point:
+  https://pyscriptc.dev/agent.md)
 - CLI reference: `docs/reference/cli.md` in the repository, or
   `pyscriptc --help` per subcommand.
 - Compat data and the "are we native yet" page:
-  https://pyscriptc.pages.dev/compat/
+  https://pyscriptc.dev/compat/
 - Source and issues: https://github.com/sigilco/pyscriptc

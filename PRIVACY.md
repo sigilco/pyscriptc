@@ -15,7 +15,7 @@ When telemetry is enabled (it is on by default in release builds, off in CI and 
 - For `explain` and `coverage`: whether the explain-tier command succeeded (`ok`, `unknown-code` or `fences`), never the diagnostic code argument or a file detail
 - A randomly generated anonymous install id (a uuid4 stored only in `~/.config/pyscriptc/telemetry-id`)
 
-The full field-by-field list is in the [telemetry guide](https://pyscriptc.pages.dev/guide/telemetry/).
+The full field-by-field list is in the [telemetry guide](https://pyscriptc.dev/guide/telemetry/).
 
 ## Website analytics
 
