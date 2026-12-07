@@ -1868,6 +1868,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if expect is not None and _type_kind(expect) == "list":
                     self._expect(node, typ, expect, "list")
                 return got
+        if _type_kind(src_t) == "dict":
+            # Iterating a dict yields its keys: list(d) is list(d.keys()).
+            key_t = src_t["key"]
+            if key_t["kind"] not in {"int", "str"}:
+                self.fail(node, "PS2002", "dict keys are int or str")
+            keys_t = {"kind": "list", "elem": key_t}
+            keys = self._abi_call("builtins", "dict.keys", [source], keys_t, "ps_dict_keys", span)
+            source = self._pin(keys, self.prelude, span)
+            src_t = keys_t
         if _type_kind(src_t) != "list":
             self.fail(node, "PS2002", "list() takes a list, a set, or *args")
         elem = src_t["elem"]
