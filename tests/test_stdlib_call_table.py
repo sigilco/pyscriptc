@@ -158,6 +158,7 @@ PROBES: list[Probe] = [
     _p("base64", "standard_b64encode", "codec", "print(base64.standard_b64encode(b'hello'))"),
     _p("base64", "urlsafe_b64encode", "codec", "print(base64.urlsafe_b64encode(b'\\xfb\\xff'))"),
     _p("base64", "b64decode", "codec", "print(base64.b64decode(b'aGVsbG8='))"),
+    _p("html", "unescape", "html", "print(html.unescape('&amp;x&lt;&#65;'))"),
     _p("base64", "standard_b64decode", "codec", "print(base64.standard_b64decode(b'aGVsbG8='))"),
     _p("base64", "urlsafe_b64decode", "codec", "print(base64.urlsafe_b64decode(b'-_8='))"),
     # hashlib
@@ -532,6 +533,7 @@ GROUP_IMPORTS: dict[str, tuple[str, ...]] = {
     "math": ("import math",),
     "re": ("import re",),
     "codec": ("import base64", "import hashlib"),
+    "html": ("import html",),
     "url": ("import urllib.parse",),
     "datetime": ("import calendar", "import datetime", "import time"),
     "paths": (
@@ -632,8 +634,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 201
-    assert len(PROBES) == 201
+    assert len(inventory) == 202
+    assert len(PROBES) == 202
 
 
 def _group_source(group: str) -> str:
