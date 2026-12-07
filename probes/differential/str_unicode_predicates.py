@@ -15,6 +15,9 @@ def main() -> None:
     tests: list[str] = ["é", "²", "—", "a", "1", " ", " ", "\u0085", "µ", "ª", "०", " ", "", "ᾼ"]
     for ch in tests:
         print(ch.isalpha(), ch.isalnum(), ch.isspace())
+    digits: list[str] = ["²", "³", "½", "¾", "5", "५", "⅓", "㈩", "𝟟", "a"]
+    for ch in digits:
+        print(ch.isdigit(), ch.isdecimal(), ch.isnumeric())
     cp: int = 0x80
     while cp < 0x100:
         ch = chr(cp)
