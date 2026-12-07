@@ -638,7 +638,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d38_open_newline.py:2:27: PS2003: open keyword newline is not lowered; open lowers encoding= only\n  print(repr(open(\"nl.txt\", newline=\"\").read()))\n                            ^\n"
+        "stderr": "probes/divergences/d38_open_newline.py:2:27: PS2003: open keyword newline is not lowered; open lowers encoding= and errors= only\n  print(repr(open(\"nl.txt\", newline=\"\").read()))\n                            ^\n"
       },
       "status": "fenced"
     },
