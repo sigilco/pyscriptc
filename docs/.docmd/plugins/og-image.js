@@ -6,8 +6,8 @@
 // og:image with its declared dimensions and alt text, and twitter:image.
 // The absolute image URL matches the tags the landing page and the compat
 // page carry (see apps/web/src/layouts/CompatLayout.astro), so all three
-// surfaces of pyscriptc.pages.dev share one preview.
-const SITE_URL = "https://pyscriptc.pages.dev";
+// surfaces of pyscriptc.dev share one preview.
+const SITE_URL = "https://pyscriptc.dev";
 const OG_IMAGE_PATH = "/og-image.png";
 const OG_IMAGE_ALT =
   "pyscriptc: Compile annotated Python to a native binary. Logo and tagline on an obsidian card.";

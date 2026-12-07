@@ -6,7 +6,7 @@
 // Internal developer notes live in .agents/docs/ and are served by
 // docmd.internal.config.js, not by this config.
 //
-// The docs are the /docs/ part of the single site at pyscriptc.pages.dev
+// The docs are the /docs/ part of the single site at pyscriptc.dev
 // (the root is the landing page, /compat/ is the compat page). The base is
 // /docs/ so every asset, link, canonical URL and the sitemap point into the
 // /docs/ subtree; the site assembly (apps/web/scripts/assemble.mts) copies this
@@ -28,7 +28,7 @@ import { readdirSync, readFileSync } from "node:fs";
 // docs base, so the group links to absolute site URLs; the https prefix also
 // marks them external, which keeps docmd's SPA router from intercepting the
 // click (it only skips cross-origin or target=_blank links).
-const SITE_URL = (process.env.PYSC_SITE_URL || "https://pyscriptc.pages.dev").replace(/\/+$/, "");
+const SITE_URL = (process.env.PYSC_SITE_URL || "https://pyscriptc.dev").replace(/\/+$/, "");
 
 function compareNavChildren() {
   const children = [{ title: "Overview", path: `${SITE_URL}/compare/` }];
@@ -51,7 +51,7 @@ export default {
   title: "pyscriptc",
   description:
     "Developer and agent documentation for pyscriptc: compile annotated Python to native binaries. Island is the floor and native is the ceiling.",
-  url: "https://pyscriptc.pages.dev/docs",
+  url: "https://pyscriptc.dev/docs",
   src: "..",
   out: "../../dist/docs",
   base: "/docs/",

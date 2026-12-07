@@ -33,8 +33,8 @@ const docsDir = join(repoRoot, "docs");
 const docmd = join(docsDir, ".docmd", "node_modules", ".bin", "docmd");
 
 const PLACEHOLDERS: Array<[name: string, env: string, fallback: string]> = [
-  ["PYSC_COMPAT_URL", "PYSC_COMPAT_URL", "https://pyscriptc.pages.dev/compat"],
-  ["PYSC_DOCS_URL", "PYSC_DOCS_URL", "https://pyscriptc.pages.dev"],
+  ["PYSC_COMPAT_URL", "PYSC_COMPAT_URL", "https://pyscriptc.dev/compat"],
+  ["PYSC_DOCS_URL", "PYSC_DOCS_URL", "https://pyscriptc.dev"],
 ];
 
 if (!existsSync(docsDir)) {

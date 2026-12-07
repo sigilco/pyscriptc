@@ -18,7 +18,7 @@ interface Props {
 const { title = "Per-target probe receipts · pyscriptc" } = Astro.props;
 const description =
   "Run-and-match receipts per target: the probe programs pyscriptc compiles and runs on x86_64, aarch64 and wasm32, byte-compared against a pinned CPython 3.14 oracle.";
-const url = "https://pyscriptc.pages.dev/receipts/";
+const url = "https://pyscriptc.dev/receipts/";
 ---
 
 <!doctype html>
@@ -35,7 +35,7 @@ const url = "https://pyscriptc.pages.dev/receipts/";
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={url} />
-    <meta property="og:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta property="og:image" content="https://pyscriptc.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -45,7 +45,7 @@ const url = "https://pyscriptc.pages.dev/receipts/";
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta name="twitter:image" content="https://pyscriptc.dev/og-image.png" />
     <slot name="head" />
     <ThemeScript />
   </head>
