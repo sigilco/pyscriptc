@@ -1,0 +1,64 @@
+# SPDX-License-Identifier: Apache-2.0
+"""str.isalpha, isalnum and isspace answer from the Unicode tables (issue #1591).
+
+The predicates answer over the whole code-point range the way CPython
+does: every L category is a letter, every N a number, and the
+whitespace property is the separator categories plus U+0085. The
+differential probe `probes/differential/str_unicode_predicates.py`
+pins the Latin-1 boundary byte-exact; these tests replay the shapes
+the deslop.py port hit (divergence D3, now identical).
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from tests.test_gates import compile_run, oracle, write_case
+
+
+@pytest.mark.linux_container
+def test_predicates_answer_over_the_full_range(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "predicates.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    tests: list[str] = ['é', '²', '—', ' ', '', 'µ', 'ª', '०']",
+                "    for ch in tests:",
+                "        print(ch.isalpha(), ch.isalnum(), ch.isspace())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_latin1_boundary_matches(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "boundary.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    cp: int = 0x80",
+                "    rows: int = 0",
+                "    while cp < 0x100:",
+                "        ch: str = chr(cp)",
+                "        if ch.isalpha() or ch.isalnum() or ch.isspace():",
+                "            rows = rows + 1",
+                "        cp = cp + 1",
+                "    print(rows)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

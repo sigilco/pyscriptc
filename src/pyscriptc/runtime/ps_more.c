@@ -383,31 +383,35 @@ static int64_t ps_pred_digit_step(uint32_t cp) {
     ps_pred_unicode_fence("str.isdigit", cp);
 }
 
+/* The general category's first letter answers the alpha and alnum
+   questions exactly the way CPython's category lookup does: every L is
+   a letter and every N is a number, so the S4 fence these steps used to
+   raise is gone (issue #1591). */
 static int64_t ps_pred_alpha_step(uint32_t cp) {
     if (cp < 0x80) {
         return ps_isalpha2((unsigned char)cp);
     }
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.isalpha", cp);
-    }
-    return 1;
+    return (ps_unicode_cat_packed(cp) >> 8) == 'L' ? 1 : 0;
 }
 
 static int64_t ps_pred_alnum_step(uint32_t cp) {
     if (cp < 0x80) {
         return ps_isalnum2((unsigned char)cp);
     }
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.isalnum", cp);
-    }
-    return 1;
+    char group = (char)(ps_unicode_cat_packed(cp) >> 8);
+    return group == 'L' || group == 'N' ? 1 : 0;
 }
 
 static int64_t ps_pred_space_step(uint32_t cp) {
     if (cp < 0x80) {
         return cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' || cp == '\v' || cp == '\f';
     }
-    ps_pred_unicode_fence("str.isspace", cp);
+    /* The Unicode whitespace property over the non-ASCII space is the
+       separator categories plus U+0085, the next-line control. */
+    if (cp == 0x85) {
+        return 1;
+    }
+    return (ps_unicode_cat_packed(cp) >> 8) == 'Z' ? 1 : 0;
 }
 
 static int64_t ps_pred_upper_step(uint32_t cp) {
