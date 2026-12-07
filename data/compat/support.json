@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "5ed7043292c8f4fe718f1dfe78dab25d4e90679b",
+  "commit": "9ed696d50c4244d9b65092478b889bf5907d271d",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -15,7 +15,7 @@
     },
     "stdlib": {
       "green": 1,
-      "yellow": 73,
+      "yellow": 74,
       "red": 0
     },
     "operators": {
@@ -690,6 +690,15 @@
       "missing": "hexlify of str, names outside the subset",
       "codes": [
         "PS1003",
+        "PS2001"
+      ]
+    },
+    {
+      "label": "`html`",
+      "status": "\ud83d\udfe1",
+      "count": 1,
+      "missing": "escape is not lowered yet",
+      "codes": [
         "PS2001"
       ]
     },

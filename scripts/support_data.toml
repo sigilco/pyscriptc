@@ -665,6 +665,11 @@ ok = ["y: bytes = binascii.unhexlify('deadbeef')", "y: bytes = binascii.hexlify(
 no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["names outside the subset", "y: bytes = binascii.a2b_base64(b)", "PS2001"]]
 
 [[stdlib]]
+names = ["html"]
+ok = ["y: str = html.unescape(s)"]
+no = [["escape is not lowered yet", "y: str = html.escape(s)", "PS2001"]]
+
+[[stdlib]]
 names = ["shlex"]
 ok = ["y: list[str] = shlex.split(s)", "y: list[str] = shlex.split(s, comments=True)", "y: str = shlex.quote(s)", "y: str = shlex.join(ss)"]
 no = [["comments as a variable", "y: list[str] = shlex.split(s, comments=t)", "PS1003"], ["the shlex class and modes", "shlex.shlex(s)", "PS2001"]]
