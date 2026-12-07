@@ -360,6 +360,8 @@ report must not quote it a second time. */
 extern char ps_empty_byte;
 
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg);
+__attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path);
+__attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b);
 __attribute__((noreturn)) void ps_raise_code(int32_t code);
 __attribute__((noreturn)) void ps_raise_zdi(int32_t variant);
 __attribute__((noreturn)) void ps_reraise(void);
