@@ -59,7 +59,10 @@ class ExprCompareMixin:
             left = self._empty_display_like(node.left, right, span) or self._expr(node.left)
         else:
             left = self._expr(node.left)
-            right = self._empty_display_like(node.comparators[0], left, span) or self._expr(node.comparators[0])
+            right_expect = {"kind": "dynval"} if left["type"]["kind"] == "dynval" else None
+            right = self._empty_display_like(node.comparators[0], left, span) or self._expr(
+                node.comparators[0], right_expect
+            )
         return self._compare_values(node, op, left, right, span)
 
     def _empty_display_like(
@@ -76,9 +79,9 @@ class ExprCompareMixin:
         typ = like["type"]
         if typ.get("optional") or typ.get("set"):
             return None
-        if isinstance(display, ast.List) and not display.elts and typ["kind"] == "list":
+        if isinstance(display, ast.List) and not display.elts and typ["kind"] in {"list", "dynval"}:
             return self._list(display, span, typ)
-        if isinstance(display, ast.Dict) and not display.keys and typ["kind"] == "dict":
+        if isinstance(display, ast.Dict) and not display.keys and typ["kind"] in {"dict", "dynval"}:
             return self._dict(display, span, typ)
         return None
 
@@ -111,6 +114,17 @@ class ExprCompareMixin:
             return _compare(op, left, right, span)
         if left["type"].get("optional") or right["type"].get("optional"):
             return self._opt_compare(node, op, left, right, span)
+        if op in {"==", "!="} and (left_kind == "dynval" or right_kind == "dynval"):
+            # The tagged dynamic sum has one equality domain. Scalars box
+            # directly; list and dict displays built under the dynamic
+            # expectation already carry tagged cells, so the runtime can
+            # compare the sum recursively.
+            if left_kind != "dynval":
+                left = self._dyn_box(left, span, node)
+            if right_kind != "dynval":
+                right = self._dyn_box(right, span, node)
+            eq = self._abi_call("builtins", "dyn.eq", [left, right], {"kind": "bool"}, "ps_dyn_eq", span)
+            return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
         if op in {"==", "!="}:
             if same_class:
                 info = self.classes.get(str(left["type"]["name"]))
@@ -151,6 +165,19 @@ class ExprCompareMixin:
                 # `list[float] == list[int]` compares element-wise; each pair
                 # goes through the int/float compare, which is exact.
                 return self._seq_eq(node, left, right, span, negated=op == "!=")
+        if op in {"==", "!="} and (left_kind == "none" or right_kind == "none"):
+            # `x == None` on a non-optional x: the optional and dynval paths
+            # above already claimed their domains, so the surviving operand
+            # can never hold None. CPython's answer is the constant, except
+            # a user class whose __eq__ could intercept the comparison.
+            other = right if left_kind == "none" else left
+            other_info = {}
+            if other["type"]["kind"] == "class":
+                other_info = self.classes.get(str(other["type"].get("name")), {})
+            if "__eq__" not in other_info.get("methods", {}):
+                if other["type"]["kind"] == "none":
+                    return _const_bool(op == "==", span)
+                return _const_bool(op == "!=", span)
         if left_kind == "class" and right_kind == "class" and op in {"<", "<=", ">", ">="}:
             dispatched = self._compare_dispatch(node, op, left, right, span)
             if dispatched is not None:
