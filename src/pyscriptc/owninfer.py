@@ -97,6 +97,7 @@ _STR_METHODS: dict[str, str] = {
     "startswith": "bool",
     "endswith": "bool",
     "isdigit": "bool",
+    "isdecimal": "bool",
     "isalpha": "bool",
     "isalnum": "bool",
     "isspace": "bool",

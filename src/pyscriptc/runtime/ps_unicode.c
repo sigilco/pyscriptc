@@ -223,6 +223,24 @@ int32_t ps_unicode_mirrored(int64_t n, const char *s) {
     return ps_uni_run_value(ps_uni_mirror, PS_UNI_MIRROR_N, cp) ? 1 : 0;
 }
 
+/* The table-membership answers behind the str predicates: decimal is the
+   Nd category exactly, digit adds the other-digit characters (the
+   superscripts and the parenthesized and circled numbers), and numeric
+   adds every character with a numeric value, fractions and numerals
+   included. The lookup is the same binary search the value functions
+   use, without the raise. */
+int ps_unicode_in_decimal(uint32_t cp) {
+    return ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_digit(uint32_t cp) {
+    return ps_uni_find(ps_uni_digit, PS_UNI_DIGIT_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_numeric(uint32_t cp) {
+    return ps_uni_find(ps_uni_numeric, PS_UNI_NUMERIC_N, sizeof(PsUniVal), cp) != NULL;
+}
+
 int64_t ps_unicode_decimal(int64_t n, const char *s) {
     uint32_t cp = ps_uni_one(n, s, "unicodedata.decimal() argument is not a one-character string");
     const PsUniNum *row = ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp);
