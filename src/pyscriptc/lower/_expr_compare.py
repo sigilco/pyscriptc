@@ -165,6 +165,19 @@ class ExprCompareMixin:
                 # `list[float] == list[int]` compares element-wise; each pair
                 # goes through the int/float compare, which is exact.
                 return self._seq_eq(node, left, right, span, negated=op == "!=")
+        if op in {"==", "!="} and (left_kind == "none" or right_kind == "none"):
+            # `x == None` on a non-optional x: the optional and dynval paths
+            # above already claimed their domains, so the surviving operand
+            # can never hold None. CPython's answer is the constant, except
+            # a user class whose __eq__ could intercept the comparison.
+            other = right if left_kind == "none" else left
+            other_info = {}
+            if other["type"]["kind"] == "class":
+                other_info = self.classes.get(str(other["type"].get("name")), {})
+            if "__eq__" not in other_info.get("methods", {}):
+                if other["type"]["kind"] == "none":
+                    return _const_bool(op == "==", span)
+                return _const_bool(op == "!=", span)
         if left_kind == "class" and right_kind == "class" and op in {"<", "<=", ">", ">="}:
             dispatched = self._compare_dispatch(node, op, left, right, span)
             if dispatched is not None:
