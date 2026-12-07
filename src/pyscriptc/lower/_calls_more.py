@@ -306,8 +306,14 @@ class CallsMoreMixin:
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.loads expects 1 argument(s)")
+        # JSON's own product is the closed dynamic sum: object, array, string,
+        # number, bool and null. An unannotated or Any-typed result is therefore
+        # not an unknown compiler slot here; it is precisely the tagged dynamic
+        # value, which isinstance can narrow at the use site.
         if expect is None:
-            self.fail(node, "PS1001", "json.loads needs the result annotation")
+            expect = {"kind": "dynval"}
+        else:
+            expect = self._json_codec_type(expect)
         self._json_type(node, expect, "json.loads")
         arg = self._expr(node.args[0])
         kind = _node_type_kind(arg)
@@ -327,7 +333,9 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.load expects 1 argument(s)")
         if expect is None:
-            self.fail(node, "PS1001", "json.load needs the result annotation")
+            expect = {"kind": "dynval"}
+        else:
+            expect = self._json_codec_type(expect)
         self._json_type(node, expect, "json.load")
         handle = self._expr(node.args[0])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
@@ -409,6 +417,24 @@ class CallsMoreMixin:
             else:
                 self.fail(node, "PS2003", f"json.dumps keyword {name} is not lowered")
         return flags
+
+    def _json_codec_type(self, typ: dict[str, Any]) -> dict[str, Any]:
+        """Map the typing surface's `Any` inside a JSON result to the codec's dynamic sum.
+
+        This is not a general Any/object erasure: JSON cannot produce an
+        arbitrary Python value, so `Any` here means exactly the JSON sum. The
+        container shape is kept and only the value positions are narrowed.
+        """
+        kind = _type_kind(typ)
+        if kind == "any":
+            return {"kind": "dynval"}
+        if typ.get("optional"):
+            return {**typ, "elem": self._json_codec_type(typ["elem"])}
+        if kind == "list":
+            return {**typ, "elem": self._json_codec_type(typ["elem"])}
+        if kind == "dict":
+            return {**typ, "value": self._json_codec_type(typ["value"])}
+        return typ
 
     def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
         kind = _type_kind(typ)
