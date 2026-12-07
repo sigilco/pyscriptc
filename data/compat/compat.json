@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-06",
-  "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+  "generated": "2026-12-07",
+  "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-06",
-    "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+    "date": "2026-12-07",
+    "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -2464,7 +2464,7 @@
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 97
+          "count": 98
         },
         {
           "family": "unlowered-type-name",
@@ -2478,7 +2478,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 336
+          "count": 337
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1946,
+      "count": 1947,
       "packages": 18
     },
     {
@@ -2808,7 +2808,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 405,
+      "count": 404,
       "packages": 17
     },
     {
@@ -2969,6 +2969,15 @@
     {
       "date": "2026-12-06",
       "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3793
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
