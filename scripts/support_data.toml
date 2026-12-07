@@ -442,8 +442,8 @@ no = [["getsignal", 'y: int = signal.getsignal(signal.SIGINT)', "PS2001"], ["ala
 
 [[stdlib]]
 names = ["posixpath"]
-ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep']
-no = [["commonpath, ismount, lexists", 'y: str = posixpath.commonpath(ss)', "PS2001"]]
+ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep', 'y: str = posixpath.commonpath(ss)']
+no = [["ismount, lexists", 'y: bool = posixpath.ismount(s)', "PS2001"]]
 
 [[stdlib]]
 names = ["pathlib"]
