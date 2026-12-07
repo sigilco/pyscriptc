@@ -185,6 +185,66 @@ int64_t ps_int_bit_length(int64_t v) {
     return length;
 }
 
+/* int.to_bytes: the strict raises match CPython's words exactly. The
+   byte order string arrives at run time so a bad one raises the
+   ValueError instead of fencing at compile time. */
+/* bytes.hex is two lowercase digits per byte, no separator. */
+void ps_buf_hex(int64_t n, const char *p, PsBuf *out) {
+    static const char digits[] = "0123456789abcdef";
+    char *q = malloc((size_t)n * 2 + 1);
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        q[i * 2] = digits[c >> 4];
+        q[i * 2 + 1] = digits[c & 0xF];
+    }
+    ps_buf_copy(out, q, n * 2);
+    free(q);
+}
+
+void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp, int64_t sgn, PsBuf *out) {
+    if (length < 0) {
+        ps_raise_cstr(PS_VALUEERROR, "length argument must be non-negative");
+    }
+    int big;
+    if (blen == 3 && memcmp(bp, "big", 3) == 0) {
+        big = 1;
+    } else if (blen == 6 && memcmp(bp, "little", 6) == 0) {
+        big = 0;
+    } else {
+        ps_raise_cstr(PS_VALUEERROR, "byteorder must be either 'little' or 'big'");
+        return;
+    }
+    if (!sgn && value < 0) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "can't convert negative int to unsigned");
+    }
+    /* the range check: past eight bytes every int64 fits */
+    if (length < 8) {
+        int bits = (int)(length * 8);
+        if (sgn) {
+            if (bits == 0 ? value != 0 : value >= (1LL << (bits - 1)) || value < -(1LL << (bits - 1))) {
+                ps_raise_cstr(PS_OVERFLOWERROR, "int too big to convert");
+            }
+        } else {
+            if (bits == 0 ? value != 0 : (uint64_t)value >= (1ULL << bits)) {
+                ps_raise_cstr(PS_OVERFLOWERROR, "int too big to convert");
+            }
+        }
+    }
+    char *q = malloc((size_t)length + 1);
+    uint64_t uv = (uint64_t)value;
+    for (int64_t i = 0; i < length; i++) {
+        char byte = (char)((uv >> (8 * i)) & 0xFF);
+        if (big) {
+            q[length - 1 - i] = byte;
+        } else {
+            q[i] = byte;
+        }
+    }
+    q[length] = 0;
+    ps_buf_copy(out, q, length);
+    free(q);
+}
+
 int64_t ps_int_is_integer(int64_t v) {
     (void)v;
     return 1;

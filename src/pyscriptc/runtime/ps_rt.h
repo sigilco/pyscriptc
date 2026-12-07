@@ -596,6 +596,8 @@ void ps_seq_sort_f64(PsSeq *s, int64_t desc);
 void ps_seq_sort_buf(PsSeq *s, int64_t desc);
 int64_t ps_int_bit_count(int64_t v);
 int64_t ps_int_bit_length(int64_t v);
+void ps_buf_hex(int64_t n, const char *p, PsBuf *out);
+void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp, int64_t sgn, PsBuf *out);
 int64_t ps_int_is_integer(int64_t v);
 int64_t ps_float_is_integer(double x);
 int64_t ps_seq_index_i64(PsSeq *s, int64_t needle);

@@ -56,3 +56,54 @@ def test_is_integer_answers_for_int_and_float(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_to_bytes_orders_signs_and_raises(tmp_path: Path) -> None:
+    """to_bytes carries the order and sign as runtime values; the strict
+    raises match CPython's words."""
+    path = write_case(
+        tmp_path,
+        "tobytes.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((255).to_bytes(2, 'big').hex())",
+                "    print((-2).to_bytes(1, 'little', signed=True).hex())",
+                "    print((1).to_bytes().hex())",
+                "    try:",
+                "        (256).to_bytes(1, 'big')",
+                "    except OverflowError as e:",
+                "        print(e)",
+                "    try:",
+                "        (-1).to_bytes(2, 'big')",
+                "    except OverflowError as e2:",
+                "        print(e2)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_bytes_hex_is_two_lowercase_digits_per_byte(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "hexed.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print(b'\\x01\\x02\\xff'.hex())",
+                "    print(b''.hex())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

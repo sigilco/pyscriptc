@@ -575,6 +575,15 @@ class CallsMixin(EmitterBase):
             if name == "is_integer":
                 self._abi_decl("ps_int_is_integer", "i32", ["i64"])
                 return self._flag(self._call_ret("i32", "ps_int_is_integer", [f"i64 {values[0]}"]))
+            if name == "to_bytes":
+                blen, bptr = self._buf_parts(values[2])
+                wide = self.tmp()
+                self.line(f"{wide} = zext i1 {values[3]} to i64")
+                self._abi_decl("ps_int_to_bytes", "void", ["i64", "i64", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_int_to_bytes",
+                    [f"i64 {values[0]}", f"i64 {values[1]}", f"i64 {blen}", f"ptr {bptr}", f"i64 {wide}"],
+                )
         if receiver == "float" and name == "is_integer":
             self._abi_decl("ps_float_is_integer", "i32", ["double"])
             return self._flag(self._call_ret("i32", "ps_float_is_integer", [f"double {values[0]}"]))
@@ -594,6 +603,9 @@ class CallsMixin(EmitterBase):
             side: str = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
             self._abi_decl("ps_buf_strip", "void", ["i64", "ptr", "i64", "ptr"])
             return self._buf_out("ps_buf_strip", [f"i64 {length}", f"ptr {ptr}", f"i64 {side}"])
+        if name == "hex":
+            self._abi_decl("ps_buf_hex", "void", ["i64", "ptr", "ptr"])
+            return self._buf_out("ps_buf_hex", [f"i64 {length}", f"ptr {ptr}"])
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])

@@ -279,6 +279,10 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         if arg_types and arg_types[0]["kind"] != "str":
             return None
         return {"kind": "bytes"}
+    if name == "hex":
+        if receiver["kind"] != "bytes" or arg_types:
+            return None
+        return {"kind": "str"}
     if name == "decode":
         if receiver["kind"] != "bytes" or len(arg_types) > 1:
             return None

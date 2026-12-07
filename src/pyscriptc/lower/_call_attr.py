@@ -417,6 +417,41 @@ class CallAttrMixin:
                 expr["format_style"] = "dot"
                 expr["format_kwnames"] = len(node.keywords)
                 return expr
+            if kind == "int" and attr == "to_bytes":
+                # to_bytes(length=1, byteorder='big', *, signed=False): the
+                # order and the sign flag ride the call as runtime values so
+                # a bad order raises CPython's ValueError instead of fencing.
+                if len(node.args) > 2:
+                    self.fail(node, "PS2003", "int.to_bytes takes at most 2 positional arguments")
+                slots: list[ast.expr | None] = [None, None, None]  # length, byteorder, signed
+                for i, arg in enumerate(node.args):
+                    slots[i] = arg
+                for keyword in node.keywords:
+                    if keyword.arg is None:
+                        self.fail(node, "PS2003", "int.to_bytes **kwargs are not lowered")
+                    idx = {"byteorder": 1, "signed": 2}.get(keyword.arg or "")
+                    if idx is None:
+                        self.fail(node, "PS2003", f"int.to_bytes has no keyword '{keyword.arg}'")
+                    if slots[idx] is not None:
+                        self.fail(node, "PS2003", f"int.to_bytes got multiple values for '{keyword.arg}'")
+                    slots[idx] = keyword.value
+                length_e = _const_int(1, span) if slots[0] is None else self._expr(slots[0])
+                order_e = _const_str("big", span) if slots[1] is None else self._expr(slots[1])
+                signed_e = _const_bool(False, span) if slots[2] is None else self._expr(slots[2])
+                self._expect(node, length_e["type"], {"kind": "int"}, "int.to_bytes length")
+                self._expect(node, order_e["type"], {"kind": "str"}, "int.to_bytes byteorder")
+                self._expect(node, signed_e["type"], {"kind": "bool"}, "int.to_bytes signed")
+                return node_to_dict(
+                    _ir.call(
+                        _ir.method_callee(kind, attr),
+                        [dict_to_node(receiver), dict_to_node(length_e), dict_to_node(order_e), dict_to_node(signed_e)],
+                        _mk_type({"kind": "bytes"}),
+                        _mk_span(span),
+                        "",
+                        "",
+                        -1,
+                    )
+                )
             self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
             if attr in {"encode", "decode"} and args:
