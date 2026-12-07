@@ -1501,6 +1501,47 @@ int64_t ps_match_start(PsMatch *m, int64_t g) { return match_span(m, g)[0]; }
 
 int64_t ps_match_end(PsMatch *m, int64_t g) { return match_span(m, g)[1]; }
 
+/* finditer materializes every match the scan finds, one PsMatch cell per
+   hit, in the order the positions advance. The laziness of CPython's
+   iterator is not observable over a finite string, so the eager list is
+   the same sequence; the scan shares one engine and its fuel budget the
+   way findall does. */
+PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags) {
+    Comp comp;
+    comp_open(&comp, pn, pat, flags);
+    compile_or_raise(&comp);
+    Eng eng;
+    eng_init(&eng, &comp, text, tn);
+    PsSeq *out = ps_seq_new(8, 0);
+    int64_t pos = 0;
+    while (pos <= tn) {
+        int64_t a = 0;
+        int64_t b = 0;
+        if (!eng_search(&eng, pos, &a, &b)) {
+            break;
+        }
+        PsMatch *m = ps_alloc((int64_t)sizeof(PsMatch));
+        ps_buf_view(&m->text, text, tn);
+        PsSeq *seq = ps_seq_new(8, 0);
+        for (int g = 0; g <= comp.groups; g++) {
+            ps_seq_push(seq, &eng.cs[g]);
+            ps_seq_push(seq, &eng.ce[g]);
+        }
+        m->spans = seq;
+        ps_seq_push(out, &m);
+        if (b > a) {
+            pos = b;
+        } else if (b == tn) {
+            break;
+        } else {
+            pos = b + 1;
+        }
+    }
+    eng_free(&eng);
+    comp_close(&comp);
+    return out;
+}
+
 PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags) {
     Comp comp;
     comp_open(&comp, pn, pat, flags);

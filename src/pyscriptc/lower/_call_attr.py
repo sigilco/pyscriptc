@@ -1129,6 +1129,13 @@ class CallAttrMixin:
             if text["type"]["kind"] != "str":
                 self.fail(node, "PS1003", f"Pattern.{name} argument is " + _show(text["type"]) + ", expected str")
             return self._re_opt_match(node, span, name, [pattern, text, flags])
+        if name == "finditer":
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "Pattern.finditer expects 1 argument(s)")
+            text = self._expr(node.args[0])
+            if text["type"]["kind"] != "str":
+                self.fail(node, "PS1003", "Pattern.finditer argument is " + _show(text["type"]) + ", expected str")
+            return self._re_finditer(node, span, [pattern, text, flags])
         if name in {"sub", "subn"}:
             if len(node.args) not in {2, 3}:
                 self.fail(node, "PS2003", f"Pattern.{name} expects 2-3 argument(s)")

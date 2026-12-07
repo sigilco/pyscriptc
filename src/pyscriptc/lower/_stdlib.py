@@ -844,6 +844,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return expr
         if module == "re" and attr in {"search", "match", "fullmatch"}:
             return self._re_opt_match(node, span, attr)
+        if module == "re" and attr == "finditer":
+            return self._re_finditer(node, span)
         if module == "re" and attr == "subn":
             return self._re_subn(node, span)
         spec = wave_function(module, attr)
