@@ -19,4 +19,5 @@ def main() -> None:
     hits2: list[str] = re.findall(r"needle|haystack|thread", text)
     print(len(hits2))
 
+
 main()
