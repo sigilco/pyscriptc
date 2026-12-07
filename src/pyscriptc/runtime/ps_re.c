@@ -1224,7 +1224,14 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
     e->ops = c->ops;
     e->bits = c->bits;
     e->flags = c->flags;
-    e->fuel = 2000000;
+    /* The budget scales with the scan: every position costs a few steps
+       per pattern op even when the match fails at once, so a fixed
+       budget exhausted on megabyte-scale texts whose matches CPython
+       finds without trouble (issue #1591). The linear term keeps the
+       guard for the exponential-backtracking patterns it exists for:
+       those explode at small sizes, long before the linear allowance
+       matters. */
+    e->fuel = 2000000 + tlen * (c->len + 16);
     e->pool = c;
     eng_clear(e);
 }
