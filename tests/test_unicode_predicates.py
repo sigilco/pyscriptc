@@ -107,3 +107,27 @@ def test_bytes_isdigit_stays_ascii(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_isprintable_answers_from_the_categories(tmp_path: Path) -> None:
+    """isprintable is the complement of the C and Z categories, with
+    U+0020 the one printable separator and the empty string printable."""
+    path = write_case(
+        tmp_path,
+        "isprintable.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    cases: list[str] = ['', 'abc', 'a b', 'a\\x00b', '\\x7f', '\\u00a0']",
+                "    for s in cases:",
+                "        print(s.isprintable())",
+                "    print('\\U0001f600'.isprintable())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
