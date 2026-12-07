@@ -2148,17 +2148,6 @@
       "status": "identical"
     },
     {
-      "id": "D113",
-      "seam": "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text come from the pinned vendored SQLite and a custom tokenizer or auxiliary function cannot be registered",
-      "listed": true,
-      "docs": "docs/reference/divergences.md#113",
-      "probe": null,
-      "note": "the host lane is byte-identical on create, insert, update, delete, MATCH, rank, rounded bm25, highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe needs the adapter manifest, which the ledger generator does not pass",
-      "cpython": null,
-      "pyscriptc": null,
-      "status": "unprobed"
-    },
-    {
       "id": "D114",
       "seam": "an import-only try/except ImportError optional-dependency guard outside the closed import table takes the except branch statically (issue #1337): CPython probes the environment for the first module at runtime, so a host that has it uses the first binding where the compiled program keeps the fallback binding",
       "listed": true,
@@ -2177,6 +2166,37 @@
         "stderr": ""
       },
       "status": "divergent"
+    },
+    {
+      "id": "D113",
+      "seam": "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text come from the pinned vendored SQLite and a custom tokenizer or auxiliary function cannot be registered",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#113",
+      "probe": null,
+      "note": "the host lane is byte-identical on create, insert, update, delete, MATCH, rank, rounded bm25, highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe needs the adapter manifest, which the ledger generator does not pass",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
+      "id": "D115",
+      "seam": "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks the concrete layout at the static stride and builds a container of dynval cells, so a mutation of the original after the box is invisible through the cell where CPython's shared object shows it",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#115",
+      "probe": "probes/divergences/d115_dyn_copybox_identity.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "status": "identical"
     }
   ]
 }
