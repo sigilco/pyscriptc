@@ -385,7 +385,10 @@ def test_self_census_ballpark() -> None:
     # Optional-import fallback binding (#1337): the static branch pass in
     # lower/_entry.py and the PS3098 registry entry add about 100 lines,
     # taking the census to 106,096, so the ceiling moves to 107k.
-    assert 11_000 <= census["lines"] <= 107_000
+    # Integration wave (#1610): the html.unescape entity table, the errno
+    # subclass raising and the dynamic equality lowering take the census
+    # to 107,003, so the ceiling moves to 108k.
+    assert 11_000 <= census["lines"] <= 108_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

@@ -1129,6 +1129,13 @@ class CallAttrMixin:
             if text["type"]["kind"] != "str":
                 self.fail(node, "PS1003", f"Pattern.{name} argument is " + _show(text["type"]) + ", expected str")
             return self._re_opt_match(node, span, name, [pattern, text, flags])
+        if name == "finditer":
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "Pattern.finditer expects 1 argument(s)")
+            text = self._expr(node.args[0])
+            if text["type"]["kind"] != "str":
+                self.fail(node, "PS1003", "Pattern.finditer argument is " + _show(text["type"]) + ", expected str")
+            return self._re_finditer(node, span, [pattern, text, flags])
         if name in {"sub", "subn"}:
             if len(node.args) not in {2, 3}:
                 self.fail(node, "PS2003", f"Pattern.{name} expects 2-3 argument(s)")
@@ -1200,16 +1207,10 @@ class CallAttrMixin:
             self._reject_keywords(node)
             if len(node.args) != 1:
                 self.fail(node, "PS2003", "list.append expects 1 argument(s)")
-            if receiver["kind"] not in {"name", "attr"}:
-                # A module-level list reads through `ps_global_get_ptr`, which
-                # hands back the shared sequence pointer: the push mutates the
-                # same object the slot holds. An attribute read hands back the
-                # field's own sequence pointer the same way. Other non-name
-                # receivers keep the fence.
-                recv = node.func.value
-                slot = self.global_slots.get(recv.id) if isinstance(recv, ast.Name) else None
-                if slot is None or not slot.get("active"):
-                    self.fail(node, "PS2002", "list.append needs a name")
+            # A receiver of any shape evaluates once and the read hands back
+            # the object's own sequence pointer: the push mutates the same
+            # sequence the container holds, the way CPython mutates the object
+            # the read produced. `hits[k].append(x)` is the deslop.py shape.
             elem = receiver["type"]["elem"]
             value = self._expr(node.args[0], elem)
             if not types_equal(value["type"], elem) and not _any_accepts(elem, value["type"]):
