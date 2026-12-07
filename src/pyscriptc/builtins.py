@@ -197,6 +197,8 @@ STR_METHODS: dict[str, dict[str, Any]] = {
     "index": {"params": ["self"], "return": "int"},
     "rfind": {"params": ["self"], "return": "int"},
     "isdigit": {"params": [], "return": "bool"},
+    "isdecimal": {"params": [], "return": "bool", "kinds": {"str"}},
+    "isnumeric": {"params": [], "return": "bool", "kinds": {"str"}},
     "isalpha": {"params": [], "return": "bool"},
     "isalnum": {"params": [], "return": "bool"},
     "isspace": {"params": [], "return": "bool"},

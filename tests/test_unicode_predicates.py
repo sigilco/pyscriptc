@@ -62,3 +62,48 @@ def test_latin1_boundary_matches(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_digit_predicates_answer_from_the_tables(tmp_path: Path) -> None:
+    """isdigit, isdecimal and isnumeric are the table memberships (issue #1591)."""
+    path = write_case(
+        tmp_path,
+        "digits.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    tests: list[str] = ['²', '½', '5', '५', '𝟟', 'a']",
+                "    for ch in tests:",
+                "        print(ch.isdigit(), ch.isdecimal(), ch.isnumeric())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_bytes_isdigit_stays_ascii(tmp_path: Path) -> None:
+    """bytes.isdigit answers the ASCII test even for the Latin-1 superscripts (#1424)."""
+    path = write_case(
+        tmp_path,
+        "bytesdig.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    b: bytes = b'123'",
+                "    print(b.isdigit())",
+                "    c: bytes = b'\\xb2'",
+                "    print(c.isdigit())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
