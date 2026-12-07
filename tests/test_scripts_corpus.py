@@ -194,11 +194,16 @@ def test_exec_stage_runs_a_compiling_script() -> None:
 
 @needs_cc
 def test_exec_stage_skips_a_fenced_script() -> None:
-    from benchmarks.scripts_corpus.run import analyse, exec_script
+    from benchmarks.scripts_corpus.run import analyse_all, exec_script
 
-    result = analyse(SCRIPTS / "word_count")
-    assert not result.compile_pass
-    exec_script(result, [str(fixtures_dir() / "lines.txt")], ROOT / "benchmarks" / "scripts_corpus" / "oracle")
+    # word_count pinned this until the strip-chars lane graduated it: the
+    # pin now follows the corpus, and the day the last fence dies the skip
+    # path has nothing left to skip.
+    fenced = [result for result in analyse_all(SCRIPTS) if not result.compile_pass]
+    if not fenced:
+        pytest.skip("no fenced script in the corpus; the skip path has nothing to skip")
+    result = fenced[0]
+    exec_script(result, [], ROOT / "benchmarks" / "scripts_corpus" / "oracle")
     assert result.exec_outcome == ""
 
 

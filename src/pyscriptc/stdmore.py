@@ -1644,6 +1644,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "write_bytes": sig([_BY], _I, "ps_path_write_bytes"),
         "joinpath": sig([_S], _PATH, "ps_path_joinpath"),
         "with_name": sig([_S], _PATH, "ps_path_with_name"),
+        "with_suffix": sig([_S], _PATH, "ps_path_with_suffix"),
         "resolve": sig([], _PATH, "ps_path_resolve"),
         "unlink": sig([], _N, "ps_path_unlink"),
         "touch": sig([], _N, "ps_path_touch"),
@@ -1733,6 +1734,7 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
     "suffix": (_S, "ps_path_suffix"),
     "stem": (_S, "ps_path_stem"),
     "parent": (_PATH, "ps_path_parent"),
+    "anchor": (_S, "ps_path_anchor"),
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
