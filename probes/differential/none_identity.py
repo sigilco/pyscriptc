@@ -1,6 +1,7 @@
 # ruff: noqa: E711 - the == None spellings are the construct under test
 # SPDX-License-Identifier: Apache-2.0
 """`x is None` and `x == None` fold to the constant on non-optional values."""
+
 import sys
 
 
