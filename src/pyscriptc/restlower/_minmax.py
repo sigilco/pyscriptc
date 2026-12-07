@@ -180,6 +180,26 @@ def _sum(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 _SORT_ELEM = {"int", "float", "str", "bytes"}
 
 
+def _sorted_list_input(
+    lo: Any, node: ast.Call, arg: dict[str, Any], span: dict[str, Any]
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """sorted of a set reads it as the list of its elements (issue #1621).
+
+    The set's dense storage is the same PsSeq the sort reads, but the
+    subset's type discipline treats the input as the list `list(xs)`
+    materializes, the way CPython's sorted accepts any iterable.
+    """
+
+    pinned = _pin(lo, arg, span, "sortin")
+    list_call = ast.Call(
+        func=ast.Name(id="list", ctx=ast.Load()),
+        args=[ast.Name(id=_node_id(pinned), ctx=ast.Load())],
+        keywords=[],
+    )
+    out = lo._expr(_span_to(node, list_call))
+    return out, _node_type(out)
+
+
 def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "sorted expects 1 argument(s)")
@@ -212,6 +232,9 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         arg = lo._expr(node.args[0])
         kind = _node_type_kind(arg)
         arg_type = _node_type(arg)
+        if kind == "list" and arg_type.get("set"):
+            arg, arg_type = _sorted_list_input(lo, node, arg, span)
+            kind = "list"
         if kind == "dict":
             elem = arg_type["key"]
             elems_expr = "{s}.keys()"
@@ -325,6 +348,8 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         )
         arg = lo._expr(_span_to(node, keys_call))
         arg_type = _node_type(arg)
+    if _type_kind(arg_type) == "list" and arg_type.get("set"):
+        arg, arg_type = _sorted_list_input(lo, node, arg, span)
     if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in _SORT_ELEM:
         lo.fail(node, "PS2003", "sorted takes a list of int, float, str, or bytes")
     folded = _const_sorted(arg, span)
