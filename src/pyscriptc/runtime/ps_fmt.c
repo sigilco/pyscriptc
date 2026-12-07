@@ -22,7 +22,8 @@ enum {
     PS_ARG_STR = 3,
     PS_ARG_BOOL = 4,
     PS_ARG_BYTES = 6,
-    PS_ARG_MAP = 7
+    PS_ARG_MAP = 7,
+    PS_ARG_SEQ = 8
 };
 
 typedef struct {
@@ -183,6 +184,40 @@ static void repr_map_braces(PsGrow *g, PsMap *m, int64_t vkind, int ascii_only) 
     free(val);
 }
 
+/* A seq PsArg's int slot carries the element kind like the map's value
+   kind. Elements render by kind; a nested container element is a pointer
+   the lowering never tags here, so the element kinds stay scalar. */
+static void repr_seq_into(PsGrow *g, PsSeq *s, int64_t ekind, int ascii_only) {
+    ps_grow_byte(g, '[');
+    for (int64_t i = 0; i < s->len; i++) {
+        if (i > 0) {
+            grow_text(g, ", ");
+        }
+        if (ekind == 1) {
+            int64_t v;
+            ps_seq_get(s, i, &v);
+            grow_i64(g, v);
+        } else if (ekind == 2) {
+            double v;
+            ps_seq_get(s, i, &v);
+            grow_f64(g, v);
+        } else if (ekind == 4) {
+            int64_t v = 0;
+            ps_seq_get(s, i, &v);
+            grow_text(g, v ? "True" : "False");
+        } else {
+            PsBuf v;
+            ps_seq_get(s, i, &v);
+            if (ekind == 6) {
+                grow_bytes_repr(g, &v);
+            } else {
+                repr_str_into(g, v.len, v.data, ascii_only);
+            }
+        }
+    }
+    ps_grow_byte(g, ']');
+}
+
 static void repr_map_into(PsGrow *g, const PsArg *a, int ascii_only) {
     PsMap *m = (PsMap *)a->b.data;
     int64_t vkind = a->i & 0xFF;
@@ -242,6 +277,9 @@ static void arg_as_str(PsGrow *g, const PsArg *a) {
         case PS_ARG_MAP:
             repr_map_into(g, a, 0);
             return;
+        case PS_ARG_SEQ:
+            repr_seq_into(g, (PsSeq *)a->b.data, a->i, 0);
+            return;
         default:
             ps_raise_cstr(PS_VALUE, "format argument kind is not lowered");
     }
@@ -254,6 +292,10 @@ static void arg_as_repr(PsGrow *g, const PsArg *a, int ascii_only) {
     }
     if (a->kind == PS_ARG_MAP) {
         repr_map_into(g, a, ascii_only);
+        return;
+    }
+    if (a->kind == PS_ARG_SEQ) {
+        repr_seq_into(g, (PsSeq *)a->b.data, a->i, ascii_only);
         return;
     }
     arg_as_str(g, a);
