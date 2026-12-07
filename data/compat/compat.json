@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
+  "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
+    "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1780,7 +1780,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 122,
+      "fences": 121,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -1826,7 +1826,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 689,
+      "fences": 690,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -2464,7 +2464,7 @@
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 98
+          "count": 97
         },
         {
           "family": "unlowered-type-name",
@@ -2478,7 +2478,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 337
+          "count": 336
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1947,
+      "count": 1946,
       "packages": 18
     },
     {
@@ -2850,7 +2850,7 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 35,
+      "count": 36,
       "packages": 10
     },
     {
@@ -2977,7 +2977,7 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
+      "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
