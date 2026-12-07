@@ -910,7 +910,7 @@ class CallAttrMixin:
         class_name = receiver["type"]["name"]
         if class_name == "Path" and node.func.attr == "read_text" and node.keywords:
             return self._path_read_text(node, span, receiver)
-        if class_name == "Path" and node.func.attr in {"iterdir", "glob"}:
+        if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
             return self._path_mkdir(node, span, receiver)
@@ -987,11 +987,19 @@ class CallAttrMixin:
             seq = self._abi_call("pathlib", "Path.iterdir", [receiver], list_t, "ps_path_iterdir", span)
         else:
             if len(node.args) != 1:
-                self.fail(node, "PS2003", "Path.glob expects 1 argument(s)")
-            pat = self._expr(node.args[0])
+                self.fail(node, "PS2003", f"Path.{node.func.attr} expects 1 argument(s)")
+            pat_node = node.args[0]
+            if node.func.attr == "rglob":
+                # CPython 3.13 spells rglob(pat) as glob("**" / pat): the
+                # recursive component simply prefixes the pattern.
+                pat_node = ast.BinOp(left=ast.Constant(value="**/"), op=ast.Add(), right=pat_node)
+                for sub in ast.walk(pat_node):
+                    sub.lineno, sub.col_offset = node.lineno, node.col_offset
+                    sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
+            pat = self._expr(pat_node)
             if pat["type"]["kind"] != "str":
-                self.fail(node, "PS1003", "Path.glob pattern is str")
-            seq = self._abi_call("pathlib", "Path.glob", [receiver, pat], list_t, "ps_path_glob", span)
+                self.fail(node, "PS1003", f"Path.{node.func.attr} pattern is str")
+            seq = self._abi_call("pathlib", f"Path.{node.func.attr}", [receiver, pat], list_t, "ps_path_glob", span)
         return _mk_iter(self, seq, node, span)
 
     def _path_mkdir(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
