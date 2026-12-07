@@ -1557,7 +1557,12 @@ class ExprMixin(ExprCompareMixin):
             arg["island_fn"]["want"] = want
             return arg
         # boxed:end
-        if kind == "dict":
+        if kind == "list":
+            if arg["type"].get("set"):
+                self.fail(node, "PS2002", "f-string formatting of a set is not lowered")
+            if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
+                self.fail(node, "PS2002", "f-string formatting needs scalar list elements")
+        elif kind == "dict":
             typ = arg["type"]
             if typ["key"]["kind"] not in {"int", "str"} or typ["value"]["kind"] not in {
                 "int",
@@ -1619,6 +1624,26 @@ class ExprMixin(ExprCompareMixin):
             expr["island_fn"]["want"] = want
             return expr
         # boxed:end
+        if kind in {"list", "dict"}:
+            ctype = expr["type"]
+            if ctype.get("set"):
+                self.fail(node, "PS2002", "formatting a set is not lowered")
+            if kind == "list":
+                ok = ctype["elem"]["kind"] in {"int", "float", "str", "bytes"}
+            else:
+                ok = ctype["key"]["kind"] in {"int", "str"} and ctype["value"]["kind"] in {
+                    "int",
+                    "float",
+                    "str",
+                    "bytes",
+                }
+            if ok:
+                # str() of a container is the repr spelling; the %r engine
+                # renders it in one shot.
+                fmt = _const_str("%r", span)
+                out = self._abi_call("builtins", "format", [fmt, expr], {"kind": "str"}, "ps_str_format", span)
+                out["format_style"] = "percent"
+                return out
         self.fail(node, "PS2002", f"formatting {_show(expr['type'])} is not lowered")
         raise AssertionError("unreachable")
 
@@ -1638,6 +1663,11 @@ class ExprMixin(ExprCompareMixin):
                     self.fail(node, "PS2002", "% mapping needs scalar dict keys and values")
                 if not isinstance(node.right, ast.Tuple):
                     style = "map"
+            elif kind == "list":
+                if arg["type"].get("set"):
+                    self.fail(node, "PS2002", "% formatting of a set is not lowered")
+                if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
+                    self.fail(node, "PS2002", "% formatting needs scalar list elements")
             elif kind not in {"int", "float", "str", "bool", "bytes"}:
                 self.fail(node, "PS2004", f"% formatting of {_show(arg['type'])} is not lowered")
             args.append(arg)
