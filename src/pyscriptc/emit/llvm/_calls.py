@@ -642,6 +642,9 @@ class CallsMixin(EmitterBase):
             psym: str = f"ps_buf_{name}" if kind == "bytes" else f"ps_str_{name}"
             self._abi_decl(psym, "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", psym, [f"i64 {length}", f"ptr {ptr}"]))
+        if name == "isidentifier":
+            self._abi_decl("ps_str_isidentifier", "i32", ["i64", "ptr"])
+            return self._flag(self._call_ret("i32", "ps_str_isidentifier", [f"i64 {length}", f"ptr {ptr}"]))
         if name == "isascii":
             self._abi_decl("ps_str_isascii", "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", "ps_str_isascii", [f"i64 {length}", f"ptr {ptr}"]))

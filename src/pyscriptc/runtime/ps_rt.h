@@ -693,7 +693,12 @@ int64_t ps_str_isdigit(int64_t n, const char *p);
 int64_t ps_str_isdecimal(int64_t n, const char *p);
 int64_t ps_str_isnumeric(int64_t n, const char *p);
 int64_t ps_str_isprintable(int64_t n, const char *p);
+<<<<<<< HEAD
 int64_t ps_str_istitle(int64_t n, const char *p);
+||||||| 8702f77a
+=======
+int64_t ps_str_isidentifier(int64_t n, const char *p);
+>>>>>>> origin/work/isidentifier
 int64_t ps_str_isalpha(int64_t n, const char *p);
 int64_t ps_str_isalnum(int64_t n, const char *p);
 int64_t ps_str_isspace(int64_t n, const char *p);
