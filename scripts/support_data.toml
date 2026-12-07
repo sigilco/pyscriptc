@@ -177,8 +177,8 @@ no = []
 
 [[stdlib]]
 names = ["re"]
-ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: list[str] = re.split("a", s)', 'y: bool = re.search("a", s) is not None', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
-no = [["finditer", 'for m in re.finditer("a", s): pass', "PS2001"], ["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"], ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"]]
+ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: list[str] = re.split("a", s)', 'y: bool = re.search("a", s) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
+no = [["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"], ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"]]
 
 [[stdlib]]
 names = ["json"]
