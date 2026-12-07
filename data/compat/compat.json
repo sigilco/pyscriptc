@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-06",
-  "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+  "generated": "2026-12-07",
+  "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-06",
-    "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+    "date": "2026-12-07",
+    "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -26,7 +26,7 @@
     "builtins_partial": 14,
     "builtins_none": 1,
     "stdlib_full": 1,
-    "stdlib_partial": 71,
+    "stdlib_partial": 72,
     "stdlib_none": 0,
     "packages_full": 2,
     "packages_partial": 11,
@@ -1307,6 +1307,23 @@
       ],
       "fences": [
         "PS1003",
+        "PS2001"
+      ],
+      "note": ""
+    },
+    {
+      "id": "stdlib.html",
+      "kind": "stdlib",
+      "label": "`html`",
+      "names": [
+        "html"
+      ],
+      "status": "partial",
+      "count": 1,
+      "unsupported": [
+        "escape is not lowered yet"
+      ],
+      "fences": [
         "PS2001"
       ],
       "note": ""
@@ -2969,6 +2986,15 @@
     {
       "date": "2026-12-06",
       "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3793
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
