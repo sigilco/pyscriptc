@@ -97,7 +97,6 @@ class _CompTargetRenamer(ast.NodeTransformer):
         return self._nested_comp(node)
 
 
-
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
     """The expression statement node."""
 
