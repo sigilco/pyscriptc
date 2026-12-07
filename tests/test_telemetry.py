@@ -26,6 +26,9 @@ class _SyncThread:
         if self._target:
             self._target(*self._args)
 
+    def is_alive(self):
+        return False
+
     def join(self, timeout=None):
         pass
 
@@ -44,7 +47,8 @@ def captured(monkeypatch, tmp_path):
 
     def fake_urlopen(request, timeout=None):
         assert timeout == telemetry._TIMEOUT_S
-        sent.append(json.loads(request.data.decode()))
+        body = json.loads(request.data.decode())
+        sent.extend(body.get("batch", [body]))
         return _Resp()
 
     for name in ("CI", "PYSC_NO_TELEMETRY", "DO_NOT_TRACK", "PYSC_POSTHOG_TOKEN", "PYSC_INTERNAL"):
@@ -176,14 +180,52 @@ def test_telemetry_cmd_disable_enable(captured, monkeypatch, tmp_path):
     assert telemetry.telemetry_cmd("bogus") == 2
 
 
-def test_ci_silences_everything(captured, monkeypatch, capsys):
+def test_ci_sends_events_marked_ci(captured, monkeypatch, capsys):
     monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
     monkeypatch.setenv("CI", "true")
-    assert not telemetry.enabled()
+    assert telemetry.enabled()
     telemetry.maybe_print_notice()
     telemetry.track("cli.invoked", {})
-    assert captured == []
+    (event,) = captured
+    assert event["properties"]["ci"] is True
     assert capsys.readouterr().err == ""
+
+
+def test_ci_opt_outs_still_win(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("PYSC_NO_TELEMETRY", "1")
+    telemetry.track("cli.invoked", {})
+    assert captured == []
+
+
+def test_events_outside_ci_carry_no_ci_mark(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    telemetry.track("cli.invoked", {})
+    (event,) = captured
+    assert "ci" not in event["properties"]
+
+
+def test_batch_envelope_posts_to_batch_endpoint(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    urls = []
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    real_urlopen = telemetry.urllib.request.urlopen
+
+    def spy_urlopen(request, timeout=None):
+        urls.append(request.full_url)
+        return real_urlopen(request, timeout=timeout)
+
+    monkeypatch.setattr(telemetry.urllib.request, "urlopen", spy_urlopen)
+    telemetry.track("cli.invoked", {})
+    assert urls == [f"{telemetry.POSTHOG_HOST}/batch/"]
 
 
 def _tty(monkeypatch):
@@ -453,7 +495,7 @@ def test_internal_flags(monkeypatch, tmp_path):
     assert telemetry.internal() is True
     monkeypatch.delenv("PYSC_INTERNAL")
     monkeypatch.setenv("CI", "true")
-    assert telemetry.internal() is True
+    assert telemetry.internal() is False  # CI usage is real usage, not internal
     monkeypatch.delenv("CI")
     monkeypatch.setattr(
         telemetry.sys, "path", ["/repo/src/pyscriptc", "/x/__editable__.pyscriptc.finder.py"], raising=False
@@ -494,7 +536,7 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
         time.sleep(5)
 
     monkeypatch.setattr(telemetry.urllib.request, "urlopen", slow)
-    telemetry._pending.clear()
+    telemetry._take_batch()
     telemetry.track("cli.invoked", {})
     import time
 
