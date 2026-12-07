@@ -48,7 +48,6 @@
       "listed": true,
       "docs": "docs/reference/divergences.md#3",
       "probe": "probes/divergences/d03_str_predicates.py",
-      "note": "fixed (issue #1591): the category tables ps_unicode.c already carried answer the predicates the way CPython does, so isalpha is the L groups, isalnum the L and N groups and isspace the separator categories plus U+0085; the row replays byte-identical and the probe probes/differential/str_unicode_predicates.py pins the Latin-1 boundary. isdigit/isnumeric/isdecimal and the case predicates keep their own fences",
       "cpython": {
         "stage": "run",
         "exit": 0,
@@ -2188,16 +2187,36 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "",
+        "stdout": "3\n3\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "",
+        "stdout": "2\n3\n",
         "stderr": ""
       },
-      "status": "identical"
+      "status": "divergent"
+    },
+    {
+      "id": "D116",
+      "seam": "float.as_integer_ratio is exact inside the int64 range and raises OverflowError outside it, where CPython's bignums always answer: 1e-10's denominator is 2^76",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#116",
+      "probe": "probes/divergences/d116_float_ratio_range.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "(3602879701896397, 36028797018963968)\n(7737125245533627, 77371252455336267181195264)\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "(3602879701896397, 36028797018963968)\n",
+        "stderr": "OverflowError: float ratio exceeds the int64 range\n"
+      },
+      "status": "divergent"
     }
   ]
 }

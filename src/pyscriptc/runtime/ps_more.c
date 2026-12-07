@@ -258,6 +258,66 @@ void ps_float_hex(double x, PsBuf *out) {
 
 /* int.as_integer_ratio is (n, 1): the pair writes as two contiguous
    int64 fields, the scalar tuple layout. */
+/* float.as_integer_ratio: exact binary decomposition reduced by the
+   trailing zeros. int64 bounds the outcome: huge magnitudes overflow
+   the numerator, tiny ones the denominator, where CPython's bignums
+   never fail - the ledgered divergence. */
+void ps_float_ratio(double x, int64_t *out) {
+    if (x != x) {
+        ps_raise_cstr(PS_VALUEERROR, "cannot convert NaN to integer ratio");
+    }
+    if (isinf(x)) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "cannot convert Infinity to integer ratio");
+    }
+    if (x == 0.0) {
+        out[0] = 0;
+        out[1] = 1;
+        return;
+    }
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    int biased = (int)((bits >> 52) & 0x7FF);
+    uint64_t m = bits & 0xFFFFFFFFFFFFFULL;
+    int e;
+    if (biased) {
+        m |= 0x10000000000000ULL;
+        e = biased - 1075;
+    } else {
+        e = -1074;
+    }
+    int64_t sign = (bits >> 63) ? -1 : 1;
+    if (e >= 0) {
+        /* num = m << e must fit */
+        int mbits = 0;
+        uint64_t t = m;
+        while (t) {
+            mbits++;
+            t >>= 1;
+        }
+        if (mbits + e > 63) {
+            ps_raise_cstr(PS_OVERFLOWERROR, "float ratio exceeds the int64 range");
+        }
+        out[0] = sign * (int64_t)(m << e);
+        out[1] = 1;
+        return;
+    }
+    int shift = -e;
+    int tz = 0;
+    while (tz < 63 && ((m >> tz) & 1) == 0) {
+        tz++;
+    }
+    int reduce = tz < shift ? tz : shift;
+    m >>= reduce;
+    shift -= reduce;
+    /* the numerator is at most 53 bits after the reduction; the bound is
+       the denominator's power of two */
+    if (shift > 62) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "float ratio exceeds the int64 range");
+    }
+    out[0] = sign * (int64_t)m;
+    out[1] = 1LL << shift;
+}
+
 void ps_int_ratio(int64_t v, int64_t *out) {
     out[0] = v;
     out[1] = 1;

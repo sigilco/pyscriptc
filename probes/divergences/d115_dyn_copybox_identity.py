@@ -11,3 +11,6 @@ def run() -> None:
     if isinstance(obj, list):
         print(len(obj))
     print(len(ys))
+
+
+run()

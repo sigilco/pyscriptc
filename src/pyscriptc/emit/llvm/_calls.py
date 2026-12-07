@@ -589,6 +589,11 @@ class CallsMixin(EmitterBase):
                     "ps_int_to_bytes",
                     [f"i64 {values[0]}", f"i64 {values[1]}", f"i64 {blen}", f"ptr {bptr}", f"i64 {wide}"],
                 )
+        if receiver == "float" and name == "as_integer_ratio":
+            mem = self._alloc_class(tuple_name)
+            self._abi_decl("ps_float_ratio", "void", ["double", "ptr"])
+            self._call_void("ps_float_ratio", [f"double {values[0]}", f"ptr {mem}"])
+            return mem
         if receiver == "float" and name == "hex":
             self._abi_decl("ps_float_hex", "void", ["double", "ptr"])
             return self._buf_out("ps_float_hex", [f"double {values[0]}"])

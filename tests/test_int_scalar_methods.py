@@ -129,6 +129,53 @@ def test_as_integer_ratio_is_n_over_one(tmp_path: Path) -> None:
 
 
 @pytest.mark.linux_container
+def test_float_ratio_is_the_exact_binary_decomposition(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "fratio.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((0.1).as_integer_ratio())",
+                "    print((123.456).as_integer_ratio(), (-0.75).as_integer_ratio())",
+                "    print((0.0).as_integer_ratio(), (2.5).as_integer_ratio(), (1500.0).as_integer_ratio())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_float_ratio_raises_outside_the_int64_range(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "fratio_over.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    try:",
+                "        print((1e-10).as_integer_ratio())",
+                "    except OverflowError:",
+                "        print('overflow')",
+                "    try:",
+                "        print((1e300).as_integer_ratio())",
+                "    except OverflowError:",
+                "        print('overflow')",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "overflow\noverflow\n0\n"
+
+
+@pytest.mark.linux_container
 def test_float_hex_is_the_exact_binary_decomposition(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,

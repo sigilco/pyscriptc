@@ -417,6 +417,22 @@ class CallAttrMixin:
                 expr["format_style"] = "dot"
                 expr["format_kwnames"] = len(node.keywords)
                 return expr
+            if kind == "float" and attr == "as_integer_ratio":
+                self._reject_keywords(node)
+                if node.args:
+                    self.fail(node, "PS2003", "float.as_integer_ratio expects 0 argument(s)")
+                typ = self._tuple_type([{"kind": "int"}, {"kind": "int"}], node)
+                return node_to_dict(
+                    _ir.call(
+                        _ir.method_callee(kind, attr, str(typ["name"])),
+                        [dict_to_node(receiver)],
+                        _mk_type(typ),
+                        _mk_span(span),
+                        "",
+                        "",
+                        -1,
+                    )
+                )
             if kind == "int" and attr == "as_integer_ratio":
                 # int.as_integer_ratio is (n, 1): the pair materializes as
                 # the synthetic tuple class, like the partition triple.
