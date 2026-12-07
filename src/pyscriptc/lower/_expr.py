@@ -64,7 +64,6 @@ from pyscriptc.lower._expr_compare import (
     _while_node,
 )
 from pyscriptc.lower._ndarray import _dtype_of as _nd_dtype_of
-from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_binary
 from pyscriptc.reflection import inspect_note, typing_note
@@ -78,6 +77,7 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
+from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.tirserde import dict_to_node, node_to_dict
 
 _INT_BIN = {
