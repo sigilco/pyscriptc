@@ -1,4 +1,5 @@
 import sys
+# ruff: noqa: UP031 - the percent spelling is one of the constructs under test
 
 
 def run() -> int:
