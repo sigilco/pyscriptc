@@ -31,14 +31,23 @@ typedef struct PsIO {
        ASCII, 2 Latin-1. The file bytes are decoded to UTF-8 str bytes on
        the way up and str bytes are encoded on the way down. */
     int32_t enc;
+    /* The codec error policy: 0 strict, 1 replace, 2 ignore. */
+    int32_t err;
 } PsIO;
 
-/* The mode word `open` hands over: the low nibble is the mode code and the
-   next nibble the text codec (`encoding=`). */
+/* The mode word `open` hands over: the low nibble is the mode code, the
+   next nibble the text codec (`encoding=`), and bits 8-9 the error policy
+   (`errors=`). */
 #define PS_ENC_SHIFT 4
+#define PS_ERR_SHIFT 8
 #define PS_ENC_UTF8 0
 #define PS_ENC_ASCII 1
 #define PS_ENC_LATIN1 2
+#define PS_ERR_STRICT 0
+#define PS_ERR_REPLACE 1
+#define PS_ERR_IGNORE 2
+
+/* The subprocess text decoder shares the codec and error vocabulary. */
 
 static PsIO *ps_blank(int kind) {
     PsIO *io = calloc(1, sizeof(PsIO));
@@ -132,7 +141,8 @@ PsIO *ps_io_take_fd(int fd, const char *path, int64_t mode, int64_t keep) {
 }
 
 PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
-    int32_t enc = (int32_t)(mode >> PS_ENC_SHIFT);
+    int32_t enc = (int32_t)((mode >> PS_ENC_SHIFT) & ((1 << PS_ENC_SHIFT) - 1));
+    int32_t err = (int32_t)((mode >> PS_ERR_SHIFT) & 3);
     const char *how;
     mode &= (1 << PS_ENC_SHIFT) - 1;
     how = ps_open_how(mode);
@@ -161,15 +171,20 @@ PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
     io->fp = fp;
     io->how = how;
     io->enc = enc;
+    io->err = err;
     return io;
 }
 
 /* `open` with an `encoding=` value (issue #415, the library receipt): the
    codec is a runtime fact, so it rides as its own argument instead of the
    mode word's nibble. The mode word keeps the mode code alone. */
-PsIO *ps_io_open_enc(int64_t n, const char *path, int64_t mode, int64_t enc) {
+PsIO *ps_io_open_enc(int64_t n, const char *path, int64_t mode, int64_t enc, int64_t err) {
     int32_t codec = (int32_t)(enc & ((1 << PS_ENC_SHIFT) - 1));
-    return ps_io_open(n, path, (mode & ((1 << PS_ENC_SHIFT) - 1)) | (codec << PS_ENC_SHIFT));
+    return ps_io_open(
+        n,
+        path,
+        (mode & ((1 << PS_ENC_SHIFT) - 1)) | (codec << PS_ENC_SHIFT) | ((err & 3) << PS_ERR_SHIFT)
+    );
 }
 
 /* The codec of an `encoding=` name at runtime (issue #415, the library
@@ -218,39 +233,23 @@ static const char *ps_io_mode_of(PsIO *io) {
 }
 
 /* The text decode on the way up: a text file handle's bytes become the
-   UTF-8 bytes a str holds. UTF-8 (the default) validates strictly and
-   raises UnicodeDecodeError on a bad sequence, as CPython's strict errors
-   do; ASCII rejects a byte above 0x7f; Latin-1 lifts each byte to its code
-   point. A binary handle and a memory handle pass through. */
+   UTF-8 bytes a str holds. The shared codec walk honors strict, replace
+   and ignore; Latin-1 lifts each byte to its code point. A binary handle
+   and a memory handle pass through. */
 static void ps_io_decode(PsIO *io, PsBuf *buf) {
     if (io->fp == NULL || strchr(ps_io_mode_of(io), 'b') != NULL || buf->len == 0) {
         return;
     }
-    if (io->enc == PS_ENC_LATIN1) {
-        PsBuf lifted;
-        ps_latin1_decode(buf->len, buf->data, &lifted);
-        free(buf->data);
-        *buf = lifted;
-        return;
-    }
-    if (io->enc == PS_ENC_ASCII) {
-        for (int64_t i = 0; i < buf->len; i++) {
-            if ((unsigned char)buf->data[i] >= 0x80) {
-                char msg[160];
-                snprintf(msg, sizeof msg, "'ascii' codec can't decode byte 0x%02x in position %lld: ordinal not in range(128)",
-                         (unsigned)(unsigned char)buf->data[i], (long long)i);
-                ps_raise_cstr(PS_UNICODEDECODE, msg);
-            }
-        }
-        return;
-    }
-    ps_utf8_require(buf->len, buf->data, NULL);
+    PsBuf decoded;
+    ps_codec_decode(buf->len, buf->data, io->enc, io->err, &decoded);
+    free(buf->data);
+    *buf = decoded;
 }
 
 /* The text encode on the way down for a non-UTF-8 handle: the str bytes
    (UTF-8) become one byte per code point. `limit` is 0x80 for ASCII and
    0x100 for Latin-1; a code point at or above it is UnicodeEncodeError. */
-static void ps_io_encode(int64_t n, const char *s, unsigned int limit, PsBuf *out) {
+static void ps_io_encode(int64_t n, const char *s, unsigned int limit, int32_t err, PsBuf *out) {
     PsGrow grow;
     int64_t at = 0;
     int64_t pos = 0;
@@ -273,6 +272,17 @@ static void ps_io_encode(int64_t n, const char *s, unsigned int limit, PsBuf *ou
             cp = (cp << 6) | ((unsigned char)s[at + k] & 0x3F);
         }
         if (cp >= limit) {
+            if (err == PS_ERR_REPLACE) {
+                ps_grow_byte(&grow, '?');
+                at += w;
+                pos++;
+                continue;
+            }
+            if (err == PS_ERR_IGNORE) {
+                at += w;
+                pos++;
+                continue;
+            }
             char msg[160];
             free(grow.data);
             snprintf(msg, sizeof msg, "'%s' codec can't encode character '\\u%04x' in position %lld: ordinal not in range(%u)",
@@ -537,7 +547,7 @@ int64_t ps_io_write(PsIO *io, int64_t n, const char *s) {
         if (io->enc != 0 && strchr(ps_io_mode_of(io), 'b') == NULL) {
             /* The text encode on the way down: ASCII refuses a code point
                above 0x7f, Latin-1 above 0xff, both with UnicodeEncodeError. */
-            ps_io_encode(n, s, io->enc == PS_ENC_LATIN1 ? 0x100u : 0x80u, &coded);
+            ps_io_encode(n, s, io->enc == PS_ENC_LATIN1 ? 0x100u : 0x80u, io->err, &coded);
             bytes = coded.data;
             m = coded.len;
         }

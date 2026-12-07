@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-06",
-  "commit": "370d2b7f61dc7581e96f1c7eb84faba85537d134",
+  "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -137,7 +137,7 @@
       "label": "`open`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=",
+      "missing": "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors=",
       "codes": [
         "PS2001",
         "PS2003"
