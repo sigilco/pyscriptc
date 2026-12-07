@@ -483,6 +483,8 @@ PROBES: list[Probe] = [
     # the line read comes back with its trailing newline, like CPython.
     _p("sys", "stdout.flush", "host", "print(sys.stdout.flush() is None)"),
     _p("sys", "stderr.flush", "host", "print(sys.stderr.flush() is None)"),
+    _p("sys", "stdout.reconfigure", "host", "print(sys.stdout.reconfigure(errors='replace') is None)"),
+    _p("sys", "stderr.reconfigure", "host", "print(sys.stderr.reconfigure(errors='replace') is None)"),
     _p("sys", "stdin.readline", "host", "print(repr(sys.stdin.readline()))"),
     _p("socket", "gethostname", "host", "print(len(socket.gethostname()) > 0)"),
     _p("threading", "active_count", "host", "print(threading.active_count() >= 1)"),
@@ -630,8 +632,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 199
-    assert len(PROBES) == 199
+    assert len(inventory) == 201
+    assert len(PROBES) == 201
 
 
 def _group_source(group: str) -> str:
