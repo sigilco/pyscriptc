@@ -74,7 +74,9 @@ def test_str_format_matches_cpython(tmp_path: Path) -> None:
 
 
 def test_percent_of_unformattable_stays_fenced(tmp_path: Path) -> None:
-    path = write_case(tmp_path, "percent_set.py", 'def probe() -> str:\n    xs: set[int] = {1, 2}\n    return "%s" % xs\n')
+    path = write_case(
+        tmp_path, "percent_set.py", 'def probe() -> str:\n    xs: set[int] = {1, 2}\n    return "%s" % xs\n'
+    )
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
     assert got.returncode == 3, got.stderr
     assert "PS2002" in got.stderr, got.stderr
