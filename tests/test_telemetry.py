@@ -43,8 +43,12 @@ def captured(monkeypatch, tmp_path):
             return False
 
     def fake_urlopen(request, timeout=None):
-        assert timeout == telemetry._TIMEOUT_S
-        sent.append(json.loads(request.data.decode()))
+        assert request.full_url.endswith("/batch/")
+        assert 0 < timeout <= telemetry._TIMEOUT_S
+        payload = json.loads(request.data.decode())
+        for item in payload.get("batch", [payload]):
+            item["api_key"] = payload["api_key"]
+            sent.append(item)
         return _Resp()
 
     for name in ("CI", "PYSC_NO_TELEMETRY", "DO_NOT_TRACK", "PYSC_POSTHOG_TOKEN", "PYSC_INTERNAL"):
@@ -128,7 +132,13 @@ def test_payload_has_no_ip_and_privacy_flags(captured, monkeypatch):
 
 
 def test_base_properties_minimal():
-    assert set(telemetry.base_properties()) == {"pyscriptc_version", "python_version", "platform", "internal"}
+    assert set(telemetry.base_properties()) == {
+        "pyscriptc_version",
+        "python_version",
+        "platform",
+        "internal",
+        "ci",
+    }
 
 
 def test_opt_in_mode(captured, monkeypatch, capsys):
@@ -176,14 +186,27 @@ def test_telemetry_cmd_disable_enable(captured, monkeypatch, tmp_path):
     assert telemetry.telemetry_cmd("bogus") == 2
 
 
-def test_ci_silences_everything(captured, monkeypatch, capsys):
+def test_ci_sends_events_marked_ci(captured, monkeypatch, capsys):
+    """CI runs are real usage: events send with ci=true and no first-run notice."""
     monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
     monkeypatch.setenv("CI", "true")
-    assert not telemetry.enabled()
+    assert telemetry.enabled()
     telemetry.maybe_print_notice()
+    telemetry.track("cli.invoked", telemetry.base_properties())
+    assert capsys.readouterr().err == ""
+    (event,) = captured
+    assert event["event"] == "cli.invoked"
+    assert event["properties"]["ci"] is True
+    assert event["properties"]["internal"] is False
+
+
+def test_ci_opt_out_env_still_silences(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("PYSC_NO_TELEMETRY", "1")
+    assert not telemetry.enabled()
     telemetry.track("cli.invoked", {})
     assert captured == []
-    assert capsys.readouterr().err == ""
 
 
 def _tty(monkeypatch):
@@ -453,7 +476,8 @@ def test_internal_flags(monkeypatch, tmp_path):
     assert telemetry.internal() is True
     monkeypatch.delenv("PYSC_INTERNAL")
     monkeypatch.setenv("CI", "true")
-    assert telemetry.internal() is True
+    assert telemetry.internal() is False
+    assert telemetry.base_properties()["ci"] is True
     monkeypatch.delenv("CI")
     monkeypatch.setattr(
         telemetry.sys, "path", ["/repo/src/pyscriptc", "/x/__editable__.pyscriptc.finder.py"], raising=False
@@ -522,10 +546,10 @@ def test_coverage_command_sends_exactly_three_events(captured, monkeypatch, tmp_
 
 def test_win_explain_properties_schema():
     props = telemetry.win_explain_properties(outcome="ok")
-    for key in ("pyscriptc_version", "python_version", "platform", "internal"):
+    for key in ("pyscriptc_version", "python_version", "platform", "internal", "ci"):
         assert key in props
     assert props["outcome"] == "ok"
-    assert set(props) == {"pyscriptc_version", "python_version", "platform", "internal", "outcome"}
+    assert set(props) == {"pyscriptc_version", "python_version", "platform", "internal", "ci", "outcome"}
 
 
 def test_win_explain_event_for_known_and_unknown_codes(captured, monkeypatch, capsys):

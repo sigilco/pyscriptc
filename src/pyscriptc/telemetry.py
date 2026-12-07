@@ -25,25 +25,30 @@ from the environment at run time: the release workflow writes
 testing set `PYSC_POSTHOG_TOKEN`; it wins over the baked-in file.
 
 First-run notice: printed once on stderr when stderr is a TTY, outside CI and
-while telemetry is enabled; it records `notice_seen = true`. No event is sent
-before the notice was shown, so non-interactive use never sends anything until
-a TTY run has shown it.
+while telemetry is enabled; it records `notice_seen = true`. No interactive
+event is sent before the notice was shown, so non-interactive use never sends
+anything until a TTY run has shown it. CI has no TTY to show the notice on,
+so CI events send without it (opt out with `PYSC_NO_TELEMETRY` or
+`DO_NOT_TRACK`, which work everywhere) and carry `ci = true`.
 
 Opt-out, first match wins:
 
-- `CI` env var set: telemetry is off and the first-use notice never prints.
 - `PYSC_NO_TELEMETRY` set to any truthy value.
 - `DO_NOT_TRACK` set to any truthy value.
 - `pyscriptc telemetry disable` writes `telemetry = false` to the config file.
 - No token (see above): silent no-op.
+- `PYSC_INTERNAL=1`, a source checkout or an editable install: our own
+  development and smoke traffic, always silent.
 
 Config file: `$XDG_CONFIG_HOME/pyscriptc/config.toml` (default
 `~/.config/pyscriptc/config.toml`). It is a flat `key = value` TOML file; the
 two keys are `telemetry` (bool) and `notice_seen` (bool).
 
-Sending is fire-and-forget: each `track()` posts the event on a daemon thread
-with a 1.5 s socket timeout and swallows every failure. Nothing here can slow
-down or break a compile.
+Sending is fire-and-forget: `track()` queues the event and a daemon thread
+posts everything queued as one `/batch/` request with a socket timeout, and
+`flush()` makes one last bounded post for whatever is still queued, so the
+finish events of a short command are not lost the way per-event posts were.
+Nothing here can slow down or break a compile past the flush budget.
 """
 
 from __future__ import annotations
@@ -155,20 +160,24 @@ OPT_IN = False
 
 # Delivery bound. A queued event never blocks the user longer than this, measured
 # from the last track() call, and the process never waits past process exit.
-_FLUSH_BUDGET_S = 0.3
+# One batch POST to PostHog EU needs a few hundred ms; 0.3 s lost nearly every
+# end-of-command event, which is why run.finished and coverage.reported never
+# arrived while the early cli.invoked survived.
+_FLUSH_BUDGET_S = 0.6
+_BATCH_MAX = 100
+_QUEUE_MAX = 500
 
 
 def internal() -> bool:
-    """True when the event comes from our own development or CI traffic.
+    """True when the event comes from our own development or smoke traffic.
 
     Set by: a source checkout or editable install (an `__editable__` finder on
-    the path), `PYSC_INTERNAL=1`, or a CI environment. Our own smoke jobs run the
-    release binary under `env -i`, which strips CI, so they set PYSC_INTERNAL
-    explicitly in ci.yml and release.yml; that keeps CI silent (see _blocked).
+    the path) or `PYSC_INTERNAL=1`. Our own smoke jobs run the release binary
+    under `env -i`, which strips CI, so they set PYSC_INTERNAL explicitly in
+    ci.yml and release.yml. CI itself is not internal: user CI runs are real
+    usage and send with `ci = true` (see `base_properties`).
     """
     if os.environ.get("PYSC_INTERNAL"):
-        return True
-    if ci():
         return True
     for entry in sys.path:
         if "__editable__" in entry or entry.rstrip("/").endswith("/src"):
@@ -177,7 +186,7 @@ def internal() -> bool:
 
 
 def _blocked() -> bool:
-    return ci() or internal() or _truthy("PYSC_NO_TELEMETRY") or _truthy("DO_NOT_TRACK") or not _token()
+    return internal() or _truthy("PYSC_NO_TELEMETRY") or _truthy("DO_NOT_TRACK") or not _token()
 
 
 def enabled() -> bool:
@@ -220,7 +229,7 @@ def maybe_print_notice() -> None:
     run never shows it, so it never sends either.
     """
     global _notice_shown_now
-    if _blocked() or _read_config().get("telemetry") == "false":
+    if _blocked() or ci() or _read_config().get("telemetry") == "false":
         return
     if OPT_IN and _read_config().get("telemetry") != "true":
         if _read_config().get("notice_seen") == "true" or not _stderr_tty():
@@ -254,23 +263,30 @@ def _mark_notice_seen() -> None:
 
 
 def _notice_acknowledged() -> bool:
-    return _notice_shown_now or _read_config().get("notice_seen") == "true"
+    # CI has no TTY to show the notice on, so CI events send without it; the
+    # env opt-outs still apply through enabled().
+    return _notice_shown_now or _read_config().get("notice_seen") == "true" or ci()
 
 
 _pending: list[threading.Thread] = []
+_queue: list[dict[str, Any]] = []
+_queue_lock = threading.Lock()
 
 
 def track(event: str, properties: dict | None = None) -> None:
-    """Queue one event on a daemon thread. Every failure is swallowed."""
+    """Queue one event; a daemon thread posts the queue as one /batch/ call."""
     if not enabled() or not _notice_acknowledged():
         return
-    payload: dict[str, Any] = {
-        "api_key": _token(),
+    item: dict[str, Any] = {
         "event": event,
         "distinct_id": _install_id(),
         "properties": {**(properties or {}), **_PRIVACY_PROPERTIES},
     }
-    thread = threading.Thread(target=_post, args=(payload,), daemon=True)
+    with _queue_lock:
+        if len(_queue) >= _QUEUE_MAX:
+            return
+        _queue.append(item)
+    thread = threading.Thread(target=_deliver, daemon=True)
     try:
         thread.start()
     except Exception:
@@ -278,13 +294,23 @@ def track(event: str, properties: dict | None = None) -> None:
     _pending.append(thread)
 
 
+def _drain() -> list[dict[str, Any]]:
+    with _queue_lock:
+        batch = _queue[:_BATCH_MAX]
+        del _queue[:_BATCH_MAX]
+        return batch
+
+
 def flush() -> None:
     """Wait for queued events to post, bounded so the user never waits long.
 
-    Without this a short command (`pyscriptc run`, `pyscriptc coverage`) exits
-    before the daemon post thread runs and the event is lost, which is why
-    `run.finished` and `coverage.reported` never arrived while the slower
-    `compile.finished` survived by accident.
+    The per-event posts used to lose every end-of-command event: `cli.invoked`
+    survived because its daemon thread had the whole compile to finish, while
+    `compile.finished`, `run.finished` and `coverage.reported` were tracked
+    milliseconds before exit and the shared budget expired mid-POST. Now the
+    queue goes out as one /batch/ request, and whatever is still queued after
+    the in-flight posts get one last synchronous post whose socket timeout is
+    the remaining budget.
     """
     deadline = time.monotonic() + _FLUSH_BUDGET_S
     for thread in _pending:
@@ -293,19 +319,35 @@ def flush() -> None:
             break
         thread.join(budget)
     _pending.clear()
+    while True:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return
+        batch = _drain()
+        if not batch:
+            return
+        _post_batch(batch, timeout=remaining)
 
 
-def _post(payload: dict) -> None:
+def _deliver() -> None:
+    """Post everything currently queued as one /batch/ request."""
+    _post_batch(_drain())
+
+
+def _post_batch(batch: list[dict[str, Any]], timeout: float = _TIMEOUT_S) -> None:
+    """POST one /batch/ request. Every failure is swallowed."""
+    if not batch:
+        return
     try:
         import urllib.request
 
-        body = json.dumps(payload).encode()
+        body = json.dumps({"api_key": _token(), "batch": batch}).encode()
         request = urllib.request.Request(
-            f"{POSTHOG_HOST}/capture/",
+            f"{POSTHOG_HOST}/batch/",
             data=body,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_S):
+        with urllib.request.urlopen(request, timeout=timeout):
             pass
     except Exception:
         pass
@@ -328,6 +370,7 @@ def base_properties() -> dict:
         "python_version": f"{sys.version_info.major}.{sys.version_info.minor}",
         "platform": sys.platform,
         "internal": internal(),
+        "ci": ci(),
     }
 
 
@@ -454,9 +497,7 @@ def telemetry_cmd(action: str) -> int:
         config = _read_config()
         print(f"telemetry: {'on' if enabled() else 'off'}")
         print(f"config: {_config_path()} ({'exists' if _config_path().exists() else 'absent'})")
-        if ci():
-            print("reason: CI env var set")
-        elif _truthy("PYSC_NO_TELEMETRY"):
+        if _truthy("PYSC_NO_TELEMETRY"):
             print("reason: PYSC_NO_TELEMETRY set")
         elif _truthy("DO_NOT_TRACK"):
             print("reason: DO_NOT_TRACK set")

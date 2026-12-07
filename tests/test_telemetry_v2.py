@@ -35,7 +35,10 @@ def captured(monkeypatch, tmp_path):
             return False
 
     def fake_urlopen(request, timeout=None):
-        sent.append(json.loads(request.data.decode()))
+        payload = json.loads(request.data.decode())
+        for item in payload.get("batch", [payload]):
+            item["api_key"] = payload["api_key"]
+            sent.append(item)
         return _Resp()
 
     for name in ("CI", "PYSC_NO_TELEMETRY", "DO_NOT_TRACK", "PYSC_POSTHOG_TOKEN", "PYSC_CACHE_DIR", "PYSC_INTERNAL"):

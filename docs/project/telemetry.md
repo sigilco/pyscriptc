@@ -19,7 +19,8 @@ Every field of every event, in full:
 | all                 | `pyscriptc_version`                                                      | `0.4.0`                           | which release has which problem                                                                   |
 | all                 | `python_version`                                                         | `3.14` (major.minor only)         | which Python versions to support                                                                  |
 | all                 | `platform`                                                               | `darwin`, `linux`                 | which targets matter                                                                              |
-| all                 | `internal`                                                               | `false`                           | true when the event comes from a source checkout, an editable install, `PYSC_INTERNAL=1` or CI (CI never sends events; the flag marks our own smoke and dev traffic in the dashboard) |
+| all                 | `internal`                                                               | `false`                           | true when the event comes from a source checkout, an editable install or `PYSC_INTERNAL=1`; marks our own smoke and dev traffic so it can be excluded from the dashboard |
+| all                 | `ci`                                                                     | `false`                           | true when the run happens in a CI environment; CI sends without the first-run notice (there is no TTY) and is counted separately from interactive use |
 | all                 | `$ip` (null), `$geoip_disable` (true), `$process_person_profile` (false) |                                   | ask PostHog not to store the IP, not to geolocate and not to build a person profile               |
 | `cli.invoked`       | `subcommand`                                                             | `compile`                         | which commands are used                                                                           |
 | `win.explain`       | `outcome`                                                                | `unknown-code`                    | explain-tier usage: `ok` or `unknown-code` for `explain`, `ok` or `fences` for `coverage`; no code argument, file or coverage detail |
@@ -58,13 +59,13 @@ pyscriptc telemetry reset-id  # new random id
 ```
 
 Or set `PYSC_NO_TELEMETRY=1` or `DO_NOT_TRACK=1`.
-Telemetry is always silent on CI, in development builds built without `POSTHOG_PROJECT_TOKEN`, and for our own smoke jobs (they run the release binary with `PYSC_INTERNAL=1`, since `env -i` strips `CI`).
+Telemetry is silent in development builds built without `POSTHOG_PROJECT_TOKEN` and for our own smoke jobs (they run the release binary with `PYSC_INTERNAL=1`, since `env -i` strips `CI`). CI is not an opt-out: a user's CI sends events marked `ci = true` so pipeline usage counts, and a CI job that must stay silent sets `PYSC_NO_TELEMETRY=1`.
 
 ## First-run notice
 
 The first time you run pyscriptc in an interactive terminal, it prints a notice on stderr listing what is collected, the retention period and how to opt out, then records `notice_seen = true` in `~/.config/pyscriptc/config.toml` (or under `$XDG_CONFIG_HOME`).
-No event is sent before that notice was shown.
-The notice never prints, and so nothing is sent, when stderr is not a TTY, when `CI` is set, or when telemetry is disabled.
+No interactive event is sent before that notice was shown.
+The notice never prints when stderr is not a TTY, when `CI` is set, or when telemetry is disabled; in CI, events send without the notice because there is no TTY to show it on, while a non-interactive non-CI run sends nothing until a TTY run has shown the notice.
 The `pyscriptc telemetry` command itself sends nothing.
 
 ## Maintainer dashboard
@@ -75,6 +76,9 @@ Three saved insights cover the roadmap question:
 - Fence histogram: insight type "SQL", `SELECT properties.fence_codes AS code, count() FROM events WHERE event = 'compile.finished' AND outcome = 'fences'`, ordered by count. After a few weeks switch to trends per code (`breakdown` on `fence_codes`) for the per-code PSxxxx histogram over time.
 - Run outcomes: trend of `run.finished` broken down by `exit_code`, and a second trend broken down by `cache_hit` for the binary cache hit rate.
 - Compile outcomes: trend of `compile.finished` broken down by `outcome`.
+- Adoption split: `uniq(distinct_id)` on `cli.invoked` broken down by `ci`, so interactive installs and CI runs are counted separately.
+
+Two hygiene rules for every insight: exclude `internal = true` (our own traffic), and keep only uuid4-shaped `distinct_id`s (`match(distinct_id, '^[0-9a-f]{8}-')`). The project token is public-write by design, so direct POSTs to `/capture/` show up as non-uuid ids and must be filtered out.
 
 Keep the raw event retention at 90 days (matches the privacy notice); the saved insights read the same events and need no extra retention.
 
