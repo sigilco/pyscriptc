@@ -422,8 +422,10 @@ class CallAttrMixin:
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(enc.get("value", "")).lower().replace("-", "").replace("_", "")
-                if enc["kind"] != "const" or value not in {"utf8", "latin1", "iso88591"}:
-                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8' and 'latin-1' encodings only")
+                if enc["kind"] != "const" or value not in {"utf8", "latin1", "iso88591", "ascii", "usascii"}:
+                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8', 'latin-1' and 'ascii' encodings only")
+                if value in {"ascii", "usascii"}:
+                    node.func.attr = attr + "_ascii"
                 if value in {"latin1", "iso88591"}:
                     # The encoding choice is compile-time information the
                     # emitter cannot read back from the runtime argument,

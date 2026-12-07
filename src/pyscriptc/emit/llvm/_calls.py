@@ -608,12 +608,20 @@ class CallsMixin(EmitterBase):
         if name == "isascii":
             self._abi_decl("ps_str_isascii", "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", "ps_str_isascii", [f"i64 {length}", f"ptr {ptr}"]))
-        if name in {"encode", "encode_latin1"}:
-            enc_sym: str = "ps_latin1_encode" if name == "encode_latin1" else "ps_utf8_encode"
+        if name in {"encode", "encode_latin1", "encode_ascii"}:
+            enc_sym: str = "ps_utf8_encode"
+            if name == "encode_latin1":
+                enc_sym = "ps_latin1_encode"
+            elif name == "encode_ascii":
+                enc_sym = "ps_ascii_encode"
             self._abi_decl(enc_sym, "void", ["i64", "ptr", "ptr"])
             return self._buf_out(enc_sym, [f"i64 {length}", f"ptr {ptr}"])
-        if name in {"decode", "decode_latin1"}:
-            dec_sym: str = "ps_latin1_decode" if name == "decode_latin1" else "ps_utf8_decode"
+        if name in {"decode", "decode_latin1", "decode_ascii"}:
+            dec_sym: str = "ps_utf8_decode"
+            if name == "decode_latin1":
+                dec_sym = "ps_latin1_decode"
+            elif name == "decode_ascii":
+                dec_sym = "ps_ascii_decode"
             self._abi_decl(dec_sym, "void", ["i64", "ptr", "ptr"])
             return self._buf_out(dec_sym, [f"i64 {length}", f"ptr {ptr}"])
         if name == "splitlines":

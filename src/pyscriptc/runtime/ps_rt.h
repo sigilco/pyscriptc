@@ -535,6 +535,8 @@ void ps_repr_quoted(int64_t n, const char *p, PsBuf *out);
    since a PsSeq cell carries only a byte size. */
 void ps_seq_repr(PsSeq *s, int64_t spec_len, const char *spec, int64_t is_set, PsBuf *out);
 void ps_map_repr(PsMap *m, int64_t spec_len, const char *spec, PsBuf *out);
+void ps_ascii_encode(int64_t n, const char *p, PsBuf *out);
+void ps_ascii_decode(int64_t n, const char *p, PsBuf *out);
 void ps_latin1_encode(int64_t n, const char *p, PsBuf *out);
 void ps_latin1_decode(int64_t n, const char *p, PsBuf *out);
 void ps_utf8_encode(int64_t n, const char *p, PsBuf *out);

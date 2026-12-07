@@ -3467,6 +3467,54 @@ void ps_str_join(int64_t n, const char *sep, PsSeq *parts, PsBuf *out) {
     out->data = q;
 }
 
+/* ascii encode is the latin-1 walk with the boundary at U+007F: the
+   strict raise names the character, the code-point position and the
+   range, the way CPython does. */
+void ps_ascii_encode(int64_t n, const char *p, PsBuf *out) {
+    int64_t pos = 0;
+    int64_t at = 0;
+    while (at < n) {
+        unsigned char c = (unsigned char)p[at];
+        unsigned int cp = c;
+        int w = 1;
+        if (c >= 0x80) {
+            w = ps_utf8_len(c);
+            cp = (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07));
+            for (int k = 1; k < w && at + k < n; k++) {
+                cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
+            }
+        }
+        if (cp > 0x7F) {
+            char msg[128];
+            if (cp < 0x100) {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\x%02x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            } else if (cp < 0x10000) {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\u%04x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            } else {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\U%08x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            }
+            ps_raise_cstr(PS_UNICODEENCODE, msg);
+        }
+        pos++;
+        at += w;
+    }
+    ps_buf_copy(out, p, n);
+}
+
+/* ascii decode copies the bytes when every one is ASCII; a high byte
+   raises with the byte, the position and the range, CPython's words. */
+void ps_ascii_decode(int64_t n, const char *p, PsBuf *out) {
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if (c >= 0x80) {
+            char msg[96];
+            snprintf(msg, sizeof msg, "'ascii' codec can't decode byte 0x%02x in position %lld: ordinal not in range(128)", (unsigned)c, (long long)i);
+            ps_raise_cstr(PS_UNICODEDECODE, msg);
+        }
+    }
+    ps_buf_copy(out, p, n);
+}
+
 void ps_utf8_encode(int64_t n, const char *p, PsBuf *out) {
     /* encode("utf-8"): the buffer holds code points as UTF-8 already, so
        this is a copy. The name is kept for the emitter's ABI stability; the
