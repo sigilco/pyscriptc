@@ -49,16 +49,13 @@ def test_is_none_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout.strip() == "1001"
 
 
-def test_is_other_stays_fenced(tmp_path: Path) -> None:
-    cases = [
-        (
-            "listed.py",
-            "def probe() -> int:\n    xs: list[int] = [1]\n    if xs is None:\n        return 1\n    return 0\n",
-            "list[int] cannot compare with None",
-        ),
-    ]
-    for name, source, text in cases:
-        path = write_case(tmp_path, name, source)
-        got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
-        assert got.returncode == 3, f"{name}\n{got.stderr}"
-        assert text in got.stderr
+def test_is_none_of_nonoptional_container_compiles(tmp_path: Path) -> None:
+    # A non-optional container is never the None singleton, so the test is
+    # the constant and no longer fences.
+    path = write_case(
+        tmp_path,
+        "listed.py",
+        "def probe() -> int:\n    xs: list[int] = [1]\n    if xs is None:\n        return 1\n    return 0\n",
+    )
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "listed.ll"))
+    assert got.returncode == 0, got.stderr

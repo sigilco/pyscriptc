@@ -146,6 +146,106 @@ void ps_dyn_store(void *slot, const PsDyn *v) {
 
 void ps_dyn_load(void *out, const PsDyn *v) { memcpy(out, &v, sizeof v); }
 
+static int dyn_numeric(const PsDyn *v) {
+    return v->tag == PS_DYN_BOOL || v->tag == PS_DYN_INT || v->tag == PS_DYN_FLOAT;
+}
+
+static double dyn_float_value(const PsDyn *v) {
+    if (v->tag == PS_DYN_FLOAT) {
+        double f;
+        memcpy(&f, &v->i, sizeof f);
+        return f;
+    }
+    return (double)v->i;
+}
+
+static int dyn_numeric_eq(const PsDyn *a, const PsDyn *b) {
+    if (a->tag != PS_DYN_FLOAT && b->tag != PS_DYN_FLOAT) {
+        return a->i == b->i;
+    }
+    double x = dyn_float_value(a);
+    double y = dyn_float_value(b);
+    return x == y;
+}
+
+static int dyn_eq_cell(const PsDyn *a, const PsDyn *b);
+
+static int dyn_seq_eq(PsSeq *a, PsSeq *b) {
+    if (a->len != b->len) {
+        return 0;
+    }
+    for (int64_t i = 0; i < a->len; i++) {
+        PsDyn *av = NULL;
+        PsDyn *bv = NULL;
+        memcpy(&av, (char *)a->data + (size_t)i * (size_t)a->elem, sizeof av);
+        memcpy(&bv, (char *)b->data + (size_t)i * (size_t)b->elem, sizeof bv);
+        if (!dyn_eq_cell(av, bv)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int dyn_map_eq(PsMap *a, PsMap *b) {
+    if (a->len != b->len) {
+        return 0;
+    }
+    char *key = malloc((size_t)a->key_size);
+    char *avcell = malloc((size_t)a->val_size);
+    char *bvcell = malloc((size_t)b->val_size);
+    if (key == NULL || avcell == NULL || bvcell == NULL) {
+        abort();
+    }
+    int same = 1;
+    for (int64_t i = 0; same && i < a->len; i++) {
+        ps_map_key_at(a, i, key);
+        if (!ps_map_has(b, key)) {
+            same = 0;
+            break;
+        }
+        ps_map_val_at(a, i, avcell);
+        ps_map_get(b, key, bvcell);
+        PsDyn *av = NULL;
+        PsDyn *bv = NULL;
+        memcpy(&av, avcell, sizeof av);
+        memcpy(&bv, bvcell, sizeof bv);
+        same = dyn_eq_cell(av, bv);
+    }
+    free(key);
+    free(avcell);
+    free(bvcell);
+    return same;
+}
+
+static int dyn_eq_cell(const PsDyn *a, const PsDyn *b) {
+    if (a == NULL || a->tag == PS_DYN_NONE) {
+        return b == NULL || b->tag == PS_DYN_NONE;
+    }
+    if (b == NULL || b->tag == PS_DYN_NONE) {
+        return 0;
+    }
+    if (dyn_numeric(a) && dyn_numeric(b)) {
+        return dyn_numeric_eq(a, b);
+    }
+    if (a->tag != b->tag) {
+        return 0;
+    }
+    if (a->tag == PS_DYN_STR) {
+        return a->b.len == b->b.len && memcmp(a->b.data, b->b.data, (size_t)a->b.len) == 0;
+    }
+    if (a->tag == PS_DYN_LIST) {
+        return dyn_seq_eq((PsSeq *)a->p, (PsSeq *)b->p);
+    }
+    if (a->tag == PS_DYN_DICT) {
+        return dyn_map_eq((PsMap *)a->p, (PsMap *)b->p);
+    }
+    return a->i == b->i;
+}
+
+/* CPython equality over the dynamic sum: numeric arms compare across
+   bool/int/float, strings by bytes, and containers recursively. */
+int ps_dyn_eq(const PsDyn *a, const PsDyn *b) { return dyn_eq_cell(a, b); }
+
 /* ---- the repr and the str form (issue #1267) --------------------------- */
 
 /* CPython's repr of the sum's arms, recursive over the list and dict arms.

@@ -180,6 +180,8 @@ typedef struct PsDyn {
 /* The constructors marshal like every other runtime call: an int rides
    i64, a float its double bits, a str the (len, ptr) pair, a list or a
    dict its heap pointer. */
+void ps_html_unescape(int64_t len, const char *data, PsBuf *out);
+
 PsDyn *ps_dyn_new_none(void);
 PsDyn *ps_dyn_new_bool(int64_t b);
 PsDyn *ps_dyn_new_int(int64_t i);
@@ -203,6 +205,7 @@ void *ps_dyn_dict(const PsDyn *v);
    header (byte length, data pointer, code-point count, flags), so the
    projection fills the count and the flag from the bytes. */
 void ps_dyn_get_str(const PsDyn *v, int64_t *nbytes, char **data, int64_t *nchars, int32_t *flags);
+int ps_dyn_eq(const PsDyn *a, const PsDyn *b);
 /* The truthiness of a dynamic value, CPython's rule per arm. */
 int ps_dyn_truth(const PsDyn *v);
 /* The map cell helpers: a dynamic value crosses a map slot as a pointer to
@@ -362,6 +365,8 @@ report must not quote it a second time. */
 extern char ps_empty_byte;
 
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg);
+__attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path);
+__attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b);
 __attribute__((noreturn)) void ps_raise_code(int32_t code);
 __attribute__((noreturn)) void ps_raise_zdi(int32_t variant);
 __attribute__((noreturn)) void ps_reraise(void);

@@ -35,7 +35,8 @@ def captured(monkeypatch, tmp_path):
             return False
 
     def fake_urlopen(request, timeout=None):
-        sent.append(json.loads(request.data.decode()))
+        body = json.loads(request.data.decode())
+        sent.extend(body.get("batch", [body]))
         return _Resp()
 
     for name in ("CI", "PYSC_NO_TELEMETRY", "DO_NOT_TRACK", "PYSC_POSTHOG_TOKEN", "PYSC_CACHE_DIR", "PYSC_INTERNAL"):
@@ -62,6 +63,9 @@ class _SyncThread:
     def start(self):
         if self._target:
             self._target(*self._args)
+
+    def is_alive(self):
+        return False
 
     def join(self, timeout=None):
         pass

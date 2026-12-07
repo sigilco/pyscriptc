@@ -7,6 +7,8 @@ File writes are flushed so a later open sees them. OS errors are RuntimeError.
 #include "ps_rt.h"
 
 #include <ctype.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -163,10 +165,21 @@ PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
     }
     text[n] = '\0';
     fp = fopen(text, how);
-    free(text);
     if (fp == NULL) {
-        ps_raise_cstr(PS_RUNTIME, "open failed");
+        int err = errno;
+        /* The path must survive the failure: the OSError names it. */
+        ps_raise_os_path(err, n, text);
     }
+    {
+        /* CPython refuses a directory at open time (the fileio fstat
+           check), where a bare fopen only fails at the first read. */
+        struct stat st;
+        if (fstat(fileno(fp), &st) == 0 && S_ISDIR(st.st_mode)) {
+            fclose(fp);
+            ps_raise_os_path(EISDIR, n, text);
+        }
+    }
+    free(text);
     io = ps_blank(kind);
     io->fp = fp;
     io->how = how;

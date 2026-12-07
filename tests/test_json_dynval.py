@@ -182,6 +182,57 @@ small: object = json.loads("-9223372036854775808")
 print(small)
 """
             ),
+            # Dynamic equality: scalar arms compare across bool/int/float
+            # the way CPython's numeric equality does, containers recurse,
+            # and a literal on either side boxes under the comparison.
+            "dyn_equality": (
+                """
+import json
+
+P: dict[str, object] = json.loads('{"a":{"b":[1,2]},"skills":["./"],"n":1,"f":1.5,"ok":true,"s":"x","empty":[]}')
+print(P.get('s') == 'x')
+print(P.get('s') != 'y')
+print(P.get('n') == 1)
+print(P.get('n') == 1.0)
+print(P.get('ok') == 1)
+print(P.get('ok') == True)
+print(P.get('f') == 1.5)
+print(P.get('skills') == ['./'])
+print(P.get('a') == {'b': [1, 2]})
+print(P.get('a') == {'b': [1, 3]})
+print(P.get('empty') == [])
+print(P.get('missing') == None)
+print('x' == P.get('s'))
+print(1 == P.get('n'))
+print([] == P.get('empty'))
+u = json.loads('[null, 2, "z"]')
+if isinstance(u, list):
+    print(u[0] == None)
+    print(u[1] == 2.0)
+    print(u[2] == 'z')
+"""
+            ),
+            # An unannotated loads result is the dynamic sum itself: the
+            # local infers the tagged value, print reads the arms, and
+            # isinstance narrows at the use site. Nested Any inside a
+            # container annotation is the same sum, because JSON cannot
+            # produce a value outside it.
+            "loads_unannotated_and_any": (
+                """
+import json
+from typing import Any
+
+a = json.loads('{"x":[1,"s",null,true]}')
+print(a)
+if isinstance(a, dict):
+    print(a.get('x'))
+c: dict[str, Any] = json.loads('{"x":[1,"s",null,true]}')
+print(c)
+print(json.dumps(c))
+xs: list[Any] = json.loads('[1,"s",null,false]')
+print(xs)
+"""
+            ),
         }.items(),
     ),
 )
