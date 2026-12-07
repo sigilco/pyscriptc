@@ -29,6 +29,39 @@ static void ps_json_fail(const char *msg) {
     ps_raise_cstr(code, msg);
 }
 
+/* CPython's decoder reports the failure as `message: line L column C
+   (char P)` with the line, column and absolute position counted in code
+   points, not bytes: a multibyte character before the failure moves the
+   byte offset without moving the count. */
+static void ps_json_fail_at(PsJson *j, const char *msg, int64_t pos) {
+    int64_t line = 1;
+    int64_t col = 1;
+    int64_t chars = 0;
+    int64_t i = 0;
+    while (i < pos && i < j->n) {
+        unsigned char c = (unsigned char)j->p[i];
+        int64_t adv = 1;
+        if (c >= 0xC0 && c < 0xE0) {
+            adv = 2;
+        } else if (c >= 0xE0 && c < 0xF0) {
+            adv = 3;
+        } else if (c >= 0xF0) {
+            adv = 4;
+        }
+        if (c == '\n') {
+            line++;
+            col = 1;
+        } else {
+            col++;
+        }
+        chars++;
+        i += adv;
+    }
+    char buf[192];
+    snprintf(buf, sizeof buf, "%s: line %lld column %lld (char %lld)", msg, (long long)line, (long long)col, (long long)chars);
+    ps_json_fail(buf);
+}
+
 static void ps_skip(PsJson *j) {
     while (j->i < j->n) {
         char c = j->p[j->i];
@@ -39,12 +72,12 @@ static void ps_skip(PsJson *j) {
     }
 }
 
-static char ps_peek(PsJson *j) {
+static int ps_peek(PsJson *j) {
     ps_skip(j);
     if (j->i >= j->n) {
-        ps_json_fail("unexpected end of JSON");
+        return -1;
     }
-    return j->p[j->i];
+    return (unsigned char)j->p[j->i];
 }
 
 static int ps_hex_digit(char c) {
@@ -61,9 +94,10 @@ static int ps_hex_digit(char c) {
 }
 
 static void ps_parse_string(PsJson *j, PsBuf *out) {
-    if (ps_peek(j) != '"') {
-        ps_json_fail("JSON string expected");
-    }
+    /* The cursor sits on the opening quote; CPython pins an unterminated
+       string at that quote, an invalid escape at its backslash and a bad
+       unicode escape one past it. */
+    int64_t quote = j->i;
     j->i++;
     PsGrow g;
     ps_grow_init(&g);
@@ -74,9 +108,10 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
             return;
         }
         if (c == '\\') {
+            int64_t bs = j->i - 1;
             if (j->i >= j->n) {
                 free(g.data);
-                ps_json_fail("bad JSON string escape");
+                ps_json_fail_at(j, "Unterminated string starting at", quote);
             }
             char e = j->p[j->i++];
             if (e == '"' || e == '\\' || e == '/') {
@@ -96,12 +131,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                 for (int k = 0; k < 4; k++) {
                     if (j->i >= j->n) {
                         free(g.data);
-                        ps_json_fail("bad JSON unicode escape");
+                        ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     int d = ps_hex_digit(j->p[j->i++]);
                     if (d < 0) {
                         free(g.data);
-                        ps_json_fail("bad JSON unicode escape");
+                        ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     cp = (cp << 4) | d;
                 }
@@ -115,12 +150,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     for (int k = 0; k < 4; k++) {
                         if (j->i >= j->n) {
                             free(g.data);
-                            ps_json_fail("bad JSON unicode escape");
+                            ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         int d = ps_hex_digit(j->p[j->i++]);
                         if (d < 0) {
                             free(g.data);
-                            ps_json_fail("bad JSON unicode escape");
+                            ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         lo = (lo << 4) | d;
                     }
@@ -153,13 +188,13 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                 }
             } else {
                 free(g.data);
-                ps_json_fail("bad JSON string escape");
+                ps_json_fail_at(j, "Invalid \\escape", bs);
             }
             continue;
         }
         if (c < 0x20) {
             free(g.data);
-            ps_json_fail("unescaped control character in JSON string");
+            ps_json_fail_at(j, "Invalid control character at", j->i - 1);
         }
         /* Raw UTF-8 reads as the bytes it already is: the str model stores
            code points as UTF-8 (the lone-surrogate and overlong shapes a
@@ -169,54 +204,53 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
         ps_grow_byte(&g, c);
     }
     free(g.data);
-    ps_json_fail("unterminated JSON string");
+    ps_json_fail_at(j, "Unterminated string starting at", quote);
 }
 
-/* Validates JSON number grammar starting at the cursor and leaves it past
-   the token. Returns the token start and whether it carried a fraction or
-   exponent (the float form). */
+/* Scans the valid prefix of a JSON number the way CPython's scanner regex
+   does and leaves the cursor past it: a leading zero ends the integer part
+   (the next digit is the following token's problem, so `[01]` fails as a
+   missing comma, not a number error), and a fraction or exponent without
+   its digits simply does not form, so `[1e]` stops at the `e`. Returns the
+   token start and whether it carried a fraction or exponent. */
 static int64_t ps_scan_number(PsJson *j, int *is_float) {
     int64_t start = j->i;
-    if (j->i < j->n && j->p[j->i] == '-') {
-        j->i++;
+    int64_t cur = j->i;
+    if (cur < j->n && j->p[cur] == '-') {
+        cur++;
     }
-    if (j->i >= j->n || j->p[j->i] < '0' || j->p[j->i] > '9') {
-        ps_json_fail("JSON number expected");
+    if (cur >= j->n || j->p[cur] < '0' || j->p[cur] > '9') {
+        ps_json_fail_at(j, "Expecting value", start);
     }
-    if (j->p[j->i] == '0') {
-        j->i++;
-        if (j->i < j->n && j->p[j->i] >= '0' && j->p[j->i] <= '9') {
-            ps_json_fail("JSON number has a leading zero");
-        }
+    if (j->p[cur] == '0') {
+        cur++;
     } else {
-        while (j->i < j->n && j->p[j->i] >= '0' && j->p[j->i] <= '9') {
-            j->i++;
+        while (cur < j->n && j->p[cur] >= '0' && j->p[cur] <= '9') {
+            cur++;
         }
     }
     *is_float = 0;
-    if (j->i < j->n && j->p[j->i] == '.') {
+    if (cur < j->n && j->p[cur] == '.' && cur + 1 < j->n && j->p[cur + 1] >= '0' && j->p[cur + 1] <= '9') {
         *is_float = 1;
-        j->i++;
-        if (j->i >= j->n || j->p[j->i] < '0' || j->p[j->i] > '9') {
-            ps_json_fail("JSON number expected");
-        }
-        while (j->i < j->n && j->p[j->i] >= '0' && j->p[j->i] <= '9') {
-            j->i++;
+        cur += 2;
+        while (cur < j->n && j->p[cur] >= '0' && j->p[cur] <= '9') {
+            cur++;
         }
     }
-    if (j->i < j->n && (j->p[j->i] == 'e' || j->p[j->i] == 'E')) {
-        *is_float = 1;
-        j->i++;
-        if (j->i < j->n && (j->p[j->i] == '+' || j->p[j->i] == '-')) {
-            j->i++;
+    if (cur < j->n && (j->p[cur] == 'e' || j->p[cur] == 'E')) {
+        int64_t probe = cur + 1;
+        if (probe < j->n && (j->p[probe] == '+' || j->p[probe] == '-')) {
+            probe++;
         }
-        if (j->i >= j->n || j->p[j->i] < '0' || j->p[j->i] > '9') {
-            ps_json_fail("JSON number expected");
-        }
-        while (j->i < j->n && j->p[j->i] >= '0' && j->p[j->i] <= '9') {
-            j->i++;
+        if (probe < j->n && j->p[probe] >= '0' && j->p[probe] <= '9') {
+            *is_float = 1;
+            cur = probe + 1;
+            while (cur < j->n && j->p[cur] >= '0' && j->p[cur] <= '9') {
+                cur++;
+            }
         }
     }
+    j->i = cur;
     return start;
 }
 
@@ -304,7 +338,10 @@ static void ps_expect(PsJson *j, char c) {
 
 static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
     PsType typ = j->types[idx];
-    char c = ps_peek(j);
+    int c = ps_peek(j);
+    if (c < 0) {
+        ps_json_fail_at(j, "Expecting value", j->i);
+    }
     if (c == 'n' && j->i + 4 <= j->n && memcmp(j->p + j->i, "null", 4) == 0) {
         if (typ.kind == PS_JSON_DYN) {
             /* The dynamic arm (issue #1267): null is the None arm. */
@@ -377,6 +414,9 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
         return;
     }
     if (typ.kind == PS_JSON_STR) {
+        if (c != '"') {
+            ps_json_fail("JSON value does not match the annotation");
+        }
         ps_parse_string(j, out);
         return;
     }
@@ -396,15 +436,19 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
             ps_parse_value(j, typ.child, slot);
             ps_seq_push(seq, slot);
             ps_skip(j);
-            if (j->i < j->n && j->p[j->i] == ',') {
-                j->i++;
-                continue;
+            if (j->i >= j->n || (j->p[j->i] != ',' && j->p[j->i] != ']')) {
+                ps_json_fail_at(j, "Expecting ',' delimiter", j->i);
             }
-            if (j->i < j->n && j->p[j->i] == ']') {
+            if (j->p[j->i] == ']') {
                 j->i++;
                 break;
             }
-            ps_json_fail("JSON array is not closed");
+            int64_t comma = j->i;
+            j->i++;
+            ps_skip(j);
+            if (j->i < j->n && j->p[j->i] == ']') {
+                ps_json_fail_at(j, "Illegal trailing comma before end of array", comma);
+            }
         }
         memcpy(out, &seq, 8);
         return;
@@ -420,11 +464,15 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
             return;
         }
         for (;;) {
+            ps_skip(j);
+            if (j->i >= j->n || j->p[j->i] != '"') {
+                ps_json_fail_at(j, "Expecting property name enclosed in double quotes", j->i);
+            }
             PsBuf key;
             ps_parse_string(j, &key);
             ps_skip(j);
             if (j->i >= j->n || j->p[j->i] != ':') {
-                ps_json_fail("JSON object expects ':'");
+                ps_json_fail_at(j, "Expecting ':' delimiter", j->i);
             }
             j->i++;
             unsigned char slot[16];
@@ -432,15 +480,19 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
             ps_parse_value(j, typ.child, slot);
             ps_map_put(map, &key, slot);
             ps_skip(j);
-            if (j->i < j->n && j->p[j->i] == ',') {
-                j->i++;
-                continue;
+            if (j->i >= j->n || (j->p[j->i] != ',' && j->p[j->i] != '}')) {
+                ps_json_fail_at(j, "Expecting ',' delimiter", j->i);
             }
-            if (j->i < j->n && j->p[j->i] == '}') {
+            if (j->p[j->i] == '}') {
                 j->i++;
                 break;
             }
-            ps_json_fail("JSON object is not closed");
+            int64_t comma = j->i;
+            j->i++;
+            ps_skip(j);
+            if (j->i < j->n && j->p[j->i] == '}') {
+                ps_json_fail_at(j, "Illegal trailing comma before end of object", comma);
+            }
         }
         memcpy(out, &map, 8);
         return;
@@ -453,7 +505,7 @@ void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *
     ps_parse_value(&j, root, out);
     ps_skip(&j);
     if (j.i != j.n) {
-        ps_json_fail("trailing JSON");
+        ps_json_fail_at(&j, "Extra data", j.i);
     }
 }
 
@@ -892,7 +944,10 @@ static void ps_parse_dyn_number(PsJson *j, PsDyn **out) {
 }
 
 static void ps_parse_dyn(PsJson *j, PsDyn **out) {
-    char c = ps_peek(j);
+    int c = ps_peek(j);
+    if (c < 0) {
+        ps_json_fail_at(j, "Expecting value", j->i);
+    }
     if (c == 'n' && j->i + 4 <= j->n && memcmp(j->p + j->i, "null", 4) == 0) {
         j->i += 4;
         *out = ps_dyn_new_none();
@@ -906,6 +961,23 @@ static void ps_parse_dyn(PsJson *j, PsDyn **out) {
     if (j->i + 5 <= j->n && memcmp(j->p + j->i, "false", 5) == 0) {
         j->i += 5;
         *out = ps_dyn_new_bool(0);
+        return;
+    }
+    /* CPython's decoder accepts the three non-numbers by default; the dyn
+       arm reads them as the float values they spell. */
+    if (c == 'N' && j->i + 3 <= j->n && memcmp(j->p + j->i, "NaN", 3) == 0) {
+        j->i += 3;
+        *out = ps_dyn_new_float(NAN);
+        return;
+    }
+    if (c == 'I' && j->i + 8 <= j->n && memcmp(j->p + j->i, "Infinity", 8) == 0) {
+        j->i += 8;
+        *out = ps_dyn_new_float(INFINITY);
+        return;
+    }
+    if (c == '-' && j->i + 9 <= j->n && memcmp(j->p + j->i, "-Infinity", 9) == 0) {
+        j->i += 9;
+        *out = ps_dyn_new_float(-INFINITY);
         return;
     }
     if (c == '"') {
@@ -928,15 +1000,19 @@ static void ps_parse_dyn(PsJson *j, PsDyn **out) {
             ps_parse_dyn(j, &item);
             ps_seq_push(seq, &item);
             ps_skip(j);
-            if (j->i < j->n && j->p[j->i] == ',') {
-                j->i++;
-                continue;
+            if (j->i >= j->n || (j->p[j->i] != ',' && j->p[j->i] != ']')) {
+                ps_json_fail_at(j, "Expecting ',' delimiter", j->i);
             }
-            if (j->i < j->n && j->p[j->i] == ']') {
+            if (j->p[j->i] == ']') {
                 j->i++;
                 break;
             }
-            ps_json_fail("JSON array is not closed");
+            int64_t comma = j->i;
+            j->i++;
+            ps_skip(j);
+            if (j->i < j->n && j->p[j->i] == ']') {
+                ps_json_fail_at(j, "Illegal trailing comma before end of array", comma);
+            }
         }
         *out = ps_dyn_new_list(seq);
         return;
@@ -951,26 +1027,34 @@ static void ps_parse_dyn(PsJson *j, PsDyn **out) {
             return;
         }
         for (;;) {
+            ps_skip(j);
+            if (j->i >= j->n || j->p[j->i] != '"') {
+                ps_json_fail_at(j, "Expecting property name enclosed in double quotes", j->i);
+            }
             PsBuf key;
             ps_parse_string(j, &key);
             ps_skip(j);
             if (j->i >= j->n || j->p[j->i] != ':') {
-                ps_json_fail("JSON object expects ':'");
+                ps_json_fail_at(j, "Expecting ':' delimiter", j->i);
             }
             j->i++;
             PsDyn *item = NULL;
             ps_parse_dyn(j, &item);
             ps_map_put(map, &key, &item);
             ps_skip(j);
-            if (j->i < j->n && j->p[j->i] == ',') {
-                j->i++;
-                continue;
+            if (j->i >= j->n || (j->p[j->i] != ',' && j->p[j->i] != '}')) {
+                ps_json_fail_at(j, "Expecting ',' delimiter", j->i);
             }
-            if (j->i < j->n && j->p[j->i] == '}') {
+            if (j->p[j->i] == '}') {
                 j->i++;
                 break;
             }
-            ps_json_fail("JSON object is not closed");
+            int64_t comma = j->i;
+            j->i++;
+            ps_skip(j);
+            if (j->i < j->n && j->p[j->i] == '}') {
+                ps_json_fail_at(j, "Illegal trailing comma before end of object", comma);
+            }
         }
         *out = ps_dyn_new_dict(map);
         return;
@@ -979,7 +1063,7 @@ static void ps_parse_dyn(PsJson *j, PsDyn **out) {
         ps_parse_dyn_number(j, out);
         return;
     }
-    ps_json_fail("JSON value does not match the annotation");
+    ps_json_fail_at(j, "Expecting value", j->i);
 }
 
 void ps_json_loads_dyn(int64_t n, char *p, void *out) {
@@ -988,7 +1072,7 @@ void ps_json_loads_dyn(int64_t n, char *p, void *out) {
     ps_parse_dyn(&j, &v);
     ps_skip(&j);
     if (j.i != j.n) {
-        ps_json_fail("trailing JSON");
+        ps_json_fail_at(&j, "Extra data", j.i);
     }
     memcpy(out, &v, sizeof v);
 }
