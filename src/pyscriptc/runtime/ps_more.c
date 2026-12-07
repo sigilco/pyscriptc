@@ -526,6 +526,33 @@ int64_t ps_str_isnumeric(int64_t n, const char *p) {
     return ps_pred_run(n, p, "isnumeric", ps_pred_numeric_step, 0);
 }
 
+/* Printable is the complement of the other and separator categories:
+   everything C (control, format, surrogate, private use, unassigned) and
+   everything Z (space, line and paragraph separators) is not printable,
+   with U+0020 the one exception, the ordinary space. The unassigned code
+   points are Cn, which the packed table stores as zero, so a zero lookup
+   is a non-printable answer too. Unlike the family predicates the empty
+   string is printable, so the walk runs without the empty guard. */
+static int64_t ps_pred_printable_step(uint32_t cp) {
+    if (cp < 0x80) {
+        return cp >= 0x20 && cp < 0x7F ? 1 : 0;
+    }
+    uint16_t packed = ps_unicode_cat_packed(cp);
+    if (packed == 0) {
+        return 0;
+    }
+    char group = (char)(packed >> 8);
+    return group == 'C' || group == 'Z' ? 0 : 1;
+}
+
+int64_t ps_str_isprintable(int64_t n, const char *p) {
+    if (n == 0) {
+        return 1;
+    }
+    int64_t result = ps_pred_walk(n, p, ps_pred_printable_step);
+    return result > 0 ? 1 : 0;
+}
+
 int64_t ps_str_isalpha(int64_t n, const char *p) {
     return ps_pred_run(n, p, "isalpha", ps_pred_alpha_step, 0);
 }
