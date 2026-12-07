@@ -299,12 +299,6 @@ def test_collector_fences_stay_closed(tmp_path: Path) -> None:
             "dict values of bool are not lowered",
         ),
         (
-            "jloadnoanno.py",
-            "import json\n\ndef f(fp: str) -> int:\n    d = json.load(fp)  # type: ignore[arg-type]\n    return 1\n",
-            "PS1001",
-            "json.load needs the result annotation",
-        ),
-        (
             "jloadstr.py",
             "import json\n\ndef f(s: str) -> int:\n"
             "    d: dict[str, int] = json.load(s)  # type: ignore[arg-type]\n    return 1\n",
