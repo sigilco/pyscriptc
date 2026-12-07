@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "ee857712d109c2efc317ef845b166153c09c1758",
+  "commit": "d55a613242686d18498f5a5f086dbed4d2cff828",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "ee857712d109c2efc317ef845b166153c09c1758",
+    "commit": "d55a613242686d18498f5a5f086dbed4d2cff828",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3786
+    "fences": 3783
   },
   "builtins": [
     {
@@ -1841,7 +1841,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 684,
+      "fences": 683,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -1851,7 +1851,7 @@
         },
         {
           "family": "construct-other",
-          "count": 111
+          "count": 110
         },
         {
           "family": "field-lookup",
@@ -1865,7 +1865,7 @@
         },
         {
           "code": "PS2001",
-          "count": 113
+          "count": 112
         },
         {
           "code": "PS1106",
@@ -2050,14 +2050,14 @@
       "island": "runs",
       "plane": {
         "definitions": 171,
-        "native": 117,
+        "native": 118,
         "island": 0,
-        "blocked": 54
+        "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 94,
+      "fences": 92,
       "definitions": 171,
-      "fenced_definitions": 47,
+      "fenced_definitions": 46,
       "top_families": [
         {
           "family": "name-resolution",
@@ -2068,8 +2068,8 @@
           "count": 18
         },
         {
-          "family": "construct-other",
-          "count": 5
+          "family": "unlowered-call",
+          "count": 4
         }
       ],
       "codes": [
@@ -2083,7 +2083,7 @@
         },
         {
           "code": "PS2001",
-          "count": 14
+          "count": 12
         }
       ],
       "pypi": "https://pypi.org/project/pyjwt/"
@@ -2817,7 +2817,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 444,
+      "count": 441,
       "packages": 17
     },
     {
@@ -2992,12 +2992,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "ee857712d109c2efc317ef845b166153c09c1758",
+      "commit": "d55a613242686d18498f5a5f086dbed4d2cff828",
       "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3786
+      "fences": 3783
     }
   ]
 }
