@@ -83,6 +83,7 @@ def compile_call(
     skip_check: bool = False,
     ffi: list[Path] | None = None,
     allow_host_libpython: bool = False,
+    target: str | None = None,
 ) -> subprocess.CompletedProcess[str]:
     command = [
         sys.executable,
@@ -105,6 +106,8 @@ def compile_call(
         command.append("--skip-check")
     if allow_host_libpython:
         command.append("--allow-host-libpython")
+    if target is not None:
+        command += ["--target", target]
     return subprocess.run(command, capture_output=True, text=True)
 
 

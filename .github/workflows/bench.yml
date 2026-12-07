@@ -96,6 +96,45 @@ jobs:
       - name: Run the inference suite
         continue-on-error: true
         run: uv run python -m benchmarks.baseline.run --suite inference --json "infer-$BENCH_ID.json"
+      # The wasm32-wasi output-perf lane: the same workloads compiled to
+      # wasm and run under wasmtime, byte-exactness-gated, report-only like
+      # the rest. Wall time and binary size only: wasmtime RSS is dominated
+      # by the runtime, not the program.
+      - name: Cache zig tarball
+        uses: actions/cache@v5
+        with:
+          path: /tmp/zig.tar.xz
+          key: zig-0.16.0-x86_64-linux
+      - name: Install zig 0.16.0
+        run: |
+          set -euo pipefail
+          [ -f /tmp/zig.tar.xz ] || \
+            curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz -o /tmp/zig.tar.xz
+          echo "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00  /tmp/zig.tar.xz" | sha256sum -c -
+          sudo tar -xJf /tmp/zig.tar.xz -C /usr/local
+          echo "/usr/local/zig-x86_64-linux-0.16.0" >> "$GITHUB_PATH"
+      - name: Cache wasmtime tarball
+        uses: actions/cache@v5
+        with:
+          path: /tmp/wasmtime.tar.xz
+          key: wasmtime-v50.0.0-x86_64-linux
+      - name: Install wasmtime v50.0.0
+        run: |
+          set -euo pipefail
+          [ -f /tmp/wasmtime.tar.xz ] || \
+            curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors https://github.com/bytecodealliance/wasmtime/releases/download/v50.0.0/wasmtime-v50.0.0-x86_64-linux.tar.xz -o /tmp/wasmtime.tar.xz
+          tar -xJf /tmp/wasmtime.tar.xz -C /tmp
+          echo "/tmp/wasmtime-v50.0.0-x86_64-linux" >> "$GITHUB_PATH"
+      - name: Run the wasm output-perf lane
+        continue-on-error: true
+        run: uv run python -m benchmarks.baseline.wasmlane --runs "$BENCH_RUNS" --json "wasm-$BENCH_ID.json"
+      - name: Upload the wasm lane JSON
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: wasm-${{ env.BENCH_ID }}
+          path: wasm-${{ env.BENCH_ID }}.json
+          if-no-files-found: ignore
 
       - name: Summarize the run
         run: |
@@ -186,3 +225,7 @@ jobs:
             echo "::warning::could not attach bench-$BENCH_ID.json to the release (it may not exist yet)"
           gh release upload "$BENCH_ID" "infer-$BENCH_ID.json" --clobber || \
             echo "::warning::could not attach infer-$BENCH_ID.json to the release (it may not exist yet)"
+          if [ -f "wasm-$BENCH_ID.json" ]; then
+            gh release upload "$BENCH_ID" "wasm-$BENCH_ID.json" --clobber || \
+              echo "::warning::could not attach wasm-$BENCH_ID.json to the release (it may not exist yet)"
+          fi
