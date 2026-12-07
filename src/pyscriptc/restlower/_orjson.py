@@ -71,7 +71,7 @@ def _loads(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
         lo.fail(node, "PS2003", "orjson.loads expects 1 argument(s)")
     lo._reject_keywords(node)
     if expect is None:
-        expect = {"kind": "dynval"}
+        expect = _t_leaf("dynval")
     else:
         expect = lo._json_codec_type(expect)
     lo._json_type(node, expect, "orjson.loads")
