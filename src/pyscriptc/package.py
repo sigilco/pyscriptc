@@ -463,7 +463,15 @@ def _lower_units(
                     raise
     _finish_dep_cache(dep_cache)
     # boxed:begin
-    if program and (needs_island or fences):
+    # A program with sibling data files rides the whole-program island
+    # even when every module lowers native: the native plane freezes
+    # `__file__` at the compile-time path, and only the island bootstrap's
+    # origin rebase finds the staged copy after a relocation (issue #665;
+    # the native-plane rebase is the follow-up). Without the force the
+    # staging never happens and a relocated binary reads a tree that is
+    # gone. Programs without sibling files keep the native lanes.
+    data_relocation = bool(staged_data) and _boxed.definitions_tier()
+    if program and (needs_island or fences or data_relocation):
         # The per-module plane split: the entry's own top level decides
         # whether the program can keep both lanes. An entry whose top level
         # runs island-side has no native entry to call, so the program runs
@@ -478,7 +486,8 @@ def _lower_units(
         # double) and an island function reading `__file__` unresolved.
         # Such a program runs whole island-side, as before.
         split_ready = (
-            not plane_top_island
+            not data_relocation
+            and not plane_top_island
             and (island_modules or island_group)
             # The entry itself rides the island group: the group's bootstrap
             # imports it under its real name, so its main guard stays closed
