@@ -377,6 +377,8 @@ class Lowerer(
         self._tolerated_method_fences: list[Any] = []
         self.prelude: list[dict[str, Any]] = []
         self.constants: dict[str, dict[str, Any]] = {}
+        self._module_frozen_paths: dict[str, str] = {}
+        self._module_assign_exprs: dict[str, ast.expr] = {}
         self.type_aliases: dict[str, str] = {}
         # Erased names imported only under `if TYPE_CHECKING:` (issue #412).
         self.checking_aliases: dict[str, str] = {}
