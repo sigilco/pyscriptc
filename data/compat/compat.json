@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "08b673881c90a2b66db4ebb22c69cf59a6073b29",
+  "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "08b673881c90a2b66db4ebb22c69cf59a6073b29",
+    "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3793
+    "fences": 3792
   },
   "builtins": [
     {
@@ -202,7 +202,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "key= a function name"
+        "key= a function name, sorted(dict)"
       ],
       "fences": [
         "PS2003"
@@ -814,7 +814,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "absolute, rmdir, with_suffix, resolve to str, PurePath"
+        "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath"
       ],
       "fences": [
         "PS2001"
@@ -1780,7 +1780,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 122,
+      "fences": 121,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -2808,7 +2808,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 405,
+      "count": 404,
       "packages": 17
     },
     {
@@ -2977,12 +2977,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "08b673881c90a2b66db4ebb22c69cf59a6073b29",
+      "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3793
+      "fences": 3792
     }
   ]
 }
