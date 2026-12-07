@@ -18,6 +18,7 @@ DEBUG, and unknown bits raise ValueError at the call. */
 
 #include "ps_rt.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -624,7 +625,24 @@ static void compile_atom(Comp *c) {
             }
             c->ops[look].a = look_positive | (width << 1);
             return;
-        } else if (c->i < c->n && c->p[c->i] == '?') {
+        } else if (c->i + 1 < c->n && c->p[c->i] == '?') {
+            /* The inline flag group emits nothing: scan_inline_flags already
+               joined the letters into the compile flags. */
+            int64_t j = c->i + 1;
+            int any = 0;
+            while (j < c->n) {
+                char f = c->p[j];
+                if (f == 'i' || f == 'm' || f == 's' || f == 'x' || f == 'a' || f == 'u' || f == 'L') {
+                    any = 1;
+                    j++;
+                } else {
+                    break;
+                }
+            }
+            if (any && j < c->n && c->p[j] == ')') {
+                c->i = j + 1;
+                return;
+            }
             re_err(c, "unsupported regular expression");
             return;
         }
@@ -1276,6 +1294,75 @@ static void strip_verbose(Comp *c) {
     c->n = w;
 }
 
+/* CPython's inline flag group `(?aiLmsux)`: wherever the group appears the
+   letters join the compile flags of the whole pattern, which is why CPython
+   deprecated the group outside the pattern start. Scan before compiling so
+   the flags shape the parse itself; a `\` escape or a `[...]` class hides
+   the parentheses, and a scoped `(?i:...)` group is not the global spelling. */
+static void scan_inline_flags(Comp *c) {
+    int in_class = 0;
+    int leading = 1;
+    for (int64_t i = 0; i + 2 < c->n; i++) {
+        char ch = c->p[i];
+        if (ch == '\\') {
+            leading = 0;
+            i++;
+            continue;
+        }
+        if (in_class) {
+            if (ch == ']') {
+                in_class = 0;
+            }
+            continue;
+        }
+        if (ch == '[') {
+            leading = 0;
+            in_class = 1;
+            continue;
+        }
+        if (ch != '(' || c->p[i + 1] != '?') {
+            leading = 0;
+            continue;
+        }
+        int64_t j = i + 2;
+        int64_t bits = 0;
+        while (j < c->n) {
+            char f = c->p[j];
+            if (f == 'i') {
+                bits |= RE_I;
+            } else if (f == 'm') {
+                bits |= RE_M;
+            } else if (f == 's') {
+                bits |= RE_S;
+            } else if (f == 'x') {
+                bits |= RE_X;
+            } else if (f == 'a') {
+                bits |= RE_A;
+            } else if (f == 'u') {
+                bits |= RE_U;
+            } else if (f == 'L') {
+                bits |= RE_L;
+            } else {
+                break;
+            }
+            j++;
+        }
+        if (j > i + 2 && j < c->n && c->p[j] == ')') {
+            /* CPython takes the group only in the leading run of flag
+               groups; anywhere later it is a compile error. */
+            if (!leading) {
+                static char msg[96];
+                snprintf(msg, sizeof msg, "global flags not at the start of the expression at position %lld", (long long)i);
+                re_err(c, msg);
+                return;
+            }
+            c->flags |= bits;
+            continue;
+        }
+        leading = 0;
+    }
+}
+
 static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     memset(c, 0, sizeof *c);
     if (flags & ~RE_KNOWN) {
@@ -1293,7 +1380,8 @@ static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     c->flags = flags;
     c->p = pat;
     c->n = pn;
-    if (flags & RE_X) {
+    scan_inline_flags(c);
+    if (c->flags & RE_X) {
         strip_verbose(c);
     }
 }
