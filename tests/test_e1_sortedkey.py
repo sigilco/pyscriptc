@@ -260,3 +260,28 @@ def test_word_freq_output_matches_cpython(tmp_path: Path) -> None:
 
 if __name__ == "__main__":
     sys.exit(0)
+
+
+def test_sorted_of_set_types_the_list() -> None:
+    """Issue #1621: sorted of a set is the list of its elements, not the set."""
+    mod = lower_source(
+        """
+def probe(xs: set[int]) -> list[int]:
+    return sorted(xs)
+"""
+    )
+    assert mod["fences"] == []
+    entry = _entry(mod)
+    assert entry is not None
+    ret = entry["returnType"]
+    assert ret["kind"] == "list" and not ret.get("set")
+
+
+def test_sorted_of_set_with_key_compiles() -> None:
+    mod = lower_source(
+        """
+def probe(xs: set[str]) -> list[str]:
+    return sorted(xs, key=lambda w: len(w))
+"""
+    )
+    assert mod["fences"] == []
