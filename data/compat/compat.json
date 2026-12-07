@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
+  "commit": "37fe1601b4215d745c72c304c2e45c5f96abfdf7",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
+    "commit": "37fe1601b4215d745c72c304c2e45c5f96abfdf7",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -709,11 +709,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "count, cycle (infinite), tee (returns a pair, not an iterator), permutations without a count"
+        "count, cycle (infinite), permutations without a count"
       ],
       "fences": [
         "PS2001",
-        "PS2002",
         "PS2003"
       ],
       "note": ""
@@ -2994,7 +2993,7 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
+      "commit": "37fe1601b4215d745c72c304c2e45c5f96abfdf7",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
