@@ -291,6 +291,8 @@ void ps_json_dumps_dyn_opts(const PsDyn *v, int32_t flags, PsBuf *out);
 /* The repr of a `dict[str, object]`: the map's values are the tagged cells
    the map holds, so the walk is the dynamic one. */
 void ps_dyn_map_repr(const PsMap *m, PsBuf *out);
+void *ps_dyn_copy_seq(void *seq, int64_t elemkind, int64_t stride);
+void *ps_dyn_copy_map(void *map, int64_t valkind, int64_t val_stride);
 /* The repr of a `list[object]`: the same walk over the sequence's cells. */
 void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out);
 
