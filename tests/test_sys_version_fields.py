@@ -13,7 +13,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from tests.test_gates import compile_run, oracle, write_case
+from tests.test_gates import compile_run, write_case
 
 needs_zig = pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
 
