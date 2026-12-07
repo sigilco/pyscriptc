@@ -49,19 +49,15 @@ def test_module_annotated_ifexp_lowers_in_script_entry(tmp_path: Path) -> None:
     assert got.stdout.strip() == "2"
 
 
-def test_module_conditional_fence_is_clean(tmp_path: Path) -> None:
-    cases = [
-        (
-            "nested_boolop.py",
-            "X: int = 1\nY: int = 2\na: list[int] = [X or Y]\n",
-        ),
-    ]
-    for name, source in cases:
-        path = write_case(tmp_path, name, source)
-        got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
-        # Exit 3 is a fence; a SpikeError would die with exit 1 and a traceback.
-        assert got.returncode == 3, f"{name}\n{got.stderr}"
-        assert "a module assignment must be a constant" in got.stderr
+def test_module_conditional_inside_list_folds(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "nested_boolop.py",
+        "X: int = 1\nY: int = 2\na: list[int] = [X or Y]\n\ndef probe() -> int:\n    return a[0]\n",
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
 
 
 def test_module_conditional_len_of_const_folds(tmp_path: Path) -> None:

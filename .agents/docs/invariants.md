@@ -32,7 +32,7 @@ Constants baked from that same interpreter (`sys.platform`, `socket.AF_INET`, `s
 
 ## One file
 
-Relative import is a fence. A module-level constant is an annotated assignment or a bare assignment of a literal, list, or dict. Other module-level statements, other than imports, function definitions, class definitions, a docstring, and `if __name__ == "__main__"`, are fences. The `if __name__` guard is skipped. It is not lowered. `import typing`, `import typing_extensions`, and a type-related `from __future__ import` are erased. They are not values.
+Relative import is a fence. A module-level constant is an annotated assignment or a bare assignment of a literal, list, or dict; a list constant may hold homogeneous tuple constants and re-emits them inside function bodies. Other module-level statements, other than imports, function definitions, class definitions, a docstring, and `if __name__ == "__main__"`, are fences. The `if __name__` guard is skipped. It is not lowered. `import typing`, `import typing_extensions`, and a type-related `from __future__ import` are erased. They are not values.
 
 ## Exceptions
 
