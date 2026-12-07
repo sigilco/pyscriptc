@@ -923,6 +923,173 @@ int64_t ps_str_rfind(int64_t n, const char *p, int64_t sn, const char *sp) {
     return -1;
 }
 
+/* str.replace/bytes.replace with the count argument: at most maxcount
+   replacements, the empty needle's insertions included. A negative
+   maxcount is the uncapped form. */
+void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, int64_t nn, const char *np, int64_t maxcount, PsBuf *out) {
+    if (maxcount == 0) {
+        ps_buf_copy(out, p, n);
+        return;
+    }
+    if (on == 0) {
+        int64_t slots = n + 1;
+        int64_t reps = maxcount < 0 || maxcount > slots ? slots : maxcount;
+        int64_t total = reps * nn + n;
+        char *q = malloc((size_t)total + 1);
+        if (q == NULL) {
+            abort();
+        }
+        char *w = q;
+        int64_t done = 0;
+        for (int64_t i = 0; i < n; i++) {
+            if (done < reps) {
+                if (nn > 0) {
+                    memcpy(w, np, (size_t)nn);
+                    w += nn;
+                }
+                done++;
+            }
+            *w++ = p[i];
+        }
+        if (done < reps) {
+            if (nn > 0) {
+                memcpy(w, np, (size_t)nn);
+                w += nn;
+            }
+        }
+        *w = '\0';
+        out->len = total;
+        out->data = q;
+        return;
+    }
+    int64_t count = 0;
+    for (int64_t i = 0; i + on <= n;) {
+        if (memcmp(p + i, op, (size_t)on) == 0) {
+            count++;
+            i += on;
+            if (maxcount >= 0 && count >= maxcount) {
+                break;
+            }
+        } else {
+            i++;
+        }
+    }
+    int64_t total = n + count * (nn - on);
+    if (total < 0) {
+        ps_raise_code(PS_OVERFLOW);
+    }
+    char *q = malloc((size_t)total + 1);
+    if (q == NULL) {
+        abort();
+    }
+    char *w = q;
+    int64_t done = 0;
+    for (int64_t i = 0; i < n;) {
+        if (done < count && i + on <= n && memcmp(p + i, op, (size_t)on) == 0) {
+            if (nn > 0) {
+                memcpy(w, np, (size_t)nn);
+                w += nn;
+            }
+            done++;
+            i += on;
+        } else {
+            *w++ = p[i++];
+        }
+    }
+    *w = '\0';
+    out->len = total;
+    out->data = q;
+}
+
+/* strip/lstrip/rstrip with a chars argument: the argument is a SET of
+   code points, not a substring. The str scan decodes the edge code point
+   and tests membership against the chars set decoded the same way; the
+   bytes scan tests byte membership. An empty chars set strips nothing. */
+static int ps_chars_has_cp(int64_t cn, const char *cp, uint32_t want) {
+    int64_t i = 0;
+    while (i < cn) {
+        unsigned char c = (unsigned char)cp[i];
+        if (c < 0x80) {
+            if ((uint32_t)c == want) {
+                return 1;
+            }
+            i += 1;
+            continue;
+        }
+        int w = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        uint32_t u = c & (0xFF >> (w + 1));
+        for (int k = 1; k < w; k++) {
+            u = (u << 6) | ((unsigned char)cp[i + k] & 0x3F);
+        }
+        if (u == want) {
+            return 1;
+        }
+        i += w;
+    }
+    return 0;
+}
+
+void ps_str_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out) {
+    int64_t i = 0;
+    int64_t j = n;
+    if (which != 2) {
+        while (i < j) {
+            unsigned char c = (unsigned char)p[i];
+            int w = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+            uint32_t u = c;
+            if (w > 1) {
+                u = c & (0xFF >> (w + 1));
+                for (int k = 1; k < w; k++) {
+                    u = (u << 6) | ((unsigned char)p[i + k] & 0x3F);
+                }
+            }
+            if (!ps_chars_has_cp(cn, cp, u)) {
+                break;
+            }
+            i += w;
+        }
+    }
+    if (which != 1) {
+        while (j > i) {
+            /* Scan back to the lead byte of the final code point. */
+            int64_t lead = j - 1;
+            while (lead > i && ((unsigned char)p[lead] & 0xC0) == 0x80) {
+                lead--;
+            }
+            unsigned char c = (unsigned char)p[lead];
+            int w = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+            uint32_t u = c;
+            if (w > 1) {
+                u = c & (0xFF >> (w + 1));
+                for (int k = 1; k < w; k++) {
+                    u = (u << 6) | ((unsigned char)p[lead + k] & 0x3F);
+                }
+            }
+            if (!ps_chars_has_cp(cn, cp, u)) {
+                break;
+            }
+            j = lead;
+        }
+    }
+    ps_buf_copy(out, p + i, j - i);
+}
+
+void ps_buf_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out) {
+    int64_t i = 0;
+    int64_t j = n;
+    if (which != 2) {
+        while (i < j && memchr(cp, (unsigned char)p[i], (size_t)cn) != NULL) {
+            i++;
+        }
+    }
+    if (which != 1) {
+        while (j > i && memchr(cp, (unsigned char)p[j - 1], (size_t)cn) != NULL) {
+            j--;
+        }
+    }
+    ps_buf_copy(out, p + i, j - i);
+}
+
 /* bytes forms of the search helpers (#1424): one index is one byte, so the
    scan runs over n directly and the returned offset needs no code-point
    conversion. The empty needle matches between bytes (len + 1 for count). */

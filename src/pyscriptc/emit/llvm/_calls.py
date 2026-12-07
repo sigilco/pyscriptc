@@ -612,13 +612,33 @@ class CallsMixin(EmitterBase):
             self._abi_decl(symbol, "void", ["i64", "ptr", "ptr"])
             return self._buf_out(symbol, [f"i64 {length}", f"ptr {ptr}"])
         if kind == "bytes" and name in {"strip", "lstrip", "rstrip"}:
-            # The bytes strip family removes ASCII whitespace only (#1424).
+            # The bytes strip family removes ASCII whitespace only (#1424);
+            # a chars argument is a byte set.
             side: str = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
+            if len(values) > 1:
+                cparts: tuple[str, str] = self._buf_parts(values[1])
+                self._abi_decl("ps_buf_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_buf_strip_chars",
+                    [f"i64 {length}", f"ptr {ptr}", f"i64 {cparts[0]}", f"ptr {cparts[1]}", f"i64 {side}"],
+                )
             self._abi_decl("ps_buf_strip", "void", ["i64", "ptr", "i64", "ptr"])
             return self._buf_out("ps_buf_strip", [f"i64 {length}", f"ptr {ptr}", f"i64 {side}"])
+<<<<<<< HEAD
         if name == "hex":
             self._abi_decl("ps_buf_hex", "void", ["i64", "ptr", "ptr"])
             return self._buf_out("ps_buf_hex", [f"i64 {length}", f"ptr {ptr}"])
+||||||| 8702f77a
+=======
+        if name in {"strip", "lstrip", "rstrip"} and len(values) > 1:
+            side = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
+            cparts2: tuple[str, str] = self._buf_parts(values[1])
+            self._abi_decl("ps_str_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+            return self._buf_out(
+                "ps_str_strip_chars",
+                [f"i64 {length}", f"ptr {ptr}", f"i64 {cparts2[0]}", f"ptr {cparts2[1]}", f"i64 {side}"],
+            )
+>>>>>>> origin/work/str-optargs
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])
@@ -779,6 +799,20 @@ class CallsMixin(EmitterBase):
             parts11: tuple[str, str] = self._buf_parts(values[2])
             new_len: str = parts11[0]
             new_ptr: str = parts11[1]
+            if len(values) > 3:
+                self._abi_decl("ps_str_replace_count", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_str_replace_count",
+                    [
+                        f"i64 {length}",
+                        f"ptr {ptr}",
+                        f"i64 {arg_len}",
+                        f"ptr {arg_ptr}",
+                        f"i64 {new_len}",
+                        f"ptr {new_ptr}",
+                        f"i64 {values[3]}",
+                    ],
+                )
             self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
             return self._buf_out(
                 "ps_str_replace",

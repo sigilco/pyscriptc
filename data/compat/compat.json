@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3805
+    "fences": 3801
   },
   "builtins": [
     {
@@ -2326,14 +2326,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 319,
-        "native": 192,
+        "native": 193,
         "island": 0,
-        "blocked": 127
+        "blocked": 126
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 353,
+      "fences": 349,
       "definitions": 319,
-      "fenced_definitions": 122,
+      "fenced_definitions": 121,
       "top_families": [
         {
           "family": "name-resolution",
@@ -2345,7 +2345,7 @@
         },
         {
           "family": "construct-other",
-          "count": 23
+          "count": 19
         }
       ],
       "codes": [
@@ -2359,7 +2359,7 @@
         },
         {
           "code": "PS2001",
-          "count": 30
+          "count": 26
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2817,7 +2817,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 437,
+      "count": 433,
       "packages": 17
     },
     {
@@ -2997,7 +2997,7 @@
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3805
+      "fences": 3801
     }
   ]
 }
