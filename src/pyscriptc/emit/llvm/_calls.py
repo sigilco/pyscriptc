@@ -585,7 +585,17 @@ class CallsMixin(EmitterBase):
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])
-        if name in {"isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower", "isdecimal", "isnumeric", "isprintable"}:
+        if name in {
+            "isdigit",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+        }:
             # The bytes predicates are ASCII-only (#1424), and bytes.isdigit
             # keeps the ASCII answer now that the str tables answer the
             # Unicode one (issue #1591); isnumeric and isdecimal are str-only
