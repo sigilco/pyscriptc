@@ -747,6 +747,13 @@ class TypeInferMixin:
                 # (`_call_site_types` reads returns through `self.sigs`).
                 self._pin_epoch += 1
                 pinned_names = {arg.arg for arg in pins}
+                # The fallback tier's signature pass island-planned this def
+                # on the first-pass fence the pin just replaced (issue
+                # #1616): the rescue voids that fence as a whole, so the
+                # island membership it caused goes with it. Nothing else has
+                # added names this early - the probe cascade runs after this
+                # pass - so the discard cannot undo a legitimate routing.
+                self._boxed_island.discard(fn.name)
                 fences[:] = [
                     item
                     for item in fences

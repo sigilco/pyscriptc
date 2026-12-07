@@ -147,6 +147,57 @@ if __name__ == "__main__":
     assert native.stdout == "fib(10)=55\n6765\n"
 
 
+def test_fallback_pin_rescued_def_compiles_native(tmp_path: Path) -> None:
+    """An unannotated definition pinned from its call sites lowers native (issue #1616).
+
+    The first signature pass fences the unannotated parameter and the
+    fallback tier island-plans the definition on the spot; the pin pass then
+    proves the parameter from the call sites and retracts the fence. The
+    island membership has to go with it: the rescue is void unless the
+    definition actually leaves the island.
+    """
+    src = tmp_path / "pinned.py"
+    src.write_text(
+        """def scale(x):
+    return x * 42
+
+
+def main() -> None:
+    total: int = 0
+    for i in range(4):
+        total += scale(i)
+    print(total)
+
+
+if __name__ == "__main__":
+    main()
+""",
+        encoding="utf-8",
+    )
+    dbg = tmp_path / "dbg"
+    bin_path = tmp_path / "pinned_bin"
+    comp = _run_cli(
+        "compile",
+        str(src),
+        *FALLBACK_FLAGS,
+        "--emit",
+        "bin",
+        "-o",
+        str(bin_path),
+        "--debug-dir",
+        str(dbg),
+        cwd=tmp_path,
+    )
+    assert comp.returncode == 0, comp.stderr
+    summary = json.loads((dbg / "summary.json").read_text(encoding="utf-8"))
+    fb = summary["fallback"]
+    assert fb["functions"]["scale"] == "native"
+    assert fb["demotedBy"].get("scale") is None
+    native = subprocess.run([str(bin_path)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
+    assert native.returncode == 0, native.stderr
+    assert native.stdout == "252\n"
+
+
 def test_fallback_island_caller_sibling_cascade(tmp_path: Path) -> None:
     """An island function calling a native sibling demotes the sibling transitively (issue #620)."""
     src = tmp_path / "sibling.py"
@@ -160,6 +211,7 @@ def native_helper(x: int) -> int:
 
 
 def island_fn(x):
+    y = [x, "mixed"]
     return native_helper(x)
 
 
