@@ -1,6 +1,6 @@
 # Compat site
 
-Status: assembled, 2026-10-22. The compat page is part of the single pyscriptc.pages.dev site (landing at `/`, docs at `/docs`, compat at `/compat`).
+Status: assembled, 2026-10-22. The compat page is part of the single pyscriptc.dev site (landing at `/`, docs at `/docs`, compat at `/compat`).
 
 The compat site is the public, always-current answer to "what does pyscriptc support right now?". It renders the same numbers the compiler produces, so it cannot drift from the docs the way a hand-written table can.
 
@@ -14,7 +14,7 @@ The compat site is the public, always-current answer to "what does pyscriptc sup
 | measure | `benchmarks.compat2.census_self` | `benchmarks/compat2/census-self.json` | on demand, pinned by `tests/test_census_self.py` |
 | measure | `benchmarks.compat.top100.island_probe` | `data/compat/island.json` | on demand, opt-in |
 | aggregate | `scripts/build_compat_json.py` (new) | `data/compat/compat.json` | on demand and in the nightly job |
-| publish | Cloudflare Pages project `pyscriptc` | `https://pyscriptc.pages.dev/compat` | on every master push (dashboard git integration) |
+| publish | Cloudflare Pages project `pyscriptc` | `https://pyscriptc.dev/compat` | on every master push (dashboard git integration) |
 
 One JSON file is the contract between measurement and presentation. The site never reads the compiler, the corpus or the scorer; it reads one file.
 
@@ -221,7 +221,7 @@ Deploys are done by the Cloudflare Pages git integration configured in the dashb
 
 The compat page is part of the `apps/web` Astro app (`apps/web/src/pages/compat/`). The build bakes `data/compat/compat.json` into the page as static HTML (no runtime fetch); `apps/web/scripts/sync-data.mts` copies the JSON into `apps/web/public/compat/data/` so the raw files ship next to the page.
 
-The docs site links to the compat page through the `PYSC_COMPAT_URL` placeholder, default `https://pyscriptc.pages.dev/compat`, so the URL can change without a docs edit.
+The docs site links to the compat page through the `PYSC_COMPAT_URL` placeholder, default `https://pyscriptc.dev/compat`, so the URL can change without a docs edit.
 
 ## Static site generator choice
 

@@ -55,7 +55,7 @@ pip install --pre 'pyscriptc=={version}'
 Prebuilt binaries are attached below; verify them against `sha256sums.txt`. Roll back
 to stable with `uv tool install pyscriptc` (or `pip install pyscriptc`): the stable
 version always wins its channel back. Full details, scope and rollback notes:
-https://pyscriptc.pages.dev/docs/getting-started/beta/.
+https://pyscriptc.dev/docs/getting-started/beta/.
 
 Please report anything you hit with the beta-feedback template:
 https://github.com/{repo}/issues/new?template=beta-feedback.md

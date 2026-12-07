@@ -1,5 +1,5 @@
 // Assemble the single pyscriptc site into apps/web/deploy/ — the tree
-// Cloudflare Pages publishes as https://pyscriptc.pages.dev:
+// Cloudflare Pages publishes as https://pyscriptc.dev:
 //
 //   deploy/index.html      the landing page      (apps/web dist, base /)
 //   deploy/docs/           the user docs         (docmd output)
@@ -39,7 +39,7 @@ const repoRoot = resolve(webRoot, "..", "..");
 const docsOut = join(repoRoot, "dist", "docs");
 const astroOut = join(webRoot, "dist");
 const deploy = join(webRoot, "deploy");
-const SITE_ORIGIN = "https://pyscriptc.pages.dev";
+const SITE_ORIGIN = "https://pyscriptc.dev";
 
 const REQUIRED = [
   "index.html",
@@ -154,7 +154,7 @@ console.log(`assembled ${countFiles(deploy)} files in apps/web/deploy`);
 // -- helpers --
 
 function appendLlmsDataSection(): void {
-  const compatBase = "https://pyscriptc.pages.dev/compat";
+  const compatBase = "https://pyscriptc.dev/compat";
   const descriptions: Record<string, [string, string]> = {
     "compat.json": [
       "Live compatibility metrics across builtins, standard library, and the pinned package corpus, with the native verdict, the island run verdict and the plane split per package",

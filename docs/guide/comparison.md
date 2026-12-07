@@ -5,7 +5,7 @@ description: "How pyscriptc relates to Nuitka, Cython, mypyc, Codon, Numba and s
 
 Several tools compile or accelerate Python.
 They differ in what they take as input, what they produce, and how close they stay to CPython semantics.
-This page states the differences without claiming one is faster than another: the projects measure themselves differently, and pyscriptc publishes its own numbers on the [landing page](https://pyscriptc.pages.dev/) instead of comparing here.
+This page states the differences without claiming one is faster than another: the projects measure themselves differently, and pyscriptc publishes its own numbers on the [landing page](https://pyscriptc.dev/) instead of comparing here.
 The one measured cross-tool row on this page is the micro-benchmark at the bottom, run on one VPS with the code attached; treat it as an anecdote, not a ranking.
 
 ## At a glance

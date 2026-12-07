@@ -1,6 +1,6 @@
 # Development notes
 
-These pages are for someone changing the compiler. User-facing docs live in [`docs/`](../../docs/), the design overview is [`ARCHITECTURE.md`](ARCHITECTURE.md), and the published site is at <https://pyscriptc.pages.dev>.
+These pages are for someone changing the compiler. User-facing docs live in [`docs/`](../../docs/), the design overview is [`ARCHITECTURE.md`](ARCHITECTURE.md), and the published site is at <https://pyscriptc.dev>.
 
 Preview the internal notes with `mise run docs:internal` (a docmd dev server over this directory, no build step).
 
@@ -62,4 +62,4 @@ These files are the in-repo snapshot of the data the compat site publishes.
 
 The pipeline that feeds the site is in `scripts/build_compat_json.py` and `scripts/compat_schema.py`; it reads the same `support_data.toml` through the same `evaluate` function, so the tree keeps one definition of "supported". Its output is `compat/data/compat.json`, rebuilt by the nightly workflow and landed through a bot PR. The design is in [Compat site](compat-site.md).
 
-The site itself is one Cloudflare Pages project at `https://pyscriptc.pages.dev`, with the compat page at `/compat` (linked from the docs through the `PYSC_COMPAT_URL` placeholder, default `https://pyscriptc.pages.dev/compat`). Until it is deployed, these two generated pages and `compat/data/compat.json` are the machine-readable status in the tree.
+The site itself is one Cloudflare Pages project at `https://pyscriptc.dev`, with the compat page at `/compat` (linked from the docs through the `PYSC_COMPAT_URL` placeholder, default `https://pyscriptc.dev/compat`). Until it is deployed, these two generated pages and `compat/data/compat.json` are the machine-readable status in the tree.
