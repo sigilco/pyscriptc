@@ -45,7 +45,6 @@ so two spellings of `proc.stdout` read the same stream.
 /* ps_sub.c's decoder (UTF-8 strict, the newline translation CPython's
    text mode applies): the text-mode pipe reads run their bytes through
    it. */
-void ps_sub_decode(int64_t n, const char *p, int enc, int err, PsBuf *out);
 
 /* The stream selector a pipe handle carries: 0 stdout, 1 stderr,
    2 stdin. */
@@ -869,14 +868,14 @@ void ps_pipe_close(void *box) {
 void ps_pipe_text_read(void *box, PsBuf *out) {
     PsBuf raw;
     ps_pipe_read(box, -1, &raw);
-    ps_sub_decode(raw.len, raw.data, 0, 0, out);
+    ps_codec_decode(raw.len, raw.data, 0, 0, out);
     free(raw.data);
 }
 
 void ps_pipe_text_readline(void *box, PsBuf *out) {
     PsBuf raw;
     ps_pipe_out_readline(box, &raw);
-    ps_sub_decode(raw.len, raw.data, 0, 0, out);
+    ps_codec_decode(raw.len, raw.data, 0, 0, out);
     free(raw.data);
 }
 

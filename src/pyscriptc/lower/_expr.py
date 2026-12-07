@@ -414,10 +414,7 @@ class ExprMixin(ExprCompareMixin):
         if slot is not None and slot.get("active"):
             return self._global_get(node.id, span)
         if node.id in self.constants:
-            found = self.constants[node.id]
-            if found.get("kind") == "tuple-const":
-                return self._materialize_tuple(found["elems"], span)
-            return {**found, "span": span}
+            return self._reify_module_constant(self.constants[node.id], span)
         if node.id == "__name__":
             return _const_of(self.module_name or "__main__", "str", span)
         if node.id in self.type_aliases:
@@ -1017,10 +1014,7 @@ class ExprMixin(ExprCompareMixin):
             if status == "pkg":
                 item = self._pkg_item(node, module, member)
                 if item["kind"] == "const":
-                    value = item["value"]
-                    if value.get("kind") == "tuple-const":
-                        return self._materialize_tuple(value["elems"], span)
-                    return {**value, "span": span}
+                    return self._reify_module_constant(item["value"], span)
                 if item["kind"] == "class":
                     self.fail(node, "PS2002", f"class {dotted} is not a value")
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")
@@ -1081,9 +1075,7 @@ class ExprMixin(ExprCompareMixin):
                 return _const_of(str(member), kind, span)
             const = self._class_const(class_name, node.attr)
             if const is not None:
-                if const.get("kind") == "tuple-const":
-                    return self._materialize_tuple(const["elems"], span)
-                return {**const, "span": span}
+                return self._reify_module_constant(const, span)
             if self.cls_class == class_name and self._class_ids.of(class_name) != 0:
                 # `cls.attr` inside a classmethod (issue #447): CPython reads
                 # the attribute off the cls object; the static subset has no

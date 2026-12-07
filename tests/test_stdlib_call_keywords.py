@@ -160,11 +160,45 @@ def test_open_encoding_read_write_match_cpython(tmp_path: Path) -> None:
 
 def test_open_unknown_forms_fence_with_named_codes() -> None:
     # Unknown keyword names itself; a non-listed encoding names the set.
-    _fence("with open('a', errors='ignore') as h:\n    s: str = h.read()\n", "PS2003", "keyword errors is not lowered")
+    _fence("with open('a', buffering=1) as h:\n    s: str = h.read()\n", "PS2003", "keyword buffering is not lowered")
     _fence(
         "with open('a', 'r', encoding='utf-16') as h:\n    s: str = h.read()\n", "PS2001", "utf-8, ascii, or latin-1"
     )
     _fence("with open('a', 'r', -1) as h:\n    s: str = h.read()\n", "PS2003", "buffering is not lowered")
+
+
+def test_open_errors_read_write_match_cpython(tmp_path: Path) -> None:
+    data = repr(str(tmp_path / "invalid.txt"))
+    _oracle(
+        tmp_path,
+        "open_errors.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                f"    with open({data}, 'wb') as raw:",
+                "        raw.write(b'a\\xff\\xe2\\x82A\\xf0\\x9f\\x92b\\xed\\xa0\\x80')",
+                f"    with open({data}, encoding='utf-8', errors='replace') as handle:",
+                "        print(handle.read())",
+                f"    with open({data}, encoding='utf-8', errors='ignore') as handle:",
+                "        print(handle.read())",
+                f"    with open({data}, 'w', encoding='ascii', errors='replace') as out:",
+                "        out.write('aéb')",
+                f"    with open({data}, 'rb') as rawin:",
+                "        print(rawin.read())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_open_errors_bad_forms_fence() -> None:
+    _fence(
+        "with open('a', errors='backslashreplace') as h:\n    s: str = h.read()\n",
+        "PS2001",
+        "strict, replace, or ignore",
+    )
+    _fence("with open('a', 'rb', errors='strict') as h:\n    b: bytes = h.read()\n", "PS2001", "binary mode")
 
 
 def test_csv_reader_delimiter_matches_cpython(tmp_path: Path) -> None:

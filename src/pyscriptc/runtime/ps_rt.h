@@ -433,6 +433,7 @@ void ps_map_put(PsMap *m, void *key, void *val);
 int32_t ps_map_has(PsMap *m, void *key);
 void ps_map_get(PsMap *m, void *key, void *out);
 int64_t ps_map_len(PsMap *m);
+void ps_codec_decode(int64_t n, const char *p, int enc, int err, PsBuf *out);
 void ps_map_key_at(PsMap *m, int64_t i, void *out);
 PsSeq *ps_dict_keys(PsMap *m);
 void ps_map_val_at(PsMap *m, int64_t i, void *out);

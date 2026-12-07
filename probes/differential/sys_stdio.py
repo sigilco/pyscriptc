@@ -12,6 +12,9 @@ flushes push the buffered bytes out without changing the byte stream.
 
 import sys
 
+sys.stdout.reconfigure(errors="replace")
+sys.stderr.reconfigure(errors="replace")
+
 line1: str = sys.stdin.readline()
 sys.stdout.write("first: " + line1)
 sys.stdout.flush()

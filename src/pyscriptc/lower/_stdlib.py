@@ -43,6 +43,7 @@ from pyscriptc.lower._core import (
     _const_bytes,
     _const_float,
     _const_int,
+    _const_none,
     _const_str,
     _const_truthy,
     _is_none_expr,
@@ -804,6 +805,22 @@ class StdlibDispatchMixin(StdlibBindMixin):
             from pyscriptc.restlower._bisect import _bisect
 
             return _bisect(self, node, span, attr)
+        if module == "sys" and attr in {"stdout.reconfigure", "stderr.reconfigure"}:
+            if node.args:
+                self.fail(node, "PS2003", f"sys.{attr} accepts keyword arguments only")
+            for keyword in node.keywords:
+                if (
+                    keyword.arg != "errors"
+                    or not isinstance(keyword.value, ast.Constant)
+                    or not isinstance(keyword.value.value, str)
+                ):
+                    self.fail(node, "PS2003", f"sys.{attr} lowers only errors as a str constant")
+                if keyword.value.value not in {"strict", "ignore", "replace"}:
+                    self.fail(node, "PS2001", f"sys.{attr} errors is strict, ignore, or replace")
+            # The lowered stdout/stderr path writes the str's UTF-8 bytes
+            # directly, so no encode step exists for the error handler to
+            # change. Reconfiguring it is therefore a semantic no-op.
+            return _const_none(span)
         if module in REST_MODULES:
             return rest_call(self, node, span, module, attr, expect)
         if module == "json" and attr == "loads":
@@ -1905,6 +1922,19 @@ class StdlibDispatchMixin(StdlibBindMixin):
             if all(e is not None and e.get("kind") == "const" for e in elems):
                 typ = self._tuple_type([elem["type"] for elem in elems], node)
                 return {"kind": "tuple-const", "elems": elems, "type": typ}
+            return None
+        if isinstance(node, ast.List) and node.elts and not any(isinstance(elt, ast.Starred) for elt in node.elts):
+            elems = [self._module_fold(elt) for elt in node.elts]
+            if all(e is not None and e.get("type") is not None for e in elems):
+                elem_type = elems[0]["type"]
+                if all(types_equal(elem_type, elem["type"]) for elem in elems[1:]):
+                    typ = {"kind": "list", "elem": elem_type}
+                    return {
+                        "kind": "list",
+                        "elems": elems,
+                        "type": typ,
+                        "span": span_of(node, self.filename),
+                    }
             return None
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
             if node.value.id in self.constants:
