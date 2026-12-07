@@ -35,22 +35,67 @@ SQLITE_PREFIXES = ("/opt/homebrew/opt/sqlite", "/usr/local/opt/sqlite", "/usr")
 OMP_PREFIXES = ("/opt/homebrew/opt/libomp", "/usr/local/opt/libomp", "/usr")
 
 
+def _library_paths(prefixes: tuple[str, ...], include: str, library: str) -> tuple[Path, Path] | None:
+    """The (header dir, library dir) pair of a real install, or None."""
+    for prefix in prefixes:
+        root = Path(prefix)
+        # Header and library live in unrelated trees in the distro layouts:
+        # Debian's libomp puts the header under lib/llvm-N/lib/clang/*/include
+        # and the library under lib/llvm-N/lib, while a Homebrew prefix keeps
+        # the flat include/ + lib/ pair.
+        header_dirs = [root / "include"]
+        header_dirs += sorted(root.glob("lib/llvm-*/lib/clang/*/include"))
+        header_dirs += sorted(root.glob("lib/gcc/*/*/include"))
+        lib_dirs = [root / "lib"]
+        lib_dirs += sorted(root.glob("lib/llvm-*/lib"))
+        lib_dirs += sorted(root.glob("lib/*-linux-gnu"))
+        header_hit = next((d for d in header_dirs if (d / include).is_file()), None)
+        # A linker input is the exact lib<name>.so/.a/.dylib: the runtime's
+        # versioned libomp.so.5 without the dev symlink is not linkable.
+        linkable = (f"{library}.so", f"{library}.a", f"{library}.dylib")
+        lib_hit = next((d for d in lib_dirs if d.is_dir() and any((d / name).exists() for name in linkable)), None)
+        if header_hit is None or lib_hit is None:
+            continue
+        return header_hit, lib_hit
+    return None
+
+
 def _prefixed_env(prefixes: tuple[str, ...], include: str, library: str) -> dict[str, str] | None:
     """The environment that puts a real library's headers and lib on the path.
 
     None when no prefix carries the library, so the leg skips instead of
     linking something else.
     """
+    paths = _library_paths(prefixes, include, library)
+    if paths is None:
+        return None
+    header_hit, lib_hit = paths
     env = {**os.environ}
-    for prefix in prefixes:
-        headers = Path(prefix) / "include"
-        libs = Path(prefix) / "lib"
-        if not headers.is_dir() or not libs.is_dir():
-            continue
-        env["CPATH"] = f"{headers}:{env.get('CPATH', '')}"
-        env["LIBRARY_PATH"] = f"{libs}:{env.get('LIBRARY_PATH', '')}"
-        return env
-    return None
+    env["CPATH"] = f"{header_hit}:{env.get('CPATH', '')}"
+    env["LIBRARY_PATH"] = f"{lib_hit}:{env.get('LIBRARY_PATH', '')}"
+    return env
+
+
+def _staged_seam(tmp_path: Path, seam: str, header_dir: Path, lib_dir: Path) -> tuple[Path, Path]:
+    """A copy of the seam whose manifest names this machine's install.
+
+    The committed ffi.toml carries the Homebrew spelling; the linker does
+    not read LIBRARY_PATH, so the test rewrites lib_dirs/include_dirs into
+    a staged copy instead of patching the example per platform.
+    """
+    stage = tmp_path / seam
+    stage.mkdir()
+    source_dir = MULTITARGET / seam
+    shutil.copy2(source_dir / "kern.py", stage / "kern.py")
+    shutil.copy2(source_dir / "adapter.c", stage / "adapter.c")
+    import re
+
+    toml = (source_dir / "ffi.toml").read_text(encoding="utf-8")
+    toml = re.sub(r"lib_dirs = \[[^\]]*\]", f'lib_dirs = ["{lib_dir}"]', toml)
+    toml = re.sub(r"include_dirs = \[[^\]]*\]", f'include_dirs = ["{header_dir}"]', toml)
+    manifest = stage / "ffi.toml"
+    manifest.write_text(toml, encoding="utf-8")
+    return stage / "kern.py", manifest
 
 
 def _compile(tmp_path: Path, source: Path, *extra: str, env: dict[str, str] | None = None) -> Path:
@@ -157,18 +202,23 @@ def test_ffi_seam_links_the_real_sqlite(tmp_path: Path) -> None:
     expected = "\n".join(str(row[0]) for row in sqlite3.connect(":memory:").execute("SELECT 'hello from sqlite'"))
     assert native.stdout == expected + "\n"
     # The artifact names the system library: the seam reached a real one.
-    names = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True)
+    # otool is the macOS spelling; Linux answers the same question with ldd.
+    if sys.platform == "darwin":
+        names = subprocess.run(["otool", "-L", str(binary)], capture_output=True, text=True)
+    else:
+        names = subprocess.run(["ldd", str(binary)], capture_output=True, text=True)
     if names.returncode == 0:
         assert "sqlite3" in names.stdout
 
 
 def test_ffi_seam_links_the_real_openmp(tmp_path: Path) -> None:
     """The --ffi leg links the real OpenMP runtime and calls its API."""
-    env = _prefixed_env(OMP_PREFIXES, "omp.h", "libomp")
-    if env is None:
+    paths = _library_paths(OMP_PREFIXES, "omp.h", "libomp")
+    if paths is None:
         pytest.skip("no OpenMP runtime on this machine")
-    source = MULTITARGET / "ffi_omp" / "kern.py"
-    manifest = MULTITARGET / "ffi_omp" / "ffi.toml"
+    header_dir, lib_dir = paths
+    env = _prefixed_env(OMP_PREFIXES, "omp.h", "libomp")
+    source, manifest = _staged_seam(tmp_path, "ffi_omp", header_dir, lib_dir)
     binary = tmp_path / "ffi_omp_demo"
     got = subprocess.run(
         [
