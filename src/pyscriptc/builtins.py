@@ -335,6 +335,14 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         if arg_types[0]["elem"]["kind"] != receiver["kind"]:
             return None
         return {"kind": receiver["kind"]}
+    if name in {"find", "rfind", "index", "rindex", "count"} and len(arg_types) in {2, 3}:
+        # find family with [start [, end]] slice bounds (#1641).
+        if arg_types[0]["kind"] != receiver["kind"]:
+            return None
+        for extra in arg_types[1:]:
+            if extra["kind"] != "int":
+                return None
+        return {"kind": "int"}
     if name == "find" and len(arg_types) == 2:
         # `s.find(needle, start)` (issue #1246): the start is a code-point
         # index the runtime wraps like a subscript.

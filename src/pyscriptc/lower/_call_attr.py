@@ -501,17 +501,24 @@ class CallAttrMixin:
                     # so the callee name carries it, the way find_from
                     # carries the start parameter's presence.
                     node.func.attr = attr + "_latin1"
-            if attr == "find" and len(args) == 2:
-                # `s.find(needle, start)` (issue #1246): the runtime's
-                # ps_str_find_from owns the subscript-style start wrap.
-                self._expect(node, args[0]["type"], {"kind": kind}, "str.find needle")
-                self._expect(node, args[1]["type"], {"kind": "int"}, "str.find start")
+            if attr in {"find", "rfind", "index", "rindex", "count"} and len(args) in {2, 3}:
+                # The search family with [start [, end]] slice bounds
+                # (issues #1246, #1641): the runtime's range scan wraps and
+                # clamps both bounds like a subscript, in code points for
+                # str and bytes for bytes. The end defaults to the length,
+                # which INT64_MAX clamps down to.
+                self._expect(node, args[0]["type"], {"kind": kind}, f"{kind}.{attr} needle")
+                for extra in args[1:]:
+                    self._expect(node, extra["type"], {"kind": "int"}, f"{kind}.{attr} bound")
+                if len(args) == 2:
+                    args = [*args, _const_int(9223372036854775807, span)]
+                prefix = "str" if kind == "str" else "buf"
                 return self._abi_call(
                     "builtins",
-                    "str.find_from",
+                    f"{kind}.{attr}_range",
                     [receiver, *args],
                     {"kind": "int"},
-                    "ps_str_find_from",
+                    f"ps_{prefix}_{attr}_range",
                     span,
                 )
             spec = method_spec(receiver["type"], node.func.attr, [arg["type"] for arg in args])

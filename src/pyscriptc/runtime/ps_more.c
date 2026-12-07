@@ -926,6 +926,190 @@ int64_t ps_str_rfind(int64_t n, const char *p, int64_t sn, const char *sp) {
 /* str.replace/bytes.replace with the count argument: at most maxcount
    replacements, the empty needle's insertions included. A negative
    maxcount is the uncapped form. */
+static int64_t ps_slice_start(int64_t v, int64_t len) {
+    if (v < 0) {
+        v += len;
+        if (v < 0) {
+            v = 0;
+        }
+    }
+    return v;
+}
+static int64_t ps_slice_end(int64_t v, int64_t len) {
+    if (v < 0) {
+        v += len;
+        if (v < 0) {
+            v = 0;
+        }
+    }
+    if (v > len) {
+        v = len;
+    }
+    return v;
+}
+static int64_t ps_cp_byte_offset(int64_t n, const char *p, int64_t i) {
+    if (i == 0) {
+        return 0;
+    }
+    int64_t at = 0;
+    int64_t cps = 0;
+    while (at < n && cps < i) {
+        unsigned char c = (unsigned char)p[at];
+        at += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        cps++;
+    }
+    return at;
+}
+int64_t ps_str_find_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return start;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    for (int64_t i = b0; i + sn <= b1; i++) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    return -1;
+}
+int64_t ps_str_rfind_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return -1;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    if (sn == 0) {
+        return end;
+    }
+    if (b1 - b0 < sn) {
+        return -1;
+    }
+    for (int64_t i = b1 - sn; i >= b0; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    return -1;
+}
+int64_t ps_str_count_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return 0;
+    }
+    if (sn == 0) {
+        return end - start + 1;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    int64_t hits = 0;
+    int64_t i = b0;
+    while (i + sn <= b1) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            hits++;
+            i += sn;
+        } else {
+            i += ps_utf8_len((unsigned char)p[i]);
+        }
+    }
+    return hits;
+}
+int64_t ps_str_index_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_str_find_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "substring not found");
+    }
+    return at;
+}
+int64_t ps_str_rindex_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_str_rfind_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "substring not found");
+    }
+    return at;
+}
+int64_t ps_buf_index_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_buf_find_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+int64_t ps_buf_rindex_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_buf_rfind_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+int64_t ps_buf_find_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return start;
+    }
+    for (int64_t i = start; i + sn <= end; i++) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+int64_t ps_buf_rfind_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return end;
+    }
+    if (end - start < sn) {
+        return -1;
+    }
+    for (int64_t i = end - sn; i >= start; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+int64_t ps_buf_count_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return 0;
+    }
+    if (sn == 0) {
+        return end - start + 1;
+    }
+    int64_t hits = 0;
+    int64_t i = start;
+    while (i + sn <= end) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            hits++;
+            i += sn;
+        } else {
+            i++;
+        }
+    }
+    return hits;
+}
+
 void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, int64_t nn, const char *np, int64_t maxcount, PsBuf *out) {
     if (maxcount == 0) {
         ps_buf_copy(out, p, n);

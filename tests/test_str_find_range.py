@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The search family lowers the [start [, end]] slice bounds.
+
+find, rfind, index, rindex and count take the slice bounds for str and
+bytes: both wrap and clamp like a subscript, the match must lie entirely
+inside the window, and count of the empty needle answers the window
+length plus one. The differential probe probes/differential/str_find_range.py
+pins the scans byte-exact, including unicode haystacks, negative bounds
+and the raising siblings' messages.
+"""
+
+from __future__ import annotations
+
+import shutil
+from pathlib import Path
+
+import pytest
+from tests.test_gates import compile_run, oracle, write_case
+
+needs_zig = pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+
+
+@needs_zig
+def test_find_family_with_slice_bounds(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "ranges.py",
+        """
+def main() -> int:
+    print("abcabc".find("bc", 0, 2), "abcabc".find("bc", 0, 3))
+    print("abcabc".find("", 0, 2), "abcabc".find("", 5, 2))
+    print("héllo".count("l", 2, 4), "aaa".count("", 0, 2))
+    print("abcabc".rfind("b", 0, 4), "abcabc".index("c", 2, 5))
+    print(b"abcabc".find(b"bc", 0, 2), b"abab".rindex(b"a", 0, 3))
+    try:
+        "abc".index("x", 0, 2)
+    except ValueError as e:
+        print("str:", e)
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
