@@ -575,6 +575,11 @@ class CallsMixin(EmitterBase):
             if name == "is_integer":
                 self._abi_decl("ps_int_is_integer", "i32", ["i64"])
                 return self._flag(self._call_ret("i32", "ps_int_is_integer", [f"i64 {values[0]}"]))
+            if name == "as_integer_ratio":
+                mem = self._alloc_class(tuple_name)
+                self._abi_decl("ps_int_ratio", "void", ["i64", "ptr"])
+                self._call_void("ps_int_ratio", [f"i64 {values[0]}", f"ptr {mem}"])
+                return mem
             if name == "to_bytes":
                 blen, bptr = self._buf_parts(values[2])
                 wide = self.tmp()

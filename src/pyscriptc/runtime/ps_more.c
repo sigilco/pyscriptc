@@ -201,6 +201,13 @@ void ps_buf_hex(int64_t n, const char *p, PsBuf *out) {
     free(q);
 }
 
+/* int.as_integer_ratio is (n, 1): the pair writes as two contiguous
+   int64 fields, the scalar tuple layout. */
+void ps_int_ratio(int64_t v, int64_t *out) {
+    out[0] = v;
+    out[1] = 1;
+}
+
 void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp, int64_t sgn, PsBuf *out) {
     if (length < 0) {
         ps_raise_cstr(PS_VALUEERROR, "length argument must be non-negative");

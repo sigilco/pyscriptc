@@ -107,3 +107,22 @@ def test_bytes_hex_is_two_lowercase_digits_per_byte(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_as_integer_ratio_is_n_over_one(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "ratio.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((7).as_integer_ratio(), (-3).as_integer_ratio(), (0).as_integer_ratio())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

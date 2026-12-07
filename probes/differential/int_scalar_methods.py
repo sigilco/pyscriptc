@@ -13,3 +13,4 @@ def run() -> None:
     print((0.1).is_integer(), (1e300).is_integer(), (0.0).is_integer())
     y: float = 7.5
     print(y.is_integer())
+    print((7).as_integer_ratio(), (-3).as_integer_ratio(), (0).as_integer_ratio())
