@@ -676,6 +676,7 @@ int64_t ps_str_isdigit(int64_t n, const char *p);
 int64_t ps_str_isdecimal(int64_t n, const char *p);
 int64_t ps_str_isnumeric(int64_t n, const char *p);
 int64_t ps_str_isprintable(int64_t n, const char *p);
+int64_t ps_str_isidentifier(int64_t n, const char *p);
 int64_t ps_str_isalpha(int64_t n, const char *p);
 int64_t ps_str_isalnum(int64_t n, const char *p);
 int64_t ps_str_isspace(int64_t n, const char *p);
