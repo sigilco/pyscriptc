@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
+  "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
+    "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -202,7 +202,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "key= a function name, sorted(dict)"
+        "key= a function name"
       ],
       "fences": [
         "PS2003"
@@ -814,7 +814,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath"
+        "absolute, rmdir, with_suffix, resolve to str, PurePath"
       ],
       "fences": [
         "PS2001"
@@ -2977,7 +2977,7 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
+      "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
