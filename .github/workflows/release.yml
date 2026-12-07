@@ -237,9 +237,71 @@ jobs:
           path: dist/pyscriptc-runtime-*.tar.zst
           if-no-files-found: error
 
+  # The browser compiler bundle: the hash-pinned compiler assets already
+  # committed under apps/web/public plus the pyodide runtime, wasi shim and
+  # zstddec copies the sync step pulls out of the pinned npm dependencies,
+  # packed as one versioned tar so an embedder pins one file and one hash.
+  wasm-assets:
+    name: browser compiler bundle
+    runs-on: ubuntu-24.04
+    needs: [build]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref }}
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: apps/web/package.json
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ">=24.0.0"
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          python-version: "3.14"
+          enable-cache: false
+
+      - name: Install the pinned web dependencies
+        working-directory: apps/web
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync pyodide, the wasi shim and zstddec
+        working-directory: apps/web
+        run: node scripts/sync-compiler-assets.mts
+
+      - name: Build the versioned wasm bundle
+        run: |
+          set -euo pipefail
+          version="$(uv run --no-project python -c "import tomllib; print(tomllib.load(open('pyproject.toml','rb'))['project']['version'])")"
+          echo "bundle version: $version"
+          uv run --no-project --with zstandard python packaging/wasm/build_release_bundle.py apps/web/public "$version" -o dist/
+
+      - name: Bundle size gate (40 MB)
+        run: |
+          set -euo pipefail
+          for f in dist/pyscriptc-wasm-*.tar.zst; do
+            bytes="$(stat -c %s "$f")"
+            echo "$f: $bytes bytes"
+            [ "$bytes" -le $((40 * 1024 * 1024)) ] || { echo "$f exceeds 40 MB" >&2; exit 1; }
+          done
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: wasm-assets
+          path: dist/pyscriptc-wasm-*.tar.zst
+          if-no-files-found: error
+
   release:
     name: checksums and draft release
-    needs: [build, verify, runtime-pack]
+    needs: [build, verify, runtime-pack, wasm-assets]
     runs-on: ubuntu-24.04
     if: ${{ !cancelled() && needs.build.result == 'success' && needs.verify.result == 'success' }}
     permissions:
@@ -283,8 +345,9 @@ jobs:
           # The runtime packs ride in the same bundle but are not "binaries":
           # the count below pins the 5 compiler binaries only.
           find dist -type f -name 'pyscriptc-runtime-*' -exec cp -t bundle {} +
-          find dist -type f -name 'pyscriptc-*' ! -name '*.whl' ! -name '*.tar.gz' ! -name 'pyscriptc-runtime-*' -exec cp -t bundle {} +
-          mapfile -t bins < <(find bundle -maxdepth 1 -type f -name 'pyscriptc-*' ! -name 'pyscriptc-runtime-*' | sort)
+          find dist -type f -name 'pyscriptc-wasm-*' -exec cp -t bundle {} +
+          find dist -type f -name 'pyscriptc-*' ! -name '*.whl' ! -name '*.tar.gz' ! -name 'pyscriptc-runtime-*' ! -name 'pyscriptc-wasm-*' -exec cp -t bundle {} +
+          mapfile -t bins < <(find bundle -maxdepth 1 -type f -name 'pyscriptc-*' ! -name 'pyscriptc-runtime-*' ! -name 'pyscriptc-wasm-*' | sort)
           if [ "${#bins[@]}" -ne 5 ]; then
             echo "expected 5 release binaries, found ${#bins[@]}" >&2
             find dist -type f -print >&2
