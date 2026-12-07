@@ -1877,8 +1877,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             keys = self._abi_call("builtins", "dict.keys", [source], keys_t, "ps_dict_keys", span)
             source = self._pin(keys, self.prelude, span)
             src_t = keys_t
+        if _type_kind(src_t) == "class" and self.classes.get(str(src_t.get("name")), {}).get("tuple"):
+            # list(row) copies the fields out in order. Every field must
+            # share one type: a heterogeneous tuple has no element type for
+            # the list. The reads are pure, so one pinned tuple value can
+            # feed every field access.
+            fields = self.classes[src_t["name"]]["fields"]
+            if not fields:
+                self.fail(node, "PS2002", "list() of an empty tuple has no element type")
+            first = fields[0]["type"]
+            for field in fields[1:]:
+                if not types_equal(field["type"], first):
+                    self.fail(node, "PS2002", "list() of a heterogeneous tuple has no element type")
+            if _type_kind(first) == "bool":
+                self.fail(node, "PS2002", "list[bool] is not lowered")
+            typ = _t_list(first)
+            if expect is not None and _type_kind(expect) == "list":
+                self._expect(node, typ, expect, "list")
+            pinned = self._pin(source, self.prelude, span)
+            elems = [_attr(pinned, field["name"], field["type"], span) for field in fields]
+            return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
         if _type_kind(src_t) != "list":
-            self.fail(node, "PS2002", "list() takes a list, a set, or *args")
+            self.fail(node, "PS2002", "list() takes a list, a tuple, a set, or *args")
         elem = src_t["elem"]
         if _type_kind(elem) == "bool":
             self.fail(node, "PS2002", "list[bool] is not lowered")

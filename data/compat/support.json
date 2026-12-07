@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
+  "commit": "43f87d827c7a589727ddf34a4e6d5e643b8c9d10",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -365,10 +365,9 @@
       "label": "`itertools`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "count, cycle (infinite), tee (returns a pair, not an iterator), permutations without a count",
+      "missing": "count, cycle (infinite), permutations without a count",
       "codes": [
         "PS2001",
-        "PS2002",
         "PS2003"
       ]
     },
