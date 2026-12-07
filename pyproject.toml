@@ -147,6 +147,9 @@ select = ["E", "F", "I", "UP", "B"]
 # The erased-annotation probe exercises the PEP 613 TypeAlias spelling the
 # subset lowers (issue #413); PEP 695 `type` is a different construct.
 "probes/differential/erased_annotations.py" = ["UP040"]
+# The dynamic-equality probe exercises `==` against True and None on purpose:
+# the point is the tagged sum's comparison semantics, not the `is` spelling.
+"probes/differential/dyn_json_equality.py" = ["E711", "E712"]
 # Self-host spell: the `Dict` container form is deliberate (the lowercase
 # `dict[str, Any]` annotation fences PS1106 dynamic-annotation rows on
 # every signature; the census lowerer does not resolve PEP 585 spellings).

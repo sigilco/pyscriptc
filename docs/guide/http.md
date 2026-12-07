@@ -27,7 +27,7 @@ def status(body: str) -> str:
     return doc["status"]
 ```
 
-`json.loads` needs the result annotation (`dict[str, str]` above), and the decoded string must be UTF-8, since `bytes.decode` compiles the `utf-8` encoding only.
+`json.loads` takes a result annotation (`dict[str, str]` above) or, unannotated, produces the tagged dynamic value, which `isinstance` narrows at the use site. The decoded string must be UTF-8, since `bytes.decode` compiles the `utf-8` encoding only.
 
 `Request(url, data=..., headers=..., method=...)` builds the request record that `urlopen` consumes, for methods beyond GET and POST and for custom headers.
 Redirects (301, 302, 303, 307, 308) follow CPython's method rules, relative `Location` resolution included, with a 10-hop cap.
