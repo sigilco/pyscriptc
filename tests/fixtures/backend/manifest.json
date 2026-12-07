@@ -106,6 +106,19 @@
       "call": null
     },
     {
+      "name": "tuple_const",
+      "ir": "llvm/tuple_const.ir.json",
+      "ll": "llvm/tuple_const.ll",
+      "covers": [
+        "tuple-const"
+      ],
+      "surface": [
+        "tuple-const:int-fields"
+      ],
+      "structural": null,
+      "call": null
+    },
+    {
       "name": "dict",
       "ir": "llvm/dict.ir.json",
       "ll": "llvm/dict.ll",

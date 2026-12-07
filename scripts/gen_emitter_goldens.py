@@ -223,6 +223,38 @@ def _fixture_list() -> dict[str, Any]:
     )
 
 
+def _fixture_tuple_const() -> dict[str, Any]:
+    tuple_type = typ("class", name="tuple_2_int_int", label="tuple[int, int]")
+    tuple_class = {
+        "name": "tuple_2_int_int",
+        "fields": [
+            {"name": "_0", "type": typ("int")},
+            {"name": "_1", "type": typ("int")},
+        ],
+        "methods": [],
+    }
+    elems = [
+        expr("tuple-const", tuple_type, elems=[const("1"), const("2")]),
+        expr("tuple-const", tuple_type, elems=[const("3"), const("4")]),
+    ]
+    return module(
+        [
+            fn(
+                "tuple_const_expr",
+                [
+                    stmt(
+                        "assign",
+                        target="xs",
+                        value=expr("list", list_type(tuple_type), elems=elems),
+                    )
+                ],
+                locals_=[{"name": "xs", "type": list_type(tuple_type)}],
+            )
+        ],
+        classes=[tuple_class],
+    )
+
+
 def _fixture_dict() -> dict[str, Any]:
     dict_type = typ("dict", key=typ("str"), value=typ("int"))
     return module(
@@ -1037,6 +1069,7 @@ FIXTURE_BUILDERS: dict[str, Any] = {
     "compare": _fixture_compare,
     "call": _fixture_call,
     "list": _fixture_list,
+    "tuple_const": _fixture_tuple_const,
     "dict": _fixture_dict,
     "subscript": _fixture_subscript,
     "attr": _fixture_attr,
@@ -1086,6 +1119,7 @@ COVERAGE: dict[str, list[str]] = {
     "compare": ["compare"],
     "call": ["call"],
     "list": ["list"],
+    "tuple_const": ["tuple-const"],
     "dict": ["dict"],
     "subscript": ["subscript"],
     "attr": ["attr"],
@@ -1158,6 +1192,7 @@ SURFACE: dict[str, list[str]] = {
     "call_callees": ["call:builtin", "call:module", "call:method", "call:class"],
     "call_value": ["call:value"],
     "list": ["list:int-elem"],
+    "tuple_const": ["tuple-const:int-fields"],
     "dict": ["dict:str-int"],
     "subscript": ["subscript:list"],
     "attr": ["attr:class-field"],
@@ -1224,6 +1259,7 @@ EXPECTED_SURFACE: set[str] = {
     "call:class",
     "call:value",
     "list:int-elem",
+    "tuple-const:int-fields",
     "dict:str-int",
     "subscript:list",
     "attr:class-field",
