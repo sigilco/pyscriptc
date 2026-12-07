@@ -125,9 +125,15 @@ def _int_float_operands(node: Any) -> tuple[Any, Any, bool] | None:
     when a compare is an int against a float. The lowerer spells the int side
     as an `int_to_float` cast of the int, so that cast marks the pair."""
     left, right = node.left, node.right
-    if left.kind == "cast" and left.op == "int_to_float" and _type_kind_of(right) == "float":
+    # A child the serde keeps whole as a dict (the tuple-const compile-time
+    # record) is never the int_to_float cast that marks the pair.
+    left_kind = left.get("kind") if isinstance(left, dict) else left.kind
+    right_kind = right.get("kind") if isinstance(right, dict) else right.kind
+    left_op = left.get("op") if isinstance(left, dict) else getattr(left, "op", "")
+    right_op = right.get("op") if isinstance(right, dict) else getattr(right, "op", "")
+    if left_kind == "cast" and left_op == "int_to_float" and _type_kind_of(right) == "float":
         return left.value, right, True
-    if right.kind == "cast" and right.op == "int_to_float" and _type_kind_of(left) == "float":
+    if right_kind == "cast" and right_op == "int_to_float" and _type_kind_of(left) == "float":
         return right.value, left, False
     return None
 
