@@ -125,9 +125,15 @@ def _int_float_operands(node: Any) -> tuple[Any, Any, bool] | None:
     when a compare is an int against a float. The lowerer spells the int side
     as an `int_to_float` cast of the int, so that cast marks the pair."""
     left, right = node.left, node.right
-    if left.kind == "cast" and left.op == "int_to_float" and _type_kind_of(right) == "float":
+    # A child the serde keeps whole as a dict (the tuple-const compile-time
+    # record) is never the int_to_float cast that marks the pair.
+    left_kind = left.get("kind") if isinstance(left, dict) else left.kind
+    right_kind = right.get("kind") if isinstance(right, dict) else right.kind
+    left_op = left.get("op") if isinstance(left, dict) else getattr(left, "op", "")
+    right_op = right.get("op") if isinstance(right, dict) else getattr(right, "op", "")
+    if left_kind == "cast" and left_op == "int_to_float" and _type_kind_of(right) == "float":
         return left.value, right, True
-    if right.kind == "cast" and right.op == "int_to_float" and _type_kind_of(left) == "float":
+    if right_kind == "cast" and right_op == "int_to_float" and _type_kind_of(left) == "float":
         return right.value, left, False
     return None
 
@@ -187,6 +193,8 @@ class ExprsMixin(EmitterBase):
             return self.emit_compare(expr)
         if kind == "call":
             return self.emit_call(expr)
+        if kind == "tuple-const":
+            return self.emit_tuple_const(expr)
         if kind == "list":
             return self.emit_list(expr)
         if kind == "dict":
@@ -374,6 +382,35 @@ class ExprsMixin(EmitterBase):
         if node.kind == "const" or node.kind == "name":
             return
         self.emit_expr(dict_to_dict(node))
+
+    def emit_tuple_const(self, expr: dict[str, Any]) -> str:
+        """Materialize a compile-time tuple constant where the enclosing value is emitted."""
+        typ: dict[str, Any] = expr["type"]
+        class_name: str = typ["name"]
+        reg = self._alloc_class(class_name)
+        for index, elem in enumerate(expr["elems"]):
+            value = self.emit_expr(elem)
+            field = self._field(class_name, f"_{index}")
+            slot = self._field_ptr(class_name, reg, field)
+            field_type: dict[str, Any] = _field_type(field)
+            field_kind: str = dict_to_type(field_type).kind
+            if field_kind == "none":
+                self.line(f"store i8 0, ptr {slot}")
+                continue
+            if field_kind in {"str", "bytes"}:
+                length = self.tmp()
+                ptr = self.tmp()
+                self.line(f"{length} = extractvalue %ps.str {value}, 0")
+                self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+                len_ptr = self.tmp()
+                data_ptr = self.tmp()
+                self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
+                self.line(f"store i64 {length}, ptr {len_ptr}")
+                self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+                self.line(f"store ptr {ptr}, ptr {data_ptr}")
+                continue
+            self.line(f"store {_llvm_type(field_type)} {value}, ptr {slot}")
+        return reg
 
     def emit_list(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)

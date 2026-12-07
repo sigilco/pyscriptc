@@ -1,0 +1,173 @@
+{
+  "irVersion": 2,
+  "subset": "gates-v1",
+  "cpython": "3.14.8",
+  "sourceFile": "<golden>",
+  "entry": "tuple_const_expr",
+  "functions": [
+    {
+      "name": "tuple_const_expr",
+      "params": [],
+      "returnType": {
+        "kind": "none"
+      },
+      "locals": [
+        {
+          "name": "xs",
+          "type": {
+            "kind": "list",
+            "elem": {
+              "kind": "class",
+              "name": "tuple_2_int_int",
+              "label": "tuple[int, int]"
+            }
+          }
+        }
+      ],
+      "body": [
+        {
+          "kind": "assign",
+          "span": {
+            "file": "<golden>",
+            "line": 1,
+            "col": 1,
+            "endLine": 1,
+            "endCol": 2
+          },
+          "target": "xs",
+          "value": {
+            "kind": "list",
+            "type": {
+              "kind": "list",
+              "elem": {
+                "kind": "class",
+                "name": "tuple_2_int_int",
+                "label": "tuple[int, int]"
+              }
+            },
+            "span": {
+              "file": "<golden>",
+              "line": 1,
+              "col": 1,
+              "endLine": 1,
+              "endCol": 2
+            },
+            "elems": [
+              {
+                "kind": "tuple-const",
+                "type": {
+                  "kind": "class",
+                  "name": "tuple_2_int_int",
+                  "label": "tuple[int, int]"
+                },
+                "span": {
+                  "file": "<golden>",
+                  "line": 1,
+                  "col": 1,
+                  "endLine": 1,
+                  "endCol": 2
+                },
+                "elems": [
+                  {
+                    "kind": "const",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "span": {
+                      "file": "<golden>",
+                      "line": 1,
+                      "col": 1,
+                      "endLine": 1,
+                      "endCol": 2
+                    },
+                    "value": "1"
+                  },
+                  {
+                    "kind": "const",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "span": {
+                      "file": "<golden>",
+                      "line": 1,
+                      "col": 1,
+                      "endLine": 1,
+                      "endCol": 2
+                    },
+                    "value": "2"
+                  }
+                ]
+              },
+              {
+                "kind": "tuple-const",
+                "type": {
+                  "kind": "class",
+                  "name": "tuple_2_int_int",
+                  "label": "tuple[int, int]"
+                },
+                "span": {
+                  "file": "<golden>",
+                  "line": 1,
+                  "col": 1,
+                  "endLine": 1,
+                  "endCol": 2
+                },
+                "elems": [
+                  {
+                    "kind": "const",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "span": {
+                      "file": "<golden>",
+                      "line": 1,
+                      "col": 1,
+                      "endLine": 1,
+                      "endCol": 2
+                    },
+                    "value": "3"
+                  },
+                  {
+                    "kind": "const",
+                    "type": {
+                      "kind": "int"
+                    },
+                    "span": {
+                      "file": "<golden>",
+                      "line": 1,
+                      "col": 1,
+                      "endLine": 1,
+                      "endCol": 2
+                    },
+                    "value": "4"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ]
+    }
+  ],
+  "classes": [
+    {
+      "name": "tuple_2_int_int",
+      "fields": [
+        {
+          "name": "_0",
+          "type": {
+            "kind": "int"
+          }
+        },
+        {
+          "name": "_1",
+          "type": {
+            "kind": "int"
+          }
+        }
+      ],
+      "methods": []
+    }
+  ],
+  "fences": []
+}
