@@ -53,6 +53,9 @@ def test_list_of_empty_tuple_fences(tmp_path: Path) -> None:
 
 
 def test_list_copy_is_independent(tmp_path: Path) -> None:
-    src = "def probe() -> int:\n    row: tuple[int, int] = (1, 2)\n    xs: list[int] = list(row)\n    xs.append(3)\n    return len(xs)\n"
+    src = (
+        "def probe() -> int:\n    row: tuple[int, int] = (1, 2)\n"
+        "    xs: list[int] = list(row)\n    xs.append(3)\n    return len(xs)\n"
+    )
     got = compile_case(tmp_path, src)
     assert got.returncode == 0, got.stderr
