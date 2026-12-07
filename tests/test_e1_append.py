@@ -211,14 +211,14 @@ def probe() -> int:
     assert "call of attribute is not lowered (xs.shuffle)" in fence["message"]
 
 
-def test_non_name_receivers_fence_ps2002() -> None:
+def test_subscript_receivers_compile() -> None:
+    # A subscript receiver evaluates once and the read hands back the
+    # object's own sequence pointer: the push mutates the same sequence
+    # the container holds, so the old non-name fence is gone.
     mod = lower_source(
         "def probe() -> int:\n    xs: list[list[int]] = [[1]]\n    xs[0].append(2)\n    return len(xs[0])\n"
     )
-    assert len(mod["fences"]) == 1
-    fence = mod["fences"][0]
-    assert fence["code"] == "PS2002"
-    assert "list.append needs a name" in fence["message"]
+    assert mod["fences"] == []
 
 
 def test_append_on_attribute_receiver_keeps_field_fence() -> None:
