@@ -624,12 +624,9 @@ class CallsMixin(EmitterBase):
                 )
             self._abi_decl("ps_buf_strip", "void", ["i64", "ptr", "i64", "ptr"])
             return self._buf_out("ps_buf_strip", [f"i64 {length}", f"ptr {ptr}", f"i64 {side}"])
-<<<<<<< HEAD
         if name == "hex":
             self._abi_decl("ps_buf_hex", "void", ["i64", "ptr", "ptr"])
             return self._buf_out("ps_buf_hex", [f"i64 {length}", f"ptr {ptr}"])
-||||||| 8702f77a
-=======
         if name in {"strip", "lstrip", "rstrip"} and len(values) > 1:
             side = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
             cparts2: tuple[str, str] = self._buf_parts(values[1])
@@ -638,7 +635,6 @@ class CallsMixin(EmitterBase):
                 "ps_str_strip_chars",
                 [f"i64 {length}", f"ptr {ptr}", f"i64 {cparts2[0]}", f"ptr {cparts2[1]}", f"i64 {side}"],
             )
->>>>>>> origin/work/str-optargs
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])
