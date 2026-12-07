@@ -1689,12 +1689,16 @@ static int64_t ps_str_char_len(int64_t n, const char *p, int64_t at) {
 /* The ASCII flag decides the fast path; a buffer whose bytes are all below
    0x80 is the same question the flag answers for well-formed input. */
 static int ps_all_ascii(int64_t n, const char *p) {
+    /* The check runs on every str op. Scanning without an early exit
+       lets the compiler vectorize the reduction, which matters because
+       the answer is almost always "all of it is ascii" and the scan
+       reaches the end anyway; the str payload's flag word is the real
+       fix (epic #472, issue #1591). */
+    unsigned char acc = 0;
     for (int64_t i = 0; i < n; i++) {
-        if ((unsigned char)p[i] >= 0x80) {
-            return 0;
-        }
+        acc |= (unsigned char)p[i];
     }
-    return 1;
+    return acc < 0x80;
 }
 
 /* The code-point length of the buffer. */
