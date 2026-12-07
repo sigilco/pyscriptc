@@ -185,9 +185,16 @@ def _walk_assigns(body: list[ast.stmt]) -> list[ast.stmt]:
 
 class StmtAMixin:
     def _plain_class_elem(self, elem: dict[str, Any]) -> bool:
-        """A user class iterates like any pointer element; synthetic runtime classes do not."""
+        """A user class iterates like any pointer element; synthetic runtime classes do not.
+
+        `Match` is the one synthetic exception: a finditer list materializes
+        each cell on the heap and the element is the same pointer a user
+        class carries, so the read is the plain pointer copy.
+        """
         if _type_kind(elem) != "class":
             return False
+        if elem["name"] == "Match":
+            return True
         info = self.classes.get(elem["name"], {})
         return bool(info.get("tuple")) or not info.get("synthetic")
 
