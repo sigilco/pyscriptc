@@ -1733,6 +1733,9 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
+    "html": {
+        "unescape": sig([_S], _S, "ps_html_unescape"),
+    },
     "datetime": {
         "date.today": sig([], _DATE, "ps_date_today"),
         "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
@@ -1984,6 +1987,7 @@ REST_MODULES = frozenset(
         "copy",
         "argparse",
         "tomllib",
+        "html",
         "dotenv",
         "yaml",
         "urllib.request",

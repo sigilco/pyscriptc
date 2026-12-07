@@ -91,6 +91,7 @@ QUEUE: tuple[str, ...] = (
     "tarfile",
     "uuid",
     "binascii",
+    "html",
     "shlex",
     "secrets",
     "selectors",

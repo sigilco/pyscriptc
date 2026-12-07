@@ -180,6 +180,8 @@ typedef struct PsDyn {
 /* The constructors marshal like every other runtime call: an int rides
    i64, a float its double bits, a str the (len, ptr) pair, a list or a
    dict its heap pointer. */
+void ps_html_unescape(int64_t len, const char *data, PsBuf *out);
+
 PsDyn *ps_dyn_new_none(void);
 PsDyn *ps_dyn_new_bool(int64_t b);
 PsDyn *ps_dyn_new_int(int64_t i);
