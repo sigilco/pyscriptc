@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-06",
-  "commit": "11a46a1a307b0750ef89fd1e27d43bb32bc50765",
+  "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-06",
-    "commit": "11a46a1a307b0750ef89fd1e27d43bb32bc50765",
+    "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -262,7 +262,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding="
+        "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors="
       ],
       "fences": [
         "PS2001",
@@ -2464,7 +2464,7 @@
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 98
+          "count": 97
         },
         {
           "family": "unlowered-type-name",
@@ -2478,7 +2478,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 337
+          "count": 336
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1947,
+      "count": 1946,
       "packages": 18
     },
     {
@@ -2808,7 +2808,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 404,
+      "count": 405,
       "packages": 17
     },
     {
@@ -2968,7 +2968,7 @@
     },
     {
       "date": "2026-12-06",
-      "commit": "11a46a1a307b0750ef89fd1e27d43bb32bc50765",
+      "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

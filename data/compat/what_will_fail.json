@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "95568d8fc2e11844fb48bb3740993e8b01974215",
+  "commit": "bd948a3ff498f0591edffeb9fcbabcdcf0d24aa1",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
@@ -87,7 +87,7 @@
           "module": "builtins",
           "construct": "`open(newline=...)`",
           "code": "PS2003",
-          "diagnostic": "open keyword newline is not lowered; open lowers encoding= only"
+          "diagnostic": "open keyword newline is not lowered; open lowers encoding= and errors= only"
         },
         {
           "module": "builtins",

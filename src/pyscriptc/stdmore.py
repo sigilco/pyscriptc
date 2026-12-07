@@ -1841,6 +1841,10 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "stdin.readline": sig([], _S, "ps_stdin_readline"),
         "stdout.flush": sig([], _N, "ps_stdout_flush"),
         "stderr.flush": sig([], _N, "ps_stderr_flush"),
+        # reconfigure is a lowering-time no-op; the rows make the dotted
+        # spelling resolve so `_module_call` can validate its keywords.
+        "stdout.reconfigure": sig([], _N, "ps_stdout_flush"),
+        "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
     "unicodedata": {
         "category": sig([_S], _S, "ps_unicode_category"),
