@@ -376,6 +376,49 @@ __attribute__((noreturn)) static void ps_pred_unicode_fence(const char *name, ui
     ps_raise_cstr(PS_NOTIMPLEMENTEDERROR, msg);
 }
 
+/* Decode one code point at the cursor, the same walk the predicate
+   scans share. Returns the width in width_out. */
+static uint32_t ps_pred_decode(const char *p, int64_t i, int64_t n, int *width_out) {
+    unsigned char c = (unsigned char)p[i];
+    int w = ps_utf8_len(c);
+    uint32_t cp = c;
+    if (w > 1 && i + w <= n) {
+        cp = c & (0xFF >> (w + 1));
+        for (int k = 1; k < w; k++) {
+            cp = (cp << 6) | ((unsigned char)p[i + k] & 0x3F);
+        }
+    }
+    *width_out = w;
+    return cp;
+}
+
+/* The uppercase membership of one code point: the generated table for
+   the whole range, the ASCII test inlined so the common case never
+   searches. The table carries the ASCII rows too; the fast path is a
+   cost answer, not a correctness one. */
+static int ps_cp_upper(uint32_t cp) {
+    if (cp < 0x80) {
+        return ps_isup((unsigned char)cp);
+    }
+    return ps_unicode_in_upper(cp);
+}
+
+static int ps_cp_lower(uint32_t cp) {
+    if (cp < 0x80) {
+        return ps_islo((unsigned char)cp);
+    }
+    return ps_unicode_in_lower(cp);
+}
+
+/* Titlecase is the Lt category exactly; there is no Other_Titlecase
+   property. The digraphs are their own family in the scans: CPython
+   treats them as a violation of both isupper and islower, and as the
+   word-start form in istitle. */
+static int ps_cp_title(uint32_t cp) {
+    uint16_t packed = ps_unicode_cat_packed(cp);
+    return (char)(packed >> 8) == 'L' && (char)packed == 't';
+}
+
 /* The digit, decimal and numeric questions are the table memberships
    CPython defines them by: decimal is the Nd category, digit adds the
    other-digit characters, numeric every character with a numeric value
@@ -431,47 +474,6 @@ static int64_t ps_pred_space_step(uint32_t cp) {
         return 1;
     }
     return (ps_unicode_cat_packed(cp) >> 8) == 'Z' ? 1 : 0;
-}
-
-static int64_t ps_pred_upper_step(uint32_t cp) {
-    if (cp < 0x80) {
-        if (ps_islo((unsigned char)cp)) {
-            return 0;
-        }
-        return ps_isup((unsigned char)cp) ? 2 : 1;
-    }
-    /* A cased code point answers through its own mapping, the same
-       question isupper asks of the ASCII letters: uppercase means the
-       lower mapping moves away (ASCII 'A' lowers, the eszett does not).
-       An uncased code point fences (S4 deletes this). */
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.isupper", cp);
-    }
-    /* The titlecase letters (Lt, the 01C5 digraphs) are upper in CPython's
-       sense only when the predicate asks the title form; plain isupper is
-       the Lu test, and Lt moves in both directions, so "the lower mapping
-       moves" is exactly false for them. */
-    if (ps_str_lower_moves(cp) && ps_str_upper_moves(cp)) {
-        return 0;
-    }
-    return ps_str_lower_moves(cp) ? 2 : 0;
-}
-
-static int64_t ps_pred_lower_step(uint32_t cp) {
-    if (cp < 0x80) {
-        if (ps_isup((unsigned char)cp)) {
-            return 0;
-        }
-        return ps_islo((unsigned char)cp) ? 2 : 1;
-    }
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.islower", cp);
-    }
-    /* Lt (both mappings move) is not lower either; see isupper above. */
-    if (ps_str_lower_moves(cp) && ps_str_upper_moves(cp)) {
-        return 0;
-    }
-    return ps_str_upper_moves(cp) ? 2 : 0;
 }
 
 /* The shared body of the six predicates: empty is False, every code point
@@ -553,6 +555,42 @@ int64_t ps_str_isprintable(int64_t n, const char *p) {
     return result > 0 ? 1 : 0;
 }
 
+/* Titlecase is a positional question the family walk cannot ask, so it
+   decodes the string itself, the way CPython's scan does: an uppercase
+   or titlecase letter must start a word (the previous code point
+   uncased), a lowercase letter must continue one, and at least one
+   cased code point must appear at all. Titlecase is the Lt category
+   exactly; there is no Other_Titlecase property. */
+int64_t ps_str_istitle(int64_t n, const char *p) {
+    int previous_is_cased = 0;
+    int cased = 0;
+    int64_t i = 0;
+    while (i < n) {
+        int w;
+        uint32_t cp = ps_pred_decode(p, i, n, &w);
+        int up = ps_cp_upper(cp);
+        int lo = ps_cp_lower(cp);
+        int tl = ps_cp_title(cp);
+        if (up || tl) {
+            if (previous_is_cased) {
+                return 0;
+            }
+            previous_is_cased = 1;
+            cased = 1;
+        } else if (lo) {
+            if (!previous_is_cased) {
+                return 0;
+            }
+            previous_is_cased = 1;
+            cased = 1;
+        } else {
+            previous_is_cased = 0;
+        }
+        i += w;
+    }
+    return cased;
+}
+
 int64_t ps_str_isalpha(int64_t n, const char *p) {
     return ps_pred_run(n, p, "isalpha", ps_pred_alpha_step, 0);
 }
@@ -565,12 +603,42 @@ int64_t ps_str_isspace(int64_t n, const char *p) {
     return ps_pred_run(n, p, "isspace", ps_pred_space_step, 0);
 }
 
+/* isupper and islower scan the way CPython does: the opposing family
+   violates, the own family proves the casedness the answer needs, and
+   every other code point - titlecase, modifier, uncased - passes
+   through without an opinion. */
 int64_t ps_str_isupper(int64_t n, const char *p) {
-    return ps_pred_run(n, p, "isupper", ps_pred_upper_step, 1);
+    int cased = 0;
+    int64_t i = 0;
+    while (i < n) {
+        int w;
+        uint32_t cp = ps_pred_decode(p, i, n, &w);
+        if (ps_cp_lower(cp) || ps_cp_title(cp)) {
+            return 0;
+        }
+        if (ps_cp_upper(cp)) {
+            cased = 1;
+        }
+        i += w;
+    }
+    return cased;
 }
 
 int64_t ps_str_islower(int64_t n, const char *p) {
-    return ps_pred_run(n, p, "islower", ps_pred_lower_step, 1);
+    int cased = 0;
+    int64_t i = 0;
+    while (i < n) {
+        int w;
+        uint32_t cp = ps_pred_decode(p, i, n, &w);
+        if (ps_cp_upper(cp) || ps_cp_title(cp)) {
+            return 0;
+        }
+        if (ps_cp_lower(cp)) {
+            cased = 1;
+        }
+        i += w;
+    }
+    return cased;
 }
 
 /* isascii is decidable without the category tables: CPython answers True

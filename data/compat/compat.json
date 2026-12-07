@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+  "commit": "470f3f96bf2273fec4c831041e47694e3aec8203",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+    "commit": "470f3f96bf2273fec4c831041e47694e3aec8203",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -149,13 +149,13 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "str of a user class, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
+        "str of a user class, encode/decode lower the utf-8 encoding only, translate"
       ],
       "fences": [
         "PS2001",
         "PS2003"
       ],
-      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal and isnumeric answer from the Unicode tables over the whole range; the case predicates still raise NotImplementedError on a cased code point the mappings cannot classify (a compile, so not a `no` row); istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
+      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal, isnumeric, isupper, islower, istitle and isprintable answer from the Unicode tables over the whole range; translate and maketrans with the lowered shape are the fences below."
     },
     {
       "id": "builtin.list",
@@ -2992,7 +2992,7 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+      "commit": "470f3f96bf2273fec4c831041e47694e3aec8203",
       "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,

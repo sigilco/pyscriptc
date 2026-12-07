@@ -131,3 +131,28 @@ def test_isprintable_answers_from_the_categories(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_case_predicates_answer_from_the_tables(tmp_path: Path) -> None:
+    """isupper, islower and istitle answer over the whole range: the Lu
+    and Ll categories plus the Other_Uppercase and Other_Lowercase
+    properties, with the Lt digraphs a violation of both scans and the
+    word-start form of istitle."""
+    path = write_case(
+        tmp_path,
+        "casepred.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    cases: list[str] = ['ABC', 'abc', 'Abc', 'ABc', '\\u02b0', 'A\\u02b0', '\\u01c5', '\\u01c5x', 'A\\u01c5', '\\u2160', 'x\\u2160']",
+                "    for s in cases:",
+                "        print(s.isupper(), s.islower(), s.istitle())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

@@ -488,6 +488,8 @@ uint16_t ps_unicode_cat_packed(uint32_t cp);
 int ps_unicode_in_decimal(uint32_t cp);
 int ps_unicode_in_digit(uint32_t cp);
 int ps_unicode_in_numeric(uint32_t cp);
+int ps_unicode_in_upper(uint32_t cp);
+int ps_unicode_in_lower(uint32_t cp);
 /* Whether the upper/lower mapping moves this code point (expansions count),
    for the is* family. */
 int ps_str_upper_moves(uint32_t cp);
@@ -676,6 +678,7 @@ int64_t ps_str_isdigit(int64_t n, const char *p);
 int64_t ps_str_isdecimal(int64_t n, const char *p);
 int64_t ps_str_isnumeric(int64_t n, const char *p);
 int64_t ps_str_isprintable(int64_t n, const char *p);
+int64_t ps_str_istitle(int64_t n, const char *p);
 int64_t ps_str_isalpha(int64_t n, const char *p);
 int64_t ps_str_isalnum(int64_t n, const char *p);
 int64_t ps_str_isspace(int64_t n, const char *p);
