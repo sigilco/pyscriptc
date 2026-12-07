@@ -2017,6 +2017,11 @@ class Lowerer(
             is_none = self._abi_call("builtins", "dyn.is", [value], {"kind": "bool"}, "ps_dyn_is:0", span)
             return _unary_not_node(is_none, span) if negated else is_none
         if kind not in {"none", "int", "float", "bool", "str", "bytes"}:
+            if not value["type"].get("optional"):
+                # A non-optional heap value is never the None singleton, so
+                # `x is None` is the constant; optional containers keep the
+                # fence because the tag test is not lowered for them.
+                return _const_bool(negated, span)
             self.fail(node, "PS2004", f"{_show(value['type'])} cannot compare with None")
         none = _const_none(span)
         op = "!=" if negated else "=="

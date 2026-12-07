@@ -414,8 +414,8 @@ h.cached = 5''',
 
 [[stdlib]]
 names = ["itertools"]
-ok = ['for v in itertools.chain(xs, xs): pass', 'y: list[int] = list(itertools.islice(xs, 2))', 'y: list[int] = list(itertools.accumulate(xs))', 'y: list[int] = list(itertools.takewhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.dropwhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.compress(xs, xs))', 'y: list[tuple[int, int]] = list(itertools.permutations(xs, 2))', 'y: list[tuple[int, int]] = list(itertools.pairwise(xs))', 'y: list[list[int]] = list(itertools.batched(xs, 2))']
-no = [["count, cycle (infinite)", 'y: list[int] = list(itertools.count())', "PS2001"], ["tee (returns a pair, not an iterator)", 'y: list[list[int]] = list(itertools.tee(xs))', "PS2002"], ["permutations without a count", 'y: list[int] = list(itertools.permutations(xs))', "PS2003"]]
+ok = ['for v in itertools.chain(xs, xs): pass', 'y: list[int] = list(itertools.islice(xs, 2))', 'y: list[int] = list(itertools.accumulate(xs))', 'y: list[int] = list(itertools.takewhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.dropwhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.compress(xs, xs))', 'y: list[tuple[int, int]] = list(itertools.permutations(xs, 2))', 'y: list[tuple[int, int]] = list(itertools.pairwise(xs))', 'y: list[list[int]] = list(itertools.batched(xs, 2))', 'y: list[list[int]] = list(itertools.tee(xs))']
+no = [["count, cycle (infinite)", 'y: list[int] = list(itertools.count())', "PS2001"], ["permutations without a count", 'y: list[int] = list(itertools.permutations(xs))', "PS2003"]]
 
 [[stdlib]]
 names = ["operator"]
@@ -663,6 +663,11 @@ no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS200
 names = ["binascii"]
 ok = ["y: bytes = binascii.unhexlify('deadbeef')", "y: bytes = binascii.hexlify(b)"]
 no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["names outside the subset", "y: bytes = binascii.a2b_base64(b)", "PS2001"]]
+
+[[stdlib]]
+names = ["html"]
+ok = ["y: str = html.unescape(s)"]
+no = [["escape is not lowered yet", "y: str = html.escape(s)", "PS2001"]]
 
 [[stdlib]]
 names = ["shlex"]

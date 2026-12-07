@@ -90,12 +90,6 @@ def test_codec_fences_stay_closed(tmp_path: Path) -> None:
             "four",
         ),
         (
-            "plain.py",
-            "import json\n\ndef f(s: str) -> int:\n    json.loads(s)\n    return 1\n",
-            "PS1001",
-            "json.loads needs the result annotation",
-        ),
-        (
             "intkeys.py",
             "import json\n\ndef f() -> str:\n    return json.dumps({1: 'a'})\n",
             "PS2001",

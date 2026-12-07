@@ -223,15 +223,25 @@ def test_max_key_empty_raises_valueerror(tmp_path: Path) -> None:
     assert "ValueError: max() iterable argument is empty" in got.stderr
 
 
-def test_repr_of_list_still_fences() -> None:
+def test_repr_of_set_still_fences() -> None:
+    mod = lower_source(
+        """
+def probe(xs: set[int]) -> str:
+    return repr(xs)
+"""
+    )
+    assert len(mod["fences"]) == 1
+    assert mod["fences"][0]["code"] == "PS2002"
+
+
+def test_repr_of_list_compiles() -> None:
     mod = lower_source(
         """
 def probe(xs: list[int]) -> str:
     return repr(xs)
 """
     )
-    assert len(mod["fences"]) == 1
-    assert mod["fences"][0]["code"] == "PS2004"
+    assert mod["fences"] == []
 
 
 def test_hex_of_str_still_fences() -> None:

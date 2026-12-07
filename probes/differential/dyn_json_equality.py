@@ -1,0 +1,23 @@
+import json
+
+P: dict[str, object] = json.loads('{"a":{"b":[1,2]},"skills":["./"],"n":1,"f":1.5,"ok":true,"s":"x","empty":[]}')
+print(P.get("s") == "x")
+print(P.get("s") != "y")
+print(P.get("n") == 1)
+print(P.get("n") == 1.0)
+print(P.get("ok") == 1)
+print(P.get("ok") == True)
+print(P.get("f") == 1.5)
+print(P.get("skills") == ["./"])
+print(P.get("a") == {"b": [1, 2]})
+print(P.get("a") == {"b": [1, 3]})
+print(P.get("empty") == [])
+print(P.get("missing") == None)
+print("x" == P.get("s"))
+print(1 == P.get("n"))
+print([] == P.get("empty"))
+u = json.loads('[null, 2, "z"]')
+if isinstance(u, list):
+    print(u[0] == None)
+    print(u[1] == 2.0)
+    print(u[2] == "z")

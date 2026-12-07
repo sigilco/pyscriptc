@@ -248,6 +248,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # own str form of the cell, the same one print uses: the str
                 # arm's text, every other arm's repr.
                 return self._abi_call("builtins", "dyn.str", [args[0]], _t_leaf("str"), "ps_dyn_str_form", span)
+            if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) in {"list", "dict"}:
+                # str() of a container is the repr spelling, which the %r
+                # format engine already owns; scalar members only, the same
+                # fence repr() applies.
+                ctype = _node_type(args[0])
+                if ctype.get("set"):
+                    self.fail(node, "PS2002", "str of a set is not lowered")
+                if _node_type_kind(args[0]) == "list":
+                    if _type_kind(ctype["elem"]) not in {"int", "float", "str", "bytes"}:
+                        self.fail(node, "PS2002", "str needs scalar list elements")
+                else:
+                    if _type_kind(ctype["key"]) not in {"int", "str"} or _type_kind(ctype["value"]) not in {
+                        "int",
+                        "float",
+                        "str",
+                        "bytes",
+                    }:
+                        self.fail(node, "PS2002", "str needs scalar dict keys and values")
+                fmt = _const_str("%r", span)
+                expr = self._abi_call("builtins", "format", [fmt, args[0]], _t_leaf("str"), "ps_str_format", span)
+                expr["format_style"] = "percent"
+                return expr
             if spec is None:
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
                     if name == "len" and not args[0]["type"].get("island"):
@@ -1877,8 +1899,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             keys = self._abi_call("builtins", "dict.keys", [source], keys_t, "ps_dict_keys", span)
             source = self._pin(keys, self.prelude, span)
             src_t = keys_t
+        if _type_kind(src_t) == "class" and self.classes.get(str(src_t.get("name")), {}).get("tuple"):
+            # list(row) copies the fields out in order. Every field must
+            # share one type: a heterogeneous tuple has no element type for
+            # the list. The reads are pure, so one pinned tuple value can
+            # feed every field access.
+            fields = self.classes[src_t["name"]]["fields"]
+            if not fields:
+                self.fail(node, "PS2002", "list() of an empty tuple has no element type")
+            first = fields[0]["type"]
+            for field in fields[1:]:
+                if not types_equal(field["type"], first):
+                    self.fail(node, "PS2002", "list() of a heterogeneous tuple has no element type")
+            if _type_kind(first) == "bool":
+                self.fail(node, "PS2002", "list[bool] is not lowered")
+            typ = _t_list(first)
+            if expect is not None and _type_kind(expect) == "list":
+                self._expect(node, typ, expect, "list")
+            pinned = self._pin(source, self.prelude, span)
+            elems = [_attr(pinned, field["name"], field["type"], span) for field in fields]
+            return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
         if _type_kind(src_t) != "list":
-            self.fail(node, "PS2002", "list() takes a list, a set, or *args")
+            self.fail(node, "PS2002", "list() takes a list, a tuple, a set, or *args")
         elem = src_t["elem"]
         if _type_kind(elem) == "bool":
             self.fail(node, "PS2002", "list[bool] is not lowered")
