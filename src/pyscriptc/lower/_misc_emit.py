@@ -37,6 +37,67 @@ from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
 
 
+class _CompTargetRenamer(ast.NodeTransformer):
+    """Rename comprehension-scope references to the fresh target bindings.
+
+    Nested comprehensions shadow: a nested generator that binds the same
+    name keeps its own variable, so the mapping lifts for the nested
+    comprehension's body while its outermost iterable still evaluates in
+    the enclosing comprehension's scope (issue #1627).
+    """
+
+    def __init__(self, mapping: dict[str, str]) -> None:
+        self.mapping = mapping
+
+    def visit_Name(self, node: ast.Name) -> ast.Name:
+        if isinstance(node.ctx, ast.Load) and node.id in self.mapping:
+            return ast.copy_location(ast.Name(id=self.mapping[node.id], ctx=ast.Load()), node)
+        return node
+
+    def _comp_targets(self, node: ast.AST) -> set[str]:
+        names: set[str] = set()
+        for gen in node.generators:  # type: ignore[attr-defined]
+            target = gen.target
+            elts = target.elts if isinstance(target, (ast.Tuple, ast.List)) else [target]
+            for elt in elts:
+                if isinstance(elt, ast.Name):
+                    names.add(elt.id)
+        return names
+
+    def _nested_comp(self, node: ast.AST) -> ast.AST:
+        bound = self._comp_targets(node)
+        gens = node.generators  # type: ignore[attr-defined]
+        gens[0].iter = self.visit(gens[0].iter)
+        saved = self.mapping
+        self.mapping = {k: v for k, v in self.mapping.items() if k not in bound}
+        try:
+            for gen in gens[1:]:
+                gen.iter = self.visit(gen.iter)
+            for gen in gens:
+                gen.ifs = [self.visit(cond) for cond in gen.ifs]
+            if isinstance(node, ast.DictComp):
+                node.key = self.visit(node.key)
+                node.value = self.visit(node.value)
+            else:
+                node.elt = self.visit(node.elt)  # type: ignore[attr-defined]
+        finally:
+            self.mapping = saved
+        return node
+
+    def visit_ListComp(self, node: ast.ListComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> ast.AST:
+        return self._nested_comp(node)
+
+
+
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
     """The expression statement node."""
 
@@ -465,6 +526,29 @@ class MiscEmitMixin:
                         self.fail(elt, "PS2002", "for unpacks flat names")
             elif not isinstance(gen.target, ast.Name):
                 self.fail(node, "PS2002", "for targets a single name")
+        # Python scopes comprehension targets to the comprehension: a name
+        # reused from the enclosing function is a distinct variable there,
+        # so the desugar binds fresh names and rewrites the references
+        # instead of colliding with the enclosing binding (issue #1627).
+        mapping: dict[str, str] = {}
+        for index, gen in enumerate(node.generators):
+            if index > 0 and mapping:
+                gen.iter = _CompTargetRenamer(mapping).visit(gen.iter)
+            target_elts = gen.target.elts if isinstance(gen.target, (ast.Tuple, ast.List)) else [gen.target]
+            for elt in target_elts:
+                if isinstance(elt, ast.Name):
+                    fresh = self._temp("compin")
+                    mapping[elt.id] = fresh
+                    elt.id = fresh
+            if mapping:
+                gen.ifs = [_CompTargetRenamer(mapping).visit(cond) for cond in gen.ifs]
+        if mapping:
+            renamer = _CompTargetRenamer(mapping)
+            if isinstance(node, ast.DictComp):
+                node.key = renamer.visit(node.key)
+                node.value = renamer.visit(node.value)
+            else:
+                node.elt = renamer.visit(node.elt)
         dest = self._temp("comp")
         saved = (
             self.comp_elt,
