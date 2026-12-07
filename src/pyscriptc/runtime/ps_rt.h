@@ -488,6 +488,8 @@ uint16_t ps_unicode_cat_packed(uint32_t cp);
 int ps_unicode_in_decimal(uint32_t cp);
 int ps_unicode_in_digit(uint32_t cp);
 int ps_unicode_in_numeric(uint32_t cp);
+int ps_unicode_in_upper(uint32_t cp);
+int ps_unicode_in_lower(uint32_t cp);
 /* Whether the upper/lower mapping moves this code point (expansions count),
    for the is* family. */
 int ps_str_upper_moves(uint32_t cp);
@@ -533,6 +535,10 @@ void ps_repr_quoted(int64_t n, const char *p, PsBuf *out);
    since a PsSeq cell carries only a byte size. */
 void ps_seq_repr(PsSeq *s, int64_t spec_len, const char *spec, int64_t is_set, PsBuf *out);
 void ps_map_repr(PsMap *m, int64_t spec_len, const char *spec, PsBuf *out);
+void ps_ascii_encode(int64_t n, const char *p, PsBuf *out);
+void ps_ascii_decode(int64_t n, const char *p, PsBuf *out);
+void ps_latin1_encode(int64_t n, const char *p, PsBuf *out);
+void ps_latin1_decode(int64_t n, const char *p, PsBuf *out);
 void ps_utf8_encode(int64_t n, const char *p, PsBuf *out);
 void ps_utf8_decode(int64_t n, const char *p, PsBuf *out);
 /* The strict-UTF-8 boundary check the OS-facing readers share (S6, #478):
@@ -685,6 +691,7 @@ int64_t ps_str_isdigit(int64_t n, const char *p);
 int64_t ps_str_isdecimal(int64_t n, const char *p);
 int64_t ps_str_isnumeric(int64_t n, const char *p);
 int64_t ps_str_isprintable(int64_t n, const char *p);
+int64_t ps_str_istitle(int64_t n, const char *p);
 int64_t ps_str_isalpha(int64_t n, const char *p);
 int64_t ps_str_isalnum(int64_t n, const char *p);
 int64_t ps_str_isspace(int64_t n, const char *p);
