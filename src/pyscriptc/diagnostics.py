@@ -143,10 +143,8 @@ _ENTRIES = (
     Diagnostic(
         "PS1202",
         "parameter form",
-        "Positional-only, keyword-only, *args and **kwargs parameters are not supported. "
-        "An unannotated **kwargs parameter needs a runtime keyword mapping.",
-        "Use plain positional parameters, with defaults where needed. An **kwargs parameter "
-        "runs through embedded CPython (fallback mode); declare its keys with PEP 692 Unpack[TypedDict].",
+        "An unannotated **kwargs parameter has no static value type for the runtime keyword mapping.",
+        "Annotate it as `**kwargs: T`; the annotated form compiles as a `dict[str, T]`.",
     ),
     Diagnostic(
         "PS1203",
@@ -155,6 +153,20 @@ _ENTRIES = (
         "A metaclass builds the class at run time and native code fixes the layout at compile time.",
         "Use a single base class the compiler takes and no class keywords. Write the class explicitly, "
         "or use PEP 695 generics instead of metaclass synthesis.",
+    ),
+    Diagnostic(
+        "PS3098",
+        "optional import fallback",
+        (
+            "An import-only `try`/`except ImportError` optional-dependency guard outside the closed "
+            "import table compiles its `except` branch without probing the first module at runtime. "
+            "CPython probes the environment for the first module, so the compiled program keeps the "
+            "fallback binding even where that module is installed. The compile prints a note and succeeds."
+        ),
+        (
+            "Import the module you intend directly. If the first module must be probed at runtime, run "
+            "that import through embedded CPython with `--fallback=cpython`."
+        ),
     ),
     Diagnostic(
         "PS3099",
@@ -219,10 +231,8 @@ _ENTRIES = (
         "PS2002",
         "construct not supported",
         "A statement, expression, import, or definition has no compiled form. Dynamic forms such "
-        "as **kwargs keyword forwarding or an annotation read at run time are runtime "
-        "reflection and cannot be compiled natively.",
-        "Rewrite it with the typed idiom the message names (PEP 692 Unpack[TypedDict] for "
-        "**kwargs), or compile with --fallback=cpython.",
+        "as an annotation read at run time are runtime reflection and cannot be compiled natively.",
+        "Rewrite it with the typed idiom the message names, or compile with --fallback=cpython.",
     ),
     Diagnostic(
         "PS2003",
@@ -444,6 +454,25 @@ _ENTRIES = (
         "Use `with` and an explicit `close()` for resource lifetime.",
     ),
     Diagnostic(
+        "PS4017",
+        "backend capability binding invalid",
+        (
+            "The `[backend]` table is the pilot capability contract of a backend manifest. "
+            "It must pin `abi = 0`; every other value names a contract this compiler does not implement."
+        ),
+        "Write the manifest against backend abi 0, or remove the backend table until the contract stabilizes.",
+    ),
+    Diagnostic(
+        "PS4018",
+        "custom backend requires an explicit trust pin",
+        (
+            "A `[backend]` manifest outside the curated adapter set must be pinned in the project config as "
+            '`trusted-backends = ["<capability>=<manifest-sha256>"]`. The pin makes backend selection explicit, '
+            "deterministic, and auditable; update it deliberately when the reviewed manifest changes."
+        ),
+        "Review the manifest and native inputs, then add the printed capability/hash pin to the project config.",
+    ),
+    Diagnostic(
         "PS4101",
         "no executable build on a mobile target",
         (
@@ -507,6 +536,60 @@ _ENTRIES = (
         ),
     ),
     Diagnostic(
+        "PS4306",
+        "delegate descriptor invalid",
+        (
+            "A foreign delegate target is a reviewed TOML contract: its schema pin, name, kind and command "
+            "tables must validate before pyscriptc invokes a foreign toolchain. Unknown delegate names and "
+            "malformed or unsigned command placeholders are refused here."
+        ),
+        "Use one of the built-in descriptors or fix the TOML contract the message names.",
+    ),
+    Diagnostic(
+        "PS4307",
+        "delegate toolchain failed",
+        (
+            "The selected foreign delegate could not compile or validate the handoff source: its tool is "
+            "missing, cannot start, or returned a nonzero build status. pyscriptc does not silently fall "
+            "back to its own compiler because that would hide which semantics the program ran under."
+        ),
+        "Install or fix the foreign toolchain named in the message, or remove --delegate.",
+    ),
+    Diagnostic(
+        "PS4308",
+        "delegate kernel marker invalid",
+        (
+            "`--kernel NAME[.loop]=DECORATOR` edits only the temporary handoff source. The target function "
+            "must exist, a loop marker must find a for loop in that function, and binding-style delegates "
+            "do not accept source kernel markers."
+        ),
+        "Spell the marker as NAME=DECORATOR or NAME.loop=DECORATOR against a function present in the source.",
+    ),
+    Diagnostic(
+        "PS4309",
+        "delegate handoff artifact invalid",
+        (
+            "The foreign handoff must not overwrite or masquerade as Python source, and a compile delegate "
+            "must produce the artifact its descriptor declares. The `.py` collision check is deliberate: "
+            "silently replacing the input module would corrupt later imports and reruns."
+        ),
+        "Choose a non-.py artifact path, or fix the delegate descriptor so its build writes the declared artifact.",
+    ),
+    Diagnostic(
+        "PS4310",
+        "foreign binding crosses the island boundary",
+        (
+            "A ctypes or foreign-language binding is a zero-island contract: the exported call and "
+            "the module initialization must run without the embedded CPython plane. An island "
+            "dependency there would make the host inherit interpreter lifecycle, ownership and GIL "
+            "behavior it never asked for."
+        ),
+        (
+            "Move the exported function and its transitive helpers to the native plane, or keep "
+            "the island dependency outside the exported binding surface."
+        ),
+    ),
+    Diagnostic(
         "PS3101",
         "dependency resolution failed",
         "`pyscriptc deps` could not read, resolve, download or verify a PyPI dependency "
@@ -551,6 +634,20 @@ _ENTRIES = (
             "lock cannot be used for the target. An sdist is never built."
         ),
         "Lock a version that publishes a wheel for the target the message names.",
+    ),
+    Diagnostic(
+        "PS3107",
+        "locked wheel cannot be staged into the bundle",
+        (
+            "A wheel in the dependency manifest fails the bundle layout: its tag does not match the "
+            "bundle target, or it carries a `.data` scheme outside `purelib`/`platlib` "
+            "(headers, scripts, data or another installer-owned root) that the island site-packages "
+            "has no answer for. The wheel is refused rather than staged in a wrong place."
+        ),
+        (
+            "Pick a wheel variant the bundle target accepts, or exclude the package and provide the "
+            "import another way (a host-provided or dead import covered by --bundle-exclude)."
+        ),
     ),
 )
 

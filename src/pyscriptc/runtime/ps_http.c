@@ -6,11 +6,11 @@ transfer-encoding decoding, error statuses (4xx/5xx raise HTTPError with a
 readable body), timeouts (TimeoutError), and redirects (301, 302, 303, 307,
 308, bounded at 10 hops like CPython's HTTPRedirectHandler).
 
-Plaintext http:// rides the transport below. https:// rides libcurl's easy
-API (ps_http_curl.c, linked at build time with -lcurl for the programs whose
-emitted IR reaches an https:// URL): libcurl performs the whole request and
-fills the same response shapes. Without libcurl linked, an https:// target
-raises URLError (OSError), the way it did before the curl path existed. The
+libcurl's easy API is the production HTTP client for http:// and https://
+when the driver links it (ps_http_curl.c). It performs the whole request,
+redirects included, and fills the response shapes below. The owned plaintext
+transport remains only as the explicit degraded fallback of a no-curl build;
+without libcurl linked, an https:// target raises URLError (OSError). The
 response is the HttpResponse record: status, the
 header block as one "Name: value\n" buffer, and the decoded body. Blocking
 sockets only; `Connection: close` and read to EOF, except a chunked body
@@ -91,13 +91,13 @@ typedef struct {
     int tls;
 } PsHttpUrl;
 
-/* The https:// hop over libcurl (ps_http_curl.c). A strong declaration:
+/* The libcurl HTTP client (ps_http_curl.c). A strong declaration:
    ps_http_curl.c always defines the symbol (a stub returning 0 when the
    driver skipped libcurl), so nothing rides on weak-symbol link behavior,
    which Mach-O does not give for undefined symbols. A build without libcurl
    gets the stub and the https:// request keeps raising the URLError below,
    the way it always has. */
-int ps_http_curl_https(
+int ps_http_curl_request(
     const char *url,
     const char *method,
     const char *extra_headers,
@@ -123,12 +123,6 @@ static void ps_http_split(const char *url, PsHttpUrl *out) {
         out->tls = 1;
         out->port = 443;
         cursor += 8;
-        if (ps_tls_backend() == NULL) {
-            /* No libcurl linked and no TLS backend: the documented error
-               (the curl stub returns 0 and the round trip says the same
-               thing; this fires before any request is built). */
-            ps_http_fail("https is not supported (build with libcurl; TLS is planned, issue 235)");
-        }
     } else {
         ps_http_fail("urlopen supports http:// URLs");
     }
@@ -452,7 +446,7 @@ static void ps_http_write_all(
    the plaintext round trip fills; the header block keeps the "Name:
    value\n" rows the plaintext parser produces, so the Location scan and
    r.info() see the same shape on both schemes. */
-static void ps_http_roundtrip_curl(
+static int ps_http_roundtrip_curl(
     const PsHttpUrl *url,
     const char *url_text,
     const char *method,
@@ -466,18 +460,16 @@ static void ps_http_roundtrip_curl(
     PsGrow headers;
     PsGrow bodyg;
     int64_t status = 0;
-    if (ps_http_curl_https(
+    if (ps_http_curl_request(
             url_text, method, extra_headers, body, body_len, ps_http_left(dl), &status, &headers, &bodyg
         )
         == 0) {
-        /* Not linked after all: the split already proved either libcurl or
-           the TLS backend, so only the TLS-backend-without-curl case gets
-           here, and the transport below refuses it. */
-        ps_http_fail("https is not supported (build with libcurl; TLS is planned, issue 235)");
+        return 0;
     }
     ps_grow_finish(&headers, &out->headers);
     ps_grow_finish(&bodyg, &out->body);
     out->status = status;
+    return 1;
 }
 
 /* One request and response round trip. `headers` is the caller's extra
@@ -761,14 +753,16 @@ PsHttpResp *ps_http_request(
         ps_http_split(url, &parsed);
         free(loc);
         loc = NULL;
-        if (parsed.tls && ps_tls_backend() == NULL) {
-            /* https over libcurl: the whole hop is one call, redirects
-               included, so the method and body rules ride inside curl and
-               the loop above only re-checks the final status. */
-            ps_http_roundtrip_curl(&parsed, url, method, headers, body, body_len, &dl, out);
+        if (ps_http_roundtrip_curl(&parsed, url, method, headers, body, body_len, &dl, out)) {
+            /* libcurl is the production semantic authority for both schemes:
+               the whole request is one call, redirects included, so the loop
+               above only re-checks the final status. */
             status = (int)out->status;
             break;
         }
+        /* Without libcurl the owned transport is the explicit degraded
+           plaintext fallback; an https hop still needs a registered TLS
+           backend, which transport_for proves. */
         ps_http_roundtrip(ps_http_transport_for(parsed.tls), &parsed, method, headers, body, body_len, &dl, out, &loc);
         status = (int)out->status;
         if (status != 301 && status != 302 && status != 303 && status != 307 && status != 308) {

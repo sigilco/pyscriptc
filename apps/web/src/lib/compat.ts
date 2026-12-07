@@ -166,6 +166,17 @@ export interface HistoryPoint {
   fences: number;
 }
 
+// One language-feature group row, aggregated by the compat2 scorer over the
+// visible probes (see scripts/build_compat_json.py LANGUAGE_GROUPS).
+export interface LanguageRow {
+  id: string;
+  label: string;
+  probes: number;
+  outcomes: Record<string, number>;
+  weighted_pass: number;
+  fence_codes: Record<string, number>;
+}
+
 export interface CompatData {
   schema: "2";
   generated: string;
@@ -177,7 +188,7 @@ export interface CompatData {
   builtins: SupportRow[];
   stdlib: SupportRow[];
   packages: PackageRow[];
-  language: SupportRow[];
+  language: LanguageRow[];
   ladder: Ladder;
   fences: FenceCensusRow[];
   history: HistoryPoint[];

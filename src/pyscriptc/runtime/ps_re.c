@@ -7,8 +7,10 @@ pattern that actually has two or more groups still raises ValueError here.
 Regex flavor: byte-oriented, no POSIX regcomp. Literal chars, '.',
 classes with ranges and negation, alternation, groups (capturing and
 '(?:)'), '*', '+', '?', '{m,n}' with a lazy suffix, anchors '^', '$',
-'\b', '\B', class escapes '\d\D\w\W\s\S', '\n\t\r\b', backreferences
-'\1'-'\9', and escaped punctuation. CPython flag ints are honored the
+'\b', '\B', absolute anchors '\A\Z\z', lookahead and fixed-width
+lookbehind assertions, class escapes '\d\D\w\W\s\S',
+'\n\t\r\b', hex escapes '\xNN', octal escapes, backreferences '\1'-'\9',
+and escaped punctuation. CPython flag ints are honored the
 way a byte engine can: I folds ASCII case, M lets '^'/'$' see line
 bounds, S lets '.' match '\n', X strips whitespace and '#' comments
 outside classes, and A/U are no-ops on the ASCII alphabet. L, T,
@@ -16,6 +18,7 @@ DEBUG, and unknown bits raise ValueError at the call. */
 
 #include "ps_rt.h"
 
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -25,12 +28,16 @@ enum {
     OP_CLASS,
     OP_BOL,
     OP_EOL,
+    OP_ABS_BOL,
+    OP_ABS_EOL,
     OP_WB,
     OP_NWB,
     OP_BACK,
     OP_SPLIT,
     OP_JUMP,
     OP_SAVE,
+    OP_LOOK,
+    OP_LOOK_END,
     OP_MATCH
 };
 
@@ -200,7 +207,118 @@ static int has_top_alt(Comp *c) {
     return 0;
 }
 
-static void add_class_escape(Comp *c, Bits *bits, char e) {
+static int is_oct_digit(char ch) { return ch >= '0' && ch <= '7'; }
+
+static int hex_value(char ch) {
+    if (ch >= '0' && ch <= '9') {
+        return ch - '0';
+    }
+    if (ch >= 'a' && ch <= 'f') {
+        return ch - 'a' + 10;
+    }
+    if (ch >= 'A' && ch <= 'F') {
+        return ch - 'A' + 10;
+    }
+    return -1;
+}
+
+/* c->i is just after the escape letter. Return 1 for a decoded escape,
+0 when the letter does not start this escape form, and -1 after an error. */
+static int decode_hex_escape(Comp *c, char e, int *out) {
+    if (e != 'x') {
+        return 0;
+    }
+    if (c->i + 1 >= c->n) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    int hi = hex_value(c->p[c->i]);
+    int lo = hex_value(c->p[c->i + 1]);
+    if (hi < 0 || lo < 0) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    *out = hi * 16 + lo;
+    c->i += 2;
+    return 1;
+}
+
+static int decode_octal_escape(Comp *c, char e, int *out) {
+    int value;
+    if (e == '0') {
+        value = 0;
+    } else if (e >= '1' && e <= '7' && c->i + 1 < c->n && is_oct_digit(c->p[c->i]) &&
+               is_oct_digit(c->p[c->i + 1])) {
+        value = e - '0';
+    } else {
+        return 0;
+    }
+    int digits = 1;
+    while (digits < 3 && c->i < c->n && is_oct_digit(c->p[c->i])) {
+        value = value * 8 + (c->p[c->i] - '0');
+        c->i++;
+        digits++;
+    }
+    if (value > 255) {
+        re_err(c, "bad escape");
+        return -1;
+    }
+    *out = value;
+    return 1;
+}
+
+static int decode_single_escape(Comp *c, char e, int *out) {
+    int rc = decode_hex_escape(c, e, out);
+    if (rc != 0) {
+        return rc > 0;
+    }
+    rc = decode_octal_escape(c, e, out);
+    if (rc != 0) {
+        return rc > 0;
+    }
+    if (e == 'n') {
+        *out = '\n';
+        return 1;
+    }
+    if (e == 't') {
+        *out = '\t';
+        return 1;
+    }
+    if (e == 'r') {
+        *out = '\r';
+        return 1;
+    }
+    if (e == 'b') {
+        *out = '\b';
+        return 1;
+    }
+    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || (e >= '0' && e <= '9')) {
+        re_err(c, "bad escape");
+        return 0;
+    }
+    *out = (unsigned char)e;
+    return 1;
+}
+
+static int read_class_char(Comp *c, int *out) {
+    if (c->i >= c->n) {
+        re_err(c, "unterminated character set");
+        return 0;
+    }
+    if (c->p[c->i] != '\\') {
+        *out = (unsigned char)c->p[c->i++];
+        return 1;
+    }
+    if (c->i + 1 >= c->n) {
+        re_err(c, "bad escape");
+        return 0;
+    }
+    char e = c->p[c->i + 1];
+    c->i += 2;
+    return decode_single_escape(c, e, out);
+}
+
+static void add_class_escape(Bits *bits, char e) {
     if (e == 'd') {
         for (int ch = '0'; ch <= '9'; ch++) {
             bit_set(bits, ch);
@@ -240,35 +358,11 @@ static void add_class_escape(Comp *c, Bits *bits, char e) {
         bit_set(bits, '\v');
         return;
     }
-    if (e == 'S') {
-        for (int ch = 0; ch < 256; ch++) {
-            if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f' && ch != '\v') {
-                bit_set(bits, ch);
-            }
+    for (int ch = 0; ch < 256; ch++) {
+        if (ch != ' ' && ch != '\t' && ch != '\n' && ch != '\r' && ch != '\f' && ch != '\v') {
+            bit_set(bits, ch);
         }
-        return;
     }
-    if (e == 'n') {
-        bit_set(bits, '\n');
-        return;
-    }
-    if (e == 't') {
-        bit_set(bits, '\t');
-        return;
-    }
-    if (e == 'r') {
-        bit_set(bits, '\r');
-        return;
-    }
-    if (e == 'b') {
-        bit_set(bits, '\b');
-        return;
-    }
-    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || (e >= '0' && e <= '9')) {
-        re_err(c, "bad escape");
-        return;
-    }
-    bit_set(bits, (unsigned char)e);
 }
 
 static void compile_class(Comp *c) {
@@ -286,40 +380,34 @@ static void compile_class(Comp *c) {
     }
     while (c->i < c->n && !(c->p[c->i] == ']' && !first)) {
         first = 0;
-        unsigned char ch;
-        if (c->p[c->i] == '\\') {
-            if (c->i + 1 >= c->n) {
-                re_err(c, "bad escape");
-                return;
-            }
+        if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
             char e = c->p[c->i + 1];
-            c->i += 2;
             if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
-                add_class_escape(c, &bits, e);
+                c->i += 2;
+                add_class_escape(&bits, e);
+                if (c->err) {
+                    return;
+                }
                 continue;
             }
-            add_class_escape(c, &bits, e);
-            ch = (unsigned char)e;
-            if (e == 'n') {
-                ch = '\n';
-            } else if (e == 't') {
-                ch = '\t';
-            } else if (e == 'r') {
-                ch = '\r';
-            } else if (e == 'b') {
-                ch = '\b';
-            }
-        } else {
-            ch = (unsigned char)c->p[c->i++];
+        }
+        int ch;
+        if (!read_class_char(c, &ch)) {
+            return;
         }
         if (c->i + 1 < c->n && c->p[c->i] == '-' && c->p[c->i + 1] != ']') {
             c->i++;
-            unsigned char end;
-            if (c->p[c->i] == '\\') {
-                re_err(c, "unsupported class range");
+            if (c->p[c->i] == '\\' && c->i + 1 < c->n) {
+                char e = c->p[c->i + 1];
+                if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
+                    re_err(c, "unsupported class range");
+                    return;
+                }
+            }
+            int end;
+            if (!read_class_char(c, &end)) {
                 return;
             }
-            end = (unsigned char)c->p[c->i++];
             if (end < ch) {
                 re_err(c, "bad character range");
                 return;
@@ -327,12 +415,8 @@ static void compile_class(Comp *c) {
             for (int k = ch; k <= end; k++) {
                 bit_set(&bits, k);
             }
-        } else if (!(c->p[c->i - 1] == '\\' && (ch == 'd' || ch == 'w' || ch == 's'))) {
-            /* Single characters were already set for ordinary chars. Escapes that
-            expanded a set returned early. A plain character still needs a bit. */
-            if (c->i >= 1 && c->p[c->i - 1] != '\\') {
-                bit_set(&bits, ch);
-            }
+        } else {
+            bit_set(&bits, ch);
         }
     }
     if (c->i >= c->n || c->p[c->i] != ']') {
@@ -369,16 +453,38 @@ static void compile_escape(Comp *c) {
     }
     char e = c->p[++c->i];
     c->i++;
-    if (e >= '1' && e <= '9') {
-        int g = e - '0';
-        Op op = {OP_BACK, g, 0, 0};
+    if (e == 'A') {
+        Op op = {OP_ABS_BOL, 0, 0, 0};
         emit(c, op);
         return;
+    }
+    if (e == 'Z' || e == 'z') {
+        Op op = {OP_ABS_EOL, 0, 0, 0};
+        emit(c, op);
+        return;
+    }
+    if (e == '0' || (e >= '1' && e <= '9')) {
+        int ch;
+        int rc = decode_octal_escape(c, e, &ch);
+        if (rc < 0) {
+            return;
+        }
+        if (rc > 0) {
+            Op op = {OP_CHAR, 0, 0, ch};
+            emit(c, op);
+            return;
+        }
+        if (e >= '1' && e <= '9') {
+            int g = e - '0';
+            Op op = {OP_BACK, g, 0, 0};
+            emit(c, op);
+            return;
+        }
     }
     if (e == 'd' || e == 'D' || e == 'w' || e == 'W' || e == 's' || e == 'S') {
         Bits bits;
         memset(&bits, 0, sizeof bits);
-        add_class_escape(c, &bits, e);
+        add_class_escape(&bits, e);
         c->bits = realloc(c->bits, (size_t)(c->nbits + 1) * sizeof(Bits));
         if (c->bits == NULL) {
             abort();
@@ -386,12 +492,6 @@ static void compile_escape(Comp *c) {
         c->bits[c->nbits] = bits;
         Op op = {OP_CLASS, c->nbits, 0, 0};
         c->nbits++;
-        emit(c, op);
-        return;
-    }
-    if (e == 'n' || e == 't' || e == 'r') {
-        char ch = e == 'n' ? '\n' : e == 't' ? '\t' : '\r';
-        Op op = {OP_CHAR, 0, 0, (unsigned char)ch};
         emit(c, op);
         return;
     }
@@ -405,12 +505,83 @@ static void compile_escape(Comp *c) {
         emit(c, op);
         return;
     }
-    if ((e >= 'A' && e <= 'Z') || (e >= 'a' && e <= 'z') || e == '0') {
-        re_err(c, "bad escape");
+    int ch;
+    if (!decode_single_escape(c, e, &ch)) {
         return;
     }
-    Op op = {OP_CHAR, 0, 0, (unsigned char)e};
+    Op op = {OP_CHAR, 0, 0, ch};
     emit(c, op);
+}
+
+static int look_width_range(Op *ops, int endpc, int pc, unsigned char *state, int *mins, int *maxs, int *lo, int *hi) {
+    if (pc == endpc) {
+        *lo = 0;
+        *hi = 0;
+        return 1;
+    }
+    if (pc > endpc || state[pc] == 1) {
+        return 0;
+    }
+    if (state[pc] == 2) {
+        *lo = mins[pc];
+        *hi = maxs[pc];
+        return mins[pc] >= 0;
+    }
+    state[pc] = 1;
+    Op op = ops[pc];
+    int valid = 0;
+    int alo = 0;
+    int ahi = 0;
+    if (op.op == OP_SPLIT) {
+        int blo = 0;
+        int bhi = 0;
+        valid = look_width_range(ops, endpc, op.a, state, mins, maxs, &alo, &ahi) &&
+                look_width_range(ops, endpc, op.b, state, mins, maxs, &blo, &bhi);
+        *lo = alo < blo ? alo : blo;
+        *hi = ahi > bhi ? ahi : bhi;
+    } else if (op.op == OP_JUMP) {
+        valid = look_width_range(ops, endpc, op.a, state, mins, maxs, lo, hi);
+    } else if (op.op == OP_CHAR || op.op == OP_ANY || op.op == OP_CLASS) {
+        valid = look_width_range(ops, endpc, pc + 1, state, mins, maxs, lo, hi);
+        *lo += 1;
+        *hi += 1;
+    } else if (op.op == OP_SAVE || op.op == OP_BOL || op.op == OP_EOL || op.op == OP_ABS_BOL || op.op == OP_ABS_EOL ||
+               op.op == OP_WB || op.op == OP_NWB) {
+        valid = look_width_range(ops, endpc, pc + 1, state, mins, maxs, lo, hi);
+    } else if (op.op == OP_LOOK) {
+        valid = look_width_range(ops, endpc, op.b + 1, state, mins, maxs, lo, hi);
+    }
+    if (valid) {
+        mins[pc] = *lo;
+        maxs[pc] = *hi;
+    }
+    state[pc] = valid ? 2 : 0;
+    return valid;
+}
+
+static int lookbehind_fixed_width(Comp *c, int start, int end, int *width) {
+    int64_t n = c->len;
+    unsigned char *state = calloc((size_t)n, 1);
+    int *mins = malloc((size_t)n * sizeof(int));
+    int *maxs = malloc((size_t)n * sizeof(int));
+    if (state == NULL || mins == NULL || maxs == NULL) {
+        abort();
+    }
+    for (int64_t i = 0; i < n; i++) {
+        mins[i] = -1;
+        maxs[i] = -1;
+    }
+    int lo = 0;
+    int hi = 0;
+    int valid = look_width_range(c->ops, end, start, state, mins, maxs, &lo, &hi);
+    free(state);
+    free(mins);
+    free(maxs);
+    if (valid && lo == hi) {
+        *width = lo;
+        return 1;
+    }
+    return 0;
 }
 
 static void compile_atom(Comp *c) {
@@ -422,11 +593,69 @@ static void compile_atom(Comp *c) {
     if (ch == '(') {
         c->i++;
         int cap = 1;
+        int look_ahead = 0;
+        int look_positive = 0;
         if (c->i + 1 < c->n && c->p[c->i] == '?' && c->p[c->i + 1] == ':') {
             cap = 0;
             c->i += 2;
-        } else if (c->i < c->n && c->p[c->i] == '?') {
+        } else if (c->i + 1 < c->n && c->p[c->i] == '?' && (c->p[c->i + 1] == '=' || c->p[c->i + 1] == '!')) {
+            cap = 0;
+            look_ahead = 1;
+            look_positive = c->p[c->i + 1] == '=';
+            c->i += 2;
+        } else if (c->i + 2 < c->n && c->p[c->i] == '?' && c->p[c->i + 1] == '<' &&
+                   (c->p[c->i + 2] == '=' || c->p[c->i + 2] == '!')) {
+            cap = 0;
+            look_ahead = 0;
+            look_positive = c->p[c->i + 2] == '=';
+            c->i += 3;
+            int look = emit(c, (Op){OP_LOOK, look_positive, 0, 0});
+            compile_alt(c);
+            if (c->i >= c->n || c->p[c->i] != ')') {
+                re_err(c, "missing )");
+                return;
+            }
+            c->i++;
+            int end = emit(c, (Op){OP_LOOK_END, 0, 0, 0});
+            c->ops[look].b = end;
+            int width = 0;
+            if (!lookbehind_fixed_width(c, look + 1, end, &width)) {
+                re_err(c, "look-behind requires fixed-width pattern");
+                return;
+            }
+            c->ops[look].a = look_positive | (width << 1);
+            return;
+        } else if (c->i + 1 < c->n && c->p[c->i] == '?') {
+            /* The inline flag group emits nothing: scan_inline_flags already
+               joined the letters into the compile flags. */
+            int64_t j = c->i + 1;
+            int any = 0;
+            while (j < c->n) {
+                char f = c->p[j];
+                if (f == 'i' || f == 'm' || f == 's' || f == 'x' || f == 'a' || f == 'u' || f == 'L') {
+                    any = 1;
+                    j++;
+                } else {
+                    break;
+                }
+            }
+            if (any && j < c->n && c->p[j] == ')') {
+                c->i = j + 1;
+                return;
+            }
             re_err(c, "unsupported regular expression");
+            return;
+        }
+        if (look_ahead) {
+            int look = emit(c, (Op){OP_LOOK, look_positive, 0, 1});
+            compile_alt(c);
+            if (c->i >= c->n || c->p[c->i] != ')') {
+                re_err(c, "missing )");
+                return;
+            }
+            c->i++;
+            int end = emit(c, (Op){OP_LOOK_END, 0, 0, 0});
+            c->ops[look].b = end;
             return;
         }
         int g = 0;
@@ -490,6 +719,8 @@ static void relocate(Op *ops, int count, int delta) {
             if (ops[i].op == OP_SPLIT) {
                 ops[i].b += delta;
             }
+        } else if (ops[i].op == OP_LOOK) {
+            ops[i].b += delta;
         }
     }
 }
@@ -503,6 +734,8 @@ static void append_ops(Comp *c, Op *ops, int count, int base_was) {
             if (op.op == OP_SPLIT) {
                 op.b += delta;
             }
+        } else if (op.op == OP_LOOK) {
+            op.b += delta;
         }
         emit(c, op);
     }
@@ -743,6 +976,49 @@ static int word_at(Eng *e, int64_t sp) {
     return is_word((unsigned char)e->text[sp]);
 }
 
+static int eng_run(Eng *e, int pc, int64_t sp);
+
+static int look_submatch(Eng *e, int pc, int64_t sp, int64_t *end, int64_t cs[32], int64_t ce[32]) {
+    Eng sub = *e;
+    sub.stack = NULL;
+    sub.top = 0;
+    sub.scap = 0;
+    sub.pool = NULL;
+    sub.end = -1;
+    int hit = eng_run(&sub, pc, sp);
+    e->fuel = sub.fuel;
+    if (hit) {
+        *end = sub.end;
+        memcpy(cs, sub.cs, sizeof sub.cs);
+        memcpy(ce, sub.ce, sizeof sub.ce);
+    }
+    free(sub.stack);
+    return hit;
+}
+
+static int look_test(Eng *e, int pc, int64_t sp, int positive, int ahead, int width) {
+    int64_t end = -1;
+    int64_t cs[32];
+    int64_t ce[32];
+    if (ahead) {
+        int hit = look_submatch(e, pc, sp, &end, cs, ce);
+        if (positive && hit) {
+            memcpy(e->cs, cs, sizeof e->cs);
+            memcpy(e->ce, ce, sizeof e->ce);
+        }
+        return positive ? hit : !hit;
+    }
+    int hit = 0;
+    if (sp >= width) {
+        hit = look_submatch(e, pc, sp - width, &end, cs, ce) && end == sp;
+    }
+    if (positive && hit) {
+        memcpy(e->cs, cs, sizeof e->cs);
+        memcpy(e->ce, ce, sizeof e->ce);
+    }
+    return positive ? hit : !hit;
+}
+
 static int eng_run(Eng *e, int pc, int64_t sp) {
     while (1) {
         if (--e->fuel < 0) {
@@ -799,6 +1075,24 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             break;
         case OP_EOL:
             if (sp == e->tlen || (e->text[sp] == '\n' && ((e->flags & RE_M) || sp == e->tlen - 1))) {
+                pc++;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_ABS_BOL:
+            if (sp == 0) {
+                pc++;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_ABS_EOL:
+            if (sp == e->tlen) {
                 pc++;
                 break;
             }
@@ -868,6 +1162,18 @@ static int eng_run(Eng *e, int pc, int64_t sp) {
             }
             pc++;
             break;
+        case OP_LOOK:
+            if (look_test(e, pc + 1, sp, op.c ? op.a : op.a & 1, op.c, op.c ? 0 : op.a >> 1)) {
+                pc = op.b + 1;
+                break;
+            }
+            if (!eng_pop(e, &pc, &sp)) {
+                return 0;
+            }
+            break;
+        case OP_LOOK_END:
+            e->end = sp;
+            return 1;
         case OP_MATCH:
             e->end = sp;
             return 1;
@@ -918,7 +1224,14 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
     e->ops = c->ops;
     e->bits = c->bits;
     e->flags = c->flags;
-    e->fuel = 2000000;
+    /* The budget scales with the scan: every position costs a few steps
+       per pattern op even when the match fails at once, so a fixed
+       budget exhausted on megabyte-scale texts whose matches CPython
+       finds without trouble (issue #1591). The linear term keeps the
+       guard for the exponential-backtracking patterns it exists for:
+       those explode at small sizes, long before the linear allowance
+       matters. */
+    e->fuel = 2000000 + tlen * (c->len + 16);
     e->pool = c;
     eng_clear(e);
 }
@@ -988,6 +1301,75 @@ static void strip_verbose(Comp *c) {
     c->n = w;
 }
 
+/* CPython's inline flag group `(?aiLmsux)`: wherever the group appears the
+   letters join the compile flags of the whole pattern, which is why CPython
+   deprecated the group outside the pattern start. Scan before compiling so
+   the flags shape the parse itself; a `\` escape or a `[...]` class hides
+   the parentheses, and a scoped `(?i:...)` group is not the global spelling. */
+static void scan_inline_flags(Comp *c) {
+    int in_class = 0;
+    int leading = 1;
+    for (int64_t i = 0; i + 2 < c->n; i++) {
+        char ch = c->p[i];
+        if (ch == '\\') {
+            leading = 0;
+            i++;
+            continue;
+        }
+        if (in_class) {
+            if (ch == ']') {
+                in_class = 0;
+            }
+            continue;
+        }
+        if (ch == '[') {
+            leading = 0;
+            in_class = 1;
+            continue;
+        }
+        if (ch != '(' || c->p[i + 1] != '?') {
+            leading = 0;
+            continue;
+        }
+        int64_t j = i + 2;
+        int64_t bits = 0;
+        while (j < c->n) {
+            char f = c->p[j];
+            if (f == 'i') {
+                bits |= RE_I;
+            } else if (f == 'm') {
+                bits |= RE_M;
+            } else if (f == 's') {
+                bits |= RE_S;
+            } else if (f == 'x') {
+                bits |= RE_X;
+            } else if (f == 'a') {
+                bits |= RE_A;
+            } else if (f == 'u') {
+                bits |= RE_U;
+            } else if (f == 'L') {
+                bits |= RE_L;
+            } else {
+                break;
+            }
+            j++;
+        }
+        if (j > i + 2 && j < c->n && c->p[j] == ')') {
+            /* CPython takes the group only in the leading run of flag
+               groups; anywhere later it is a compile error. */
+            if (!leading) {
+                static char msg[96];
+                snprintf(msg, sizeof msg, "global flags not at the start of the expression at position %lld", (long long)i);
+                re_err(c, msg);
+                return;
+            }
+            c->flags |= bits;
+            continue;
+        }
+        leading = 0;
+    }
+}
+
 static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     memset(c, 0, sizeof *c);
     if (flags & ~RE_KNOWN) {
@@ -1005,7 +1387,8 @@ static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     c->flags = flags;
     c->p = pat;
     c->n = pn;
-    if (flags & RE_X) {
+    scan_inline_flags(c);
+    if (c->flags & RE_X) {
         strip_verbose(c);
     }
 }
@@ -1124,6 +1507,47 @@ void ps_match_group(PsMatch *m, int64_t g, PsBuf *out) {
 int64_t ps_match_start(PsMatch *m, int64_t g) { return match_span(m, g)[0]; }
 
 int64_t ps_match_end(PsMatch *m, int64_t g) { return match_span(m, g)[1]; }
+
+/* finditer materializes every match the scan finds, one PsMatch cell per
+   hit, in the order the positions advance. The laziness of CPython's
+   iterator is not observable over a finite string, so the eager list is
+   the same sequence; the scan shares one engine and its fuel budget the
+   way findall does. */
+PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags) {
+    Comp comp;
+    comp_open(&comp, pn, pat, flags);
+    compile_or_raise(&comp);
+    Eng eng;
+    eng_init(&eng, &comp, text, tn);
+    PsSeq *out = ps_seq_new(8, 0);
+    int64_t pos = 0;
+    while (pos <= tn) {
+        int64_t a = 0;
+        int64_t b = 0;
+        if (!eng_search(&eng, pos, &a, &b)) {
+            break;
+        }
+        PsMatch *m = ps_alloc((int64_t)sizeof(PsMatch));
+        ps_buf_view(&m->text, text, tn);
+        PsSeq *seq = ps_seq_new(8, 0);
+        for (int g = 0; g <= comp.groups; g++) {
+            ps_seq_push(seq, &eng.cs[g]);
+            ps_seq_push(seq, &eng.ce[g]);
+        }
+        m->spans = seq;
+        ps_seq_push(out, &m);
+        if (b > a) {
+            pos = b;
+        } else if (b == tn) {
+            break;
+        } else {
+            pos = b + 1;
+        }
+    }
+    eng_free(&eng);
+    comp_close(&comp);
+    return out;
+}
 
 PsSeq *ps_re_findall(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags) {
     Comp comp;

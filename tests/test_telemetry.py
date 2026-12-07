@@ -26,6 +26,9 @@ class _SyncThread:
         if self._target:
             self._target(*self._args)
 
+    def is_alive(self):
+        return False
+
     def join(self, timeout=None):
         pass
 
@@ -44,7 +47,8 @@ def captured(monkeypatch, tmp_path):
 
     def fake_urlopen(request, timeout=None):
         assert timeout == telemetry._TIMEOUT_S
-        sent.append(json.loads(request.data.decode()))
+        body = json.loads(request.data.decode())
+        sent.extend(body.get("batch", [body]))
         return _Resp()
 
     for name in ("CI", "PYSC_NO_TELEMETRY", "DO_NOT_TRACK", "PYSC_POSTHOG_TOKEN", "PYSC_INTERNAL"):
@@ -176,14 +180,52 @@ def test_telemetry_cmd_disable_enable(captured, monkeypatch, tmp_path):
     assert telemetry.telemetry_cmd("bogus") == 2
 
 
-def test_ci_silences_everything(captured, monkeypatch, capsys):
+def test_ci_sends_events_marked_ci(captured, monkeypatch, capsys):
     monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
     monkeypatch.setenv("CI", "true")
-    assert not telemetry.enabled()
+    assert telemetry.enabled()
     telemetry.maybe_print_notice()
     telemetry.track("cli.invoked", {})
-    assert captured == []
+    (event,) = captured
+    assert event["properties"]["ci"] is True
     assert capsys.readouterr().err == ""
+
+
+def test_ci_opt_outs_still_win(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    monkeypatch.setenv("CI", "true")
+    monkeypatch.setenv("PYSC_NO_TELEMETRY", "1")
+    telemetry.track("cli.invoked", {})
+    assert captured == []
+
+
+def test_events_outside_ci_carry_no_ci_mark(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    telemetry.track("cli.invoked", {})
+    (event,) = captured
+    assert "ci" not in event["properties"]
+
+
+def test_batch_envelope_posts_to_batch_endpoint(captured, monkeypatch):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    urls = []
+
+    class _Resp:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    real_urlopen = telemetry.urllib.request.urlopen
+
+    def spy_urlopen(request, timeout=None):
+        urls.append(request.full_url)
+        return real_urlopen(request, timeout=timeout)
+
+    monkeypatch.setattr(telemetry.urllib.request, "urlopen", spy_urlopen)
+    telemetry.track("cli.invoked", {})
+    assert urls == [f"{telemetry.POSTHOG_HOST}/batch/"]
 
 
 def _tty(monkeypatch):
@@ -453,7 +495,7 @@ def test_internal_flags(monkeypatch, tmp_path):
     assert telemetry.internal() is True
     monkeypatch.delenv("PYSC_INTERNAL")
     monkeypatch.setenv("CI", "true")
-    assert telemetry.internal() is True
+    assert telemetry.internal() is False  # CI usage is real usage, not internal
     monkeypatch.delenv("CI")
     monkeypatch.setattr(
         telemetry.sys, "path", ["/repo/src/pyscriptc", "/x/__editable__.pyscriptc.finder.py"], raising=False
@@ -485,7 +527,7 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
     assert rc == 0
     telemetry.flush()
     events = [p["event"] for p in captured]
-    assert events == ["cli.invoked"]
+    assert events == ["cli.invoked", "win.explain"]
 
     # flush is bounded: a hung post must not block longer than the budget.
     def slow(request, timeout=None):
@@ -494,7 +536,7 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
         time.sleep(5)
 
     monkeypatch.setattr(telemetry.urllib.request, "urlopen", slow)
-    telemetry._pending.clear()
+    telemetry._take_batch()
     telemetry.track("cli.invoked", {})
     import time
 
@@ -503,8 +545,8 @@ def test_events_flush_before_exit(captured, monkeypatch, tmp_path):
     assert time.monotonic() - started < telemetry._FLUSH_BUDGET_S + 0.5
 
 
-def test_coverage_command_sends_exactly_two_events(captured, monkeypatch, tmp_path):
-    """coverage: cli.invoked plus coverage.reported, delivered before exit."""
+def test_coverage_command_sends_exactly_three_events(captured, monkeypatch, tmp_path):
+    """coverage: cli.invoked plus coverage.reported and win.explain, delivered before exit."""
     monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
     src = tmp_path / "prog.py"
     src.write_text("def f(x: int) -> int:\n    return x + 1\n")
@@ -515,5 +557,39 @@ def test_coverage_command_sends_exactly_two_events(captured, monkeypatch, tmp_pa
     names = [p["event"] for p in captured]
     assert names.count("cli.invoked") == 1
     assert names.count("coverage.reported") == 1
+    assert names.count("win.explain") == 1
     reported = [p for p in captured if p["event"] == "coverage.reported"][0]
     assert isinstance(reported["properties"]["fences"], int)
+
+
+def test_win_explain_properties_schema():
+    props = telemetry.win_explain_properties(outcome="ok")
+    for key in ("pyscriptc_version", "python_version", "platform", "internal"):
+        assert key in props
+    assert props["outcome"] == "ok"
+    assert set(props) == {"pyscriptc_version", "python_version", "platform", "internal", "outcome"}
+
+
+def test_win_explain_event_for_known_and_unknown_codes(captured, monkeypatch, capsys):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    assert _run_cli(["explain", "PS0001"]) == 0
+    assert _run_cli(["explain", "PS9999"]) == 2
+    capsys.readouterr()
+    events = _events(captured, "win.explain")
+    assert [event["properties"]["outcome"] for event in events] == ["ok", "unknown-code"]
+    for event in events:
+        assert "PS0001" not in json.dumps(event)
+        assert "PS9999" not in json.dumps(event)
+
+
+def test_win_explain_event_for_coverage_outcomes(captured, monkeypatch, tmp_path, capsys):
+    monkeypatch.setattr(telemetry, "_BAKED_TOKEN", "phc_test")
+    src = tmp_path / "prog.py"
+    src.write_text(_FENCED_SRC)
+    assert _run_cli(["coverage", str(src)]) == 0
+    assert _run_cli(["coverage", str(src), "--fail-on", "any"]) == 1
+    capsys.readouterr()
+    events = _events(captured, "win.explain")
+    assert [event["properties"]["outcome"] for event in events] == ["ok", "fences"]
+    blob = json.dumps(events)
+    assert str(tmp_path) not in blob and "prog" not in blob.replace("pyscriptc", "")

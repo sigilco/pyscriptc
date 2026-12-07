@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -20,9 +21,19 @@ from typing import Any
 
 # boxed:begin
 import pyscriptc
-from pyscriptc import bindeps, embed, engine_gate, island_engine, onefile, runcache, sitedeps, stdlibzip
+from pyscriptc import (
+    bindeps,
+    embed,
+    engine_gate,
+    island_engine,
+    onefile,
+    runcache,
+    sitedeps,
+    stdlibzip,
+)
 
 # boxed:end
+from pyscriptc.backend_provenance import backend_provenance, is_curated_backend_manifest
 from pyscriptc.cli._report import (
     config_cmd,
     coverage_cmd,
@@ -33,7 +44,8 @@ from pyscriptc.cli._report import (
     reduce_cmd,
 )
 from pyscriptc.config import Config, apply_to_args, entry_points, load_config
-from pyscriptc.errors import AuditError, CheckFailed, FitError, IRError, SpikeError, VersionError
+from pyscriptc.delegate import delegate_compile, delegate_run
+from pyscriptc.errors import AuditError, CheckFailed, ExportBoundaryError, FitError, IRError, SpikeError, VersionError
 from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.log import enable_debug, get_logger
 
@@ -262,6 +274,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable. "
         "Also read from the `ffi` key of pyscriptc.toml / PEP 723 metadata",
+    )
+    compile_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo)",
+    )
+    compile_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
     )
     # boxed:begin
     compile_parser.add_argument(
@@ -497,6 +521,18 @@ def build_parser() -> argparse.ArgumentParser:
         default=[],
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
+    run_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="run through a foreign target descriptor instead of compiling with pyscriptc",
+    )
+    run_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
+    )
     verify_parser: argparse.ArgumentParser = sub.add_parser(
         "verify",
         help="compile, run under CPython 3.14 and natively, and diff stdout, stderr and the exit code",
@@ -717,6 +753,103 @@ def build_parser() -> argparse.ArgumentParser:
     build_parser.add_argument("--target", metavar="TRIPLE", help="cross-compilation triple for `zig cc` (see compile)")
     build_parser.add_argument(
         "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
+    )
+    build_parser.add_argument(
+        "--ffi",
+        action="append",
+        metavar="MANIFEST",
+        default=[],
+        help="bind a typed extern manifest (TOML) and link its C sources; repeatable (see compile --ffi)",
+    )
+    # boxed:begin
+    build_parser.add_argument(
+        "--fallback",
+        choices=("cpython",),
+        default=None,
+        metavar="TIER",
+        help="route unlowered code to embedded CPython (see compile --fallback)",
+    )
+    build_parser.add_argument(
+        "--island",
+        action="store_true",
+        help="alias of --fallback=cpython (see compile --island)",
+    )
+    build_parser.add_argument(
+        "--embed-python",
+        choices=("host", "bundle", "auto"),
+        default=None,
+        metavar="MODE",
+        help="libpython embedded CPython links (see compile --embed-python)",
+    )
+    build_parser.add_argument(
+        "--embed-stdlib",
+        choices=stdlibzip.STDLIB_MODES,
+        default=None,
+        metavar="TRIM",
+        help="stdlib trim of a bundle (see compile --embed-stdlib)",
+    )
+    build_parser.add_argument(
+        "--bundle-exclude",
+        action="append",
+        default=[],
+        metavar="ROOT",
+        help="import root a bundle does not carry; repeatable (see compile --bundle-exclude)",
+    )
+    build_parser.add_argument(
+        "--island-engine",
+        default=None,
+        metavar="ENGINE",
+        help="island engine descriptor to use (see compile --island-engine)",
+    )
+    build_parser.add_argument(
+        "--embed-headers",
+        action="store_true",
+        help="stage the runtime pack's CPython headers into a bundle (see compile --embed-headers)",
+    )
+    build_parser.add_argument(
+        "--onefile",
+        action="store_true",
+        help="write each bundle as one executable; needs --embed-python=bundle (see compile --onefile)",
+    )
+    build_parser.add_argument(
+        "--strip-runtime",
+        action="store_true",
+        help="strip the staged libpython of a bundle (see compile --strip-runtime)",
+    )
+    build_parser.add_argument(
+        "--allow-host-libpython",
+        action="store_true",
+        help="accept a binary that links the build host's libpython (see compile --allow-host-libpython)",
+    )
+    # boxed:end
+    build_parser.add_argument(
+        "--sanitize",
+        metavar="LIST",
+        default=None,
+        help="comma list of sanitizers for the C runtime and the emitted code (see compile --sanitize)",
+    )
+    build_parser.add_argument(
+        "--debug-info",
+        action="store_true",
+        help="emit DWARF debug metadata (see compile --debug-info)",
+    )
+    build_parser.add_argument(
+        "--debug",
+        nargs="?",
+        const="",
+        default=None,
+        metavar="WHAT",
+        help="print a compact stage table to stderr (see compile --debug)",
+    )
+    build_parser.add_argument(
+        "--debug-dir",
+        metavar="DIR",
+        help="write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR",
+    )
+    build_parser.add_argument(
+        "--timings",
+        action="store_true",
+        help="print per-stage wall times to stderr (see compile --timings)",
     )
     build_parser.add_argument("--skip-check", action="store_true", help="skip the type-checker preflight")
     build_parser.add_argument(
@@ -974,6 +1107,8 @@ def run_cmd(args: argparse.Namespace) -> int:
     source: Path = Path(args.source)
     if not source.exists():
         raise IRError(f"source not found: {source}")
+    if getattr(args, "delegate", None):
+        return delegate_run(args, source)
     run_argv: list[str] = getattr(args, "run_argv")  # noqa: B009 - lowered getattr reads the Namespace slot
     run_env = _run_environment(source)
     use_cache: bool = runcache.enabled() and not args.no_cache
@@ -1488,65 +1623,82 @@ def build_cmd(args: argparse.Namespace) -> int:
             known = ", ".join(sorted([key for key in scripts]))
             print(f"{pyproject}: no console script {name!r} (known: {known})", file=sys.stderr)
             return 2
-    state: dict[str, Any] = {"outcome": None, "stage": "lower", "fence_count": 0, "fence_families": {}}
-    try:
-        out_dir: Path = Path(args.out_dir) if args.out_dir else pyproject.parent / "build"
-        out_dir.mkdir(parents=True, exist_ok=True)
-        built: list[Path] = []
-        for name in names:
-            lowered_ir: tuple[dict[str, Any], str] = project.lower_script(pyproject, name)
-            module_ir: dict[str, Any] = lowered_ir[0]
-            ir_fences: list[dict[str, str]] = module_ir["fences"]
-            ir_source: str = module_ir["sourceFile"]
-            if ir_fences:
-                state["fence_count"] = len(ir_fences)
-                state["fence_families"] = _fence_families(ir_fences)
-                print(render_fences(module_ir, ir_source), file=sys.stderr)
-                state["outcome"] = "fences"
-                return 3
-            state["stage"] = "check"
-            if not args.skip_check:
-                run_checker(Path(ir_source), args.checker)
-            state["stage"] = "emit"
-            no_ir_args: list[Any] = []
-            llvm_text = emit_llvm(module_ir, None, no_ir_args, standalone=True)
-            with tempfile.TemporaryDirectory(prefix="pyscriptc-build-") as scratch:
-                ll_path = Path(scratch) / f"{name}.ll"
-                ll_path.write_text(llvm_text, encoding="utf-8")
-                state["stage"] = "link"
-                # The link step writes its object files next to the output, so
-                # it runs in the scratch directory and the binary moves.
-                staged = Path(scratch) / name
-                link_binary(
-                    ll_path,
-                    staged,
-                    driver=args.driver or "clang",
-                    target=args.target,
-                    link_driver=args.linker,
-                )
-                binary: Path = out_dir / name
-                shutil.move(str(staged), str(binary))
-            built.append(binary)
-            print(binary)
-        state["outcome"] = "ok"
-        log.info(
-            "build.finished",
-            scripts=len(built),
-            out_dir=str(out_dir),
-            ms=int((time.monotonic() - started) * 1000),
+    out_dir: Path = Path(args.out_dir) if args.out_dir else pyproject.parent / "build"
+    out_dir.mkdir(parents=True, exist_ok=True)
+    built: list[Path] = []
+    for name in names:
+        module, attr = scripts[name].split(":")
+        # One pipeline (issue #1467): a console script compiles through the
+        # same `_compile_cmd` a direct compile takes — config and dependency
+        # context from the pyproject's tree, import lanes, FFI, island
+        # routing, embed/bundle packaging and reports included. project.py
+        # contributes only the `module:attr` contract and the tree root; the
+        # script spec rides `project_script` to the lowering seam.
+        compile_args = argparse.Namespace(
+            source=str(project.tree_root(pyproject, module)),
+            program=True,
+            project_script={
+                "pyproject": pyproject,
+                "name": name,
+                "module": module,
+                "attr": attr,
+            },
+            emit="bin",
+            out_dir=None,
+            output=str(out_dir / name),
+            call=None,
+            args="[]",
+            run=False,
+            run_argv=[],
+            # A built artifact ships, so the libpython audit applies as it
+            # does on `compile --emit bin` (run's internal builds skip it).
+            internal_build=False,
+            fallback=getattr(args, "fallback", None),
+            island=getattr(args, "island", False),
+            embed_python=getattr(args, "embed_python", None),
+            island_engine=getattr(args, "island_engine", None),
+            allow_host_libpython=getattr(args, "allow_host_libpython", False),
+            embed_stdlib=getattr(args, "embed_stdlib", None),
+            embed_headers=getattr(args, "embed_headers", False),
+            strip_runtime=getattr(args, "strip_runtime", False),
+            bundle_exclude=getattr(args, "bundle_exclude", None),
+            onefile=getattr(args, "onefile", False),
+            driver=args.driver,
+            target=args.target,
+            linker=args.linker,
+            sanitize=getattr(args, "sanitize", None),
+            debug_info=getattr(args, "debug_info", False),
+            print_what=None,
+            skip_check=args.skip_check,
+            checker=args.checker,
+            bridge=getattr(args, "bridge", None),
+            specializations=False,
+            debug=getattr(args, "debug", None),
+            debug_dir=getattr(args, "debug_dir", None),
+            timings=getattr(args, "timings", False),
+            ffi=list(getattr(args, "ffi", None) or []),
         )
-        return 0
-    except BaseException as exc:
-        outcome: str | None = state["outcome"]
-        if outcome is None:
-            state["outcome"] = _compile_outcome(exc, state["stage"])
-        raise
+        code: int = compile_cmd(compile_args)
+        if code != 0:
+            return code
+        built.append(out_dir / name)
+    log.info(
+        "build.finished",
+        scripts=len(built),
+        out_dir=str(out_dir),
+        ms=int((time.monotonic() - started) * 1000),
+    )
+    return 0
 
 
 def compile_cmd(args: argparse.Namespace) -> int:
     _load_compiler()
     started = time.monotonic()
     _compile_env_defaults(args)
+    if getattr(args, "delegate", None):
+        delegated = delegate_compile(args, Path(args.source))
+        if delegated is not None:
+            return delegated
     fence_families: dict[str, Any] = {}
     fence_codes: dict[str, Any] = {}
     state: dict[str, Any] = {}
@@ -1610,7 +1762,8 @@ def _resolve_default_driver(target: str | None = None, sanitize: list[str] | Non
         return "zig" if _zig_usable(zig_path) else _clang_or_none()
     from pyscriptc import zigshim as _zigshim
 
-    if _zigshim.resolve_zig() is not None:
+    resolved = _zigshim.resolve_zig()
+    if resolved is not None and _zigshim.probe_zig(resolved):
         return "zig"
     return _clang_or_none()
 
@@ -1627,10 +1780,15 @@ def _zig_usable(path: str) -> bool:
 
     from pyscriptc import zigshim as _zigshim
 
-    if _zigshim.probe_zig(path):
+    version = _zigshim.zig_version(path)
+    if version is not None and _zigshim.supported_zig_version(version):
         return True
+    if version is None:
+        detail = "does not run"
+    else:
+        detail = f"is version {version}, outside the supported range {_zigshim.SUPPORTED_ZIG_RANGE}"
     print(
-        f"pyscriptc: the zig on PATH ({path}) does not run; falling back to clang. "
+        f"pyscriptc: the zig on PATH ({path}) {detail}; falling back to clang. "
         "Run `pyscriptc doctor` for the toolchain view.",
         file=sys.stderr,
     )
@@ -1811,6 +1969,21 @@ def _require_toolchain(args: argparse.Namespace) -> None:
             f"Run `pyscriptc doctor` to see what was found. "
             f"`--emit ir` and `--emit llvm` need no toolchain."
         )
+    if driver == "zig":
+        zig_path = shutil.which("zig")
+        if zig_path is not None:
+            version = zigshim.zig_version(zig_path)
+            if version is None:
+                raise IRError(
+                    f"the zig on PATH ({zig_path}) does not run, and --driver zig requires a working zig. "
+                    f"{_toolchain_hint()} Run `pyscriptc doctor` to see what was found, or use --driver clang."
+                )
+            if not zigshim.supported_zig_version(version):
+                raise IRError(
+                    f"the zig on PATH ({zig_path}) is version {version}; pyscriptc requires zig "
+                    f"{zigshim.SUPPORTED_ZIG_RANGE} for `zig cc` links. Install a supported zig or use --driver clang. "
+                    "See packaging/TOOLCHAIN.md."
+                )
 
 
 def _require_island_engine(args: argparse.Namespace) -> island_engine.EngineDescriptor | None:
@@ -1890,13 +2063,35 @@ def _load_ffi(args: argparse.Namespace, config: Config) -> list[FfiManifest]:
     declares a `[[source]]` unit that is not on disk is refused here too:
     the compiler must not start a build that cannot finish.
     """
-    paths: list[Path] = [Path(item) for item in getattr(args, "ffi", None) or []]
-    paths.extend(config.ffi_manifests)
+    paths: list[Path] = []
+    seen: set[Path] = set()
+    for item in [*(getattr(args, "ffi", None) or []), *config.ffi_manifests]:
+        path = Path(item).expanduser().resolve()
+        if path in seen:
+            continue
+        seen.add(path)
+        paths.append(path)
     if not paths:
         return []
     manifests: list[FfiManifest] = load_manifests(paths)
+    trusted: dict[str, str] = {}
+    for item in config.trusted_backends:
+        capability, _, digest = item.partition("=")
+        trusted[capability] = digest
     for manifest in manifests:
         _require_manifest_units(manifest)
+        backend = manifest.backend
+        if backend is None or is_curated_backend_manifest(manifest):
+            continue
+        digest = hashlib.sha256(manifest.path.read_bytes()).hexdigest()
+        if trusted.get(backend.capability) != digest:
+            raise FfiManifestError(
+                "PS4018",
+                "custom backend capability "
+                f'{backend.capability} requires trusted-backends = ["{backend.capability}={digest}"] '
+                "in the project config",
+                path=manifest.path,
+            )
     return manifests
 
 
@@ -1945,6 +2140,25 @@ def _manifest_stub_roots(manifests: list[FfiManifest]) -> list[Path]:
 
 def _check_overlap_disabled() -> bool:
     return os.environ.get("PYSC_NO_CHECK_OVERLAP", "") in ("1", "true", "yes")
+
+
+def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_roots: list[str]) -> Any:
+    """The locked wheels a bundle stages for this host's runtime target (issue #1462).
+
+    Resolution reuses the cached lock the compile's deps report produced;
+    the manifest selects exactly the wheels the bundle runtime accepts,
+    the staged payload narrows to the transitive closure the program's
+    import roots need (a root matches a wheel by its verified import names
+    as well as its distribution spelling, so `yaml` stages `PyYAML`), and
+    `--bundle-exclude` drops the roots the host still supplies.
+    """
+    from pyscriptc import bundleartifacts, bundlestaging, bundletarget
+
+    resolution = deps.resolve(deps.load_spec(source_path))
+    target = bundletarget.target_from_lock(embed.read_lock(), embed.host_platform())
+    manifest = bundleartifacts.resolve_manifest(resolution.lock_text, target, deps.cache_root())
+    staged = bundlestaging.select_artifacts(manifest, dep_roots, deps.cache_root())
+    return bundlestaging.exclude_artifacts(staged, excluded_roots)
 
 
 def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
@@ -1999,6 +2213,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     status = "ok"
     bridge = None
     join_check: Callable[[], None] | None = None
+    # `pyscriptc build` compiles one console script: the project, the script
+    # name and the `module:attr` contract it points at (issue #1467).
+    script_spec: dict[str, Any] | None = getattr(args, "project_script", None)
 
     def await_check() -> None:
         """Join the overlapped pyrefly preflight and re-raise its verdict.
@@ -2103,6 +2320,28 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             """
 
             with island_policy(island_names, True, config.native_pinned_imports()), boxed_definitions(fallback):
+                if script_spec is not None:
+                    # A console script lowers through the same pipeline as a
+                    # program directory (issue #1467): project.py resolves
+                    # the `module:attr` contract and retargets the entry;
+                    # every other stage (deps roots, FFI, lanes, island
+                    # routing, staged data) is this function's, shared with
+                    # the direct compile.
+                    from pyscriptc import project as _project
+
+                    return _project.lower_script(
+                        script_spec["pyproject"],
+                        script_spec["name"],
+                        bridge=with_bridge,
+                        ffi=manifests,
+                        target=args.target,
+                        dep_roots=dep_roots,
+                        dep_lane_report=dep_lanes,
+                        resource_root=str(data_root) if data_root else "",
+                        compile_config=config,
+                        staged_data=staged_data,
+                        bridged=with_bridge is not None,
+                    )
                 if source_path.is_dir():
                     lowered_dir: tuple[dict[str, Any], str] = lower_directory(
                         source_path,
@@ -2345,7 +2584,16 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             "fallback": fallback_map,
             "requiresLibpython": requires_lp,
             "islandImports": list(config.island_imports()),
+            "backendBindings": backend_provenance(manifests),
         }
+        if script_spec is not None:
+            # A direct compile's report plus the console-script provenance
+            # (issue #1467): which [project.scripts] entry this artifact is.
+            report_data["script"] = {
+                "name": script_spec["name"],
+                "entry": f"{script_spec['module']}:{script_spec['attr']}",
+                "project": str(script_spec["pyproject"]),
+            }
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(report_path, json.dumps(report_data, indent=2) + "\n")
@@ -2465,13 +2713,23 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             binding_parts: tuple[list[dict[str, Any]], list[tuple[str, str]]] = binding.analyze_binding(module)
             emitted: list[dict[str, Any]] = binding_parts[0]
             skipped: list[tuple[str, str]] = binding_parts[1]
+            island_violations: list[tuple[str, str]] = binding.island_binding_violations(emitted, fallback_map)
+            if island_violations:
+                detail = "; ".join(f"{name}: {reason}" for name, reason in island_violations)
+                raise ExportBoundaryError(
+                    "foreign bindings are zero-island; every exported call and the module initialization "
+                    f"must stay native ({detail})"
+                )
             dbg.set_binding(emitted, skipped)
             shim_path: Path = base.parent / f"{stem}_binding_shim.c"
             shim_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text(shim_path, binding.render_binding_shim(stem, emitted))
+            binding_ll_path: Path = base.parent / f"{stem}_binding.ll"
+            llvm_text = ll_path.read_text(encoding="utf-8")
+            _write_text(binding_ll_path, llvm_text.rstrip() + "\n\n" + binding.render_binding_llvm_shim(emitted))
 
             link_binary(
-                ll_path,
+                binding_ll_path,
                 shlib_path,
                 driver=args.driver or "clang",
                 target=args.target,
@@ -2495,9 +2753,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             binding_code: str = binding.render_binding_module(stem, shlib_name, emitted, skipped)
             binding_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text(binding_path, binding_code)
+            header_path: Path = base.parent / f"{stem}_binding.h"
+            modulemap_path: Path = base.parent / "module.modulemap"
+            _write_text(header_path, binding.render_binding_header(stem, emitted))
+            _write_text(modulemap_path, binding.render_binding_modulemap(stem))
 
             outputs["shared"] = str(shlib_path)
             outputs["binding"] = str(binding_path)
+            outputs["header"] = str(header_path)
+            outputs["modulemap"] = str(modulemap_path)
             log.info(
                 "emit.binding",
                 output=str(binding_path),
@@ -2622,8 +2886,41 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             if resolved_embed == "bundle"
             else []
         )
+        # Issue #1462: declared dependencies stage their locked, verified
+        # wheel blobs into the bundle, narrowed to the transitive closure the
+        # program's import roots need. A root no locked wheel provides — and a
+        # compile with no dependency source at all — keeps the host-scan
+        # staging as a warned legacy fallback.
+        artifact_manifest: Any | None = None
+        host_roots: list[str] = []
         if resolved_embed == "bundle":
-            sitedeps.check_pure(dep_roots)
+            if dep_report is not None:
+                from pyscriptc import bundlestaging
+
+                artifact_manifest = _bundle_artifact_manifest(
+                    source_path, dep_roots, getattr(args, "bundle_exclude", []) or []
+                )
+                provided = bundlestaging.provided_names(artifact_manifest)
+                host_roots = [root for root in dep_roots if root.lower() not in provided]
+                if host_roots:
+                    print(
+                        "warning: "
+                        + ", ".join(host_roots)
+                        + " staged from the compiler host's site-packages (legacy path): no "
+                        "locked wheel provides them (declare the dependency, or "
+                        "--bundle-exclude the root if the host supplies it or the import is dead)",
+                        file=sys.stderr,
+                    )
+            elif dep_roots:
+                host_roots = dep_roots
+                print(
+                    "warning: staging dependencies from the compiler host's site-packages "
+                    "(legacy path); declare them (pyproject, PEP 723 or a lock) so the "
+                    "locked wheels stage instead",
+                    file=sys.stderr,
+                )
+        if resolved_embed == "bundle":
+            sitedeps.check_pure(host_roots)
             pack = embed.lock_pack()
             pack_directory = embed.ensure_pack(pack)
             embed_version = embed.python_version()
@@ -2643,9 +2940,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 embed.python_version(),
                 binary,
                 stdlib_mode=getattr(args, "embed_stdlib", None) or stdlibzip.DEFAULT_MODE,
-                dependency_roots=dep_roots,
+                dependency_roots=host_roots,
                 with_headers=bool(getattr(args, "embed_headers", False)),
                 strip_runtime=bool(getattr(args, "strip_runtime", False)),
+                artifact_manifest=artifact_manifest,
+                dep_cache=deps.cache_root(),
             )
             outputs["bin"] = str(staged)
             binary = staged

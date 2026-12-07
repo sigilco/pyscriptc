@@ -2,3 +2,12 @@
 /compat  /compat/  308
 /compare  /compare/  308
 /receipts  /receipts/  308
+/examples /examples/ 308
+/compare/nuitka    /compare/nuitka/    308
+/compare/pyinstaller    /compare/pyinstaller/    308
+/compare/cython    /compare/cython/    308
+/compare/mypyc    /compare/mypyc/    308
+/compare/codon    /compare/codon/    308
+/compare/numba    /compare/numba/    308
+/compare/pypy    /compare/pypy/    308
+/playground /playground/ 308

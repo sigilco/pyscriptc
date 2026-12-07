@@ -66,6 +66,7 @@ EXPR_KINDS = {
     "cast",
     "contains",
     "closure",
+    "tuple-const",
 }
 STMT_KINDS = {"assign", "if", "while", "return", "expr", "pass", "setitem", "setattr", "try", "raise"}
 # Kinds that would import a JavaScript object model. Named so a reused
@@ -313,6 +314,12 @@ def validate_expr(expr: Any, where: str) -> None:
             raise IRError(f"{where}: call needs args")
         for i, arg in enumerate(args):
             validate_expr(arg, f"{where}.args[{i}]")
+    elif kind == "tuple-const":
+        elems = expr.get("elems")
+        if not isinstance(elems, list):
+            raise IRError(f"{where}: tuple-const needs elems")
+        for i, elem in enumerate(elems):
+            validate_expr(elem, f"{where}.elems[{i}]")
     elif kind == "list":
         elems = expr.get("elems")
         if not isinstance(elems, list):

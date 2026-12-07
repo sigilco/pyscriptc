@@ -1,0 +1,17 @@
+---
+// Final CTA: the agent setup button and the one-command assess snippet.
+import { useI18n } from "../../i18n";
+import AgentButton from "./AgentButton.astro";
+
+const i18n = useI18n();
+---
+
+<section class="ld-wrap ld-cta" aria-labelledby="landing-cta">
+  <h2 id="landing-cta" class="ld-h2">{i18n.landing.ctaHeading}</h2>
+  <div>
+    <AgentButton phLabel="final_agent" />
+  </div>
+  <div class="ld-cta-term">
+    <pre><code>{i18n.landing.ctaCmd}</code></pre>
+  </div>
+</section>

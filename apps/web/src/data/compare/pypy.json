@@ -1,0 +1,81 @@
+{
+  "slug": "pypy",
+  "name": "PyPy",
+  "kind": "Python implementation",
+  "cardLine": "Pick PyPy if: you want untyped code faster, with no build step.",
+  "title": "pyscriptc or PyPy: which should run your Python?",
+  "description": "PyPy runs standard Python on its own JIT virtual machine with no build step; pyscriptc compiles a typed subset to a standalone native binary. Which should run your Python, and when.",
+  "shortAnswer": "Choose PyPy if you want untyped Python to run faster with no build step, distributed as an interpreter runtime. Choose pyscriptc if you want a compiled native file for typed code and no interpreter on the target at all.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You want to ship a file, not install an interpreter",
+    "You want the build to name what it cannot compile"
+  ],
+  "picksTool": [
+    "Your code is untyped and you will not annotate it",
+    "No build step is a requirement",
+    "C-extension coverage is not critical for your app"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Standard Python",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "An interpreter runtime, not a binary of your program",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "No",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "Compatible with caveats; C extensions run through cpyext",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Runs as written; warmup cost up front",
+      "src": [0, 1]
+    }
+  ],
+  "howWeChecked": "PyPy facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "PyPy website and documentation",
+      "url": "https://www.pypy.org/"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in PyPy alternative?",
+      "a": "No. PyPy is a Python implementation: it replaces the interpreter your program runs on. pyscriptc replaces the deployment: it compiles a typed subset into a file that needs no interpreter. Different axes.",
+      "src": [0]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite. The comparison guide's single-machine micro-benchmark ran the dict-heavy task through PyPy in 0.67s against 0.96s for Python 3.14, with warmup included; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. PyPy runs your program as written; pyscriptc compiles the typed subset of it. Neither changes your source language.",
+      "src": []
+    }
+  ]
+}

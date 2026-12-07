@@ -1,0 +1,81 @@
+{
+  "slug": "codon",
+  "name": "Codon",
+  "kind": "Ahead-of-time compiler",
+  "cardLine": "Pick Codon if: numeric code, and Codon's own semantics are fine.",
+  "title": "pyscriptc or Codon: which should compile your Python?",
+  "description": "Codon compiles Python-like source to native executables with inferred types and its own semantics; pyscriptc compiles a typed subset pinned to Python semantics. Which should compile your Python, and when.",
+  "shortAnswer": "Choose Codon if your workload is numeric and statically inferable and you accept its documented semantic differences. Choose pyscriptc if you want Python semantics as the target within the subset, written annotations, and a named diagnostic for every construct outside it.",
+  "picksPyscriptc": [
+    "You want Python semantics, not C-style numerics",
+    "You want every out-of-subset construct named at compile time",
+    "You want untyped imports delegated to an embedded Python"
+  ],
+  "picksTool": [
+    "Your code is numeric and statically inferable",
+    "You accept Codon's documented semantic differences",
+    "You want type inference instead of written annotations"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Python-like source, types inferred",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "Native executable or extension module",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "No; types are inferred and monomorphized",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset pinned to Python semantics",
+      "tool": "Explicitly not a drop-in replacement: 64-bit int, C-style numerics",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Static checking forbids monkey-patching and heterogeneous containers",
+      "src": [0, 1]
+    }
+  ],
+  "howWeChecked": "Codon facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "Codon documentation",
+      "url": "https://docs.exaloop.io/codon"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in Codon alternative?",
+      "a": "No. Codon is the closest sibling: both produce native executables from a Python subset. The difference is the anchor: Codon's docs state it is not a drop-in Python replacement, while pyscriptc pins Python semantics as the target inside its subset.",
+      "src": [0, 1]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite, so this page ranks neither. The comparison guide carries one micro-benchmark run on a single machine; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Neither changes your source language; the question is which semantics you want the compiled program to keep.",
+      "src": []
+    }
+  ]
+}

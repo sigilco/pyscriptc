@@ -153,7 +153,8 @@ def test_receipt_assess_and_run_report_agree(tmp_path: Path) -> None:
     assert proc.returncode == 0, proc.stderr
     run_report = json.loads(rep_file.read_text(encoding="utf-8"))
 
-    # Agreement
+    # Agreement: assess and the run report one plane map, demotedBy
+    # bookkeeping included (issue #1616).
     assert assess_report["planeMap"] == run_report["planeMap"]
     assert assess_report["summary"]["requiresLibpython"] == run_report["requiresLibpython"]
 

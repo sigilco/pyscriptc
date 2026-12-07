@@ -58,7 +58,10 @@ def test_a_build_with_no_manifest_has_the_master_link_line(tmp_path: Path) -> No
     link = record[-1]
     assert link[0] == "clang"
     # every argument is a runtime object, then the fixed tail
-    objects = link[1:-3]
+    payload = link[1:-3]
+    linker_gc = [arg for arg in payload if arg in {"-Wl,--gc-sections", "-Wl,-dead_strip"}]
+    objects = [arg for arg in payload if arg not in linker_gc]
+    assert len(linker_gc) == 1
     assert objects, "no objects on the link line"
     for obj in objects:
         assert obj.endswith(".o"), obj

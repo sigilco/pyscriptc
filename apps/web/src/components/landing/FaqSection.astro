@@ -1,0 +1,20 @@
+---
+// FAQ: straight answers, no accordion, no subtitles.
+import { useI18n } from "../../i18n";
+
+const i18n = useI18n();
+---
+
+<section class="ld-wrap ld-faq" aria-labelledby="landing-faq">
+  <div class="ld-h2-row">
+    <h2 id="landing-faq" class="ld-h2">{i18n.landing.faqHeading}</h2>
+  </div>
+  <div class="ld-rows">
+    {i18n.landing.faq.map((item) => (
+      <div class="ld-row">
+        <span class="ld-row-name">{item.q}</span>
+        <span class="ld-row-desc">{item.a}</span>
+      </div>
+    ))}
+  </div>
+</section>

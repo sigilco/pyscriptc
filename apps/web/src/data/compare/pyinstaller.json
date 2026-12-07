@@ -1,0 +1,85 @@
+{
+  "slug": "pyinstaller",
+  "name": "PyInstaller",
+  "kind": "Application bundler",
+  "cardLine": "Pick PyInstaller if: you want to bundle an existing app with its interpreter.",
+  "title": "pyscriptc or PyInstaller: which should package your Python?",
+  "description": "PyInstaller bundles a Python app and its dependencies so it runs without Python installed; pyscriptc compiles a typed subset to a native binary. Facts pending review.",
+  "shortAnswer": "Choose PyInstaller if you want to package an existing Python application, dependencies included, so it runs on machines without Python installed. Choose pyscriptc if the program is typed and you want a native executable with no interpreter packaged inside.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You want one small native file, not a bundle that carries an interpreter",
+    "You want compile-time refusals that name the line"
+  ],
+  "picksTool": [
+    "Your app is untyped or dynamic and must ship as written",
+    "You need to package an existing app with its dependencies",
+    "You want a one-folder or one-file bundle per platform"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Standard Python, packaged as bytecode",
+      "src": [1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "One-folder or one-file bundle carrying the interpreter",
+      "src": [1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "No",
+      "src": [0]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "Runs on the bundled Python, so behavior matches that Python",
+      "src": [1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Packaged as written",
+      "src": [1]
+    }
+  ],
+  "howWeChecked": "PyInstaller is not covered by our comparison guide yet, so every PyInstaller claim on this page comes from the PyInstaller manual and the page is marked facts pending review. pyscriptc facts come from this repository. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "PyInstaller manual",
+      "url": "https://pyinstaller.org/en/stable/"
+    },
+    {
+      "label": "PyInstaller operating modes",
+      "url": "https://pyinstaller.org/en/stable/operating-mode.html"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": true,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in PyInstaller alternative?",
+      "a": "No. PyInstaller packages an app together with its interpreter; pyscriptc compiles a typed subset to native code. A program pyscriptc cannot compile stays with PyInstaller.",
+      "src": [1]
+    },
+    {
+      "q": "Which produces a smaller download?",
+      "a": "A PyInstaller bundle carries the interpreter and your dependencies inside the package; a pyscriptc binary has no interpreter inside. We have not measured both on the same app, so this page states the shapes, not sizes.",
+      "src": [1]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Neither changes your source language.",
+      "src": []
+    }
+  ]
+}

@@ -36,7 +36,8 @@ _OPEN = {"r": 1, "w": 2, "rb": 3, "wb": 4, "a": 5, "ab": 6}
 # spellings: case folded, `_` read as `-`); the value rides the open call as
 # a codec nibble above the mode code (UTF-8 0, ASCII 1, Latin-1 2) and the
 # runtime decodes on the way up and encodes on the way down. Any other
-# codec is a PS2001 fence naming the supported three.
+# codec is a PS2001 fence naming the supported three. `errors=` carries the
+# strict/replace/ignore policy as bits 8-9 of the same mode word.
 _OPEN_ENCODINGS = {
     "utf-8": 0,
     "utf8": 0,
@@ -50,6 +51,8 @@ _OPEN_ENCODINGS = {
     "l1": 2,
 }
 _ENC_SHIFT = 4
+_ERR_SHIFT = 8
+_OPEN_ERRORS = {"strict": 0, "replace": 1, "ignore": 2}
 
 
 def _open_encoding(value: Any) -> int | None:
@@ -269,9 +272,13 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if any(kw.arg is None for kw in node.keywords):
         lo.fail(node, "PS2002", "**kwargs are not lowered")
     codec = 0
+    errors = 0
+    encoding_seen = False
+    errors_seen = False
     codec_expr: ast.expr | None = None
     for kw in node.keywords:
         if kw.arg == "encoding":
+            encoding_seen = True
             found = _open_encoding(kw.value.value) if isinstance(kw.value, ast.Constant) else None
             if len(node.args) > 2:
                 lo.fail(kw, "PS2001", "open encoding= is utf-8, ascii, or latin-1")
@@ -285,12 +292,20 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 codec_expr = kw.value
             else:
                 codec = found
+        elif kw.arg == "errors":
+            errors_seen = True
+            if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, str):
+                lo.fail(kw, "PS2001", "open errors= takes a strict, replace, or ignore string literal")
+            found_errors = _OPEN_ERRORS.get(kw.value.value.lower())
+            if found_errors is None:
+                lo.fail(kw, "PS2001", "open errors= is strict, replace, or ignore")
+            errors = found_errors
         elif kw.arg == "mode":
             if slots[1] is not None:
                 lo.fail(kw, "PS2003", "mode given more than once")
             slots[1] = kw.value
         else:
-            lo.fail(kw, "PS2003", f"open keyword {kw.arg} is not lowered; open lowers encoding= only")
+            lo.fail(kw, "PS2003", f"open keyword {kw.arg} is not lowered; open lowers encoding= and errors= only")
     if slots[0] is None:
         lo.fail(node, "PS2003", "open expects a path and an optional mode literal")
     path = lo._expr(slots[0])
@@ -305,8 +320,10 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if mode not in _OPEN:
         lo.fail(node, "PS2001", "open mode is not lowered")
     cls = "BytesIO" if "b" in mode else "TextIO"
-    if codec and "b" in mode:
+    if encoding_seen and "b" in mode:
         lo.fail(node, "PS2001", "binary mode doesn't take an encoding argument")
+    if errors_seen and "b" in mode:
+        lo.fail(node, "PS2001", "binary mode doesn't take an errors argument")
     if codec_expr is not None:
         # The variable encoding (issue #415, the library receipt): the
         # codec lookup is a runtime fact, and the open takes the codec
@@ -316,6 +333,7 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lo.fail(codec_expr, "PS2001", "open encoding= is utf-8, ascii, or latin-1")
         codec_value = lo._abi_call("io", "codec", [name], _t_leaf("int"), "ps_io_codec", span)
         code = _const_int(_OPEN[mode], span)
-        return lo._abi_call("io", "open", [path, code, codec_value], _class(cls), "ps_io_open_enc", span)
-    code = _const_int(_OPEN[mode] | (codec << _ENC_SHIFT), span)
+        err_value = _const_int(errors, span)
+        return lo._abi_call("io", "open", [path, code, codec_value, err_value], _class(cls), "ps_io_open_enc", span)
+    code = _const_int(_OPEN[mode] | (codec << _ENC_SHIFT) | (errors << _ERR_SHIFT), span)
     return lo._abi_call("io", "open", [path, code], _class(cls), "ps_io_open", span)

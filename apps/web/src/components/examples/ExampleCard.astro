@@ -1,0 +1,58 @@
+---
+// One card on /examples/: title, lane badge, one-line description, the exact
+// compile command, the run line and the output the compiled binary really
+// printed (or the note saying why it could not run). The primary action
+// copies the compile command for a local build; the secondary deep-links
+// into the playground. All content comes from src/data/examples.json,
+// which scripts/gen_examples_data.py regenerates by invoking the compiler.
+import { useI18n } from "../../i18n";
+
+interface ExampleEntry {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  lane: "native" | "island" | "blocked";
+  source: string;
+  excerpt: string;
+  command: string;
+  run: string;
+  output: string | null;
+  note?: string;
+}
+
+interface Props {
+  entry: ExampleEntry;
+  playgroundHref?: string;
+}
+
+const { entry, playgroundHref = "/playground/" } = Astro.props;
+const i18n = useI18n();
+const laneLabel = i18n.examples.lanes[entry.lane] ?? entry.lane;
+---
+
+<article class="example-card" data-category={entry.category} data-example={entry.id}>
+  <header class="example-card-head">
+    <h3>{entry.title}</h3>
+    <span class={`lane-badge lane-${entry.lane}`}>
+      <span class="lane-dot" aria-hidden="true"></span>
+      {laneLabel}
+    </span>
+  </header>
+  <p class="example-desc">{entry.description}</p>
+  <pre class="example-term"><code><span class="term-prompt">$</span> {entry.command}
+<span class="term-prompt">$</span> {entry.run}
+{entry.output !== null ? <span class="term-out">{entry.output}</span> : <span class="term-note">{entry.note}</span>}{entry.output !== null && entry.note ? <span class="term-note">{"\n"}{entry.note}</span> : null}</code></pre>
+  <footer class="example-card-foot">
+    <span class="example-source">
+      {i18n.examples.sourceLabel}: <code>{entry.source}</code>
+    </span>
+    <span class="example-actions">
+      <button type="button" class="example-copy" data-copy-text={entry.command}>
+        <span data-copy-label>{i18n.examples.copyCommand}</span>
+      </button>
+      <a class="example-try" href={playgroundHref}>{i18n.examples.tryBrowser}</a>
+    </span>
+    <span class="sr-only" aria-live="polite" data-copy-status></span>
+  </footer>
+</article>

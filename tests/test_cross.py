@@ -20,7 +20,7 @@ HELLO_LL = ROOT / "packaging" / "zig" / "hello.ll"
 
 def _zig_works(monkeypatch: pytest.MonkeyPatch) -> None:
     """The `zig` candidate on PATH probes as runnable (the tests fake the path)."""
-    monkeypatch.setattr(zigshim, "probe_zig", lambda _path: True)
+    monkeypatch.setattr(zigshim, "zig_version", lambda _path: "0.17.0")
 
 
 def _is_pe(path: Path) -> bool:
@@ -278,6 +278,7 @@ def test_default_driver_prefers_the_wheel_zig(monkeypatch: pytest.MonkeyPatch) -
 
     monkeypatch.setattr(shutil, "which", lambda _cmd: None)
     monkeypatch.setattr(zigshim, "resolve_zig", lambda: "/home/u/.cache/pyscriptc/shim/zig")
+    monkeypatch.setattr(zigshim, "probe_zig", lambda _path: True)
     assert _resolve_default_driver() == "zig"
     from pyscriptc import doctor
 
@@ -347,3 +348,32 @@ def test_ps4305_is_registered_for_explain() -> None:
     assert text is not None
     assert "PS4305" in text
     assert "Windows" in text
+
+
+def test_default_driver_falls_back_to_clang_for_an_old_zig(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def fake_which(cmd: str) -> str | None:
+        return f"/usr/bin/{cmd}" if cmd in ("zig", "clang") else None
+
+    monkeypatch.setattr(shutil, "which", fake_which)
+    monkeypatch.setattr(sys, "platform", "darwin")
+    monkeypatch.setattr(zigshim, "zig_version", lambda _path: "0.14.1")
+    assert _resolve_default_driver() == "clang"
+    err = capsys.readouterr().err
+    assert "0.14.1" in err
+    assert "supported range" in err
+    assert "falling back to clang" in err
+
+
+def test_require_toolchain_explicit_zig_rejects_an_old_zig(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(shutil, "which", lambda cmd: "/usr/bin/zig" if cmd == "zig" else None)
+    monkeypatch.setattr(zigshim, "ensure_on_path", lambda: True)
+    monkeypatch.setattr(zigshim, "zig_version", lambda _path: "0.14.1")
+    args = argparse.Namespace(run=True, emit="bin", driver="zig")
+    with pytest.raises(IRError) as excinfo:
+        _require_toolchain(args)
+    message = str(excinfo.value)
+    assert "0.14.1" in message
+    assert zigshim.SUPPORTED_ZIG_RANGE in message
+    assert "--driver clang" in message

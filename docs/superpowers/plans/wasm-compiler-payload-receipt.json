@@ -1,0 +1,31 @@
+{
+  "generatedAt": "2026-12-06T11:34:22Z",
+  "baseline": {
+    "receipt": "docs/superpowers/plans/wasm-compiler-spike-receipt.json",
+    "firstActivationEstimateBytes": 31910761
+  },
+  "current": {
+    "staticZstdBytes": 19309085,
+    "pyodideTransferEstimateBytes": 6432504,
+    "firstActivationEstimateBytes": 25741589,
+    "targetBudgetBytes": 26214400,
+    "hardBudgetBytes": 36700160
+  },
+  "reduction": {
+    "bytes": 6169172,
+    "mib": 5.88
+  },
+  "localTiming": {
+    "coldActivationMs": 3753,
+    "warmActivationMs": 3483,
+    "compileRunMs": 613,
+    "outputProof": "sum 6 sqrt 4 sha ba7816bf; median of three warm local Chromium rounds",
+    "ok": true
+  },
+  "techniques": [
+    "zstd-compressed pinned compiler assets decoded in the toolchain worker",
+    "runtime C/H sources excluded from the Python compiler payload because the browser links prebuilt runtime objects",
+    "zstd-compressed compiler payload extracted through Python 3.14 compression.zstd in Pyodide",
+    "host-only CLI, checker-subprocess, dependency, packaging, cache, MIR, config-filesystem, coverage-report, typed-IR-hash, FFI-manifest-parser, mobile-toolchain, LLVM-link-driver, debug-metadata, and toolchain-shim modules excluded from the browser kernel payload"
+  ]
+}

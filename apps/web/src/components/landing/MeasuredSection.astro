@@ -1,0 +1,80 @@
+---
+// Measured block: peak memory and wall time on the compute-loop group,
+// pyscriptc vs Python, from benchmarks/baseline/reference.json. Bars are
+// shares of the Python value; the numbers are formatted at build time.
+import { siteLinks } from "../../config/links";
+import { useI18n } from "../../i18n";
+import { landingBench } from "../../lib/benchmarks";
+
+const i18n = useI18n();
+
+interface Versus {
+  label: string;
+  native: string;
+  python: string;
+  nativeShare: number;
+  nativePct: number;
+}
+
+const share = (native: number, python: number) =>
+  python === 0 ? 0 : Math.min(Math.max(native / python, 0), 1);
+
+const memoryShare = share(landingBench.nativePeakMB, landingBench.pythonPeakMB);
+const timeShare = share(landingBench.nativeWallMs, landingBench.pythonWallMs);
+
+const rows: Versus[] = [
+  {
+    label: i18n.landing.metricMemory,
+    native: `${landingBench.nativePeakMB.toFixed(1)} MB`,
+    python: `${landingBench.pythonPeakMB.toFixed(1)} MB`,
+    nativeShare: memoryShare,
+    nativePct: Math.round(memoryShare * 100),
+  },
+  {
+    label: i18n.landing.metricTime,
+    native: `${landingBench.nativeWallMs.toFixed(2)} ms`,
+    python: `${landingBench.pythonWallMs.toFixed(1)} ms`,
+    nativeShare: timeShare,
+    nativePct: Math.round(timeShare * 100),
+  },
+];
+---
+
+<section class="ld-wrap" aria-labelledby="landing-measured">
+  <div class="ld-h2-row">
+    <h2 id="landing-measured" class="ld-h2">{i18n.landing.measuredHeading}</h2>
+    <a
+      href={`${siteLinks.docs}project/method-and-data/`}
+      class="ld-link"
+      data-ph-event="outbound_click"
+      data-ph-label="landing_method_data"
+    >
+      {i18n.landing.measuredLink}
+    </a>
+  </div>
+  {rows.map((row) => (
+    <div class="ld-versus">
+      <div class="ld-versus-label">{row.label}</div>
+      <p class="sr-only">
+        {i18n.landing.barRatio(i18n.landing.seriesNative, row.nativePct, i18n.landing.seriesPython)}
+      </p>
+      <div class="ld-bar-line">
+        <span class="ld-bar-who">{i18n.landing.seriesNative}</span>
+        <span class="ld-bar-track">
+          <span
+            class="ld-bar-fill ld-bar-fill--native"
+            style={`width:${Math.max(row.nativeShare * 100, 3).toFixed(1)}%`}
+          ></span>
+        </span>
+        <b class="ld-bar-value">{row.native}</b>
+      </div>
+      <div class="ld-bar-line">
+        <span class="ld-bar-who">{i18n.landing.seriesPython}</span>
+        <span class="ld-bar-track">
+          <span class="ld-bar-fill ld-bar-fill--python" style="width:100%"></span>
+        </span>
+        <b class="ld-bar-value">{row.python}</b>
+      </div>
+    </div>
+  ))}
+</section>

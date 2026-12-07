@@ -16,6 +16,7 @@ from typing import Any
 from pyscriptc.lower._core import _CMP, Fence
 from pyscriptc.lower._stdlib_shared import _ERASED_MODULES, _module_assigned, _release_erased_import
 from pyscriptc.lower._stmt import _is_docstring, _is_main_guard
+from pyscriptc.stdlib_queue import PACK_MODULES, canonical_module, module_status
 from pyscriptc.target import TARGET_VERSION_INFO
 
 
@@ -57,6 +58,11 @@ class EntryMixin:
         # `_script_line` here is the input the scan needs. The slot itself
         # still binds in the deferred pass; this only names it.
         self._scan_module_call_assigns(live)
+        for stmt in live:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                self._module_assign_exprs.setdefault(stmt.targets[0].id, stmt.value)
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                self._module_assign_exprs.setdefault(stmt.target.id, stmt.value)
         for stmt in live:
             if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
                 continue
@@ -130,13 +136,34 @@ class EntryMixin:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 hidden.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and n.id in bound)
         mutated: set[str] = set()
+        prebound: set[str] = set()
+        if self._script_line is not None:
+            for stmt in live:
+                if stmt.lineno >= self._script_line:
+                    break
+                if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+                    prebound.update(t.id for t in targets if isinstance(t, ast.Name))
+        constant_initial: set[str] = set()
+        for stmt in live:
+            if isinstance(stmt, ast.AnnAssign):
+                value = stmt.value
+                targets = [stmt.target]
+            elif isinstance(stmt, ast.Assign):
+                value = stmt.value
+                targets = list(stmt.targets)
+            else:
+                continue
+            if isinstance(value, ast.Constant):
+                constant_initial.update(t.id for t in targets if isinstance(t, ast.Name))
+        entry_stores: dict[str, int] = {}
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
             if self._script_line is not None and stmt.lineno >= self._script_line:
                 for n in ast.walk(stmt):
                     if isinstance(n, ast.Name) and n.id in bound and isinstance(n.ctx, (ast.Store, ast.Del)):
-                        mutated.add(n.id)
+                        entry_stores[n.id] = entry_stores.get(n.id, 0) + 1
             for n in ast.walk(stmt):
                 if (
                     isinstance(n, ast.Subscript)
@@ -145,6 +172,12 @@ class EntryMixin:
                     and isinstance(n.ctx, (ast.Store, ast.Del))
                 ):
                     mutated.add(n.value.id)
+        for name, count in entry_stores.items():
+            # A non-literal initializer must execute inside the entry even
+            # when this is its first binding, so only a literal first binding
+            # may stay a module constant; a later store still diverts it.
+            if count > (0 if name in prebound or name not in constant_initial else 1):
+                mutated.add(name)
         return mutated - hidden
 
     def _entry_function(self, stmts: list[ast.stmt], functions: list[ast.FunctionDef]) -> list[ast.FunctionDef]:
@@ -303,6 +336,12 @@ class EntryMixin:
                 live.append(stmt)
                 _release_erased_import(stmt, rebound)
                 continue
+            if isinstance(stmt, ast.Try) and self._bind_optional_import_try(stmt, fences):
+                # An import-only optional-dependency try is compile-time
+                # binding information, not script text: the branch choice is
+                # fixed by the closed import table, so the Try itself leaves
+                # no runtime statement behind.
+                continue
             if _is_main_guard(stmt):
                 if self._is_main_module():
                     # C3: the canonical guard's body is live script text. It joins
@@ -334,6 +373,62 @@ class EntryMixin:
             live.append(stmt)
             rebound.update(_module_assigned(stmt))
         return live
+
+    def _bind_optional_import_try(self, stmt: ast.Try, fences: list[Fence]) -> bool:
+        """Bind the static branch of an import-only optional-dependency guard."""
+
+        if stmt.orelse or stmt.finalbody or len(stmt.handlers) != 1:
+            return False
+        handler = stmt.handlers[0]
+        if not _is_import_error_handler(handler.type):
+            return False
+        if not stmt.body or not handler.body:
+            return False
+        if not all(isinstance(part, (ast.Import, ast.ImportFrom)) for part in stmt.body):
+            return False
+        if not all(isinstance(part, (ast.Import, ast.ImportFrom)) for part in handler.body):
+            return False
+        try_modules = _absolute_import_modules(stmt.body)
+        if try_modules is None:
+            return False
+        missing_name: str | None = None
+        prefix: list[ast.stmt] = []
+        for part in stmt.body:
+            part_modules = _absolute_import_modules([part]) or []
+            missing = next((name for name in part_modules if not self._closed_import_module(name)), None)
+            if missing is not None:
+                missing_name = missing
+                break
+            prefix.append(part)
+        chosen = [*prefix, *handler.body] if missing_name is not None else stmt.body
+        inner: list[Fence] = []
+        for part in chosen:
+            if isinstance(part, ast.Import):
+                self._bind_import(part, inner)
+            else:
+                self._bind_from(part, inner)
+        fences.extend(inner)
+        if missing_name is not None:
+            name = missing_name
+            note = (
+                f"note: PS3098 ({name}): optional import fallback uses the except ImportError branch; "
+                f"{name} is not probed at runtime (docs/reference/divergences.md #114)"
+            )
+            if note not in self.module_notes:
+                self.module_notes.append(note)
+        return True
+
+    def _closed_import_module(self, name: str) -> bool:
+        """True when the compiler binds this module without the island."""
+
+        root = name.split(".", 1)[0]
+        if name == "__future__" or name in _ERASED_MODULES or root in _ERASED_MODULES:
+            return True
+        if self._ffi_module(name) is not None:
+            return True
+        if self._is_own_package(name) or self._is_program_module(name):
+            return True
+        return canonical_module(name) in PACK_MODULES or module_status(name) is not None
 
     def _static_branch(self, stmt: ast.If, rebound: set[str]) -> list[ast.stmt] | None:
         held = self._version_holds(stmt.test)
@@ -416,6 +511,27 @@ class EntryMixin:
             and not binding.rooted
             and not binding.queued
         )
+
+
+def _absolute_import_modules(statements: list[ast.stmt]) -> list[str] | None:
+    names: list[str] = []
+    for stmt in statements:
+        if isinstance(stmt, ast.Import):
+            names.extend(alias.name for alias in stmt.names)
+            continue
+        if isinstance(stmt, ast.ImportFrom):
+            if stmt.level or not stmt.module:
+                return None
+            names.append(stmt.module)
+    return names
+
+
+def _is_import_error_handler(node: ast.expr | None) -> bool:
+    if isinstance(node, ast.Name):
+        return node.id in {"ImportError", "ModuleNotFoundError"}
+    if isinstance(node, ast.Tuple):
+        return any(_is_import_error_handler(elt) for elt in node.elts)
+    return False
 
 
 def _is_int_const(node: ast.expr) -> bool:

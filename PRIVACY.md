@@ -4,16 +4,18 @@ pyscriptc collects anonymous usage metrics to help the maintainers understand ho
 
 ## What is collected
 
-When telemetry is enabled (it is on by default in release builds, off in CI and a no-op in dev checkouts), the tool sends one event per invocation over HTTPS to PostHog EU (hosted in Frankfurt, Germany):
+When telemetry is enabled (it is on by default in release builds and a no-op in dev checkouts), the tool sends usage events for an invocation over HTTPS to PostHog EU (hosted in Frankfurt, Germany):
 
 - The subcommand you ran (for example `compile` or `coverage`)
 - The pyscriptc version and the CPython version (major.minor only)
 - The operating system platform
-- Whether the event comes from our own traffic (`internal`): a source checkout or editable install, `PYSC_INTERNAL=1`, or CI. CI never sends events; the flag marks maintainer smoke runs so they can be excluded from the dashboard.
-- For `compile` and `coverage`: the outcome (`ok`, `fences`, `check-failed`, `lower-error`, `build-error`), the duration in milliseconds, and aggregate fence counts with diagnostic family names
+- Whether the event comes from our own traffic (`internal`): a source checkout, an editable install or `PYSC_INTERNAL=1` (maintainer smoke runs set it so they can be excluded from the dashboard). Events sent from a CI environment carry `ci = true`.
+- For `compile`: the outcome (`ok`, `fences`, `check-failed`, `lower-error`, `build-error`), the duration in milliseconds, and aggregate fence counts with diagnostic family names
+- For `coverage`: aggregate fence counts with diagnostic family names
+- For `explain` and `coverage`: whether the explain-tier command succeeded (`ok`, `unknown-code` or `fences`), never the diagnostic code argument or a file detail
 - A randomly generated anonymous install id (a uuid4 stored only in `~/.config/pyscriptc/telemetry-id`)
 
-The full field-by-field list is in the [telemetry guide](https://pyscriptc.pages.dev/guide/telemetry/).
+The full field-by-field list is in the [telemetry guide](https://pyscriptc.dev/guide/telemetry/).
 
 ## Website analytics
 

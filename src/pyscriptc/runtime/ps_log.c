@@ -30,6 +30,12 @@ void ps_log_new(int64_t n, const char *name, PsLogger *out) {
     out->name.data[n] = '\0';
 }
 
+PsLogger *ps_log_new_ptr(int64_t n, const char *name) {
+    PsLogger *out = ps_alloc((int64_t)sizeof(PsLogger));
+    ps_log_new(n, name, out);
+    return out;
+}
+
 static void ps_log_emit(int64_t n, const char *msg) {
     ps_stderr_write(n, msg);
     ps_stderr_write(1, "\n");

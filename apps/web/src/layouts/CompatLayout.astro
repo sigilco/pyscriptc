@@ -7,6 +7,7 @@ import React from "react";
 import { HeaderPillNav } from "../components/HeaderPillNav";
 import Footer from "../components/Footer.astro";
 import Analytics from "../components/Analytics.astro";
+import ThemeScript from "../components/ThemeScript.astro";
 import "../styles/global.css";
 import "../styles/compat.css";
 
@@ -17,7 +18,7 @@ interface Props {
 const { title = "Are We Native Yet? · pyscriptc" } = Astro.props;
 const description =
   "Live compatibility status of pyscriptc: which builtins, standard-library modules, language features and PyPI packages compile to native code today.";
-const url = "https://pyscriptc.pages.dev/compat/";
+const url = "https://pyscriptc.dev/compat/";
 ---
 
 <!doctype html>
@@ -34,7 +35,7 @@ const url = "https://pyscriptc.pages.dev/compat/";
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={url} />
-    <meta property="og:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta property="og:image" content="https://pyscriptc.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -44,11 +45,12 @@ const url = "https://pyscriptc.pages.dev/compat/";
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta name="twitter:image" content="https://pyscriptc.dev/og-image.png" />
     <slot name="head" />
+    <ThemeScript />
   </head>
-  <body class="compat-body">
-    <HeaderPillNav client:load theme="dark" docsUrl="/docs/" compatUrl="/compat/" compareUrl="/compare/" receiptsUrl="/receipts/" />
+  <body data-spa-enabled="false" class="compat-body">
+    <HeaderPillNav client:load active="compat" docsUrl="/docs/" compatUrl="/compat/" />
     <div class="compat-nav-spacer" aria-hidden="true"></div>
     <main class="container compat-page">
       <slot />

@@ -23,7 +23,7 @@ from pyscriptc.builtins import EXCEPTIONS, USER_EXC_BASE
 from pyscriptc.classids import ClassIdTable
 from pyscriptc.coro import CoroMixin
 from pyscriptc.errors import format_diagnostic, span_of
-from pyscriptc.ffi_manifest import is_handle_type  # noqa: F401  # moved-verbatim import
+from pyscriptc.ffitypes import is_handle_type  # noqa: F401  # moved-verbatim import
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version, types_equal
 from pyscriptc.lower._annotations import _type
 from pyscriptc.lower._boxed_resolve import BoxedResolveMixin
@@ -49,6 +49,7 @@ from pyscriptc.lower._core import (
     _show,
     _type_kind,
     _type_rt,
+    _uses_temp_names,
     module_needs_slot,
 )
 from pyscriptc.lower._coro_adapter import coro_module  # noqa: F401  # moved-verbatim import
@@ -68,7 +69,6 @@ from pyscriptc.lower._stmt import (
     _stmt_breaks_this_loop,
     _stmt_continues_this_loop,
 )
-from pyscriptc.mobile import MOBILE_EXCLUDED_SYMBOLS, is_mobile_target, mobile_fence_hint
 from pyscriptc.roots import RootSet
 from pyscriptc.stdlib_queue import (
     PACK_MODULES,
@@ -79,6 +79,7 @@ from pyscriptc.stdlib_queue import (
     staged_resources,
 )
 from pyscriptc.stdmore import PTR_CLASSES, member_callable, module_constant
+from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
 
@@ -376,6 +377,8 @@ class Lowerer(
         self._tolerated_method_fences: list[Any] = []
         self.prelude: list[dict[str, Any]] = []
         self.constants: dict[str, dict[str, Any]] = {}
+        self._module_frozen_paths: dict[str, str] = {}
+        self._module_assign_exprs: dict[str, ast.expr] = {}
         self.type_aliases: dict[str, str] = {}
         # Erased names imported only under `if TYPE_CHECKING:` (issue #412).
         self.checking_aliases: dict[str, str] = {}
@@ -842,8 +845,10 @@ class Lowerer(
         link an undefined symbol. The fence keeps the same code the desktop
         build gives and adds the mobile reason.
         """
-        if not is_mobile_target(self.target):
+        if not is_mobile_target_name(self.target):
             return
+        from pyscriptc.mobile import mobile_fence_hint
+
         hint = mobile_fence_hint(key)
         if hint is None:
             return
@@ -856,8 +861,10 @@ class Lowerer(
         mobile archive leaves out defines a known set of symbols, so a call
         that names one of them cannot link, whatever the surface is called.
         """
-        if not is_mobile_target(self.target):
+        if not is_mobile_target_name(self.target):
             return
+        from pyscriptc.mobile import MOBILE_EXCLUDED_SYMBOLS, mobile_fence_hint
+
         surface = MOBILE_EXCLUDED_SYMBOLS.get(symbol)
         if surface is None:
             return
@@ -1636,6 +1643,12 @@ class Lowerer(
         else:
             self.global_slots[name] = {"type": typ, "active": False}
         self._activate_slot(name, node)
+        if self.prelude:
+            temps = {str(stmt.get("target")) for stmt in self.prelude if stmt.get("kind") == "assign"}
+            uses_temps = _uses_temp_names(value, temps)
+            self.prelude = []
+            if uses_temps:
+                self.fail(node, "PS2002", "a module assignment with temporary values is not lowered")
         init = self._global_set(name, value, span_of(node, self.filename))
         self.global_inits.append(init["expr"])
 
@@ -2004,6 +2017,11 @@ class Lowerer(
             is_none = self._abi_call("builtins", "dyn.is", [value], {"kind": "bool"}, "ps_dyn_is:0", span)
             return _unary_not_node(is_none, span) if negated else is_none
         if kind not in {"none", "int", "float", "bool", "str", "bytes"}:
+            if not value["type"].get("optional"):
+                # A non-optional heap value is never the None singleton, so
+                # `x is None` is the constant; optional containers keep the
+                # fence because the tag test is not lowered for them.
+                return _const_bool(negated, span)
             self.fail(node, "PS2004", f"{_show(value['type'])} cannot compare with None")
         none = _const_none(span)
         op = "!=" if negated else "=="
@@ -2564,7 +2582,7 @@ def render_fences(module: dict[str, Any], source: str) -> str:
             names.add(def_name)
         return names
 
-    from pyscriptc.coverage import family_of
+    from pyscriptc.fencefamilies import family_of
 
     def _resolves_to(fence: dict[str, Any]) -> set[str]:
         msg: str = fence["message"] if "message" in fence else ""

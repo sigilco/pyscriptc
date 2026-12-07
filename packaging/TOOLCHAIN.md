@@ -6,7 +6,7 @@ The release binary is the compiler, not the toolchain. It lowers Python to textu
 
 | Requirement | Why | Minimum |
 | --- | --- | --- |
-| `zig` (preferred) or `clang` on `PATH` | `link_binary` in `src/pyscriptc/llvm.py` compiles `.ll` and runtime `*.c` objects and links the executable | Zig >= 0.13 (wraps Clang 18+) or Clang >= 15 |
+| `zig` (preferred) or `clang` on `PATH` | `link_binary` in `src/pyscriptc/llvm.py` compiles `.ll` and runtime `*.c` objects and links the executable | Zig >= 0.16.0 and < 0.18.0, or Clang >= 15 |
 | A C library with headers and `libm` | the runtime includes `stdio.h`, `math.h`, `dirent.h`, `dlfcn.h` and friends | Linux: glibc 2.34 or newer plus `libc6-dev` (or distro equivalent) |
 | Nothing else | no Python install, no `pip` | none |
 
@@ -38,7 +38,7 @@ The driver resolution order is:
 3. If `--target` or `PYSC_TARGET` is set (or cross-compiling) -> `zig` (required for bundled sysroots).
 4. If running on Windows (`win32`) -> `zig`.
 5. If a sanitizer is requested (`--sanitize` or `PYSC_SANITIZE`) -> `clang`: `zig cc` compiles with `-fsanitize=` but has no linkable sanitizer runtime, so the link fails with `undefined symbol: ___asan_init`.
-6. If `zig` is found on `PATH` -> `zig`.
+6. If a supported `zig` is found on `PATH` -> `zig`. A broken or out-of-range candidate is reported and skipped.
 7. Fallback to `clang` on macOS/Linux if found on `PATH`.
 8. If neither is found, fails up front with an actionable diagnostic pointing to `pyscriptc doctor` and installation options (`brew install zig`, `winget install zig`, `pip install ziglang` (see the note above), or `clang`).
 
@@ -66,20 +66,20 @@ The compiler bundles `pyrefly` as its default type-checker preflight under `bin/
 
 ## zig cc alternative
 
-`zig cc` can replace `clang` for emitted user programs on macOS and Linux: it is a clang front end, and zig 0.13 or newer wraps clang 18+, which clears the LLVM 15 opaque-pointer floor. Floor: zig >= 0.13 (clang 18); zig >= 0.15 wraps clang 20. Verified on zig 0.16.0 with `-target x86_64-linux-gnu.2.39`, which also pins the exact glibc the output binary needs (`zig targets` lists valid versions). Two usage notes: pass `.ll` files by extension, `zig cc` does not accept clang's `-x ir` flag; and glibc pins need the matching loader at run time, same as any cross-built binary. `packaging/zig/smoke.sh` proves the non-mix and mix paths on every CI run.
+`zig cc` can replace `clang` for emitted user programs on macOS and Linux: it is a clang front end. pyscriptc accepts only the CI-verified range, zig >= 0.16.0 and < 0.18.0, because zig 0.14.1 is runnable but produces confusing undefined-symbol link failures (issue #1448). Verified on zig 0.16.0 with `-target x86_64-linux-gnu.2.39`, which also pins the exact glibc the output binary needs (`zig targets` lists valid versions). Two usage notes: pass `.ll` files by extension, `zig cc` does not accept clang's `-x ir` flag; and glibc pins need the matching loader at run time, same as any cross-built binary. `packaging/zig/smoke.sh` proves the non-mix and mix paths on every CI run.
 
 Not supported under zig cc: Windows-native emitted programs on a Windows host (no Windows runner builds or executes emitted programs anywhere; Windows is experimental cross-compilation from Linux/macOS only, and semantics on Windows are unverified). Static musl targets for mix programs (static musl cannot `dlopen`, so `PYSCRIPTC_MIX_SO` is dead there). A mix `.so` built against a different libc than the emitted binary. Also not in scope: compiling the compiler itself with zig (Nuitka-on-zig is experimental).
 
-Release-note blurb, matching release.yml's draft-body style: "Emitted programs may also be compiled with `zig cc` >= 0.13 instead of `clang`, on macOS and Linux. `zig cc -O2 prog.ll <runtime>/*.c -target x86_64-linux-gnu.2.39 -lm -o out` builds a binary pinned to glibc 2.39. Windows targets (`x86_64-windows-gnu`, `aarch64-windows-gnu`) are experimental cross-compilation: the compiler builds them but no CI job runs the output, and real Windows support is a later milestone. Static-musl mix programs and cross-libc mix .so files are not supported. The released compiler binary is still built with the native per-runner toolchains."
+Release-note blurb, matching release.yml's draft-body style: "Emitted programs may also be compiled with a supported `zig cc` (0.16.0 or 0.17.x) instead of `clang`, on macOS and Linux. `zig cc -O2 prog.ll <runtime>/*.c -target x86_64-linux-gnu.2.39 -lm -o out` builds a binary pinned to glibc 2.39. Windows targets (`x86_64-windows-gnu`, `aarch64-windows-gnu`) are experimental cross-compilation: the compiler builds them but no CI job runs the output, and real Windows support is a later milestone. Static-musl mix programs and cross-libc mix .so files are not supported. The released compiler binary is still built with the native per-runner toolchains."
 
 ### Supported zig versions
 
 | Range | Status | Evidence |
 | --- | --- | --- |
 | < 0.13 | unsupported | wraps clang < 18, below the LLVM 15 opaque-pointer floor |
-| >= 0.13 | claimed floor | derived from the clang version zig wraps, not from a run |
+| >= 0.13 and < 0.16 | unsupported at compile time | runnable, but 0.14.1 produced deterministic undefined-symbol link failures (issue #1448) |
 | 0.16.0 | CI-verified floor | `zig cc emitted-IR smoke (0.16.0)` in `.github/workflows/ci.yml` |
-| 0.17.0 | CI-verified ceiling | `zig cc emitted-IR smoke (0.17.0)`, same job, one matrix leg per version |
+| 0.17.x | CI-verified ceiling | `zig cc emitted-IR smoke (0.17.0)`, same job, one matrix leg per version |
 
 The CI job runs `packaging/zig/smoke.sh` on every supported version (the tier-A cross matrix, the mix `dlopen` path and the host build), so the range is verified on more than one zig version. A new version enters the range by adding it to that matrix with its sha256 pinned from `https://ziglang.org/download/index.json`.
 

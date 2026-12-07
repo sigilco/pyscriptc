@@ -422,8 +422,16 @@ class CallAttrMixin:
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(enc.get("value", "")).lower().replace("-", "").replace("_", "")
-                if enc["kind"] != "const" or value != "utf8":
-                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8' encoding only")
+                if enc["kind"] != "const" or value not in {"utf8", "latin1", "iso88591", "ascii", "usascii"}:
+                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8', 'latin-1' and 'ascii' encodings only")
+                if value in {"ascii", "usascii"}:
+                    node.func.attr = attr + "_ascii"
+                if value in {"latin1", "iso88591"}:
+                    # The encoding choice is compile-time information the
+                    # emitter cannot read back from the runtime argument,
+                    # so the callee name carries it, the way find_from
+                    # carries the start parameter's presence.
+                    node.func.attr = attr + "_latin1"
             if attr == "find" and len(args) == 2:
                 # `s.find(needle, start)` (issue #1246): the runtime's
                 # ps_str_find_from owns the subscript-style start wrap.
@@ -910,7 +918,7 @@ class CallAttrMixin:
         class_name = receiver["type"]["name"]
         if class_name == "Path" and node.func.attr == "read_text" and node.keywords:
             return self._path_read_text(node, span, receiver)
-        if class_name == "Path" and node.func.attr in {"iterdir", "glob"}:
+        if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
             return self._path_mkdir(node, span, receiver)
@@ -987,11 +995,19 @@ class CallAttrMixin:
             seq = self._abi_call("pathlib", "Path.iterdir", [receiver], list_t, "ps_path_iterdir", span)
         else:
             if len(node.args) != 1:
-                self.fail(node, "PS2003", "Path.glob expects 1 argument(s)")
-            pat = self._expr(node.args[0])
+                self.fail(node, "PS2003", f"Path.{node.func.attr} expects 1 argument(s)")
+            pat_node = node.args[0]
+            if node.func.attr == "rglob":
+                # CPython 3.13 spells rglob(pat) as glob("**" / pat): the
+                # recursive component simply prefixes the pattern.
+                pat_node = ast.BinOp(left=ast.Constant(value="**/"), op=ast.Add(), right=pat_node)
+                for sub in ast.walk(pat_node):
+                    sub.lineno, sub.col_offset = node.lineno, node.col_offset
+                    sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
+            pat = self._expr(pat_node)
             if pat["type"]["kind"] != "str":
-                self.fail(node, "PS1003", "Path.glob pattern is str")
-            seq = self._abi_call("pathlib", "Path.glob", [receiver, pat], list_t, "ps_path_glob", span)
+                self.fail(node, "PS1003", f"Path.{node.func.attr} pattern is str")
+            seq = self._abi_call("pathlib", f"Path.{node.func.attr}", [receiver, pat], list_t, "ps_path_glob", span)
         return _mk_iter(self, seq, node, span)
 
     def _path_mkdir(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
@@ -1121,6 +1137,13 @@ class CallAttrMixin:
             if text["type"]["kind"] != "str":
                 self.fail(node, "PS1003", f"Pattern.{name} argument is " + _show(text["type"]) + ", expected str")
             return self._re_opt_match(node, span, name, [pattern, text, flags])
+        if name == "finditer":
+            if len(node.args) != 1:
+                self.fail(node, "PS2003", "Pattern.finditer expects 1 argument(s)")
+            text = self._expr(node.args[0])
+            if text["type"]["kind"] != "str":
+                self.fail(node, "PS1003", "Pattern.finditer argument is " + _show(text["type"]) + ", expected str")
+            return self._re_finditer(node, span, [pattern, text, flags])
         if name in {"sub", "subn"}:
             if len(node.args) not in {2, 3}:
                 self.fail(node, "PS2003", f"Pattern.{name} expects 2-3 argument(s)")
@@ -1192,16 +1215,10 @@ class CallAttrMixin:
             self._reject_keywords(node)
             if len(node.args) != 1:
                 self.fail(node, "PS2003", "list.append expects 1 argument(s)")
-            if receiver["kind"] not in {"name", "attr"}:
-                # A module-level list reads through `ps_global_get_ptr`, which
-                # hands back the shared sequence pointer: the push mutates the
-                # same object the slot holds. An attribute read hands back the
-                # field's own sequence pointer the same way. Other non-name
-                # receivers keep the fence.
-                recv = node.func.value
-                slot = self.global_slots.get(recv.id) if isinstance(recv, ast.Name) else None
-                if slot is None or not slot.get("active"):
-                    self.fail(node, "PS2002", "list.append needs a name")
+            # A receiver of any shape evaluates once and the read hands back
+            # the object's own sequence pointer: the push mutates the same
+            # sequence the container holds, the way CPython mutates the object
+            # the read produced. `hits[k].append(x)` is the deslop.py shape.
             elem = receiver["type"]["elem"]
             value = self._expr(node.args[0], elem)
             if not types_equal(value["type"], elem) and not _any_accepts(elem, value["type"]):

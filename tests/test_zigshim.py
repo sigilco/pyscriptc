@@ -163,11 +163,27 @@ def test_probe_zig_rejects_a_broken_candidate(broken_zig_on_path: Path) -> None:
     assert zigshim.probe_zig(str(broken_zig_on_path)) is False
 
 
-def test_probe_zig_accepts_a_working_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_probe_zig_accepts_a_supported_working_candidate(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     good = tmp_path / "goodzig"
-    good.write_text("#!/bin/sh\necho '0.14.1'\n", encoding="utf-8")
+    good.write_text("#!/bin/sh\necho '0.17.0'\n", encoding="utf-8")
     good.chmod(0o755)
     assert zigshim.probe_zig(str(good)) is True
+
+
+def test_probe_zig_rejects_an_old_but_runnable_candidate(tmp_path: Path) -> None:
+    old = tmp_path / "oldzig"
+    old.write_text("#!/bin/sh\necho '0.14.1'\n", encoding="utf-8")
+    old.chmod(0o755)
+    assert zigshim.zig_version(str(old)) == "0.14.1"
+    assert zigshim.probe_zig(str(old)) is False
+
+
+def test_supported_zig_version_bounds_the_ci_verified_range() -> None:
+    assert zigshim.supported_zig_version("0.16.0")
+    assert zigshim.supported_zig_version("0.17.0")
+    assert not zigshim.supported_zig_version("0.15.2")
+    assert not zigshim.supported_zig_version("0.18.0")
+    assert not zigshim.supported_zig_version("not-a-version")
 
 
 def test_probe_zig_survives_a_missing_candidate(tmp_path: Path) -> None:

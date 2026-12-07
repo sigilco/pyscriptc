@@ -153,6 +153,14 @@ def test_print_file_kwarg_fences() -> None:
     assert "print file= takes sys.stdout or sys.stderr" in fence["message"]
 
 
+def test_call_entry_prints_a_bool_result(tmp_path: Path) -> None:
+    """The synthesized `--call` entry prints a bool return like CPython."""
+    path = write_case(tmp_path, "boolret.py", "def probe() -> bool:\n    return 1 < 2\n")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", str(tmp_path / "boolret"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "True\n"
+
+
 def test_print_file_kwarg_lowers() -> None:
     for stream in ("sys.stdout", "sys.stderr"):
         mod = lower_source(f"import sys\nprint(1, file={stream})\n")

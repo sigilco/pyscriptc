@@ -81,7 +81,18 @@ Field rules:
 - `[[source]]` is either `path` (one C source the target cc compiles) or
   `objects` (prebuilt archives and objects that go straight on the link
   line), never both. The compiler refuses a declared unit that is not on
-  disk (`PS4009`) before the build starts.
+  disk (`PS4009`) before the build starts. `depends` names additional files
+  the unit includes or reads; they do not join the link line, but artifact
+  provenance hashes them so an adapter cannot hide a vendored input behind
+  a preprocessor include.
+- `[backend]` is the pilot capability identity, unstable at `abi = 0`:
+  `name` is the implementation (`bundled-sqlite`), `capability` is the
+  semantic slot it implements (`db.sqlite`), and `version` is the backend
+  implementation version. One compile may resolve a capability to exactly
+  one manifest; duplicate claims are refused. The compile report records the
+  manifest digest, source/object digests and link inputs as artifact
+  provenance. This table is internal until the sqlite, HTTP and crypto lanes
+  prove the contract.
 - Ownership is per-arg, not per-call: a `[[fn]]` entry may carry
   `borrows = ["db"]` / `consumes = ["stmt"]` annotations listing which
   `[[handle]]` args the call borrows vs frees. Default is borrow; only
@@ -131,6 +142,7 @@ CLI's existing handler catches it) with a stable code:
 | `PS4006` | a signature or type is outside the vocabulary |
 | `PS4007` | a name is declared twice, or two manifests claim one module |
 | `PS4008` | a reference names something the manifest does not declare |
+| `PS4017` | the backend capability table or its abi pin is invalid |
 | `PS4009` | a declared source or object path does not exist on disk |
 
 The codes are registered in `src/pyscriptc/diagnostics.py`, so
@@ -423,6 +435,12 @@ differential build.
 
 FTS5 (2026-11-29, issue #1454) keeps that format unchanged. The manifest lists the adapter-owned `ps_sqlite_amalgamation.c`, which defines `SQLITE_ENABLE_FTS5` and includes the pinned `vendor/sqlite3.c` unmodified, so every consumer of the manifest gets the option and the fetch-time hash check is untouched. The object cache keys on a unit's own content, so the unit names the pinned `sqlite3.c` hash and a test holds it equal to `vendor/VENDOR.toml`. A per-source flag key waits for a second adapter that needs one.
 
+### 6b1. The pyscriptc-crypto primitive backend (2026-12-02, issue #1499)
+
+The first security-backend manifest is `packaging/adapters/pyscriptc-crypto/ffi.toml`. It is deliberately not a `cryptography` compatibility pack: the module is `pyscriptc_crypto`, and the surface is the small primitive lane Hermes-shaped applications need first: OpenSSL secure random bytes, HKDF-SHA256 and AES-GCM plus PEM-key RSA/ECDSA SHA-256 signing and verification. AES-GCM carries the authentication tag as the final 16 bytes of the ciphertext byte string, and authentication failure raises `ValueError` rather than releasing unauthenticated plaintext.
+
+This adapter is a backend lane, not a contradiction of the fixed-digest decision. Owned md5/sha1/sha2/HMAC implementations stay in the runtime because they are fixed-format primitives; AEAD, key derivation and later asymmetric operations bind a vetted crypto library. The OpenSSL dependency is explicit in the manifest (`libs = ["crypto"]`) rather than hidden in the compiler driver.
+
 ### 6c. The pyscriptc-arrow data-plane adapter (2026-11-13, issue #1209)
 
 The first data-plane manifest: the Arrow C Data Interface and C Stream
@@ -559,3 +577,26 @@ Tooling:
 - Vendored C trees enlarge every binary that uses them (order 200-500 KB
   per `http-seam-design.md:41-44`); manifests make that opt-in per compile,
   which is the point of `--ffi` being a flag and not ambient.
+
+## 6b2. Foreign binding header proof (2026-12-02)
+
+`--emit binding` now writes `<stem>_binding.h` and `module.modulemap` beside the shared library and ctypes loader.
+The public C symbols are `ps_export_<name>` functions plus `ps_bind_init`, `ps_bind_free` and the `ps_bind_*` error inspection calls.
+A C host can include the header or a Clang-based host can consume the module map without knowing the compiler's internal aggregate calling convention.
+String and bytes values use `ps_bind_str`; returned buffers are owned by the caller and released with `ps_bind_free`.
+The committed consumer tests exercise scalar calls, string ownership and a guarded exception path across that boundary from C and, on a host with Swift, through a Swift consumer importing the generated Clang module.
+
+## 6c. Trusted custom backend manifests (2026-12-02)
+
+A manifest that declares `[backend]` outside the repository-curated `packaging/adapters/` tree is a custom backend.
+Custom backends fail closed with `PS4018` unless the project config pins the exact reviewed manifest bytes:
+
+```toml
+[tool.pyscriptc]
+ffi = ["adapter/ffi.toml"]
+trusted-backends = ["demo.math=<manifest-sha256>"]
+```
+
+The pin is deliberately the manifest hash, not merely the capability name: changing the backend manifest is a supply-chain decision and requires an explicit config update.
+Compile reports carry the backend provenance row, including the manifest hash, hashed native inputs, link flags, trust kind, and declared dynamic library dependencies.
+Curated adapters under `packaging/adapters/` are trusted because they are reviewed and versioned with the compiler; copying one outside that tree makes it custom.

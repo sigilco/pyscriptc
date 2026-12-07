@@ -60,7 +60,7 @@ static const void *ps_uni_find(const void *base, int64_t count, int64_t stride, 
    prints them (the first letter in the high byte). The table stores the
    category as (first - 'A') * 26 + (second - 'A'), which does not fit a
    nibble pair (Zs is 450), so the letters are recovered by division. */
-static uint16_t ps_uni_cat_packed(uint32_t cp) {
+uint16_t ps_unicode_cat_packed(uint32_t cp) {
     uint32_t code = ps_uni_run_value(ps_uni_cat, PS_UNI_CAT_N, cp);
     if (code == 0) {
         return 0x436Eu; /* "Cn", the unassigned default */
@@ -72,7 +72,7 @@ int ps_str_printable(uint32_t cp) {
     if (cp == 0x20) {
         return 1;
     }
-    uint16_t packed = ps_uni_cat_packed(cp);
+    uint16_t packed = ps_unicode_cat_packed(cp);
     char c0 = (char)(packed >> 8);
     /* The control and format characters, the surrogates, the private
        use and the unassigned escape, and every separator (Zs, Zl, Zp)
@@ -194,7 +194,7 @@ static void ps_uni_put(PsGrow *grow, uint32_t cp) {
 
 void ps_unicode_category(int64_t n, const char *s, PsBuf *out) {
     uint32_t cp = ps_uni_one(n, s, "unicodedata.category() argument is not a one-character string");
-    uint16_t packed = ps_uni_cat_packed(cp);
+    uint16_t packed = ps_unicode_cat_packed(cp);
     char buf[2];
     buf[0] = (char)(packed >> 8);
     buf[1] = (char)packed;
@@ -221,6 +221,36 @@ void ps_unicode_east_asian_width(int64_t n, const char *s, PsBuf *out) {
 int32_t ps_unicode_mirrored(int64_t n, const char *s) {
     uint32_t cp = ps_uni_one(n, s, "unicodedata.mirrored() argument is not a one-character string");
     return ps_uni_run_value(ps_uni_mirror, PS_UNI_MIRROR_N, cp) ? 1 : 0;
+}
+
+/* The table-membership answers behind the str predicates: decimal is the
+   Nd category exactly, digit adds the other-digit characters (the
+   superscripts and the parenthesized and circled numbers), and numeric
+   adds every character with a numeric value, fractions and numerals
+   included. The lookup is the same binary search the value functions
+   use, without the raise. */
+int ps_unicode_in_decimal(uint32_t cp) {
+    return ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_digit(uint32_t cp) {
+    return ps_uni_find(ps_uni_digit, PS_UNI_DIGIT_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_numeric(uint32_t cp) {
+    return ps_uni_find(ps_uni_numeric, PS_UNI_NUMERIC_N, sizeof(PsUniVal), cp) != NULL;
+}
+
+/* The case memberships the way CPython derives them: upper is the Lu
+   category plus the Other_Uppercase property, lower Ll plus
+   Other_Lowercase. The generated tables carry the oracle's own
+   one-character answers, so no inference is involved. */
+int ps_unicode_in_upper(uint32_t cp) {
+    return ps_uni_find(ps_uni_upper, PS_UNI_UPPER_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_lower(uint32_t cp) {
+    return ps_uni_find(ps_uni_lower, PS_UNI_LOWER_N, sizeof(PsUniNum), cp) != NULL;
 }
 
 int64_t ps_unicode_decimal(int64_t n, const char *s) {

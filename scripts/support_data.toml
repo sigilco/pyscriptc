@@ -79,13 +79,13 @@ no = [["float(bool)", 'y: float = float(t)', "PS2003"]]
 [[builtin]]
 names = ["str"]
 label = "`str` and the `str` methods"
-note = "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. The category-table predicates raise NotImplementedError at run time on a code point above Latin-1 (a compile, so not a `no` row); isnumeric, isdecimal, isprintable, istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
+note = "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal, isnumeric, isupper, islower, istitle and isprintable answer from the Unicode tables over the whole range, and encode/decode lower utf-8, latin-1 and ascii (any other encoding is the PS2003 fence); translate and maketrans with the lowered shape are the fences below."
 ok = ['y: str = str(n)', 'y: str = str(x)', 'y: str = str(b)', 'y: str = str(None)', 'y: str = s.upper()', 'y: str = s.lower()', 'y: str = s.strip()', 'y: str = s.replace("a", "b")', 'y: list[str] = s.split("a")', 'y: int = s.find("a")', 'y: int = s.count("a")', 'y: str = s[1:3]', 'y: bool = s.startswith("a")', 'y: str = s.join(ss)', 'y: bytes = s.encode()', 'y: str = b.decode()']
-no = [["str of a user class", 'y: str = str(p)', "PS2003"], ["isnumeric, isdecimal, isprintable, istitle, iscapitalize", 'y: bool = s.isnumeric()', "PS2001"], ["encode/decode lower the utf-8 encoding only", 'y: bytes = s.encode("latin-1")', "PS2003"], ["translate", 'y: str = s.translate(ss)', "PS2001"]]
+no = [["str of a user class", 'y: str = str(p)', "PS2003"], ["translate", 'y: str = s.translate(ss)', "PS2001"]]
 
 [[builtin]]
 names = ["list"]
-ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)']
+ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)', 'y: list[str] = list(d)']
 no = [["list(str)", 'y: list[str] = list(s)', "PS2002"]]
 
 [[builtin]]
@@ -95,8 +95,8 @@ no = [["key= a function name", 'y: int = max(xs, key=abs)', "PS2003"]]
 
 [[builtin]]
 names = ["sorted"]
-ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)']
-no = [["key= a function name", 'y: list[int] = sorted(xs, key=abs)', "PS2003"], ["sorted(dict)", 'y: list[str] = sorted(d)', "PS2003"]]
+ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)', 'y: list[str] = sorted(d)']
+no = [["key= a function name", 'y: list[int] = sorted(xs, key=abs)', "PS2003"]]
 
 [[builtin]]
 names = ["zip"]
@@ -113,8 +113,8 @@ no = [["tuple of types", 'y: bool = isinstance(n, (int, str))', "PS2001"]]
 
 [[builtin]]
 names = ["open"]
-ok = ['with open(s) as fh: pass', 'with open(s, "w") as fh: pass', 'for line in open(s): pass', 'with open(s, "r", encoding="utf-8") as fh: pass', 'with open(s, "w", encoding="latin-1") as fh: pass', 'with open(s, encoding="ascii") as fh: pass']
-no = [["encoding= other than utf-8, ascii, latin-1", 'with open(s, "r", encoding="utf-16") as fh: pass', "PS2001"], ["encoding= on a binary mode", 'with open(s, "rb", encoding="latin-1") as fh: pass', "PS2001"], ["keywords other than encoding=", 'with open(s, "r", buffering=1) as fh: pass', "PS2003"]]
+ok = ['with open(s) as fh: pass', 'with open(s, "w") as fh: pass', 'for line in open(s): pass', 'with open(s, "r", encoding="utf-8") as fh: pass', 'with open(s, "w", encoding="latin-1") as fh: pass', 'with open(s, encoding="ascii") as fh: pass', 'with open(s, encoding="utf-8", errors="replace") as fh: pass']
+no = [["encoding= other than utf-8, ascii, latin-1", 'with open(s, "r", encoding="utf-16") as fh: pass', "PS2001"], ["encoding= on a binary mode", 'with open(s, "rb", encoding="latin-1") as fh: pass', "PS2001"], ["keywords other than encoding=/errors=", 'with open(s, "r", buffering=1) as fh: pass', "PS2003"]]
 
 [[builtin]]
 names = ["id"]
@@ -177,8 +177,8 @@ no = []
 
 [[stdlib]]
 names = ["re"]
-ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: list[str] = re.split("a", s)', 'y: bool = re.search("a", s) is not None', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
-no = [["finditer", 'for m in re.finditer("a", s): pass', "PS2001"], ["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"], ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"]]
+ok = ['y: list[str] = re.findall("a", s)', 'y: str = re.sub("a", "b", s)', 'y: list[str] = re.split("a", s)', 'y: bool = re.search("a", s) is not None', 'for m in re.finditer("a", s): pass', 'y: str = re.escape(s)', 'y: int = re.IGNORECASE']
+no = [["5+ groups", 'y: list[str] = re.findall("(a)(b)(c)(d)(e)", s)', "PS2002"], ["sub with a function", 'y: str = re.sub("a", lambda m: "b", s)', "PS1001"]]
 
 [[stdlib]]
 names = ["json"]
@@ -414,8 +414,8 @@ h.cached = 5''',
 
 [[stdlib]]
 names = ["itertools"]
-ok = ['for v in itertools.chain(xs, xs): pass', 'y: list[int] = list(itertools.islice(xs, 2))', 'y: list[int] = list(itertools.accumulate(xs))', 'y: list[int] = list(itertools.takewhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.dropwhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.compress(xs, xs))', 'y: list[tuple[int, int]] = list(itertools.permutations(xs, 2))', 'y: list[tuple[int, int]] = list(itertools.pairwise(xs))', 'y: list[list[int]] = list(itertools.batched(xs, 2))']
-no = [["count, cycle (infinite)", 'y: list[int] = list(itertools.count())', "PS2001"], ["tee (returns a pair, not an iterator)", 'y: list[list[int]] = list(itertools.tee(xs))', "PS2002"], ["permutations without a count", 'y: list[int] = list(itertools.permutations(xs))', "PS2003"]]
+ok = ['for v in itertools.chain(xs, xs): pass', 'y: list[int] = list(itertools.islice(xs, 2))', 'y: list[int] = list(itertools.accumulate(xs))', 'y: list[int] = list(itertools.takewhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.dropwhile(lambda v: v > 0, xs))', 'y: list[int] = list(itertools.compress(xs, xs))', 'y: list[tuple[int, int]] = list(itertools.permutations(xs, 2))', 'y: list[tuple[int, int]] = list(itertools.pairwise(xs))', 'y: list[list[int]] = list(itertools.batched(xs, 2))', 'y: list[list[int]] = list(itertools.tee(xs))']
+no = [["count, cycle (infinite)", 'y: list[int] = list(itertools.count())', "PS2001"], ["permutations without a count", 'y: list[int] = list(itertools.permutations(xs))', "PS2003"]]
 
 [[stdlib]]
 names = ["operator"]
@@ -447,8 +447,8 @@ no = [["commonpath, ismount, lexists", 'y: str = posixpath.commonpath(ss)', "PS2
 
 [[stdlib]]
 names = ["pathlib"]
-ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size']
-no = [["rglob, absolute, rmdir, with_suffix, relative_to, resolve to str", 'y: int = len(list(pathlib.Path(s).rglob("*")))', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
+ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()']
+no = [["absolute, rmdir, with_suffix, resolve to str", 'y: str = pathlib.Path(s).with_suffix(s).name', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
 
 [[stdlib]]
 names = ["stat"]
@@ -663,6 +663,11 @@ no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS200
 names = ["binascii"]
 ok = ["y: bytes = binascii.unhexlify('deadbeef')", "y: bytes = binascii.hexlify(b)"]
 no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["names outside the subset", "y: bytes = binascii.a2b_base64(b)", "PS2001"]]
+
+[[stdlib]]
+names = ["html"]
+ok = ["y: str = html.unescape(s)"]
+no = [["escape is not lowered yet", "y: str = html.escape(s)", "PS2001"]]
 
 [[stdlib]]
 names = ["shlex"]

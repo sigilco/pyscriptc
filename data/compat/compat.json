@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-11-29",
-  "commit": "e0522f7c6061c4bef33efeb29a33c06752d1a2dd",
+  "generated": "2026-12-07",
+  "commit": "ee857712d109c2efc317ef845b166153c09c1758",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-11-29",
-    "commit": "e0522f7c6061c4bef33efeb29a33c06752d1a2dd",
+    "date": "2026-12-07",
+    "commit": "ee857712d109c2efc317ef845b166153c09c1758",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -26,13 +26,13 @@
     "builtins_partial": 14,
     "builtins_none": 1,
     "stdlib_full": 1,
-    "stdlib_partial": 71,
+    "stdlib_partial": 72,
     "stdlib_none": 0,
     "packages_full": 2,
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3779
+    "fences": 3786
   },
   "builtins": [
     {
@@ -149,13 +149,13 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "str of a user class, isnumeric, isdecimal, isprintable, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
+        "str of a user class, translate"
       ],
       "fences": [
         "PS2001",
         "PS2003"
       ],
-      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. The category-table predicates raise NotImplementedError at run time on a code point above Latin-1 (a compile, so not a `no` row); isnumeric, isdecimal, isprintable, istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
+      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal, isnumeric, isupper, islower, istitle and isprintable answer from the Unicode tables over the whole range, and encode/decode lower utf-8, latin-1 and ascii (any other encoding is the PS2003 fence); translate and maketrans with the lowered shape are the fences below."
     },
     {
       "id": "builtin.list",
@@ -202,7 +202,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "key= a function name, sorted(dict)"
+        "key= a function name"
       ],
       "fences": [
         "PS2003"
@@ -262,7 +262,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding="
+        "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors="
       ],
       "fences": [
         "PS2001",
@@ -408,11 +408,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "finditer, 5+ groups, sub with a function"
+        "5+ groups, sub with a function"
       ],
       "fences": [
         "PS1001",
-        "PS2001",
         "PS2002"
       ],
       "note": ""
@@ -709,11 +708,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "count, cycle (infinite), tee (returns a pair, not an iterator), permutations without a count"
+        "count, cycle (infinite), permutations without a count"
       ],
       "fences": [
         "PS2001",
-        "PS2002",
         "PS2003"
       ],
       "note": ""
@@ -814,7 +812,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath"
+        "absolute, rmdir, with_suffix, resolve to str, PurePath"
       ],
       "fences": [
         "PS2001"
@@ -1312,6 +1310,23 @@
       "note": ""
     },
     {
+      "id": "stdlib.html",
+      "kind": "stdlib",
+      "label": "`html`",
+      "names": [
+        "html"
+      ],
+      "status": "partial",
+      "count": 1,
+      "unsupported": [
+        "escape is not lowered yet"
+      ],
+      "fences": [
+        "PS2001"
+      ],
+      "note": ""
+    },
+    {
       "id": "stdlib.shlex",
       "kind": "stdlib",
       "label": "`shlex`",
@@ -1683,40 +1698,40 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 93,
+        "native": 94,
         "island": 1,
-        "blocked": 54
+        "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 188,
+      "fences": 200,
       "definitions": 148,
-      "fenced_definitions": 52,
+      "fenced_definitions": 51,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 40
+          "count": 43
         },
         {
           "family": "construct-other",
-          "count": 27
+          "count": 35
         },
         {
           "family": "type-mismatch",
-          "count": 17
+          "count": 16
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 87
+          "count": 86
         },
         {
           "code": "PS2001",
-          "count": 27
+          "count": 39
         },
         {
           "code": "PS1003",
-          "count": 17
+          "count": 16
         }
       ],
       "pypi": "https://pypi.org/project/charset-normalizer/"
@@ -1780,7 +1795,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 123,
+      "fences": 121,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -1800,7 +1815,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 81
+          "count": 80
         },
         {
           "code": "PS1106",
@@ -1826,17 +1841,17 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 690,
+      "fences": 684,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 189
+          "count": 186
         },
         {
           "family": "construct-other",
-          "count": 109
+          "count": 111
         },
         {
           "family": "field-lookup",
@@ -1846,11 +1861,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 403
+          "count": 401
         },
         {
           "code": "PS2001",
-          "count": 112
+          "count": 113
         },
         {
           "code": "PS1106",
@@ -1872,7 +1887,7 @@
         "blocked": 61
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 187,
+      "fences": 191,
       "definitions": 133,
       "fenced_definitions": 70,
       "top_families": [
@@ -1892,7 +1907,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 107
+          "count": 109
         },
         {
           "code": "PS1106",
@@ -1913,14 +1928,14 @@
       "island": "runs",
       "plane": {
         "definitions": 56,
-        "native": 20,
+        "native": 22,
         "island": 0,
-        "blocked": 36
+        "blocked": 34
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 140,
+      "fences": 126,
       "definitions": 56,
-      "fenced_definitions": 35,
+      "fenced_definitions": 33,
       "top_families": [
         {
           "family": "keyword-args",
@@ -1928,25 +1943,25 @@
         },
         {
           "family": "name-resolution",
-          "count": 31
+          "count": 18
         },
         {
           "family": "type-mismatch",
-          "count": 14
+          "count": 16
         }
       ],
       "codes": [
         {
           "code": "PS2003",
-          "count": 57
+          "count": 54
         },
         {
           "code": "PS2002",
-          "count": 45
+          "count": 32
         },
         {
           "code": "PS1003",
-          "count": 14
+          "count": 16
         }
       ],
       "pypi": "https://pypi.org/project/idna/"
@@ -2127,36 +2142,36 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 281,
+        "native": 277,
         "island": 0,
-        "blocked": 277
+        "blocked": 281
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 615,
+      "fences": 625,
       "definitions": 558,
-      "fenced_definitions": 264,
+      "fenced_definitions": 269,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 99
+          "count": 106
         },
         {
           "family": "unlowered-type-name",
           "count": 95
         },
         {
-          "family": "construct-other",
+          "family": "field-lookup",
           "count": 75
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 241
+          "count": 243
         },
         {
           "code": "PS2001",
-          "count": 111
+          "count": 116
         },
         {
           "code": "PS1106",
@@ -2224,17 +2239,17 @@
         "blocked": 140
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 243,
+      "fences": 249,
       "definitions": 388,
       "fenced_definitions": 132,
       "top_families": [
         {
-          "family": "construct-other",
-          "count": 64
+          "family": "name-resolution",
+          "count": 68
         },
         {
-          "family": "name-resolution",
-          "count": 63
+          "family": "construct-other",
+          "count": 65
         },
         {
           "family": "optional-types",
@@ -2244,15 +2259,15 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 140
+          "count": 146
         },
         {
           "code": "PS1102",
           "count": 34
         },
         {
-          "code": "PS2001",
-          "count": 22
+          "code": "PS1001",
+          "count": 23
         }
       ],
       "pypi": "https://pypi.org/project/platformdirs/"
@@ -2265,18 +2280,18 @@
       "island": "runs",
       "plane": {
         "definitions": 102,
-        "native": 70,
+        "native": 71,
         "island": 0,
-        "blocked": 32
+        "blocked": 31
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 52,
+      "fences": 51,
       "definitions": 102,
-      "fenced_definitions": 32,
+      "fenced_definitions": 31,
       "top_families": [
         {
           "family": "param-inference",
-          "count": 16
+          "count": 15
         },
         {
           "family": "return-inference",
@@ -2294,7 +2309,7 @@
         },
         {
           "code": "PS1001",
-          "count": 18
+          "count": 17
         },
         {
           "code": "PS2001",
@@ -2311,14 +2326,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 319,
-        "native": 192,
+        "native": 193,
         "island": 0,
-        "blocked": 127
+        "blocked": 126
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 354,
+      "fences": 352,
       "definitions": 319,
-      "fenced_definitions": 122,
+      "fenced_definitions": 121,
       "top_families": [
         {
           "family": "name-resolution",
@@ -2330,7 +2345,7 @@
         },
         {
           "family": "construct-other",
-          "count": 23
+          "count": 25
         }
       ],
       "codes": [
@@ -2344,7 +2359,7 @@
         },
         {
           "code": "PS2001",
-          "count": 30
+          "count": 32
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2362,7 +2377,7 @@
         "blocked": 19
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 45,
+      "fences": 46,
       "definitions": 25,
       "fenced_definitions": 19,
       "top_families": [
@@ -2382,7 +2397,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 25
+          "count": 26
         },
         {
           "code": "PS1001",
@@ -2453,18 +2468,18 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 617,
-        "native": 384,
+        "native": 385,
         "island": 2,
-        "blocked": 231
+        "blocked": 230
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 576,
+      "fences": 575,
       "definitions": 617,
-      "fenced_definitions": 216,
+      "fenced_definitions": 215,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 97
+          "count": 99
         },
         {
           "family": "unlowered-type-name",
@@ -2472,7 +2487,7 @@
         },
         {
           "family": "construct-other",
-          "count": 58
+          "count": 60
         }
       ],
       "codes": [
@@ -2486,7 +2501,7 @@
         },
         {
           "code": "PS2001",
-          "count": 52
+          "count": 55
         }
       ],
       "pypi": "https://pypi.org/project/urllib3/"
@@ -2796,13 +2811,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1951,
+      "count": 1945,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 419,
+      "count": 444,
       "packages": 17
     },
     {
@@ -2820,19 +2835,19 @@
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 156,
+      "count": 149,
       "packages": 11
     },
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 148,
+      "count": 137,
       "packages": 12
     },
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 99,
+      "count": 104,
       "packages": 12
     },
     {
@@ -2868,7 +2883,7 @@
     {
       "code": "PS1204",
       "title": "class body statement",
-      "count": 23,
+      "count": 24,
       "packages": 4
     },
     {
@@ -2956,6 +2971,33 @@
       "packages_partial": 11,
       "packages_none": 8,
       "fences": 3779
+    },
+    {
+      "date": "2026-12-02",
+      "commit": "dca960f34b7f533ff8b48869f6836dadc4899141",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3779
+    },
+    {
+      "date": "2026-12-06",
+      "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3793
+    },
+    {
+      "date": "2026-12-07",
+      "commit": "ee857712d109c2efc317ef845b166153c09c1758",
+      "weighted_pass": 0.0,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3786
     }
   ]
 }

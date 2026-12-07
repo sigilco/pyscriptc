@@ -2,78 +2,169 @@
  * Single source of truth for design tokens and keyframe utilities.
  * Imported by global.css before the Tailwind layers, and by compat.css.
  *
- * Color policy (decision 2026-10-27): the interface is neutral-first. The only
- * chromatic accent is the logo's deep blue family; the neon teal of the logo
- * head and the Python yellow are reserved for the hero motion layer on the
- * landing page. Nothing here may read as glow. See apps/web/DESIGN.md.
+ * Color policy (site redesign, issue #1528): a paper-like neutral canvas in
+ * light mode and a graphite canvas in dark mode, one chromatic accent (the
+ * logo's deep blue) for interactive chrome, and a small data palette for the
+ * compat taxonomy. The neon teal and Python yellow stay confined to the hero
+ * motion layer. The docs theme (docs/.docmd/theme.css) maps the docmd
+ * variables onto these same values; keep the two in sync.
+ *
+ * Theme resolution: `:root` carries the light tokens. Dark applies through
+ * `[data-theme="dark"]` (set by the inline boot script from the persisted
+ * `pyscriptc-theme` choice) or, with no stored choice and no script, through
+ * `prefers-color-scheme: dark`. An explicit `[data-theme="light"]` always
+ * wins over the media query.
  */
 
+@font-face {
+  font-family: "Host Grotesk Variable";
+  font-weight: 300 800;
+  font-display: swap;
+  src: url("/fonts/host-grotesk-latin-wght-normal.woff2") format("woff2");
+}
+
 :root {
-  /* Backgrounds: obsidian canvas, two surface steps */
-  --color-bg-base: #07080a;
-  --color-bg-surface: #0e1013;
-  --color-bg-card: rgba(22, 25, 30, 0.72);
+  /* Canvas: drafting paper, one raised surface, one recessed step */
+  --color-bg-base: #faf9f6;
+  --color-bg-surface: #ffffff;
+  --color-bg-card: rgba(255, 255, 255, 0.9);
+  --color-bg-elev: #f0eee8;
 
-  /* Borders: hairlines, low alpha */
-  --color-border: rgba(255, 255, 255, 0.09);
-  --color-border-strong: rgba(255, 255, 255, 0.18);
+  /* Translucent chrome (the floating pill nav) */
+  --color-glass: rgba(255, 255, 255, 0.88);
 
-  /* Text: ink ladder */
-  --color-text-primary: #f2f4f7;
-  --color-text-secondary: #9aa3b2;
-  --color-text-muted: #7c8798;
+  /* Hairlines */
+  --color-border: #e3e0d8;
+  --color-border-strong: #d4d0c6;
 
-  /* Brand accent: the logo's deep blue (body of the snake), desaturated so it
-     reads as ink, not neon. Interactive accent only: links, focus, fills. */
-  --color-accent: #4d80c4;
-  --color-accent-strong: #6c9bd8;
-  --color-accent-soft: rgba(77, 128, 196, 0.14);
-  --color-accent-border: rgba(77, 128, 196, 0.38);
+  /* Ink ladder */
+  --color-text-primary: #17191d;
+  --color-text-secondary: #5e6068;
+  --color-text-muted: #8c8a83;
+
+  /* Text on accent fills */
+  --color-on-accent: #ffffff;
+
+  /* Brand accent: the logo's deep blue. Interactive accent only:
+     links, focus rings, active states, primary actions. */
+  --color-accent: #1e5aa8;
+  --color-accent-strong: #174b9a;
+  --color-accent-soft: #e5edf8;
+  --color-accent-border: rgba(30, 90, 168, 0.35);
 
   /* Neutral accent: the logo's cool grey, for wordmarks and quiet fills */
-  --color-accent-slate: #b4bec8;
+  --color-accent-slate: #8c8a83;
 
-  /* Status (data, not decoration): muted Primer-style steps */
-  --color-status-full: #3fb950;
-  --color-status-partial: #d29922;
-  --color-status-none: #f85149;
+  /* Data palette (compat taxonomy): native, island, blocked. Status color is
+     data, never decoration: it marks a state on a dot, badge or cell. */
+  --color-status-full: #2f7a50;
+  --color-status-partial: #8a6410;
+  --color-status-none: #b23b2e;
+
+  /* Code blocks: near-black in both themes */
+  --color-code: #15171b;
+  --color-code-ink: #edebe4;
+  --color-code-muted: #9a978e;
+  --color-code-accent: #8fbbf2;
+  --color-code-error: #f08a80;
+  --color-code-warn: #e5c07b;
 
   /* Hero motion layer only: the logo head teal and the Python yellow.
      Never use outside the landing hero animation. */
-  --motion-teal: #31e8f5;
-  --motion-yellow: #fbbf24;
-
-  /* Typography */
-  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
-}
-
-[data-theme="light"] {
-  --color-bg-base: #fafafa;
-  --color-bg-surface: #ffffff;
-  --color-bg-card: rgba(255, 255, 255, 0.88);
-
-  --color-border: rgba(15, 18, 25, 0.1);
-  --color-border-strong: rgba(15, 18, 25, 0.2);
-
-  --color-text-primary: #101828;
-  --color-text-secondary: #475467;
-  --color-text-muted: #667085;
-
-  /* The same logo blue, darkened for AA contrast on paper */
-  --color-accent: #1e5aa8;
-  --color-accent-strong: #174b9a;
-  --color-accent-soft: rgba(30, 90, 168, 0.1);
-  --color-accent-border: rgba(30, 90, 168, 0.32);
-
-  --color-accent-slate: #334155;
-
-  --color-status-full: #1a7f37;
-  --color-status-partial: #9a6700;
-  --color-status-none: #cf222e;
-
   --motion-teal: #0e7c86;
   --motion-yellow: #d97706;
+
+  /* Typography */
+  --font-sans: "Host Grotesk Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+
+  /* Radii */
+  --radius-card: 18px;
+  --radius-pill: 999px;
+  --radius-control: 10px;
+}
+
+/* Dark tokens apply on an explicit choice ... */
+:root[data-theme="dark"] {
+  --color-bg-base: #121417;
+  --color-bg-surface: #191c21;
+  --color-bg-card: rgba(25, 28, 33, 0.72);
+  --color-bg-elev: #22262d;
+
+  --color-glass: rgba(25, 28, 33, 0.8);
+
+  --color-border: #2c3038;
+  --color-border-strong: #3d434f;
+
+  --color-text-primary: #eeede8;
+  --color-text-secondary: #a2a6af;
+  --color-text-muted: #6f737c;
+
+  --color-on-accent: #0c1624;
+
+  --color-accent: #7fa8e0;
+  --color-accent-strong: #9bbded;
+  --color-accent-soft: #1a2433;
+  --color-accent-border: rgba(127, 168, 224, 0.4);
+
+  --color-accent-slate: #6f737c;
+
+  --color-status-full: #5cc58a;
+  --color-status-partial: #e0b354;
+  --color-status-none: #f07e70;
+
+  --color-code: #0b0c0e;
+  --color-code-ink: #e6e4dd;
+  --color-code-muted: #8d8b84;
+  --color-code-accent: #8fbbf2;
+  --color-code-error: #f08a80;
+  --color-code-warn: #e5c07b;
+
+  --motion-teal: #31e8f5;
+  --motion-yellow: #fbbf24;
+}
+
+/* ... or, with no explicit choice, when the system prefers dark. The
+   :not() guard keeps an explicit light choice from being overridden. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --color-bg-base: #121417;
+    --color-bg-surface: #191c21;
+    --color-bg-card: rgba(25, 28, 33, 0.72);
+    --color-bg-elev: #22262d;
+
+    --color-glass: rgba(25, 28, 33, 0.8);
+
+    --color-border: #2c3038;
+    --color-border-strong: #3d434f;
+
+    --color-text-primary: #eeede8;
+    --color-text-secondary: #a2a6af;
+    --color-text-muted: #6f737c;
+
+    --color-on-accent: #0c1624;
+
+    --color-accent: #7fa8e0;
+    --color-accent-strong: #9bbded;
+    --color-accent-soft: #1a2433;
+    --color-accent-border: rgba(127, 168, 224, 0.4);
+
+    --color-accent-slate: #6f737c;
+
+    --color-status-full: #5cc58a;
+    --color-status-partial: #e0b354;
+    --color-status-none: #f07e70;
+
+    --color-code: #0b0c0e;
+    --color-code-ink: #e6e4dd;
+    --color-code-muted: #8d8b84;
+    --color-code-accent: #8fbbf2;
+    --color-code-error: #f08a80;
+    --color-code-warn: #e5c07b;
+
+    --motion-teal: #31e8f5;
+    --motion-yellow: #fbbf24;
+  }
 }
 
 @keyframes pulse-anim {

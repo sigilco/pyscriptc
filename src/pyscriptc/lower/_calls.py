@@ -48,22 +48,25 @@ from pyscriptc.lower._core import (
     _attr,
     _binary_int,
     _compare,
+    _concat_str,
     _const_bool,
     _const_int,
     _const_str,
     _has_typevar,
+    _item,
     _len_call,
     _mk_span,
     _mk_type,
     _name,
     _show,
     _sig_typevars,
+    _zero,
 )
 from pyscriptc.reflection import kwargs_call_note, typing_note
 from pyscriptc.restlower import _static_builtin_fold, builtin_call
 from pyscriptc.restlower._dataclasses import container_factory, factory_value
 from pyscriptc.restlower._folds import _static_scalar
-from pyscriptc.tirserde import dict_to_node, node_to_dict
+from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
 def _type_kind(typ: dict[str, Any]) -> str:
@@ -245,6 +248,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # own str form of the cell, the same one print uses: the str
                 # arm's text, every other arm's repr.
                 return self._abi_call("builtins", "dyn.str", [args[0]], _t_leaf("str"), "ps_dyn_str_form", span)
+            if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) in {"list", "dict"}:
+                # str() of a container is the repr spelling, which the %r
+                # format engine already owns; scalar members only, the same
+                # fence repr() applies.
+                ctype = _node_type(args[0])
+                if ctype.get("set"):
+                    self.fail(node, "PS2002", "str of a set is not lowered")
+                if _node_type_kind(args[0]) == "list":
+                    if _type_kind(ctype["elem"]) not in {"int", "float", "str", "bytes"}:
+                        self.fail(node, "PS2002", "str needs scalar list elements")
+                else:
+                    if _type_kind(ctype["key"]) not in {"int", "str"} or _type_kind(ctype["value"]) not in {
+                        "int",
+                        "float",
+                        "str",
+                        "bytes",
+                    }:
+                        self.fail(node, "PS2002", "str needs scalar dict keys and values")
+                fmt = _const_str("%r", span)
+                expr = self._abi_call("builtins", "format", [fmt, args[0]], _t_leaf("str"), "ps_str_format", span)
+                expr["format_style"] = "percent"
+                return expr
             if spec is None:
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
                     if name == "len" and not args[0]["type"].get("island"):
@@ -755,6 +780,33 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         tup = self._tuple_type([_t_leaf("str"), _t_leaf("int")], node)
         return self._abi_call("re", "subn", args, tup, "ps_re_subn", span)
 
+    def _re_finditer(
+        self,
+        node: ast.Call,
+        span: dict[str, Any],
+        args: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """`re.finditer`/`Pattern.finditer` -> the materialized match list.
+
+        CPython's iterator is lazy, but laziness is not observable over a
+        finite string: the eager scan produces the same sequence, so the
+        lowering types the result as `list[Match]` the way `range` reads
+        as a materialized list.
+        """
+        if args is None:
+            params = [
+                {"name": "pattern", "type": _t_leaf("str")},
+                {"name": "string", "type": _t_leaf("str")},
+                {
+                    "name": "flags",
+                    "type": _t_leaf("int"),
+                    "default": _const_int(0, span),
+                },
+            ]
+            args = self._fill_args(node, params, "re.finditer")
+        ret = _t_list(_t_class("Match"))
+        return self._abi_call("re", "finditer", args, ret, "ps_re_finditer", span)
+
     def _group_tuple(self, node: ast.AST, pattern: ast.expr | None) -> tuple[dict[str, Any], str | None]:
         text = self._pattern_literal(pattern) if pattern is not None else None
         groups = _capturing_groups(text) if text is not None else 0
@@ -849,9 +901,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
     def _fill_args(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
         self._expand_kwdisplay(node)
-        if any(kw.arg is None for kw in node.keywords):
-            self.fail(node, "PS2002", kwargs_call_note())
         node.args = self._expand_starred(node)
+        if any(kw.arg is None for kw in node.keywords):
+            return self._fill_dict_splat(node, params, what)
         var_index = next(
             (index for index, param in enumerate(params) if param.get("vararg") or param.get("kwarg")), None
         )
@@ -1175,9 +1227,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         The display is rewritten into `node.keywords` pairs before any fill
         path runs, so duplicates, unknown names, and missing parameters
         surface as the ordinary keyword-binding diagnostics. A `**` operand
-        that is not a display (a name, a call) keeps the PS2002 fence: a
-        runtime dict carries no static key set, so the lowering cannot
-        prove which declared params its members bind to.
+        that is not a display (a name, a call) stays a spread keyword for
+        `_fill_dict_splat`: a runtime dict carries no static key set, so the
+        emitted program binds it against the callee's parameter table.
         """
         if not any(kw.arg is None for kw in node.keywords):
             return
@@ -1189,12 +1241,351 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             operand = kw.value
             display = isinstance(operand, ast.Dict) and not any(key is None for key in operand.keys)
             if not display:
-                self.fail(kw, "PS2002", kwargs_call_note())
+                # A live dict operand is runtime binding input; `_fill_args`
+                # routes it to `_fill_dict_splat` instead of expanding it here.
+                keywords.append(kw)
+                continue
             for key_node, val_node in zip(operand.keys, operand.values, strict=True):
                 if not isinstance(key_node, ast.Constant) or not isinstance(key_node.value, str):
                     self.fail(key_node, "PS2002", kwargs_call_note())
                 keywords.append(ast.keyword(arg=key_node.value, value=val_node))
         node.keywords = keywords
+
+    def _fill_dict_splat(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
+        """Fill a call whose keywords arrive in one runtime `dict[str, T]`.
+
+        The compiler cannot know the key set, but it knows the callee's
+        parameter table. It therefore binds the table at run time: one pass
+        over the spread's keys fills matching parameter slots, catches
+        duplicates and unknown names in insertion order, and packs the
+        remainder for a `**kwargs` parameter.
+        """
+
+        spreads = [kw for kw in node.keywords if kw.arg is None]
+        if len(spreads) != 1:
+            self.fail(node, "PS2002", "one keyword spread is lowered in a call")
+        spread_node = spreads[0]
+        span = span_of(node, self.filename)
+        varparam = next((param for param in params if param.get("vararg")), None)
+        kwparam = next((param for param in params if param.get("kwarg")), None)
+        positional_params = [
+            param for param in params if not param.get("kwonly") and not param.get("vararg") and not param.get("kwarg")
+        ]
+        kwonly = [param for param in params if param.get("kwonly")]
+        bindable = [param for param in positional_params if not param.get("posonly")] + kwonly
+        if len(node.args) > len(positional_params) and varparam is None:
+            self.fail(node, "PS1003", f"{what} expects {len(positional_params)} argument(s)")
+
+        bool_t = {"kind": "bool"}
+        str_t = {"kind": "str"}
+        slots: dict[str, tuple[dict[str, Any], str, str]] = {}
+        for param in positional_params + kwonly:
+            slot = self._temp("kwv")
+            flag = self._temp("kwf")
+            self.locals[slot] = param["type"]
+            self.locals[flag] = bool_t
+            self.prelude.append(_assign(slot, _zero(param["type"], span), span))
+            self.prelude.append(_assign(flag, _const_bool(False, span), span))
+            slots[param["name"]] = (param, slot, flag)
+
+        extra_positional: list[dict[str, Any]] = []
+        for index, arg_node in enumerate(node.args):
+            if index >= len(positional_params):
+                value = self._expr(arg_node, varparam["type"]["elem"] if varparam is not None else None)
+                extra_positional.append(value)
+                continue
+            param = positional_params[index]
+            value = self._expr(arg_node, param["type"])
+            if not types_equal(value["type"], param["type"]):
+                self.fail(node, "PS1003", f"argument {param['name']} of {what} has the wrong type")
+            _param, slot, flag = slots[param["name"]]
+            self.prelude.append(_assign(slot, value, span))
+            self.prelude.append(_assign(flag, _const_bool(True, span), span))
+
+        seen: set[str] = set()
+        explicit_names: set[str] = set()
+        capture_names: list[str] = []
+        capture_pairs: list[dict[str, Any]] = []
+        positional_names = {param["name"] for param in positional_params}
+        kwonly_names = {param["name"] for param in kwonly}
+        spread: dict[str, Any] | None = None
+        for kw in node.keywords:
+            if kw.arg is None:
+                spread = self._expr(kw.value)
+                spread_t = spread["type"]
+                if _type_kind(spread_t) != "dict" or _type_kind(spread_t["key"]) != "str":
+                    self.fail(kw, "PS2002", "a keyword spread takes a dict[str, T]")
+                continue
+            name = kw.arg
+            if name in seen:
+                self.fail(kw, "PS2003", f"{name} given more than once")
+            if name in positional_names:
+                param = next(param for param in positional_params if param["name"] == name)
+                if param.get("posonly"):
+                    self.fail(kw, "PS2003", f"{what} got {name} as a keyword for a positional-only parameter")
+                index = positional_params.index(param)
+                if index < len(node.args):
+                    self.fail(kw, "PS2003", f"{name} given more than once")
+                value = self._expr(kw.value, param["type"])
+                if not types_equal(value["type"], param["type"]):
+                    self.fail(node, "PS1003", f"argument {name} of {what} has the wrong type")
+                _param, slot, flag = slots[name]
+                self.prelude.append(_assign(slot, value, span))
+                self.prelude.append(_assign(flag, _const_bool(True, span), span))
+                seen.add(name)
+                explicit_names.add(name)
+                continue
+            if name in kwonly_names:
+                param = next(param for param in kwonly if param["name"] == name)
+                value = self._expr(kw.value, param["type"])
+                if not types_equal(value["type"], param["type"]):
+                    self.fail(node, "PS1003", f"argument {name} of {what} has the wrong type")
+                _param, slot, flag = slots[name]
+                self.prelude.append(_assign(slot, value, span))
+                self.prelude.append(_assign(flag, _const_bool(True, span), span))
+                seen.add(name)
+                explicit_names.add(name)
+                continue
+            if kwparam is None:
+                self.fail(kw, "PS2003", f"unexpected keyword argument {name}")
+            value = self._expr(kw.value, kwparam["type"]["value"])
+            if not types_equal(value["type"], kwparam["type"]["value"]):
+                self.fail(node, "PS1003", f"argument {name} of {what} has the wrong type")
+            capture_names.append(name)
+            capture_pairs.append({"key": _const_str(name, span), "value": value})
+            seen.add(name)
+            explicit_names.add(name)
+
+        assert spread is not None
+        spread_t = spread["type"]
+        value_t = spread_t["value"]
+
+        def spread_value_fits(want: dict[str, Any]) -> bool:
+            if types_equal(value_t, want):
+                return True
+            return bool(want.get("optional") and types_equal(value_t, want["elem"]))
+
+        for param in bindable:
+            if not spread_value_fits(param["type"]):
+                self.fail(
+                    spread_node,
+                    "PS1003",
+                    f"keyword spread values for {what} are {_show(value_t)}, not {_show(param['type'])}",
+                )
+        if kwparam is not None and not spread_value_fits(kwparam["type"]["value"]):
+            self.fail(
+                spread_node,
+                "PS1003",
+                f"keyword spread values for {what} are {_show(value_t)}, not {_show(kwparam['type']['value'])}",
+            )
+
+        spread_slot = self._temp("kwd")
+        keys_slot = self._temp("kwks")
+        key_slot = self._temp("kwk")
+        len_slot = self._temp("kwl")
+        idx_slot = self._temp("kwi")
+        keys_t = {"kind": "list", "elem": str_t}
+        self.locals[spread_slot] = spread_t
+        self.locals[keys_slot] = keys_t
+        self.locals[key_slot] = str_t
+        self.locals[len_slot] = {"kind": "int"}
+        self.locals[idx_slot] = {"kind": "int"}
+        spread_name = _name(spread_slot, spread_t, span)
+        keys_name = _name(keys_slot, keys_t, span)
+        key_name = _name(key_slot, str_t, span)
+        idx_name = _name(idx_slot, {"kind": "int"}, span)
+        len_name = _name(len_slot, {"kind": "int"}, span)
+        self.prelude.append(_assign(spread_slot, spread, span))
+        keys_call = self._abi_call("builtins", "dict.keys", [spread_name], keys_t, "ps_dict_keys", span)
+        self.prelude.append(_assign(keys_slot, keys_call, span))
+        self.prelude.append(_assign(len_slot, _len_call(keys_name, span), span))
+        self.prelude.append(_assign(idx_slot, _const_int(0, span), span))
+
+        def raise_type(message: dict[str, Any]) -> dict[str, Any]:
+            return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
+
+        def if_node(
+            cond: dict[str, Any], then: list[dict[str, Any]], otherwise: list[dict[str, Any]]
+        ) -> dict[str, Any]:
+            return node_to_dict(
+                _ir.if_stmt(
+                    dict_to_node(cond),
+                    [dict_to_node(item) for item in then],
+                    [dict_to_node(item) for item in otherwise],
+                    _mk_span(span),
+                )
+            )
+
+        def duplicate(param_name: str, capture: bool = False) -> dict[str, Any]:
+            word = "keyword argument" if capture else "argument"
+            return raise_type(_const_str(f"{what}() got multiple values for {word} '{param_name}'", span))
+
+        def unexpected() -> dict[str, Any]:
+            message = _concat_str(
+                [
+                    _const_str(f"{what}() got an unexpected keyword argument '", span),
+                    key_name,
+                    _const_str("'", span),
+                ],
+                span,
+            )
+            return raise_type(message)
+
+        def value_read() -> dict[str, Any]:
+            return _item(spread_name, key_name, value_t, span)
+
+        def converted_value(want: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+            raw = value_read()
+            if types_equal(value_t, want):
+                return [], raw
+            saved = self.prelude
+            self.prelude = []
+            try:
+                boxed = self._opt_box(raw, want, span)
+            finally:
+                pre = self.prelude
+                self.prelude = saved
+            return pre, boxed
+
+        kwcapture = ""
+        if kwparam is not None:
+            kwcapture = self._temp("kwc")
+            self.locals[kwcapture] = kwparam["type"]
+
+        fallback: list[dict[str, Any]]
+        if kwparam is not None:
+            kw_t = kwparam["type"]
+            capture_pre, capture_value = converted_value(kw_t["value"])
+            fallback = [
+                *capture_pre,
+                node_to_dict(
+                    _ir.setitem_stmt(
+                        dict_to_node(_name(kwcapture, kw_t, span)),
+                        dict_to_node(key_name),
+                        dict_to_node(capture_value),
+                        _mk_span(span),
+                    )
+                ),
+            ]
+        else:
+            fallback = [unexpected()]
+        chain = fallback
+        for capture_name in reversed(capture_names):
+            chain = [
+                if_node(
+                    _compare("==", key_name, _const_str(capture_name, span), span),
+                    [duplicate(capture_name, capture=True)],
+                    chain,
+                )
+            ]
+        for param in reversed(bindable):
+            _param, slot, flag = slots[param["name"]]
+            convert_pre, converted = converted_value(param["type"])
+            assign_branch = [
+                *convert_pre,
+                _assign(slot, converted, span),
+                _assign(flag, _const_bool(True, span), span),
+            ]
+            body = [
+                if_node(
+                    _compare("==", _name(flag, bool_t, span), _const_bool(True, span), span),
+                    [duplicate(param["name"], capture=param["name"] in explicit_names)],
+                    assign_branch,
+                )
+            ]
+            chain = [
+                if_node(
+                    _compare("==", key_name, _const_str(param["name"], span), span),
+                    body,
+                    chain,
+                )
+            ]
+
+        if kwparam is not None:
+            pairs = [_ir.Pair(dict_to_node(pair["key"]), dict_to_node(pair["value"])) for pair in capture_pairs]
+            packed = node_to_dict(_ir.dict_lit(pairs, dict_to_type(kwparam["type"]), _mk_span(span)))
+            self.prelude.append(_assign(kwcapture, packed, span))
+
+        loop_body = [
+            _assign(key_slot, _item(keys_name, idx_name, str_t, span), span),
+            *chain,
+            _assign(idx_slot, _binary_int("+", idx_name, _const_int(1, span), span), span),
+        ]
+        self.prelude.append(
+            node_to_dict(
+                _ir.while_stmt(
+                    dict_to_node(_compare("<", idx_name, len_name, span)),
+                    [dict_to_node(item) for item in loop_body],
+                    _mk_span(span),
+                )
+            )
+        )
+
+        def default_value(param: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+            if "default" not in param and "factory" not in param:
+                return [], None
+            saved = self.prelude
+            self.prelude = []
+            try:
+                if _maybe_node_kind(param.get("default", {})) == "tuple-default":
+                    got = self._materialize_tuple(list(param["default"]["elems"]), span, node)
+                    self._expect(node, got["type"], param["type"], param["name"])
+                elif "factory" in param:
+                    got = self._factory_default(param["factory"], param["type"], node)
+                elif param.get("optdefault"):
+                    got = self._opt_box(
+                        None if _node_type_kind(param["default"]) == "none" else param["default"],
+                        param["type"],
+                        param["default"].get("span", span),
+                    )
+                else:
+                    got = param["default"]
+            finally:
+                pre = self.prelude
+                self.prelude = saved
+            return pre, got
+
+        for param in positional_params + kwonly:
+            _param, slot, flag = slots[param["name"]]
+            pre, default = default_value(param)
+            if default is None:
+                if param.get("kwonly"):
+                    message = f"{what}() missing 1 required keyword-only argument: '{param['name']}'"
+                else:
+                    message = f"{what}() missing 1 required positional argument: '{param['name']}'"
+                missing_branch = [raise_type(_const_str(message, span))]
+            else:
+                missing_branch = [*pre, _assign(slot, default, span)]
+            self.prelude.append(
+                if_node(
+                    _compare("==", _name(flag, bool_t, span), _const_bool(False, span), span),
+                    missing_branch,
+                    [],
+                )
+            )
+
+        args: list[dict[str, Any]] = []
+        for param in positional_params:
+            _param, slot, _flag = slots[param["name"]]
+            args.append(_name(slot, param["type"], span))
+        if varparam is not None:
+            elem = varparam["type"]["elem"]
+            elems = []
+            for value in extra_positional:
+                if not types_equal(value["type"], elem):
+                    self.fail(node, "PS1003", f"argument {varparam['name']} of {what} has the wrong type")
+                elems.append(value)
+            args.append(
+                node_to_dict(
+                    _ir.list_lit([dict_to_node(item) for item in elems], dict_to_type(varparam["type"]), _mk_span(span))
+                )
+            )
+        for param in kwonly:
+            _param, slot, _flag = slots[param["name"]]
+            args.append(_name(slot, param["type"], span))
+        if kwparam is not None:
+            args.append(_name(kwcapture, kwparam["type"], span))
+        return args
 
     def _fill_varargs(
         self, node: ast.Call, params: list[dict[str, Any]], var_index: int, what: str
@@ -1526,8 +1917,37 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if expect is not None and _type_kind(expect) == "list":
                     self._expect(node, typ, expect, "list")
                 return got
+        if _type_kind(src_t) == "dict":
+            # Iterating a dict yields its keys: list(d) is list(d.keys()).
+            key_t = src_t["key"]
+            if key_t["kind"] not in {"int", "str"}:
+                self.fail(node, "PS2002", "dict keys are int or str")
+            keys_t = {"kind": "list", "elem": key_t}
+            keys = self._abi_call("builtins", "dict.keys", [source], keys_t, "ps_dict_keys", span)
+            source = self._pin(keys, self.prelude, span)
+            src_t = keys_t
+        if _type_kind(src_t) == "class" and self.classes.get(str(src_t.get("name")), {}).get("tuple"):
+            # list(row) copies the fields out in order. Every field must
+            # share one type: a heterogeneous tuple has no element type for
+            # the list. The reads are pure, so one pinned tuple value can
+            # feed every field access.
+            fields = self.classes[src_t["name"]]["fields"]
+            if not fields:
+                self.fail(node, "PS2002", "list() of an empty tuple has no element type")
+            first = fields[0]["type"]
+            for field in fields[1:]:
+                if not types_equal(field["type"], first):
+                    self.fail(node, "PS2002", "list() of a heterogeneous tuple has no element type")
+            if _type_kind(first) == "bool":
+                self.fail(node, "PS2002", "list[bool] is not lowered")
+            typ = _t_list(first)
+            if expect is not None and _type_kind(expect) == "list":
+                self._expect(node, typ, expect, "list")
+            pinned = self._pin(source, self.prelude, span)
+            elems = [_attr(pinned, field["name"], field["type"], span) for field in fields]
+            return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
         if _type_kind(src_t) != "list":
-            self.fail(node, "PS2002", "list() takes a list, a set, or *args")
+            self.fail(node, "PS2002", "list() takes a list, a tuple, a set, or *args")
         elem = src_t["elem"]
         if _type_kind(elem) == "bool":
             self.fail(node, "PS2002", "list[bool] is not lowered")

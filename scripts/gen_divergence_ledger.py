@@ -169,7 +169,7 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D18",
-        "https:// rides the system libcurl; PSC_CURL_DYNAMIC=1 raises OSError instead",
+        "HTTP client semantics ride the system libcurl; the no-curl plaintext fallback is degraded",
         None,
         docs=f"{DOC}#18",
         note="needs a live TLS endpoint; connection-refused text is platform-dependent",
@@ -1021,6 +1021,15 @@ ROWS: list[dict[str, Any]] = [
         "and the probe probes/differential/bytes_methods_semantics.py pins every issue row",
     ),
     _row(
+        "D114",
+        "an import-only try/except ImportError optional-dependency guard outside the closed import table "
+        "takes the except branch statically (issue #1337): CPython probes the environment for the first "
+        "module at runtime, so a host that has it uses the first binding where the compiled program keeps "
+        "the fallback binding",
+        "d114_optional_import_fallback.py",
+        docs=f"{DOC}#114",
+    ),
+    _row(
         "D113",
         "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other "
         "optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text "
@@ -1031,6 +1040,14 @@ ROWS: list[dict[str, Any]] = [
         note="the host lane is byte-identical on create, insert, update, delete, MATCH, rank, rounded bm25, "
         "highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe "
         "needs the adapter manifest, which the ledger generator does not pass",
+    ),
+    _row(
+        "D115",
+        "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks "
+        "the concrete layout at the static stride and builds a container of dynval cells, so a mutation "
+        "of the original after the box is invisible through the cell where CPython's shared object shows it",
+        "d115_dyn_copybox_identity.py",
+        docs=f"{DOC}#115",
     ),
 ]
 

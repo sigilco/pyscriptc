@@ -320,7 +320,7 @@ void ps_os_remove(int64_t n, const char *s) {
     int rc = unlink(text);
     free(text);
     if (rc != 0) {
-        ps_os_fail("remove failed");
+        ps_raise_os_path(errno, n, s);
     }
 }
 
@@ -331,7 +331,7 @@ void ps_os_rename(int64_t an, const char *a, int64_t bn, const char *b) {
     free(left);
     free(right);
     if (rc != 0) {
-        ps_os_fail("rename failed");
+        ps_raise_os_path2(errno, an, a, bn, b);
     }
 }
 
@@ -1273,27 +1273,84 @@ int32_t ps_path_isfile_p(PsPath *path) { return ps_path_isfile(path->path.len, p
 
 int32_t ps_path_isdir_p(PsPath *path) { return ps_path_isdir(path->path.len, path->path.data); }
 
+int32_t ps_path_islink_p(PsPath *path) { return ps_path_islink(path->path.len, path->path.data); }
+
+void ps_path_relative_to(PsPath *path, PsPath *base, PsPath *out) {
+    /* Lexical suffix like CPython: the base parts must prefix the path
+       parts exactly, otherwise ValueError; no absolute conversion. */
+    PsRelPart pa[64];
+    PsRelPart pb[64];
+    int64_t na = ps_rel_parts(path->path.data, path->path.len, pa);
+    int64_t nb = ps_rel_parts(base->path.data, base->path.len, pb);
+    int64_t common = 0;
+    while (common < na && common < nb) {
+        if (pa[common].len != pb[common].len) {
+            break;
+        }
+        if (memcmp(pa[common].at, pb[common].at, (size_t)pa[common].len) != 0) {
+            break;
+        }
+        common += 1;
+    }
+    if (common != nb) {
+        PsBuf msg;
+        PsGrow g2;
+        ps_grow_init(&g2);
+        ps_grow_byte(&g2, '\'');
+        ps_grow_add(&g2, path->path.data, path->path.len);
+        ps_grow_add(&g2, "' is not in the subpath of '", 28);
+        ps_grow_add(&g2, base->path.data, base->path.len);
+        ps_grow_byte(&g2, '\'');
+        ps_grow_finish(&g2, &msg);
+        ps_raise_cstr(PS_VALUE, msg.data);
+    }
+    PsGrow g;
+    ps_grow_init(&g);
+    for (int64_t i = common; i < na; i++) {
+        if (g.len > 0) {
+            ps_grow_byte(&g, '/');
+        }
+        ps_grow_add(&g, pa[i].at, pa[i].len);
+    }
+    PsBuf rel;
+    ps_grow_finish(&g, &rel);
+    out->path = rel;
+}
+
 static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
     char *text = ps_cstr(n, path);
     FILE *fp = fopen(text, "rb");
     long size;
     char *buf;
-    free(text);
     if (fp == NULL) {
-        ps_os_fail("read failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
+    {
+        /* A directory reads as EISDIR before any byte moves, matching the
+           fileio fstat check CPython raises at open time. */
+        struct stat st;
+        if (fstat(fileno(fp), &st) == 0 && S_ISDIR(st.st_mode)) {
+            fclose(fp);
+            ps_raise_os_path(EISDIR, n, path);
+        }
+    }
+    free(text);
     if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     size = ftell(fp);
     if (size < 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     buf = malloc((size_t)size + 1);
     if (buf == NULL) {
@@ -1301,9 +1358,10 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
         abort();
     }
     if (size > 0 && fread(buf, 1, (size_t)size, fp) != (size_t)size) {
+        int err = errno;
         free(buf);
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     fclose(fp);
     buf[size] = '\0';
@@ -1314,16 +1372,19 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
 static int64_t ps_write_file(int64_t n, const char *path, int64_t bn, const char *bytes) {
     char *text = ps_cstr(n, path);
     FILE *fp = fopen(text, "wb");
-    free(text);
     if (fp == NULL) {
-        ps_os_fail("write failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
+    free(text);
     if (bn > 0 && fwrite(bytes, 1, (size_t)bn, fp) != (size_t)bn) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("write failed");
+        ps_raise_os_path(err, n, path);
     }
     if (fclose(fp) != 0) {
-        ps_os_fail("write failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
     return bn;
 }

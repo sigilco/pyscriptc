@@ -15,7 +15,7 @@ directions stay `self._method()` so the move is behavior-identical.
 from __future__ import annotations
 
 import ast
-from typing import Any, NoReturn
+from typing import TYPE_CHECKING, Any, NoReturn
 
 from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import t_class, t_leaf, t_list
@@ -32,7 +32,7 @@ from pyscriptc.coro import enabled
 
 # boxed:end
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import FfiManifest, is_handle_type, type_ir
+from pyscriptc.ffitypes import is_handle_type, type_ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _MISSING,
@@ -43,6 +43,7 @@ from pyscriptc.lower._core import (
     _const_bytes,
     _const_float,
     _const_int,
+    _const_none,
     _const_str,
     _const_truthy,
     _is_none_expr,
@@ -69,6 +70,9 @@ from pyscriptc.stdmore import (
     module_constant,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+
+if TYPE_CHECKING:
+    from pyscriptc.ffi_manifest import FfiManifest
 
 
 # boxed:begin
@@ -801,6 +805,22 @@ class StdlibDispatchMixin(StdlibBindMixin):
             from pyscriptc.restlower._bisect import _bisect
 
             return _bisect(self, node, span, attr)
+        if module == "sys" and attr in {"stdout.reconfigure", "stderr.reconfigure"}:
+            if node.args:
+                self.fail(node, "PS2003", f"sys.{attr} accepts keyword arguments only")
+            for keyword in node.keywords:
+                if (
+                    keyword.arg != "errors"
+                    or not isinstance(keyword.value, ast.Constant)
+                    or not isinstance(keyword.value.value, str)
+                ):
+                    self.fail(node, "PS2003", f"sys.{attr} lowers only errors as a str constant")
+                if keyword.value.value not in {"strict", "ignore", "replace"}:
+                    self.fail(node, "PS2001", f"sys.{attr} errors is strict, ignore, or replace")
+            # The lowered stdout/stderr path writes the str's UTF-8 bytes
+            # directly, so no encode step exists for the error handler to
+            # change. Reconfiguring it is therefore a semantic no-op.
+            return _const_none(span)
         if module in REST_MODULES:
             return rest_call(self, node, span, module, attr, expect)
         if module == "json" and attr == "loads":
@@ -824,6 +844,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return expr
         if module == "re" and attr in {"search", "match", "fullmatch"}:
             return self._re_opt_match(node, span, attr)
+        if module == "re" and attr == "finditer":
+            return self._re_finditer(node, span)
         if module == "re" and attr == "subn":
             return self._re_subn(node, span)
         spec = wave_function(module, attr)
@@ -1654,6 +1676,14 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         return
                 value = self._module_fold(stmt.value)
                 if value is None:
+                    folded_path = self._module_path_constant(stmt.value)
+                    if folded_path is not None:
+                        value, frozen, is_path = folded_path
+                        self._store_constant(target, value, stmt)
+                        if is_path:
+                            self._module_frozen_paths[target] = frozen
+                        return
+                if value is None:
                     value = self._expr(stmt.value)
                 # boxed:begin
                 if value["type"].get("island") and self.fallback_definitions:
@@ -1733,6 +1763,106 @@ class StdlibDispatchMixin(StdlibBindMixin):
             self.fail(stmt, "PS2002", "module assignment is not lowered")
         except Fence as exc:
             self.caught.append(exc)
+
+    def _module_path_text(self, node: ast.expr, depth: int = 0) -> str | None:
+        """The frozen text of a closed module-scope path expression, or None.
+
+        `Path(__file__).resolve().parent` and the joins below it are pure
+        string work over values fixed at compile time, so the expression
+        folds here the way the scalar constants do. `__file__` is already
+        the source's absolute path frozen at compile time, so resolving
+        under it stays inside the compile-time semantics. A constant defined
+        later in source order resolves transitively through the module's
+        assignment expressions; the depth guard keeps a cycle from
+        recursing forever. Anything outside the closed shape (runtime
+        values, methods with arguments, os.path calls) returns None and the
+        ordinary path decides.
+        """
+        import os
+        from pathlib import PurePosixPath
+
+        if depth > 8:
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id == "__file__":
+                return os.path.abspath(self.filename)
+            frozen = self._module_frozen_paths.get(node.id)
+            if frozen is not None:
+                return frozen
+            expr = self._module_assign_exprs.get(node.id)
+            if expr is not None and expr is not node:
+                return self._module_path_text(expr, depth + 1)
+            return None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            left = self._module_path_text(node.left, depth)
+            right = self._module_path_text(node.right, depth)
+            if left is None or right is None:
+                return None
+            return str(PurePosixPath(left) / right)
+        if isinstance(node, ast.Attribute):
+            base = self._module_path_text(node.value, depth)
+            if base is None:
+                return None
+            path = PurePosixPath(base)
+            if node.attr == "parent":
+                return str(path.parent)
+            if node.attr in {"name", "stem", "suffix"}:
+                return str(getattr(path, node.attr))
+            return None
+        if isinstance(node, ast.Call) and not node.keywords:
+            func = node.func
+            if isinstance(func, ast.Name) and func.id in {"Path", "PosixPath", "PurePath", "PurePosixPath"}:
+                if len(node.args) == 1:
+                    return self._module_path_text(node.args[0], depth)
+                return None
+            if isinstance(func, ast.Attribute):
+                base = self._module_path_text(func.value, depth)
+                if base is None or node.args:
+                    return None
+                if func.attr == "resolve":
+                    return os.path.realpath(base)
+                if func.attr == "as_posix":
+                    return str(PurePosixPath(base))
+            return None
+        return None
+
+    def _module_path_constant(self, node: ast.expr) -> tuple[dict[str, Any], str, bool] | None:
+        """The stored constant for a closed path expression, or None.
+
+        The expression folds to its frozen text and stores the way the
+        direct constructor `Path("...")` already does: the lowering of that
+        constructor call, re-emitted at each read. The text rides on the
+        record so a later constant (`DATA = ROOT / "data"`) folds through
+        it. A pure string result (`ROOT.name`) stores as a plain str
+        constant instead.
+        """
+        from pathlib import PurePosixPath
+
+        is_str_result = (isinstance(node, ast.Attribute) and node.attr in {"name", "stem", "suffix"}) or (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "as_posix"
+        )
+        frozen = self._module_path_text(node)
+        if frozen is None:
+            return None
+        span = span_of(node, self.filename)
+        frozen = str(PurePosixPath(frozen))
+        if is_str_result:
+            return _const_str(frozen, span), frozen, False
+        ctor = ast.Call(
+            func=ast.Name(id="Path", ctx=ast.Load()),
+            args=[ast.Constant(value=frozen)],
+            keywords=[],
+        )
+        ast.copy_location(ctor, node)
+        try:
+            value = self._expr(ctor)
+        except Fence:
+            return None
+        if not isinstance(value, dict):
+            return None
+        return value, frozen, True
 
     def _module_fold(self, node: ast.expr) -> dict[str, Any] | None:
         """Fold a module-scope expression over constants into a typed constant value.
@@ -1902,6 +2032,19 @@ class StdlibDispatchMixin(StdlibBindMixin):
             if all(e is not None and e.get("kind") == "const" for e in elems):
                 typ = self._tuple_type([elem["type"] for elem in elems], node)
                 return {"kind": "tuple-const", "elems": elems, "type": typ}
+            return None
+        if isinstance(node, ast.List) and node.elts and not any(isinstance(elt, ast.Starred) for elt in node.elts):
+            elems = [self._module_fold(elt) for elt in node.elts]
+            if all(e is not None and e.get("type") is not None for e in elems):
+                elem_type = elems[0]["type"]
+                if all(types_equal(elem_type, elem["type"]) for elem in elems[1:]):
+                    typ = {"kind": "list", "elem": elem_type}
+                    return {
+                        "kind": "list",
+                        "elems": elems,
+                        "type": typ,
+                        "span": span_of(node, self.filename),
+                    }
             return None
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name):
             if node.value.id in self.constants:

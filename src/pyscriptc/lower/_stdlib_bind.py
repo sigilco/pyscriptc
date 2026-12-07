@@ -15,7 +15,7 @@ from __future__ import annotations
 import ast
 
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import handle_type, type_ir
+from pyscriptc.ffitypes import handle_type, type_ir
 from pyscriptc.lower._core import _FUTURE_OK, Binding, Fence, _package_base
 from pyscriptc.lower._stdlib_shared import _ERASED_MODULES
 from pyscriptc.stdlib_queue import (
@@ -193,7 +193,14 @@ class StdlibBindMixin:
             return
         if stmt.level or not stmt.module:
             if self.package is None:
-                fences.append(Fence("PS2002", "relative import is not lowered", span_of(stmt, self.filename), None))
+                fences.append(
+                    Fence(
+                        "PS2002",
+                        "relative import needs project mode; use pyscriptc build",
+                        span_of(stmt, self.filename),
+                        None,
+                    )
+                )
                 return
             self._bind_package_import(stmt, fences)
             return

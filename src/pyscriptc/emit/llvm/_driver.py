@@ -16,21 +16,9 @@ import time
 from pathlib import Path
 from typing import Any
 
-from pyscriptc import embed, rtcache, zigshim
-from pyscriptc.dwarf import DwarfEmitter
-from pyscriptc.emit._ir import _items, _name_list, _opt_module_fallback, _opt_str, _opt_str_or_none
-from pyscriptc.emit.llvm._abi import AbiMixin
-from pyscriptc.emit.llvm._calls import CallsMixin
-from pyscriptc.emit.llvm._core import CoreMixin
-from pyscriptc.emit.llvm._exprs import ExprsMixin
-from pyscriptc.emit.llvm._funcs import FuncsMixin
-from pyscriptc.emit.llvm._ndarray import NdArrayMixin
-from pyscriptc.emit.llvm._print import PrintMixin
-from pyscriptc.emit.llvm._stdlib import StdlibMixin
-from pyscriptc.emit.llvm._stmts import StmtsMixin
-from pyscriptc.emit.llvm._tupkey import TupleKeyMixin
+from pyscriptc.emit.llvm._emitter import Emitter as Emitter
+from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
-from pyscriptc.ir import assert_same_cpython
 
 
 def _cc_argv(cc: str) -> list[str]:
@@ -43,6 +31,8 @@ def _cc_argv(cc: str) -> list[str]:
     """
     argv = cc.split()
     if argv and argv[0] == "zig" and shutil.which("zig") is None:
+        from pyscriptc import zigshim
+
         resolved = zigshim.resolve_zig()
         if resolved is not None:
             argv[0] = resolved
@@ -51,78 +41,16 @@ def _cc_argv(cc: str) -> list[str]:
     return argv
 
 
-class Emitter(
-    AbiMixin,
-    CallsMixin,
-    CoreMixin,
-    ExprsMixin,
-    FuncsMixin,
-    NdArrayMixin,
-    PrintMixin,
-    StdlibMixin,
-    StmtsMixin,
-    TupleKeyMixin,
-):
-    """Emits the textual LLVM IR of one module.
-
-    The areas are mixins, one per concern, so the file that owns a piece of
-    emission is the file that owns it. The composition order does not matter:
-    no area calls `super()`, they all go through `self`.
-    """
+def _apple_link_target(target: str | None) -> bool:
+    """True when the final linker is Mach-O rather than ELF/COFF/wasm."""
+    if target is not None:
+        return "macos" in target or "apple" in target or "darwin" in target
+    return sys.platform == "darwin"
 
 
-def emit_llvm(
-    module: dict[str, Any],
-    call: str | None = None,
-    args: list[Any] | None = None,
-    standalone: bool = False,
-    debug_info: bool = False,
-    library: bool = False,
-    binding: bool = False,
-    wasm: bool = False,
-) -> str:
-    """With `standalone` and no `call`, main does nothing: module level code is not lowered.
-
-    `library` is the `--emit lib` shape: no `main`, an exported
-    `pyscriptc_main` that initializes the runtime and runs the module entry,
-    and default visibility on the exported symbols while everything else
-    stays hidden.
-
-    `binding` is the `--emit binding` shape: no `main`, an exported
-    `pyscriptc_main` that initializes runtime state, with default visibility
-    on function definitions so the shared library exports them.
-
-    `wasm` targets the WASI command ABI: the entry becomes `@__main_argc_argv`
-    and `%.*s` printf lengths truncate to i32 (wasm32 varargs are 32-bit).
-    """
-    assert_same_cpython(module)
-    if _name_list(module, "fences"):
-        raise IRError("refusing to emit LLVM while fences are present")
-    # boxed:begin
-    # The island top level (issue #613): the module body runs island-side,
-    # so there is nothing native to run. The program is the island seed
-    # alone, emitted as the no-op main with the island prologue. Native
-    # functions that lowered clean may stay in the IR (the emitter skips
-    # them); the seed's namespace holds the real definitions.
-    fallback = _opt_module_fallback(module)
-    if (
-        fallback is not None
-        and _opt_str_or_none(fallback, "moduleTopLevel") == "island"
-        and call is None
-        and not (library or binding)
-    ):
-        dwarf = DwarfEmitter(_opt_str(module, "sourceFile")) if debug_info else None
-        emitter = Emitter(module, dwarf, wasm=wasm)
-        emitter.library = library
-        emitter.binding = binding
-        return emitter.emit_top_island()
-    # boxed:end
-    if not _items(module, "functions"):
-        raise IRError("module has no functions to emit")
-    dwarf = DwarfEmitter(_opt_str(module, "sourceFile")) if debug_info else None
-    return Emitter(module, dwarf, wasm=wasm).emit(
-        call, [] if args is None else args, standalone, library=library, binding=binding
-    )
+def gc_sections_link_flag(target: str | None) -> str:
+    """The linker flag that collects unused function sections on this target."""
+    return "-Wl,-dead_strip" if _apple_link_target(target) else "-Wl,--gc-sections"
 
 
 def sanitize_flags(sanitize: list[str] | None) -> list[str]:
@@ -140,6 +68,15 @@ def sanitize_flags(sanitize: list[str] | None) -> list[str]:
 _WASM_TARGET_PREFIX = "wasm32"
 # The symbols that need a second thread. `ps_lock_*` is not here: a lock on
 # the one thread a WASI program has is a working mutex.
+WASM_RUNTIME_EXCLUDED_SOURCES = (
+    "ps_sub.c",
+    "ps_mix.c",
+    "ps_aproc.c",
+    "ps_popen.c",
+    "ps_sock.c",
+    "ps_stream.c",
+)
+
 _THREAD_SYMBOLS = (
     "ps_thread_start2",
     "ps_thread_new",
@@ -150,17 +87,15 @@ _THREAD_SYMBOLS = (
 )
 
 
-# The https:// hop needs libcurl at build time: the flag set is empty for a
-# program whose emitted IR never reaches an https:// URL, so http-only
-# programs carry no libcurl dependency. `PSC_CURL_DYNAMIC=1` opts out of the
+# The HTTP client rides libcurl at build time: the flag set is empty for a
+# program whose emitted IR never calls ps_http_request, so non-HTTP programs
+# carry no libcurl dependency. `PSC_CURL_DYNAMIC=1` opts out of the
 # build-time link: ps_http_curl.c compiles without PSC_HAVE_CURL then, its
-# stub returns 0 and the https:// request raises URLError at run time
-# instead. PSC_HAVE_CURL is the compile-time side of the same decision: the
-# driver defines it for the runtime units exactly when the link line gains
-# libcurl, so a program that does not link libcurl never references a curl
-# symbol (Mach-O has no undefined-weak-symbol story, so the old
-# __attribute__((weak)) declarations broke every macOS link that skipped
-# -lcurl).
+# stub returns 0, plaintext falls back to the owned degraded client and an
+# https:// request raises URLError at run time. PSC_HAVE_CURL is the
+# compile-time side of the same decision: the driver defines it for the
+# runtime units exactly when the link line gains libcurl, so a program that
+# does not link libcurl never references a curl symbol.
 PS_HTTP_CURL_SYMBOL = "@ps_http_request("
 PS_CURL_DYNAMIC_ENV = "PSC_CURL_DYNAMIC"
 PS_HAVE_CURL_DEFINE = "PSC_HAVE_CURL"
@@ -169,15 +104,9 @@ PS_HAVE_CURL_DEFINE = "PSC_HAVE_CURL"
 PS_HAVE_ZLIB_DEFINE = "PSC_HAVE_ZLIB"
 
 
-def _https_reachable(text: str) -> bool:
-    """The emitted IR calls the HTTP client over an https:// URL.
-
-    The scheme literal rides in the IR as a string constant; the client
-    entry point anchors the call so a program that only imports
-    urllib.parse (or embeds the scheme in a comment string) does not trip
-    the detection.
-    """
-    return PS_HTTP_CURL_SYMBOL in text and "https://" in text
+def _http_client_reachable(text: str) -> bool:
+    """The emitted IR calls the HTTP client."""
+    return PS_HTTP_CURL_SYMBOL in text
 
 
 # The archive open symbols (#1241): the compressed members of a `.tar.gz`
@@ -196,15 +125,16 @@ def curl_link_flags(text: str, target: str | None = None) -> list[str]:
 
     Resolved through `curl-config --libs` first, `pkg-config libcurl` when
     curl-config is absent or fails. A program that cannot reach an https://
-    URL adds nothing, and `PSC_CURL_DYNAMIC=1` skips the build-time link
-    (the runtime then raises URLError for https at run time). When the
-    program does need libcurl and neither tool resolves it, the error names
-    libcurl and the way to install it instead of a linker wall. wasm targets
-    never link libcurl: ps_http.c owns their whole urlopen story as a stub.
+    call adds nothing, and `PSC_CURL_DYNAMIC=1` skips the build-time link
+    (plaintext then uses the owned degraded fallback and https raises
+    URLError at run time). When the program does need libcurl and neither
+    tool resolves it, the error names libcurl and the way to install it
+    instead of a linker wall. wasm targets never link libcurl: ps_http.c
+    owns their whole urlopen story as a stub.
     """
     if target is not None and target.startswith("wasm32"):
         return []
-    if not _https_reachable(text):
+    if not _http_client_reachable(text):
         return []
     if os.environ.get(PS_CURL_DYNAMIC_ENV, "").strip() == "1":
         return []
@@ -219,13 +149,13 @@ def curl_link_flags(text: str, target: str | None = None) -> list[str]:
         if proc.returncode == 0 and proc.stdout.strip():
             return [str(part) for part in proc.stdout.split()]
     raise IRError(
-        "this program makes an https:// request and the runtime links libcurl "
+        "this program makes an HTTP request and the runtime links libcurl "
         "for it at build time, but neither curl-config nor pkg-config found "
         "libcurl on this machine: install the libcurl development package "
         "(Debian/Ubuntu: apt install libcurl-dev or libcurl4-openssl-dev; "
         "macOS: brew install curl; Fedora: dnf install libcurl-devel) or set "
-        "PSC_CURL_DYNAMIC=1 to build without it (https then raises URLError "
-        "at run time)"
+        "PSC_CURL_DYNAMIC=1 to build without it (plaintext uses the degraded fallback; "
+        "https then raises URLError at run time)"
     )
 
 
@@ -348,6 +278,8 @@ def link_binary(
         # binary but only exposes `python-zig`, so pyscriptc installs a `zig`
         # PATH shim pointing at `python -m ziglang`. A stale shim (its venv
         # is gone) is not trusted and gets rebuilt or rejected here.
+        from pyscriptc import zigshim
+
         zigshim.ensure_on_path()
     if target is not None and driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")
@@ -392,6 +324,7 @@ def link_binary(
     if (is_wasm or is_wasi_p2) and output.suffix != ".wasm":
         output = output.with_suffix(".wasm")
     san_flags = sanitize_flags(sanitize)
+    section_flags: list[str] = ["-ffunction-sections"]
     dbg_flags: list[str] = ["-g"] if debug_info else []
     pic_flags: list[str] = ["-fPIC"] if shared else []
     curl_flags = curl_link_flags(text, target)
@@ -443,6 +376,8 @@ def link_binary(
                 raise IRError(
                     "an engine runtime pack links the pinned runtime for this host; cross-compiling it is explain-only"
                 )
+            from pyscriptc import embed
+
             pypy_pack = embed.lock_pypy_pack()
             pack_directory = embed.ensure_pypy_pack(pypy_pack)
             pypy_parts: tuple[str, list[str]] = embed.pypy_link_flags(pack_directory, pypy_pack.python)
@@ -456,7 +391,10 @@ def link_binary(
             # this interpreter has a shared libpython (the wheel or venv case) and
             # bundle otherwise (the release binary, where sysconfig describes the
             # build machine). See src/pyscriptc/embed.py and issue #657.
-            embed_mode = embed.resolve_mode(embed_mode)
+            if engine_pack is None:
+                from pyscriptc import embed
+
+                embed_mode = embed.resolve_mode(embed_mode)
             if embed_mode == "bundle":
                 if target is not None:
                     raise IRError(
@@ -564,11 +502,7 @@ def link_binary(
                 f"target {target or ''} refuses {', '.join(system_refused)}: WASI has no "
                 "subprocess story the runtime lowers (see docs/divergences.md)"
             )
-        sources = [
-            source
-            for source in sources
-            if not source.endswith(("ps_sub.c", "ps_mix.c", "ps_aproc.c", "ps_popen.c", "ps_sock.c", "ps_stream.c"))
-        ]
+        sources = [source for source in sources if not source.endswith(WASM_RUNTIME_EXCLUDED_SOURCES)]
         sources.append(str(runtime / "wasm" / "rt_wasm.c"))
     # The `--ffi` manifest units join the same per-unit compile loop as the
     # runtime: a `.c` unit compiles like a runtime file, an archive goes
@@ -582,6 +516,8 @@ def link_binary(
     sources.extend(ffi_sources)
     # zig cannot compile C sources inside a link invocation for Mach-O, so
     # every unit goes to .o first and the link line carries objects only.
+    from pyscriptc import rtcache
+
     use_cache = rtcache.prepare()
     ll_obj = output.with_name(f"{output.name}.{llvm_path.stem}.o")
     ll_kind: list[str] = ["-x", "ir"] if driver == "clang" else []
@@ -592,6 +528,7 @@ def link_binary(
         + wasm_flags
         + dbg_flags
         + san_flags
+        + section_flags
         + ll_kind
         + ["-c", str(llvm_path), "-o", str(ll_obj)]
         + target_flags
@@ -612,7 +549,7 @@ def link_binary(
     # the runtime exactly as it did before the FFI gate.
     for source in sources:
         src = Path(source)
-        flags: list[str] = ["-O2"] + pic_flags + wasm_flags + san_flags + defines + target_flags
+        flags: list[str] = ["-O2"] + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags.extend(ffi_include_flags)
@@ -647,6 +584,7 @@ def link_binary(
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
+            gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
             *target_flags,
@@ -758,6 +696,8 @@ def compile_unit(
     """Compile the module's `.ll` alone to assembly (`asm`) or an object (`obj`)."""
     refuse_windows_host(target)
     if driver == "zig":
+        from pyscriptc import zigshim
+
         zigshim.ensure_on_path()
     if target is not None and driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")

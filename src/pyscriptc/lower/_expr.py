@@ -17,12 +17,13 @@ in both directions stay `self._method()` so the move is behavior-identical.
 from __future__ import annotations
 
 import ast
+import os
 from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import type_ir
+from pyscriptc.ffitypes import type_ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
     _TRUTHY,
@@ -67,6 +68,7 @@ from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_binary
 from pyscriptc.reflection import inspect_note, typing_note
 from pyscriptc.restlower._argparse import path_attribute
+from pyscriptc.restlower._shared import _const_text
 from pyscriptc.sigrec import type_to_dict
 from pyscriptc.stdlib_queue import (
     MATH_CONSTANTS,
@@ -266,8 +268,67 @@ class ExprMixin(ExprCompareMixin):
         }.get(kind)
         if symbol is None:
             self.fail(node, "PS2002", f"{kind} is not an arm of the dynamic value sum (issue #1226)")
+        if kind == "list" and _type_kind(value["type"].get("elem", {})) != "dynval":
+            # Zero-copy is only sound when the elements already are dynval
+            # cells: the dynamic list arm expects that layout, and a concrete
+            # list stores raw values at the same offsets, so element access
+            # through the cell would read garbage. Scalar and str elements
+            # copy-box through the runtime (issue #1611); a nested concrete
+            # container stays fenced.
+            elem_kind = _type_kind(value["type"].get("elem", {}))
+            if elem_kind not in {"bool", "int", "float", "str"}:
+                self.fail(node, "PS2002", f"a list of {elem_kind} cannot box into the dynamic value sum (issue #1611)")
+            return self._dyn_copybox(value, elem_kind, "seq", typ, span)
+        if kind == "dict":
+            if _type_kind(value["type"].get("key", {})) != "str":
+                # The dynamic map's keys ride the str layout; an int-keyed map
+                # stores them raw, so the walk would read garbage.
+                self.fail(node, "PS2002", "a non-str-keyed dict cannot box into the dynamic value sum (issue #1611)")
+            if _type_kind(value["type"].get("value", {})) != "dynval":
+                val_kind = _type_kind(value["type"].get("value", {}))
+                if val_kind not in {"bool", "int", "float", "str"}:
+                    self.fail(
+                        node, "PS2002", f"a dict of {val_kind} cannot box into the dynamic value sum (issue #1611)"
+                    )
+                return self._dyn_copybox(value, val_kind, "map", typ, span)
         args = [] if kind == "none" else [value]
         return self._abi_call("builtins", "dyn.new", args, typ, symbol, span)
+
+    def _dyn_copybox(
+        self, value: dict[str, Any], elem_kind: str, shape: str, typ: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Copy-box a concrete scalar container into the dynamic sum (issue #1611).
+
+        The runtime walks the concrete layout at the static stride and builds
+        a new container of dynval cells, one per element, then the ordinary
+        constructor boxes the copy. The strides are the emitter's slot sizes:
+        one byte for a bool, eight for an int or float, the 16-byte (len,
+        data) prefix for a str. Nested concrete containers stay fenced, so
+        the element kind is always a scalar or str here.
+        """
+        tag = {"bool": 1, "int": 2, "float": 3, "str": 4}[elem_kind]
+        stride = {"bool": 1, "int": 8, "float": 8, "str": 16}[elem_kind]
+        if shape == "seq":
+            inner_typ: dict[str, Any] = {"kind": "list", "elem": {"kind": "dynval"}}
+            copied = self._abi_call(
+                "builtins",
+                "dyn.copyseq",
+                [value, _const_int(tag, span), _const_int(stride, span)],
+                inner_typ,
+                "ps_dyn_copy_seq",
+                span,
+            )
+            return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_list", span)
+        inner_typ = {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}
+        copied = self._abi_call(
+            "builtins",
+            "dyn.copymap",
+            [value, _const_int(tag, span), _const_int(stride, span)],
+            inner_typ,
+            "ps_dyn_copy_map",
+            span,
+        )
+        return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_dict", span)
 
     def _dyn_project(self, name: str, arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The narrowed read of a dynamic value (issue #1280): one runtime
@@ -410,10 +471,7 @@ class ExprMixin(ExprCompareMixin):
         if slot is not None and slot.get("active"):
             return self._global_get(node.id, span)
         if node.id in self.constants:
-            found = self.constants[node.id]
-            if found.get("kind") == "tuple-const":
-                return self._materialize_tuple(found["elems"], span)
-            return {**found, "span": span}
+            return self._reify_module_constant(self.constants[node.id], span)
         if node.id == "__name__":
             return _const_of(self.module_name or "__main__", "str", span)
         if node.id in self.type_aliases:
@@ -499,6 +557,11 @@ class ExprMixin(ExprCompareMixin):
             return _closure_node(self._ir_name(node.id), ftype, span)
         if node.id in EXCEPTIONS:
             self.fail(node, "PS2002", f"{node.id} is only lowered in raise and except")
+        if node.id == "__file__":
+            # A compiled binary has no source file next to it at run time,
+            # so the dunder is the source's absolute path frozen at compile
+            # time; resource trees beside the checkout keep working.
+            return _const_text(os.path.abspath(self.filename), "str", span)
         self.fail(node, "PS2002", f"{node.id} is not a local or parameter")
         raise AssertionError("unreachable")
 
@@ -712,6 +775,10 @@ class ExprMixin(ExprCompareMixin):
             if inner.get("kind") == "list":
                 expect = inner
         if not node.elts:
+            if expect is not None and expect["kind"] == "dynval":
+                # `x == []` under a dynamic comparison: the empty list is the
+                # empty list arm of the sum, so its element type is the sum.
+                return _list_node([], {"kind": "list", "elem": {"kind": "dynval"}}, span)
             if expect is None or expect["kind"] != "list":
                 self.fail(node, "PS1001", "an empty list needs a list annotation")
             return _list_node([], expect, span)
@@ -810,6 +877,8 @@ class ExprMixin(ExprCompareMixin):
 
     def _dict(self, node: ast.Dict, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if not node.keys or any(key is None for key in node.keys):
+            if expect is not None and expect["kind"] == "dynval":
+                return _dict_node([], {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}, span)
             if expect is None or expect["kind"] != "dict":
                 self.fail(node, "PS1001", "an empty dict needs a dict annotation")
             if any(key is None for key in node.keys):
@@ -1007,10 +1076,7 @@ class ExprMixin(ExprCompareMixin):
             if status == "pkg":
                 item = self._pkg_item(node, module, member)
                 if item["kind"] == "const":
-                    value = item["value"]
-                    if value.get("kind") == "tuple-const":
-                        return self._materialize_tuple(value["elems"], span)
-                    return {**value, "span": span}
+                    return self._reify_module_constant(item["value"], span)
                 if item["kind"] == "class":
                     self.fail(node, "PS2002", f"class {dotted} is not a value")
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")
@@ -1071,9 +1137,7 @@ class ExprMixin(ExprCompareMixin):
                 return _const_of(str(member), kind, span)
             const = self._class_const(class_name, node.attr)
             if const is not None:
-                if const.get("kind") == "tuple-const":
-                    return self._materialize_tuple(const["elems"], span)
-                return {**const, "span": span}
+                return self._reify_module_constant(const, span)
             if self.cls_class == class_name and self._class_ids.of(class_name) != 0:
                 # `cls.attr` inside a classmethod (issue #447): CPython reads
                 # the attribute off the cls object; the static subset has no
@@ -1548,7 +1612,12 @@ class ExprMixin(ExprCompareMixin):
             arg["island_fn"]["want"] = want
             return arg
         # boxed:end
-        if kind == "dict":
+        if kind == "list":
+            if arg["type"].get("set"):
+                self.fail(node, "PS2002", "f-string formatting of a set is not lowered")
+            if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
+                self.fail(node, "PS2002", "f-string formatting needs scalar list elements")
+        elif kind == "dict":
             typ = arg["type"]
             if typ["key"]["kind"] not in {"int", "str"} or typ["value"]["kind"] not in {
                 "int",
@@ -1610,6 +1679,26 @@ class ExprMixin(ExprCompareMixin):
             expr["island_fn"]["want"] = want
             return expr
         # boxed:end
+        if kind in {"list", "dict"}:
+            ctype = expr["type"]
+            if ctype.get("set"):
+                self.fail(node, "PS2002", "formatting a set is not lowered")
+            if kind == "list":
+                ok = ctype["elem"]["kind"] in {"int", "float", "str", "bytes"}
+            else:
+                ok = ctype["key"]["kind"] in {"int", "str"} and ctype["value"]["kind"] in {
+                    "int",
+                    "float",
+                    "str",
+                    "bytes",
+                }
+            if ok:
+                # str() of a container is the repr spelling; the %r engine
+                # renders it in one shot.
+                fmt = _const_str("%r", span)
+                out = self._abi_call("builtins", "format", [fmt, expr], {"kind": "str"}, "ps_str_format", span)
+                out["format_style"] = "percent"
+                return out
         self.fail(node, "PS2002", f"formatting {_show(expr['type'])} is not lowered")
         raise AssertionError("unreachable")
 
@@ -1629,6 +1718,11 @@ class ExprMixin(ExprCompareMixin):
                     self.fail(node, "PS2002", "% mapping needs scalar dict keys and values")
                 if not isinstance(node.right, ast.Tuple):
                     style = "map"
+            elif kind == "list":
+                if arg["type"].get("set"):
+                    self.fail(node, "PS2002", "% formatting of a set is not lowered")
+                if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
+                    self.fail(node, "PS2002", "% formatting needs scalar list elements")
             elif kind not in {"int", "float", "str", "bool", "bytes"}:
                 self.fail(node, "PS2004", f"% formatting of {_show(arg['type'])} is not lowered")
             args.append(arg)

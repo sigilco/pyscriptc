@@ -180,6 +180,8 @@ typedef struct PsDyn {
 /* The constructors marshal like every other runtime call: an int rides
    i64, a float its double bits, a str the (len, ptr) pair, a list or a
    dict its heap pointer. */
+void ps_html_unescape(int64_t len, const char *data, PsBuf *out);
+
 PsDyn *ps_dyn_new_none(void);
 PsDyn *ps_dyn_new_bool(int64_t b);
 PsDyn *ps_dyn_new_int(int64_t i);
@@ -203,6 +205,7 @@ void *ps_dyn_dict(const PsDyn *v);
    header (byte length, data pointer, code-point count, flags), so the
    projection fills the count and the flag from the bytes. */
 void ps_dyn_get_str(const PsDyn *v, int64_t *nbytes, char **data, int64_t *nchars, int32_t *flags);
+int ps_dyn_eq(const PsDyn *a, const PsDyn *b);
 /* The truthiness of a dynamic value, CPython's rule per arm. */
 int ps_dyn_truth(const PsDyn *v);
 /* The map cell helpers: a dynamic value crosses a map slot as a pointer to
@@ -291,6 +294,8 @@ void ps_json_dumps_dyn_opts(const PsDyn *v, int32_t flags, PsBuf *out);
 /* The repr of a `dict[str, object]`: the map's values are the tagged cells
    the map holds, so the walk is the dynamic one. */
 void ps_dyn_map_repr(const PsMap *m, PsBuf *out);
+void *ps_dyn_copy_seq(void *seq, int64_t elemkind, int64_t stride);
+void *ps_dyn_copy_map(void *map, int64_t valkind, int64_t val_stride);
 /* The repr of a `list[object]`: the same walk over the sequence's cells. */
 void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out);
 
@@ -360,6 +365,8 @@ report must not quote it a second time. */
 extern char ps_empty_byte;
 
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg);
+__attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path);
+__attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b);
 __attribute__((noreturn)) void ps_raise_code(int32_t code);
 __attribute__((noreturn)) void ps_raise_zdi(int32_t variant);
 __attribute__((noreturn)) void ps_reraise(void);
@@ -432,6 +439,7 @@ void ps_map_put(PsMap *m, void *key, void *val);
 int32_t ps_map_has(PsMap *m, void *key);
 void ps_map_get(PsMap *m, void *key, void *out);
 int64_t ps_map_len(PsMap *m);
+void ps_codec_decode(int64_t n, const char *p, int enc, int err, PsBuf *out);
 void ps_map_key_at(PsMap *m, int64_t i, void *out);
 PsSeq *ps_dict_keys(PsMap *m);
 void ps_map_val_at(PsMap *m, int64_t i, void *out);
@@ -476,6 +484,12 @@ void ps_str_counts(int64_t n, const char *p, int64_t *nchars, int32_t *flags);
 void ps_str_header(int64_t nbytes, const char *p, int64_t *nchars, int32_t *flags, PsBuf *out);
 /* The Cased property (Unicode, from the case tables) for the is* family. */
 int ps_str_cased(uint32_t cp);
+uint16_t ps_unicode_cat_packed(uint32_t cp);
+int ps_unicode_in_decimal(uint32_t cp);
+int ps_unicode_in_digit(uint32_t cp);
+int ps_unicode_in_numeric(uint32_t cp);
+int ps_unicode_in_upper(uint32_t cp);
+int ps_unicode_in_lower(uint32_t cp);
 /* Whether the upper/lower mapping moves this code point (expansions count),
    for the is* family. */
 int ps_str_upper_moves(uint32_t cp);
@@ -500,6 +514,7 @@ int64_t ps_buf_find_from(int64_t n, const char *p, int64_t sn, const char *sp, i
 int64_t ps_buf_rfind(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_buf_index(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_buf_count(int64_t n, const char *p, int64_t sn, const char *sp);
+int64_t ps_buf_isdigit(int64_t n, const char *p);
 int64_t ps_buf_isalpha(int64_t n, const char *p);
 int64_t ps_buf_isalnum(int64_t n, const char *p);
 int64_t ps_buf_isspace(int64_t n, const char *p);
@@ -520,6 +535,10 @@ void ps_repr_quoted(int64_t n, const char *p, PsBuf *out);
    since a PsSeq cell carries only a byte size. */
 void ps_seq_repr(PsSeq *s, int64_t spec_len, const char *spec, int64_t is_set, PsBuf *out);
 void ps_map_repr(PsMap *m, int64_t spec_len, const char *spec, PsBuf *out);
+void ps_ascii_encode(int64_t n, const char *p, PsBuf *out);
+void ps_ascii_decode(int64_t n, const char *p, PsBuf *out);
+void ps_latin1_encode(int64_t n, const char *p, PsBuf *out);
+void ps_latin1_decode(int64_t n, const char *p, PsBuf *out);
 void ps_utf8_encode(int64_t n, const char *p, PsBuf *out);
 void ps_utf8_decode(int64_t n, const char *p, PsBuf *out);
 /* The strict-UTF-8 boundary check the OS-facing readers share (S6, #478):
@@ -660,6 +679,10 @@ int64_t ps_str_count(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_index(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_rfind(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_isdigit(int64_t n, const char *p);
+int64_t ps_str_isdecimal(int64_t n, const char *p);
+int64_t ps_str_isnumeric(int64_t n, const char *p);
+int64_t ps_str_isprintable(int64_t n, const char *p);
+int64_t ps_str_istitle(int64_t n, const char *p);
 int64_t ps_str_isalpha(int64_t n, const char *p);
 int64_t ps_str_isalnum(int64_t n, const char *p);
 int64_t ps_str_isspace(int64_t n, const char *p);

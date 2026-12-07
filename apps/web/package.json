@@ -6,27 +6,33 @@
   "description": "The pyscriptc site: landing page and compat page (one Astro app)",
   "scripts": {
     "sync-data": "node scripts/sync-data.mts",
-    "prebuild": "pnpm run sync-data",
+    "fetch-stats": "node scripts/fetch-site-stats.mts",
+    "prebuild": "pnpm run fetch-stats && pnpm run sync-data && pnpm run sync-compiler-assets",
     "build": "paraglide-js compile --project ./project.inlang --outdir ./src/paraglide && astro build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "site:build": "pnpm run build && pnpm --dir ../../docs/.docmd run docs:build && node scripts/assemble.mts",
     "cf:build": "pnpm install --frozen-lockfile --dir ../../docs/.docmd && pnpm install --frozen-lockfile && pnpm run site:build",
     "validate": "node scripts/validate.mts",
     "docs:validate": "node scripts/validate-docs.mts",
-    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\"",
+    "test": "node --test --experimental-strip-types \"test/site.test.mts\" \"test/analytics-privacy.test.mts\" \"test/compiler-assets.test.mts\" \"test/browser-compiler-smoke.test.mts\" \"test/compat-explorer.test.mts\" \"test/playground-share.test.mts\"",
     "test:analytics": "node --test --experimental-strip-types \"test/analytics.test.mts\"",
     "dev": "astro dev",
     "preview": "astro preview",
     "cosmos": "cosmos",
-    "cosmos:export": "cosmos-export"
+    "cosmos:export": "cosmos-export",
+    "sync-compiler-assets": "node scripts/sync-compiler-assets.mts",
+    "predev": "pnpm run fetch-stats && pnpm run sync-data && pnpm run sync-compiler-assets"
   },
   "dependencies": {
+    "@bjorn3/browser_wasi_shim": "^0.4.2",
     "@visx/group": "^4.0.0",
     "@visx/scale": "^4.0.0",
     "@visx/shape": "^4.0.0",
     "astro": "^7.4.2",
     "daisyui": "^5.7.50",
-    "posthog-js": "^1.440.0"
+    "posthog-js": "^1.440.0",
+    "pyodide": "^314.0.8",
+    "zstddec": "0.3.4"
   },
   "devDependencies": {
     "@astrojs/react": "^7.1.1",
@@ -36,6 +42,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.1.2",
+    "playwright-core": "^1.65.2",
     "react": "^19.3.1",
     "react-cosmos": "^7.4.1",
     "react-cosmos-plugin-vite": "^7.4.0",

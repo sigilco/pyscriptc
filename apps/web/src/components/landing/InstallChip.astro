@@ -1,0 +1,64 @@
+---
+// Install command chip: the `uv tool install pyscriptc` line as a
+// copy-on-click control. Text stays at primary-ink contrast on the elev
+// surface in both themes (WCAG AA); the command itself comes from the
+// paraglide message so it has one source.
+import { useI18n } from "../../i18n";
+
+const i18n = useI18n();
+---
+
+<button
+  type="button"
+  class="ld-install-chip"
+  data-install-chip
+  data-install-cmd={i18n.landing.installCmd}
+  data-install-copied={i18n.landing.installCopied}
+  aria-label={i18n.landing.installCopyLabel}
+>
+  <svg aria-hidden="true" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="9" y="9" width="12" height="12" rx="2" />
+    <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+  </svg>
+  <code class="ld-install-chip-cmd" data-install-chip-cmd>{i18n.landing.installCmd}</code>
+</button>
+
+<script>
+  for (const chip of document.querySelectorAll<HTMLButtonElement>("[data-install-chip]")) {
+    const cmdEl = chip.querySelector<HTMLElement>("[data-install-chip-cmd]");
+    const command = chip.dataset.installCmd ?? "";
+    const copiedLabel = chip.dataset.installCopied ?? "";
+    const original = cmdEl?.textContent ?? command;
+    let timer: number | undefined;
+
+    const copyFallback = () => {
+      const ta = document.createElement("textarea");
+      ta.value = command;
+      ta.setAttribute("readonly", "");
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.append(ta);
+      ta.select();
+      try {
+        document.execCommand("copy");
+      } finally {
+        ta.remove();
+      }
+    };
+
+    chip.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(command);
+      } catch {
+        copyFallback();
+      }
+      if (cmdEl) cmdEl.textContent = copiedLabel;
+      chip.classList.add("is-copied");
+      if (timer !== undefined) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        if (cmdEl) cmdEl.textContent = original;
+        chip.classList.remove("is-copied");
+      }, 1600);
+    });
+  }
+</script>

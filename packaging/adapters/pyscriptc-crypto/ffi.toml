@@ -1,0 +1,62 @@
+# pyscriptc-crypto: the curated OpenSSL primitive backend pilot.
+# The surface is deliberately narrow: it is a compiler capability lane, not a
+# cryptography package compatibility layer.
+
+[manifest]
+module = "pyscriptc_crypto"
+ps_abi = 1
+format = 1
+libs = ["crypto"]
+lib_dirs = ["/opt/homebrew/opt/openssl@3/lib", "/usr/local/opt/openssl@3/lib"]
+include_dirs = ["/opt/homebrew/opt/openssl@3/include", "/usr/local/opt/openssl@3/include"]
+
+[[source]]
+path = "ps_ffi_crypto.c"
+
+[[fn]]
+name = "random_bytes"
+py = "(n: int) -> bytes"
+c_symbol = "RAND_bytes"
+abi = "ps_ffi_crypto_random_bytes"
+
+[[fn]]
+name = "hkdf_sha256"
+py = "(ikm: bytes, salt: bytes, info: bytes, length: int) -> bytes"
+c_symbol = "HMAC EVP_sha256"
+abi = "ps_ffi_crypto_hkdf_sha256"
+
+[[fn]]
+name = "aes_gcm_encrypt"
+py = "(key: bytes, nonce: bytes, plaintext: bytes, aad: bytes) -> bytes"
+c_symbol = "EVP_aes_*_gcm"
+abi = "ps_ffi_crypto_aes_gcm_encrypt"
+
+[[fn]]
+name = "aes_gcm_decrypt"
+py = "(key: bytes, nonce: bytes, ciphertext: bytes, aad: bytes) -> bytes"
+c_symbol = "EVP_aes_*_gcm"
+abi = "ps_ffi_crypto_aes_gcm_decrypt"
+
+[[fn]]
+name = "rsa_sign_sha256"
+py = "(private_pem: bytes, message: bytes) -> bytes"
+c_symbol = "EVP_DigestSign"
+abi = "ps_ffi_crypto_rsa_sign_sha256"
+
+[[fn]]
+name = "rsa_verify_sha256"
+py = "(public_pem: bytes, message: bytes, signature: bytes) -> int"
+c_symbol = "EVP_DigestVerify"
+abi = "ps_ffi_crypto_rsa_verify_sha256"
+
+[[fn]]
+name = "ecdsa_sign_sha256"
+py = "(private_pem: bytes, message: bytes) -> bytes"
+c_symbol = "EVP_DigestSign"
+abi = "ps_ffi_crypto_ecdsa_sign_sha256"
+
+[[fn]]
+name = "ecdsa_verify_sha256"
+py = "(public_pem: bytes, message: bytes, signature: bytes) -> int"
+c_symbol = "EVP_DigestVerify"
+abi = "ps_ffi_crypto_ecdsa_verify_sha256"

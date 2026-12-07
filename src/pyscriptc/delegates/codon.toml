@@ -1,0 +1,16 @@
+[delegate]
+schema = 1
+name = "codon"
+kind = "compile"
+
+[gate]
+# Codon admits loop pragmas such as `@par`, which are outside CPython grammar.
+skip = true
+
+[compile]
+argv = ["codon", "build", "{handoff}", "-o", "{artifact}"]
+artifact_suffix = ""
+
+[run]
+argv = ["{artifact}"]
+pass_argv = true

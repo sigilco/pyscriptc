@@ -8,9 +8,10 @@ mixins before this base, so the real methods win. State is assigned in
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pyscriptc.dwarf import DwarfEmitter
+if TYPE_CHECKING:
+    from pyscriptc.dwarf import DwarfEmitter
 
 
 class EmitterBase:
@@ -335,7 +336,7 @@ class EmitterBase:
     def emit_function(self, fn: dict[str, Any]) -> None:
         raise NotImplementedError
 
-    def emit_main(self, name: str, args: list[Any], library: bool = False) -> None:
+    def emit_main(self, name: str, args: list[Any], library: bool = False, module_inits: bool = False) -> None:
         raise NotImplementedError
 
     def emit_noop_library_main(self) -> None:

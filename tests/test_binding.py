@@ -108,6 +108,37 @@ except ValueError as exc:
 print("still alive", flush=True)
 """
 
+BUFFER_SOURCE = """
+def echo(text: str) -> str:
+    return text
+
+
+def join_bytes(left: bytes, right: bytes) -> bytes:
+    return left + right
+
+
+def greet(name: str = "world") -> str:
+    return "hello " + name
+"""
+
+
+ISLAND_EXPORT_SOURCE = """
+from pyscriptc._annotations import island
+
+
+@island
+def secret(x: int) -> int:
+    return x + 1
+
+
+X: int = secret(1)
+
+
+def add(a: int, b: int) -> int:
+    return a + b
+"""
+
+
 MIXED_SOURCE = """
 def add(a: int, b: int) -> int:
     return a + b
@@ -213,7 +244,6 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
 
     # Docstring contains named notes for skipped items
     assert "Skipped:" in content
-    assert "greet" in content
     assert "process_items" in content
     assert "Counter" in content
 
@@ -222,7 +252,7 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
     try:
         binding_mod = importlib.import_module("mixed_binding")
         assert binding_mod.add(10, 20) == 30
-        assert not hasattr(binding_mod, "greet")
+        assert binding_mod.greet("ctypes") == "ctypes"
         assert not hasattr(binding_mod, "process_items")
     finally:
         sys.path.remove(str(tmp_path))
@@ -231,9 +261,9 @@ def test_binding_skipped_functions_and_summary(tmp_path: Path) -> None:
     # Check compile summary carries nonzero skipped count
     summary = json.loads((dbg_dir / "summary.json").read_text())
     assert "binding" in summary
-    assert summary["binding"]["emitted"] == ["add"]
-    assert summary["binding"]["skippedCount"] >= 3
-    assert summary["bindingSkipped"] >= 3
+    assert summary["binding"]["emitted"] == ["add", "greet"]
+    assert summary["binding"]["skippedCount"] >= 2
+    assert summary["bindingSkipped"] >= 2
 
 
 @needs_clang
@@ -346,3 +376,148 @@ def test_binding_sanitize_smoke(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     binding = tmp_path / "san_binding.py"
     assert binding.is_file()
+
+
+@needs_clang
+def test_binding_round_trips_str_and_bytes(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "buffermod.py", BUFFER_SOURCE)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    sys.path.insert(0, str(tmp_path))
+    try:
+        binding_mod = importlib.import_module("buffermod_binding")
+        assert binding_mod.echo("hé") == "hé"
+        assert binding_mod.echo("") == ""
+        assert binding_mod.join_bytes(b"a\x00b", b"cd") == b"a\x00bcd"
+        assert binding_mod.join_bytes(b"", b"") == b""
+        assert binding_mod.greet() == "hello world"
+        assert binding_mod.greet("ctypes") == "hello ctypes"
+    finally:
+        sys.path.remove(str(tmp_path))
+        sys.modules.pop("buffermod_binding", None)
+
+
+@needs_clang
+def test_binding_refuses_island_exports(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "islandmod.py", ISLAND_EXPORT_SOURCE)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check", "--fallback=cpython")
+
+    assert got.returncode == 1
+    assert "PS4310" in got.stderr
+    assert "add" in got.stderr
+    assert "module top level is island" in got.stderr
+    assert not (tmp_path / "islandmod_binding.py").exists()
+
+
+@needs_clang
+def test_binding_header_supports_a_c_foreign_consumer(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "mathmod.py",
+        BUFFER_SOURCE
+        + "\n"
+        + "def add(a: int, b: int) -> int:\n    return a + b\n"
+        + "def bad_div(a: int, b: int) -> int:\n    return a // b\n",
+    )
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    header = tmp_path / "mathmod_binding.h"
+    modulemap = tmp_path / "module.modulemap"
+    assert header.is_file()
+    assert modulemap.is_file()
+    header_text = header.read_text(encoding="utf-8")
+    assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header_text
+    assert "ps_bind_str ps_export_echo(ps_bind_str p0);" in header_text
+    assert 'header "mathmod_binding.h"' in modulemap.read_text(encoding="utf-8")
+
+    consumer = tmp_path / "consumer.c"
+    consumer.write_text(
+        '#include "mathmod_binding.h"\n'
+        "#include <stdio.h>\n"
+        "#include <string.h>\n"
+        "int main(void) {\n"
+        "    ps_bind_init();\n"
+        '    ps_bind_str in = {5, (char *)"hello", 5, 0};\n'
+        "    ps_bind_str out = ps_export_echo(in);\n"
+        "    int64_t sum = ps_export_add(20, 22);\n"
+        "    ps_export_bad_div(1, 0);\n"
+        '    printf("%lld:%.*s:%lld:%s\\n", (long long)sum, (int)out.len, out.data,\n'
+        "           (long long)out.nchars, ps_bind_name());\n"
+        "    ps_bind_clear();\n"
+        "    ps_bind_free(out.data);\n"
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    library = next(path for path in tmp_path.glob("libmathmod.*") if path.suffix in (".so", ".dylib", ".dll"))
+    exe = tmp_path / "consumer"
+    cc = shutil.which("clang") or shutil.which("cc")
+    assert cc is not None
+    built = subprocess.run(
+        [cc, str(consumer), str(library), "-o", str(exe), f"-Wl,-rpath,{tmp_path}"],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    ran = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "42:hello:5:ZeroDivisionError\n"
+
+
+@pytest.mark.skipif(sys.platform != "darwin" or shutil.which("swiftc") is None, reason="Swift host required")
+def test_binding_modulemap_supports_a_swift_foreign_consumer(tmp_path: Path) -> None:
+    source = (
+        BUFFER_SOURCE
+        + "\n"
+        + "def add(a: int, b: int) -> int:\n    return a + b\n"
+        + "def bad_div(a: int, b: int) -> int:\n    return a // b\n"
+    )
+    path = write_case(tmp_path, "mathmod.py", source)
+    got = run_cli("compile", str(path), "--emit", "binding", "--skip-check")
+    assert got.returncode == 0, got.stderr
+
+    consumer = tmp_path / "consumer.swift"
+    consumer.write_text(
+        "import mathmodBinding\n\n"
+        "ps_bind_init()\n"
+        "let sum = ps_export_add(20, 22)\n"
+        "var inputBytes: [CChar] = [104, 101, 108, 108, 111]\n"
+        "let input = inputBytes.withUnsafeMutableBufferPointer { buffer in\n"
+        "    ps_bind_str(len: Int64(buffer.count), data: buffer.baseAddress, nchars: Int64(buffer.count), flags: 0)\n"
+        "}\n"
+        "let output = ps_export_echo(input)\n"
+        "_ = ps_export_bad_div(1, 0)\n"
+        'var errorName = "none"\n'
+        "if let name = ps_bind_name() {\n"
+        "    errorName = String(cString: name)\n"
+        "}\n"
+        'print("\\(sum):\\(output.len):\\(errorName)")\n'
+        "ps_bind_clear()\n"
+        "ps_bind_free(output.data)\n",
+        encoding="utf-8",
+    )
+    library = next(path for path in tmp_path.glob("libmathmod.*") if path.suffix in (".so", ".dylib", ".dll"))
+    exe = tmp_path / "swift-consumer"
+    built = subprocess.run(
+        [
+            shutil.which("swiftc") or "swiftc",
+            str(consumer),
+            "-I",
+            str(tmp_path),
+            str(library),
+            "-o",
+            str(exe),
+            "-Xlinker",
+            "-rpath",
+            "-Xlinker",
+            str(tmp_path),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    ran = subprocess.run([str(exe)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "42:5:ZeroDivisionError\n"

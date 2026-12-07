@@ -37,6 +37,66 @@ from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
 
 
+class _CompTargetRenamer(ast.NodeTransformer):
+    """Rename comprehension-scope references to the fresh target bindings.
+
+    Nested comprehensions shadow: a nested generator that binds the same
+    name keeps its own variable, so the mapping lifts for the nested
+    comprehension's body while its outermost iterable still evaluates in
+    the enclosing comprehension's scope (issue #1627).
+    """
+
+    def __init__(self, mapping: dict[str, str]) -> None:
+        self.mapping = mapping
+
+    def visit_Name(self, node: ast.Name) -> ast.Name:
+        if isinstance(node.ctx, ast.Load) and node.id in self.mapping:
+            return ast.copy_location(ast.Name(id=self.mapping[node.id], ctx=ast.Load()), node)
+        return node
+
+    def _comp_targets(self, node: ast.AST) -> set[str]:
+        names: set[str] = set()
+        for gen in node.generators:  # type: ignore[attr-defined]
+            target = gen.target
+            elts = target.elts if isinstance(target, (ast.Tuple, ast.List)) else [target]
+            for elt in elts:
+                if isinstance(elt, ast.Name):
+                    names.add(elt.id)
+        return names
+
+    def _nested_comp(self, node: ast.AST) -> ast.AST:
+        bound = self._comp_targets(node)
+        gens = node.generators  # type: ignore[attr-defined]
+        gens[0].iter = self.visit(gens[0].iter)
+        saved = self.mapping
+        self.mapping = {k: v for k, v in self.mapping.items() if k not in bound}
+        try:
+            for gen in gens[1:]:
+                gen.iter = self.visit(gen.iter)
+            for gen in gens:
+                gen.ifs = [self.visit(cond) for cond in gen.ifs]
+            if isinstance(node, ast.DictComp):
+                node.key = self.visit(node.key)
+                node.value = self.visit(node.value)
+            else:
+                node.elt = self.visit(node.elt)  # type: ignore[attr-defined]
+        finally:
+            self.mapping = saved
+        return node
+
+    def visit_ListComp(self, node: ast.ListComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_SetComp(self, node: ast.SetComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_DictComp(self, node: ast.DictComp) -> ast.AST:
+        return self._nested_comp(node)
+
+    def visit_GeneratorExp(self, node: ast.GeneratorExp) -> ast.AST:
+        return self._nested_comp(node)
+
+
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
     """The expression statement node."""
 
@@ -465,6 +525,29 @@ class MiscEmitMixin:
                         self.fail(elt, "PS2002", "for unpacks flat names")
             elif not isinstance(gen.target, ast.Name):
                 self.fail(node, "PS2002", "for targets a single name")
+        # Python scopes comprehension targets to the comprehension: a name
+        # reused from the enclosing function is a distinct variable there,
+        # so the desugar binds fresh names and rewrites the references
+        # instead of colliding with the enclosing binding (issue #1627).
+        mapping: dict[str, str] = {}
+        for index, gen in enumerate(node.generators):
+            if index > 0 and mapping:
+                gen.iter = _CompTargetRenamer(mapping).visit(gen.iter)
+            target_elts = gen.target.elts if isinstance(gen.target, (ast.Tuple, ast.List)) else [gen.target]
+            for elt in target_elts:
+                if isinstance(elt, ast.Name):
+                    fresh = self._temp("compin")
+                    mapping[elt.id] = fresh
+                    elt.id = fresh
+            if mapping:
+                gen.ifs = [_CompTargetRenamer(mapping).visit(cond) for cond in gen.ifs]
+        if mapping:
+            renamer = _CompTargetRenamer(mapping)
+            if isinstance(node, ast.DictComp):
+                node.key = renamer.visit(node.key)
+                node.value = renamer.visit(node.value)
+            else:
+                node.elt = renamer.visit(node.elt)
         dest = self._temp("comp")
         saved = (
             self.comp_elt,
@@ -526,8 +609,8 @@ class MiscEmitMixin:
             if _node_kind(value) != "const":
                 self.fail(stmt, "PS2002", "a module assignment must be a constant")
             elems.append(value)
-        self._tuple_type([elem["type"] for elem in elems], node)
-        self._store_constant(name, {"kind": "tuple-const", "elems": elems}, stmt)
+        typ = self._tuple_type([elem["type"] for elem in elems], node)
+        self._store_constant(name, {"kind": "tuple-const", "elems": elems, "type": typ}, stmt)
 
     def _is_none(self, node: ast.Compare, span: dict[str, Any], negated: bool) -> dict[str, Any]:
         left, right = node.left, node.comparators[0]
@@ -552,6 +635,32 @@ class MiscEmitMixin:
         if slot is None or not slot.get("active"):
             return None
         return node.id
+
+    def _reify_module_constant(self, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """The read-time expression for a stored module constant.
+
+        Tuple fields are compile-time records, not IR expressions. Materialize
+        them where the constant is read so a list of tuples can re-emit inside
+        a function body without dangling module-scope temporaries.
+        """
+        kind = value.get("kind")
+        if kind == "tuple-const":
+            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            return {**value, "elems": elems, "span": span}
+        if kind == "list":
+            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            return {**value, "elems": elems, "span": span}
+        if kind == "dict":
+            pairs = [
+                {
+                    **pair,
+                    "key": self._reify_module_constant(pair["key"], span),
+                    "value": self._reify_module_constant(pair["value"], span),
+                }
+                for pair in value["pairs"]
+            ]
+            return {**value, "pairs": pairs, "span": span}
+        return {**value, "span": span}
 
     def _materialize_tuple(
         self, elems: list[dict[str, Any]], span: dict[str, Any], node: ast.AST | None = None

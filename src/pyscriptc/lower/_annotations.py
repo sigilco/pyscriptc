@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 from pyscriptc import _irnode as _ir
 from pyscriptc.boxed import island_class_type
 from pyscriptc.builtins import EXCEPTIONS
-from pyscriptc.ffi_manifest import handle_type
+from pyscriptc.ffitypes import handle_type
 from pyscriptc.ir import type_key
 from pyscriptc.lower._core import (
     _BARE_CONTAINER_NAMES,
@@ -616,6 +616,11 @@ class AnnotationMixin:
         if not isinstance(node, ast.Subscript):
             return None
         alias = self._annotation_alias(node.value)
+        if alias in {"Match", "Pattern"}:
+            # typeshed spells re.Match/re.Pattern generic in the string type;
+            # the engine's Match and Pattern records already carry that one
+            # surface, so the argument erases.
+            return _type({"kind": "class", "name": alias})
         if alias == "Deque":
             elem = self._annotation(node.slice)
             if elem["kind"] == "bool":
@@ -826,6 +831,8 @@ class AnnotationMixin:
                 # The async subprocess handle (issue #1224): the runtime
                 # owns the child, the class value is the record pointer.
                 return "AsyncProcess"
+            if resolved[1] == "re" and resolved[2] in {"Match", "Pattern"}:
+                return resolved[2]
         return None
 
     def _typing_annotation(self, node: ast.AST) -> dict[str, Any] | None:

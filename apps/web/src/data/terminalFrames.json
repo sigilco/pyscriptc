@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "generatedAt": "2026-12-06T09:04:51Z",
+  "host": {
+    "label": "macOS 27.2 arm64",
+    "python": "3.14.9",
+    "pyscriptc": "0.10.0"
+  },
+  "fileName": "sum_squares.py",
+  "binaryName": "sum_squares",
+  "n": 2000000,
+  "source": "def sum_squares(n: int) -> int:\n    total = 0\n    i = 0\n    while i < n:\n        total += i * i\n        i += 1\n    return total\n\n\nprint(sum_squares(2_000_000))\n",
+  "commands": {
+    "vim": "vim sum_squares.py",
+    "python": "python sum_squares.py",
+    "compile": "pyscriptc compile sum_squares.py --emit bin -o sum_squares",
+    "run": "./sum_squares"
+  },
+  "compile": {
+    "wallS": 0.82,
+    "output": "sum_squares"
+  },
+  "pythonRun": {
+    "wallS": 0.14,
+    "peakBytes": 17235968,
+    "output": "2666664666667000000"
+  },
+  "nativeRun": {
+    "wallS": 0.0,
+    "peakBytes": 1884160,
+    "output": "2666664666667000000"
+  },
+  "sizes": {
+    "scriptBytes": 160,
+    "binaryBytes": 2235496
+  }
+}

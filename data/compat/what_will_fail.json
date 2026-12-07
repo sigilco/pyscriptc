@@ -1,14 +1,14 @@
 {
   "schema": "1",
-  "generated": "2026-11-26",
-  "commit": "d26d9ca20b239c3e56b6c317b06531defd8dd762",
+  "generated": "2026-11-28",
+  "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 42,
+    "total_fences": 41,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -87,7 +87,7 @@
           "module": "builtins",
           "construct": "`open(newline=...)`",
           "code": "PS2003",
-          "diagnostic": "open keyword newline is not lowered; open lowers encoding= only"
+          "diagnostic": "open keyword newline is not lowered; open lowers encoding= and errors= only"
         },
         {
           "module": "builtins",
@@ -155,12 +155,6 @@
           "construct": "`collections.defaultdict`",
           "code": "PS1103",
           "diagnostic": "DefaultDict is not a lowered type in the IR"
-        },
-        {
-          "module": "json",
-          "construct": "unlowered type annotation",
-          "code": "PS1001",
-          "diagnostic": "json.load needs the result annotation"
         },
         {
           "module": "random",
@@ -327,7 +321,7 @@
           "module": "builtins",
           "construct": "`**kwargs` forwarding",
           "code": "PS1202",
-          "diagnostic": "update declares **kwargs: keyword forwarding (**kwargs) collects keyword arguments into a mapping at run time, and the native lane keeps no keyword mapping for a parameter; this code routes to the island lane (requires libpython); typed idiom: PEP 692 Unpack[TypedDict] declares the accepted keyword keys"
+          "diagnostic": "update declares **kwargs: keyword forwarding (**kwargs) collects keyword arguments into a mapping at run time, and an unannotated one gives the native lane no value type for that mapping; this code routes to the island lane (requires libpython); typed idiom: annotate the parameter `**kwargs: T`"
         }
       ]
     }

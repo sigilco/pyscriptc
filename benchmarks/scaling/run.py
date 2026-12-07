@@ -53,6 +53,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--sizes", help="comma-separated sizes, overriding the catalog")
     parser.add_argument("--json", dest="json_path")
+    parser.add_argument("--summary", dest="summary_path", help="write a markdown table of exponents and flags")
     args = parser.parse_args(argv)
     if args.reps < 1:
         print("--reps must be at least 1", file=sys.stderr)
@@ -76,6 +77,8 @@ def main(argv: list[str] | None = None) -> int:
             print(_format(entry))
     if args.json_path:
         Path(args.json_path).write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")
+    if args.summary_path:
+        Path(args.summary_path).write_text(_summary_md(results), encoding="utf-8")
     return 1 if failed else 0
 
 
@@ -158,7 +161,7 @@ def _measure(
         "ratio": ratio,
         "flags": flags,
     }
-    bad = bool({"FAIL", "MISMATCH"} & set(flags))
+    bad = bool({"FAIL", "MISMATCH", "SUPERLINEAR"} & set(flags))
     return entry, bad
 
 
@@ -203,6 +206,23 @@ def _format(entry: dict[str, Any]) -> str:
         f"exp={_fmt(entry['native_exp'])}/{_fmt(entry['cpython_exp'])} "
         f"speed={_speed(entry['ratio'])} {flags}".rstrip()
     )
+
+
+def _summary_md(results: list[dict[str, Any]]) -> str:
+    lines = [
+        "### Scaling probes",
+        "",
+        "| case | native exponent | cpython exponent | speedup | flags |",
+        "| --- | --- | --- | --- | --- |",
+    ]
+    for entry in results:
+        flags = ",".join(entry["flags"]) or "ok"
+        lines.append(
+            f"| {entry['file']}:{entry['case']} | {_fmt(entry['native_exp'])} | {_fmt(entry['cpython_exp'])} "
+            f"| {_speed(entry['ratio'])} | {flags} |"
+        )
+    lines.append("")
+    return "\n".join(lines)
 
 
 def _speed(ratio: Any) -> str:

@@ -1,0 +1,345 @@
+---
+// Landing terminal preview (slice 8 of the site redesign, issue #1535;
+// replay controls reworked for #1572). A scripted terminal session, not a
+// video: the frames are text rendered from src/data/terminalFrames.json,
+// which apps/web/scripts/terminal-frames.py produces by really running
+// the demo on the build machine. The static markup below is the final
+// frame with syntax highlighting (shiki for the Python buffer, token
+// classes for the command line), so no-JS and reduced-motion readers get
+// the whole story as selectable text; the bundled script only replays it
+// and restores this frame when the replay ends.
+import { codeToTokens } from "shiki";
+import { m, useI18n } from "../../i18n";
+import frames from "../../data/terminalFrames.json";
+
+const i18n = useI18n();
+
+const fmtWall = (s: number) => (s < 0.005 ? "<0.01 s" : `${s.toFixed(2)} s`);
+const fmtMB = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+const fmtSize = (bytes: number) =>
+  bytes >= 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${(bytes / 1024).toFixed(1)} KB`;
+
+interface TermLine {
+  t: "cmd" | "out" | "dim" | "vim";
+  s: string;
+  html?: string;
+}
+
+const esc = (s: string) =>
+  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+
+const FILE_RE = /\.(py|json|md|sh|toml|txt|ll|c|h|bin)$/i;
+const NUM_RE = /^[\d][\d.,]*$/;
+const KNOWN_FILES = new Set([frames.fileName, frames.binaryName]);
+
+// Token classes for shell-shaped lines: the executable, file names,
+// numbers and flags get a tone; everything else stays in the line color.
+function shellHtml(s: string, kind: "cmd" | "out" | "dim"): string {
+  const words = s.split(/(\s+)/);
+  let wi = 0;
+  let prev = "";
+  return words
+    .map((part) => {
+      if (part === "" || /^\s+$/.test(part)) return esc(part);
+      const word = part;
+      let cls: string | undefined;
+      if (kind === "cmd" && wi === 0) cls = "cmd";
+      else if (word.startsWith("-")) cls = "flag";
+      else if (FILE_RE.test(word) || word.startsWith("./") || KNOWN_FILES.has(word) || prev === "-o" || prev === "--output")
+        cls = "file";
+      else if (NUM_RE.test(word)) cls = "num";
+      prev = word;
+      wi += 1;
+      return cls ? `<span class="ld-tok--${cls}">${esc(word)}</span>` : esc(word);
+    })
+    .join("");
+}
+
+const srcLines = frames.source.split("\n");
+if (srcLines[srcLines.length - 1] === "") srcLines.pop();
+
+// The vim buffer goes through the same shiki pipeline as the landing
+// editor's highlighted source (scripts/editor-presets.mts).
+const srcTokens = await codeToTokens(srcLines.join("\n"), {
+  lang: "python",
+  theme: "github-dark",
+});
+
+const vimNo = (i: number) => `${String(i + 1).padStart(2)} `;
+const vimHtml = (i: number): string => {
+  const line = srcTokens.tokens[i] ?? [];
+  const code = line
+    .map((tok) => `<span style="color:${tok.color}">${esc(tok.content)}</span>`)
+    .join("");
+  return `<span class="ld-term-lineno" aria-hidden="true">${vimNo(i)}</span>${code}`;
+};
+
+const cmdHtml = (s: string) => ` ${shellHtml(s, "cmd")}`;
+
+// The final frame: everything the replay ends on, rendered as real
+// highlighted text.
+const finalLines: TermLine[] = [
+  { t: "cmd", s: frames.commands.vim, html: cmdHtml(frames.commands.vim) },
+  ...srcLines.map((l, i): TermLine => ({ t: "vim", s: `${vimNo(i)}${l}`, html: vimHtml(i) })),
+  { t: "cmd", s: frames.commands.python, html: cmdHtml(frames.commands.python) },
+  { t: "out", s: frames.pythonRun.output, html: shellHtml(frames.pythonRun.output, "out") },
+  {
+    t: "dim",
+    s: `${fmtWall(frames.pythonRun.wallS)}   ${fmtMB(frames.pythonRun.peakBytes)} peak`,
+    html: shellHtml(`${fmtWall(frames.pythonRun.wallS)}   ${fmtMB(frames.pythonRun.peakBytes)} peak`, "dim"),
+  },
+  { t: "cmd", s: frames.commands.compile, html: cmdHtml(frames.commands.compile) },
+  { t: "out", s: frames.compile.output, html: shellHtml(frames.compile.output, "out") },
+  {
+    t: "dim",
+    s: `compiled in ${frames.compile.wallS.toFixed(2)} s`,
+    html: shellHtml(`compiled in ${frames.compile.wallS.toFixed(2)} s`, "dim"),
+  },
+  { t: "cmd", s: frames.commands.run, html: cmdHtml(frames.commands.run) },
+  { t: "out", s: frames.nativeRun.output, html: shellHtml(frames.nativeRun.output, "out") },
+  {
+    t: "dim",
+    s: `${fmtWall(frames.nativeRun.wallS)}   ${fmtMB(frames.nativeRun.peakBytes)} peak`,
+    html: shellHtml(`${fmtWall(frames.nativeRun.wallS)}   ${fmtMB(frames.nativeRun.peakBytes)} peak`, "dim"),
+  },
+];
+
+const rows = [
+  {
+    label: i18n.landing.termTime,
+    python: fmtWall(frames.pythonRun.wallS),
+    native: fmtWall(frames.nativeRun.wallS),
+  },
+  {
+    label: i18n.landing.metricMemory,
+    python: fmtMB(frames.pythonRun.peakBytes),
+    native: fmtMB(frames.nativeRun.peakBytes),
+  },
+  {
+    label: i18n.landing.termSize,
+    python: fmtSize(frames.sizes.scriptBytes),
+    native: fmtSize(frames.sizes.binaryBytes),
+  },
+];
+---
+
+<section class="ld-term" data-term-section aria-labelledby="landing-term">
+  <div class="ld-h2-row">
+    <h2 id="landing-term" class="ld-h2">{i18n.landing.termHeading}</h2>
+  </div>
+  <p class="ld-term-sub">{i18n.landing.termSub}</p>
+
+  <div class="ld-term-window">
+    <div class="ld-term-body" data-term-body>
+      {finalLines.map((line) => (
+        <div class={`ld-term-line ld-term-line--${line.t}`}>
+          {line.t === "cmd" && <span class="ld-term-prompt">$</span>}
+          {line.html ? <Fragment set:html={line.html} /> : line.t === "cmd" ? ` ${line.s}` : line.s}
+        </div>
+      ))}
+    </div>
+    <button type="button" class="ld-term-replay" data-term-replay hidden>
+      {i18n.landing.termReplay}
+    </button>
+  </div>
+
+  <div class="ld-term-results" role="table" aria-label={i18n.landing.termHeading}>
+    <div class="ld-term-results-head" role="row">
+      <span role="columnheader"></span>
+      <span role="columnheader">{i18n.landing.termColPython}</span>
+      <span role="columnheader">{i18n.landing.termColNative}</span>
+    </div>
+    {rows.map((row) => (
+      <div class="ld-term-result" role="row">
+        <span class="ld-term-result-label" role="rowheader">{row.label}</span>
+        <span class="ld-term-result-val" role="cell">{row.python}</span>
+        <span class="ld-term-result-val ld-term-result-val--native" role="cell">{row.native}</span>
+      </div>
+    ))}
+    <p class="ld-term-size-note">{i18n.landing.termSizeNote}</p>
+  </div>
+
+  <p class="ld-term-note">
+    {m.landing_term_note({
+      host: frames.host.label,
+      python: frames.host.python,
+      pyscriptc: frames.host.pyscriptc,
+    })}
+  </p>
+</section>
+
+<script>
+  import frames from "../../data/terminalFrames.json";
+
+  const body = document.querySelector("[data-term-body]");
+  const section = document.querySelector("[data-term-section]");
+  const replay = document.querySelector("[data-term-replay]");
+
+  if (body instanceof HTMLElement && section instanceof HTMLElement && replay instanceof HTMLElement) {
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!reduced && "IntersectionObserver" in window) {
+      // The server-rendered final frame, restored when a replay ends.
+      const finalHtml = body.innerHTML;
+
+      const state = { lines: [] as { t: string; s: string }[], status: "", run: 0, done: false };
+      let aborted = false;
+
+      const fmtWall = (s: number) => (s < 0.005 ? "<0.01 s" : `${s.toFixed(2)} s`);
+      const fmtMB = (b: number) => `${(b / 1e6).toFixed(1)} MB`;
+
+      const scroll = () => {
+        body.scrollTop = body.scrollHeight;
+      };
+
+      const render = () => {
+        body.replaceChildren();
+        for (const l of state.lines) {
+          const d = document.createElement("div");
+          d.className = `ld-term-line ld-term-line--${l.t}`;
+          if (l.t === "cmd") {
+            const p = document.createElement("span");
+            p.className = "ld-term-prompt";
+            p.textContent = "$";
+            d.append(p, document.createTextNode(` ${l.s}`));
+          } else {
+            d.textContent = l.s;
+          }
+          body.append(d);
+        }
+        if (state.status) {
+          const d = document.createElement("div");
+          d.className = "ld-term-line ld-term-line--status";
+          d.textContent = state.status;
+          body.append(d);
+        }
+        scroll();
+      };
+
+      const sleep = (ms: number) =>
+        new Promise<void>((resolve) => {
+          if (aborted) return resolve();
+          setTimeout(resolve, ms);
+        });
+
+      const alive = (run: number) => !aborted && run === state.run;
+
+      const typeInto = async (obj: { s: string }, text: string, ms: number, run: number) => {
+        for (const ch of text) {
+          if (!alive(run)) return false;
+          obj.s += ch;
+          render();
+          await sleep(ms);
+        }
+        return alive(run);
+      };
+
+      const typeCmd = async (text: string, run: number) => {
+        const cur = { t: "cmd", s: "" };
+        state.lines.push(cur);
+        const ms = Math.min(34, Math.max(12, 1300 / Math.max(text.length, 1)));
+        return typeInto(cur, text, ms, run);
+      };
+
+      const push = (t: string, s: string) => {
+        state.lines.push({ t, s });
+        render();
+      };
+
+      const play = async () => {
+        const run = ++state.run;
+        aborted = false;
+        state.done = false;
+        state.lines = [];
+        state.status = "";
+        replay.hidden = true;
+        render();
+        body.scrollTop = 0;
+
+        const src = frames.source.split("\n");
+        while (src.length && src[src.length - 1] === "") src.pop();
+        const F = frames;
+
+        if (!(await typeCmd(F.commands.vim, run))) return;
+        await sleep(350);
+        state.status = "-- INSERT --";
+        render();
+        await sleep(250);
+
+        for (let i = 0; i < src.length; i++) {
+          if (!alive(run)) return;
+          const line = src[i];
+          const pad = `${i + 1}`.padStart(2);
+          let partial = "";
+          const cur = { t: "vimcur", s: `${pad} ` };
+          state.lines.push(cur);
+          for (const ch of line) {
+            if (!alive(run)) return;
+            partial += ch;
+            cur.s = `${pad} ${partial}`;
+            render();
+            await sleep(11);
+          }
+          state.lines[state.lines.length - 1] = { t: "vim", s: `${pad} ${line}` };
+          render();
+          await sleep(60);
+        }
+
+        state.status = ":";
+        render();
+        await sleep(160);
+        for (const ch of "wq") {
+          if (!alive(run)) return;
+          state.status += ch;
+          render();
+          await sleep(140);
+        }
+        await sleep(200);
+        state.status = "";
+        render();
+        await sleep(300);
+
+        if (!(await typeCmd(F.commands.python, run))) return;
+        await sleep(220);
+        push("out", F.pythonRun.output);
+        push("dim", `${fmtWall(F.pythonRun.wallS)}   ${fmtMB(F.pythonRun.peakBytes)} peak`);
+        await sleep(350);
+
+        if (!(await typeCmd(F.commands.compile, run))) return;
+        await sleep(220);
+        push("out", F.compile.output);
+        push("dim", `compiled in ${F.compile.wallS.toFixed(2)} s`);
+        await sleep(350);
+
+        if (!(await typeCmd(F.commands.run, run))) return;
+        await sleep(220);
+        push("out", F.nativeRun.output);
+        push("dim", `${fmtWall(F.nativeRun.wallS)}   ${fmtMB(F.nativeRun.peakBytes)} peak`);
+        await sleep(2400);
+        if (!alive(run)) return;
+
+        state.done = true;
+        body.innerHTML = finalHtml;
+        scroll();
+        replay.hidden = false;
+      };
+
+      replay.addEventListener("click", () => {
+        aborted = true;
+        state.run += 1;
+        state.done = false;
+        void play();
+      });
+
+      const io = new IntersectionObserver(
+        (entries) => {
+          if (entries.some((e) => e.isIntersecting)) {
+            io.disconnect();
+            void play();
+          }
+        },
+        { threshold: 0.3 },
+      );
+      io.observe(section);
+    }
+  }
+</script>

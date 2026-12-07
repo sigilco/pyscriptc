@@ -48,6 +48,7 @@
       "listed": true,
       "docs": "docs/reference/divergences.md#3",
       "probe": "probes/divergences/d03_str_predicates.py",
+      "note": "fixed (issue #1591): the category tables ps_unicode.c already carried answer the predicates the way CPython does, so isalpha is the L groups, isalnum the L and N groups and isspace the separator categories plus U+0085; the row replays byte-identical and the probe probes/differential/str_unicode_predicates.py pins the Latin-1 boundary. isdigit/isnumeric/isdecimal and the case predicates keep their own fences",
       "cpython": {
         "stage": "run",
         "exit": 0,
@@ -56,11 +57,11 @@
       },
       "pyscriptc": {
         "stage": "run",
-        "exit": 1,
-        "stdout": "",
-        "stderr": "NotImplementedError: str.isspace needs the Unicode category tables (S4) for U+00A0\n"
+        "exit": 0,
+        "stdout": "True\nFalse\n",
+        "stderr": ""
       },
-      "status": "divergent"
+      "status": "identical"
     },
     {
       "id": "D4",
@@ -320,7 +321,7 @@
     },
     {
       "id": "D18",
-      "seam": "https:// rides the system libcurl; PSC_CURL_DYNAMIC=1 raises OSError instead",
+      "seam": "HTTP client semantics ride the system libcurl; the no-curl plaintext fallback is degraded",
       "listed": true,
       "docs": "docs/reference/divergences.md#18",
       "probe": null,
@@ -638,7 +639,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d38_open_newline.py:2:27: PS2003: open keyword newline is not lowered; open lowers encoding= only\n  print(repr(open(\"nl.txt\", newline=\"\").read()))\n                            ^\n"
+        "stderr": "probes/divergences/d38_open_newline.py:2:27: PS2003: open keyword newline is not lowered; open lowers encoding= and errors= only\n  print(repr(open(\"nl.txt\", newline=\"\").read()))\n                            ^\n"
       },
       "status": "fenced"
     },
@@ -2148,6 +2149,26 @@
       "status": "identical"
     },
     {
+      "id": "D114",
+      "seam": "an import-only try/except ImportError optional-dependency guard outside the closed import table takes the except branch statically (issue #1337): CPython probes the environment for the first module at runtime, so a host that has it uses the first binding where the compiled program keeps the fallback binding",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#114",
+      "probe": "probes/divergences/d114_optional_import_fallback.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "b'\\x80\\x05\\x95\\n\\x00\\x00\\x00\\x00\\x00\\x00\\x00}\\x94\\x8c\\x01a\\x94K\\x01s.'\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "{\"a\": 1}\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D113",
       "seam": "full-text search in the sqlite3 subset (issue #1454) is FTS5 only: the adapter compiles no other optional SQLite module, so fts3, fts4 and rtree raise no such module, FTS5 behavior and message text come from the pinned vendored SQLite and a custom tokenizer or auxiliary function cannot be registered",
       "listed": true,
@@ -2157,6 +2178,26 @@
       "cpython": null,
       "pyscriptc": null,
       "status": "unprobed"
+    },
+    {
+      "id": "D115",
+      "seam": "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks the concrete layout at the static stride and builds a container of dynval cells, so a mutation of the original after the box is invisible through the cell where CPython's shared object shows it",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#115",
+      "probe": "probes/divergences/d115_dyn_copybox_identity.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "",
+        "stderr": ""
+      },
+      "status": "identical"
     }
   ]
 }

@@ -584,6 +584,66 @@ int32_t ps_exc_code_by_name(const char *name) {
     return 0;
 }
 
+/* errno names the OSError subclass CPython raises for it, exactly as the
+   exception hierarchy table does: the file errors, the permission pair,
+   the connection family and the timeout all map off the errno value, and
+   everything else is the plain OSError. */
+static int32_t ps_os_error_code(int err) {
+    switch (err) {
+        case ENOENT:
+            return PS_FILENOTFOUNDERROR;
+        case EEXIST:
+            return PS_FILEEXISTSERROR;
+        case EISDIR:
+            return PS_ISADIRECTORYERROR;
+        case ENOTDIR:
+            return PS_NOTADIRECTORYERROR;
+        case EACCES:
+        case EPERM:
+            return PS_PERMISSIONERROR;
+        case EINTR:
+            return PS_INTERRUPTEDERROR;
+        case EPIPE:
+            return PS_BROKENPIPEERROR;
+        case ECONNREFUSED:
+            return PS_CONNECTIONREFUSEDERROR;
+        case ECONNRESET:
+            return PS_CONNECTIONRESETERROR;
+        case ECONNABORTED:
+            return PS_CONNECTIONABORTEDERROR;
+        case ETIMEDOUT:
+            return PS_TIMEOUTERROR;
+        case ESRCH:
+            return PS_PROCESSLOOKUPERROR;
+        case ECHILD:
+            return PS_CHILDPROCESSERROR;
+        default:
+            return PS_OSERROR;
+    }
+}
+
+/* The OSError raise of a failed syscall: CPython's str is
+   `[Errno N] strerror` plus `: 'path'` when the operation named a file.
+   The path rides in its repr spelling; a path with a quote in it is the
+   rare divergence the ledger holds. */
+__attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path) {
+    char msg[240];
+    if (path != NULL) {
+        snprintf(msg, sizeof msg, "[Errno %d] %s: '%.*s'", err, strerror(err), (int)n, path);
+    } else {
+        snprintf(msg, sizeof msg, "[Errno %d] %s", err, strerror(err));
+    }
+    ps_raise_cstr(ps_os_error_code(err), msg);
+}
+
+/* The two-filename spelling (`os.rename` and friends): CPython straps the
+   destination after an arrow. */
+__attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b) {
+    char msg[240];
+    snprintf(msg, sizeof msg, "[Errno %d] %s: '%.*s' -> '%.*s'", err, strerror(err), (int)an, a, (int)bn, b);
+    ps_raise_cstr(ps_os_error_code(err), msg);
+}
+
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg) {
     PsExc *e = ps_exc_new(code == 0 ? PS_RUNTIME : code);
     snprintf(e->message.data, 256, "%s", msg);
@@ -1629,12 +1689,16 @@ static int64_t ps_str_char_len(int64_t n, const char *p, int64_t at) {
 /* The ASCII flag decides the fast path; a buffer whose bytes are all below
    0x80 is the same question the flag answers for well-formed input. */
 static int ps_all_ascii(int64_t n, const char *p) {
+    /* The check runs on every str op. Scanning without an early exit
+       lets the compiler vectorize the reduction, which matters because
+       the answer is almost always "all of it is ascii" and the scan
+       reaches the end anyway; the str payload's flag word is the real
+       fix (epic #472, issue #1591). */
+    unsigned char acc = 0;
     for (int64_t i = 0; i < n; i++) {
-        if ((unsigned char)p[i] >= 0x80) {
-            return 0;
-        }
+        acc |= (unsigned char)p[i];
     }
-    return 1;
+    return acc < 0x80;
 }
 
 /* The code-point length of the buffer. */
@@ -3403,6 +3467,54 @@ void ps_str_join(int64_t n, const char *sep, PsSeq *parts, PsBuf *out) {
     out->data = q;
 }
 
+/* ascii encode is the latin-1 walk with the boundary at U+007F: the
+   strict raise names the character, the code-point position and the
+   range, the way CPython does. */
+void ps_ascii_encode(int64_t n, const char *p, PsBuf *out) {
+    int64_t pos = 0;
+    int64_t at = 0;
+    while (at < n) {
+        unsigned char c = (unsigned char)p[at];
+        unsigned int cp = c;
+        int w = 1;
+        if (c >= 0x80) {
+            w = ps_utf8_len(c);
+            cp = (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07));
+            for (int k = 1; k < w && at + k < n; k++) {
+                cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
+            }
+        }
+        if (cp > 0x7F) {
+            char msg[128];
+            if (cp < 0x100) {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\x%02x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            } else if (cp < 0x10000) {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\u%04x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            } else {
+                snprintf(msg, sizeof msg, "'ascii' codec can't encode character '\\U%08x' in position %lld: ordinal not in range(128)", cp, (long long)pos);
+            }
+            ps_raise_cstr(PS_UNICODEENCODE, msg);
+        }
+        pos++;
+        at += w;
+    }
+    ps_buf_copy(out, p, n);
+}
+
+/* ascii decode copies the bytes when every one is ASCII; a high byte
+   raises with the byte, the position and the range, CPython's words. */
+void ps_ascii_decode(int64_t n, const char *p, PsBuf *out) {
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if (c >= 0x80) {
+            char msg[96];
+            snprintf(msg, sizeof msg, "'ascii' codec can't decode byte 0x%02x in position %lld: ordinal not in range(128)", (unsigned)c, (long long)i);
+            ps_raise_cstr(PS_UNICODEDECODE, msg);
+        }
+    }
+    ps_buf_copy(out, p, n);
+}
+
 void ps_utf8_encode(int64_t n, const char *p, PsBuf *out) {
     /* encode("utf-8"): the buffer holds code points as UTF-8 already, so
        this is a copy. The name is kept for the emitter's ABI stability; the
@@ -3543,31 +3655,45 @@ void ps_utf8_require(int64_t n, const char *p, const char *what) {
 }
 
 void ps_latin1_encode(int64_t n, const char *p, PsBuf *out) {
-    /* encode("latin-1"): a raise above U+00FF is the codec's boundary
-       behavior, not a fence. The buffer holds UTF-8, so the walk re-decodes
-       it code point by code point; the ASCII fast path copies. */
+    /* encode("latin-1") is one byte per code point, not the UTF-8 form:
+       the walk re-decodes the buffer and emits the low byte, and a code
+       point above U+00FF raises with CPython's own words - the character,
+       the code-point position and the range reminder. */
+    char *q = malloc((size_t)n + 1);
+    if (q == NULL) {
+        abort();
+    }
+    int64_t total = 0;
+    int64_t pos = 0;
     int64_t at = 0;
     while (at < n) {
         unsigned char c = (unsigned char)p[at];
-        if (c < 0x80) {
-            at++;
-            continue;
+        unsigned int cp = c;
+        int w = 1;
+        if (c >= 0x80) {
+            w = ps_utf8_len(c);
+            cp = (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07));
+            for (int k = 1; k < w && at + k < n; k++) {
+                cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
+            }
         }
-        int w = ps_utf8_len(c);
-        unsigned int cp = 0;
-        int64_t end = at + w <= n ? at + w : n;
-        for (int k = 1; k < w && at + k < end; k++) {
-            cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
-        }
-        cp |= (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07)) << ((w - 1) * 6);
         if (cp > 0xFF) {
-            ps_raise_cstr(PS_UNICODEENCODE, "'latin-1' codec can't encode character in position: ordinal not in range(256)");
+            char msg[128];
+            if (cp < 0x10000) {
+                snprintf(msg, sizeof msg, "'latin-1' codec can't encode character '\\u%04x' in position %lld: ordinal not in range(256)", cp, (long long)pos);
+            } else {
+                snprintf(msg, sizeof msg, "'latin-1' codec can't encode character '\\U%08x' in position %lld: ordinal not in range(256)", cp, (long long)pos);
+            }
+            ps_raise_cstr(PS_UNICODEENCODE, msg);
         }
+        q[total++] = (char)cp;
+        pos++;
         at += w;
     }
-    ps_buf_copy(out, p, n);
+    q[total] = '\0';
+    out->len = total;
+    out->data = q;
 }
-
 void ps_latin1_decode(int64_t n, const char *p, PsBuf *out) {
     /* decode("latin-1"): every byte becomes the code point of the same
        value, so the UTF-8 encoding of the result is the bytes lifted

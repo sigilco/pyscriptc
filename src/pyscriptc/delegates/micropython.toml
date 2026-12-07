@@ -1,0 +1,15 @@
+[delegate]
+schema = 1
+name = "micropython"
+kind = "compile"
+
+[gate]
+skip = false
+
+[compile]
+argv = ["mpy-cross", "-o", "{artifact}", "{handoff}"]
+artifact_suffix = ".mpy"
+
+[run]
+argv = ["micropython", "-m", "{module}"]
+pass_argv = true

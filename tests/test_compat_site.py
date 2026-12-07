@@ -55,19 +55,20 @@ def test_data_file_carries_the_channel_and_the_island_receipts(document: dict) -
         assert section in document, section
 
 
-def test_page_renders_the_two_planes(document: dict) -> None:
+def test_page_renders_the_heat_grid_and_the_table(document: dict) -> None:
     html = (ROOT / "apps/web/src/pages/compat/index.astro").read_text(encoding="utf-8")
-    for seam in ("Two planes", "island", "getPlaneShare", "getIslandHeadline"):
+    for seam in ("Are we native yet?", "buildEntries", "getHeatRows", "getCompatHeadline"):
         assert seam in html, seam
-    table = (ROOT / "apps/web/src/components/compat/PackageTable.astro").read_text(encoding="utf-8")
-    for seam in ("Plane split", "Island", "row.plane"):
-        assert seam in table, seam
+    explorer = (ROOT / "apps/web/src/components/compat/CompatExplorer.tsx").read_text(encoding="utf-8")
+    for seam in ("table-scroll", "explorer-table", "Report a wrong result"):
+        assert seam in explorer, seam
 
 
-def test_page_says_which_channel_it_measures(document: dict) -> None:
-    html = (ROOT / "apps/web/src/pages/compat/index.astro").read_text(encoding="utf-8")
-    assert "channel.released" in html, "the page does not name the released version"
-    assert "install_released" in html, "the page does not give the install command"
+def test_page_labels_come_from_the_data_verdicts(document: dict) -> None:
+    """The page's three verdicts map the data's full/partial/none statuses."""
+    lib = (ROOT / "apps/web/src/lib/compat-explorer.ts").read_text(encoding="utf-8")
+    for seam in ('"full"', '"partial"', '"none"', "Mostly blocked"):
+        assert seam in lib, seam
 
 
 def test_page_never_claims_a_run_without_a_receipt(document: dict) -> None:
@@ -80,7 +81,7 @@ def test_page_never_claims_a_run_without_a_receipt(document: dict) -> None:
 
 def test_data_file_titles_use_the_public_name() -> None:
     html = (ROOT / "apps/web/src/pages/compat/index.astro").read_text(encoding="utf-8")
-    assert "ARE WE NATIVE YET?" in html
+    assert "Are we native yet?" in html
 
 
 def test_data_file_has_the_status_vocabulary(document: dict) -> None:
@@ -142,7 +143,7 @@ def test_docs_link_to_the_compat_placeholder() -> None:
 
 def test_placeholder_default_is_the_single_site() -> None:
     plugin = (ROOT / "docs" / ".docmd" / "plugins" / "placeholders.js").read_text(encoding="utf-8")
-    assert "https://pyscriptc.pages.dev/compat" in plugin
+    assert "https://pyscriptc.dev/compat" in plugin
     assert "pyscriptc-compat.pages.dev" not in plugin
 
 

@@ -25,7 +25,7 @@ from typing import TYPE_CHECKING, Any  # noqa: F401  # moved-verbatim import
 
 from pyscriptc import _irnode as _ir  # noqa: F401  # moved-verbatim import
 from pyscriptc.errors import span_of  # noqa: F401  # moved-verbatim import
-from pyscriptc.ffi_manifest import is_handle_type  # noqa: F401  # moved-verbatim import
+from pyscriptc.ffitypes import is_handle_type  # noqa: F401  # moved-verbatim import
 from pyscriptc.lower._core import (
     Fence,  # noqa: F401  # moved-verbatim import
     _any_contains,  # noqa: F401  # moved-verbatim import

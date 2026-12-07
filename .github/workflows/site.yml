@@ -1,4 +1,4 @@
-# Site: build and validate the assembled pyscriptc.pages.dev site.
+# Site: build and validate the assembled pyscriptc.dev site.
 #
 # One Astro app (apps/web): landing at /, compat page at /compat; docs
 # (docmd, docs/) at /docs. apps/web/scripts/assemble.mts assembles all three

@@ -1513,6 +1513,19 @@ PTR_CLASSES: frozenset[str] = (
         "SubParsers",
         "DefaultSelector",
         "Hash",
+        "Logger",
+        # Runtime-owned pointer records already emitted as pointers; a module
+        # slot keeps their identity instead of re-running the constructor.
+        "BytesIO",
+        "CsvDictWriter",
+        "CsvWriter",
+        "Deque",
+        "HttpRequest",
+        "HttpResponse",
+        "SelectorKey",
+        "TextIO",
+        "ThreadCall",
+        "ndarray",
         "TarFile",
         "ZipFile",
         "EmailMessage",
@@ -1623,6 +1636,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "exists": sig([], _B, "ps_path_exists_p"),
         "is_file": sig([], _B, "ps_path_isfile_p"),
         "is_dir": sig([], _B, "ps_path_isdir_p"),
+        "is_symlink": sig([], _B, "ps_path_islink_p"),
         "is_absolute": sig([], _B, "ps_path_isabs_p"),
         "read_text": sig([], _S, "ps_path_read_text"),
         "read_bytes": sig([], _BY, "ps_path_read_bytes"),
@@ -1640,6 +1654,8 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         # in the R24 iterator record. mkdir is special-cased for keywords.
         "iterdir": sig([], t_list(_PATH), "ps_path_iterdir"),
         "glob": sig([_S], t_list(_PATH), "ps_path_glob"),
+        "rglob": sig([_S], t_list(_PATH), "ps_path_glob"),
+        "relative_to": sig([_PATH], _PATH, "ps_path_relative_to"),
         "mkdir": sig([], _N, "ps_path_mkdir"),
     },
     "TextIO": {
@@ -1720,6 +1736,9 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
+    "html": {
+        "unescape": sig([_S], _S, "ps_html_unescape"),
+    },
     "datetime": {
         "date.today": sig([], _DATE, "ps_date_today"),
         "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
@@ -1809,7 +1828,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "warnings": {"warn": sig([_S], _N, "ps_warn")},
     "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
     "logging": {
-        "getLogger": sig([_S], t_class("Logger"), "ps_log_new"),
+        "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
         "debug": sig([_S], _N, "ps_island_log_debug"),
         "info": sig([_S], _N, "ps_island_log_info"),
         "warning": sig([_S], _N, "ps_island_log_warning"),
@@ -1828,6 +1847,10 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "stdin.readline": sig([], _S, "ps_stdin_readline"),
         "stdout.flush": sig([], _N, "ps_stdout_flush"),
         "stderr.flush": sig([], _N, "ps_stderr_flush"),
+        # reconfigure is a lowering-time no-op; the rows make the dotted
+        # spelling resolve so `_module_call` can validate its keywords.
+        "stdout.reconfigure": sig([], _N, "ps_stdout_flush"),
+        "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
     "unicodedata": {
         "category": sig([_S], _S, "ps_unicode_category"),
@@ -1967,6 +1990,7 @@ REST_MODULES = frozenset(
         "copy",
         "argparse",
         "tomllib",
+        "html",
         "dotenv",
         "yaml",
         "urllib.request",

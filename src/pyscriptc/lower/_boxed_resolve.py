@@ -14,7 +14,7 @@ import ast
 from typing import Any
 
 from pyscriptc.errors import span_of
-from pyscriptc.ffi_manifest import is_handle_type
+from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.lower._core import Fence, _maybe_type_kind, _type_kind
 from pyscriptc.lower._stmt import _always_returns
 

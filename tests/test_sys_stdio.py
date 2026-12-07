@@ -147,6 +147,24 @@ def test_flush_returns_none_and_does_not_change_the_bytes(tmp_path: Path) -> Non
     assert got.stdout == b"True\nTrue\npayload\n"
 
 
+def test_reconfigure_errors_returns_none_and_keeps_stdio_bytes(tmp_path: Path) -> None:
+    got = _differential(
+        tmp_path,
+        "reconfigure.py",
+        "\n".join(
+            [
+                "import sys",
+                "print(sys.stdout.reconfigure(errors='replace') is None)",
+                "print(sys.stderr.reconfigure(errors='replace') is None)",
+                "sys.stdout.write('payload\\n')",
+                "",
+            ]
+        ),
+        b"",
+    )
+    assert got.stdout == b"True\nTrue\npayload\n"
+
+
 def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     # The differential probe under probes/differential/ (the AGENTS.md rule):
     # the compiled program prints what CPython prints, byte for byte.

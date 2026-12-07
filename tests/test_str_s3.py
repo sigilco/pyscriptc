@@ -113,7 +113,9 @@ def test_isascii_decides_everything(tmp_path: Path) -> None:
     )
 
 
-def test_predicate_fence_on_s4_categories(tmp_path: Path) -> None:
+def test_predicate_answers_on_s4_categories(tmp_path: Path) -> None:
+    """The astral sweep answers from the Unicode tables: the emoji is not
+    alphabetic, so isalpha answers False rather than fencing."""
     path = write_case(
         tmp_path,
         "pred_fence.py",
@@ -126,10 +128,8 @@ def test_predicate_fence_on_s4_categories(tmp_path: Path) -> None:
     actual = subprocess.run(  # noqa: S603
         [str(binary)], capture_output=True, timeout=30
     )
-    assert actual.returncode != 0
-    text = actual.stderr.decode("utf-8", "replace")
-    assert "NotImplementedError" in text, text
-    assert "str.isalpha" in text, text
+    assert actual.returncode == 0, actual.stderr
+    assert actual.stdout.decode("utf-8") == "False\n"
 
 
 def test_index_error_message(tmp_path: Path) -> None:

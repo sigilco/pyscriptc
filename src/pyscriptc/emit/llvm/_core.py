@@ -4,9 +4,10 @@ primitives (slots, temporaries, lines, calls) the other areas share.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
-from pyscriptc.dwarf import DwarfEmitter
+if TYPE_CHECKING:
+    from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import (
     _field_index,
     _field_name,
@@ -162,7 +163,7 @@ class CoreMixin(EmitterBase):
             for method in _items(cls, "methods"):
                 self.emit_function(_record(self.functions, f"cls.{cls_name}.{_opt_str(method, 'name')}"))
         if call is not None:
-            self.emit_main(call, args, library=library or binding)
+            self.emit_main(call, args, library=library or binding, module_inits=True)
         elif standalone:
             # A script's synthesized entry (E1 item 1) is the program: run it
             # in source order. A definition-only module keeps the no-op main.

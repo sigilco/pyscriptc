@@ -1,0 +1,9 @@
+---
+// Landing editor slot (slice 3 of the site redesign, issue #1530). The
+// section keeps its id for anchor links; LandingEditor mounts inside.
+import LandingEditor from "./LandingEditor";
+---
+
+<section id="editor" class="ld-editor-slot" aria-label="Try it in the browser">
+  <LandingEditor client:load />
+</section>

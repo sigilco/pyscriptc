@@ -315,7 +315,18 @@ def _patched_typeshed(dest: Path) -> Path:
     _patch_gather(dest / "stdlib" / "asyncio" / "tasks.pyi")
     _patch_httpserver(dest / "stdlib" / "http" / "server.pyi")
     _patch_subprocess(dest / "stdlib" / "subprocess.pyi")
+    _patch_textio(dest / "stdlib" / "typing.pyi")
     return dest
+
+
+def _patch_textio(typing_stub: Path) -> None:
+    """Expose the stdio `reconfigure(errors=...)` row the subset accepts."""
+    text = typing_stub.read_text(encoding="utf-8")
+    anchor = "    def newlines(self) -> Any: ...  # None, str or tuple\n"
+    row = anchor + "    def reconfigure(self, *, errors: str | None = None) -> None: ...\n"
+    if anchor not in text:
+        raise CheckFailed("vendored typeshed typing.pyi no longer matches the subset patch anchors")
+    typing_stub.write_text(text.replace(anchor, row, 1), encoding="utf-8")
 
 
 def _patch_httpserver(server: Path) -> None:
@@ -403,6 +414,7 @@ _TYPESHED_PATCH_KEY_PARTS = (
     _HTTPSERVER_HEADERS_ROW.strip(),
     _SUBPROCESS_PIPE_ROW.strip(),
     _SUBPROCESS_RETURNCODE_PATCHED.strip(),
+    "def reconfigure(self, *, errors: str | None = None) -> None: ...",
 )
 
 

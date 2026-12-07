@@ -2,11 +2,11 @@
 
 ## 1. Philosophy: Restraint-First Editorial Precision
 
-The pyscriptc landing design language is guided by **restraint-first, editorial precision**: a quiet, near-black obsidian canvas, deliberate use of a single interactive accent, and typography that carries the narrative.
+The pyscriptc design language is guided by **restraint-first, editorial precision**: a quiet paper-like canvas, deliberate use of a single interactive accent, and typography that carries the narrative. Light mode is the default canvas (drafting paper, `#faf9f6`); dark mode is its graphite counterpart (`#121417`). Both are first-class: every token has a value in each theme.
 
 ### Core Pillars
-1. **Quiet Canvas, One Accent:** 90% of the canvas is deep obsidian neutrals (`#07080a`, `#0e1013`) in dark mode and cool off-white tones (`#fafafa`, `#ffffff`) in light mode. The only chromatic accent is the logo's deep blue (`#4d80c4` dark, `#1e5aa8` light). The logo's neon teal and the Python yellow are reserved for the hero motion layer and appear nowhere else.
-2. **High-Conviction Typography:** Crisp contrast using sans-serif system typography for narrative copy paired with precise monospace for compiler flags, file names, benchmarks, and diagnostic logs.
+1. **Quiet Canvas, One Accent:** nearly all of the canvas is neutral (paper and ink in light mode, graphite in dark mode). The only chromatic accent is the logo's deep blue (`#1e5aa8` light, `#7fa8e0` dark). The logo's neon teal and the Python yellow are reserved for the hero motion layer and appear nowhere else.
+2. **High-Conviction Typography:** Host Grotesk for narrative copy (self-hosted variable woff2 in `public/fonts/`), a system monospace stack for compiler flags, file names, benchmarks, and diagnostic logs.
 3. **No Decorative Gimmicks:** Fake browser window chrome (colored window dots, artificial close buttons) are forbidden. Only functional chrome (minimal tab indicators `>_ filename.py`, sliding terminal runners) is permitted.
 4. **Authentic Motion:** Animations serve architectural comprehension, not entertainment. Slow organic breathing (3.5s - 5.0s cycles) for background mesh grids; staggered 2-stage typing/terminal execution; smooth auto-looping carousels with hover-pause.
 
@@ -18,36 +18,46 @@ The UI is built on **daisyUI 5** powered by **Tailwind CSS v4** (`@plugin "daisy
 
 ### Token Source of Truth
 
-All design tokens live in **`src/styles/theme.css`**, which is the single source of truth for color and typography variables. `src/styles/global.css` imports it first (`@import "./theme.css";`, before `@import "tailwindcss";`) and keeps only the box-sizing reset, the `html`/`body` rules, the global focus ring and the local utility classes (`.glow-quiet`, `.faint-word`, `.dot-grid`, `.pulse-anim`, plus the reduced-motion guard).
+All design tokens live in **`src/styles/theme.css`**, which is the single source of truth for color and typography variables. `src/styles/global.css` imports it first (`@import "./theme.css";`, before `@import "tailwindcss";`) and keeps only the box-sizing reset, the `html`/`body` rules, the global focus ring and the local utility classes (`.glow-quiet`, `.faint-word`, `.dot-grid`, `.pulse-anim`, the theme-toggle icon rules, plus the reduced-motion guard).
 
-`src/styles/compat.css` reads the same tokens, so the compat page and the landing page cannot drift apart. The docs theme (`docs/.docmd/theme.css`) maps the docmd variables onto the same values.
+`src/styles/compat.css`, `compare.css` and `receipts.css` read the same tokens, so every page of the Astro app cannot drift apart. The docs theme (`docs/.docmd/theme.css`) maps the docmd variables onto the same values.
 
-Tokens are declared on `:root` (dark is the default) and overridden on `[data-theme="light"]`.
+### Theme Resolution
+
+Light tokens live on `:root`. Dark tokens apply through `:root[data-theme="dark"]` (set by the inline boot script in `src/components/ThemeScript.astro`, which reads the persisted `pyscriptc-theme` localStorage choice and falls back to `prefers-color-scheme`) or, with no stored choice and no script, through `@media (prefers-color-scheme: dark)` on `:root:not([data-theme="light"])`. An explicit `[data-theme="light"]` always wins over the media query. The sun/moon toggle in `HeaderPillNav` flips `data-theme` and writes `pyscriptc-theme`; on the docs, `docs/.docmd/plugins/theme-sync.js` carries the shared key into docmd's own `docmd-theme` mechanism and writes docmd's theme switch back, so the choice follows the reader across landing, compat, compare, receipts and docs.
 
 ### Token Inventory
 
-| Variable | Dark | Light | Role |
+| Variable | Light | Dark | Role |
 | --- | --- | --- | --- |
-| `--color-bg-base` | `#07080a` | `#fafafa` | Page canvas |
-| `--color-bg-surface` | `#0e1013` | `#ffffff` | Elevated surfaces, cards |
-| `--color-bg-card` | `rgba(22, 25, 30, 0.72)` | `rgba(255, 255, 255, 0.88)` | Translucent card fill |
-| `--color-border` | `rgba(255, 255, 255, 0.09)` | `rgba(15, 18, 25, 0.1)` | Hairline borders |
-| `--color-border-strong` | `rgba(255, 255, 255, 0.18)` | `rgba(15, 18, 25, 0.2)` | Hairlines that need more presence |
-| `--color-text-primary` | `#f2f4f7` | `#101828` | Headings, primary copy |
-| `--color-text-secondary` | `#9aa3b2` | `#475467` | Supporting copy |
-| `--color-text-muted` | `#7c8798` | `#667085` | Tertiary, metadata |
-| `--color-accent` | `#4d80c4` | `#1e5aa8` | The one interactive accent |
-| `--color-accent-strong` | `#6c9bd8` | `#174b9a` | Accent hover / emphasis |
-| `--color-accent-soft` | `rgba(77, 128, 196, 0.14)` | `rgba(30, 90, 168, 0.1)` | Accent washes and code chips |
-| `--color-accent-border` | `rgba(77, 128, 196, 0.38)` | `rgba(30, 90, 168, 0.32)` | Accent hairline borders |
-| `--color-accent-slate` | `#b4bec8` | `#334155` | Neutral accent, the logo's cool grey |
-| `--color-status-full` | `#3fb950` | `#1a7f37` | Support state: full |
-| `--color-status-partial` | `#d29922` | `#9a6700` | Support state: partial |
-| `--color-status-none` | `#f85149` | `#cf222e` | Support state: none |
-| `--motion-teal` | `#31e8f5` | `#0e7c86` | Hero motion layer only |
-| `--motion-yellow` | `#fbbf24` | `#d97706` | Hero motion layer only |
-| `--font-sans` | system sans stack | same | Narrative copy |
-| `--font-mono` | system monospace stack | same | Code, metrics, diagnostics |
+| `--color-bg-base` | `#faf9f6` | `#121417` | Page canvas (paper / graphite) |
+| `--color-bg-surface` | `#ffffff` | `#191c21` | Raised surfaces, cards |
+| `--color-bg-card` | `rgba(255,255,255,0.9)` | `rgba(25,28,33,0.72)` | Translucent card fill |
+| `--color-bg-elev` | `#f0eee8` | `#22262d` | Recessed blocks |
+| `--color-glass` | `rgba(255,255,255,0.88)` | `rgba(25,28,33,0.8)` | Floating chrome (pill nav) |
+| `--color-border` | `#e3e0d8` | `#2c3038` | Hairline borders |
+| `--color-border-strong` | `#d4d0c6` | `#3d434f` | Hairlines that need more presence |
+| `--color-text-primary` | `#17191d` | `#eeede8` | Headings, primary copy (ink) |
+| `--color-text-secondary` | `#5e6068` | `#a2a6af` | Supporting copy |
+| `--color-text-muted` | `#8c8a83` | `#6f737c` | Tertiary, metadata |
+| `--color-on-accent` | `#ffffff` | `#0c1624` | Text on accent fills |
+| `--color-accent` | `#1e5aa8` | `#7fa8e0` | The one interactive accent |
+| `--color-accent-strong` | `#174b9a` | `#9bbded` | Accent hover / emphasis |
+| `--color-accent-soft` | `#e5edf8` | `#1a2433` | Accent washes and active pills |
+| `--color-accent-border` | `rgba(30,90,168,0.35)` | `rgba(127,168,224,0.4)` | Accent hairline borders |
+| `--color-accent-slate` | `#8c8a83` | `#6f737c` | Neutral accent, the logo's cool grey |
+| `--color-status-full` | `#2f7a50` | `#5cc58a` | Data state: native |
+| `--color-status-partial` | `#8a6410` | `#e0b354` | Data state: island |
+| `--color-status-none` | `#b23b2e` | `#f07e70` | Data state: blocked |
+| `--color-code` | `#15171b` | `#0b0c0e` | Code block ground, near-black in both themes |
+| `--color-code-ink` | `#edebe4` | `#e6e4dd` | Code text |
+| `--color-code-muted` | `#9a978e` | `#8d8b84` | Code comments |
+| `--color-code-accent` | `#8fbbf2` | `#8fbbf2` | Code highlight |
+| `--motion-teal` | `#0e7c86` | `#31e8f5` | Hero motion layer only |
+| `--motion-yellow` | `#d97706` | `#fbbf24` | Hero motion layer only |
+| `--font-sans` | `"Host Grotesk Variable", system stack` | same | Narrative copy |
+| `--font-mono` | system monospace stack | same | Code, metrics, diagnostics, wordmark |
+| `--radius-card` / `--radius-pill` / `--radius-control` | `18px` / `999px` / `10px` | same | Card, pill and control radii |
 
 Keyframes (`pulse-anim`, `progress-up-down`, `progress-ltr`) are also defined in `theme.css`.
 
@@ -62,14 +72,14 @@ The logo (`public/logo-512.png`) is a teal-and-blue snake. Its dominant colors, 
 | `#3885b1` | the mid blue of the transitions | motion layer only |
 | `#b4bec8`, `#7a8ca0` | the cool greys of the trails | `--color-accent-slate`, ink ladder |
 
-The accent is the deep blue family, desaturated into ink. The bright teal is the one color that reads as neon, so it never touches chrome.
+The accent is the deep blue family. The bright teal is the one color that reads as neon, so it never touches chrome.
 
 ### Color Policy
 
-- **Neutral canvas:** the page ground is obsidian (`#07080a` / `#0e1013`) with a slate ink ladder. Neutrals carry almost all of the surface area.
+- **Neutral canvas:** the page ground is paper (`#faf9f6`) with an ink ladder in light mode and graphite (`#121417`) in dark mode. Neutrals carry almost all of the surface area.
 - **One accent:** `--color-accent` is the only chromatic color used for interactive chrome (links, focus rings, active states, the compat headline stat). There is no second accent and no accent ramp beyond `accent` / `accent-strong` / `accent-soft` / `accent-border`.
 - **No glow:** no colored `box-shadow` anywhere in the chrome. The only shadow utility is `.glow-quiet`, a neutral halo for the landing hero.
-- **Status color is data, never decoration:** `--color-status-full`, `--color-status-partial` and `--color-status-none` mark the three compat support states. They appear on a dot, a badge or a cell, never on a large text block or a wide surface. They are the muted Primer steps, not the neon Tailwind 500 tier.
+- **Status color is data, never decoration:** `--color-status-full`, `--color-status-partial` and `--color-status-none` carry the compat taxonomy (native, island, blocked). They appear on a dot, a badge or a cell, never on a large text block or a wide surface.
 - **Motion layer:** `--motion-teal` and `--motion-yellow` are confined to the landing hero mesh (`HeroMeshGrid`). Nothing else may use them.
 - **Banned:** `#00c2ff`, `#22d3ee`, `#0284c7`, `#38bdf8`, `#a5f3fc`, and every Tailwind `cyan-*` / `sky-*` class. A grep for those strings over `apps/web/src` and `docs/.docmd` must come back empty.
 - Arbitrary hex values in components must map to a token above; ad-hoc hex outside the motion layer is rejected in review.
@@ -86,9 +96,15 @@ The accent is the deep blue family, desaturated into ink. The bright teal is the
 ### Standard Component Patterns
 - **Floating Pill Capsule Navigation (`HeaderPillNav`):**
   - Floating capsule anchored with `fixed top-5 left-0 right-0 z-50 flex justify-center`.
-  - Inlined links on desktop; minimal `···` breadcrumb menu trigger on mobile viewports.
-  - Sits on `backdrop-blur-xl bg-[#0e1013]/90 border border-white/10` (the token value, inlined because Tailwind arbitrary values cannot read a CSS variable).
-  - Shared by the landing page and the compat page, so the two read as one site.
+  - pyscriptc logo plus a mono `pyscriptc` wordmark, then the section links (Docs, Compat, Examples, Playground); the active section gets the `accent-soft` pill. Compare is not a nav link: the compare pages live in the docs sidebar as a Compare group and stay public for SEO.
+  - GitHub is the prominent nav item: a solid accent pill button with the mark, the label and the live star count. The count is fetched at build time into `src/data/siteStats.json` (`scripts/fetch-site-stats.mts`, committed fallback, no runtime third-party call).
+  - The sun/moon line-icon toggle is a detached circular button to the right of the pill (same glass chrome), switching `data-theme` and persisting `pyscriptc-theme`; the icon glyphs are CSS-driven (`.site-theme-icon-sun` / `.site-theme-icon-moon` in `global.css`) so the right one shows before hydration. On the docs, the options menu sits in the page header and `theme.css` renders the same circular switch.
+  - Minimal hamburger menu trigger on mobile viewports; the menu closes on outside pointerdown and Escape (focus returns to the trigger).
+  - Sits on `bg-[var(--color-glass)] border-[var(--color-border)] backdrop-blur-xl`.
+  - Shared by the landing page, compat, compare, receipts, examples and playground, so the pages read as one site. The docs carry their own docmd header; `theme-sync.js` keeps the theme choice in sync.
+- **Footer (`Footer.astro`):**
+  - Single quiet row: logo and mono wordmark, then Privacy, GitHub, X and LinkedIn links (social links are labelled exactly `X` and `LinkedIn`); a muted meta line carries the copyright and the "Made with ❤️ from Spain" tag.
+  - Hairline top border on `--color-bg-base`, 13px muted links that turn accent on hover.
 - **Metric Cards (`BenchmarkRow`):**
   - Prominent metric value positioned at the **top** of the card in high-contrast typography (`text-5xl sm:text-6xl font-black`).
   - Narrative explanation anchored at the **bottom** (`text-xs sm:text-sm font-mono opacity-90`).

@@ -217,7 +217,6 @@ Note the `data/` row: `data/` changes run everything, because `tests/test_compat
 
 - The classifier step fails: `changes.result` is `failure`, every lane is skipped, and `ci-ok` fails because the classifier did not succeed. The run is red, not green.
 - A lane fails: `needs.<job>.result` is `failure`, `ci-ok` is red, and the workflow is red.
-- `wasm32-wasi-musl smoke` fails: that job has job-level `continue-on-error: true`, so `needs.wasm-smoke.result` is `success` even on failure. `ci-ok` stays green and the workflow stays red, exactly as it behaves today. The lane is not required and does not become one.
 - `ci-ok` is never skipped: `if: always()`.
 
 ## 6. Validation

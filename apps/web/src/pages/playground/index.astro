@@ -1,0 +1,17 @@
+---
+import PlaygroundLayout from "../../layouts/PlaygroundLayout.astro";
+import PlaygroundApp from "../../components/playground/PlaygroundApp";
+import { loadPlaygroundData } from "../../lib/playground-data";
+
+const data = loadPlaygroundData();
+---
+
+<PlaygroundLayout title="Playground · pyscriptc" description="Compile typed Python in your browser, fully client-side.">
+  <PlaygroundApp
+    client:load
+    version={data.version}
+    activationMiB={data.activationMiB}
+    downloadBytes={data.downloadBytes}
+    examples={data.examples}
+  />
+</PlaygroundLayout>

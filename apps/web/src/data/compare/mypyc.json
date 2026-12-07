@@ -1,0 +1,81 @@
+{
+  "slug": "mypyc",
+  "name": "mypyc",
+  "kind": "Typed-module compiler",
+  "cardLine": "Pick mypyc if: you want faster modules inside a Python process.",
+  "title": "pyscriptc or mypyc: which should compile your Python?",
+  "description": "mypyc compiles type-annotated Python modules to extensions that run inside Python; pyscriptc compiles a typed subset to a standalone native binary. Which should compile your Python, and when.",
+  "shortAnswer": "Choose mypyc if your typed modules should run faster inside a Python deployment. Choose pyscriptc if you want to leave the interpreter entirely and ship a native program with no Python on the target.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You want to ship a program, not a module for Python to import",
+    "You want the build to name what it cannot compile"
+  ],
+  "picksTool": [
+    "Your code is already typed and stays inside Python",
+    "You want faster modules in an existing interpreter deployment",
+    "You accept the dynamic features mypyc restricts"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Type-annotated Python",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "Extension module per compiled module",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "Yes, standard type hints",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "Mostly compatible; dynamic features restricted",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Restricted features; TypeError at static and dynamic boundaries",
+      "src": [0, 1]
+    }
+  ],
+  "howWeChecked": "mypyc facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "mypyc documentation",
+      "url": "https://mypyc.readthedocs.io/en/stable/"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in mypyc alternative?",
+      "a": "No. Both want typed Python, but mypyc output runs inside a Python process while pyscriptc output is a standalone binary. mypyc is the smaller step if the deployment already runs Python.",
+      "src": [0]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite, so this page ranks neither. The comparison guide carries one micro-benchmark run on a single machine; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Both read the same annotated Python; neither changes your source language.",
+      "src": []
+    }
+  ]
+}

@@ -8,3 +8,5 @@ public/compat/data/
 public/receipts/data/
 public/benchmarks/data/
 nightly/
+public/compiler-assets/pyodide/
+public/wasi-shim/

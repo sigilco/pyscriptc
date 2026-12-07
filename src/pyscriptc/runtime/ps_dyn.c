@@ -146,6 +146,106 @@ void ps_dyn_store(void *slot, const PsDyn *v) {
 
 void ps_dyn_load(void *out, const PsDyn *v) { memcpy(out, &v, sizeof v); }
 
+static int dyn_numeric(const PsDyn *v) {
+    return v->tag == PS_DYN_BOOL || v->tag == PS_DYN_INT || v->tag == PS_DYN_FLOAT;
+}
+
+static double dyn_float_value(const PsDyn *v) {
+    if (v->tag == PS_DYN_FLOAT) {
+        double f;
+        memcpy(&f, &v->i, sizeof f);
+        return f;
+    }
+    return (double)v->i;
+}
+
+static int dyn_numeric_eq(const PsDyn *a, const PsDyn *b) {
+    if (a->tag != PS_DYN_FLOAT && b->tag != PS_DYN_FLOAT) {
+        return a->i == b->i;
+    }
+    double x = dyn_float_value(a);
+    double y = dyn_float_value(b);
+    return x == y;
+}
+
+static int dyn_eq_cell(const PsDyn *a, const PsDyn *b);
+
+static int dyn_seq_eq(PsSeq *a, PsSeq *b) {
+    if (a->len != b->len) {
+        return 0;
+    }
+    for (int64_t i = 0; i < a->len; i++) {
+        PsDyn *av = NULL;
+        PsDyn *bv = NULL;
+        memcpy(&av, (char *)a->data + (size_t)i * (size_t)a->elem, sizeof av);
+        memcpy(&bv, (char *)b->data + (size_t)i * (size_t)b->elem, sizeof bv);
+        if (!dyn_eq_cell(av, bv)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int dyn_map_eq(PsMap *a, PsMap *b) {
+    if (a->len != b->len) {
+        return 0;
+    }
+    char *key = malloc((size_t)a->key_size);
+    char *avcell = malloc((size_t)a->val_size);
+    char *bvcell = malloc((size_t)b->val_size);
+    if (key == NULL || avcell == NULL || bvcell == NULL) {
+        abort();
+    }
+    int same = 1;
+    for (int64_t i = 0; same && i < a->len; i++) {
+        ps_map_key_at(a, i, key);
+        if (!ps_map_has(b, key)) {
+            same = 0;
+            break;
+        }
+        ps_map_val_at(a, i, avcell);
+        ps_map_get(b, key, bvcell);
+        PsDyn *av = NULL;
+        PsDyn *bv = NULL;
+        memcpy(&av, avcell, sizeof av);
+        memcpy(&bv, bvcell, sizeof bv);
+        same = dyn_eq_cell(av, bv);
+    }
+    free(key);
+    free(avcell);
+    free(bvcell);
+    return same;
+}
+
+static int dyn_eq_cell(const PsDyn *a, const PsDyn *b) {
+    if (a == NULL || a->tag == PS_DYN_NONE) {
+        return b == NULL || b->tag == PS_DYN_NONE;
+    }
+    if (b == NULL || b->tag == PS_DYN_NONE) {
+        return 0;
+    }
+    if (dyn_numeric(a) && dyn_numeric(b)) {
+        return dyn_numeric_eq(a, b);
+    }
+    if (a->tag != b->tag) {
+        return 0;
+    }
+    if (a->tag == PS_DYN_STR) {
+        return a->b.len == b->b.len && memcmp(a->b.data, b->b.data, (size_t)a->b.len) == 0;
+    }
+    if (a->tag == PS_DYN_LIST) {
+        return dyn_seq_eq((PsSeq *)a->p, (PsSeq *)b->p);
+    }
+    if (a->tag == PS_DYN_DICT) {
+        return dyn_map_eq((PsMap *)a->p, (PsMap *)b->p);
+    }
+    return a->i == b->i;
+}
+
+/* CPython equality over the dynamic sum: numeric arms compare across
+   bool/int/float, strings by bytes, and containers recursively. */
+int ps_dyn_eq(const PsDyn *a, const PsDyn *b) { return dyn_eq_cell(a, b); }
+
 /* ---- the repr and the str form (issue #1267) --------------------------- */
 
 /* CPython's repr of the sum's arms, recursive over the list and dict arms.
@@ -288,4 +388,70 @@ void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out) {
     ps_grow_init(&g);
     dyn_repr_seq(&g, (PsSeq *)s, 0);
     ps_grow_finish(&g, out);
+}
+
+/* Copy-boxing a concrete container into the sum (issue #1611). A
+   `list[int]` stores its elements raw at the concrete stride, where the
+   dynamic list arm expects one cell pointer per element; copying is the
+   only sound marshalling. The compiler passes the element kind (the
+   PS_DYN_* tag) and the concrete stride, both static at the call site.
+   Nested concrete containers stay fenced compiler-side, so the element is
+   always a scalar or a str here. The str bytes are immutable and never
+   freed, so the cell references them; every other arm copies by value. */
+static PsDyn *dyn_copy_scalar(const char *cell, int64_t kind) {
+    switch ((int32_t)kind) {
+    case PS_DYN_BOOL:
+        return ps_dyn_new_bool((int64_t) * (const signed char *)cell);
+    case PS_DYN_INT: {
+        int64_t v;
+        memcpy(&v, cell, sizeof v);
+        return ps_dyn_new_int(v);
+    }
+    case PS_DYN_FLOAT: {
+        double f;
+        memcpy(&f, cell, sizeof f);
+        return ps_dyn_new_float(f);
+    }
+    case PS_DYN_STR: {
+        int64_t len;
+        char *data;
+        memcpy(&len, cell, sizeof len);
+        memcpy(&data, cell + sizeof len, sizeof data);
+        return ps_dyn_new_str(len, data);
+    }
+    default:
+        ps_raise_code(PS_RUNTIME);
+        return NULL;
+    }
+}
+
+void *ps_dyn_copy_seq(void *seqv, int64_t elemkind, int64_t stride) {
+    PsSeq *src = (PsSeq *)seqv;
+    PsSeq *out = ps_seq_new((int64_t)sizeof(PsDyn *), src->len);
+    for (int64_t i = 0; i < src->len; i++) {
+        const char *cell = (const char *)src->data + i * stride;
+        PsDyn *dyn = dyn_copy_scalar(cell, elemkind);
+        ps_seq_set(out, i, &dyn);
+    }
+    return out;
+}
+
+void *ps_dyn_copy_map(void *mapv, int64_t valkind, int64_t val_stride) {
+    PsMap *src = (PsMap *)mapv;
+    int64_t cap = src->len > 0 ? src->len : 1;
+    PsMap *out = ps_map_new(src->key_kind, src->key_size, (int64_t)sizeof(PsDyn *), cap);
+    char *key = malloc((size_t)src->key_size);
+    char *val = malloc((size_t)val_stride);
+    if (key == NULL || val == NULL) {
+        abort();
+    }
+    for (int64_t i = 0; i < src->len; i++) {
+        ps_map_key_at(src, i, key);
+        ps_map_val_at(src, i, val);
+        PsDyn *dyn = dyn_copy_scalar(val, valkind);
+        ps_map_put(out, key, &dyn);
+    }
+    free(key);
+    free(val);
+    return out;
 }

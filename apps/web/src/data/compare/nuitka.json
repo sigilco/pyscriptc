@@ -1,0 +1,81 @@
+{
+  "slug": "nuitka",
+  "name": "Nuitka",
+  "kind": "Ahead-of-time compiler",
+  "cardLine": "Pick Nuitka if: your code is dynamic and has to ship as written.",
+  "title": "pyscriptc or Nuitka: which should compile your Python?",
+  "description": "Nuitka translates all of Python to C and needs no annotations; pyscriptc compiles a typed subset to a native binary. Which should compile your Python, and when.",
+  "shortAnswer": "Choose Nuitka if your program is dynamic and has to run as written: it accepts standard Python, needs no annotations, and aims for full language compatibility. Choose pyscriptc if you can add type annotations and want a lean native file for the parts that compile, with every refusal named at build time.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You ship small tools, jobs or filters as one file",
+    "You want the build to name what it cannot compile"
+  ],
+  "picksTool": [
+    "Your code is untyped or highly dynamic",
+    "You depend on packages that only run inside Python",
+    "You need the widest Python language coverage"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Standard Python, compiled as written",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "Extension module, standalone folder or onefile executable",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "No",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "Aims for full language compatibility",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Compiled as written",
+      "src": [0]
+    }
+  ],
+  "howWeChecked": "Nuitka facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "Nuitka documentation",
+      "url": "https://nuitka.net/doc/"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in Nuitka alternative?",
+      "a": "No. pyscriptc needs type annotations and compiles a subset of Python; Nuitka accepts standard Python as written. The overlap is typed programs you want shipped as a native executable.",
+      "src": [0]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite, so this page ranks neither. The comparison guide carries one micro-benchmark run on a single machine; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Neither changes your source language: annotations are still Python, and Nuitka reads the same files.",
+      "src": []
+    }
+  ]
+}

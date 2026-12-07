@@ -1,16 +1,24 @@
 ---
 import HeaderPillNav from "../components/HeaderPillNav";
-import HeroMinimal from "../components/HeroMinimal";
-import BenchmarkRow from "../components/BenchmarkRow";
-import LumioCarousel from "../components/LumioCarousel";
-import IsometricSurfaceStack from "../components/IsometricSurfaceStack";
-import CrossCompileSection from "../components/CrossCompileSection.astro";
-import FinalCTA from "../components/FinalCTA.astro";
-import CompareLinkSection from "../components/CompareLinkSection.astro";
+import LandingHero from "../components/landing/LandingHero.astro";
+import GainsRow from "../components/landing/GainsRow.astro";
+import TerminalPreview from "../components/landing/TerminalPreview.astro";
+import EditorSlot from "../components/landing/EditorSlot.astro";
+import TaxonomySection from "../components/landing/TaxonomySection.astro";
+import MeasuredSection from "../components/landing/MeasuredSection.astro";
+import CompatTeaser from "../components/landing/CompatTeaser.astro";
+import FaqSection from "../components/landing/FaqSection.astro";
+import LandingCta from "../components/landing/LandingCta.astro";
 import Footer from "../components/Footer.astro";
-import PlaygroundModal from "../components/PlaygroundModal.astro";
 import Analytics from "../components/Analytics.astro";
+import ThemeScript from "../components/ThemeScript.astro";
+import { useI18n } from "../i18n";
 import "../styles/global.css";
+import "../styles/landing.css";
+
+const i18n = useI18n();
+const title = "pyscriptc: Ship your Python as one small, fast file.";
+const description = i18n.landing.heroSub;
 ---
 
 <!doctype html>
@@ -18,23 +26,17 @@ import "../styles/global.css";
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>pyscriptc — Python to Native Compiler</title>
-    <meta
-      name="description"
-      content="Compile standard annotated Python to standalone native binaries. No separate runtime to bundle."
-    />
+    <title>{title}</title>
+    <meta name="description" content={description} />
     <link rel="icon" type="image/png" sizes="64x64" href="/icon-64.png" />
     <link rel="icon" type="image/png" sizes="256x256" href="/logo-256.png" />
     <link rel="apple-touch-icon" sizes="256x256" href="/logo-256.png" />
     <link rel="shortcut icon" href="/icon-64.png" />
-    <meta property="og:title" content="pyscriptc — Python to Native Compiler" />
-    <meta
-      property="og:description"
-      content="Compile standard annotated Python to standalone native binaries. No separate runtime to bundle."
-    />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content="https://pyscriptc.pages.dev/" />
-    <meta property="og:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta property="og:url" content="https://pyscriptc.dev/" />
+    <meta property="og:image" content="https://pyscriptc.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -42,55 +44,27 @@ import "../styles/global.css";
       content="pyscriptc: Compile annotated Python to a native binary. Logo and tagline on an obsidian card."
     />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="pyscriptc — Python to Native Compiler" />
-    <meta
-      name="twitter:description"
-      content="Compile standard annotated Python to standalone native binaries. No separate runtime to bundle."
-    />
-    <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content="https://pyscriptc.dev/og-image.png" />
+    <ThemeScript />
   </head>
-  <body class="bg-[#07080a] text-slate-200 antialiased font-sans selection:bg-slate-500/25 selection:text-slate-100 min-h-screen">
-    <!-- Floating Pill Navigation Bar (KISS, without Get Started button) -->
+  <body data-spa-enabled="false" class="antialiased font-sans min-h-screen">
     <HeaderPillNav client:load />
 
     <main id="main-content" class="relative overflow-x-hidden flex flex-col w-full">
-      <!-- Section 0: Hero with Initial V3 Typography and Animated Background Mesh -->
-      <HeroMinimal client:load />
-
-      <!-- Section 1: 1x3 Vertical Rectangular Bar Charts (Throughput, RSS, Cold Start) -->
-      <section class="w-full border-t border-white/5">
-        <BenchmarkRow client:load />
-      </section>
-
-      <!-- Section 2: Full Python Semantics Lumio Vertical Carousel & Minimal Terminal -->
-      <section class="w-full border-t border-white/5">
-        <LumioCarousel client:visible />
-      </section>
-
-      <!-- Section 3: Three Surfaces Architectural Stack (No chips, No selectable cards, Loops forever) -->
-      <section class="w-full border-t border-white/5">
-        <IsometricSurfaceStack client:visible />
-      </section>
-
-      <!-- Section 4: Deploy Anywhere (Minimalist Listing, No chips, No cards) -->
-      <section class="w-full border-t border-white/5">
-        <CrossCompileSection />
-      </section>
-
-      <!-- Section 5: How it compares (one line, points at /compare/) -->
-      <section class="w-full border-t border-white/5">
-        <CompareLinkSection />
-      </section>
-
-      <!-- Section 6: Minimal Final Call to Action (CTA + GitHub, KISS) -->
-      <section class="w-full border-t border-white/5">
-        <FinalCTA />
-      </section>
+      <LandingHero />
+      <GainsRow />
+      <MeasuredSection />
+      <TerminalPreview />
+      <TaxonomySection />
+      <EditorSlot />
+      <CompatTeaser />
+      <FaqSection />
+      <LandingCta />
     </main>
 
-    <!-- Footer with Made with ❤️ from Spain -->
     <Footer />
-    <PlaygroundModal />
     <Analytics />
   </body>
 </html>

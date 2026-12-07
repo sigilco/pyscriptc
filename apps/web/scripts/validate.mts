@@ -165,8 +165,8 @@ function checkPlaceholders(): CheckResult {
 // placeholders are expanded the same way the site build does, and docmd's
 // validate runs over the copy.
 const DOC_PLACEHOLDERS: Array<[name: string, env: string, fallback: string]> = [
-  ["PYSC_COMPAT_URL", "PYSC_COMPAT_URL", "https://pyscriptc.pages.dev/compat"],
-  ["PYSC_DOCS_URL", "PYSC_DOCS_URL", "https://pyscriptc.pages.dev"],
+  ["PYSC_COMPAT_URL", "PYSC_COMPAT_URL", "https://pyscriptc.dev/compat"],
+  ["PYSC_DOCS_URL", "PYSC_DOCS_URL", "https://pyscriptc.dev"],
 ];
 
 function checkDocs(): CheckResult {

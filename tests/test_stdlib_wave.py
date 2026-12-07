@@ -39,12 +39,6 @@ def test_from_import_of_a_lowered_function(tmp_path: Path) -> None:
 def test_codec_fences_stay_closed(tmp_path: Path) -> None:
     cases = [
         (
-            "finditer.py",
-            "import re\n\ndef f(s: str) -> int:\n    re.finditer('a', s)\n    return 1\n",
-            "PS2001",
-            "re.finditer",
-        ),
-        (
             "dump.py",
             "import json\n\ndef f(d: dict[str, int], s: str) -> int:\n"
             "    json.dump(d, s)  # type: ignore[arg-type]\n    return 1\n",
@@ -88,12 +82,6 @@ def test_codec_fences_stay_closed(tmp_path: Path) -> None:
             "import re\n\ndef f() -> str:\n    return re.findall(r'(a)(b)(c)(d)(e)', 'abcde')[0]\n",
             "PS2002",
             "four",
-        ),
-        (
-            "plain.py",
-            "import json\n\ndef f(s: str) -> int:\n    json.loads(s)\n    return 1\n",
-            "PS1001",
-            "json.loads needs the result annotation",
         ),
         (
             "intkeys.py",

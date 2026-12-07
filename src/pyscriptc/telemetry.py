@@ -6,7 +6,7 @@ names and the diagnostic codes (PSxxxx, counts only) behind those fences, the
 linked binary size, and the checker/emit/driver flags; for `run` the exit
 code, the duration, whether the binary came from the content-hash cache and
 the toolchain flags; for `coverage` the aggregate fence and definition
-counts). The id is a random
+counts; for `explain` and `coverage` the explain-tier outcome). The id is a random
 uuid4 stored in `telemetry-id` next to the config file; no hardware is read.
 Every event also carries `$ip: null`, `$geoip_disable` and `$process_person_profile: false`.
 Never sent: file names, paths, source text, per-fence identifiers (the file,
@@ -31,19 +31,25 @@ a TTY run has shown it.
 
 Opt-out, first match wins:
 
-- `CI` env var set: telemetry is off and the first-use notice never prints.
 - `PYSC_NO_TELEMETRY` set to any truthy value.
 - `DO_NOT_TRACK` set to any truthy value.
 - `pyscriptc telemetry disable` writes `telemetry = false` to the config file.
 - No token (see above): silent no-op.
 
+CI runs send events marked `ci = true` (the first-run notice cannot show
+without a TTY, so interactive consent does not apply there); the opt-outs
+above still silence them.
+
 Config file: `$XDG_CONFIG_HOME/pyscriptc/config.toml` (default
 `~/.config/pyscriptc/config.toml`). It is a flat `key = value` TOML file; the
 two keys are `telemetry` (bool) and `notice_seen` (bool).
 
-Sending is fire-and-forget: each `track()` posts the event on a daemon thread
-with a 1.5 s socket timeout and swallows every failure. Nothing here can slow
-down or break a compile.
+Sending is batched: `track()` queues the event and a daemon worker posts the
+backlog as one PostHog `/batch/` request with a 1.5 s socket timeout;
+`flush()` joins the worker, then makes one last synchronous post for whatever
+is still queued with the remaining 0.6 s budget as its timeout. Every failure
+is swallowed, so nothing here can slow down or break a compile past the
+budget.
 """
 
 from __future__ import annotations
@@ -155,20 +161,19 @@ OPT_IN = False
 
 # Delivery bound. A queued event never blocks the user longer than this, measured
 # from the last track() call, and the process never waits past process exit.
-_FLUSH_BUDGET_S = 0.3
+_FLUSH_BUDGET_S = 0.6
 
 
 def internal() -> bool:
     """True when the event comes from our own development or CI traffic.
 
     Set by: a source checkout or editable install (an `__editable__` finder on
-    the path), `PYSC_INTERNAL=1`, or a CI environment. Our own smoke jobs run the
-    release binary under `env -i`, which strips CI, so they set PYSC_INTERNAL
-    explicitly in ci.yml and release.yml; that keeps CI silent (see _blocked).
+    the path) or `PYSC_INTERNAL=1`. Our own smoke jobs run the release binary
+    under `env -i`, which strips CI, so they set PYSC_INTERNAL explicitly in
+    ci.yml and release.yml. CI itself is not internal: users running pyscriptc
+    in their own pipelines count as usage, marked with `ci = true`.
     """
     if os.environ.get("PYSC_INTERNAL"):
-        return True
-    if ci():
         return True
     for entry in sys.path:
         if "__editable__" in entry or entry.rstrip("/").endswith("/src"):
@@ -177,7 +182,7 @@ def internal() -> bool:
 
 
 def _blocked() -> bool:
-    return ci() or internal() or _truthy("PYSC_NO_TELEMETRY") or _truthy("DO_NOT_TRACK") or not _token()
+    return internal() or _truthy("PYSC_NO_TELEMETRY") or _truthy("DO_NOT_TRACK") or not _token()
 
 
 def enabled() -> bool:
@@ -220,7 +225,7 @@ def maybe_print_notice() -> None:
     run never shows it, so it never sends either.
     """
     global _notice_shown_now
-    if _blocked() or _read_config().get("telemetry") == "false":
+    if ci() or _blocked() or _read_config().get("telemetry") == "false":
         return
     if OPT_IN and _read_config().get("telemetry") != "true":
         if _read_config().get("notice_seen") == "true" or not _stderr_tty():
@@ -254,58 +259,90 @@ def _mark_notice_seen() -> None:
 
 
 def _notice_acknowledged() -> bool:
-    return _notice_shown_now or _read_config().get("notice_seen") == "true"
+    # CI has no TTY to show the notice on, so the interactive consent signal
+    # cannot happen there; the events carry `ci = true` instead.
+    return _notice_shown_now or ci() or _read_config().get("notice_seen") == "true"
 
 
-_pending: list[threading.Thread] = []
+_queue_lock = threading.Lock()
+_queue: list[dict] = []
+_worker: threading.Thread | None = None
 
 
 def track(event: str, properties: dict | None = None) -> None:
-    """Queue one event on a daemon thread. Every failure is swallowed."""
+    """Queue one event for the batch post. Every failure is swallowed."""
     if not enabled() or not _notice_acknowledged():
         return
+    global _worker
     payload: dict[str, Any] = {
         "api_key": _token(),
         "event": event,
         "distinct_id": _install_id(),
         "properties": {**(properties or {}), **_PRIVACY_PROPERTIES},
     }
-    thread = threading.Thread(target=_post, args=(payload,), daemon=True)
-    try:
-        thread.start()
-    except Exception:
-        return
-    _pending.append(thread)
+    if ci():
+        payload["properties"]["ci"] = True
+    with _queue_lock:
+        _queue.append(payload)
+        running = _worker is not None and _worker.is_alive()
+    # Started outside the lock: the drain thread re-enters it, and test
+    # doubles that run the target inline would deadlock otherwise.
+    if not running:
+        worker = threading.Thread(target=_drain, daemon=True)
+        try:
+            worker.start()
+        except Exception:
+            return
+        _worker = worker
+
+
+def _take_batch() -> list[dict]:
+    with _queue_lock:
+        batch = list(_queue)
+        _queue.clear()
+    return batch
+
+
+def _drain() -> None:
+    """Post everything queued so far as one `/batch/` request, looping while
+    more events arrive mid-post. Every failure is swallowed."""
+    while True:
+        batch = _take_batch()
+        if not batch:
+            return
+        _post_batch(batch, _TIMEOUT_S)
 
 
 def flush() -> None:
     """Wait for queued events to post, bounded so the user never waits long.
 
-    Without this a short command (`pyscriptc run`, `pyscriptc coverage`) exits
-    before the daemon post thread runs and the event is lost, which is why
-    `run.finished` and `coverage.reported` never arrived while the slower
-    `compile.finished` survived by accident.
+    The worker posts the backlog as one batch; whatever is still queued after
+    the join gets one last synchronous post with the socket timeout set to
+    the remaining budget, so `compile.finished`, `run.finished` and
+    `coverage.reported` survive a fast exit.
     """
     deadline = time.monotonic() + _FLUSH_BUDGET_S
-    for thread in _pending:
+    worker = _worker
+    if worker is not None and worker.is_alive():
+        worker.join(max(0.0, deadline - time.monotonic()))
+    leftover = _take_batch()
+    if leftover:
         budget = deadline - time.monotonic()
-        if budget <= 0:
-            break
-        thread.join(budget)
-    _pending.clear()
+        if budget > 0:
+            _post_batch(leftover, min(_TIMEOUT_S, budget))
 
 
-def _post(payload: dict) -> None:
+def _post_batch(batch: list[dict], timeout: float) -> None:
     try:
         import urllib.request
 
-        body = json.dumps(payload).encode()
+        body = json.dumps({"api_key": _token(), "batch": batch}).encode()
         request = urllib.request.Request(
-            f"{POSTHOG_HOST}/capture/",
+            f"{POSTHOG_HOST}/batch/",
             data=body,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(request, timeout=_TIMEOUT_S):
+        with urllib.request.urlopen(request, timeout=timeout):
             pass
     except Exception:
         pass
@@ -329,6 +366,18 @@ def base_properties() -> dict:
         "platform": sys.platform,
         "internal": internal(),
     }
+
+
+def win_explain_properties(*, outcome: str) -> dict:
+    """Build the `win.explain` payload.
+
+    `outcome` is `ok` or `unknown-code` for `explain`, and `ok` or `fences`
+    for `coverage`. The fixed outcome vocabulary carries no file, path,
+    source, diagnostic code argument or coverage detail.
+    """
+    props = base_properties()
+    props["outcome"] = outcome
+    return props
 
 
 def compile_properties(
@@ -442,9 +491,7 @@ def telemetry_cmd(action: str) -> int:
         config = _read_config()
         print(f"telemetry: {'on' if enabled() else 'off'}")
         print(f"config: {_config_path()} ({'exists' if _config_path().exists() else 'absent'})")
-        if ci():
-            print("reason: CI env var set")
-        elif _truthy("PYSC_NO_TELEMETRY"):
+        if _truthy("PYSC_NO_TELEMETRY"):
             print("reason: PYSC_NO_TELEMETRY set")
         elif _truthy("DO_NOT_TRACK"):
             print("reason: DO_NOT_TRACK set")

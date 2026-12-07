@@ -1,0 +1,81 @@
+{
+  "slug": "cython",
+  "name": "Cython",
+  "kind": "Extension module compiler",
+  "cardLine": "Pick Cython if: you want extension modules and C interop.",
+  "title": "pyscriptc or Cython: which should compile your Python?",
+  "description": "Cython compiles a Python superset to extension modules loaded back into Python; pyscriptc compiles a typed subset to a standalone native binary. Which should compile your Python, and when.",
+  "shortAnswer": "Choose Cython if you want to speed up modules inside a Python application, with optional C and C++ interop. Choose pyscriptc if you have typed Python and want a standalone native program rather than an extension module a Python process loads.",
+  "picksPyscriptc": [
+    "Your code is typed, or you can add annotations without changing behavior",
+    "You want to ship a program, not a module for Python to import",
+    "You want the build to name what it cannot compile"
+  ],
+  "picksTool": [
+    "You are accelerating one module inside a larger Python app",
+    "You want C or C++ interop from your Python code",
+    "You are comfortable maintaining a .pyx dialect"
+  ],
+  "glance": [
+    {
+      "aspect": "Input",
+      "pyscriptc": "Typed Python subset",
+      "tool": "Python or the Cython language (.pyx)",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "What you ship",
+      "pyscriptc": "Native executable, no interpreter inside",
+      "tool": "Extension module loaded by a Python process",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Needs types",
+      "pyscriptc": "Yes, annotations required",
+      "tool": "Optional; static types speed hot paths",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Python behaviour",
+      "pyscriptc": "Subset; every difference numbered and documented",
+      "tool": "Its own compiled language, with a documented limitations page",
+      "src": [0, 1]
+    },
+    {
+      "aspect": "Dynamic code",
+      "pyscriptc": "Build stops with a named diagnostic, or runs on the island",
+      "tool": "Compiled as written inside the module",
+      "src": [0]
+    }
+  ],
+  "howWeChecked": "Cython facts come from its own documentation; pyscriptc facts come from this repository's comparison guide and divergence ledger. Both sides were checked on the date below and the sources are linked.",
+  "sources": [
+    {
+      "label": "pyscriptc comparison guide",
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
+    },
+    {
+      "label": "Cython documentation",
+      "url": "https://cython.readthedocs.io/en/latest/"
+    }
+  ],
+  "checked": "2026-12-06",
+  "factsPendingReview": false,
+  "faq": [
+    {
+      "q": "Is pyscriptc a drop-in Cython alternative?",
+      "a": "No. Cython's output is an extension module that a Python process imports; pyscriptc's output is a standalone program. They overlap on typed Python you want compiled, but the artifact shapes differ.",
+      "src": [0]
+    },
+    {
+      "q": "Which one is faster?",
+      "a": "We have not run both on a shared suite, so this page ranks neither. The comparison guide carries one micro-benchmark run on a single machine; treat it as an anecdote, not a ranking.",
+      "src": [0]
+    },
+    {
+      "q": "Can I try both?",
+      "a": "Yes. Neither changes your source language: annotations are still Python, and Cython reads plain .py files too.",
+      "src": [1]
+    }
+  ]
+}

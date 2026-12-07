@@ -64,7 +64,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from pyscriptc.errors import SpikeError
+from pyscriptc.ffitypes import FfiManifestError, _split_optional, _split_params
+from pyscriptc.ffitypes import handle_type as handle_type
+from pyscriptc.ffitypes import is_handle_type as is_handle_type
+from pyscriptc.ffitypes import type_ir as type_ir
 
 # The manifest schema version this compiler understands. A manifest with a
 # different `format` is refused, never guessed at: the schema is append-only
@@ -97,7 +100,7 @@ CONST_TYPES = frozenset({"int", "float", "str"})
 
 # The keys each section accepts. Anything else is `PS4005`.
 _MANIFEST_KEYS = frozenset({"module", "aliases", "ps_abi", "format", "libs", "lib_dirs", "include_dirs"})
-_SOURCE_KEYS = frozenset({"path", "objects"})
+_SOURCE_KEYS = frozenset({"path", "objects", "depends"})
 _HANDLE_KEYS = frozenset({"name", "c_type", "frees"})
 _CONST_KEYS = frozenset({"name", "type", "value"})
 _FN_KEYS = frozenset({"name", "py", "c_symbol", "abi", "borrows", "consumes", "probe"})
@@ -110,6 +113,7 @@ _METHOD_KEYS = frozenset(
 # An attribute of a handle (issue #1343): the value is a getter thunk's
 # return, so the row names the handle, the attribute's type and the abi.
 _ATTR_KEYS = frozenset({"name", "handle", "type", "abi", "probe"})
+_BACKEND_KEYS = frozenset({"name", "capability", "version", "abi"})
 # A Python identifier, the only name shape the manifest accepts.
 _IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
@@ -145,22 +149,6 @@ _SIGNATURE = re.compile(r"^\((?P<params>[^()]*)\)\s*(?:->\s*(?P<ret>[^()]+))?$")
 _PARAM = re.compile(r"^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*(.+)$")
 
 
-class FfiManifestError(SpikeError):
-    """A manifest that does not validate. `code` is stable and testable."""
-
-    def __init__(self, code: str, message: str, path: Path | None = None, where: str = "") -> None:
-        location = ""
-        if path is not None:
-            location = f"{path}"
-            if where:
-                location = f"{location}: {where}"
-        elif where:
-            location = where
-        super().__init__(code, f"{location}: {message}" if location else message)
-        self.path = path
-        self.where = where
-
-
 @dataclass(frozen=True)
 class ManifestSource:
     """A C unit or archive that the link line gains.
@@ -172,6 +160,7 @@ class ManifestSource:
 
     path: str
     objects: tuple[str, ...]
+    depends: tuple[str, ...] = ()
 
     def resolved(self, base: Path) -> list[Path]:
         """The paths of this source, resolved relative to the manifest file."""
@@ -347,6 +336,21 @@ class ManifestFunction:
 
 
 @dataclass(frozen=True)
+class BackendBinding:
+    """The unstable backend-capability identity of one manifest.
+
+    This is the pilot contract, not a public plugin ABI: `abi` is 0 and the
+    compiler is free to change the schema until the sqlite, curl and crypto
+    lanes prove it.
+    """
+
+    name: str
+    capability: str
+    version: str
+    abi: int
+
+
+@dataclass(frozen=True)
 class FfiManifest:
     """A validated manifest: the module surface plus the link inputs.
 
@@ -371,6 +375,7 @@ class FfiManifest:
     methods: tuple[ManifestMethod, ...] = ()
     attrs: tuple[ManifestAttr, ...] = ()
     aliases: tuple[str, ...] = ()
+    backend: BackendBinding | None = None
 
     def claims(self, module: str) -> bool:
         """Whether this manifest answers to the import name `module`.
@@ -538,6 +543,20 @@ def load_manifests(paths: list[Path | str], *, ps_abi: int = CURRENT_PS_ABI) -> 
                     "",
                 )
             claimed[name] = manifest.path
+    capabilities: dict[str, Path] = {}
+    for manifest in manifests:
+        backend = manifest.backend
+        if backend is None:
+            continue
+        owner = capabilities.get(backend.capability)
+        if owner is not None:
+            raise FfiManifestError(
+                "PS4007",
+                f"the backend capability {backend.capability} is already claimed by {owner}",
+                manifest.path,
+                "",
+            )
+        capabilities[backend.capability] = manifest.path
     return manifests
 
 
@@ -619,6 +638,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     )
     attrs = _build_attrs(data, path=path, handle_names=handle_names)
     _reject_name_collisions(handles, consts, functions, path=path)
+    backend = _build_backend(data, path=path)
 
     return FfiManifest(
         module,
@@ -636,7 +656,53 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
         methods,
         attrs,
         tuple(aliases),
+        backend=backend,
     )
+
+
+def backend_index(manifests: list[FfiManifest] | tuple[FfiManifest, ...]) -> dict[str, FfiManifest]:
+    """The deterministic capability-to-manifest table of a compile."""
+    return {manifest.backend.capability: manifest for manifest in manifests if manifest.backend is not None}
+
+
+def resolve_backend(manifests: list[FfiManifest] | tuple[FfiManifest, ...], capability: str) -> FfiManifest | None:
+    """The unique manifest implementing `capability`, or None when absent."""
+    return backend_index(manifests).get(capability)
+
+
+def _build_backend(data: dict[str, Any], *, path: Path | None) -> BackendBinding | None:
+    """Validate the optional pilot `[backend]` table."""
+    if "backend" not in data:
+        return None
+    where = "[backend]"
+    table_val: dict[str, Any] = {}
+    raw: Any = data["backend"]
+    if isinstance(raw, dict):
+        table_val = raw
+    else:
+        raise FfiManifestError("PS4005", "[backend] is not a table", path, where)
+    table = table_val
+    _reject_unknown_keys(table, _BACKEND_KEYS, path=path, where=where)
+    name = _require_str(table, "name", path=path, where=where)
+    capability = _require_str(table, "capability", path=path, where=where)
+    version = _require_str(table, "version", path=path, where=where)
+    if not re.match(r"^[a-z][a-z0-9_.-]*$", name):
+        raise FfiManifestError(
+            "PS4005", f"the backend name {name!r} is not a lowercase capability identifier", path, where
+        )
+    if not re.match(r"^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+$", capability):
+        raise FfiManifestError(
+            "PS4005", f"the backend capability {capability!r} is not a dotted lowercase identifier", path, where
+        )
+    abi_val = _require_pin_int(table, "abi", code="PS4017", path=path, where=where)
+    if abi_val != 0:
+        raise FfiManifestError(
+            "PS4017",
+            f"the backend abi {abi_val} is not supported; the pilot contract is abi 0",
+            path,
+            where,
+        )
+    return BackendBinding(name=name, capability=capability, version=version, abi=abi_val)
 
 
 def _check_link_name(library: str, *, key: str, path: Path | None, where: str) -> None:
@@ -684,6 +750,7 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
         _reject_unknown_keys(entry, _SOURCE_KEYS, path=path, where=where)
         source_path = _optional_str(entry, "path", path=path, where=where)
         objects = _optional_str_list(entry, "objects", path=path, where=where)
+        depends = _optional_str_list(entry, "depends", path=path, where=where)
         if not source_path and not objects:
             raise FfiManifestError("PS4005", "a source entry has neither path nor objects", path, where)
         if source_path and objects:
@@ -695,6 +762,14 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
                 path,
                 where,
             )
+        for dep in depends:
+            if not _is_relative_path(dep):
+                raise FfiManifestError(
+                    "PS4005",
+                    f"the dependency path {dep!r} must be relative to the manifest file",
+                    path,
+                    where,
+                )
         for obj in objects:
             if not _is_relative_path(obj):
                 raise FfiManifestError(
@@ -703,7 +778,7 @@ def _build_sources(data: dict[str, Any], *, path: Path | None) -> tuple[Manifest
                     path,
                     where,
                 )
-        sources.append(ManifestSource(source_path or "", objects))
+        sources.append(ManifestSource(source_path or "", objects, depends))
     return tuple(sources)
 
 
@@ -1284,115 +1359,6 @@ def _inside_brackets(text: str) -> bool:
     return False
 
 
-def _split_optional(type_name: str) -> tuple[str, bool] | None:
-    """The payload and the optional flag of a `T | None` spelling.
-
-    The split walks the bracket depth: a `|` inside `dict[str, object]` is
-    part of the type, not a union arm.
-    """
-    text = type_name.strip()
-    depth = 0
-    for index, char in enumerate(text):
-        if char in "[(":
-            depth += 1
-        elif char in "])":
-            depth -= 1
-        elif char == "|" and depth == 0:
-            rest = text[index + 1 :].strip()
-            if rest == "None":
-                return text[:index].strip(), True
-            return None
-    return None
-
-
-def type_ir(type_name: str, handle_names: set[str] | None = None) -> dict[str, Any]:
-    """The IR type dict for a manifest type name.
-
-    The scalar names map onto the type dicts the lowerer already uses
-    (`int` to `{"kind": "int"}`). A declared handle rides the `class` path,
-    which the emitter lowers as a `ptr` (`.agents/docs/ffi/ffi-manifest.md`
-    section 3). The caller passes the handle names so the mapping stays a
-    pure function of the manifest.
-
-    A handle type carries the `handle` marker so the lowerer can tell an
-    opaque token from a user class: a handle has no fields and no
-    arithmetic (issue #224).
-    """
-    names: set[str] = set()
-    if handle_names is not None:
-        names = handle_names
-    name = type_name.strip()
-    optional = _split_optional(name)
-    if optional is not None:
-        # `T | None` (issue #1343): the fetchone shape. The type dict keeps
-        # the payload under `elem` with the `optional` mark; the lowerer
-        # re-forms it into its own opt_ cell through `_opt_type`, which
-        # owns the cell's declaration and layout.
-        return {"optional": True, "elem": type_ir(optional[0], names)}
-    if name in names:
-        return handle_type(name)
-    if name == "int":
-        return {"kind": "int"}
-    if name == "float":
-        return {"kind": "float"}
-    if name == "bool":
-        return {"kind": "bool"}
-    if name == "str":
-        return {"kind": "str"}
-    if name == "bytes":
-        return {"kind": "bytes"}
-    if name == "list":
-        ir: dict[str, Any] = {"kind": "list"}
-        ir["elem"] = {"kind": "none"}
-        return ir
-    if name == "dict":
-        ir = {"kind": "dict"}
-        ir["key"] = {"kind": "none"}
-        ir["value"] = {"kind": "none"}
-        return ir
-    if name.startswith("list["):
-        inner: str = name[5:-1].strip()
-        ir = {"kind": "list"}
-        ir["elem"] = type_ir(inner, names)
-        return ir
-    if name.startswith("dict["):
-        pieces: list[str] = _split_params(name[5:-1].strip())
-        ir = {"kind": "dict"}
-        ir["key"] = type_ir(pieces[0].strip(), names)
-        ir["value"] = type_ir(pieces[1].strip(), names)
-        return ir
-    if name == "None":
-        return {"kind": "none"}
-    if name == "object":
-        # The tagged dynamic value (issue #1343): the same sum the `Any`
-        # floor erases to (issue #1226), so a manifest parameter or return
-        # can hold an int, a float, a str or None and the read site picks
-        # the arm the tag names.
-        return {"kind": "dynval"}
-    raise FfiManifestError("PS4006", f"the type {name!r} has no IR type in the FFI vocabulary", None, "")
-
-
-def handle_type(name: str) -> dict[str, Any]:
-    """The IR type dict of a handle, with the `handle` marker set.
-
-    The lowerer uses the marker to refuse field access and arithmetic on an
-    opaque token, and to keep the handle out of the user-class machinery.
-    """
-    ir: dict[str, Any] = {"kind": "class"}
-    ir["name"] = name
-    ir["handle"] = True
-    return ir
-
-
-def is_handle_type(typ: dict[str, Any]) -> bool:
-    """True when an IR type dict is an opaque manifest handle."""
-    if "kind" not in typ or "handle" not in typ:
-        return False
-    kind: str = typ["kind"]
-    handle: bool = typ["handle"]
-    return kind == "class" and bool(handle)
-
-
 def _split_type_default(declared: str) -> tuple[str, str | None]:
     """The type and the optional default of one declared parameter.
 
@@ -1409,27 +1375,6 @@ def _split_type_default(declared: str) -> tuple[str, str | None]:
         elif char == "=" and depth == 0:
             return declared[:index].strip(), declared[index + 1 :].strip()
     return declared.strip(), None
-
-
-def _split_params(raw: str) -> list[str]:
-    """Split a parameter list on commas that are not inside brackets."""
-    parts: list[str] = []
-    depth = 0
-    current: list[str] = []
-    for char in raw:
-        if char in "[(":
-            depth += 1
-        elif char in "])":
-            depth -= 1
-        if char == "," and depth == 0:
-            parts.append("".join(current))
-            current = []
-            continue
-        current.append(char)
-    tail = "".join(current)
-    if tail.strip():
-        parts.append(tail)
-    return [part for part in parts if part.strip()]
 
 
 def _check_type(
