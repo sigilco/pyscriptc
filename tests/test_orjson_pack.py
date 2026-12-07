@@ -125,12 +125,17 @@ def test_other_members_stay_fenced(tmp_path: Path) -> None:
     assert "orjson.Fragment" in got.stderr + got.stdout
 
 
-def test_loads_needs_the_annotation(tmp_path: Path) -> None:
-    body = "def f() -> int:\n    return len(orjson.loads('{}'))\n"
+def test_loads_unannotated_is_the_dynamic_value(tmp_path: Path) -> None:
+    body = (
+        "def f() -> int:\n"
+        "    value = orjson.loads('{\"a\": 1}')\n"
+        "    if isinstance(value, dict):\n"
+        "        return len(value)\n"
+        "    return 0\n"
+    )
     path = write_case(tmp_path, "f.py", IMPORT + body)
     got = run_cli("compile", str(path), "--emit", "ir", "--skip-check")
-    assert got.returncode != 0
-    assert "PS1001" in got.stderr + got.stdout
+    assert got.returncode == 0, got.stderr + got.stdout
 
 
 def test_lowers_onto_the_json_symbols(tmp_path: Path) -> None:

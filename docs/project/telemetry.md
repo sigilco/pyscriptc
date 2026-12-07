@@ -19,7 +19,7 @@ Every field of every event, in full:
 | all                 | `pyscriptc_version`                                                      | `0.4.0`                           | which release has which problem                                                                   |
 | all                 | `python_version`                                                         | `3.14` (major.minor only)         | which Python versions to support                                                                  |
 | all                 | `platform`                                                               | `darwin`, `linux`                 | which targets matter                                                                              |
-| all                 | `internal`                                                               | `false`                           | true when the event comes from a source checkout, an editable install, `PYSC_INTERNAL=1` or CI (CI never sends events; the flag marks our own smoke and dev traffic in the dashboard) |
+| all                 | `internal`                                                               | `false`                           | true when the event comes from a source checkout, an editable install or `PYSC_INTERNAL=1`; CI events are real usage and carry `ci = true` instead |
 | all                 | `$ip` (null), `$geoip_disable` (true), `$process_person_profile` (false) |                                   | ask PostHog not to store the IP, not to geolocate and not to build a person profile               |
 | `cli.invoked`       | `subcommand`                                                             | `compile`                         | which commands are used                                                                           |
 | `win.explain`       | `outcome`                                                                | `unknown-code`                    | explain-tier usage: `ok` or `unknown-code` for `explain`, `ok` or `fences` for `coverage`; no code argument, file or coverage detail |
@@ -58,13 +58,13 @@ pyscriptc telemetry reset-id  # new random id
 ```
 
 Or set `PYSC_NO_TELEMETRY=1` or `DO_NOT_TRACK=1`.
-Telemetry is always silent on CI, in development builds built without `POSTHOG_PROJECT_TOKEN`, and for our own smoke jobs (they run the release binary with `PYSC_INTERNAL=1`, since `env -i` strips `CI`).
+Telemetry is silent in development builds built without `POSTHOG_PROJECT_TOKEN` and for our own smoke jobs (they run the release binary with `PYSC_INTERNAL=1`, since `env -i` strips `CI`). User CI pipelines send events marked `ci = true` — there is no TTY for the first-run notice, so interactive consent does not apply there, while `PYSC_NO_TELEMETRY`, `DO_NOT_TRACK` and `pyscriptc telemetry disable` still opt out.
 
 ## First-run notice
 
 The first time you run pyscriptc in an interactive terminal, it prints a notice on stderr listing what is collected, the retention period and how to opt out, then records `notice_seen = true` in `~/.config/pyscriptc/config.toml` (or under `$XDG_CONFIG_HOME`).
 No event is sent before that notice was shown.
-The notice never prints, and so nothing is sent, when stderr is not a TTY, when `CI` is set, or when telemetry is disabled.
+The notice never prints when stderr is not a TTY, when `CI` is set, or when telemetry is disabled; outside CI a non-interactive run therefore never sends, since no event goes out before the notice was shown.
 The `pyscriptc telemetry` command itself sends nothing.
 
 ## Maintainer dashboard
