@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "9ed696d50c4244d9b65092478b889bf5907d271d",
+  "commit": "b1ebe3338fe306a241791dfe60f9c4ec86e4a7f5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "9ed696d50c4244d9b65092478b889bf5907d271d",
+    "commit": "b1ebe3338fe306a241791dfe60f9c4ec86e4a7f5",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -26,7 +26,7 @@
     "builtins_partial": 14,
     "builtins_none": 1,
     "stdlib_full": 1,
-    "stdlib_partial": 72,
+    "stdlib_partial": 71,
     "stdlib_none": 0,
     "packages_full": 2,
     "packages_partial": 11,
@@ -202,7 +202,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "key= a function name"
+        "key= a function name, sorted(dict)"
       ],
       "fences": [
         "PS2003"
@@ -814,7 +814,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "absolute, rmdir, with_suffix, resolve to str, PurePath"
+        "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath"
       ],
       "fences": [
         "PS2001"
@@ -1307,23 +1307,6 @@
       ],
       "fences": [
         "PS1003",
-        "PS2001"
-      ],
-      "note": ""
-    },
-    {
-      "id": "stdlib.html",
-      "kind": "stdlib",
-      "label": "`html`",
-      "names": [
-        "html"
-      ],
-      "status": "partial",
-      "count": 1,
-      "unsupported": [
-        "escape is not lowered yet"
-      ],
-      "fences": [
         "PS2001"
       ],
       "note": ""
@@ -2994,7 +2977,7 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "9ed696d50c4244d9b65092478b889bf5907d271d",
+      "commit": "b1ebe3338fe306a241791dfe60f9c4ec86e4a7f5",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

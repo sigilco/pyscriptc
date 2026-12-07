@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "9ed696d50c4244d9b65092478b889bf5907d271d",
+  "commit": "b1ebe3338fe306a241791dfe60f9c4ec86e4a7f5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -15,7 +15,7 @@
     },
     "stdlib": {
       "green": 1,
-      "yellow": 74,
+      "yellow": 73,
       "red": 0
     },
     "operators": {
@@ -105,7 +105,7 @@
       "label": "`sorted`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "key= a function name",
+      "missing": "key= a function name, sorted(dict)",
       "codes": [
         "PS2003"
       ]
@@ -422,7 +422,7 @@
       "label": "`pathlib`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "absolute, rmdir, with_suffix, resolve to str, PurePath",
+      "missing": "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath",
       "codes": [
         "PS2001"
       ]
@@ -690,15 +690,6 @@
       "missing": "hexlify of str, names outside the subset",
       "codes": [
         "PS1003",
-        "PS2001"
-      ]
-    },
-    {
-      "label": "`html`",
-      "status": "\ud83d\udfe1",
-      "count": 1,
-      "missing": "escape is not lowered yet",
-      "codes": [
         "PS2001"
       ]
     },
