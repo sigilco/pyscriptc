@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
+  "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
+    "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3793
+    "fences": 3792
   },
   "builtins": [
     {
@@ -1826,7 +1826,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 690,
+      "fences": 689,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -2850,7 +2850,7 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 36,
+      "count": 35,
       "packages": 10
     },
     {
@@ -2977,12 +2977,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "0b51b300d5cbc18d19147324c082cad736b469d3",
+      "commit": "58e6bd48f57a000b582fc072334183be267c3bbc",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3793
+      "fences": 3792
     }
   ]
 }
