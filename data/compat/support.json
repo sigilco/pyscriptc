@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+  "commit": "470f3f96bf2273fec4c831041e47694e3aec8203",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -77,7 +77,7 @@
       "label": "`str` and the `str` methods",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "str of a user class, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate",
+      "missing": "str of a user class, encode/decode lower the utf-8 encoding only, translate",
       "codes": [
         "PS2001",
         "PS2003"

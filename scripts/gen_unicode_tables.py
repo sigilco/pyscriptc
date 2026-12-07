@@ -681,6 +681,22 @@ def build() -> dict[str, object]:
         if ch.isdigit():
             digit.append((cp, unicodedata.digit(ch)))
 
+    # The uppercase and lowercase memberships, exactly the question
+    # CPython's str predicates ask: category Lu plus the Other_Uppercase
+    # property for upper, Ll plus Other_Lowercase for lower. The host
+    # interpreter answers through its own tables, so a one-character
+    # `isupper`/`islower` is the membership test and the data cannot
+    # drift from the oracle. The value column is unused; the lookup is
+    # membership only.
+    upper: list[tuple[int, int]] = []
+    lower: list[tuple[int, int]] = []
+    for cp in range(MAX_CP):
+        ch = chr(cp)
+        if ch.isupper():
+            upper.append((cp, 0))
+        if ch.islower():
+            lower.append((cp, 0))
+
     # The decompositions: the canonical ones and the compatibility ones,
     # as the code point sequences they expand to. A compatibility
     # decomposition is tagged: the runtime's NFKC/NFKD apply it, NFD/NFC
@@ -799,6 +815,8 @@ def build() -> dict[str, object]:
         "decimal": decimal,
         "digit": digit,
         "numeric": numeric,
+        "upper": upper,
+        "lower": lower,
         "decomp": decomp,
         "decomp_pool": bytes(decomp_pool),
         "names": names,
@@ -951,6 +969,8 @@ def render() -> str:
     emit_nums(out, "ps_uni_decimal", data["decimal"])  # type: ignore[arg-type]
     emit_nums(out, "ps_uni_digit", data["digit"])  # type: ignore[arg-type]
     emit_vals(out, "ps_uni_numeric", data["numeric"])  # type: ignore[arg-type]
+    emit_nums(out, "ps_uni_upper", data["upper"])  # type: ignore[arg-type]
+    emit_nums(out, "ps_uni_lower", data["lower"])  # type: ignore[arg-type]
 
     emit_decs(out, "ps_uni_decomp", data["decomp"])  # type: ignore[arg-type]
     emit_pool(out, "ps_uni_decomp_pool", data["decomp_pool"])  # type: ignore[arg-type]

@@ -595,6 +595,7 @@ class CallsMixin(EmitterBase):
             "isdecimal",
             "isnumeric",
             "isprintable",
+            "istitle",
         }:
             # The bytes predicates are ASCII-only (#1424), and bytes.isdigit
             # keeps the ASCII answer now that the str tables answer the
