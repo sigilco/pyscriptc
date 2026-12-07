@@ -781,7 +781,7 @@ class CallsMixin(EmitterBase):
                 "ps_str_replace",
                 [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}", f"i64 {new_len}", f"ptr {new_ptr}"],
             )
-        if name in {"find", "count", "index", "rfind"}:
+        if name in {"find", "count", "index", "rfind", "rindex"}:
             # The bytes search counts bytes and answers byte offsets (#1424);
             # str counts code points.
             search: list[str] = [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}"]
@@ -793,6 +793,7 @@ class CallsMixin(EmitterBase):
                     "count": "ps_buf_count",
                     "index": "ps_buf_index",
                     "rfind": "ps_buf_rfind",
+                    "rindex": "ps_buf_rindex",
                 }[name]
                 if name == "find":
                     search.append("i64 0")

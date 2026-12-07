@@ -971,6 +971,29 @@ int64_t ps_buf_rfind(int64_t n, const char *p, int64_t sn, const char *sp) {
     return -1;
 }
 
+/* bytes.rindex: scan from the end, raising where rfind answers -1. */
+int64_t ps_buf_rindex(int64_t n, const char *p, int64_t sn, const char *sp) {
+    int64_t at = ps_buf_rfind(n, p, sn, sp);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+
+/* str.rindex: scan from the end in bytes, answer the code-point index,
+   raising where rfind answers -1. */
+int64_t ps_str_rindex(int64_t n, const char *p, int64_t sn, const char *sp) {
+    if (sn == 0) {
+        return ps_str_nchars(n, p);
+    }
+    for (int64_t i = n - sn; i >= 0; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    ps_raise_cstr(PS_VALUE, "substring not found");
+}
+
 int64_t ps_buf_count(int64_t n, const char *p, int64_t sn, const char *sp) {
     int64_t hits = 0;
     if (sn == 0) {

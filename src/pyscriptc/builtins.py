@@ -196,6 +196,7 @@ STR_METHODS: dict[str, dict[str, Any]] = {
     "count": {"params": ["self"], "return": "int"},
     "index": {"params": ["self"], "return": "int"},
     "rfind": {"params": ["self"], "return": "int"},
+    "rindex": {"params": ["self"], "return": "int"},
     "isdigit": {"params": [], "return": "bool"},
     "isdecimal": {"params": [], "return": "bool", "kinds": {"str"}},
     "isnumeric": {"params": [], "return": "bool", "kinds": {"str"}},

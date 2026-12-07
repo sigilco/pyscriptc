@@ -512,6 +512,7 @@ void ps_buf_slice(
    (#1424): byte offsets, ASCII-only case and predicates. */
 int64_t ps_buf_find_from(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start);
 int64_t ps_buf_rfind(int64_t n, const char *p, int64_t sn, const char *sp);
+int64_t ps_buf_rindex(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_buf_index(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_buf_count(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_buf_isdigit(int64_t n, const char *p);
@@ -687,6 +688,7 @@ PsSeq *ps_str_splitlines(int64_t n, const char *p, int64_t keepends);
 int64_t ps_str_count(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_index(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_rfind(int64_t n, const char *p, int64_t sn, const char *sp);
+int64_t ps_str_rindex(int64_t n, const char *p, int64_t sn, const char *sp);
 int64_t ps_str_isdigit(int64_t n, const char *p);
 int64_t ps_str_isdecimal(int64_t n, const char *p);
 int64_t ps_str_isnumeric(int64_t n, const char *p);
