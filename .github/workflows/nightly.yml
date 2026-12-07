@@ -873,11 +873,72 @@ jobs:
             *) echo "failed=false" >> "$GITHUB_OUTPUT" ;;
           esac
 
+  # Scaling gate (issue #391). The scaling probes measure the data cases of
+  # #387 and the numeric cases at growing sizes; the tool exits nonzero on
+  # FAIL, MISMATCH or SUPERLINEAR, and the exponents land in the job summary.
+  scaling:
+    name: scaling gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    outputs:
+      failed: ${{ steps.result.outputs.failed }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Install clang
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang
+
+      - run: uv python install 3.14.9
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Run the scaling probes
+        id: measure
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p nightly
+          uv run python -m benchmarks.scaling.run \
+            --json nightly/scaling.json \
+            --summary nightly/scaling.md \
+            | tee nightly/scaling.log
+
+      - name: Record outcome
+        id: result
+        if: always()
+        run: |
+          set -euo pipefail
+          if [ -f nightly/scaling.md ]; then
+            cat nightly/scaling.md >> "$GITHUB_STEP_SUMMARY"
+          fi
+          if [ "${{ steps.measure.outcome }}" = "success" ]; then
+            echo "failed=false" >> "$GITHUB_OUTPUT"
+            echo "### Scaling lane: no FAIL, MISMATCH or SUPERLINEAR" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "failed=true" >> "$GITHUB_OUTPUT"
+            echo "### Scaling lane: a case flagged FAIL, MISMATCH or SUPERLINEAR" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nightly-scaling-${{ github.run_id }}
+          path: nightly/
+          retention-days: 90
+          if-no-files-found: warn
+
   # Failure reporting. One open issue per label; repeat failures add a comment.
   report-failure:
     name: open or update nightly-failure issue
-    needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane]
-    if: ${{ always() && (needs.visible-score.outputs.failed == 'true' || needs.boxed-ledger.outputs.failed == 'true' || needs.embed-acceptance.outputs.failed == 'true' || needs.r0-lane.outputs.failed == 'true') }}
+    needs: [visible-score, boxed-ledger, embed-acceptance, r0-lane, scaling]
+    if: ${{ always() && (needs.visible-score.outputs.failed == 'true' || needs.boxed-ledger.outputs.failed == 'true' || needs.embed-acceptance.outputs.failed == 'true' || needs.r0-lane.outputs.failed == 'true' || needs.scaling.outputs.failed == 'true') }}
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -893,12 +954,13 @@ jobs:
           gh label create nightly-failure --repo "$REPO" --color B60205 \
             --description "Nightly workflow failure" 2>/dev/null || true
           body="$(mktemp)"
-          printf 'Nightly run failed on %s.\n\nRun: %s\n\nVisible score: %s\nBoxed ledger: %s\nEmbed acceptance: %s\nR0 lane: %s\n' \
+          printf 'Nightly run failed on %s.\n\nRun: %s\n\nVisible score: %s\nBoxed ledger: %s\nEmbed acceptance: %s\nR0 lane: %s\nScaling: %s\n' \
             "$(date -u +%Y-%m-%d)" "$RUN_URL" \
             "${{ needs.visible-score.outputs.failed == 'true' && 'failed' || 'ok' }}" \
             "${{ needs.boxed-ledger.outputs.failed == 'true' && 'failed' || 'ok' }}" \
             "${{ needs.embed-acceptance.outputs.failed == 'true' && 'failed' || 'ok' }}" \
-            "${{ needs.r0-lane.outputs.failed == 'true' && 'failed' || 'ok' }}" > "$body"
+            "${{ needs.r0-lane.outputs.failed == 'true' && 'failed' || 'ok' }}" \
+            "${{ needs.scaling.outputs.failed == 'true' && 'failed' || 'ok' }}" > "$body"
           existing="$(gh issue list --repo "$REPO" --label nightly-failure --state open \
             --json number --jq '.[0].number // empty')"
           if [ -n "$existing" ]; then
