@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "b1ebe3338fe306a241791dfe60f9c4ec86e4a7f5",
+  "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -15,7 +15,7 @@
     },
     "stdlib": {
       "green": 1,
-      "yellow": 73,
+      "yellow": 74,
       "red": 0
     },
     "operators": {
@@ -105,7 +105,7 @@
       "label": "`sorted`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "key= a function name, sorted(dict)",
+      "missing": "key= a function name",
       "codes": [
         "PS2003"
       ]
@@ -422,7 +422,7 @@
       "label": "`pathlib`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath",
+      "missing": "absolute, rmdir, with_suffix, resolve to str, PurePath",
       "codes": [
         "PS2001"
       ]
@@ -690,6 +690,15 @@
       "missing": "hexlify of str, names outside the subset",
       "codes": [
         "PS1003",
+        "PS2001"
+      ]
+    },
+    {
+      "label": "`html`",
+      "status": "\ud83d\udfe1",
+      "count": 1,
+      "missing": "escape is not lowered yet",
+      "codes": [
         "PS2001"
       ]
     },
@@ -969,7 +978,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "240/641",
-      "blocking": "name-resolution (189), construct-other (109), field-lookup (60)",
+      "blocking": "name-resolution (188), construct-other (109), field-lookup (60)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1024,8 +1033,8 @@
       "name": "packaging",
       "version": "26.3",
       "status": "\ud83d\udfe1",
-      "ratio": "264/558",
-      "blocking": "name-resolution (99), unlowered-type-name (95), construct-other (75)",
+      "ratio": "269/558",
+      "blocking": "name-resolution (104), unlowered-type-name (95), construct-other (76)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1041,8 +1050,8 @@
       "version": "4.13.0",
       "status": "\ud83d\udfe1",
       "ratio": "132/388",
-      "blocking": "construct-other (64), name-resolution (63), optional-types (34)",
-      "codes": "PS2002, PS1102, PS2001"
+      "blocking": "name-resolution (68), construct-other (65), optional-types (34)",
+      "codes": "PS2002, PS1102, PS1001"
     },
     {
       "name": "pytz",
@@ -1088,8 +1097,8 @@
       "name": "urllib3",
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
-      "ratio": "216/617",
-      "blocking": "name-resolution (97), unlowered-type-name (77), construct-other (58)",
+      "ratio": "215/617",
+      "blocking": "name-resolution (99), unlowered-type-name (77), construct-other (59)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
