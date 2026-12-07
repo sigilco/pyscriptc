@@ -102,7 +102,7 @@ class AbiMixin(EmitterBase):
         code: int = {"int": 1, "float": 2}.get(kind, 0)
         fmt: bool = _flag_of(typ, "fmt")
         if code == 0:
-            code = {"str": 3, "bool": 4, "bytes": 6, "dict": 7}.get(kind, 3) if fmt else 3
+            code = {"str": 3, "bool": 4, "bytes": 6, "dict": 7, "list": 8}.get(kind, 3) if fmt else 3
         kind_ptr = self.tmp()
         self.line(f"{kind_ptr} = getelementptr %ps.arg, ptr {base}, i32 0, i32 0")
         self.line(f"store i32 {code}, ptr {kind_ptr}")
@@ -122,6 +122,19 @@ class AbiMixin(EmitterBase):
             wide = self.tmp()
             self.line(f"{wide} = zext i1 {value} to i64")
             self.line(f"store i64 {wide}, ptr {slot}")
+            return
+        if kind == "list":
+            elem_type: dict[str, Any] = typ["elem"] if "elem" in typ else {}
+            elem_kind: str = self._t_kind(elem_type)
+            ekind: int = {"int": 1, "float": 2, "str": 3, "bytes": 6}.get(elem_kind, 3)
+            slot = self.tmp()
+            self.line(f"{slot} = getelementptr %ps.arg, ptr {base}, i32 0, i32 2")
+            self.line(f"store i64 {ekind}, ptr {slot}")
+            b_ptr = self.tmp()
+            self.line(f"{b_ptr} = getelementptr %ps.arg, ptr {base}, i32 0, i32 4")
+            data = self.tmp()
+            self.line(f"{data} = getelementptr %ps.buf, ptr {b_ptr}, i32 0, i32 1")
+            self.line(f"store ptr {value}, ptr {data}")
             return
         if kind == "dict":
             value_type: dict[str, Any] = _value_of(typ)
