@@ -1041,6 +1041,14 @@ ROWS: list[dict[str, Any]] = [
         "highlight, snippet and an external-content index (probes/differential/sqlite3_fts5.py); the probe "
         "needs the adapter manifest, which the ledger generator does not pass",
     ),
+    _row(
+        "D115",
+        "a concrete container boxes into the dynamic value sum by copy (issue #1611): the runtime walks "
+        "the concrete layout at the static stride and builds a container of dynval cells, so a mutation "
+        "of the original after the box is invisible through the cell where CPython's shared object shows it",
+        "d115_dyn_copybox_identity.py",
+        docs=f"{DOC}#115",
+    ),
 ]
 
 

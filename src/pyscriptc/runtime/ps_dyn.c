@@ -289,3 +289,69 @@ void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out) {
     dyn_repr_seq(&g, (PsSeq *)s, 0);
     ps_grow_finish(&g, out);
 }
+
+/* Copy-boxing a concrete container into the sum (issue #1611). A
+   `list[int]` stores its elements raw at the concrete stride, where the
+   dynamic list arm expects one cell pointer per element; copying is the
+   only sound marshalling. The compiler passes the element kind (the
+   PS_DYN_* tag) and the concrete stride, both static at the call site.
+   Nested concrete containers stay fenced compiler-side, so the element is
+   always a scalar or a str here. The str bytes are immutable and never
+   freed, so the cell references them; every other arm copies by value. */
+static PsDyn *dyn_copy_scalar(const char *cell, int64_t kind) {
+    switch ((int32_t)kind) {
+    case PS_DYN_BOOL:
+        return ps_dyn_new_bool((int64_t) * (const signed char *)cell);
+    case PS_DYN_INT: {
+        int64_t v;
+        memcpy(&v, cell, sizeof v);
+        return ps_dyn_new_int(v);
+    }
+    case PS_DYN_FLOAT: {
+        double f;
+        memcpy(&f, cell, sizeof f);
+        return ps_dyn_new_float(f);
+    }
+    case PS_DYN_STR: {
+        int64_t len;
+        char *data;
+        memcpy(&len, cell, sizeof len);
+        memcpy(&data, cell + sizeof len, sizeof data);
+        return ps_dyn_new_str(len, data);
+    }
+    default:
+        ps_raise_code(PS_RUNTIME);
+        return NULL;
+    }
+}
+
+void *ps_dyn_copy_seq(void *seqv, int64_t elemkind, int64_t stride) {
+    PsSeq *src = (PsSeq *)seqv;
+    PsSeq *out = ps_seq_new((int64_t)sizeof(PsDyn *), src->len);
+    for (int64_t i = 0; i < src->len; i++) {
+        const char *cell = (const char *)src->data + i * stride;
+        PsDyn *dyn = dyn_copy_scalar(cell, elemkind);
+        ps_seq_set(out, i, &dyn);
+    }
+    return out;
+}
+
+void *ps_dyn_copy_map(void *mapv, int64_t valkind, int64_t val_stride) {
+    PsMap *src = (PsMap *)mapv;
+    int64_t cap = src->len > 0 ? src->len : 1;
+    PsMap *out = ps_map_new(src->key_kind, src->key_size, (int64_t)sizeof(PsDyn *), cap);
+    char *key = malloc((size_t)src->key_size);
+    char *val = malloc((size_t)val_stride);
+    if (key == NULL || val == NULL) {
+        abort();
+    }
+    for (int64_t i = 0; i < src->len; i++) {
+        ps_map_key_at(src, i, key);
+        ps_map_val_at(src, i, val);
+        PsDyn *dyn = dyn_copy_scalar(val, valkind);
+        ps_map_put(out, key, &dyn);
+    }
+    free(key);
+    free(val);
+    return out;
+}

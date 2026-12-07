@@ -1,9 +1,10 @@
-"""The concrete-container dynamic box is fenced until copy-boxing lands (#1611).
+"""Copy-boxing concrete containers into the dynamic value sum (issue #1611).
 
 A concrete list or dict stores raw element values where the dynamic sum's
-container arms expect dynval cells, so the silent box read garbage (and
-segfaulted the json writer). The box is sound exactly when the elements
-already are dynamic values, which the positive cases pin.
+container arms expect dynval cells, so the box copies: the runtime walks
+the concrete layout at the static stride and builds a container of cells.
+Scalar and str elements copy; nested concrete containers and non-str keys
+stay fenced, and the zero-copy dynval-element cases are unchanged.
 """
 
 from __future__ import annotations
@@ -37,16 +38,24 @@ def compile_case(tmp_path: Path, source: str) -> subprocess.CompletedProcess:
     )
 
 
-def test_concrete_list_box_fences(tmp_path: Path) -> None:
-    got = compile_case(tmp_path, "def probe() -> object:\n    ys: list[int] = [1, 2]\n    return ys\n")
-    assert got.returncode == 3, got.stderr
-    assert "a concrete list cannot box into the dynamic value sum" in got.stderr, got.stderr
+def test_scalar_list_box_compiles(tmp_path: Path) -> None:
+    for typ in ("int", "float", "bool", "str"):
+        got = compile_case(tmp_path, f"def probe() -> object:\n    ys: list[{typ}] = []\n    return ys\n")
+        assert got.returncode == 0, f"{typ}\n{got.stderr}"
 
 
-def test_concrete_dict_box_fences(tmp_path: Path) -> None:
-    got = compile_case(tmp_path, 'def probe() -> object:\n    d: dict[str, int] = {"a": 1}\n    return d\n')
+def test_scalar_value_dict_box_compiles(tmp_path: Path) -> None:
+    # dict[str, bool] is a separate pre-existing fence: bool dict values do
+    # not lower at all, so there is nothing to copy-box.
+    for typ in ("int", "float", "str"):
+        got = compile_case(tmp_path, f"def probe() -> object:\n    d: dict[str, {typ}] = {{}}\n    return d\n")
+        assert got.returncode == 0, f"{typ}\n{got.stderr}"
+
+
+def test_nested_concrete_list_box_fences(tmp_path: Path) -> None:
+    got = compile_case(tmp_path, "def probe() -> object:\n    ys: list[list[int]] = [[1]]\n    return ys\n")
     assert got.returncode == 3, got.stderr
-    assert "a concrete dict cannot box into the dynamic value sum" in got.stderr, got.stderr
+    assert "a list of list cannot box into the dynamic value sum" in got.stderr, got.stderr
 
 
 def test_int_keyed_dict_box_fences(tmp_path: Path) -> None:

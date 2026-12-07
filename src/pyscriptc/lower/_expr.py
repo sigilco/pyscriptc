@@ -272,17 +272,63 @@ class ExprMixin(ExprCompareMixin):
             # Zero-copy is only sound when the elements already are dynval
             # cells: the dynamic list arm expects that layout, and a concrete
             # list stores raw values at the same offsets, so element access
-            # through the cell would read garbage. Copy-boxing is #1611.
-            self.fail(node, "PS2002", "a concrete list cannot box into the dynamic value sum (issue #1611)")
+            # through the cell would read garbage. Scalar and str elements
+            # copy-box through the runtime (issue #1611); a nested concrete
+            # container stays fenced.
+            elem_kind = _type_kind(value["type"].get("elem", {}))
+            if elem_kind not in {"bool", "int", "float", "str"}:
+                self.fail(node, "PS2002", f"a list of {elem_kind} cannot box into the dynamic value sum (issue #1611)")
+            return self._dyn_copybox(value, elem_kind, "seq", typ, span)
         if kind == "dict":
-            if _type_kind(value["type"].get("value", {})) != "dynval":
-                self.fail(node, "PS2002", "a concrete dict cannot box into the dynamic value sum (issue #1611)")
             if _type_kind(value["type"].get("key", {})) != "str":
                 # The dynamic map's keys ride the str layout; an int-keyed map
                 # stores them raw, so the walk would read garbage.
                 self.fail(node, "PS2002", "a non-str-keyed dict cannot box into the dynamic value sum (issue #1611)")
+            if _type_kind(value["type"].get("value", {})) != "dynval":
+                val_kind = _type_kind(value["type"].get("value", {}))
+                if val_kind not in {"bool", "int", "float", "str"}:
+                    self.fail(
+                        node, "PS2002", f"a dict of {val_kind} cannot box into the dynamic value sum (issue #1611)"
+                    )
+                return self._dyn_copybox(value, val_kind, "map", typ, span)
         args = [] if kind == "none" else [value]
         return self._abi_call("builtins", "dyn.new", args, typ, symbol, span)
+
+    def _dyn_copybox(
+        self, value: dict[str, Any], elem_kind: str, shape: str, typ: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Copy-box a concrete scalar container into the dynamic sum (issue #1611).
+
+        The runtime walks the concrete layout at the static stride and builds
+        a new container of dynval cells, one per element, then the ordinary
+        constructor boxes the copy. The strides are the emitter's slot sizes:
+        one byte for a bool, eight for an int or float, the 16-byte (len,
+        data) prefix for a str. Nested concrete containers stay fenced, so
+        the element kind is always a scalar or str here.
+        """
+        tag = {"bool": 1, "int": 2, "float": 3, "str": 4}[elem_kind]
+        stride = {"bool": 1, "int": 8, "float": 8, "str": 16}[elem_kind]
+        if shape == "seq":
+            inner_typ: dict[str, Any] = {"kind": "list", "elem": {"kind": "dynval"}}
+            copied = self._abi_call(
+                "builtins",
+                "dyn.copyseq",
+                [value, _const_int(tag, span), _const_int(stride, span)],
+                inner_typ,
+                "ps_dyn_copy_seq",
+                span,
+            )
+            return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_list", span)
+        inner_typ = {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}
+        copied = self._abi_call(
+            "builtins",
+            "dyn.copymap",
+            [value, _const_int(tag, span), _const_int(stride, span)],
+            inner_typ,
+            "ps_dyn_copy_map",
+            span,
+        )
+        return self._abi_call("builtins", "dyn.new", [copied], typ, "ps_dyn_new_dict", span)
 
     def _dyn_project(self, name: str, arm: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The narrowed read of a dynamic value (issue #1280): one runtime
