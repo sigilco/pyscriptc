@@ -85,7 +85,7 @@ no = [["str of a user class", 'y: str = str(p)', "PS2003"], ["isnumeric, isdecim
 
 [[builtin]]
 names = ["list"]
-ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)']
+ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)', 'y: list[str] = list(d)']
 no = [["list(str)", 'y: list[str] = list(s)', "PS2002"]]
 
 [[builtin]]
@@ -95,8 +95,8 @@ no = [["key= a function name", 'y: int = max(xs, key=abs)', "PS2003"]]
 
 [[builtin]]
 names = ["sorted"]
-ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)']
-no = [["key= a function name", 'y: list[int] = sorted(xs, key=abs)', "PS2003"], ["sorted(dict)", 'y: list[str] = sorted(d)', "PS2003"]]
+ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)', 'y: list[str] = sorted(d)']
+no = [["key= a function name", 'y: list[int] = sorted(xs, key=abs)', "PS2003"]]
 
 [[builtin]]
 names = ["zip"]
@@ -447,8 +447,8 @@ no = [["commonpath, ismount, lexists", 'y: str = posixpath.commonpath(ss)', "PS2
 
 [[stdlib]]
 names = ["pathlib"]
-ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size']
-no = [["rglob, absolute, rmdir, with_suffix, relative_to, resolve to str", 'y: int = len(list(pathlib.Path(s).rglob("*")))', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
+ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()']
+no = [["absolute, rmdir, with_suffix, resolve to str", 'y: str = pathlib.Path(s).with_suffix(s).name', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
 
 [[stdlib]]
 names = ["stat"]

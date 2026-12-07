@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "5dc2aae7131092b46f13453f72118ed52b2a9497",
+  "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -105,7 +105,7 @@
       "label": "`sorted`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "key= a function name, sorted(dict)",
+      "missing": "key= a function name",
       "codes": [
         "PS2003"
       ]
@@ -422,7 +422,7 @@
       "label": "`pathlib`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath",
+      "missing": "absolute, rmdir, with_suffix, resolve to str, PurePath",
       "codes": [
         "PS2001"
       ]
