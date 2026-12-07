@@ -1537,6 +1537,91 @@ void ps_path_with_suffix(PsPath *path, int64_t n, const char *s, PsPath *out) {
     ps_path_join(parts, 2, &out->path);
 }
 
+/* posixpath.commonpath: the longest leading chain of components every
+   path shares. Mixing absolute and relative paths or an empty sequence
+   raises CPython's ValueError. */
+void ps_path_commonpath(PsSeq *paths, PsBuf *out) {
+    if (paths->len == 0) {
+        ps_raise_cstr(PS_VALUE, "commonpath() arg is an empty sequence");
+    }
+    if (paths->elem != (int64_t)sizeof(PsBuf)) {
+        ps_raise_cstr(PS_VALUE, "commonpath takes a list of str");
+    }
+    int64_t absolute = -1;
+    /* The shortest component count bounds the walk; keep the first path's
+       bytes as the reference. */
+    PsBuf ref;
+    memcpy(&ref, paths->data, sizeof(PsBuf));
+    for (int64_t i = 0; i < paths->len; i++) {
+        PsBuf piece;
+        memcpy(&piece, (char *)paths->data + (size_t)i * sizeof(PsBuf), sizeof(PsBuf));
+        int abs_i = piece.len > 0 && IS_DIR_SEP(piece.data[0]) ? 1 : 0;
+        if (absolute == -1) {
+            absolute = abs_i;
+        } else if (abs_i != absolute) {
+            ps_raise_cstr(PS_VALUE, "Can't mix absolute and relative paths");
+        }
+    }
+    /* Walk the reference component by component; the common chain ends at
+       the first component any other path lacks or spells differently. */
+    int64_t end = 0;
+    int64_t pos = 0;
+    if (absolute) {
+        pos = 1;
+        end = 1;
+    }
+    while (pos <= ref.len) {
+        int64_t comp_end = pos;
+        while (comp_end < ref.len && !IS_DIR_SEP(ref.data[comp_end])) {
+            comp_end++;
+        }
+        int64_t comp_len = comp_end - pos;
+        if (comp_len == 0 && pos >= ref.len) {
+            break;
+        }
+        int shared = 1;
+        for (int64_t i = 1; i < paths->len; i++) {
+            PsBuf piece;
+            memcpy(&piece, (char *)paths->data + (size_t)i * sizeof(PsBuf), sizeof(PsBuf));
+            /* The piece must carry this same component at this same offset:
+               identical bytes and a separator-or-end on both sides. */
+            if (pos + comp_len > piece.len) {
+                shared = 0;
+                break;
+            }
+            if (comp_len > 0 && memcmp(piece.data + pos, ref.data + pos, (size_t)comp_len) != 0) {
+                shared = 0;
+                break;
+            }
+            int64_t after = pos + comp_len;
+            /* The bytes match, but the component only aligns when the piece
+               ends it here too: end-of-string or a separator, never a
+               longer component (`ab` inside `abc`). */
+            if (after < piece.len && !IS_DIR_SEP(piece.data[after])) {
+                shared = 0;
+                break;
+            }
+        }
+        if (!shared) {
+            break;
+        }
+        end = comp_end;
+        pos = comp_end + 1;
+        if (comp_end >= ref.len) {
+            break;
+        }
+    }
+    if (end == 0 || (absolute && end == 1)) {
+        ps_buf_copy(out, absolute ? "/" : "", absolute ? 1 : 0);
+        return;
+    }
+    /* Trim a trailing separator the walk stopped on. */
+    while (end > (absolute ? 1 : 0) && IS_DIR_SEP(ref.data[end - 1])) {
+        end--;
+    }
+    ps_buf_copy(out, ref.data, end);
+}
+
 /* `p.mkdir(mode, parents, exist_ok)`: parents walks the path like makedirs;
    exist_ok only forgives an existing leaf that is itself a directory. */
 
