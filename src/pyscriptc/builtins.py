@@ -200,6 +200,7 @@ STR_METHODS: dict[str, dict[str, Any]] = {
     "isdecimal": {"params": [], "return": "bool", "kinds": {"str"}},
     "isnumeric": {"params": [], "return": "bool", "kinds": {"str"}},
     "isprintable": {"params": [], "return": "bool", "kinds": {"str"}},
+    "istitle": {"params": [], "return": "bool", "kinds": {"str"}},
     "isalpha": {"params": [], "return": "bool"},
     "isalnum": {"params": [], "return": "bool"},
     "isspace": {"params": [], "return": "bool"},
@@ -267,14 +268,14 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
 def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] | None:
     if receiver["kind"] not in {"str", "bytes"}:
         return None
-    if name == "encode":
+    if name in {"encode", "encode_latin1", "encode_ascii"}:
         # One optional str encoding argument; the value is checked in _call_attr.
         if receiver["kind"] != "str" or len(arg_types) > 1:
             return None
         if arg_types and arg_types[0]["kind"] != "str":
             return None
         return {"kind": "bytes"}
-    if name == "decode":
+    if name in {"decode", "decode_latin1", "decode_ascii"}:
         if receiver["kind"] != "bytes" or len(arg_types) > 1:
             return None
         if arg_types and arg_types[0]["kind"] != "str":
