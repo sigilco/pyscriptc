@@ -35,12 +35,13 @@ ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OUT = ROOT / "benchmarks" / "compat2" / "fixpoint.json"
 
 
-def _module_hashes(src: Path) -> dict[str, str]:
+def _module_hashes(src: Path, tree: Path) -> dict[str, str]:
     """Lower every importable module under src, hash each canonical IR.
 
-    One temporary tree: each module is lowered through lower_file on a copy
-    under one temp dir, so the canonical path scrub keeps the digest
-    location independent.
+    The caller hands in one scratch tree both runs share: `__file__` freezes
+    the absolute source path into the IR by design, so a per-run temporary
+    path would read as divergence that is really just the harness moving
+    the tree, not compiler nondeterminism.
     """
 
     from pyscriptc.lower import lower_file
@@ -48,14 +49,13 @@ def _module_hashes(src: Path) -> dict[str, str]:
 
     units, skipped = _discover(src)
     hashes: dict[str, str] = {}
-    with tempfile.TemporaryDirectory(prefix="fixpoint-") as tmp:
-        for index, (_name, path, _is_pkg) in enumerate(units):
-            copy = Path(tmp) / f"m{index}.py"
-            copy.write_bytes(path.read_bytes())
-            module, _ = lower_file(str(copy))
-            module.pop("_notes", None)
-            label = path.relative_to(src).as_posix()
-            hashes[label] = hash_module_node(module)
+    for index, (_name, path, _is_pkg) in enumerate(units):
+        copy = tree / f"m{index}.py"
+        copy.write_bytes(path.read_bytes())
+        module, _ = lower_file(str(copy))
+        module.pop("_notes", None)
+        label = path.relative_to(src).as_posix()
+        hashes[label] = hash_module_node(module)
     if skipped:
         print(f"skipped {skipped} module(s) the discovery refuses", file=sys.stderr)
     return hashes
@@ -97,8 +97,10 @@ def render_table(report: dict[str, Any]) -> str:
 def self_vs_self(src: Path) -> dict[str, Any]:
     """Two runs of the seed interpreter over the same tree, compared."""
 
-    first = _module_hashes(src)
-    second = _module_hashes(src)
+    with tempfile.TemporaryDirectory(prefix="fixpoint-") as tmp:
+        tree = Path(tmp)
+        first = _module_hashes(src, tree)
+        second = _module_hashes(src, tree)
     report = compare_runs(first, second)
     return {
         "mode": "self-vs-self",
