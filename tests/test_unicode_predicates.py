@@ -145,7 +145,10 @@ def test_case_predicates_answer_from_the_tables(tmp_path: Path) -> None:
         "\n".join(
             [
                 "def run() -> int:",
-                "    cases: list[str] = ['ABC', 'abc', 'Abc', 'ABc', '\\u02b0', 'A\\u02b0', '\\u01c5', '\\u01c5x', 'A\\u01c5', '\\u2160', 'x\\u2160']",
+                "    cases: list[str] = [",
+                "        'ABC', 'abc', 'Abc', 'ABc', '\\u02b0', 'A\\u02b0',",
+                "        '\\u01c5', '\\u01c5x', 'A\\u01c5', '\\u2160', 'x\\u2160',",
+                "    ]",
                 "    for s in cases:",
                 "        print(s.isupper(), s.islower(), s.istitle())",
                 "    return 0",

@@ -9,7 +9,7 @@ def run() -> None:
     print(b.decode("latin1"))
     print("ascii".encode("latin-1").decode("latin-1"))
     print("ÿ".encode("latin-1").decode("latin-1"))
-    print("Ā".encode("utf-8").decode("utf-8"))
+    print("Ā".encode().decode())
     t: str = "abcšdef"
     try:
         t.encode("latin-1")
