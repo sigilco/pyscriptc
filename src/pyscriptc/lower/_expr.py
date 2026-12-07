@@ -17,6 +17,7 @@ in both directions stay `self._method()` so the move is behavior-identical.
 from __future__ import annotations
 
 import ast
+import os
 from typing import Any
 
 from pyscriptc import _irnode as _ir
@@ -67,6 +68,7 @@ from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_binary
 from pyscriptc.reflection import inspect_note, typing_note
 from pyscriptc.restlower._argparse import path_attribute
+from pyscriptc.restlower._shared import _const_text
 from pyscriptc.sigrec import type_to_dict
 from pyscriptc.stdlib_queue import (
     MATH_CONSTANTS,
@@ -500,6 +502,11 @@ class ExprMixin(ExprCompareMixin):
             return _closure_node(self._ir_name(node.id), ftype, span)
         if node.id in EXCEPTIONS:
             self.fail(node, "PS2002", f"{node.id} is only lowered in raise and except")
+        if node.id == "__file__":
+            # A compiled binary has no source file next to it at run time,
+            # so the dunder is the source's absolute path frozen at compile
+            # time; resource trees beside the checkout keep working.
+            return _const_text(os.path.abspath(self.filename), "str", span)
         self.fail(node, "PS2002", f"{node.id} is not a local or parameter")
         raise AssertionError("unreachable")
 
