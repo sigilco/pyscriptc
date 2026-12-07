@@ -177,6 +177,11 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 if called is not None:
                     args[index] = called
                     continue
+                if _type_name(_node_type(arg)) == "Path":
+                    # print of a Path is its str form, the way str(p) lowers
+                    # through the posix spelling (issue #1641).
+                    args[index] = lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span)
+                    continue
             container = _container_repr(lo, arg, span)
             if container is not None:
                 args[index] = container
