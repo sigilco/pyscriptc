@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
+  "commit": "be7e766954bede81872d45a094340f0d7eb9ffe5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
+    "commit": "be7e766954bede81872d45a094340f0d7eb9ffe5",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3804
+    "fences": 3802
   },
   "builtins": [
     {
@@ -1841,7 +1841,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 687,
+      "fences": 686,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -1851,7 +1851,7 @@
         },
         {
           "family": "construct-other",
-          "count": 109
+          "count": 108
         },
         {
           "family": "field-lookup",
@@ -1865,7 +1865,7 @@
         },
         {
           "code": "PS2001",
-          "count": 112
+          "count": 111
         },
         {
           "code": "PS1106",
@@ -2050,14 +2050,14 @@
       "island": "runs",
       "plane": {
         "definitions": 171,
-        "native": 117,
+        "native": 118,
         "island": 0,
-        "blocked": 54
+        "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 93,
+      "fences": 92,
       "definitions": 171,
-      "fenced_definitions": 47,
+      "fenced_definitions": 46,
       "top_families": [
         {
           "family": "name-resolution",
@@ -2817,7 +2817,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 435,
+      "count": 434,
       "packages": 17
     },
     {
@@ -2835,8 +2835,8 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 152,
-      "packages": 13
+      "count": 151,
+      "packages": 12
     },
     {
       "code": "PS1103",
@@ -2992,12 +2992,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
+      "commit": "be7e766954bede81872d45a094340f0d7eb9ffe5",
       "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3804
+      "fences": 3802
     }
   ]
 }
