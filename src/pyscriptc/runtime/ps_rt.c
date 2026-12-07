@@ -3607,31 +3607,45 @@ void ps_utf8_require(int64_t n, const char *p, const char *what) {
 }
 
 void ps_latin1_encode(int64_t n, const char *p, PsBuf *out) {
-    /* encode("latin-1"): a raise above U+00FF is the codec's boundary
-       behavior, not a fence. The buffer holds UTF-8, so the walk re-decodes
-       it code point by code point; the ASCII fast path copies. */
+    /* encode("latin-1") is one byte per code point, not the UTF-8 form:
+       the walk re-decodes the buffer and emits the low byte, and a code
+       point above U+00FF raises with CPython's own words - the character,
+       the code-point position and the range reminder. */
+    char *q = malloc((size_t)n + 1);
+    if (q == NULL) {
+        abort();
+    }
+    int64_t total = 0;
+    int64_t pos = 0;
     int64_t at = 0;
     while (at < n) {
         unsigned char c = (unsigned char)p[at];
-        if (c < 0x80) {
-            at++;
-            continue;
+        unsigned int cp = c;
+        int w = 1;
+        if (c >= 0x80) {
+            w = ps_utf8_len(c);
+            cp = (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07));
+            for (int k = 1; k < w && at + k < n; k++) {
+                cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
+            }
         }
-        int w = ps_utf8_len(c);
-        unsigned int cp = 0;
-        int64_t end = at + w <= n ? at + w : n;
-        for (int k = 1; k < w && at + k < end; k++) {
-            cp = (cp << 6) | (unsigned int)((unsigned char)p[at + k] & 0x3F);
-        }
-        cp |= (unsigned int)(c & (w == 2 ? 0x1F : w == 3 ? 0x0F : 0x07)) << ((w - 1) * 6);
         if (cp > 0xFF) {
-            ps_raise_cstr(PS_UNICODEENCODE, "'latin-1' codec can't encode character in position: ordinal not in range(256)");
+            char msg[128];
+            if (cp < 0x10000) {
+                snprintf(msg, sizeof msg, "'latin-1' codec can't encode character '\\u%04x' in position %lld: ordinal not in range(256)", cp, (long long)pos);
+            } else {
+                snprintf(msg, sizeof msg, "'latin-1' codec can't encode character '\\U%08x' in position %lld: ordinal not in range(256)", cp, (long long)pos);
+            }
+            ps_raise_cstr(PS_UNICODEENCODE, msg);
         }
+        q[total++] = (char)cp;
+        pos++;
         at += w;
     }
-    ps_buf_copy(out, p, n);
+    q[total] = '\0';
+    out->len = total;
+    out->data = q;
 }
-
 void ps_latin1_decode(int64_t n, const char *p, PsBuf *out) {
     /* decode("latin-1"): every byte becomes the code point of the same
        value, so the UTF-8 encoding of the result is the bytes lifted

@@ -156,3 +156,31 @@ def test_case_predicates_answer_from_the_tables(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_latin1_codec_round_trips_and_raises(tmp_path: Path) -> None:
+    """latin-1 encode is one byte per code point with the strict raise
+    above U+00FF in CPython's words; decode lifts every byte back."""
+    path = write_case(
+        tmp_path,
+        "latin1.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    s: str = 'h\\u00e9llo'",
+                "    b: bytes = s.encode('latin-1')",
+                "    print(len(b), b.decode('latin-1'))",
+                "    t: str = 'abc\\u0161def'",
+                "    try:",
+                "        t.encode('latin-1')",
+                "    except UnicodeEncodeError as e:",
+                "        print(e)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
