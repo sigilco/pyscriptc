@@ -17,7 +17,7 @@ interface Props {
 }
 
 const { title = "Playground · pyscriptc", description = "Compile typed Python in your browser." } = Astro.props;
-const url = "https://pyscriptc.pages.dev/playground/";
+const url = "https://pyscriptc.dev/playground/";
 ---
 
 <!doctype html>
@@ -34,7 +34,7 @@ const url = "https://pyscriptc.pages.dev/playground/";
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={url} />
-    <meta property="og:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta property="og:image" content="https://pyscriptc.dev/og-image.png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
@@ -44,7 +44,7 @@ const url = "https://pyscriptc.pages.dev/playground/";
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
-    <meta name="twitter:image" content="https://pyscriptc.pages.dev/og-image.png" />
+    <meta name="twitter:image" content="https://pyscriptc.dev/og-image.png" />
     <slot name="head" />
     <ThemeScript />
   </head>

@@ -119,7 +119,7 @@ test("docs pages link the compat page through the placeholder", () => {
 
 test("placeholder default is the single site", () => {
   const plugin = readFileSync(join(repoRoot, "docs", ".docmd", "plugins", "placeholders.js"), "utf8");
-  assert.ok(plugin.includes("https://pyscriptc.pages.dev/compat"));
+  assert.ok(plugin.includes("https://pyscriptc.dev/compat"));
   assert.ok(!plugin.includes("pyscriptc-compat.pages.dev"));
 });
 

@@ -52,7 +52,7 @@
   "sources": [
     {
       "label": "pyscriptc comparison guide",
-      "url": "https://pyscriptc.pages.dev/docs/guide/comparison/"
+      "url": "https://pyscriptc.dev/docs/guide/comparison/"
     },
     {
       "label": "PyInstaller manual",
