@@ -1636,6 +1636,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "exists": sig([], _B, "ps_path_exists_p"),
         "is_file": sig([], _B, "ps_path_isfile_p"),
         "is_dir": sig([], _B, "ps_path_isdir_p"),
+        "is_symlink": sig([], _B, "ps_path_islink_p"),
         "is_absolute": sig([], _B, "ps_path_isabs_p"),
         "read_text": sig([], _S, "ps_path_read_text"),
         "read_bytes": sig([], _BY, "ps_path_read_bytes"),
@@ -1653,6 +1654,8 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         # in the R24 iterator record. mkdir is special-cased for keywords.
         "iterdir": sig([], t_list(_PATH), "ps_path_iterdir"),
         "glob": sig([_S], t_list(_PATH), "ps_path_glob"),
+        "rglob": sig([_S], t_list(_PATH), "ps_path_glob"),
+        "relative_to": sig([_PATH], _PATH, "ps_path_relative_to"),
         "mkdir": sig([], _N, "ps_path_mkdir"),
     },
     "TextIO": {
