@@ -48,7 +48,6 @@ typedef struct PsIO {
 #define PS_ERR_IGNORE 2
 
 /* The subprocess text decoder shares the codec and error vocabulary. */
-void ps_sub_decode(int64_t n, const char *p, int enc, int err, PsBuf *out);
 
 static PsIO *ps_blank(int kind) {
     PsIO *io = calloc(1, sizeof(PsIO));
@@ -242,7 +241,7 @@ static void ps_io_decode(PsIO *io, PsBuf *buf) {
         return;
     }
     PsBuf decoded;
-    ps_sub_decode(buf->len, buf->data, io->enc, io->err, &decoded);
+    ps_codec_decode(buf->len, buf->data, io->enc, io->err, &decoded);
     free(buf->data);
     *buf = decoded;
 }
