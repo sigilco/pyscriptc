@@ -315,6 +315,16 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return _nm(out, _t_list(elem), span)
     arg = lo._expr(node.args[0])
     arg_type = _node_type(arg)
+    if _type_kind(arg_type) == "dict":
+        # Iterating a dict yields its keys: sorted(d) is sorted(d.keys()).
+        seq = _pin(lo, arg, span, "sortseq")
+        keys_call = ast.Call(
+            func=ast.Attribute(value=ast.Name(id=_node_id(seq), ctx=ast.Load()), attr="keys", ctx=ast.Load()),
+            args=[],
+            keywords=[],
+        )
+        arg = lo._expr(_span_to(node, keys_call))
+        arg_type = _node_type(arg)
     if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in _SORT_ELEM:
         lo.fail(node, "PS2003", "sorted takes a list of int, float, str, or bytes")
     folded = _const_sorted(arg, span)

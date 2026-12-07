@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "41702538b3dabdcb035642057d95c2e96fc772ad",
+  "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -105,7 +105,7 @@
       "label": "`sorted`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "key= a function name, sorted(dict)",
+      "missing": "key= a function name",
       "codes": [
         "PS2003"
       ]
@@ -422,7 +422,7 @@
       "label": "`pathlib`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "rglob, absolute, rmdir, with_suffix, relative_to, resolve to str, PurePath",
+      "missing": "absolute, rmdir, with_suffix, resolve to str, PurePath",
       "codes": [
         "PS2001"
       ]
@@ -1089,7 +1089,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "216/617",
-      "blocking": "name-resolution (98), unlowered-type-name (77), construct-other (58)",
+      "blocking": "name-resolution (97), unlowered-type-name (77), construct-other (58)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

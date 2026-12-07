@@ -1273,6 +1273,50 @@ int32_t ps_path_isfile_p(PsPath *path) { return ps_path_isfile(path->path.len, p
 
 int32_t ps_path_isdir_p(PsPath *path) { return ps_path_isdir(path->path.len, path->path.data); }
 
+int32_t ps_path_islink_p(PsPath *path) { return ps_path_islink(path->path.len, path->path.data); }
+
+void ps_path_relative_to(PsPath *path, PsPath *base, PsPath *out) {
+    /* Lexical suffix like CPython: the base parts must prefix the path
+       parts exactly, otherwise ValueError; no absolute conversion. */
+    PsRelPart pa[64];
+    PsRelPart pb[64];
+    int64_t na = ps_rel_parts(path->path.data, path->path.len, pa);
+    int64_t nb = ps_rel_parts(base->path.data, base->path.len, pb);
+    int64_t common = 0;
+    while (common < na && common < nb) {
+        if (pa[common].len != pb[common].len) {
+            break;
+        }
+        if (memcmp(pa[common].at, pb[common].at, (size_t)pa[common].len) != 0) {
+            break;
+        }
+        common += 1;
+    }
+    if (common != nb) {
+        PsBuf msg;
+        PsGrow g2;
+        ps_grow_init(&g2);
+        ps_grow_byte(&g2, '\'');
+        ps_grow_add(&g2, path->path.data, path->path.len);
+        ps_grow_add(&g2, "' is not in the subpath of '", 28);
+        ps_grow_add(&g2, base->path.data, base->path.len);
+        ps_grow_byte(&g2, '\'');
+        ps_grow_finish(&g2, &msg);
+        ps_raise_cstr(PS_VALUE, msg.data);
+    }
+    PsGrow g;
+    ps_grow_init(&g);
+    for (int64_t i = common; i < na; i++) {
+        if (g.len > 0) {
+            ps_grow_byte(&g, '/');
+        }
+        ps_grow_add(&g, pa[i].at, pa[i].len);
+    }
+    PsBuf rel;
+    ps_grow_finish(&g, &rel);
+    out->path = rel;
+}
+
 static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
     char *text = ps_cstr(n, path);
     FILE *fp = fopen(text, "rb");
