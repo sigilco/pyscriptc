@@ -27,7 +27,7 @@ def test_path_constant_compiles(tmp_path: Path) -> None:
         "from pathlib import Path\n"
         "ROOT = Path(__file__).resolve().parent\n"
         "def probe() -> int:\n"
-        "    inner = ROOT / \"x\"\n"
+        '    inner = ROOT / "x"\n'
         "    return len(str(inner))\n"
     )
     _, got = _compile(tmp_path, "pc.py", source)
@@ -38,7 +38,7 @@ def test_chained_constant_compiles_in_any_order(tmp_path: Path) -> None:
     source = (
         "from pathlib import Path\n"
         "ROOT = Path(__file__).resolve().parent\n"
-        "DATA = ROOT / \"data\"\n"
+        'DATA = ROOT / "data"\n'
         "NAME = ROOT.name\n"
         "def probe() -> int:\n"
         "    return len(str(DATA)) + len(NAME)\n"
@@ -51,7 +51,7 @@ def test_rebinding_still_fences(tmp_path: Path) -> None:
     source = (
         "from pathlib import Path\n"
         "ROOT = Path(__file__).resolve().parent\n"
-        "ROOT = Path(\"/other\")\n"
+        'ROOT = Path("/other")\n'
         "def probe() -> int:\n"
         "    return len(str(ROOT))\n"
     )
