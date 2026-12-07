@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "c13bff25dc54013cd38415582551aa78265ecb8d",
+  "commit": "7af13a5a0653bd9f6229e16887cb913b1dfb3fa8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -976,7 +976,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "240/641",
-      "blocking": "name-resolution (186), construct-other (111), field-lookup (60)",
+      "blocking": "name-resolution (186), construct-other (110), field-lookup (60)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1015,8 +1015,8 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "\ud83d\udfe1",
-      "ratio": "47/171",
-      "blocking": "name-resolution (18), unlowered-type-name (18), construct-other (5)",
+      "ratio": "46/171",
+      "blocking": "name-resolution (18), unlowered-type-name (18), unlowered-call (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
