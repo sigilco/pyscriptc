@@ -124,7 +124,7 @@ class AbiMixin(EmitterBase):
             self.line(f"store i64 {wide}, ptr {slot}")
             return
         if kind == "list":
-            elem_type: dict[str, Any] = typ["elem"] if "elem" in typ else {}
+            elem_type: dict[str, Any] = _elem_of(typ)
             elem_kind: str = self._t_kind(elem_type)
             ekind: int = {"int": 1, "float": 2, "str": 3, "bytes": 6}.get(elem_kind, 3)
             slot = self.tmp()
