@@ -248,6 +248,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # own str form of the cell, the same one print uses: the str
                 # arm's text, every other arm's repr.
                 return self._abi_call("builtins", "dyn.str", [args[0]], _t_leaf("str"), "ps_dyn_str_form", span)
+            if spec is None and name == "str" and len(args) == 1 and _node_type_kind(args[0]) in {"list", "dict"}:
+                # str() of a container is the repr spelling, which the %r
+                # format engine already owns; scalar members only, the same
+                # fence repr() applies.
+                ctype = _node_type(args[0])
+                if ctype.get("set"):
+                    self.fail(node, "PS2002", "str of a set is not lowered")
+                if _node_type_kind(args[0]) == "list":
+                    if _type_kind(ctype["elem"]) not in {"int", "float", "str", "bytes"}:
+                        self.fail(node, "PS2002", "str needs scalar list elements")
+                else:
+                    if _type_kind(ctype["key"]) not in {"int", "str"} or _type_kind(ctype["value"]) not in {
+                        "int",
+                        "float",
+                        "str",
+                        "bytes",
+                    }:
+                        self.fail(node, "PS2002", "str needs scalar dict keys and values")
+                fmt = _const_str("%r", span)
+                expr = self._abi_call("builtins", "format", [fmt, args[0]], _t_leaf("str"), "ps_str_format", span)
+                expr["format_style"] = "percent"
+                return expr
             if spec is None:
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
                     if name == "len" and not args[0]["type"].get("island"):
