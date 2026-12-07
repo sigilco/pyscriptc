@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "bd948a3ff498f0591edffeb9fcbabcdcf0d24aa1",
+  "commit": "536554abf7b06570c2125d1aac27c0791b66ee71",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 42,
+    "total_fences": 41,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -155,12 +155,6 @@
           "construct": "`collections.defaultdict`",
           "code": "PS1103",
           "diagnostic": "DefaultDict is not a lowered type in the IR"
-        },
-        {
-          "module": "json",
-          "construct": "unlowered type annotation",
-          "code": "PS1001",
-          "diagnostic": "json.load needs the result annotation"
         },
         {
           "module": "random",

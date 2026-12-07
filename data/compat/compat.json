@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
+  "commit": "a6274b74d33d178f04ecb5070a526320f93b1374",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
+    "commit": "a6274b74d33d178f04ecb5070a526320f93b1374",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3792
+    "fences": 3791
   },
   "builtins": [
     {
@@ -1826,7 +1826,7 @@
         "blocked": 256
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 690,
+      "fences": 689,
       "definitions": 641,
       "fenced_definitions": 240,
       "top_families": [
@@ -2464,7 +2464,7 @@
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 97
+          "count": 98
         },
         {
           "family": "unlowered-type-name",
@@ -2478,7 +2478,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 336
+          "count": 337
         },
         {
           "code": "PS1106",
@@ -2796,7 +2796,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1946,
+      "count": 1947,
       "packages": 18
     },
     {
@@ -2808,7 +2808,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 404,
+      "count": 403,
       "packages": 17
     },
     {
@@ -2850,7 +2850,7 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 36,
+      "count": 35,
       "packages": 10
     },
     {
@@ -2977,12 +2977,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "2d591b0230349f2d46b89d52ce4dd69b556a634e",
+      "commit": "a6274b74d33d178f04ecb5070a526320f93b1374",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3792
+      "fences": 3791
     }
   ]
 }
