@@ -18,7 +18,7 @@ def main() -> None:
     for hit in pat.finditer("x1y22z333"):
         print(hit.group(1), hit.group(2), hit.span())
     count: int = 0
-    for zero in re.finditer(r"x*", "ab"):
+    for _ in re.finditer(r"x*", "ab"):
         count = count + 1
     print(count)
     for m in re.finditer(r"(\d+)?x", "1x x 2x"):
