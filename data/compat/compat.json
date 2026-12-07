@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
+  "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
+    "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -26,13 +26,13 @@
     "builtins_partial": 14,
     "builtins_none": 1,
     "stdlib_full": 1,
-    "stdlib_partial": 72,
+    "stdlib_partial": 71,
     "stdlib_none": 0,
     "packages_full": 2,
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3793
+    "fences": 3792
   },
   "builtins": [
     {
@@ -1312,23 +1312,6 @@
       "note": ""
     },
     {
-      "id": "stdlib.html",
-      "kind": "stdlib",
-      "label": "`html`",
-      "names": [
-        "html"
-      ],
-      "status": "partial",
-      "count": 1,
-      "unsupported": [
-        "escape is not lowered yet"
-      ],
-      "fences": [
-        "PS2001"
-      ],
-      "note": ""
-    },
-    {
       "id": "stdlib.shlex",
       "kind": "stdlib",
       "label": "`shlex`",
@@ -1797,7 +1780,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 122,
+      "fences": 121,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -2825,7 +2808,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 405,
+      "count": 404,
       "packages": 17
     },
     {
@@ -2994,12 +2977,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "5392f73bbe78ad6f9fe3b553582bda75e4468147",
+      "commit": "d3a7eaaaf43d78c7b6789841273e11ea8ad963f8",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3793
+      "fences": 3792
     }
   ]
 }
