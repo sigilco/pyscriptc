@@ -43,9 +43,13 @@ def _library_paths(prefixes: tuple[str, ...], include: str, library: str) -> tup
         # Debian's libomp puts the header under lib/llvm-N/lib/clang/*/include
         # and the library under lib/llvm-N/lib, while a Homebrew prefix keeps
         # the flat include/ + lib/ pair.
+        # gcc's omp.h is a self-contained user-grade header; the clang
+        # resource copy is the compiler's own artifact and its include
+        # chain poisons the standard headers on some toolchains, so the
+        # probe prefers it last.
         header_dirs = [root / "include"]
-        header_dirs += sorted(root.glob("lib/llvm-*/lib/clang/*/include"))
         header_dirs += sorted(root.glob("lib/gcc/*/*/include"))
+        header_dirs += sorted(root.glob("lib/llvm-*/lib/clang/*/include"))
         lib_dirs = [root / "lib"]
         lib_dirs += sorted(root.glob("lib/llvm-*/lib"))
         lib_dirs += sorted(root.glob("lib/*-linux-gnu"))
