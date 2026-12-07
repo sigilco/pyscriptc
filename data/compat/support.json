@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "51fd011f609f2ce78dbc521038921fe73a9982a2",
+  "commit": "5cb54f8b96c2aaa9d29460ac06282d8c3d50cded",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -201,9 +201,10 @@
       "label": "`re`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "5+ groups, sub with a function",
+      "missing": "finditer, 5+ groups, sub with a function",
       "codes": [
         "PS1001",
+        "PS2001",
         "PS2002"
       ]
     },
@@ -952,7 +953,7 @@
       "version": "3.5.2",
       "status": "\ud83d\udfe1",
       "ratio": "52/148",
-      "blocking": "name-resolution (43), construct-other (40), type-mismatch (17)",
+      "blocking": "construct-other (40), name-resolution (40), type-mismatch (17)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
