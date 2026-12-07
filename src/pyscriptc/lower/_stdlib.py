@@ -844,6 +844,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return expr
         if module == "re" and attr in {"search", "match", "fullmatch"}:
             return self._re_opt_match(node, span, attr)
+        if module == "re" and attr == "finditer":
+            return self._re_finditer(node, span)
         if module == "re" and attr == "subn":
             return self._re_subn(node, span)
         spec = wave_function(module, attr)
@@ -1674,6 +1676,14 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         return
                 value = self._module_fold(stmt.value)
                 if value is None:
+                    folded_path = self._module_path_constant(stmt.value)
+                    if folded_path is not None:
+                        value, frozen, is_path = folded_path
+                        self._store_constant(target, value, stmt)
+                        if is_path:
+                            self._module_frozen_paths[target] = frozen
+                        return
+                if value is None:
                     value = self._expr(stmt.value)
                 # boxed:begin
                 if value["type"].get("island") and self.fallback_definitions:
@@ -1753,6 +1763,106 @@ class StdlibDispatchMixin(StdlibBindMixin):
             self.fail(stmt, "PS2002", "module assignment is not lowered")
         except Fence as exc:
             self.caught.append(exc)
+
+    def _module_path_text(self, node: ast.expr, depth: int = 0) -> str | None:
+        """The frozen text of a closed module-scope path expression, or None.
+
+        `Path(__file__).resolve().parent` and the joins below it are pure
+        string work over values fixed at compile time, so the expression
+        folds here the way the scalar constants do. `__file__` is already
+        the source's absolute path frozen at compile time, so resolving
+        under it stays inside the compile-time semantics. A constant defined
+        later in source order resolves transitively through the module's
+        assignment expressions; the depth guard keeps a cycle from
+        recursing forever. Anything outside the closed shape (runtime
+        values, methods with arguments, os.path calls) returns None and the
+        ordinary path decides.
+        """
+        import os
+        from pathlib import PurePosixPath
+
+        if depth > 8:
+            return None
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            return node.value
+        if isinstance(node, ast.Name):
+            if node.id == "__file__":
+                return os.path.abspath(self.filename)
+            frozen = self._module_frozen_paths.get(node.id)
+            if frozen is not None:
+                return frozen
+            expr = self._module_assign_exprs.get(node.id)
+            if expr is not None and expr is not node:
+                return self._module_path_text(expr, depth + 1)
+            return None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+            left = self._module_path_text(node.left, depth)
+            right = self._module_path_text(node.right, depth)
+            if left is None or right is None:
+                return None
+            return str(PurePosixPath(left) / right)
+        if isinstance(node, ast.Attribute):
+            base = self._module_path_text(node.value, depth)
+            if base is None:
+                return None
+            path = PurePosixPath(base)
+            if node.attr == "parent":
+                return str(path.parent)
+            if node.attr in {"name", "stem", "suffix"}:
+                return str(getattr(path, node.attr))
+            return None
+        if isinstance(node, ast.Call) and not node.keywords:
+            func = node.func
+            if isinstance(func, ast.Name) and func.id in {"Path", "PosixPath", "PurePath", "PurePosixPath"}:
+                if len(node.args) == 1:
+                    return self._module_path_text(node.args[0], depth)
+                return None
+            if isinstance(func, ast.Attribute):
+                base = self._module_path_text(func.value, depth)
+                if base is None or node.args:
+                    return None
+                if func.attr == "resolve":
+                    return os.path.realpath(base)
+                if func.attr == "as_posix":
+                    return str(PurePosixPath(base))
+            return None
+        return None
+
+    def _module_path_constant(self, node: ast.expr) -> tuple[dict[str, Any], str, bool] | None:
+        """The stored constant for a closed path expression, or None.
+
+        The expression folds to its frozen text and stores the way the
+        direct constructor `Path("...")` already does: the lowering of that
+        constructor call, re-emitted at each read. The text rides on the
+        record so a later constant (`DATA = ROOT / "data"`) folds through
+        it. A pure string result (`ROOT.name`) stores as a plain str
+        constant instead.
+        """
+        from pathlib import PurePosixPath
+
+        is_str_result = (isinstance(node, ast.Attribute) and node.attr in {"name", "stem", "suffix"}) or (
+            isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "as_posix"
+        )
+        frozen = self._module_path_text(node)
+        if frozen is None:
+            return None
+        span = span_of(node, self.filename)
+        frozen = str(PurePosixPath(frozen))
+        if is_str_result:
+            return _const_str(frozen, span), frozen, False
+        ctor = ast.Call(
+            func=ast.Name(id="Path", ctx=ast.Load()),
+            args=[ast.Constant(value=frozen)],
+            keywords=[],
+        )
+        ast.copy_location(ctor, node)
+        try:
+            value = self._expr(ctor)
+        except Fence:
+            return None
+        if not isinstance(value, dict):
+            return None
+        return value, frozen, True
 
     def _module_fold(self, node: ast.expr) -> dict[str, Any] | None:
         """Fold a module-scope expression over constants into a typed constant value.

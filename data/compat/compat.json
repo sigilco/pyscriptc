@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "5cb54f8b96c2aaa9d29460ac06282d8c3d50cded",
+  "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "5cb54f8b96c2aaa9d29460ac06282d8c3d50cded",
+    "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3809
+    "fences": 3805
   },
   "builtins": [
     {
@@ -149,13 +149,13 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "str of a user class, isnumeric, isdecimal, isprintable, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
+        "str of a user class, istitle, iscapitalize, encode/decode lower the utf-8 encoding only, translate"
       ],
       "fences": [
         "PS2001",
         "PS2003"
       ],
-      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. The category-table predicates raise NotImplementedError at run time on a code point above Latin-1 (a compile, so not a `no` row); isnumeric, isdecimal, isprintable, istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
+      "note": "a str is a sequence of Unicode code points stored as UTF-8 bytes (divergence 3): the length, the index, the slice and the find/count family count code points, the case family applies the full Unicode 16.0.0 mappings, and the text I/O is UTF-8. isalpha, isalnum, isspace, isdigit, isdecimal and isnumeric answer from the Unicode tables over the whole range; the case predicates still raise NotImplementedError on a cased code point the mappings cannot classify (a compile, so not a `no` row); istitle, iscapitalize, translate and maketrans with the lowered shape are the fences below."
     },
     {
       "id": "builtin.list",
@@ -408,11 +408,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "finditer, 5+ groups, sub with a function"
+        "5+ groups, sub with a function"
       ],
       "fences": [
         "PS1001",
-        "PS2001",
         "PS2002"
       ],
       "note": ""
@@ -1699,40 +1698,40 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 93,
+        "native": 94,
         "island": 1,
-        "blocked": 54
+        "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 203,
+      "fences": 200,
       "definitions": 148,
-      "fenced_definitions": 52,
+      "fenced_definitions": 51,
       "top_families": [
         {
-          "family": "construct-other",
-          "count": 40
+          "family": "name-resolution",
+          "count": 43
         },
         {
-          "family": "name-resolution",
-          "count": 40
+          "family": "construct-other",
+          "count": 35
         },
         {
           "family": "type-mismatch",
-          "count": 17
+          "count": 16
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 85
+          "count": 86
         },
         {
           "code": "PS2001",
-          "count": 42
+          "count": 39
         },
         {
           "code": "PS1003",
-          "count": 17
+          "count": 16
         }
       ],
       "pypi": "https://pypi.org/project/charset-normalizer/"
@@ -2148,27 +2147,27 @@
         "blocked": 281
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 626,
+      "fences": 625,
       "definitions": 558,
       "fenced_definitions": 269,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 104
+          "count": 106
         },
         {
           "family": "unlowered-type-name",
           "count": 95
         },
         {
-          "family": "construct-other",
-          "count": 76
+          "family": "field-lookup",
+          "count": 75
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 244
+          "count": 243
         },
         {
           "code": "PS2001",
@@ -2818,7 +2817,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 440,
+      "count": 437,
       "packages": 17
     },
     {
@@ -2848,7 +2847,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 101,
+      "count": 100,
       "packages": 12
     },
     {
@@ -2993,12 +2992,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "5cb54f8b96c2aaa9d29460ac06282d8c3d50cded",
-      "weighted_pass": 958.1,
+      "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+      "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3809
+      "fences": 3805
     }
   ]
 }

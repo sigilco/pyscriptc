@@ -780,6 +780,33 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         tup = self._tuple_type([_t_leaf("str"), _t_leaf("int")], node)
         return self._abi_call("re", "subn", args, tup, "ps_re_subn", span)
 
+    def _re_finditer(
+        self,
+        node: ast.Call,
+        span: dict[str, Any],
+        args: list[dict[str, Any]] | None = None,
+    ) -> dict[str, Any]:
+        """`re.finditer`/`Pattern.finditer` -> the materialized match list.
+
+        CPython's iterator is lazy, but laziness is not observable over a
+        finite string: the eager scan produces the same sequence, so the
+        lowering types the result as `list[Match]` the way `range` reads
+        as a materialized list.
+        """
+        if args is None:
+            params = [
+                {"name": "pattern", "type": _t_leaf("str")},
+                {"name": "string", "type": _t_leaf("str")},
+                {
+                    "name": "flags",
+                    "type": _t_leaf("int"),
+                    "default": _const_int(0, span),
+                },
+            ]
+            args = self._fill_args(node, params, "re.finditer")
+        ret = _t_list(_t_class("Match"))
+        return self._abi_call("re", "finditer", args, ret, "ps_re_finditer", span)
+
     def _group_tuple(self, node: ast.AST, pattern: ast.expr | None) -> tuple[dict[str, Any], str | None]:
         text = self._pattern_literal(pattern) if pattern is not None else None
         groups = _capturing_groups(text) if text is not None else 0

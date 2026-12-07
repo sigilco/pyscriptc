@@ -585,10 +585,23 @@ class CallsMixin(EmitterBase):
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])
-        if name in {"isdigit", "isalpha", "isalnum", "isspace", "isupper", "islower"}:
-            # The bytes predicates are ASCII-only (#1424); isdigit is the
-            # same ASCII digit test on both kinds.
-            psym: str = f"ps_buf_{name}" if kind == "bytes" and name != "isdigit" else f"ps_str_{name}"
+        if name in {
+            "isdigit",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+        }:
+            # The bytes predicates are ASCII-only (#1424), and bytes.isdigit
+            # keeps the ASCII answer now that the str tables answer the
+            # Unicode one (issue #1591); isnumeric and isdecimal are str-only
+            # in CPython, so the kinds gate in builtins.py fences them on
+            # bytes before this dispatch sees them.
+            psym: str = f"ps_buf_{name}" if kind == "bytes" else f"ps_str_{name}"
             self._abi_decl(psym, "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", psym, [f"i64 {length}", f"ptr {ptr}"]))
         if name == "isascii":

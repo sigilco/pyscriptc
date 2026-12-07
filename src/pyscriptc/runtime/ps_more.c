@@ -376,38 +376,61 @@ __attribute__((noreturn)) static void ps_pred_unicode_fence(const char *name, ui
     ps_raise_cstr(PS_NOTIMPLEMENTEDERROR, msg);
 }
 
+/* The digit, decimal and numeric questions are the table memberships
+   CPython defines them by: decimal is the Nd category, digit adds the
+   other-digit characters, numeric every character with a numeric value
+   (issue #1591). The ASCII fast path answers all three the same way:
+   the ASCII digits are the only ASCII members of any of the tables. */
 static int64_t ps_pred_digit_step(uint32_t cp) {
     if (cp < 0x80) {
         return ps_isdig((unsigned char)cp);
     }
-    ps_pred_unicode_fence("str.isdigit", cp);
+    return ps_unicode_in_digit(cp);
 }
 
+static int64_t ps_pred_decimal_step(uint32_t cp) {
+    if (cp < 0x80) {
+        return ps_isdig((unsigned char)cp);
+    }
+    return ps_unicode_in_decimal(cp);
+}
+
+static int64_t ps_pred_numeric_step(uint32_t cp) {
+    if (cp < 0x80) {
+        return ps_isdig((unsigned char)cp);
+    }
+    return ps_unicode_in_numeric(cp);
+}
+
+/* The general category's first letter answers the alpha and alnum
+   questions exactly the way CPython's category lookup does: every L is
+   a letter and every N is a number, so the S4 fence these steps used to
+   raise is gone (issue #1591). */
 static int64_t ps_pred_alpha_step(uint32_t cp) {
     if (cp < 0x80) {
         return ps_isalpha2((unsigned char)cp);
     }
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.isalpha", cp);
-    }
-    return 1;
+    return (ps_unicode_cat_packed(cp) >> 8) == 'L' ? 1 : 0;
 }
 
 static int64_t ps_pred_alnum_step(uint32_t cp) {
     if (cp < 0x80) {
         return ps_isalnum2((unsigned char)cp);
     }
-    if (!ps_str_cased(cp)) {
-        ps_pred_unicode_fence("str.isalnum", cp);
-    }
-    return 1;
+    char group = (char)(ps_unicode_cat_packed(cp) >> 8);
+    return group == 'L' || group == 'N' ? 1 : 0;
 }
 
 static int64_t ps_pred_space_step(uint32_t cp) {
     if (cp < 0x80) {
         return cp == ' ' || cp == '\t' || cp == '\n' || cp == '\r' || cp == '\v' || cp == '\f';
     }
-    ps_pred_unicode_fence("str.isspace", cp);
+    /* The Unicode whitespace property over the non-ASCII space is the
+       separator categories plus U+0085, the next-line control. */
+    if (cp == 0x85) {
+        return 1;
+    }
+    return (ps_unicode_cat_packed(cp) >> 8) == 'Z' ? 1 : 0;
 }
 
 static int64_t ps_pred_upper_step(uint32_t cp) {
@@ -493,6 +516,41 @@ static int64_t ps_pred_run(int64_t n, const char *p, const char *name, int64_t (
 
 int64_t ps_str_isdigit(int64_t n, const char *p) {
     return ps_pred_run(n, p, "isdigit", ps_pred_digit_step, 0);
+}
+
+int64_t ps_str_isdecimal(int64_t n, const char *p) {
+    return ps_pred_run(n, p, "isdecimal", ps_pred_decimal_step, 0);
+}
+
+int64_t ps_str_isnumeric(int64_t n, const char *p) {
+    return ps_pred_run(n, p, "isnumeric", ps_pred_numeric_step, 0);
+}
+
+/* Printable is the complement of the other and separator categories:
+   everything C (control, format, surrogate, private use, unassigned) and
+   everything Z (space, line and paragraph separators) is not printable,
+   with U+0020 the one exception, the ordinary space. The unassigned code
+   points are Cn, which the packed table stores as zero, so a zero lookup
+   is a non-printable answer too. Unlike the family predicates the empty
+   string is printable, so the walk runs without the empty guard. */
+static int64_t ps_pred_printable_step(uint32_t cp) {
+    if (cp < 0x80) {
+        return cp >= 0x20 && cp < 0x7F ? 1 : 0;
+    }
+    uint16_t packed = ps_unicode_cat_packed(cp);
+    if (packed == 0) {
+        return 0;
+    }
+    char group = (char)(packed >> 8);
+    return group == 'C' || group == 'Z' ? 0 : 1;
+}
+
+int64_t ps_str_isprintable(int64_t n, const char *p) {
+    if (n == 0) {
+        return 1;
+    }
+    int64_t result = ps_pred_walk(n, p, ps_pred_printable_step);
+    return result > 0 ? 1 : 0;
 }
 
 int64_t ps_str_isalpha(int64_t n, const char *p) {
@@ -659,6 +717,10 @@ static int64_t ps_buf_pred(int64_t n, const char *p, int kind) {
         case 2: /* isspace */
             ok = c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
             break;
+        case 5: /* isdigit: bytes answers the ASCII test no matter what the
+                   str tables say about the Latin-1 superscripts (#1424). */
+            ok = c >= '0' && c <= '9';
+            break;
         case 3: /* isupper */
             ok = (c >= 'a' && c <= 'z') ? 0 : ((c >= 'A' && c <= 'Z') ? 1 : 2);
             is_cased = c >= 'a' && c <= 'z';
@@ -668,7 +730,7 @@ static int64_t ps_buf_pred(int64_t n, const char *p, int kind) {
             is_cased = c >= 'A' && c <= 'Z';
             break;
         }
-        if (kind < 3) {
+        if (kind < 3 || kind == 5) {
             if (!ok) {
                 return 0;
             }
@@ -679,10 +741,14 @@ static int64_t ps_buf_pred(int64_t n, const char *p, int kind) {
         }
         (void)is_cased;
     }
-    if (kind >= 3 && !cased) {
+    if (kind >= 3 && kind != 5 && !cased) {
         return 0;
     }
     return 1;
+}
+
+int64_t ps_buf_isdigit(int64_t n, const char *p) {
+    return ps_buf_pred(n, p, 5);
 }
 
 int64_t ps_buf_isalpha(int64_t n, const char *p) {

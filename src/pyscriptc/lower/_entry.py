@@ -59,6 +59,11 @@ class EntryMixin:
         # still binds in the deferred pass; this only names it.
         self._scan_module_call_assigns(live)
         for stmt in live:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                self._module_assign_exprs.setdefault(stmt.targets[0].id, stmt.value)
+            elif isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.value is not None:
+                self._module_assign_exprs.setdefault(stmt.target.id, stmt.value)
+        for stmt in live:
             if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
                 continue
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
