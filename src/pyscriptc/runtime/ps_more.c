@@ -7,6 +7,8 @@ mutating helper works in place on the caller's PsSeq/PsMap.
 
 #include "ps_rt.h"
 
+#include <math.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -158,6 +160,46 @@ void ps_seq_sort_buf(PsSeq *s, int64_t desc) {
         ps_seq_reverse(s);
     }
     ps_seq_index_invalidate(s);
+}
+
+/* int.bit_count counts the ones of the absolute value; the unsigned
+   negation keeps INT64_MIN correct. */
+int64_t ps_int_bit_count(int64_t v) {
+    uint64_t x = v < 0 ? 0ULL - (uint64_t)v : (uint64_t)v;
+    int64_t count = 0;
+    while (x) {
+        count += (int64_t)(x & 1);
+        x >>= 1;
+    }
+    return count;
+}
+
+/* int.bit_length is the bit length of the absolute value, zero for zero. */
+int64_t ps_int_bit_length(int64_t v) {
+    uint64_t x = v < 0 ? 0ULL - (uint64_t)v : (uint64_t)v;
+    int64_t length = 0;
+    while (x) {
+        length++;
+        x >>= 1;
+    }
+    return length;
+}
+
+int64_t ps_int_is_integer(int64_t v) {
+    (void)v;
+    return 1;
+}
+
+/* float.is_integer answers false for inf and nan; past 2^53 every double
+   is integral by construction, and below it the truncation decides. */
+int64_t ps_float_is_integer(double x) {
+    if (isnan(x) || isinf(x)) {
+        return 0;
+    }
+    if (x >= 9007199254740992.0 || x <= -9007199254740992.0) {
+        return 1;
+    }
+    return x == trunc(x) ? 1 : 0;
 }
 
 int64_t ps_seq_index_i64(PsSeq *s, int64_t needle) {

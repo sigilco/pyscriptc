@@ -265,6 +265,11 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
 
 
 def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if receiver["kind"] in {"int", "float"} and not arg_types:
+        if receiver["kind"] == "int" and name in {"bit_count", "bit_length"}:
+            return {"kind": "int"}
+        if name == "is_integer":
+            return {"kind": "bool"}
     if receiver["kind"] not in {"str", "bytes"}:
         return None
     if name == "encode":

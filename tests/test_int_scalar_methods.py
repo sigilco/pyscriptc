@@ -1,0 +1,58 @@
+# SPDX-License-Identifier: Apache-2.0
+"""int.bit_count, bit_length and is_integer, float.is_integer lower scalar.
+
+The scalar numeric methods answer on the register value with no buffer
+machinery: bit_count is the popcount of the absolute value, bit_length
+its width, is_integer the integrality test. The differential probe
+`probes/differential/int_scalar_methods.py` pins the edge values
+byte-exact, including INT64_MIN.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from tests.test_gates import compile_run, oracle, write_case
+
+
+@pytest.mark.linux_container
+def test_bit_count_and_length_answer_on_the_absolute_value(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "bits.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((255).bit_count(), (255).bit_length())",
+                "    print((0).bit_count(), (0).bit_length())",
+                "    print((-5).bit_count(), (-5).bit_length())",
+                "    print((-9223372036854775807 - 1).bit_count())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_is_integer_answers_for_int_and_float(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "isint.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((42).is_integer(), (3.0).is_integer(), (3.5).is_integer())",
+                "    print((1e300).is_integer(), (0.1).is_integer())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

@@ -566,6 +566,18 @@ class CallsMixin(EmitterBase):
         if receiver:
             kind = receiver
         tuple_name: str = _callee_tuple_name(expr)
+        if receiver == "int":
+            # The scalar numeric methods take the register value, no buffer.
+            if name in {"bit_count", "bit_length"}:
+                isym: str = f"ps_int_{name}"
+                self._abi_decl(isym, "i64", ["i64"])
+                return self._call_ret("i64", isym, [f"i64 {values[0]}"])
+            if name == "is_integer":
+                self._abi_decl("ps_int_is_integer", "i32", ["i64"])
+                return self._flag(self._call_ret("i32", "ps_int_is_integer", [f"i64 {values[0]}"]))
+        if receiver == "float" and name == "is_integer":
+            self._abi_decl("ps_float_is_integer", "i32", ["double"])
+            return self._flag(self._call_ret("i32", "ps_float_is_integer", [f"double {values[0]}"]))
         needed: set[str] = self.needed
         needed.add("str")
         parts6: tuple[str, str] = self._buf_parts(values[0])

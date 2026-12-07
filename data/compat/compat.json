@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-07",
-  "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+  "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-07",
-    "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+    "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3805
+    "fences": 3804
   },
   "builtins": [
     {
@@ -2055,7 +2055,7 @@
         "blocked": 54
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 94,
+      "fences": 93,
       "definitions": 171,
       "fenced_definitions": 47,
       "top_families": [
@@ -2068,8 +2068,8 @@
           "count": 18
         },
         {
-          "family": "construct-other",
-          "count": 5
+          "family": "unlowered-call",
+          "count": 4
         }
       ],
       "codes": [
@@ -2083,7 +2083,7 @@
         },
         {
           "code": "PS2001",
-          "count": 14
+          "count": 12
         }
       ],
       "pypi": "https://pypi.org/project/pyjwt/"
@@ -2817,7 +2817,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 437,
+      "count": 435,
       "packages": 17
     },
     {
@@ -2835,8 +2835,8 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 151,
-      "packages": 12
+      "count": 152,
+      "packages": 13
     },
     {
       "code": "PS1103",
@@ -2992,12 +2992,12 @@
     },
     {
       "date": "2026-12-07",
-      "commit": "1949d4bb7a312157e8c0e99e5d966793472d974e",
+      "commit": "8702f77aaf10481016363a5e4632077b95756c6b",
       "weighted_pass": 0.0,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3805
+      "fences": 3804
     }
   ]
 }

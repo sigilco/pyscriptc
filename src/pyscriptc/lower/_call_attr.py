@@ -356,7 +356,7 @@ class CallAttrMixin:
         if receiver["type"]["kind"] == "list":
             return self._list_method(node, span, receiver)
         kind = receiver["type"]["kind"]
-        if kind in {"str", "bytes"}:
+        if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
             if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
                 # s.startswith((a, b)) is a or-chain of scalar calls; the empty
