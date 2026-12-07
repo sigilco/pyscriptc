@@ -599,6 +599,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 self._bind_import(stmt, inner)
             else:
                 self._bind_from(stmt, inner)
+            # The import may note a module whose synthetic classes the
+            # module-level pass already installed (issue #1643): install the
+            # new ones now, so the rest of this body resolves their fields
+            # and methods against the shape the synthetic drain emits.
+            self._install_synthetics([], inner)
             if inner:
                 first = inner[0]
                 raise Fence(first.code, first.message, first.span, self.function)
