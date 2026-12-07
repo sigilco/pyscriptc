@@ -1,2 +1,2 @@
 def f(name: str) -> bytes:
-    return name.encode("ascii")
+    return name.encode("utf-16")

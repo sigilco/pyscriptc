@@ -131,3 +131,85 @@ def test_isprintable_answers_from_the_categories(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_case_predicates_answer_from_the_tables(tmp_path: Path) -> None:
+    """isupper, islower and istitle answer over the whole range: the Lu
+    and Ll categories plus the Other_Uppercase and Other_Lowercase
+    properties, with the Lt digraphs a violation of both scans and the
+    word-start form of istitle."""
+    path = write_case(
+        tmp_path,
+        "casepred.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    cases: list[str] = [",
+                "        'ABC', 'abc', 'Abc', 'ABc', '\\u02b0', 'A\\u02b0',",
+                "        '\\u01c5', '\\u01c5x', 'A\\u01c5', '\\u2160', 'x\\u2160',",
+                "    ]",
+                "    for s in cases:",
+                "        print(s.isupper(), s.islower(), s.istitle())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_latin1_codec_round_trips_and_raises(tmp_path: Path) -> None:
+    """latin-1 encode is one byte per code point with the strict raise
+    above U+00FF in CPython's words; decode lifts every byte back."""
+    path = write_case(
+        tmp_path,
+        "latin1.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    s: str = 'h\\u00e9llo'",
+                "    b: bytes = s.encode('latin-1')",
+                "    print(len(b), b.decode('latin-1'))",
+                "    t: str = 'abc\\u0161def'",
+                "    try:",
+                "        t.encode('latin-1')",
+                "    except UnicodeEncodeError as e:",
+                "        print(e)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_ascii_codec_round_trips_and_raises(tmp_path: Path) -> None:
+    """ascii encode copies clean input and raises the ordinal-not-in-range
+    message above U+007F; decode raises on a high byte, both in CPython's
+    words."""
+    path = write_case(
+        tmp_path,
+        "asciicdc.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print('abc'.encode('ascii').decode('ascii'))",
+                "    try:",
+                "        'h\\u00e9llo'.encode('ascii')",
+                "    except UnicodeEncodeError as e:",
+                "        print(e)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

@@ -241,6 +241,18 @@ int ps_unicode_in_numeric(uint32_t cp) {
     return ps_uni_find(ps_uni_numeric, PS_UNI_NUMERIC_N, sizeof(PsUniVal), cp) != NULL;
 }
 
+/* The case memberships the way CPython derives them: upper is the Lu
+   category plus the Other_Uppercase property, lower Ll plus
+   Other_Lowercase. The generated tables carry the oracle's own
+   one-character answers, so no inference is involved. */
+int ps_unicode_in_upper(uint32_t cp) {
+    return ps_uni_find(ps_uni_upper, PS_UNI_UPPER_N, sizeof(PsUniNum), cp) != NULL;
+}
+
+int ps_unicode_in_lower(uint32_t cp) {
+    return ps_uni_find(ps_uni_lower, PS_UNI_LOWER_N, sizeof(PsUniNum), cp) != NULL;
+}
+
 int64_t ps_unicode_decimal(int64_t n, const char *s) {
     uint32_t cp = ps_uni_one(n, s, "unicodedata.decimal() argument is not a one-character string");
     const PsUniNum *row = ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp);
