@@ -268,6 +268,19 @@ class ExprMixin(ExprCompareMixin):
         }.get(kind)
         if symbol is None:
             self.fail(node, "PS2002", f"{kind} is not an arm of the dynamic value sum (issue #1226)")
+        if kind == "list" and _type_kind(value["type"].get("elem", {})) != "dynval":
+            # Zero-copy is only sound when the elements already are dynval
+            # cells: the dynamic list arm expects that layout, and a concrete
+            # list stores raw values at the same offsets, so element access
+            # through the cell would read garbage. Copy-boxing is #1611.
+            self.fail(node, "PS2002", "a concrete list cannot box into the dynamic value sum (issue #1611)")
+        if kind == "dict":
+            if _type_kind(value["type"].get("value", {})) != "dynval":
+                self.fail(node, "PS2002", "a concrete dict cannot box into the dynamic value sum (issue #1611)")
+            if _type_kind(value["type"].get("key", {})) != "str":
+                # The dynamic map's keys ride the str layout; an int-keyed map
+                # stores them raw, so the walk would read garbage.
+                self.fail(node, "PS2002", "a non-str-keyed dict cannot box into the dynamic value sum (issue #1611)")
         args = [] if kind == "none" else [value]
         return self._abi_call("builtins", "dyn.new", args, typ, symbol, span)
 
