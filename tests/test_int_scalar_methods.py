@@ -126,3 +126,23 @@ def test_as_integer_ratio_is_n_over_one(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_float_hex_is_the_exact_binary_decomposition(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "fhex.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print((3.5).hex(), (0.1).hex(), (0.0).hex(), (-0.0).hex())",
+                "    print((5e-324).hex(), float('inf').hex(), float('nan').hex())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")

@@ -201,6 +201,61 @@ void ps_buf_hex(int64_t n, const char *p, PsBuf *out) {
     free(q);
 }
 
+/* float.hex is the exact binary decomposition: the leading digit is
+   the implicit bit, thirteen hex digits are the raw mantissa field,
+   and the exponent is the unbiased power. inf and nan print bare. */
+void ps_float_hex(double x, PsBuf *out) {
+    static const char digits[] = "0123456789abcdef";
+    char buf[64];
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    if (isnan(x)) {
+        ps_buf_copy(out, "nan", 3);
+        return;
+    }
+    int64_t at = 0;
+    if (bits >> 63) {
+        buf[at++] = '-';
+    }
+    if (isinf(x)) {
+        memcpy(buf + at, "inf", 3);
+        ps_buf_copy(out, buf, (int64_t)(at + 3));
+        return;
+    }
+    uint64_t mantissa = bits & 0xFFFFFFFFFFFFFULL;
+    int biased = (int)((bits >> 52) & 0x7FF);
+    if (biased == 0 && mantissa == 0) {
+        memcpy(buf + at, "0x0.0p+0", 8);
+        ps_buf_copy(out, buf, (int64_t)(at + 8));
+        return;
+    }
+    buf[at++] = '0';
+    buf[at++] = 'x';
+    buf[at++] = biased ? '1' : '0';
+    buf[at++] = '.';
+    for (int i = 12; i >= 0; i--) {
+        buf[at++] = digits[(mantissa >> (i * 4)) & 0xF];
+    }
+    buf[at++] = 'p';
+    int exponent = biased ? biased - 1023 : -1022;
+    if (exponent >= 0) {
+        buf[at++] = '+';
+    } else {
+        buf[at++] = '-';
+        exponent = -exponent;
+    }
+    char num[8];
+    int nn = 0;
+    do {
+        num[nn++] = digits[exponent % 10];
+        exponent /= 10;
+    } while (exponent);
+    while (nn) {
+        buf[at++] = num[--nn];
+    }
+    ps_buf_copy(out, buf, at);
+}
+
 /* int.as_integer_ratio is (n, 1): the pair writes as two contiguous
    int64 fields, the scalar tuple layout. */
 void ps_int_ratio(int64_t v, int64_t *out) {

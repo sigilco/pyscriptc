@@ -268,6 +268,8 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
     if receiver["kind"] in {"int", "float"} and not arg_types:
         if receiver["kind"] == "int" and name in {"bit_count", "bit_length"}:
             return {"kind": "int"}
+        if receiver["kind"] == "float" and name == "hex":
+            return {"kind": "str"}
         if name == "is_integer":
             return {"kind": "bool"}
     if receiver["kind"] not in {"str", "bytes"}:

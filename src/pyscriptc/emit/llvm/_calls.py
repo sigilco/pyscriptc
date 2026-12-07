@@ -589,6 +589,9 @@ class CallsMixin(EmitterBase):
                     "ps_int_to_bytes",
                     [f"i64 {values[0]}", f"i64 {values[1]}", f"i64 {blen}", f"ptr {bptr}", f"i64 {wide}"],
                 )
+        if receiver == "float" and name == "hex":
+            self._abi_decl("ps_float_hex", "void", ["double", "ptr"])
+            return self._buf_out("ps_float_hex", [f"double {values[0]}"])
         if receiver == "float" and name == "is_integer":
             self._abi_decl("ps_float_is_integer", "i32", ["double"])
             return self._flag(self._call_ret("i32", "ps_float_is_integer", [f"double {values[0]}"]))
