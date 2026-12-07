@@ -566,6 +566,40 @@ class CallsMixin(EmitterBase):
         if receiver:
             kind = receiver
         tuple_name: str = _callee_tuple_name(expr)
+        if receiver == "int":
+            # The scalar numeric methods take the register value, no buffer.
+            if name in {"bit_count", "bit_length"}:
+                isym: str = f"ps_int_{name}"
+                self._abi_decl(isym, "i64", ["i64"])
+                return self._call_ret("i64", isym, [f"i64 {values[0]}"])
+            if name == "is_integer":
+                self._abi_decl("ps_int_is_integer", "i32", ["i64"])
+                return self._flag(self._call_ret("i32", "ps_int_is_integer", [f"i64 {values[0]}"]))
+            if name == "as_integer_ratio":
+                mem = self._alloc_class(tuple_name)
+                self._abi_decl("ps_int_ratio", "void", ["i64", "ptr"])
+                self._call_void("ps_int_ratio", [f"i64 {values[0]}", f"ptr {mem}"])
+                return mem
+            if name == "to_bytes":
+                blen, bptr = self._buf_parts(values[2])
+                wide = self.tmp()
+                self.line(f"{wide} = zext i1 {values[3]} to i64")
+                self._abi_decl("ps_int_to_bytes", "void", ["i64", "i64", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_int_to_bytes",
+                    [f"i64 {values[0]}", f"i64 {values[1]}", f"i64 {blen}", f"ptr {bptr}", f"i64 {wide}"],
+                )
+        if receiver == "float" and name == "as_integer_ratio":
+            mem = self._alloc_class(tuple_name)
+            self._abi_decl("ps_float_ratio", "void", ["double", "ptr"])
+            self._call_void("ps_float_ratio", [f"double {values[0]}", f"ptr {mem}"])
+            return mem
+        if receiver == "float" and name == "hex":
+            self._abi_decl("ps_float_hex", "void", ["double", "ptr"])
+            return self._buf_out("ps_float_hex", [f"double {values[0]}"])
+        if receiver == "float" and name == "is_integer":
+            self._abi_decl("ps_float_is_integer", "i32", ["double"])
+            return self._flag(self._call_ret("i32", "ps_float_is_integer", [f"double {values[0]}"]))
         needed: set[str] = self.needed
         needed.add("str")
         parts6: tuple[str, str] = self._buf_parts(values[0])
@@ -578,10 +612,29 @@ class CallsMixin(EmitterBase):
             self._abi_decl(symbol, "void", ["i64", "ptr", "ptr"])
             return self._buf_out(symbol, [f"i64 {length}", f"ptr {ptr}"])
         if kind == "bytes" and name in {"strip", "lstrip", "rstrip"}:
-            # The bytes strip family removes ASCII whitespace only (#1424).
+            # The bytes strip family removes ASCII whitespace only (#1424);
+            # a chars argument is a byte set.
             side: str = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
+            if len(values) > 1:
+                cparts: tuple[str, str] = self._buf_parts(values[1])
+                self._abi_decl("ps_buf_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_buf_strip_chars",
+                    [f"i64 {length}", f"ptr {ptr}", f"i64 {cparts[0]}", f"ptr {cparts[1]}", f"i64 {side}"],
+                )
             self._abi_decl("ps_buf_strip", "void", ["i64", "ptr", "i64", "ptr"])
             return self._buf_out("ps_buf_strip", [f"i64 {length}", f"ptr {ptr}", f"i64 {side}"])
+        if name == "hex":
+            self._abi_decl("ps_buf_hex", "void", ["i64", "ptr", "ptr"])
+            return self._buf_out("ps_buf_hex", [f"i64 {length}", f"ptr {ptr}"])
+        if name in {"strip", "lstrip", "rstrip"} and len(values) > 1:
+            side = {"strip": "0", "lstrip": "1", "rstrip": "2"}[name]
+            cparts2: tuple[str, str] = self._buf_parts(values[1])
+            self._abi_decl("ps_str_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+            return self._buf_out(
+                "ps_str_strip_chars",
+                [f"i64 {length}", f"ptr {ptr}", f"i64 {cparts2[0]}", f"ptr {cparts2[1]}", f"i64 {side}"],
+            )
         if name in {"strip", "lstrip", "rstrip", "title", "capitalize", "casefold", "swapcase"}:
             self._abi_decl(f"ps_str_{name}", "void", ["i64", "ptr", "ptr"])
             return self._buf_out(f"ps_str_{name}", [f"i64 {length}", f"ptr {ptr}"])
@@ -605,6 +658,9 @@ class CallsMixin(EmitterBase):
             psym: str = f"ps_buf_{name}" if kind == "bytes" else f"ps_str_{name}"
             self._abi_decl(psym, "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", psym, [f"i64 {length}", f"ptr {ptr}"]))
+        if name == "isidentifier":
+            self._abi_decl("ps_str_isidentifier", "i32", ["i64", "ptr"])
+            return self._flag(self._call_ret("i32", "ps_str_isidentifier", [f"i64 {length}", f"ptr {ptr}"]))
         if name == "isascii":
             self._abi_decl("ps_str_isascii", "i32", ["i64", "ptr"])
             return self._flag(self._call_ret("i32", "ps_str_isascii", [f"i64 {length}", f"ptr {ptr}"]))
@@ -739,12 +795,26 @@ class CallsMixin(EmitterBase):
             parts11: tuple[str, str] = self._buf_parts(values[2])
             new_len: str = parts11[0]
             new_ptr: str = parts11[1]
+            if len(values) > 3:
+                self._abi_decl("ps_str_replace_count", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                return self._buf_out(
+                    "ps_str_replace_count",
+                    [
+                        f"i64 {length}",
+                        f"ptr {ptr}",
+                        f"i64 {arg_len}",
+                        f"ptr {arg_ptr}",
+                        f"i64 {new_len}",
+                        f"ptr {new_ptr}",
+                        f"i64 {values[3]}",
+                    ],
+                )
             self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
             return self._buf_out(
                 "ps_str_replace",
                 [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}", f"i64 {new_len}", f"ptr {new_ptr}"],
             )
-        if name in {"find", "count", "index", "rfind"}:
+        if name in {"find", "count", "index", "rfind", "rindex"}:
             # The bytes search counts bytes and answers byte offsets (#1424);
             # str counts code points.
             search: list[str] = [f"i64 {length}", f"ptr {ptr}", f"i64 {arg_len}", f"ptr {arg_ptr}"]
@@ -756,6 +826,7 @@ class CallsMixin(EmitterBase):
                     "count": "ps_buf_count",
                     "index": "ps_buf_index",
                     "rfind": "ps_buf_rfind",
+                    "rindex": "ps_buf_rindex",
                 }[name]
                 if name == "find":
                     search.append("i64 0")

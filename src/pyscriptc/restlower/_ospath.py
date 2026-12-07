@@ -43,6 +43,21 @@ def _relpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     return lo._abi_call("posixpath", "relpath", args, _t_leaf("str"), "ps_path_relpath", span)
 
 
+def _commonpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`posixpath.commonpath(paths)`: the longest shared leading chain of
+    components. The runtime raises CPython's ValueError for an empty
+    sequence and for mixed absolute and relative paths.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "posixpath.commonpath expects 1 argument(s)")
+    arg = lo._expr(node.args[0])
+    typ = arg.get("type", {})
+    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or typ.get("elem", {}).get("kind") != "str":
+        lo.fail(node, "PS1003", "posixpath.commonpath takes a list of str")
+    return lo._abi_call("posixpath", "commonpath", [arg], _t_leaf("str"), "ps_path_commonpath", span)
+
+
 def _os_open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`os.open(path, flags, mode=0o777)`: mode only matters with O_CREAT."""
     lo.mobile_guard(node, "os.open", "osfd")

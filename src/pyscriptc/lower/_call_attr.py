@@ -356,7 +356,7 @@ class CallAttrMixin:
         if receiver["type"]["kind"] == "list":
             return self._list_method(node, span, receiver)
         kind = receiver["type"]["kind"]
-        if kind in {"str", "bytes"}:
+        if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
             if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
                 # s.startswith((a, b)) is a or-chain of scalar calls; the empty
@@ -417,6 +417,75 @@ class CallAttrMixin:
                 expr["format_style"] = "dot"
                 expr["format_kwnames"] = len(node.keywords)
                 return expr
+            if kind == "float" and attr == "as_integer_ratio":
+                self._reject_keywords(node)
+                if node.args:
+                    self.fail(node, "PS2003", "float.as_integer_ratio expects 0 argument(s)")
+                typ = self._tuple_type([{"kind": "int"}, {"kind": "int"}], node)
+                return node_to_dict(
+                    _ir.call(
+                        _ir.method_callee(kind, attr, str(typ["name"])),
+                        [dict_to_node(receiver)],
+                        _mk_type(typ),
+                        _mk_span(span),
+                        "",
+                        "",
+                        -1,
+                    )
+                )
+            if kind == "int" and attr == "as_integer_ratio":
+                # int.as_integer_ratio is (n, 1): the pair materializes as
+                # the synthetic tuple class, like the partition triple.
+                self._reject_keywords(node)
+                if node.args:
+                    self.fail(node, "PS2003", "int.as_integer_ratio expects 0 argument(s)")
+                typ = self._tuple_type([{"kind": "int"}, {"kind": "int"}], node)
+                return node_to_dict(
+                    _ir.call(
+                        _ir.method_callee(kind, attr, str(typ["name"])),
+                        [dict_to_node(receiver)],
+                        _mk_type(typ),
+                        _mk_span(span),
+                        "",
+                        "",
+                        -1,
+                    )
+                )
+            if kind == "int" and attr == "to_bytes":
+                # to_bytes(length=1, byteorder='big', *, signed=False): the
+                # order and the sign flag ride the call as runtime values so
+                # a bad order raises CPython's ValueError instead of fencing.
+                if len(node.args) > 2:
+                    self.fail(node, "PS2003", "int.to_bytes takes at most 2 positional arguments")
+                slots: list[ast.expr | None] = [None, None, None]  # length, byteorder, signed
+                for i, arg in enumerate(node.args):
+                    slots[i] = arg
+                for keyword in node.keywords:
+                    if keyword.arg is None:
+                        self.fail(node, "PS2003", "int.to_bytes **kwargs are not lowered")
+                    idx = {"byteorder": 1, "signed": 2}.get(keyword.arg or "")
+                    if idx is None:
+                        self.fail(node, "PS2003", f"int.to_bytes has no keyword '{keyword.arg}'")
+                    if slots[idx] is not None:
+                        self.fail(node, "PS2003", f"int.to_bytes got multiple values for '{keyword.arg}'")
+                    slots[idx] = keyword.value
+                length_e = _const_int(1, span) if slots[0] is None else self._expr(slots[0])
+                order_e = _const_str("big", span) if slots[1] is None else self._expr(slots[1])
+                signed_e = _const_bool(False, span) if slots[2] is None else self._expr(slots[2])
+                self._expect(node, length_e["type"], {"kind": "int"}, "int.to_bytes length")
+                self._expect(node, order_e["type"], {"kind": "str"}, "int.to_bytes byteorder")
+                self._expect(node, signed_e["type"], {"kind": "bool"}, "int.to_bytes signed")
+                return node_to_dict(
+                    _ir.call(
+                        _ir.method_callee(kind, attr),
+                        [dict_to_node(receiver), dict_to_node(length_e), dict_to_node(order_e), dict_to_node(signed_e)],
+                        _mk_type({"kind": "bytes"}),
+                        _mk_span(span),
+                        "",
+                        "",
+                        -1,
+                    )
+                )
             self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
             if attr in {"encode", "decode"} and args:
@@ -432,17 +501,24 @@ class CallAttrMixin:
                     # so the callee name carries it, the way find_from
                     # carries the start parameter's presence.
                     node.func.attr = attr + "_latin1"
-            if attr == "find" and len(args) == 2:
-                # `s.find(needle, start)` (issue #1246): the runtime's
-                # ps_str_find_from owns the subscript-style start wrap.
-                self._expect(node, args[0]["type"], {"kind": kind}, "str.find needle")
-                self._expect(node, args[1]["type"], {"kind": "int"}, "str.find start")
+            if attr in {"find", "rfind", "index", "rindex", "count"} and len(args) in {2, 3}:
+                # The search family with [start [, end]] slice bounds
+                # (issues #1246, #1641): the runtime's range scan wraps and
+                # clamps both bounds like a subscript, in code points for
+                # str and bytes for bytes. The end defaults to the length,
+                # which INT64_MAX clamps down to.
+                self._expect(node, args[0]["type"], {"kind": kind}, f"{kind}.{attr} needle")
+                for extra in args[1:]:
+                    self._expect(node, extra["type"], {"kind": "int"}, f"{kind}.{attr} bound")
+                if len(args) == 2:
+                    args = [*args, _const_int(9223372036854775807, span)]
+                prefix = "str" if kind == "str" else "buf"
                 return self._abi_call(
                     "builtins",
-                    "str.find_from",
+                    f"{kind}.{attr}_range",
                     [receiver, *args],
                     {"kind": "int"},
-                    "ps_str_find_from",
+                    f"ps_{prefix}_{attr}_range",
                     span,
                 )
             spec = method_spec(receiver["type"], node.func.attr, [arg["type"] for arg in args])
