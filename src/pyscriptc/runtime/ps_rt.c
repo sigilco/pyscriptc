@@ -584,6 +584,66 @@ int32_t ps_exc_code_by_name(const char *name) {
     return 0;
 }
 
+/* errno names the OSError subclass CPython raises for it, exactly as the
+   exception hierarchy table does: the file errors, the permission pair,
+   the connection family and the timeout all map off the errno value, and
+   everything else is the plain OSError. */
+static int32_t ps_os_error_code(int err) {
+    switch (err) {
+        case ENOENT:
+            return PS_FILENOTFOUNDERROR;
+        case EEXIST:
+            return PS_FILEEXISTSERROR;
+        case EISDIR:
+            return PS_ISADIRECTORYERROR;
+        case ENOTDIR:
+            return PS_NOTADIRECTORYERROR;
+        case EACCES:
+        case EPERM:
+            return PS_PERMISSIONERROR;
+        case EINTR:
+            return PS_INTERRUPTEDERROR;
+        case EPIPE:
+            return PS_BROKENPIPEERROR;
+        case ECONNREFUSED:
+            return PS_CONNECTIONREFUSEDERROR;
+        case ECONNRESET:
+            return PS_CONNECTIONRESETERROR;
+        case ECONNABORTED:
+            return PS_CONNECTIONABORTEDERROR;
+        case ETIMEDOUT:
+            return PS_TIMEOUTERROR;
+        case ESRCH:
+            return PS_PROCESSLOOKUPERROR;
+        case ECHILD:
+            return PS_CHILDPROCESSERROR;
+        default:
+            return PS_OSERROR;
+    }
+}
+
+/* The OSError raise of a failed syscall: CPython's str is
+   `[Errno N] strerror` plus `: 'path'` when the operation named a file.
+   The path rides in its repr spelling; a path with a quote in it is the
+   rare divergence the ledger holds. */
+__attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path) {
+    char msg[240];
+    if (path != NULL) {
+        snprintf(msg, sizeof msg, "[Errno %d] %s: '%.*s'", err, strerror(err), (int)n, path);
+    } else {
+        snprintf(msg, sizeof msg, "[Errno %d] %s", err, strerror(err));
+    }
+    ps_raise_cstr(ps_os_error_code(err), msg);
+}
+
+/* The two-filename spelling (`os.rename` and friends): CPython straps the
+   destination after an arrow. */
+__attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b) {
+    char msg[240];
+    snprintf(msg, sizeof msg, "[Errno %d] %s: '%.*s' -> '%.*s'", err, strerror(err), (int)an, a, (int)bn, b);
+    ps_raise_cstr(ps_os_error_code(err), msg);
+}
+
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg) {
     PsExc *e = ps_exc_new(code == 0 ? PS_RUNTIME : code);
     snprintf(e->message.data, 256, "%s", msg);

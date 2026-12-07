@@ -206,6 +206,15 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     style = "percent"
     if kind == "exc":
         return lo._abi_call("builtins", "exc.repr", [arg], _t_leaf("str"), "ps_exc_repr", span)
+    if kind == "list":
+        if _node_type(arg).get("set"):
+            lo.fail(node, "PS2002", "repr of a set is not lowered")
+        if _type_kind(_node_type(arg)["elem"]) not in {"int", "float", "str", "bytes"}:
+            lo.fail(node, "PS2002", "repr needs scalar list elements")
+        fmt = _const_text("%r", "str", span)
+        expr = lo._abi_call("builtins", "format", [fmt, arg], _t_leaf("str"), "ps_str_format", span)
+        expr["format_style"] = "percent"
+        return expr
     if kind == "dict":
         value_kinds = {"int", "float", "str", "bytes"}
         dtype = _node_type(arg)

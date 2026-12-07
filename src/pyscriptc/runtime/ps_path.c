@@ -320,7 +320,7 @@ void ps_os_remove(int64_t n, const char *s) {
     int rc = unlink(text);
     free(text);
     if (rc != 0) {
-        ps_os_fail("remove failed");
+        ps_raise_os_path(errno, n, s);
     }
 }
 
@@ -331,7 +331,7 @@ void ps_os_rename(int64_t an, const char *a, int64_t bn, const char *b) {
     free(left);
     free(right);
     if (rc != 0) {
-        ps_os_fail("rename failed");
+        ps_raise_os_path2(errno, an, a, bn, b);
     }
 }
 
@@ -1322,22 +1322,35 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
     FILE *fp = fopen(text, "rb");
     long size;
     char *buf;
-    free(text);
     if (fp == NULL) {
-        ps_os_fail("read failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
+    {
+        /* A directory reads as EISDIR before any byte moves, matching the
+           fileio fstat check CPython raises at open time. */
+        struct stat st;
+        if (fstat(fileno(fp), &st) == 0 && S_ISDIR(st.st_mode)) {
+            fclose(fp);
+            ps_raise_os_path(EISDIR, n, path);
+        }
+    }
+    free(text);
     if (fseek(fp, 0, SEEK_END) != 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     size = ftell(fp);
     if (size < 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     if (fseek(fp, 0, SEEK_SET) != 0) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     buf = malloc((size_t)size + 1);
     if (buf == NULL) {
@@ -1345,9 +1358,10 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
         abort();
     }
     if (size > 0 && fread(buf, 1, (size_t)size, fp) != (size_t)size) {
+        int err = errno;
         free(buf);
         fclose(fp);
-        ps_os_fail("read failed");
+        ps_raise_os_path(err, n, path);
     }
     fclose(fp);
     buf[size] = '\0';
@@ -1358,16 +1372,19 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
 static int64_t ps_write_file(int64_t n, const char *path, int64_t bn, const char *bytes) {
     char *text = ps_cstr(n, path);
     FILE *fp = fopen(text, "wb");
-    free(text);
     if (fp == NULL) {
-        ps_os_fail("write failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
+    free(text);
     if (bn > 0 && fwrite(bytes, 1, (size_t)bn, fp) != (size_t)bn) {
+        int err = errno;
         fclose(fp);
-        ps_os_fail("write failed");
+        ps_raise_os_path(err, n, path);
     }
     if (fclose(fp) != 0) {
-        ps_os_fail("write failed");
+        int err = errno;
+        ps_raise_os_path(err, n, path);
     }
     return bn;
 }
