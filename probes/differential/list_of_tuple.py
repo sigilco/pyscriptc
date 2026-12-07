@@ -1,0 +1,10 @@
+def probe() -> str:
+    row: tuple[int, int, int] = (1, 2, 3)
+    xs: list[int] = list(row)
+    xs.append(4)
+    pair: tuple[str, str] = ("ab", "cd")
+    ws: list[str] = list(pair)
+    one: tuple[int] = (7,)
+    single: list[int] = list(one)
+    total: int = xs[0] + xs[3] + single[0] + len(ws)
+    return ws[0] + ws[1] + str(total)
