@@ -422,8 +422,14 @@ class CallAttrMixin:
             if attr in {"encode", "decode"} and args:
                 enc = args[0]
                 value = str(enc.get("value", "")).lower().replace("-", "").replace("_", "")
-                if enc["kind"] != "const" or value != "utf8":
-                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8' encoding only")
+                if enc["kind"] != "const" or value not in {"utf8", "latin1", "iso88591"}:
+                    self.fail(node, "PS2003", f"{kind}.{attr} lowers the 'utf-8' and 'latin-1' encodings only")
+                if value in {"latin1", "iso88591"}:
+                    # The encoding choice is compile-time information the
+                    # emitter cannot read back from the runtime argument,
+                    # so the callee name carries it, the way find_from
+                    # carries the start parameter's presence.
+                    node.func.attr = attr + "_latin1"
             if attr == "find" and len(args) == 2:
                 # `s.find(needle, start)` (issue #1246): the runtime's
                 # ps_str_find_from owns the subscript-style start wrap.

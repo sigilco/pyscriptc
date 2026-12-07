@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-07",
-  "commit": "470f3f96bf2273fec4c831041e47694e3aec8203",
+  "commit": "bdbf0d96a76ece243676f3b66904a5a28bd27067",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -77,7 +77,7 @@
       "label": "`str` and the `str` methods",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "str of a user class, encode/decode lower the utf-8 encoding only, translate",
+      "missing": "str of a user class, translate",
       "codes": [
         "PS2001",
         "PS2003"
@@ -1064,7 +1064,7 @@
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
       "ratio": "122/319",
-      "blocking": "name-resolution (45), unlowered-type-name (42), construct-other (23)",
+      "blocking": "name-resolution (45), unlowered-type-name (42), construct-other (25)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
