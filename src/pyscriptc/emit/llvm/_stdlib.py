@@ -373,7 +373,7 @@ class StdlibMixin(EmitterBase):
             name = str(entry.get("name") or "")
             short = name.rsplit(".", 1)[-1]
             if short == "Field":
-                for key in ("ge", "gt", "le", "lt", "min_length", "max_length"):
+                for key in ("ge", "gt", "le", "lt", "min_length", "max_length", "pattern"):
                     value = entry.get("kwargs", {}).get(key)
                     if value is not None:
                         out.append((key, value))
@@ -398,9 +398,42 @@ class StdlibMixin(EmitterBase):
         ekind: str,
         value: str,
         fails: list[tuple[str, str]],
+        slot: str | None = None,
     ) -> None:
         numeric = ekind in {"int", "float"}
         for op, bound in constraints:
+            if op == "pattern":
+                # The str field probes the document value against the
+                # compile-time pattern through the regex runtime, pydantic's
+                # search semantics (issue #1666). The slot is the PsBuf: the
+                # length rides `value`, the data pointer sits eight bytes in.
+                if ekind != "str" or slot is None:
+                    continue
+                pdata = str(bound).encode("utf-8")
+                psym = f"@ps.json.pat.{len(self.globals)}"
+                self.globals.append(
+                    f'{psym} = private unnamed_addr constant [{len(pdata) + 1} x i8] c"{_llvm_bytes(pdata)}"'
+                )
+                pgep = self.tmp()
+                self.line(f"{pgep} = getelementptr [{len(pdata) + 1} x i8], ptr {psym}, i64 0, i64 0")
+                dslot = self.tmp()
+                self.line(f"{dslot} = getelementptr i8, ptr {slot}, i64 8")
+                dptr = self._load("ptr", dslot)
+                self._abi_decl("ps_re_search_hit", "i32", ["i64", "ptr", "i64", "ptr", "i64"])
+                hit = self.tmp()
+                self.line(
+                    f"{hit} = call i32 @ps_re_search_hit(i64 {len(pdata)}, ptr {pgep}, i64 {value}, ptr {dptr}, i64 0)"
+                )
+                reg = self.tmp()
+                self.line(f"{reg} = icmp eq i32 {hit}, 0")
+                bad = self.fresh("jc.fail")
+                ok = self.fresh("jc.ok")
+                self.line(f"br i1 {reg}, label %{bad}, label %{ok}")
+                self.terminated = 1
+                fname = field.get("name", "?")
+                fails.append((bad, f"JSON field '{fname}' violates the pattern constraint"))
+                self.block(ok)
+                continue
             if op in {"min_length", "max_length"}:
                 if ekind != "str":
                     continue
@@ -534,14 +567,14 @@ class StdlibMixin(EmitterBase):
                 payload = self.tmp()
                 self.line(f"{payload} = getelementptr i8, ptr {cell}, i64 8")
                 value = self._json_constraint_value(ekind, payload)
-                self._emit_json_compares(field, constraints, ekind, value, fails)
+                self._emit_json_compares(field, constraints, ekind, value, fails, payload)
                 self._emit_json_literal_check(field, ekind, payload, fails)
                 self.line(f"br label %{skip_l}")
                 self.terminated = 1
                 self.block(skip_l)
             else:
                 value = self._json_constraint_value(ekind, slot)
-                self._emit_json_compares(field, constraints, ekind, value, fails)
+                self._emit_json_compares(field, constraints, ekind, value, fails, slot)
                 self._emit_json_literal_check(field, ekind, slot, fails)
         if not any_check and not fails:
             return
