@@ -107,6 +107,26 @@ void ps_dyn_get_str(const PsDyn *v, int64_t *nbytes, char **data, int64_t *nchar
     ps_str_counts(v->b.len, v->b.data, nchars, flags);
 }
 
+int64_t ps_dyn_len(const PsDyn *v) {
+    /* len() of a dynamic value (issue #1661): the count dispatches on the
+       arm - the seq length, the map size, the str code-point count - and
+       a scalar arm raises the TypeError CPython raises. */
+    if (v->tag == PS_DYN_LIST) {
+        return ps_seq_len((PsSeq *)v->p);
+    }
+    if (v->tag == PS_DYN_DICT) {
+        return ps_map_len((PsMap *)v->p);
+    }
+    if (v->tag == PS_DYN_STR) {
+        int64_t nbytes = 0, nchars = 0;
+        char *data = NULL;
+        int32_t flags = 0;
+        ps_dyn_get_str(v, &nbytes, &data, &nchars, &flags);
+        return nchars;
+    }
+    ps_raise_cstr(PS_TYPEERROR, "object of type 'int' has no len()");
+}
+
 int ps_dyn_truth(const PsDyn *v) {
     if (v == NULL) {
         return 0;

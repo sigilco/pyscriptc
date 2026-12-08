@@ -207,6 +207,7 @@ void *ps_dyn_dict(const PsDyn *v);
 void ps_dyn_get_str(const PsDyn *v, int64_t *nbytes, char **data, int64_t *nchars, int32_t *flags);
 int ps_dyn_eq(const PsDyn *a, const PsDyn *b);
 /* The truthiness of a dynamic value, CPython's rule per arm. */
+int64_t ps_dyn_len(const PsDyn *v);
 int ps_dyn_truth(const PsDyn *v);
 /* The map cell helpers: a dynamic value crosses a map slot as a pointer to
    its cell, so the slot copy is a pointer copy. */

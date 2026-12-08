@@ -152,6 +152,11 @@ class CallsMixin(EmitterBase):
             needed = self.needed
             needed.add("map")
             return self._call_ret("i64", "ps_map_len", [f"ptr {values[0]}"])
+        if name == "len" and arg_kind == "dynval":
+            # The arm dispatch lives in the runtime (issue #1661): the seq
+            # length, the map size or the str code-point count.
+            self._abi_decl("ps_dyn_len", "i64", ["ptr"])
+            return self._call_ret("i64", "ps_dyn_len", [f"ptr {values[0]}"])
         if name == "len" and arg_kind == "class" and at0_t.name == "Deque":
             self._abi_decl("ps_deque_len", "i64", ["ptr"])
             return self._call_ret("i64", "ps_deque_len", [f"ptr {values[0]}"])
