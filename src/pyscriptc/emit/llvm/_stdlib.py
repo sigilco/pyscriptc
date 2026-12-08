@@ -4,10 +4,15 @@
 
 from __future__ import annotations
 
+import struct
 from typing import Any
 
 from pyscriptc._irnode import F_TOPT
 from pyscriptc.emit._ir import (
+    _field_name,
+    _field_type,
+    _items,
+    _llvm_bytes,
     _llvm_type,
     _node_args,
     _type_of,
@@ -291,6 +296,8 @@ class StdlibMixin(EmitterBase):
             slot = self._alloca("ptr")
             self.line(f"call void @ps_json_loads_dyn(i64 {length}, ptr {ptr}, ptr {slot})")
             return self._load("ptr", slot)
+        if self._t_kind(typ) == "class" and self._json_model_fields(typ) is not None:
+            return self._emit_json_loads_model(text, typ, symbol_name)
         symbol, root = self._json_global(typ)
         length, ptr = self._buf_parts(text)
         slot = self._json_alloca(typ)
@@ -312,6 +319,83 @@ class StdlibMixin(EmitterBase):
         if flags:
             return self._buf_out("ps_json_dumps_opts", [f"ptr {symbol}", f"i32 {root}", f"ptr {slot}", f"i32 {flags}"])
         return self._buf_out("ps_json_dumps", [f"ptr {symbol}", f"i32 {root}", f"ptr {slot}"])
+
+    def _json_model_fields(self, typ: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """The field list of a json-model class, or None when the class is
+        not one (issue #1666).
+
+        A model is a class whose fields are all scalars the table encodes
+        (str, int, float, bool); the lower fences every other shape before
+        it reaches the emitter, so a mismatch here is the plain record
+        absence of a non-model class."""
+        record = self.class_index.get(typ.get("name") or "")
+        if record is None:
+            return None
+        fields = _items(record, "fields")
+        if not fields:
+            return None
+        for field in fields:
+            if self._t_kind(_field_type(field)) not in {"str", "int", "float", "bool"}:
+                return None
+        return fields
+
+    def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
+        """The typed-parse model path (issue #1666): the object parses
+        directly into a fresh class struct — no dynval tree, no map.
+
+        The compiler emits the field table next to the call: the key's
+        bytes, the scalar kind tag, the struct offset as a constant-folded
+        GEP, and the numeric default bits. The runtime scan dispatches a
+        key by length and memcmp and writes the slot, so the per-key cost
+        is the comparison, not a hash insert."""
+        kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
+        name = typ["name"]
+        fields = self._json_model_fields(typ) or []
+        if "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }" not in self.globals:
+            self.globals.append("%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }")
+        entries: list[str] = []
+        for index, field in enumerate(fields):
+            fname = _field_name(field)
+            kind = kinds[self._t_kind(_field_type(field))]
+            data = fname.encode("utf-8")
+            nsym = f"@ps.json.fname.{self.json_n}.{index}"
+            self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
+            off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
+            defbits = 0
+            hasdef = 0
+            default = field.get("default")
+            if isinstance(default, dict) and default.get("kind") == "const":
+                raw = default.get("value")
+                if kind == 1:
+                    defbits = int(raw) & 0xFFFFFFFFFFFFFFFF
+                    hasdef = 1
+                elif kind == 2:
+                    defbits = 1 if raw in (True, "True", "true", "1", 1) else 0
+                    hasdef = 1
+                elif kind == 6:
+                    defbits = struct.unpack("<q", struct.pack("<d", float(raw)))[0] & 0xFFFFFFFFFFFFFFFF
+                    hasdef = 1
+            entries.append(
+                f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
+                f"i64 {defbits}, i32 {hasdef}, i32 0 }}"
+            )
+        table = f"@ps.json.fields.{self.json_n}"
+        self.json_n += 1
+        self.globals.append(f"{table} = private constant [{len(entries)} x %ps.json.field] [{', '.join(entries)}]")
+        length, ptr = self._buf_parts(text)
+        size_ptr = self.tmp()
+        size = self.tmp()
+        self.line(f"{size_ptr} = getelementptr %cls.{name}, ptr null, i64 1")
+        self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
+        slot = self._alloca("ptr")
+        if symbol_name == "ps_json_loads_bytes":
+            self._abi_decl("ps_json_loads_model_bytes", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
+            fn = "ps_json_loads_model_bytes"
+        else:
+            self._abi_decl("ps_json_loads_model", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
+            fn = "ps_json_loads_model"
+        self.line(f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(entries)}, i64 {size}, ptr {slot})")
+        return self._load("ptr", slot)
 
     def _json_global(self, typ: dict[str, Any]) -> tuple[str, int]:
         entries: list[tuple[int, int] | None] = []

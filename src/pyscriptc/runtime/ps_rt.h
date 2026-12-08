@@ -284,6 +284,31 @@ typedef struct PsType {
     int32_t child;
 } PsType;
 
+/* The typed-parse model table (issue #1666): one record per dataclass
+   field, emitted by the compiler next to the model's json.loads call. The
+   layout is the LLVM `{ ptr, i64, i32, i32, i64, i32, i32 }` constant the
+   emitter writes: field name and length, the scalar PS_JSON kind, the
+   byte offset inside the class struct, the default value's bits for the
+   numeric kinds, and whether the default applies. */
+typedef struct PsJsonField {
+    const char *name;
+    int64_t len;
+    int32_t kind;
+    int32_t off;
+    int64_t defbits;
+    int32_t hasdef;
+    int32_t pad;
+} PsJsonField;
+
+/* Parse a json object directly into a freshly allocated class struct
+   (issue #1666): no dynval tree and no intermediate map is built; each
+   key dispatches against the compile-time field table and the value
+   parses type-directed into the struct slot. `size` is the class struct's
+   byte size, `out` receives the object pointer. Extra keys are skipped
+   with a generic value walk; a missing required field fails the parse. */
+void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out);
+void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out);
+
 /* The JSON codec over a dynamic value (issue #1267): the parser assigns the
    arm instead of checking one, and the writer walks the tagged tree. The
    loads entry writes the cell pointer through `out`; the dumps entry writes

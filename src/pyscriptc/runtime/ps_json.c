@@ -533,6 +533,188 @@ static void ps_parse_value(PsJson *j, int32_t idx, void *out) {
     ps_json_fail("JSON type is not lowered");
 }
 
+/* Skip one value of any shape without building it (issue #1666): the
+   typed-parse model walk meets keys the model does not declare, and the
+   value still has to be consumed for the parse to stay in sync. Strings
+   honor the escape so a quote inside one does not end the scan early;
+   containers nest with a depth counter. */
+static void ps_skip_json_value(PsJson *j) {
+    ps_skip(j);
+    if (j->i >= j->n) {
+        ps_json_fail_at(j, "Expecting value", j->i);
+    }
+    char c = j->p[j->i];
+    if (c == '"') {
+        j->i++;
+        for (;;) {
+            if (j->i >= j->n) {
+                ps_json_fail_at(j, "Unterminated string", j->i);
+            }
+            char ch = j->p[j->i];
+            if (ch == '\\') {
+                j->i += 2;
+                continue;
+            }
+            j->i++;
+            if (ch == '"') {
+                return;
+            }
+        }
+    }
+    if (c == '{' || c == '[') {
+        int64_t depth = 0;
+        for (;;) {
+            if (j->i >= j->n) {
+                ps_json_fail_at(j, "Expecting value", j->i);
+            }
+            char ch = j->p[j->i];
+            if (ch == '"') {
+                j->i++;
+                for (;;) {
+                    if (j->i >= j->n) {
+                        ps_json_fail_at(j, "Unterminated string", j->i);
+                    }
+                    char q = j->p[j->i];
+                    if (q == '\\') {
+                        j->i += 2;
+                        continue;
+                    }
+                    j->i++;
+                    if (q == '"') {
+                        break;
+                    }
+                }
+                continue;
+            }
+            if (ch == '{' || ch == '[') {
+                depth++;
+            } else if (ch == '}' || ch == ']') {
+                depth--;
+                if (depth == 0) {
+                    j->i++;
+                    return;
+                }
+            }
+            j->i++;
+        }
+    }
+    /* A scalar literal: run to the delimiter. */
+    while (j->i < j->n) {
+        char ch = j->p[j->i];
+        if (ch == ',' || ch == '}' || ch == ']' || ch == ' ' || ch == '\t' || ch == '\n' || ch == '\r') {
+            return;
+        }
+        j->i++;
+    }
+}
+
+/* The typed-parse model walk (issue #1666): the object parses directly
+   into a fresh class struct. No dynval tree and no intermediate map is
+   built; a key dispatches against the compile-time field table by length
+   and memcmp and the value parses type-directed into the struct slot.
+   Defaults are applied before the first key so an absent optional field
+   keeps its default, and a missing required field fails the parse. */
+void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
+    PsJson j = {p, n, 0, NULL};
+    PsJson *jp = &j;
+    char *obj = ps_alloc(size);
+    memset(obj, 0, (size_t)size);
+    for (int32_t f = 0; f < nfields; f++) {
+        if (fields[f].hasdef) {
+            memcpy(obj + fields[f].off, &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 1 : 8);
+        }
+    }
+    ps_skip(jp);
+    if (j.i >= j.n || j.p[j.i] != '{') {
+        ps_json_fail_at(jp, "JSON value does not match the annotation", j.i);
+    }
+    j.i++;
+    uint64_t seen[4] = {0, 0, 0, 0};
+    ps_skip(jp);
+    if (j.i < j.n && j.p[j.i] == '}') {
+        j.i++;
+    } else {
+        for (;;) {
+            ps_skip(jp);
+            if (j.i >= j.n || j.p[j.i] != '"') {
+                ps_json_fail_at(jp, "Expecting property name enclosed in double quotes", j.i);
+            }
+            PsBuf key;
+            ps_parse_string(jp, &key);
+            ps_skip(jp);
+            if (j.i >= j.n || j.p[j.i] != ':') {
+                ps_json_fail_at(jp, "Expecting ':' delimiter", j.i);
+            }
+            j.i++;
+            ps_skip(jp);
+            int32_t match = -1;
+            for (int32_t f = 0; f < nfields; f++) {
+                if (fields[f].len == key.len && memcmp(fields[f].name, key.data, (size_t)key.len) == 0) {
+                    match = f;
+                    break;
+                }
+            }
+            if (match < 0) {
+                ps_skip_json_value(jp);
+            } else {
+                const PsJsonField *field = &fields[match];
+                char *slot = obj + field->off;
+                if (field->kind == PS_JSON_INT) {
+                    int64_t v = 0;
+                    ps_parse_int(jp, &v);
+                    memcpy(slot, &v, 8);
+                } else if (field->kind == PS_JSON_BOOL) {
+                    if (j.i + 4 <= j.n && memcmp(j.p + j.i, "true", 4) == 0) {
+                        j.i += 4;
+                        slot[0] = 1;
+                    } else if (j.i + 5 <= j.n && memcmp(j.p + j.i, "false", 5) == 0) {
+                        j.i += 5;
+                        slot[0] = 0;
+                    } else {
+                        ps_json_fail("JSON bool expected");
+                    }
+                } else if (field->kind == PS_JSON_FLOAT) {
+                    double v = 0.0;
+                    ps_parse_float(jp, &v);
+                    memcpy(slot, &v, 8);
+                } else if (field->kind == PS_JSON_STR) {
+                    if (j.i >= j.n || j.p[j.i] != '"') {
+                        ps_json_fail("JSON value does not match the annotation");
+                    }
+                    ps_parse_string(jp, (PsBuf *)slot);
+                } else {
+                    ps_json_fail("JSON type is not lowered");
+                }
+                seen[match >> 6] |= (uint64_t)1 << (match & 63);
+            }
+            ps_skip(jp);
+            if (j.i >= j.n || (j.p[j.i] != ',' && j.p[j.i] != '}')) {
+                ps_json_fail_at(jp, "Expecting ',' delimiter", j.i);
+            }
+            if (j.p[j.i] == '}') {
+                j.i++;
+                break;
+            }
+            int64_t comma = j.i;
+            j.i++;
+            ps_skip(jp);
+            if (j.i < j.n && j.p[j.i] == '}') {
+                ps_json_fail_at(jp, "Illegal trailing comma before end of object", comma);
+            }
+        }
+    }
+    for (int32_t f = 0; f < nfields; f++) {
+        if (!fields[f].hasdef && !(seen[f >> 6] & ((uint64_t)1 << (f & 63)))) {
+            ps_json_fail("JSON object is missing a required field");
+        }
+    }
+    ps_skip(jp);
+    if (j.i != j.n) {
+        ps_json_fail_at(jp, "Extra data", j.i);
+    }
+    memcpy(out, &obj, 8);
+}
+
 void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *out) {
     PsJson j = {p, n, 0, types};
     ps_parse_value(&j, root, out);
@@ -540,6 +722,15 @@ void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *
     if (j.i != j.n) {
         ps_json_fail_at(&j, "Extra data", j.i);
     }
+}
+
+void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
+    /* The bytes-input twin of the model parse (issue #1666): malformed
+       UTF-8 raises the decode family before the scan, like the typed
+       path. */
+    PsBuf decoded;
+    ps_utf8_decode(n, p, &decoded);
+    ps_json_loads_model(n, p, fields, nfields, size, out);
 }
 
 void ps_json_loads_bytes(int64_t n, char *p, const PsType *types, int32_t root, void *out) {
