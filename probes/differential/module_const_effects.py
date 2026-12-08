@@ -9,7 +9,7 @@ print("start")
 
 # Non-raising arithmetic the fold declines (large exponent): the init
 # emission is semantically invisible, the value reifies at the read.
-big: int = 2 ** 62
+big: int = 2**62
 print("after big")
 
 scale: int = 3
