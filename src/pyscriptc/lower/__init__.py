@@ -634,6 +634,10 @@ class Lowerer(
         # #1280): inside the taken branch a read of the name lowers to the
         # arm's projection off the same cell. name -> arm type.
         self.dyn_narrow: dict[str, dict[str, Any]] = {}
+        # `if isinstance(x, Cat):` narrowing on a discriminated union (issue
+        # #1677): inside the taken branch a read of x projects the payload
+        # out of the tagged cell typed as the arm. name -> arm type.
+        self.union_narrow: dict[str, dict[str, Any]] = {}
         # Proven element types of Any-container reads (issue #781), keyed by
         # the read node's (line, col): the emitter loads the proven LLVM
         # shape out of the unresolved cell.
@@ -1449,6 +1453,7 @@ class Lowerer(
         body: list[dict[str, Any]] = []
         saved_unwrap = dict(self.opt_unwrap)
         saved_dyn = dict(self.dyn_narrow)
+        saved_union = dict(self.union_narrow)
         try:
             for index, stmt in enumerate(statements):
                 if _is_docstring(stmt):
@@ -1468,6 +1473,9 @@ class Lowerer(
                 for name in list(self.dyn_narrow):
                     if self._stmt_rebinds(stmt, name):
                         self.dyn_narrow.pop(name)
+                for name in list(self.union_narrow):
+                    if self._stmt_rebinds(stmt, name):
+                        self.union_narrow.pop(name)
                 # `if x is None: <arm always exits>` (or any test that proves
                 # x set when the other arm is the only one left) narrows x to
                 # its tagged value for the rest of this body, unless a later
@@ -1492,6 +1500,11 @@ class Lowerer(
                     for name, arm in dyn_proven.items():
                         if not self._key_rebinds(name, rest):
                             self.dyn_narrow[name] = arm
+                    uni_true, uni_false = self._narrow_union_names(stmt.test)
+                    uni_proven = uni_false if then_exits and not else_exits else uni_true if else_exits else {}
+                    for name, arm in uni_proven.items():
+                        if not self._key_rebinds(name, rest):
+                            self.union_narrow[name] = arm
                     # `if x is None: x = <str>` (the arm assigns a concrete
                     # value, the test proves the None arm was the only way
                     # x stayed unset) narrows x to the assigned type for the
@@ -1519,6 +1532,10 @@ class Lowerer(
                     for name, arm in dyn_true.items():
                         if not self._key_rebinds(name, rest):
                             self.dyn_narrow[name] = arm
+                    uni_true, _ = self._narrow_union_names(stmt.test)
+                    for name, arm in uni_true.items():
+                        if not self._key_rebinds(name, rest):
+                            self.union_narrow[name] = arm
                 skips = (self.break_flag is not None and _stmt_breaks_this_loop(stmt)) or (
                     self.continue_flag is not None and _stmt_continues_this_loop(stmt)
                 )
@@ -1531,6 +1548,7 @@ class Lowerer(
         finally:
             self.opt_unwrap = saved_unwrap
             self.dyn_narrow = saved_dyn
+            self.union_narrow = saved_union
 
     def _bool_cond(self, node: ast.expr) -> dict[str, Any]:
         if isinstance(node, ast.BoolOp):
