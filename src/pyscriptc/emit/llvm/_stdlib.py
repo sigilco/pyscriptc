@@ -300,11 +300,7 @@ class StdlibMixin(EmitterBase):
         # table - the opt record - but never models: they keep the dynamic
         # parse. The lower reaches the same answer through the optional
         # unwrap before the class branch.
-        if (
-            self._t_kind(typ) == "class"
-            and not typ.get("optional")
-            and self._json_model_fields(typ) is not None
-        ):
+        if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
             return self._emit_json_loads_model(text, typ, symbol_name)
         symbol, root = self._json_global(typ)
         length, ptr = self._buf_parts(text)

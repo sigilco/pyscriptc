@@ -289,7 +289,7 @@ def test_bool_list_field_is_fenced(tmp_path: Path) -> None:
         "class Bag:\n"
         "    name: str\n"
         "    flags: list[bool]\n\n"
-        "b: Bag = json.loads('{\"name\": \"a\", \"flags\": []}')\n"
+        'b: Bag = json.loads(\'{"name": "a", "flags": []}\')\n'
         "print(b.name)\n"
     )
     err = compile_error(tmp_path, "boollistfield.py", body)
@@ -310,7 +310,7 @@ def test_str_default_is_fenced(tmp_path: Path) -> None:
     assert "PS2002" in err and "str default" in err
 
 
-LISTMODEL = '''
+LISTMODEL = """
 import json
 from dataclasses import dataclass, field
 
@@ -322,9 +322,9 @@ class Bag:
     scores: list[float] = field(default_factory=list)
 
 %s
-'''
+"""
 
-NESTEDMODEL = '''
+NESTEDMODEL = """
 import json
 from dataclasses import dataclass
 
@@ -341,13 +341,13 @@ class User:
     address: Address
 
 %s
-'''
+"""
 
 
 def test_list_fields_parse_into_seqs(tmp_path):
     body = (
-        "b: Bag = json.loads('{\\\"name\\\": \\\"a\\\", \\\"tags\\\": [\\\"x\\\", \\\"y\\\"], "
-        "\\\"ids\\\": [1, 2], \\\"scores\\\": [1.5]}')\n"
+        'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [\\"x\\", \\"y\\"], '
+        '\\"ids\\": [1, 2], \\"scores\\": [1.5]}\')\n'
         "print(b.tags, b.ids, b.scores)\n"
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_list", LISTMODEL % body)
@@ -356,10 +356,7 @@ def test_list_fields_parse_into_seqs(tmp_path):
 
 
 def test_list_field_factory_default(tmp_path):
-    body = (
-        "b: Bag = json.loads('{\\\"name\\\": \\\"a\\\", \\\"tags\\\": []}')\n"
-        "print(b.ids, b.scores)\n"
-    )
+    body = 'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": []}\')\nprint(b.ids, b.scores)\n'
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listdef", LISTMODEL % body)
     assert rc == 0, stderr
     assert stdout == b"[] []\n"
@@ -368,7 +365,7 @@ def test_list_field_factory_default(tmp_path):
 def test_required_list_field_missing_raises(tmp_path):
     body = (
         "try:\n"
-        "    b: Bag = json.loads('{\\\"name\\\": \\\"a\\\"}')\n"
+        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\"}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
         "    print('missing raises')\n"
@@ -381,7 +378,7 @@ def test_required_list_field_missing_raises(tmp_path):
 def test_list_element_type_mismatch_raises(tmp_path):
     body = (
         "try:\n"
-        "    b: Bag = json.loads('{\\\"name\\\": \\\"a\\\", \\\"tags\\\": [1]}')\n"
+        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [1]}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
         "    print('mistyped element raises')\n"
@@ -393,8 +390,8 @@ def test_list_element_type_mismatch_raises(tmp_path):
 
 def test_nested_model_parses_recursively(tmp_path):
     body = (
-        "u: User = json.loads('{\\\"name\\\": \\\"ada\\\", \\\"age\\\": 36, "
-        "\\\"address\\\": {\\\"street\\\": \\\"1 Main\\\", \\\"city\\\": \\\"London\\\", \\\"zipcode\\\": \\\"123\\\"}}')\n"
+        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, '
+        '\\"address\\": {\\"street\\": \\"1 Main\\", \\"city\\": \\"London\\", \\"zipcode\\": \\"123\\"}}\')\n'
         "print(u.name, u.address.street, u.address.city)\n"
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nested", NESTEDMODEL % body)
@@ -405,8 +402,8 @@ def test_nested_model_parses_recursively(tmp_path):
 def test_nested_model_missing_field_raises(tmp_path):
     body = (
         "try:\n"
-        "    u: User = json.loads('{\\\"name\\\": \\\"a\\\", \\\"age\\\": 1, "
-        "\\\"address\\\": {\\\"street\\\": \\\"x\\\", \\\"city\\\": \\\"y\\\"}}')\n"
+        '    u: User = json.loads(\'{\\"name\\": \\"a\\", \\"age\\": 1, '
+        '\\"address\\": {\\"street\\": \\"x\\", \\"city\\": \\"y\\"}}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
         "    print('missing nested raises')\n"
@@ -418,13 +415,11 @@ def test_nested_model_missing_field_raises(tmp_path):
 
 def test_nested_model_skips_extra_keys_at_depth(tmp_path):
     body = (
-        "u: User = json.loads('{\\\"name\\\": \\\"ada\\\", \\\"age\\\": 36, \\\"address\\\": "
-        "{\\\"street\\\": \\\"s\\\", \\\"city\\\": \\\"c\\\", \\\"zipcode\\\": \\\"z\\\", "
-        "\\\"junk\\\": [1, {\\\"deep\\\": true}]}}')\n"
+        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, \\"address\\": '
+        '{\\"street\\": \\"s\\", \\"city\\": \\"c\\", \\"zipcode\\": \\"z\\", '
+        '\\"junk\\": [1, {\\"deep\\": true}]}}\')\n'
         "print(u.address.zipcode)\n"
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nestedextra", NESTEDMODEL % body)
     assert rc == 0, stderr
     assert stdout == b"z\n"
-
-
