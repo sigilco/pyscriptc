@@ -17,10 +17,10 @@ data lives in `.agents/docs/ecosystem/top-libraries-assessment.md`.
 | orjson | `import orjson` just works (the orjson pack byte-matches, models included) | drop-in |
 | fastapi | `from pyscriptc.service import App, serve` - same decorator spelling, same param rules | mechanical - the import line plus the constraints below |
 | flask/django | the serve/App framework, but only for JSON API shapes - not HTML/ORM apps | rewrite small APIs; refuse HTML/ORM apps honestly |
-| requests/httpx | NO ANSWER YET - the client library is sequenced, not built. Do not promise it | - |
-| openai/anthropic SDKs | NO ANSWER YET - sequenced behind the client | - |
-| pyjwt | NO ANSWER YET - HS* feasible, not built; RSA never | - |
-| python-dotenv | trivial - write the 100-line parser inline if needed | mechanical |
+| requests/httpx | `urllib.request` native subset - http AND https (libcurl TLS), methods, headers, bodies, redirects, timeouts | mechanical - the spelling differs but every feature maps |
+| openai/anthropic SDKs | buildable NOW on the urllib substrate - thin typed wrappers; the hermes path | small-surface clone of chat completions |
+| pyjwt | `jwt.encode/decode` HS256/384/512 lower natively | drop-in for the HMAC family |
+| python-dotenv | the dotenv restlower covers the subset | drop-in |
 | boto3/sqlalchemy/redis/pandas/numpy | NEVER - honest refusal, see the compile-shape skill | - |
 | pydantic-ai/langchain | NEVER as clones - the compile-native agent runtime is its own small library, sequenced as layer 4 | - |
 
