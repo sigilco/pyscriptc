@@ -40,6 +40,30 @@ jobs:
       - name: run the clang binary
         if: success()
         run: .\probe_hello_clang.exe
+      - name: native parity battery probe
+        if: always()
+        run: |
+          uv run python -c @"
+          import subprocess, sys, os
+          sys.path.insert(0, 'scripts')
+          sys.path.insert(0, 'src')
+          import win_parity
+          os.environ['PYSC_PROBE_WIN_HOST'] = '1'
+          results = {}
+          for name, source in win_parity.CASES:
+              src = f'probe_{name}.py'
+              open(src, 'w').write(source)
+              comp = subprocess.run(['uv', 'run', 'python', '-m', 'pyscriptc', 'compile', src, '--emit', 'bin', '-o', f'{name}.exe'], capture_output=True, timeout=300)
+              if comp.returncode != 0:
+                  results[name] = 'COMPILE-FAIL: ' + comp.stderr.decode('utf-8', 'replace')[:100].replace(os.linesep, ' | ')
+                  continue
+              run = subprocess.run([f'.\{name}.exe'], capture_output=True, timeout=60)
+              oracle = subprocess.run([sys.executable, src], capture_output=True, timeout=60)
+              ok = run.stdout.replace(b'\r\n', b'\n') == oracle.stdout.replace(b'\r\n', b'\n') and run.returncode == oracle.returncode
+              results[name] = 'PARITY-OK' if ok else f'OUTPUT-DIFF run={run.stdout[:60]!r} oracle={oracle.stdout[:60]!r}'
+          for name, verdict in sorted(results.items()):
+              print(f'{name}: {verdict}')
+          "@
       - name: doctor view
         if: always()
         run: uv run python -m pyscriptc doctor
