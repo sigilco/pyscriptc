@@ -498,6 +498,11 @@ class CallsMoreMixin:
         assert info is not None
         if info.get("tuple") or info.get("iterator") or info.get("exception") or info.get("synthetic"):
             self.fail(node, "PS2002", f"{what} does not parse the synthetic class {name}")
+        if info.get("generated_init") != "dataclass":
+            # The oracle raises TypeError serializing any instance; the model
+            # spelling extends json to dataclasses only (divergence 118), so
+            # a plain class keeps the fence rather than silently widening.
+            self.fail(node, "PS2001", f"{what} does not lower {name}")
         fields = info.get("fields", [])
         if not fields:
             self.fail(node, "PS2002", f"{what} model {name} has no fields to parse into")
