@@ -356,7 +356,7 @@ class CallsMoreMixin:
         if len(node.args) != 2:
             self.fail(node, "PS2003", "json.dump expects 2 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_type(node, arg["type"], "json.dump")
+        self._json_type(node, arg["type"], "json.dump", root=True)
         handle = self._expr(node.args[1])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.dump argument is a file handle (TextIO or BytesIO)")
@@ -372,10 +372,12 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.dumps expects 1 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_type(node, arg["type"], "json.dumps")
+        self._json_type(node, arg["type"], "json.dumps", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)
         if flags:
+            if _node_type_kind(arg) == "class":
+                self.fail(node, "PS2002", "json.dumps options on a model are not lowered (issue #1666)")
             expr["json_flags"] = flags
         return expr
 
@@ -463,9 +465,10 @@ class CallsMoreMixin:
             self._json_type(node, typ["value"], what)
             return
         if kind == "class" and root:
-            # The typed-parse model (issue #1666): only the annotation at the
-            # root of a loads call names the model. A class nested in a
-            # container, and every class on the dumps side, keeps the fence.
+            # The typed-parse model (issue #1666): the root of a loads call
+            # names the parse model, and the root of a dumps call the write
+            # one - the gate is the same field-table validation either way.
+            # A class nested in a container keeps the fence.
             self._json_model_type(node, typ, what)
             return
         self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")

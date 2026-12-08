@@ -320,6 +320,14 @@ class StdlibMixin(EmitterBase):
                 return self._buf_out("ps_json_dumps_dyn_opts", [f"ptr {value}", f"i32 {flags}"])
             self._abi_decl("ps_json_dumps_dyn", "void", ["ptr", "ptr"])
             return self._buf_out("ps_json_dumps_dyn", [f"ptr {value}"])
+        if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
+            # The dumps mirror of the typed parse (issue #1666): the struct
+            # serializes straight off the same field table the parse walks,
+            # no dynval tree and no intermediate dict. The instance value is
+            # already the struct pointer.
+            n = self._json_model_table(typ["name"])
+            self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "ptr"])
+            return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}"])
         symbol, root = self._json_global(typ)
         slot = self._json_write(typ, value)
         if flags:
