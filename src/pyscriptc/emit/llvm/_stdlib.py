@@ -361,6 +361,10 @@ class StdlibMixin(EmitterBase):
                     continue
                 fkind = elemkind
             elif fkind == "list":
+                if self._t_kind(ftype["elem"]) == "class":
+                    # The list-of-model arm: the elements are models of
+                    # their own, validated by the lower.
+                    continue
                 fkind = self._t_kind(ftype["elem"])
             elif fkind == "class":
                 # A nested model field (issue #1666 slice 4): the child is
@@ -667,11 +671,14 @@ class StdlibMixin(EmitterBase):
             isnested = (fkind == "class" and not isopt) or (
                 isopt and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
             )
-            kind = 0 if isnested else kinds[self._t_kind(elemtyp)]
+            islistmodel = islist and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
+            kind = 0 if (isnested or islistmodel) else kinds[self._t_kind(elemtyp)]
             if islist:
                 kind |= 0x10
             if isnested:
                 kind |= 0x20
+            if islistmodel:
+                kind |= 0x40
             data = fname.encode("utf-8")
             nsym = f"@ps.json.fname.{n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
@@ -680,8 +687,8 @@ class StdlibMixin(EmitterBase):
             hasdef = 0
             factory = field.get("factory")
             default = field.get("default")
-            if isnested:
-                childtyp = elemtyp if isopt else ftype
+            if isnested or islistmodel:
+                childtyp = elemtyp if (isopt or islist) else ftype
                 child = self._json_model_table(childtyp["name"], seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
                 if (
