@@ -101,6 +101,35 @@ print(xs)
 print(json.dumps(xs))
 """
             ),
+            # Iteration over a dynamic list yields the arms (issue #1660).
+            "for_over_dyn_list": (
+                """
+import json
+
+rows = json.loads('[{"a": 1}, {"a": 2}]')
+if isinstance(rows, list):
+    for row in rows:
+        print(row)
+
+xs = json.loads('[1, "a", null]')
+if isinstance(xs, list):
+    for x in xs:
+        print(x)
+"""
+            ),
+            # len() of a dynamic value dispatches on the arm (issue #1661).
+            "len_of_dynval": (
+                """
+import json
+
+obj = json.loads('{"a": 1, "b": 2}')
+print(len(obj))
+lst = json.loads('[1, 2, 3]')
+print(len(lst))
+s = json.loads('"héllo"')
+print(len(s))
+"""
+            ),
             # The runtime tag test narrows the arm after the parse.
             "loads_narrow": (
                 """

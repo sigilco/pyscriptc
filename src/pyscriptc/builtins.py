@@ -223,7 +223,7 @@ STR_METHODS: dict[str, dict[str, Any]] = {
     "splitlines": {"params": [], "return": "self_list", "optional_bool": True},
 }
 
-LEN_KINDS = {"str", "bytes", "list", "dict"}
+LEN_KINDS = {"str", "bytes", "list", "dict", "dynval"}
 
 
 def _len_ok(typ: dict[str, Any]) -> bool:
