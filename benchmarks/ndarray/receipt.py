@@ -32,8 +32,9 @@ from __future__ import annotations
 import subprocess
 import sys
 import tempfile
-import time
 from pathlib import Path
+
+from benchmarks.harness import measure_command
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -101,17 +102,19 @@ print(result)
 """
 
 
-def _run(command: list[str], cwd: Path) -> tuple[float, float]:
-    """(process wall, in-process arithmetic time) of one workload run."""
-    start = time.perf_counter()
-    proc = subprocess.run(command, cwd=cwd, check=True, capture_output=True, text=True)
-    wall = time.perf_counter() - start
-    inner = float(proc.stdout.splitlines()[0])
-    return wall, inner
+def _run(command: list[str], cwd: Path) -> tuple[float, float, float]:
+    """(process wall, in-process arithmetic time, peak RSS kb) of one run."""
+    del cwd  # the sampler owns the subprocess; every path here is absolute
+    sample = measure_command(command)
+    if sample.returncode != 0:
+        raise subprocess.CalledProcessError(sample.returncode, command, sample.stdout, sample.stderr)
+    wall = sample.elapsed_ms / 1000.0
+    inner = float(sample.stdout.splitlines()[0])
+    return wall, inner, float(sample.rss_kb)
 
 
-def _best(command: list[str], cwd: Path, repeats: int = 3) -> tuple[float, float]:
-    """The fastest of `repeats` runs: (process wall, in-process arithmetic)."""
+def _best(command: list[str], cwd: Path, repeats: int = 3) -> tuple[float, float, float]:
+    """The fastest of `repeats` runs: (process wall, in-process arithmetic, peak RSS kb)."""
     return min((_run(command, cwd) for _ in range(repeats)), key=lambda pair: pair[0])
 
 
@@ -141,6 +144,11 @@ def main() -> int:
     print("process wall (launch + imports + runtime init + the workload; NOT an arithmetic comparison):")
     print(f"  compiled: {compiled[0]:.3f}s  numpy: {numpy[0]:.3f}s  list floor: {floor[0]:.3f}s")
     print(f"  vs numpy: {numpy[0] / compiled[0]:.2f}x faster; vs list floor: {floor[0] / compiled[0]:.2f}x faster")
+    print("peak RSS (the #1429 memory receipt; VmHWM of the whole process):")
+    print(
+        f"  compiled: {compiled[2] / 1024:.0f}MB  numpy: {numpy[2] / 1024:.0f}MB  list floor: {floor[2] / 1024:.0f}MB"
+    )
+    print(f"  vs numpy: {compiled[2] / max(numpy[2], 1e-9):.2f}x")
     print("in-process arithmetic (the arithmetic receipt; the number a NumPy benchmark compares against):")
     print(f"  compiled: {compiled[1]:.3f}s  numpy: {numpy[1]:.3f}s  list floor: {floor[1]:.3f}s")
     if compiled[1] < numpy[1]:
