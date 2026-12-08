@@ -99,6 +99,28 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
        unicode escape one past it. */
     int64_t quote = j->i;
     j->i++;
+    /* Fast path: scan ahead for the first quote, backslash or control byte.
+       A closing quote with no escape or control byte before it copies the
+       span in one memcpy instead of a grow-byte walk per character. */
+    int64_t scan = j->i;
+    while (scan < j->n) {
+        unsigned char c = (unsigned char)j->p[scan];
+        if (c == '"' || c == '\\' || c < 0x20) {
+            break;
+        }
+        scan++;
+    }
+    if (scan < j->n && j->p[scan] == '"') {
+        int64_t len = scan - j->i;
+        char *copy = ps_alloc(len + 1);
+        if (len > 0) {
+            memcpy(copy, j->p + j->i, (size_t)len);
+        }
+        out->len = len;
+        out->data = copy;
+        j->i = scan + 1;
+        return;
+    }
     PsGrow g;
     ps_grow_init(&g);
     while (j->i < j->n) {
@@ -291,14 +313,25 @@ static void ps_parse_int(PsJson *j, int64_t *out) {
     *out = -(int64_t)mag;
 }
 
+/* strtod needs a NUL-terminated copy of the literal. Numbers are short,
+   so the copy lands on the stack up to 63 bytes and only a longer
+   exponent-heavy literal pays the heap allocation every float used to. */
+static double ps_json_strtod(const char *p, int64_t start, int64_t len) {
+    char small[64];
+    char *tmp = small;
+    if (len >= (int64_t)sizeof small) {
+        tmp = ps_alloc(len + 1);
+    }
+    memcpy(tmp, p + start, (size_t)len);
+    tmp[len] = 0;
+    return strtod(tmp, NULL);
+}
+
 static void ps_parse_float(PsJson *j, double *out) {
     int is_float = 0;
     int64_t start = ps_scan_number(j, &is_float);
     (void)is_float;
-    int64_t len = j->i - start;
-    char *tmp = ps_alloc(len + 1);
-    memcpy(tmp, j->p + start, (size_t)len);
-    *out = strtod(tmp, NULL);
+    *out = ps_json_strtod(j->p, start, j->i - start);
 }
 
 /* Byte offset of the `_val` field in an opt_* cell: { i1 tag, pad, T val }.
@@ -935,11 +968,7 @@ static void ps_parse_dyn_number(PsJson *j, PsDyn **out) {
         /* CPython's json makes a too-wide integer a float through its
            parse_float default; the dyn parser does the same. */
     }
-    double v = 0.0;
-    int64_t len = j->i - text_start;
-    char *tmp = ps_alloc(len + 1);
-    memcpy(tmp, j->p + text_start, (size_t)len);
-    v = strtod(tmp, NULL);
+    double v = ps_json_strtod(j->p, text_start, j->i - text_start);
     *out = ps_dyn_new_float(v);
 }
 
