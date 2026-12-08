@@ -614,3 +614,64 @@ def test_hook_wrong_signature_fences(tmp_path: Path) -> None:
         "serve(app)\n",
     )
     assert "PS2003" in err and "method: str, path: str" in err
+
+
+CORS = """
+from pyscriptc.service import App, serve
+
+app = App()
+
+
+def cors(method: str, path: str) -> dict[str, str]:
+    h: dict[str, str] = {}
+    h["Access-Control-Allow-Origin"] = "*"
+    return h
+
+
+app.use(cors)
+
+
+@app.get("/open")
+def open_route() -> str:
+    return '{"ok":true}'
+
+
+serve(app, port=8481)
+"""
+
+
+@pytest.fixture()
+def cors_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svccors.py", CORS)
+    if binary is None:
+        pytest.fail("the cors probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8481"
+    proc.kill()
+    proc.wait()
+
+
+def fetch_headers(url: str) -> tuple[int, dict]:
+    req = urllib.request.Request(url)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, dict(response.headers)
+    except urllib.error.HTTPError as exc:
+        return exc.code, dict(exc.headers)
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_header_hook_lands_on_success(cors_service) -> None:
+    status, headers = fetch_headers(cors_service + "/open")
+    assert status == 200
+    assert headers.get("Access-Control-Allow-Origin") == "*"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_header_hook_lands_on_the_404(cors_service) -> None:
+    status, headers = fetch_headers(cors_service + "/nope")
+    assert status == 404
+    assert headers.get("Access-Control-Allow-Origin") == "*"
