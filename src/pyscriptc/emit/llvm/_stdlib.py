@@ -296,7 +296,15 @@ class StdlibMixin(EmitterBase):
             slot = self._alloca("ptr")
             self.line(f"call void @ps_json_loads_dyn(i64 {length}, ptr {ptr}, ptr {slot})")
             return self._load("ptr", slot)
-        if self._t_kind(typ) == "class" and self._json_model_fields(typ) is not None:
+        # Optional scalars (`int | None` and kin) are classes in the type
+        # table - the opt record - but never models: they keep the dynamic
+        # parse. The lower reaches the same answer through the optional
+        # unwrap before the class branch.
+        if (
+            self._t_kind(typ) == "class"
+            and not typ.get("optional")
+            and self._json_model_fields(typ) is not None
+        ):
             return self._emit_json_loads_model(text, typ, symbol_name)
         symbol, root = self._json_global(typ)
         length, ptr = self._buf_parts(text)
@@ -330,6 +338,8 @@ class StdlibMixin(EmitterBase):
         absence of a non-model class."""
         record = self.class_index.get(typ.get("name") or "")
         if record is None:
+            return None
+        if record.get("synthetic") or record.get("tuple") or record.get("iterator") or record.get("exception"):
             return None
         fields = _items(record, "fields")
         if not fields:
