@@ -188,3 +188,23 @@ def test_supported_zig_version_bounds_the_ci_verified_range() -> None:
 
 def test_probe_zig_survives_a_missing_candidate(tmp_path: Path) -> None:
     assert zigshim.probe_zig(str(tmp_path / "no-such-zig")) is False
+
+
+def test_ensure_on_path_win32_puts_the_wheel_exe_dir_on_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """On win32 the wheel ships a real zig.exe: directly executable, no shim
+    script needed. The compile pipeline invokes the driver as plain `zig`,
+    so the exe's own directory joins PATH for the subprocess resolution."""
+    package = tmp_path / "ziglang"
+    package.mkdir()
+    (package / "__init__.py").write_text("", encoding="utf-8")
+    exe = package / "zig.exe"
+    exe.write_bytes(b"MZ")
+    monkeypatch.setitem(sys.modules, "ziglang", _fake_module(package))
+    monkeypatch.setattr(zigshim.sys, "platform", "win32")
+    monkeypatch.setattr(zigshim.shutil, "which", lambda name: None)
+    monkeypatch.setattr(zigshim, "find_ziglang_interpreter", lambda: None)
+    before = os.environ.get("PATH", "")
+    assert zigshim.ensure_on_path() is True
+    entries = os.environ["PATH"].split(os.pathsep)
+    assert str(package) in entries
+    assert entries.index(str(package)) <= len(before.split(os.pathsep))
