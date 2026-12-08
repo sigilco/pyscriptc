@@ -546,7 +546,7 @@
       "listed": true,
       "docs": "docs/reference/divergences.md#33",
       "probe": null,
-      "note": "cross-target divergence; emitted binaries are never executed",
+      "note": "cross-target divergence; the runtime surface is verified under wine by scripts/win_parity.py (18 byte-compared probes), not on real Windows or in CI",
       "cpython": null,
       "pyscriptc": null,
       "status": "unprobed"
