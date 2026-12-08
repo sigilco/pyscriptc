@@ -325,7 +325,7 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
     ]
     for method in methods:
         out.append(f"    def do_{method}(self) -> None:")
-        out.append('        __ps_parts: list[str] = self.path.split("/")')
+        out.append('        __ps_parts: list[str] = self.path.split("?")[0].split("/")')
         for route in routes:
             if route["method"] == method:
                 out.extend(_gen_route_check(route))

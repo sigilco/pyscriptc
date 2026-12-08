@@ -149,6 +149,13 @@ def test_get_route_serializes_the_model(service) -> None:
 
 
 @pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_string_does_not_break_routing(service) -> None:
+    status, body = fetch(service + "/users/36?x=1")
+    assert status == 200
+    assert json.loads(body)["age"] == 36
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
 def test_bad_path_param_is_a_404(service) -> None:
     status, _ = fetch(service + "/users/abc")
     assert status == 404
