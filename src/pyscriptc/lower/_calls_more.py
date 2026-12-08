@@ -356,7 +356,7 @@ class CallsMoreMixin:
         if len(node.args) != 2:
             self.fail(node, "PS2003", "json.dump expects 2 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_type(node, arg["type"], "json.dump")
+        self._json_type(node, arg["type"], "json.dump", root=True)
         handle = self._expr(node.args[1])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.dump argument is a file handle (TextIO or BytesIO)")
@@ -372,10 +372,12 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.dumps expects 1 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_type(node, arg["type"], "json.dumps")
+        self._json_type(node, arg["type"], "json.dumps", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)
         if flags:
+            if _node_type_kind(arg) == "class":
+                self.fail(node, "PS2002", "json.dumps options on a model are not lowered (issue #1666)")
             expr["json_flags"] = flags
         return expr
 
@@ -463,9 +465,10 @@ class CallsMoreMixin:
             self._json_type(node, typ["value"], what)
             return
         if kind == "class" and root:
-            # The typed-parse model (issue #1666): only the annotation at the
-            # root of a loads call names the model. A class nested in a
-            # container, and every class on the dumps side, keeps the fence.
+            # The typed-parse model (issue #1666): the root of a loads call
+            # names the parse model, and the root of a dumps call the write
+            # one - the gate is the same field-table validation either way.
+            # A class nested in a container keeps the fence.
             self._json_model_type(node, typ, what)
             return
         self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")
@@ -495,6 +498,11 @@ class CallsMoreMixin:
         assert info is not None
         if info.get("tuple") or info.get("iterator") or info.get("exception") or info.get("synthetic"):
             self.fail(node, "PS2002", f"{what} does not parse the synthetic class {name}")
+        if info.get("generated_init") != "dataclass":
+            # The oracle raises TypeError serializing any instance; the model
+            # spelling extends json to dataclasses only (divergence 118), so
+            # a plain class keeps the fence rather than silently widening.
+            self.fail(node, "PS2001", f"{what} does not lower {name}")
         fields = info.get("fields", [])
         if not fields:
             self.fail(node, "PS2002", f"{what} model {name} has no fields to parse into")
@@ -504,9 +512,24 @@ class CallsMoreMixin:
             ftype = field["type"]
             fkind = _type_kind(ftype)
             if fkind == "class" and ftype.get("optional"):
-                # The optional scalar arm (issue #1666 slice 2): the cell
-                # shape the runtime writes is the opt record the emitter
-                # already lays out. The element is the scalar.
+                # The optional arm (issue #1666 slice 2): the cell shape the
+                # runtime writes is the opt record the emitter already lays
+                # out. The element is the scalar - or the nested model of
+                # the optional-composition slice, validated against the same
+                # gate with the None default the only one it carries.
+                if _type_kind(ftype["elem"]) == "class":
+                    default = field.get("default")
+                    if field.get("factory") is not None or (
+                        default is not None and default.get("type", {}).get("kind") != "none"
+                    ):
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} is an optional nested model "
+                            "with a non-None default (issue #1666)",
+                        )
+                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
+                    continue
                 fkind = _type_kind(ftype["elem"])
             elif fkind == "class":
                 # The nested model arm (issue #1666 slice 4): the child is
@@ -588,13 +611,6 @@ class CallsMoreMixin:
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
                     continue
-                if fkind == "str":
-                    self.fail(
-                        node,
-                        "PS2002",
-                        f"{what} model field {field['name']} has a str default; "
-                        "only numeric defaults are lowered yet (issue #1666)",
-                    )
                 if not isinstance(default, dict) or default.get("kind") != "const":
                     self.fail(
                         node,
