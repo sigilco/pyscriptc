@@ -77,6 +77,7 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
+from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.tirserde import dict_to_node, node_to_dict
 
 _INT_BIN = {
@@ -1059,6 +1060,29 @@ class ExprMixin(ExprCompareMixin):
         member = self._enum_member_attr(node, span)
         if member is not None:
             return member
+        if (
+            node.attr in {"major", "minor", "micro", "releaselevel", "serial"}
+            and isinstance(node.value, ast.Attribute)
+            and node.value.attr == "version_info"
+            and isinstance(node.value.value, ast.Name)
+        ):
+            # sys.version_info.major and friends fold against the declared
+            # target's CPython, the way the compare fold in _entry does: the
+            # program's world is target.json, not the tool host.
+            binding = self.bindings.get(node.value.value.id)
+            if (
+                binding is not None
+                and binding.kind == "module"
+                and binding.module == "sys"
+                and not binding.rooted
+                and not binding.queued
+            ):
+                if node.attr == "releaselevel":
+                    return _const_of("final", "str", span)
+                if node.attr == "serial":
+                    return _const_of(0, "int", span)
+                index = {"major": 0, "minor": 1, "micro": 2}[node.attr]
+                return _const_of(TARGET_VERSION_INFO[index], "int", span)
         if (
             isinstance(node.value, ast.Call)
             and node.attr == "name"

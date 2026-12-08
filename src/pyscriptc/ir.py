@@ -478,8 +478,8 @@ def _validate_callee(callee: Any, where: str) -> None:
             raise IRError(f"{where}: module callee needs module and name")
         return
     if kind == "method":
-        if node.get("receiver") not in {"str", "bytes"} or not isinstance(node.get("name"), str):
-            raise IRError(f"{where}: method callee needs a str or bytes receiver and a name")
+        if node.get("receiver") not in {"str", "bytes", "int", "float"} or not isinstance(node.get("name"), str):
+            raise IRError(f"{where}: method callee needs a str, bytes or scalar receiver and a name")
         return
     if kind == "value":
         validate_expr(node.get("target"), f"{where}.callee")

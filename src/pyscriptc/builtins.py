@@ -196,11 +196,13 @@ STR_METHODS: dict[str, dict[str, Any]] = {
     "count": {"params": ["self"], "return": "int"},
     "index": {"params": ["self"], "return": "int"},
     "rfind": {"params": ["self"], "return": "int"},
+    "rindex": {"params": ["self"], "return": "int"},
     "isdigit": {"params": [], "return": "bool"},
     "isdecimal": {"params": [], "return": "bool", "kinds": {"str"}},
     "isnumeric": {"params": [], "return": "bool", "kinds": {"str"}},
     "isprintable": {"params": [], "return": "bool", "kinds": {"str"}},
     "istitle": {"params": [], "return": "bool", "kinds": {"str"}},
+    "isidentifier": {"params": [], "return": "bool", "kinds": {"str"}},
     "isalpha": {"params": [], "return": "bool"},
     "isalnum": {"params": [], "return": "bool"},
     "isspace": {"params": [], "return": "bool"},
@@ -266,6 +268,13 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
 
 
 def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] | None:
+    if receiver["kind"] in {"int", "float"} and not arg_types:
+        if receiver["kind"] == "int" and name in {"bit_count", "bit_length"}:
+            return {"kind": "int"}
+        if receiver["kind"] == "float" and name == "hex":
+            return {"kind": "str"}
+        if name == "is_integer":
+            return {"kind": "bool"}
     if receiver["kind"] not in {"str", "bytes"}:
         return None
     if name in {"encode", "encode_latin1", "encode_ascii"}:
@@ -275,6 +284,10 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         if arg_types and arg_types[0]["kind"] != "str":
             return None
         return {"kind": "bytes"}
+    if name == "hex":
+        if receiver["kind"] != "bytes" or arg_types:
+            return None
+        return {"kind": "str"}
     if name in {"decode", "decode_latin1", "decode_ascii"}:
         if receiver["kind"] != "bytes" or len(arg_types) > 1:
             return None
@@ -303,12 +316,33 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         if len(arg_types) > 1 or (arg_types and arg_types[0]["kind"] != "int"):
             return None
         return {"kind": receiver["kind"]}
+    if name == "replace" and len(arg_types) == 3:
+        # replace(old, new, count): count caps the replacements.
+        if arg_types[0]["kind"] != receiver["kind"] or arg_types[1]["kind"] != receiver["kind"]:
+            return None
+        if arg_types[2]["kind"] != "int":
+            return None
+        return {"kind": receiver["kind"]}
+    if name in {"strip", "lstrip", "rstrip"} and len(arg_types) == 1:
+        # strip([chars]): the chars argument is a set of code points (or
+        # bytes), not an affix.
+        if arg_types[0]["kind"] != receiver["kind"]:
+            return None
+        return {"kind": receiver["kind"]}
     if name == "join":
         if len(arg_types) != 1 or arg_types[0]["kind"] != "list":
             return None
         if arg_types[0]["elem"]["kind"] != receiver["kind"]:
             return None
         return {"kind": receiver["kind"]}
+    if name in {"find", "rfind", "index", "rindex", "count"} and len(arg_types) in {2, 3}:
+        # find family with [start [, end]] slice bounds (#1641).
+        if arg_types[0]["kind"] != receiver["kind"]:
+            return None
+        for extra in arg_types[1:]:
+            if extra["kind"] != "int":
+                return None
+        return {"kind": "int"}
     if name == "find" and len(arg_types) == 2:
         # `s.find(needle, start)` (issue #1246): the start is a code-point
         # index the runtime wraps like a subscript.

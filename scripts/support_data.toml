@@ -442,13 +442,13 @@ no = [["getsignal", 'y: int = signal.getsignal(signal.SIGINT)', "PS2001"], ["ala
 
 [[stdlib]]
 names = ["posixpath"]
-ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep']
-no = [["commonpath, ismount, lexists", 'y: str = posixpath.commonpath(ss)', "PS2001"]]
+ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep', 'y: str = posixpath.commonpath(ss)']
+no = [["ismount, lexists", 'y: bool = posixpath.ismount(s)', "PS2001"]]
 
 [[stdlib]]
 names = ["pathlib"]
-ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()']
-no = [["absolute, rmdir, with_suffix, resolve to str", 'y: str = pathlib.Path(s).with_suffix(s).name', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
+ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()', 'y: str = pathlib.Path(s).with_suffix(s).name', 'y: str = pathlib.Path(s).anchor', 'print(pathlib.Path(s))']
+no = [["absolute, rmdir, resolve to str", 'pathlib.Path(s).rmdir()', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
 
 [[stdlib]]
 names = ["stat"]
@@ -473,7 +473,7 @@ no = [["TextIOWrapper, BufferedReader, io.open", 'y: io.TextIOWrapper = io.TextI
 
 [[stdlib]]
 names = ["sys"]
-ok = ['y: list[str] = sys.argv', 'sys.stdout.write(s)', 'sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
+ok = ['y: int = sys.version_info.major', 'y: list[str] = sys.argv', 'sys.stdout.write(s)', 'sys.stderr.write(s)', 'sys.exit(1)', 'y: str = sys.platform', 'y: int = sys.maxsize', 'y: str = sys.stdin.readline()', 'sys.stdout.flush()', 'sys.stderr.flush()']
 no = [["stdin.read, path, modules, getsizeof, getrecursionlimit", 'y: str = sys.stdin.read()', "PS2001"]]
 
 [[stdlib]]

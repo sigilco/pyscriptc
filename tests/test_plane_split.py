@@ -535,7 +535,7 @@ def test_module_owns_its_island_floor_namespace_in_split_mode(tmp_path: Path) ->
                 # namespaced seam rides (issue #1305: the call-site pins
                 # never type a body the lowerer cannot lower).
                 "def helper(x):\n"
-                "    return x.bit_length() * 3\n"
+                "    return x.conjugate() * 3\n"
                 "\n"
                 "\n"
                 "if __name__ == '__main__':\n"

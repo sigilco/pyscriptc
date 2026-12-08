@@ -1049,6 +1049,13 @@ ROWS: list[dict[str, Any]] = [
         "d115_dyn_copybox_identity.py",
         docs=f"{DOC}#115",
     ),
+    _row(
+        "D116",
+        "float.as_integer_ratio is exact inside the int64 range and raises OverflowError outside it, "
+        "where CPython's bignums always answer: 1e-10's denominator is 2^76",
+        "d116_float_ratio_range.py",
+        docs=f"{DOC}#116",
+    ),
 ]
 
 

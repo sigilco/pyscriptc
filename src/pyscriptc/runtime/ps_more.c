@@ -7,6 +7,8 @@ mutating helper works in place on the caller's PsSeq/PsMap.
 
 #include "ps_rt.h"
 
+#include <math.h>
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -158,6 +160,228 @@ void ps_seq_sort_buf(PsSeq *s, int64_t desc) {
         ps_seq_reverse(s);
     }
     ps_seq_index_invalidate(s);
+}
+
+/* int.bit_count counts the ones of the absolute value; the unsigned
+   negation keeps INT64_MIN correct. */
+int64_t ps_int_bit_count(int64_t v) {
+    uint64_t x = v < 0 ? 0ULL - (uint64_t)v : (uint64_t)v;
+    int64_t count = 0;
+    while (x) {
+        count += (int64_t)(x & 1);
+        x >>= 1;
+    }
+    return count;
+}
+
+/* int.bit_length is the bit length of the absolute value, zero for zero. */
+int64_t ps_int_bit_length(int64_t v) {
+    uint64_t x = v < 0 ? 0ULL - (uint64_t)v : (uint64_t)v;
+    int64_t length = 0;
+    while (x) {
+        length++;
+        x >>= 1;
+    }
+    return length;
+}
+
+/* int.to_bytes: the strict raises match CPython's words exactly. The
+   byte order string arrives at run time so a bad one raises the
+   ValueError instead of fencing at compile time. */
+/* bytes.hex is two lowercase digits per byte, no separator. */
+void ps_buf_hex(int64_t n, const char *p, PsBuf *out) {
+    static const char digits[] = "0123456789abcdef";
+    char *q = malloc((size_t)n * 2 + 1);
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        q[i * 2] = digits[c >> 4];
+        q[i * 2 + 1] = digits[c & 0xF];
+    }
+    ps_buf_copy(out, q, n * 2);
+    free(q);
+}
+
+/* float.hex is the exact binary decomposition: the leading digit is
+   the implicit bit, thirteen hex digits are the raw mantissa field,
+   and the exponent is the unbiased power. inf and nan print bare. */
+void ps_float_hex(double x, PsBuf *out) {
+    static const char digits[] = "0123456789abcdef";
+    char buf[64];
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    if (isnan(x)) {
+        ps_buf_copy(out, "nan", 3);
+        return;
+    }
+    int64_t at = 0;
+    if (bits >> 63) {
+        buf[at++] = '-';
+    }
+    if (isinf(x)) {
+        memcpy(buf + at, "inf", 3);
+        ps_buf_copy(out, buf, (int64_t)(at + 3));
+        return;
+    }
+    uint64_t mantissa = bits & 0xFFFFFFFFFFFFFULL;
+    int biased = (int)((bits >> 52) & 0x7FF);
+    if (biased == 0 && mantissa == 0) {
+        memcpy(buf + at, "0x0.0p+0", 8);
+        ps_buf_copy(out, buf, (int64_t)(at + 8));
+        return;
+    }
+    buf[at++] = '0';
+    buf[at++] = 'x';
+    buf[at++] = biased ? '1' : '0';
+    buf[at++] = '.';
+    for (int i = 12; i >= 0; i--) {
+        buf[at++] = digits[(mantissa >> (i * 4)) & 0xF];
+    }
+    buf[at++] = 'p';
+    int exponent = biased ? biased - 1023 : -1022;
+    if (exponent >= 0) {
+        buf[at++] = '+';
+    } else {
+        buf[at++] = '-';
+        exponent = -exponent;
+    }
+    char num[8];
+    int nn = 0;
+    do {
+        num[nn++] = digits[exponent % 10];
+        exponent /= 10;
+    } while (exponent);
+    while (nn) {
+        buf[at++] = num[--nn];
+    }
+    ps_buf_copy(out, buf, at);
+}
+
+/* int.as_integer_ratio is (n, 1): the pair writes as two contiguous
+   int64 fields, the scalar tuple layout. */
+/* float.as_integer_ratio: exact binary decomposition reduced by the
+   trailing zeros. int64 bounds the outcome: huge magnitudes overflow
+   the numerator, tiny ones the denominator, where CPython's bignums
+   never fail - the ledgered divergence. */
+void ps_float_ratio(double x, int64_t *out) {
+    if (x != x) {
+        ps_raise_cstr(PS_VALUEERROR, "cannot convert NaN to integer ratio");
+    }
+    if (isinf(x)) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "cannot convert Infinity to integer ratio");
+    }
+    if (x == 0.0) {
+        out[0] = 0;
+        out[1] = 1;
+        return;
+    }
+    uint64_t bits;
+    memcpy(&bits, &x, 8);
+    int biased = (int)((bits >> 52) & 0x7FF);
+    uint64_t m = bits & 0xFFFFFFFFFFFFFULL;
+    int e;
+    if (biased) {
+        m |= 0x10000000000000ULL;
+        e = biased - 1075;
+    } else {
+        e = -1074;
+    }
+    int64_t sign = (bits >> 63) ? -1 : 1;
+    if (e >= 0) {
+        /* num = m << e must fit */
+        int mbits = 0;
+        uint64_t t = m;
+        while (t) {
+            mbits++;
+            t >>= 1;
+        }
+        if (mbits + e > 63) {
+            ps_raise_cstr(PS_OVERFLOWERROR, "float ratio exceeds the int64 range");
+        }
+        out[0] = sign * (int64_t)(m << e);
+        out[1] = 1;
+        return;
+    }
+    int shift = -e;
+    int tz = 0;
+    while (tz < 63 && ((m >> tz) & 1) == 0) {
+        tz++;
+    }
+    int reduce = tz < shift ? tz : shift;
+    m >>= reduce;
+    shift -= reduce;
+    /* the numerator is at most 53 bits after the reduction; the bound is
+       the denominator's power of two */
+    if (shift > 62) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "float ratio exceeds the int64 range");
+    }
+    out[0] = sign * (int64_t)m;
+    out[1] = 1LL << shift;
+}
+
+void ps_int_ratio(int64_t v, int64_t *out) {
+    out[0] = v;
+    out[1] = 1;
+}
+
+void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp, int64_t sgn, PsBuf *out) {
+    if (length < 0) {
+        ps_raise_cstr(PS_VALUEERROR, "length argument must be non-negative");
+    }
+    int big;
+    if (blen == 3 && memcmp(bp, "big", 3) == 0) {
+        big = 1;
+    } else if (blen == 6 && memcmp(bp, "little", 6) == 0) {
+        big = 0;
+    } else {
+        ps_raise_cstr(PS_VALUEERROR, "byteorder must be either 'little' or 'big'");
+        return;
+    }
+    if (!sgn && value < 0) {
+        ps_raise_cstr(PS_OVERFLOWERROR, "can't convert negative int to unsigned");
+    }
+    /* the range check: past eight bytes every int64 fits */
+    if (length < 8) {
+        int bits = (int)(length * 8);
+        if (sgn) {
+            if (bits == 0 ? value != 0 : value >= (1LL << (bits - 1)) || value < -(1LL << (bits - 1))) {
+                ps_raise_cstr(PS_OVERFLOWERROR, "int too big to convert");
+            }
+        } else {
+            if (bits == 0 ? value != 0 : (uint64_t)value >= (1ULL << bits)) {
+                ps_raise_cstr(PS_OVERFLOWERROR, "int too big to convert");
+            }
+        }
+    }
+    char *q = malloc((size_t)length + 1);
+    uint64_t uv = (uint64_t)value;
+    for (int64_t i = 0; i < length; i++) {
+        char byte = (char)((uv >> (8 * i)) & 0xFF);
+        if (big) {
+            q[length - 1 - i] = byte;
+        } else {
+            q[i] = byte;
+        }
+    }
+    q[length] = 0;
+    ps_buf_copy(out, q, length);
+    free(q);
+}
+
+int64_t ps_int_is_integer(int64_t v) {
+    (void)v;
+    return 1;
+}
+
+/* float.is_integer answers false for inf and nan; past 2^53 every double
+   is integral by construction, and below it the truncation decides. */
+int64_t ps_float_is_integer(double x) {
+    if (isnan(x) || isinf(x)) {
+        return 0;
+    }
+    if (x >= 9007199254740992.0 || x <= -9007199254740992.0) {
+        return 1;
+    }
+    return x == trunc(x) ? 1 : 0;
 }
 
 int64_t ps_seq_index_i64(PsSeq *s, int64_t needle) {
@@ -699,6 +923,357 @@ int64_t ps_str_rfind(int64_t n, const char *p, int64_t sn, const char *sp) {
     return -1;
 }
 
+/* str.replace/bytes.replace with the count argument: at most maxcount
+   replacements, the empty needle's insertions included. A negative
+   maxcount is the uncapped form. */
+static int64_t ps_slice_start(int64_t v, int64_t len) {
+    if (v < 0) {
+        v += len;
+        if (v < 0) {
+            v = 0;
+        }
+    }
+    return v;
+}
+static int64_t ps_slice_end(int64_t v, int64_t len) {
+    if (v < 0) {
+        v += len;
+        if (v < 0) {
+            v = 0;
+        }
+    }
+    if (v > len) {
+        v = len;
+    }
+    return v;
+}
+static int64_t ps_cp_byte_offset(int64_t n, const char *p, int64_t i) {
+    if (i == 0) {
+        return 0;
+    }
+    int64_t at = 0;
+    int64_t cps = 0;
+    while (at < n && cps < i) {
+        unsigned char c = (unsigned char)p[at];
+        at += c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        cps++;
+    }
+    return at;
+}
+int64_t ps_str_find_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return start;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    for (int64_t i = b0; i + sn <= b1; i++) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    return -1;
+}
+int64_t ps_str_rfind_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return -1;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    if (sn == 0) {
+        return end;
+    }
+    if (b1 - b0 < sn) {
+        return -1;
+    }
+    for (int64_t i = b1 - sn; i >= b0; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    return -1;
+}
+int64_t ps_str_count_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t chars = ps_str_nchars(n, p);
+    start = ps_slice_start(start, chars);
+    end = ps_slice_end(end, chars);
+    if (start > end) {
+        return 0;
+    }
+    if (sn == 0) {
+        return end - start + 1;
+    }
+    int64_t b0 = ps_cp_byte_offset(n, p, start);
+    int64_t b1 = ps_cp_byte_offset(n, p, end);
+    int64_t hits = 0;
+    int64_t i = b0;
+    while (i + sn <= b1) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            hits++;
+            i += sn;
+        } else {
+            i += ps_utf8_len((unsigned char)p[i]);
+        }
+    }
+    return hits;
+}
+int64_t ps_str_index_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_str_find_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "substring not found");
+    }
+    return at;
+}
+int64_t ps_str_rindex_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_str_rfind_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "substring not found");
+    }
+    return at;
+}
+int64_t ps_buf_index_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_buf_find_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+int64_t ps_buf_rindex_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    int64_t at = ps_buf_rfind_range(n, p, sn, sp, start, end);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+int64_t ps_buf_find_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return start;
+    }
+    for (int64_t i = start; i + sn <= end; i++) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+int64_t ps_buf_rfind_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return -1;
+    }
+    if (sn == 0) {
+        return end;
+    }
+    if (end - start < sn) {
+        return -1;
+    }
+    for (int64_t i = end - sn; i >= start; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return i;
+        }
+    }
+    return -1;
+}
+int64_t ps_buf_count_range(int64_t n, const char *p, int64_t sn, const char *sp, int64_t start, int64_t end) {
+    start = ps_slice_start(start, n);
+    end = ps_slice_end(end, n);
+    if (start > end) {
+        return 0;
+    }
+    if (sn == 0) {
+        return end - start + 1;
+    }
+    int64_t hits = 0;
+    int64_t i = start;
+    while (i + sn <= end) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            hits++;
+            i += sn;
+        } else {
+            i++;
+        }
+    }
+    return hits;
+}
+
+void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, int64_t nn, const char *np, int64_t maxcount, PsBuf *out) {
+    if (maxcount == 0) {
+        ps_buf_copy(out, p, n);
+        return;
+    }
+    if (on == 0) {
+        int64_t slots = n + 1;
+        int64_t reps = maxcount < 0 || maxcount > slots ? slots : maxcount;
+        int64_t total = reps * nn + n;
+        char *q = malloc((size_t)total + 1);
+        if (q == NULL) {
+            abort();
+        }
+        char *w = q;
+        int64_t done = 0;
+        for (int64_t i = 0; i < n; i++) {
+            if (done < reps) {
+                if (nn > 0) {
+                    memcpy(w, np, (size_t)nn);
+                    w += nn;
+                }
+                done++;
+            }
+            *w++ = p[i];
+        }
+        if (done < reps) {
+            if (nn > 0) {
+                memcpy(w, np, (size_t)nn);
+                w += nn;
+            }
+        }
+        *w = '\0';
+        out->len = total;
+        out->data = q;
+        return;
+    }
+    int64_t count = 0;
+    for (int64_t i = 0; i + on <= n;) {
+        if (memcmp(p + i, op, (size_t)on) == 0) {
+            count++;
+            i += on;
+            if (maxcount >= 0 && count >= maxcount) {
+                break;
+            }
+        } else {
+            i++;
+        }
+    }
+    int64_t total = n + count * (nn - on);
+    if (total < 0) {
+        ps_raise_code(PS_OVERFLOW);
+    }
+    char *q = malloc((size_t)total + 1);
+    if (q == NULL) {
+        abort();
+    }
+    char *w = q;
+    int64_t done = 0;
+    for (int64_t i = 0; i < n;) {
+        if (done < count && i + on <= n && memcmp(p + i, op, (size_t)on) == 0) {
+            if (nn > 0) {
+                memcpy(w, np, (size_t)nn);
+                w += nn;
+            }
+            done++;
+            i += on;
+        } else {
+            *w++ = p[i++];
+        }
+    }
+    *w = '\0';
+    out->len = total;
+    out->data = q;
+}
+
+/* strip/lstrip/rstrip with a chars argument: the argument is a SET of
+   code points, not a substring. The str scan decodes the edge code point
+   and tests membership against the chars set decoded the same way; the
+   bytes scan tests byte membership. An empty chars set strips nothing. */
+static int ps_chars_has_cp(int64_t cn, const char *cp, uint32_t want) {
+    int64_t i = 0;
+    while (i < cn) {
+        unsigned char c = (unsigned char)cp[i];
+        if (c < 0x80) {
+            if ((uint32_t)c == want) {
+                return 1;
+            }
+            i += 1;
+            continue;
+        }
+        int w = c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        uint32_t u = c & (0xFF >> (w + 1));
+        for (int k = 1; k < w; k++) {
+            u = (u << 6) | ((unsigned char)cp[i + k] & 0x3F);
+        }
+        if (u == want) {
+            return 1;
+        }
+        i += w;
+    }
+    return 0;
+}
+
+void ps_str_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out) {
+    int64_t i = 0;
+    int64_t j = n;
+    if (which != 2) {
+        while (i < j) {
+            unsigned char c = (unsigned char)p[i];
+            int w = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+            uint32_t u = c;
+            if (w > 1) {
+                u = c & (0xFF >> (w + 1));
+                for (int k = 1; k < w; k++) {
+                    u = (u << 6) | ((unsigned char)p[i + k] & 0x3F);
+                }
+            }
+            if (!ps_chars_has_cp(cn, cp, u)) {
+                break;
+            }
+            i += w;
+        }
+    }
+    if (which != 1) {
+        while (j > i) {
+            /* Scan back to the lead byte of the final code point. */
+            int64_t lead = j - 1;
+            while (lead > i && ((unsigned char)p[lead] & 0xC0) == 0x80) {
+                lead--;
+            }
+            unsigned char c = (unsigned char)p[lead];
+            int w = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+            uint32_t u = c;
+            if (w > 1) {
+                u = c & (0xFF >> (w + 1));
+                for (int k = 1; k < w; k++) {
+                    u = (u << 6) | ((unsigned char)p[lead + k] & 0x3F);
+                }
+            }
+            if (!ps_chars_has_cp(cn, cp, u)) {
+                break;
+            }
+            j = lead;
+        }
+    }
+    ps_buf_copy(out, p + i, j - i);
+}
+
+void ps_buf_strip_chars(int64_t n, const char *p, int64_t cn, const char *cp, int64_t which, PsBuf *out) {
+    int64_t i = 0;
+    int64_t j = n;
+    if (which != 2) {
+        while (i < j && memchr(cp, (unsigned char)p[i], (size_t)cn) != NULL) {
+            i++;
+        }
+    }
+    if (which != 1) {
+        while (j > i && memchr(cp, (unsigned char)p[j - 1], (size_t)cn) != NULL) {
+            j--;
+        }
+    }
+    ps_buf_copy(out, p + i, j - i);
+}
+
 /* bytes forms of the search helpers (#1424): one index is one byte, so the
    scan runs over n directly and the returned offset needs no code-point
    conversion. The empty needle matches between bytes (len + 1 for count). */
@@ -745,6 +1320,29 @@ int64_t ps_buf_rfind(int64_t n, const char *p, int64_t sn, const char *sp) {
         }
     }
     return -1;
+}
+
+/* bytes.rindex: scan from the end, raising where rfind answers -1. */
+int64_t ps_buf_rindex(int64_t n, const char *p, int64_t sn, const char *sp) {
+    int64_t at = ps_buf_rfind(n, p, sn, sp);
+    if (at < 0) {
+        ps_raise_cstr(PS_VALUE, "subsection not found");
+    }
+    return at;
+}
+
+/* str.rindex: scan from the end in bytes, answer the code-point index,
+   raising where rfind answers -1. */
+int64_t ps_str_rindex(int64_t n, const char *p, int64_t sn, const char *sp) {
+    if (sn == 0) {
+        return ps_str_nchars(n, p);
+    }
+    for (int64_t i = n - sn; i >= 0; i--) {
+        if (memcmp(p + i, sp, (size_t)sn) == 0) {
+            return ps_str_nchars(i, p);
+        }
+    }
+    ps_raise_cstr(PS_VALUE, "substring not found");
 }
 
 int64_t ps_buf_count(int64_t n, const char *p, int64_t sn, const char *sp) {

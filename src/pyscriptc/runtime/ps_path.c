@@ -1455,6 +1455,173 @@ void ps_path_with_name(PsPath *path, int64_t n, const char *s, PsPath *out) {
     ps_path_join(parts, 2, &out->path);
 }
 
+/* append bytes onto a copied PsBuf, reallocating: the dynamic error
+   messages and the swapped-suffix join build their text piecewise. */
+static void ps_cat(PsBuf *buf, int64_t n, const char *s) {
+    char *q = malloc((size_t)(buf->len + n) + 1);
+    if (q == NULL) {
+        abort();
+    }
+    if (buf->len > 0) {
+        memcpy(q, buf->data, (size_t)buf->len);
+    }
+    if (n > 0) {
+        memcpy(q + buf->len, s, (size_t)n);
+    }
+    q[buf->len + n] = '\0';
+    buf->len += n;
+    buf->data = q;
+}
+
+/* anchor: the root of an absolute path, empty for a relative one. POSIX
+   keeps exactly two leading slashes; three or more collapse to one. */
+void ps_path_anchor(PsPath *path, PsBuf *out) {
+    int64_t n = path->path.len;
+    const char *s = path->path.data;
+    if (n == 0 || !IS_DIR_SEP(s[0])) {
+        ps_buf_copy(out, "", 0);
+        return;
+    }
+    if (n >= 2 && IS_DIR_SEP(s[1]) && (n == 2 || !IS_DIR_SEP(s[2]))) {
+        ps_buf_copy(out, "//", 2);
+        return;
+    }
+    ps_buf_copy(out, "/", 1);
+}
+
+/* `p.with_suffix(s)` swaps the basename's last suffix. CPython raises
+   ValueError for a suffix that neither is empty nor starts with '.', and
+   for a path whose name is empty. */
+void ps_path_with_suffix(PsPath *path, int64_t n, const char *s, PsPath *out) {
+    int64_t i;
+    if (n > 0 && s[0] != '.') {
+        PsBuf msg;
+        msg.len = 0;
+        msg.data = 0;
+        ps_cat(&msg, 16, "Invalid suffix '");
+        ps_cat(&msg, n, s);
+        ps_cat(&msg, 1, "'");
+        ps_raise_msg(PS_VALUE, msg.len, msg.data);
+    }
+    if (n > 1) {
+        for (i = 1; i < n; i++) {
+            if (IS_DIR_SEP(s[i])) {
+                ps_raise_cstr(PS_VALUE, "Invalid suffix");
+            }
+        }
+    }
+    PsBuf base;
+    ps_path_base(path->path.len, path->path.data, &base);
+    if (base.len == 0) {
+        PsBuf msg;
+        msg.len = 0;
+        msg.data = 0;
+        ps_cat(&msg, 11, "PosixPath('");
+        ps_cat(&msg, path->path.len, path->path.data);
+        ps_cat(&msg, 20, "') has an empty name");
+        ps_raise_msg(PS_VALUE, msg.len, msg.data);
+    }
+    PsSeq *ext_parts = ps_path_splitext(base.len, base.data);
+    PsBuf stem;
+    ps_seq_get(ext_parts, 0, &stem);
+    PsBuf joined;
+    joined.len = 0;
+    joined.data = 0;
+    ps_cat(&joined, stem.len, stem.data);
+    ps_cat(&joined, n, s);
+    PsBuf dir;
+    ps_path_dir(path->path.len, path->path.data, &dir);
+    PsBuf parts[2];
+    parts[0] = dir;
+    parts[1] = joined;
+    ps_path_join(parts, 2, &out->path);
+}
+
+/* posixpath.commonpath: the longest leading chain of components every
+   path shares. Mixing absolute and relative paths or an empty sequence
+   raises CPython's ValueError. */
+void ps_path_commonpath(PsSeq *paths, PsBuf *out) {
+    if (paths->len == 0) {
+        ps_raise_cstr(PS_VALUE, "commonpath() arg is an empty sequence");
+    }
+    if (paths->elem != (int64_t)sizeof(PsBuf)) {
+        ps_raise_cstr(PS_VALUE, "commonpath takes a list of str");
+    }
+    int64_t absolute = -1;
+    /* The shortest component count bounds the walk; keep the first path's
+       bytes as the reference. */
+    PsBuf ref;
+    memcpy(&ref, paths->data, sizeof(PsBuf));
+    for (int64_t i = 0; i < paths->len; i++) {
+        PsBuf piece;
+        memcpy(&piece, (char *)paths->data + (size_t)i * sizeof(PsBuf), sizeof(PsBuf));
+        int abs_i = piece.len > 0 && IS_DIR_SEP(piece.data[0]) ? 1 : 0;
+        if (absolute == -1) {
+            absolute = abs_i;
+        } else if (abs_i != absolute) {
+            ps_raise_cstr(PS_VALUE, "Can't mix absolute and relative paths");
+        }
+    }
+    /* Walk the reference component by component; the common chain ends at
+       the first component any other path lacks or spells differently. */
+    int64_t end = 0;
+    int64_t pos = 0;
+    if (absolute) {
+        pos = 1;
+        end = 1;
+    }
+    while (pos <= ref.len) {
+        int64_t comp_end = pos;
+        while (comp_end < ref.len && !IS_DIR_SEP(ref.data[comp_end])) {
+            comp_end++;
+        }
+        int64_t comp_len = comp_end - pos;
+        if (comp_len == 0 && pos >= ref.len) {
+            break;
+        }
+        int shared = 1;
+        for (int64_t i = 1; i < paths->len; i++) {
+            PsBuf piece;
+            memcpy(&piece, (char *)paths->data + (size_t)i * sizeof(PsBuf), sizeof(PsBuf));
+            /* The piece must carry this same component at this same offset:
+               identical bytes and a separator-or-end on both sides. */
+            if (pos + comp_len > piece.len) {
+                shared = 0;
+                break;
+            }
+            if (comp_len > 0 && memcmp(piece.data + pos, ref.data + pos, (size_t)comp_len) != 0) {
+                shared = 0;
+                break;
+            }
+            int64_t after = pos + comp_len;
+            /* The bytes match, but the component only aligns when the piece
+               ends it here too: end-of-string or a separator, never a
+               longer component (`ab` inside `abc`). */
+            if (after < piece.len && !IS_DIR_SEP(piece.data[after])) {
+                shared = 0;
+                break;
+            }
+        }
+        if (!shared) {
+            break;
+        }
+        end = comp_end;
+        pos = comp_end + 1;
+        if (comp_end >= ref.len) {
+            break;
+        }
+    }
+    if (end == 0 || (absolute && end == 1)) {
+        ps_buf_copy(out, absolute ? "/" : "", absolute ? 1 : 0);
+        return;
+    }
+    /* Trim a trailing separator the walk stopped on. */
+    while (end > (absolute ? 1 : 0) && IS_DIR_SEP(ref.data[end - 1])) {
+        end--;
+    }
+    ps_buf_copy(out, ref.data, end);
+}
+
 /* `p.mkdir(mode, parents, exist_ok)`: parents walks the path like makedirs;
    exist_ok only forgives an existing leaf that is itself a directory. */
 
