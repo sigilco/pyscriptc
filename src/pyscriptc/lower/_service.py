@@ -41,21 +41,24 @@ def _fail(node: ast.AST, code: str, message: str, filename: str) -> None:
     raise Fence(code, message, span_of(node, filename), None)
 
 
-def _serve_names(tree: ast.Module) -> tuple[set[str], list[ast.stmt]]:
-    """The local names `serve` is bound under, from the service from-import.
+def _serve_names(tree: ast.Module) -> tuple[set[str], set[str], list[ast.stmt]]:
+    """The local names `serve` and `App` are bound under, from the service
+    from-import.
 
-    Returns (names, import statements to drop). Any other import spelling of
-    the service module is a fence: the intrinsic needs the direct name.
+    Returns (serve names, app class names, import statements to drop). Any
+    other import spelling of the service module is a fence: the intrinsic
+    needs the direct name.
     """
     names: set[str] = set()
+    app_names: set[str] = set()
     drop: list[ast.stmt] = []
     for stmt in tree.body:
         if isinstance(stmt, ast.ImportFrom) and stmt.module == SERVICE_MODULE and not stmt.level:
             for alias in stmt.names:
                 if alias.name == "serve":
                     names.add(alias.asname or alias.name)
-                else:
-                    names.add("")  # ignored member; the import row still drops
+                elif alias.name == "App":
+                    app_names.add(alias.asname or alias.name)
             drop.append(stmt)
         elif isinstance(stmt, ast.Import) and any(a.name == SERVICE_MODULE for a in stmt.names):
             # `import pyscriptc.service` binds a module object the intrinsic
@@ -66,7 +69,7 @@ def _serve_names(tree: ast.Module) -> tuple[set[str], list[ast.stmt]]:
                 span_of(stmt, ""),
                 None,
             )
-    return names, drop
+    return names, app_names, drop
 
 
 def _find_serve_calls(tree: ast.Module, names: set[str]) -> list[ast.Expr]:
@@ -254,8 +257,8 @@ def _handler_info(
 
 
 def _parse_routes(entries: list[ast.expr], tree: ast.Module, filename: str) -> list[dict[str, object]]:
-    functions = {stmt.name: stmt for stmt in tree.body if isinstance(stmt, ast.FunctionDef)}
     routes: list[dict[str, object]] = []
+    functions = {stmt.name: stmt for stmt in tree.body if isinstance(stmt, ast.FunctionDef)}
     for entry in entries:
         if not isinstance(entry, ast.Tuple) or len(entry.elts) != 3:
             _fail(entry, "PS2003", "serve route entries are (method, path, handler) triples", filename)
@@ -275,7 +278,7 @@ def _parse_routes(entries: list[ast.expr], tree: ast.Module, filename: str) -> l
         assert isinstance(path_node.value, str)
         segments = _segments(path_node.value, path_node, filename)
         info = _handler_info(fn, segments, method, entry, filename)  # type: ignore[arg-type]
-        routes.append({"method": method, "path": path_node.value, "segments": segments, "handler": info})
+        routes.append({"method": method, "path": path_node.value, "segments": segments, "handler": info, "status": 200})
     return routes
 
 
@@ -396,16 +399,17 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
         call_args.append(f"{bname}=__ps_body")
     ret: str = handler["return"]  # type: ignore[assignment]
     fname: str = handler["name"]  # type: ignore[assignment]
+    status = route.get("status", 200)
     args_text = ", ".join(call_args)
     if ret == "str":
         lines += [
             f"            __ps_result: str = {fname}({args_text})",
-            "            __ps_svc_respond(self, 200, __ps_result)",
+            f"            __ps_svc_respond(self, {status}, __ps_result)",
         ]
     else:
         lines += [
             f"            __ps_result_m: {ret} = {fname}({args_text})",
-            "            __ps_svc_respond(self, 200, json.dumps(__ps_result_m))",
+            f"            __ps_svc_respond(self, {status}, json.dumps(__ps_result_m))",
         ]
     lines.append("            return")
     return lines
@@ -459,14 +463,111 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
     return "\n".join(out) + "\n"
 
 
+def _app_instances(tree: ast.Module, app_names: set[str]) -> tuple[dict[str, ast.stmt], list[ast.stmt]]:
+    """The `x = App()` module assignments: instance name to its statement,
+    plus the statements to drop from the rewritten tree."""
+    instances: dict[str, ast.stmt] = {}
+    drop: list[ast.stmt] = []
+    for stmt in tree.body:
+        if (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Name)
+            and stmt.value.func.id in app_names
+            and not stmt.value.args
+            and not stmt.value.keywords
+        ):
+            instances[stmt.targets[0].id] = stmt
+            drop.append(stmt)
+    return instances, drop
+
+
+def _decorator_routes(
+    tree: ast.Module, instances: dict[str, ast.stmt], filename: str
+) -> tuple[list[dict[str, object]], dict[str, list[ast.expr]]]:
+    """The routes the `@app.verb(path, status_code=...)` decorators declare,
+    in source order.
+
+    Returns the route entries as (method, path, handler name, status) plus,
+    per function name, the decorator nodes to strip. The spelling is
+    FastAPI's own, read syntactically: the compiler composes the dispatch
+    statically and the decorator never exists at runtime.
+    """
+    routes: list[dict[str, object]] = []
+    strip: dict[str, list[ast.expr]] = {}
+    for stmt in tree.body:
+        if not isinstance(stmt, ast.FunctionDef):
+            continue
+        for dec in stmt.decorator_list:
+            if not (
+                isinstance(dec, ast.Call)
+                and isinstance(dec.func, ast.Attribute)
+                and isinstance(dec.func.value, ast.Name)
+                and dec.func.value.id in instances
+            ):
+                continue
+            method = dec.func.attr.upper()
+            if method not in _METHODS:
+                _fail(dec, "PS2003", f"serve method {method} is not one of {sorted(_METHODS)}", filename)
+            if len(dec.args) != 1 or not (isinstance(dec.args[0], ast.Constant) and isinstance(dec.args[0].value, str)):
+                _fail(dec, "PS2003", f"serve @{dec.func.attr} takes the path as one str constant", filename)
+            status = 200
+            for keyword in dec.keywords:
+                if keyword.arg == "status_code":
+                    if not (
+                        isinstance(keyword.value, ast.Constant)
+                        and isinstance(keyword.value.value, int)
+                        and not isinstance(keyword.value.value, bool)
+                    ):
+                        _fail(keyword.value, "PS2003", "serve status_code is an int constant", filename)
+                    status = keyword.value.value
+                else:
+                    _fail(dec, "PS2003", f"serve @{dec.func.attr} keyword {keyword.arg} is not lowered", filename)
+            path = dec.args[0].value
+            assert isinstance(path, str)
+            segments = _segments(path, dec, filename)
+            info = _handler_info(stmt, segments, method, dec, filename)
+            routes.append({"method": method, "path": path, "segments": segments, "handler": info, "status": status})
+            strip.setdefault(stmt.name, []).append(dec)
+    return routes, strip
+
+
+def _strip_decorators(tree: ast.Module, strip: dict[str, list[ast.expr]], filename: str) -> None:
+    """Remove the service decorators from their functions: the composition
+    consumed them at compile time, and leaving one would lower a runtime
+    call to a method that does not exist."""
+    for stmt in tree.body:
+        if isinstance(stmt, ast.FunctionDef) and stmt.name in strip:
+            drop = strip[stmt.name]
+            stmt.decorator_list = [dec for dec in stmt.decorator_list if dec not in drop]
+
+
 def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
     """The serve() desugar: rewrite every compile-time route composition in
     the module tree into the generated service. No serve spelling, no work.
+
+    Two spellings compose the same table: the explicit `serve(routes)` list
+    of triples, and the FastAPI decorator spelling - `app = App()` plus
+    `@app.get("/users/{id}")` on the handlers, closed by `serve(app)`. The
+    decorators are read syntactically and stripped: they never exist at
+    runtime, the composition is static either way.
     """
-    names, drop_imports = _serve_names(tree)
-    if not names:
-        return tree
+    names, app_names, drop_imports = _serve_names(tree)
     names.discard("")
+    app_names.discard("")
+    instances, drop_apps = _app_instances(tree, app_names)
+    dec_routes, strip = _decorator_routes(tree, instances, filename)
+    if not names and not instances:
+        return tree
+    if not names and instances:
+        raise Fence(
+            "PS2002",
+            ("the service App is created but serve is never called at module level (issue #1676)"),
+            span_of(drop_imports[0], filename),
+            None,
+        )
     calls = _find_serve_calls(tree, names)
     if not calls:
         # The import without a call is a spelling error worth naming: the
@@ -486,8 +587,33 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
         )
     call_stmt = calls[0]
     node: ast.Call = call_stmt.value  # type: ignore[assignment]
-    entries, drop_assign = _route_list(node, tree, filename)
-    routes = _parse_routes(entries, tree, filename)
+    drop_assign: ast.stmt | None = None
+    routes: list[dict[str, object]] = []
+    if node.args and isinstance(node.args[0], ast.Name) and node.args[0].id in instances:
+        # serve(app): the decorator spelling's close. The routes are the
+        # ones the decorators declared, in source order.
+        routes = dec_routes
+        if not routes:
+            raise Fence(
+                "PS2002",
+                f"serve({node.args[0].id}) composes no routes: no @app.<verb> decorator was found (issue #1676)",
+                span_of(node, filename),
+                None,
+            )
+        _strip_decorators(tree, strip, filename)
+    else:
+        if dec_routes:
+            raise Fence(
+                "PS2002",
+                (
+                    "the service composes one way per program: either the route table or the decorators, "
+                    "not both (issue #1676)"
+                ),
+                span_of(node, filename),
+                None,
+            )
+        entries, drop_assign = _route_list(node, tree, filename)
+        routes = _parse_routes(entries, tree, filename)
     host = "127.0.0.1"
     port = 8000
     for keyword in node.keywords:
@@ -509,7 +635,7 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
     generated = ast.parse(source)
     body: list[ast.stmt] = []
     for stmt in tree.body:
-        if stmt in drop_imports or stmt is drop_assign:
+        if stmt in drop_imports or stmt is drop_assign or stmt in drop_apps:
             continue
         if stmt is call_stmt:
             body.extend(generated.body)

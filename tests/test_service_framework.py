@@ -435,3 +435,103 @@ def test_bool_query_param_fences(tmp_path: Path) -> None:
         'serve([("GET", "/search", search)])\n',
     )
     assert "PS2003" in err and "bool" in err
+
+
+DECORATOR = """
+import json
+from dataclasses import dataclass
+from pyscriptc.service import App, serve
+
+
+@dataclass
+class User:
+    name: str
+    age: int
+
+
+app = App()
+
+
+@app.get("/users/{id}")
+def get_user(id: int) -> User:
+    return User(name="ada", age=id)
+
+
+@app.post("/users", status_code=201)
+def create_user(body: User) -> User:
+    return body
+
+
+@app.get("/health")
+def health() -> str:
+    return '{"status":"ok"}'
+
+
+serve(app, port=8477)
+"""
+
+
+@pytest.fixture()
+def decorator_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svcdec.py", DECORATOR)
+    if binary is None:
+        pytest.fail("the decorator probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8477"
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_decorator_get_route(decorator_service) -> None:
+    status, body = fetch(decorator_service + "/users/36")
+    assert status == 200
+    assert json.loads(body)["age"] == 36
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_decorator_status_code_honored(decorator_service) -> None:
+    status, body = fetch(decorator_service + "/users", {"name": "x", "age": 3})
+    assert status == 201
+    assert json.loads(body)["age"] == 3
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_decorator_str_route(decorator_service) -> None:
+    status, body = fetch(decorator_service + "/health")
+    assert status == 200
+    assert json.loads(body)["status"] == "ok"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_decorator_404_still_falls_through(decorator_service) -> None:
+    status, _ = fetch(decorator_service + "/nope")
+    assert status == 404
+
+
+def test_app_without_serve_call_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "noappclose.py",
+        "from pyscriptc.service import App\n\napp = App()\n\ndef health() -> str:\n    return 'ok'\n",
+    )
+    assert "PS2002" in err and "never called" in err
+
+
+def test_mixed_spellings_fence(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "mixed.py",
+        "from pyscriptc.service import App, serve\n\n"
+        "app = App()\n\n"
+        '@app.get("/a")\n'
+        "def a() -> str:\n"
+        "    return 'a'\n\n"
+        "def b() -> str:\n"
+        "    return 'b'\n\n"
+        'serve([("GET", "/b", b)])\n',
+    )
+    assert "PS2002" in err and "not both" in err
