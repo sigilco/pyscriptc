@@ -391,7 +391,11 @@ def test_self_census_ballpark() -> None:
     # Extension-module output (#1236): extmod.py (the glue generator, about
     # 460 lines) and the CLI wiring take the census to 108,114, so the
     # ceiling moves to 109k.
-    assert 11_000 <= census["lines"] <= 109_000
+    # The serve() framework (#1676): lower/_service.py (the compile-time
+    # route composition, about 800 lines), the urllib client headers and
+    # the json model tables take the census to 109,741, so the ceiling
+    # moves to 111k.
+    assert 11_000 <= census["lines"] <= 111_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
