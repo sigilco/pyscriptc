@@ -134,7 +134,15 @@ def run_one(row: dict[str, object]) -> str:
         return "pass" if str(row["expect_exc"]) in proc.stderr else "raised-other"
     if row["kind"] == "raises":
         return "compiled"
-    return "pass" if proc.stdout.strip() == oracle(row) else "wrong-output"
+    # Issue #1191: the oracle answers twice. A probe whose own oracle
+    # disagrees with itself across runs is nondeterministic (hash ordering,
+    # time, addresses), and judging the compiled output against one sample
+    # quietly biases the denominator; it records flaky instead.
+    first = oracle(row)
+    second = oracle(row)
+    if first != second:
+        return "flaky"
+    return "pass" if proc.stdout.strip() == first else "wrong-output"
 
 
 def outcome_row(row: dict[str, object], outcome: str) -> dict[str, str]:
