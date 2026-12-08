@@ -1056,6 +1056,18 @@ ROWS: list[dict[str, Any]] = [
         "d116_float_ratio_range.py",
         docs=f"{DOC}#116",
     ),
+    _row(
+        "D117",
+        "the pyscriptc_crypto adapter curates the OpenSSL surface: AES-GCM keys exactly 16/24/32 bytes "
+        "and nonces exactly 12, authentication failure is ValueError without the cryptography package "
+        "taxonomy, HKDF-SHA256 caps at 8160 bytes, key loading is unencrypted PEM only, verify answers "
+        "int not bool",
+        None,
+        docs=f"{DOC}#117",
+        note="the surface has no CPython counterpart, so the pinned NIST CAVP and RFC 5869 vectors plus "
+        "the validation and authentication-failure behavior live in tests/test_ffi_crypto_adapter.py "
+        "rather than in a probe the pinned oracle can run",
+    ),
 ]
 
 
