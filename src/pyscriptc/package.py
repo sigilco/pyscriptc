@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import os
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -264,6 +265,12 @@ def _lower_units(
     """
 
     root_set = roots if roots is not None else RootSet()
+    # The native-plane data rebase (issue #1635): a program compile with
+    # sibling data files threads the compile-time root and the program name
+    # into every unit, so `__file__` and the constants folded from it emit
+    # the relocation rebase instead of the bare frozen path.
+    data_rebase_root = os.path.abspath(str(root)) if staged_data else ""
+    data_rebase_name = root.name if staged_data else ""
 
     # A bridge is built per file: mypy's TypeMap covers one module, so a
     # package tree runs the checker once per unit and lowering consults the
@@ -400,6 +407,8 @@ def _lower_units(
                         bridge_for=bridge_for,
                         dep_cache=dep_cache,
                         ir_ctx=ir_ctx,
+                        data_rebase_root=data_rebase_root,
+                        data_rebase_name=data_rebase_name,
                     )
                 # boxed:begin
                 needs_island = needs_island or _boxed.unit_needs_island(module)
@@ -462,16 +471,7 @@ def _lower_units(
                 if not _note_unit_failure(unit_failures, path, exc):
                     raise
     _finish_dep_cache(dep_cache)
-    # boxed:begin
-    # A program with sibling data files rides the whole-program island
-    # even when every module lowers native: the native plane freezes
-    # `__file__` at the compile-time path, and only the island bootstrap's
-    # origin rebase finds the staged copy after a relocation (issue #665;
-    # the native-plane rebase is the follow-up). Without the force the
-    # staging never happens and a relocated binary reads a tree that is
-    # gone. Programs without sibling files keep the native lanes.
-    data_relocation = bool(staged_data) and _boxed.definitions_tier()
-    if program and (needs_island or fences or data_relocation):
+    if program and (needs_island or fences):
         # The per-module plane split: the entry's own top level decides
         # whether the program can keep both lanes. An entry whose top level
         # runs island-side has no native entry to call, so the program runs
@@ -486,8 +486,7 @@ def _lower_units(
         # double) and an island function reading `__file__` unresolved.
         # Such a program runs whole island-side, as before.
         split_ready = (
-            not data_relocation
-            and not plane_top_island
+            not plane_top_island
             and (island_modules or island_group)
             # The entry itself rides the island group: the group's bootstrap
             # imports it under its real name, so its main guard stays closed
@@ -666,6 +665,8 @@ def _lower_one_unit(
     bridge_for: Callable[[Path], Any],
     dep_cache: _depir.DepIrCache | None,
     ir_ctx: dict[str, Any] | None,
+    data_rebase_root: str = "",
+    data_rebase_name: str = "",
 ) -> tuple[dict[str, Any], int, list[dict[str, Any]]]:
     """Lower one unit of the real pass: its module, the exception codes it used, its module fences.
 
@@ -679,6 +680,8 @@ def _lower_one_unit(
     if program:
         tree = _inject_inits(tree, owners.get(name, []), exports, name, is_package)
     lowerer = Lowerer(str(path), text, target=target, config=config)
+    lowerer.data_rebase_root = data_rebase_root
+    lowerer.data_rebase_name = data_rebase_name
     lowerer.module_name = name
     lowerer.is_package = is_package
     lowerer.package = exports
