@@ -80,6 +80,7 @@ def auth(method: str, path: str) -> int:
         return 403
     return 0
 
+
 app.use(auth)
 ```
 
@@ -92,6 +93,7 @@ def cors(method: str, path: str) -> dict[str, str]:
     h: dict[str, str] = {}
     h["Access-Control-Allow-Origin"] = "*"
     return h
+
 
 app.use(cors)
 ```
