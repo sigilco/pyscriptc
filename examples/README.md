@@ -17,5 +17,7 @@ Programs a person can compile are documented in [Example programs](https://pyscr
 | `ndarray_demo.py` | the `pyscriptc_ndarray` subset: `--call run` prints one line per group |
 | `web/flask_app.py` | a Flask app: `--island` serves `/` and `/health` on one binary |
 | `web/fastapi_app.py` | a FastAPI app: `--island` serves `/` and `/health` on one binary |
+| `users_service.py` | the compile-native service framework: validated JSON POSTs, query params, middleware hooks, the raw-body escape hatch |
+| `agent_service.py` | the agentic loop in one binary: a validated endpoint whose handler calls an OpenAI-shaped LLM API over TLS |
 
 The other files here are the compiler corpus: `gates_*.py`, `wave_probe.py`, `rest_probe.py`, `sum_squares.py`, and the `fence_*.py` programs that are supposed to be refused.
