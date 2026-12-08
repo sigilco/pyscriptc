@@ -256,10 +256,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     compile_parser.add_argument(
         "--emit",
-        choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding"),
+        choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
         default="llvm",
         help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
-        "bin, lib or binding; default llvm",
+        "bin, lib, binding or ext (a CPython extension module); default llvm",
     )
     compile_parser.add_argument(
         "--out-dir",
@@ -1854,10 +1854,10 @@ def _require_sanitize(args: argparse.Namespace) -> list[str]:
     names: list[str] = _sanitize_list(getattr(args, "sanitize", None))
     if not names:
         return []
-    if args.emit not in ("bin", "binding"):
+    if args.emit not in ("bin", "binding", "ext"):
         raise IRError(
             "--sanitize needs a linked binary or shared library, "
-            f"so it works with --emit bin/binding only (got --emit {args.emit})"
+            f"so it works with --emit bin/binding/ext only (got --emit {args.emit})"
         )
     if args.target is not None:
         raise IRError("--sanitize cannot cross-compile: the sanitizer runtime must match the host")
@@ -1929,7 +1929,7 @@ def _toolchain_hint() -> str:
 def _require_toolchain(args: argparse.Namespace) -> None:
     """Fail before any work when the requested output needs a C driver that is not on PATH."""
     _load_compiler()
-    if not (args.run or args.emit in ("asm", "obj", "bin", "lib", "binding")):
+    if not (args.run or args.emit in ("asm", "obj", "bin", "lib", "binding", "ext")):
         return
     if args.emit == "lib":
         # The library mode resolves its own toolchain (the Xcode SDK clang or
@@ -2617,9 +2617,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         state["stage"] = "emit"
         dbg.begin("emit_llvm")
         emit_fn = emit_llvm
-        extra: dict[str, Any] = {"binding": args.emit == "binding"}
+        extra: dict[str, Any] = {"binding": args.emit in ("binding", "ext")}
         mir_lane = False
-        if args.emit != "binding":
+        if args.emit not in ("binding", "ext"):
             # The R4 strangler lane: HIR lowers to MIR and the LLVM text is
             # emitted from the MIR leaf slice. Opt-in only (PYSC_MIR); the
             # direct path stays the default. Imported lazily so the default
@@ -2782,6 +2782,90 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             )
             dbg.end("binding")
             print(str(binding_path))
+            return 0
+        if args.emit == "ext":
+            from pyscriptc import binding, extmod
+
+            state["stage"] = "ext"
+            dbg.begin("ext")
+            if args.target is not None:
+                raise IRError(
+                    "--emit ext builds for the importing interpreter on this host; "
+                    "cross-compiled extension modules are not supported yet (drop --target)"
+                )
+            base = Path(args.output) if args.output else _artifact_base(args, source_path)
+            stem = base.stem.removesuffix("_ext")
+            extmod.check_ext_module_name(stem)
+            shlib_path = base.parent / extmod.ext_module_filename(stem)
+
+            # The exported surface and the scalar-ABI LLVM shim are the
+            # binding one's; what changes is the caller: a generated C
+            # extension glue (real PyCFunctions over the limited C API)
+            # instead of a ctypes loader. The same zero-island contract
+            # holds: an extension is imported into a CPython process, and
+            # embedding a second interpreter inside it is meaningless.
+            ext_parts: tuple[list[dict[str, Any]], list[tuple[str, str]]] = binding.analyze_binding(module)
+            ext_emitted: list[dict[str, Any]] = ext_parts[0]
+            ext_skipped: list[tuple[str, str]] = ext_parts[1]
+            ext_island: list[tuple[str, str]] = binding.island_binding_violations(ext_emitted, fallback_map)
+            if ext_island:
+                detail = "; ".join(f"{name}: {reason}" for name, reason in ext_island)
+                raise ExportBoundaryError(
+                    "extension modules are zero-island; every exported call and the module initialization "
+                    f"must stay native ({detail})"
+                )
+            dbg.set_binding(ext_emitted, ext_skipped)
+            glue_path = base.parent / f"{stem}_ext.c"
+            glue_path.parent.mkdir(parents=True, exist_ok=True)
+            _write_text(glue_path, extmod.render_ext_glue(stem, ext_emitted))
+            ext_ll_path = base.parent / f"{stem}_extbinding.ll"
+            llvm_text = ll_path.read_text(encoding="utf-8")
+            _write_text(ext_ll_path, llvm_text.rstrip() + "\n\n" + binding.render_binding_llvm_shim(ext_emitted))
+
+            ext_link_flags: list[str] = [flag for manifest in manifests for flag in manifest.link_flags()]
+            if sys.platform == "darwin":
+                # The Python symbols resolve from the host interpreter at
+                # import time, like every extension module on macOS.
+                ext_link_flags.append("-undefined")
+                ext_link_flags.append("dynamic_lookup")
+
+            link_binary(
+                ext_ll_path,
+                shlib_path,
+                driver=args.driver or "clang",
+                target=args.target,
+                record=dbg.commands,
+                link_driver=args.linker,
+                sanitize=sanitize,
+                timings=dbg.timings_map,
+                debug_info=debug_info,
+                compile_units=[
+                    *(unit for manifest in manifests for unit in manifest.compile_units()),
+                    glue_path,
+                ],
+                link_units=[unit for manifest in manifests for unit in manifest.link_units()],
+                link_flags=ext_link_flags,
+                include_dirs=[
+                    *(
+                        directory
+                        for manifest in manifests
+                        if manifest.sources
+                        for directory in manifest.include_dir_list()
+                    ),
+                    extmod.python_include_dir(),
+                ],
+                shared=True,
+            )
+
+            outputs["ext"] = str(shlib_path)
+            log.info(
+                "emit.ext",
+                output=str(shlib_path),
+                emitted=len(ext_emitted),
+                skipped=len(ext_skipped),
+            )
+            dbg.end("ext")
+            print(str(shlib_path))
             return 0
         if args.emit in ("asm", "obj"):
             suffix: str = ".s" if args.emit == "asm" else ".o"
