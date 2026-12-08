@@ -203,9 +203,9 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
     if "re" in needed:
         lines.extend(
             [
-                "declare ptr @ps_re_findall(i64, ptr, i64, ptr)",
-                "declare void @ps_re_sub(i64, ptr, i64, ptr, i64, ptr, ptr)",
-                "declare ptr @ps_re_split(i64, ptr, i64, ptr)",
+                "declare ptr @ps_re_findall(i64, ptr, i64, ptr, i64)",
+                "declare void @ps_re_sub(i64, ptr, i64, ptr, i64, ptr, i64, i64, ptr)",
+                "declare ptr @ps_re_split(i64, ptr, i64, ptr, i64, i64)",
                 "declare void @ps_re_escape(i64, ptr, ptr)",
             ]
         )
