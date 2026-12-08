@@ -1011,6 +1011,7 @@ class Pt(NamedTuple):
 @@
 p: Pt = Pt(1, "a")
 y: int = p.x''',
+  'v: typing.Literal["a"] = "a"',
 ]
 no = [
   ["Any annotation", 'y: typing.Any = n', "PS1104"],
@@ -1020,7 +1021,6 @@ no = [
     return 0
 @@
 y: int = take(1.5)''', "PS1003"],
-  ["Literal annotation", 'v: typing.Literal["a"] = "a"', "PS1103"],
   ["Self return", '''from typing import Self
 class B:
     def add(self) -> Self:
