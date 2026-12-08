@@ -387,16 +387,24 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
             '                __ps_svc_respond(self, 400, \'{"error":"missing content length"}\', __ps_headers)',
             "                return",
             "            __ps_raw = self.rfile.read(int(__ps_length_raw))",
-            "            try:",
-            f"                __ps_body: {btype} = json.loads(__ps_raw.decode())",
-            "            except ValueError as __ps_exc:",
-            "                __ps_svc_respond(",
-            "                    self, 422,",
-            '                    \'{"error":"validation failed","detail":"\' + str(__ps_exc) + \'"}\',',
-            "                    __ps_headers,",
-            "                )",
-            "                return",
         ]
+        # The raw-body escape hatch: a bytes-typed body param receives the
+        # request body unparsed for what the extraction seam does not cover -
+        # non-JSON payloads, custom validation, manual parsing.
+        if btype == "bytes":
+            lines.append("            __ps_body: bytes = __ps_raw")
+        else:
+            lines += [
+                "            try:",
+                f"                __ps_body: {btype} = json.loads(__ps_raw.decode())",
+                "            except ValueError as __ps_exc:",
+                "                __ps_svc_respond(",
+                "                    self, 422,",
+                '                    \'{"error":"validation failed","detail":"\' + str(__ps_exc) + \'"}\',',
+                "                    __ps_headers,",
+                "                )",
+                "                return",
+            ]
         call_args.append(f"{bname}=__ps_body")
     ret: str = handler["return"]  # type: ignore[assignment]
     fname: str = handler["name"]  # type: ignore[assignment]
