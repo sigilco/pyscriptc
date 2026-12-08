@@ -391,9 +391,7 @@ class StdlibMixin(EmitterBase):
                 kind |= 0x20
             data = fname.encode("utf-8")
             nsym = f"@ps.json.fname.{n}.{index}"
-            self.globals.append(
-                f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
-            )
+            self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
             off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
             defbits = "0"
             hasdef = 0
@@ -457,9 +455,7 @@ class StdlibMixin(EmitterBase):
         else:
             self._abi_decl("ps_json_loads_model", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
             fn = "ps_json_loads_model"
-        self.line(
-            f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(fields)}, i64 {size}, ptr {slot})"
-        )
+        self.line(f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(fields)}, i64 {size}, ptr {slot})")
         return self._load("ptr", slot)
 
     def _json_global(self, typ: dict[str, Any]) -> tuple[str, int]:
