@@ -214,7 +214,7 @@ def refuse_windows_host(target: str | None) -> None:
     host is a different case and stays allowed (issue #420).
     """
 
-    if sys.platform != "win32":
+    if sys.platform != "win32" or os.environ.get("PYSC_PROBE_WIN_HOST"):
         return
     raise IRError(
         "PS4305: emitted programs are not supported on a native Windows host yet: the runtime "

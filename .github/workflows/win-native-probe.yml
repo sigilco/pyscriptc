@@ -27,12 +27,16 @@ jobs:
         run: uv pip install ziglang
       - name: native compile (zig)
         run: uv run python -m pyscriptc compile probe_hello.py --emit bin -o probe_hello.exe
+        env:
+          PYSC_PROBE_WIN_HOST: "1"
       - name: run the binary
         if: success()
         run: .\probe_hello.exe
       - name: native compile (clang driver)
         if: always()
         run: uv run python -m pyscriptc compile probe_hello.py --emit bin -o probe_hello_clang.exe --driver clang
+        env:
+          PYSC_PROBE_WIN_HOST: "1"
       - name: run the clang binary
         if: success()
         run: .\probe_hello_clang.exe
