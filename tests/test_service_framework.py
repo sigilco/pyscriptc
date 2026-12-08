@@ -261,3 +261,86 @@ def test_double_serve_fences(tmp_path: Path) -> None:
         'serve([("GET", "/b", health)])\n',
     )
     assert "PS2002" in err and "once per program" in err
+
+
+VERBS = """
+import json
+from dataclasses import dataclass
+from pyscriptc.service import serve
+
+
+@dataclass
+class Item:
+    name: str
+
+
+def put_item(id: str, body: Item) -> Item:
+    return body
+
+
+def delete_item(id: float) -> str:
+    return '{"deleted":true}'
+
+
+def patch_item(id: int, body: Item) -> Item:
+    return Item(name=body.name + str(id))
+
+
+serve([
+    ("PUT", "/items/{id}", put_item),
+    ("DELETE", "/items/{id}", delete_item),
+    ("PATCH", "/items/{id}", patch_item),
+], port=8473)
+"""
+
+
+def verb_fetch(url: str, method: str, payload: dict | None = None) -> tuple[int, str]:
+    data = json.dumps(payload).encode() if payload is not None else None
+    req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"}, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode()
+
+
+@pytest.fixture()
+def verb_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svcverbs.py", VERBS)
+    if binary is None:
+        pytest.fail("the verbs probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    base = "http://127.0.0.1:8473"
+    import time
+
+    time.sleep(1.0)
+    yield base
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_put_str_param_round_trips(verb_service) -> None:
+    status, body = verb_fetch(verb_service + "/items/abc", "PUT", {"name": "n"})
+    assert status == 200
+    assert json.loads(body)["name"] == "n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_delete_float_param(verb_service) -> None:
+    status, body = verb_fetch(verb_service + "/items/2.5", "DELETE")
+    assert status == 200
+    assert json.loads(body)["deleted"] is True
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_patch_int_param_composes(verb_service) -> None:
+    status, body = verb_fetch(verb_service + "/items/7", "PATCH", {"name": "p"})
+    assert status == 200
+    assert json.loads(body)["name"] == "p7"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_delete_bad_float_is_a_404(verb_service) -> None:
+    status, _ = verb_fetch(verb_service + "/items/xy", "DELETE")
+    assert status == 404
