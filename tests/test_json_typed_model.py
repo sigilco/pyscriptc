@@ -750,3 +750,88 @@ print(u2.role, u2.age)
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_strdef", source)
     assert rc == 0, stderr
     assert stdout == b"user 3\nadmin 5\n"
+
+
+def test_optional_nested_model(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Pet:
+    kind: str
+    age: int
+
+@dataclass
+class User:
+    name: str
+    pet: Pet | None = None
+
+u: User = json.loads('{"name": "x", "pet": {"kind": "cat", "age": 2}}')
+if u.pet is not None:
+    print(u.pet.kind, u.pet.age)
+u2: User = json.loads('{"name": "y"}')
+print(u2.pet)
+u3: User = json.loads('{"name": "z", "pet": null}')
+print(u3.pet)
+print(json.dumps(u))
+print(json.dumps(u2))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_optnest", source)
+    assert rc == 0, stderr
+    assert stdout == (
+        b'cat 2\nNone\nNone\n{"name": "x", "pet": {"kind": "cat", "age": 2}}\n{"name": "y", "pet": null}\n'
+    )
+
+
+def test_optional_nested_constraints_fire(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(ge: int = 0) -> int:
+    return 0
+
+@dataclass
+class Pet:
+    age: Annotated[int, Field(ge=0)]
+
+@dataclass
+class User:
+    name: str
+    pet: Pet | None = None
+
+u: User = json.loads('{"name": "x", "pet": {"age": 2}}')
+print("ok")
+u2: User = json.loads('{"name": "y"}')
+print("absent ok")
+try:
+    bad: User = json.loads('{"name": "z", "pet": {"age": -1}}')
+    print("no raise")
+except ValueError:
+    print("nested constraint raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_optnestc", source)
+    assert rc == 0, stderr
+    assert stdout == b"ok\nabsent ok\nnested constraint raises\n"
+
+
+def test_optional_nested_nonnone_default_fences(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Pet:
+    age: int
+
+@dataclass
+class User:
+    pet: Pet | None = Pet(age=1)
+
+u: User = json.loads("{}")
+print(u.pet)
+"""
+    err = compile_error(tmp_path, "optnestdef.py", source)
+    assert "PS2002" in err

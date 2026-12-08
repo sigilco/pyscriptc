@@ -742,12 +742,29 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                 if (field->kind & 0x20) {
                     /* The nested model field (issue #1666 slice 4): the
                        child object recurses into the same walk, straight
-                       into its own freshly allocated struct. */
+                       into its own freshly allocated struct. The optional
+                       composition rides the opt cell: null leaves the tag
+                       clear, a present object parses into a child struct
+                       whose pointer is the payload. */
                     const PsJsonModel *child = (const PsJsonModel *)(uintptr_t)field->defbits;
-                    char *sub = ps_alloc(child->size);
-                    memset(sub, 0, (size_t)child->size);
-                    ps_parse_model_obj(jp, child->fields, child->nfields, sub);
-                    memcpy(slot, &sub, 8);
+                    if (field->isopt) {
+                        char *cell = ps_alloc(16);
+                        if (jp->i + 4 <= jp->n && memcmp(jp->p + jp->i, "null", 4) == 0) {
+                            jp->i += 4;
+                        } else {
+                            char *sub = ps_alloc(child->size);
+                            memset(sub, 0, (size_t)child->size);
+                            ps_parse_model_obj(jp, child->fields, child->nfields, sub);
+                            memcpy(cell + 8, &sub, 8);
+                            cell[0] = 1;
+                        }
+                        memcpy(slot, &cell, 8);
+                    } else {
+                        char *sub = ps_alloc(child->size);
+                        memset(sub, 0, (size_t)child->size);
+                        ps_parse_model_obj(jp, child->fields, child->nfields, sub);
+                        memcpy(slot, &sub, 8);
+                    }
                 } else if (field->kind & 0x10) {
                     /* The list-of-scalar field (issue #1666 slice 3): the
                        array parses type-directed straight into the seq;

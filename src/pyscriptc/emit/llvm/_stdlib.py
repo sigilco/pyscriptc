@@ -354,7 +354,12 @@ class StdlibMixin(EmitterBase):
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
             if fkind == "class" and ftype.get("optional"):
-                fkind = self._t_kind(ftype["elem"])
+                elemkind = self._t_kind(ftype["elem"])
+                if elemkind == "class":
+                    # The optional nested composition: the child is a model
+                    # of its own, validated by the lower.
+                    continue
+                fkind = elemkind
             elif fkind == "list":
                 fkind = self._t_kind(ftype["elem"])
             elif fkind == "class":
@@ -550,6 +555,30 @@ class StdlibMixin(EmitterBase):
                 childptr = self._load("ptr", childptrslot)
                 childfields = self._json_model_fields(ftype0) or []
                 self._emit_json_constraint_checks(ftype0["name"], childfields, childptr)
+            elif self._t_kind(ftype0) == "class" and ftype0.get("optional") and self._t_kind(ftype0["elem"]) == "class":
+                # The optional nested composition: the child's constraints
+                # check only behind the tag - an absent value is the None
+                # the annotation allows. The payload is the child pointer.
+                optslot = self.tmp()
+                self.line(f"{optslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                cell = self._load("ptr", optslot)
+                otag = self.tmp()
+                self.line(f"{otag} = load i8, ptr {cell}")
+                has = self.tmp()
+                self.line(f"{has} = icmp ne i8 {otag}, 0")
+                check_l = self.fresh("jc.optnest")
+                skip_l = self.fresh("jc.nestskip")
+                self.line(f"br i1 {has}, label %{check_l}, label %{skip_l}")
+                self.terminated = 1
+                self.block(check_l)
+                payl = self.tmp()
+                self.line(f"{payl} = getelementptr i8, ptr {cell}, i64 8")
+                childptr = self._load("ptr", payl)
+                childfields = self._json_model_fields(ftype0["elem"]) or []
+                self._emit_json_constraint_checks(ftype0["elem"]["name"], childfields, childptr)
+                self.line(f"br label %{skip_l}")
+                self.terminated = 1
+                self.block(skip_l)
             constraints = self._json_constraints(field)
             if not constraints and not field.get("literal"):
                 continue
@@ -634,8 +663,10 @@ class StdlibMixin(EmitterBase):
             fkind = self._t_kind(ftype)
             isopt = 1 if fkind == "class" and ftype.get("optional") else 0
             islist = fkind == "list"
-            isnested = fkind == "class" and not isopt
             elemtyp = ftype["elem"] if (isopt or islist) else ftype
+            isnested = (fkind == "class" and not isopt) or (
+                isopt and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
+            )
             kind = 0 if isnested else kinds[self._t_kind(elemtyp)]
             if islist:
                 kind |= 0x10
@@ -650,8 +681,18 @@ class StdlibMixin(EmitterBase):
             factory = field.get("factory")
             default = field.get("default")
             if isnested:
-                child = self._json_model_table(ftype["name"], seen)
+                childtyp = elemtyp if isopt else ftype
+                child = self._json_model_table(childtyp["name"], seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
+                if (
+                    isopt
+                    and isinstance(default, dict)
+                    and default.get("kind") == "const"
+                    and default.get("value") is None
+                ):
+                    # The None default of an optional nested field: the
+                    # runtime writes the zeroed cell, no bits needed.
+                    hasdef = 2
             elif isinstance(factory, dict) and factory.get("name") == "list":
                 hasdef = 3
             elif isinstance(default, dict) and default.get("kind") == "const":

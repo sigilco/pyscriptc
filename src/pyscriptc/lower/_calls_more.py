@@ -507,9 +507,24 @@ class CallsMoreMixin:
             ftype = field["type"]
             fkind = _type_kind(ftype)
             if fkind == "class" and ftype.get("optional"):
-                # The optional scalar arm (issue #1666 slice 2): the cell
-                # shape the runtime writes is the opt record the emitter
-                # already lays out. The element is the scalar.
+                # The optional arm (issue #1666 slice 2): the cell shape the
+                # runtime writes is the opt record the emitter already lays
+                # out. The element is the scalar - or the nested model of
+                # the optional-composition slice, validated against the same
+                # gate with the None default the only one it carries.
+                if _type_kind(ftype["elem"]) == "class":
+                    default = field.get("default")
+                    if field.get("factory") is not None or (
+                        default is not None and default.get("type", {}).get("kind") != "none"
+                    ):
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} is an optional nested model "
+                            "with a non-None default (issue #1666)",
+                        )
+                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
+                    continue
                 fkind = _type_kind(ftype["elem"])
             elif fkind == "class":
                 # The nested model arm (issue #1666 slice 4): the child is
