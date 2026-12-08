@@ -6,11 +6,21 @@ exit codes against the pinned CPython oracle (CRLF normalized: the
 translation is correct Windows text-mode semantics, what CPython-on-Windows
 itself writes to pipes).
 
-Usage: python scripts/win_parity.py
+Usage:
+  python scripts/win_parity.py              build, run under wine, compare
+  python scripts/win_parity.py build DIR    compile probes and record oracle
+                                            outputs into DIR (linux, CI)
+  python scripts/win_parity.py run DIR      execute the binaries in DIR and
+                                            compare against the recorded
+                                            oracle outputs; runs the exes
+                                            directly on Windows, under wine
+                                            elsewhere
 
-Needs wine on PATH and the pinned oracle interpreter. The battery is the
-verification instrument behind divergence 33's verified-Windows-semantics
-claims; extend CASES when a new surface is verified.
+The build/run split is what the CI windows leg uses: the ubuntu job
+cross-compiles and records the oracle, the windows-2022 job downloads the
+artifact and executes the binaries on real Windows, so the parity claim is
+CI-backed rather than wine-local. Extend CASES when a new surface is
+verified.
 """
 
 import concurrent.futures as cf
@@ -36,9 +46,8 @@ def norm(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
 
 
-def one(case: tuple[str, str]) -> tuple[str, str, str]:
-    name, source = case
-    workdir = OUT / name
+def compile_probe(name: str, source: str, workdir: Path) -> tuple[str, str]:
+    """Compile one probe for windows; return (status, detail)."""
     workdir.mkdir(parents=True, exist_ok=True)
     src = workdir / f"probe_{name}.py"
     src.write_text(source, encoding="utf-8")
@@ -65,17 +74,79 @@ def one(case: tuple[str, str]) -> tuple[str, str, str]:
         timeout=300,
     )
     if comp.returncode != 0:
-        return (name, "COMPILE-FAIL", comp.stderr.decode("utf-8", "replace")[:150])
-    run = subprocess.run(["wine", str(exe)], capture_output=True, timeout=120, cwd=workdir, env=ENV)
+        return ("COMPILE-FAIL", comp.stderr.decode("utf-8", "replace")[:150])
+    return ("BUILT", "")
+
+
+def record_oracle(name: str, source: str, workdir: Path) -> None:
+    """Run the oracle on the probe source and record stdout and the exit
+    code; the run side compares against these bytes, which is what makes
+    the windows CI leg an oracle comparison rather than a smoke test."""
+    src = workdir / f"probe_{name}.py"
     want = subprocess.run([oracle(), str(src)], capture_output=True, timeout=60, cwd=workdir)
-    ok = (norm(run.stdout), run.returncode) == (norm(want.stdout), want.returncode)
+    (workdir / "oracle.stdout").write_bytes(want.stdout)
+    (workdir / "oracle.rc").write_text(str(want.returncode), encoding="utf-8")
+
+
+def executor() -> list[str]:
+    if sys.platform == "win32":
+        return []
+    return ["wine"]
+
+
+def run_case(case_dir: Path) -> tuple[str, str, str]:
+    name = case_dir.name
+    exe = case_dir / f"{name}.exe"
+    if not exe.exists():
+        return (name, "MISSING", "no exe in the artifact")
+    run = subprocess.run([*executor(), str(exe.resolve())], capture_output=True, timeout=120, cwd=case_dir, env=ENV)
+    want_out = (case_dir / "oracle.stdout").read_bytes()
+    want_rc = int((case_dir / "oracle.rc").read_text(encoding="utf-8"))
+    ok = (norm(run.stdout), run.returncode) == (norm(want_out), want_rc)
     detail = ""
     if not ok:
         detail = (
-            f"got {norm(run.stdout)[:100]!r} want {norm(want.stdout)[:100]!r} "
-            f"rc {run.returncode}/{want.returncode} err {run.stderr[:80]!r}"
+            f"got {norm(run.stdout)[:100]!r} want {norm(want_out)[:100]!r} "
+            f"rc {run.returncode}/{want_rc} err {run.stderr[:80]!r}"
         )
     return (name, "OK" if ok else "DIFF", detail)
+
+
+def one(case: tuple[str, str]) -> tuple[str, str, str]:
+    name, source = case
+    workdir = OUT / name
+    status, detail = compile_probe(name, source, workdir)
+    if status != "BUILT":
+        return (name, status, detail)
+    record_oracle(name, source, workdir)
+    return run_case(workdir)
+
+
+def build_all(out: Path) -> int:
+    def build_one(case: tuple[str, str]) -> tuple[str, str, str]:
+        name, source = case
+        status, detail = compile_probe(name, source, out / name)
+        if status == "BUILT":
+            record_oracle(name, source, out / name)
+        return (name, status, detail)
+
+    with cf.ThreadPoolExecutor(4) as pool:
+        results = list(pool.map(build_one, CASES))
+    oks = sum(1 for r in results if r[1] == "BUILT")
+    print(f"BUILD: {oks}/{len(results)}")
+    for name, note, detail in results:
+        print(f"{note:12s} {name} {detail[:170]}")
+    return 0 if oks == len(results) else 1
+
+
+def run_all(out: Path) -> int:
+    case_dirs = sorted(d for d in out.iterdir() if d.is_dir())
+    results = [run_case(d) for d in case_dirs]
+    oks = sum(1 for r in results if r[1] == "OK")
+    print(f"PARITY: {oks}/{len(results)}")
+    for name, note, detail in results:
+        print(f"{note:12s} {name} {detail[:170]}")
+    return 0 if oks == len(results) else 1
 
 
 CASES: list[tuple[str, str]] = [
@@ -152,6 +223,10 @@ CASES: list[tuple[str, str]] = [
 
 
 def main() -> int:
+    if len(sys.argv) >= 3 and sys.argv[1] == "build":
+        return build_all(Path(sys.argv[2]))
+    if len(sys.argv) >= 3 and sys.argv[1] == "run":
+        return run_all(Path(sys.argv[2]))
     with cf.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(one, CASES))
     oks = sum(1 for r in results if r[1] == "OK")

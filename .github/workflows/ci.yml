@@ -288,6 +288,7 @@ jobs:
       - ziglang-wheel
       - wasm-smoke
       - multitarget
+      - windows-parity-run
       - wheel-smoke
       - sanitize-smoke
       - tsan-smoke
@@ -880,6 +881,65 @@ jobs:
           python-version: "3.14"
       - run: uv sync --frozen
       - run: uv run pytest tests/test_multitarget_examples.py -x -q
+
+
+  # windows parity: the claim behind divergence 33's verified surface
+  # (#1664). The ubuntu leg cross-compiles the probe battery for
+  # x86_64-windows-gnu and records the oracle's bytes next to each binary;
+  # the windows-2022 leg downloads the artifact and executes the binaries
+  # on real Windows, byte-comparing against the recorded oracle outputs
+  # (CRLF normalized). A runtime regression that only shows on Windows —
+  # the CRT text-mode io bug was the first — fails here instead of waiting
+  # for a local wine run.
+  windows-parity-build:
+    name: windows parity build
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    steps:
+      - uses: actions/checkout@v5
+      - name: Cache zig tarball
+        uses: actions/cache@v5
+        with:
+          path: /tmp/zig.tar.xz
+          key: zig-0.16.0-x86_64-linux
+      - name: Install zig 0.16.0
+        run: |
+          set -euo pipefail
+          [ -f /tmp/zig.tar.xz ] || \
+            curl -fsSL --retry 3 --retry-delay 5 --retry-all-errors https://ziglang.org/download/0.16.0/zig-x86_64-linux-0.16.0.tar.xz -o /tmp/zig.tar.xz
+          echo "70e49664a74374b48b51e6f3fdfbf437f6395d42509050588bd49abe52ba3d00  /tmp/zig.tar.xz" | sha256sum -c -
+          sudo tar -xJf /tmp/zig.tar.xz -C /usr/local
+          echo "/usr/local/zig-x86_64-linux-0.16.0" >> "$GITHUB_PATH"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - name: Build the parity battery and record the oracle
+        run: uv run python scripts/win_parity.py build "$RUNNER_TEMP/winparity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winparity-battery
+          path: ${{ runner.temp }}/winparity
+          retention-days: 1
+
+  windows-parity-run:
+    name: windows parity execution
+    runs-on: windows-2022
+    needs: windows-parity-build
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - uses: actions/download-artifact@v4
+        with:
+          name: winparity-battery
+          path: ${{ runner.temp }}\winparity
+      - name: Execute the battery on real windows
+        run: python scripts/win_parity.py run "$env:RUNNER_TEMP\winparity"
 
   # Wheel smoke: build the wheel, install it into a fresh venv, and compile a
   # tiny program with the repo venv and pyrefly dirs off PATH. Same shape as
