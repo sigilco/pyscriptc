@@ -2458,6 +2458,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                         "callSites": 0,
                         "ms": 0,
                     }
+            # The native-plane data rebase (issue #1635): the staged tree
+            # must exist beside the binary whichever plane the program
+            # takes. The island bootstrap staged it from inside the island
+            # path, so a program that now compiles native (the point of the
+            # rebase) would ship no tree at all. The write is idempotent
+            # (same bytes), so a mixed-plane program that already staged
+            # through the island pays a second copy of the same writes.
+            if staged_data and _package.stage_program_data_target() is not None:
+                _package.stage_program_data(source_path, staged_data)
         # boxed:begin
         finally:
             _package._STAGED_DATA_TARGET = None

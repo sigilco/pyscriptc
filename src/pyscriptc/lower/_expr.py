@@ -561,8 +561,27 @@ class ExprMixin(ExprCompareMixin):
         if node.id == "__file__":
             # A compiled binary has no source file next to it at run time,
             # so the dunder is the source's absolute path frozen at compile
-            # time; resource trees beside the checkout keep working.
-            return _const_text(os.path.abspath(self.filename), "str", span)
+            # time; resource trees beside the checkout keep working. When the
+            # program stages sibling data (issue #1635), the frozen path
+            # rides the rebase instead: at run time the staged
+            # `pyscriptc-data` tree answers for paths under the program root
+            # when it exists beside the binary, and the frozen text answers
+            # when it does not.
+            frozen = os.path.abspath(self.filename)
+            if self.data_rebase_root:
+                return self._abi_call(
+                    "pyscriptc.data",
+                    "rebase",
+                    [
+                        _const_text(frozen, "str", span),
+                        _const_text(self.data_rebase_root, "str", span),
+                        _const_text(self.data_rebase_name, "str", span),
+                    ],
+                    {"kind": "str"},
+                    "ps_data_rebase",
+                    span,
+                )
+            return _const_text(frozen, "str", span)
         self.fail(node, "PS2002", f"{node.id} is not a local or parameter")
         raise AssertionError("unreachable")
 
