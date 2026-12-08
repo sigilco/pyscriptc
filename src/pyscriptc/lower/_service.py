@@ -94,7 +94,12 @@ def _route_list(node: ast.Call, tree: ast.Module, filename: str) -> tuple[list[a
         target = table.id
         found: ast.Assign | ast.AnnAssign | None = None
         for stmt in tree.body:
-            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) and stmt.targets[0].id == target:
+            if (
+                isinstance(stmt, ast.Assign)
+                and len(stmt.targets) == 1
+                and isinstance(stmt.targets[0], ast.Name)
+                and stmt.targets[0].id == target
+            ):
                 found = stmt
                 break
             if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name) and stmt.target.id == target:
@@ -159,14 +164,19 @@ def _handler_info(
             _fail(arg, "PS2003", f"serve handler {fn.name} parameter {arg.arg} needs a plain annotation", filename)
         if arg.arg in path_names:
             if ann not in _SCALAR_CONVERTERS:
-                _fail(arg, "PS2003", f"serve path parameter {arg.arg} converts to int, float or str, not {ann}", filename)
+                _fail(
+                    arg, "PS2003", f"serve path parameter {arg.arg} converts to int, float or str, not {ann}", filename
+                )
             params.append({"name": arg.arg, "kind": "path", "type": ann})
         else:
             if ann in _SCALAR_CONVERTERS or ann == "bool":
                 _fail(
                     arg,
                     "PS2003",
-                    f"serve handler {fn.name} parameter {arg.arg} is neither a path parameter nor a model body (issue #1676)",
+                    (
+                        f"serve handler {fn.name} parameter {arg.arg} is neither a path "
+                        "parameter nor a model body (issue #1676)"
+                    ),
                     filename,
                 )
             if body_param is not None:
@@ -174,7 +184,12 @@ def _handler_info(
             body_param = {"name": arg.arg, "kind": "body", "type": ann}
     for pname in path_names:
         if not any(p["name"] == pname for p in params):
-            _fail(node, "PS2003", f"serve route parameter {pname} has no matching handler parameter in {fn.name}", filename)
+            _fail(
+                node,
+                "PS2003",
+                f"serve route parameter {pname} has no matching handler parameter in {fn.name}",
+                filename,
+            )
     if body_param is not None and method == "GET":
         _fail(node, "PS2003", f"serve GET handler {fn.name} cannot take a body", filename)
     ret = _annotation_name(fn.returns)
@@ -189,9 +204,7 @@ def _handler_info(
     }
 
 
-def _parse_routes(
-    entries: list[ast.expr], tree: ast.Module, filename: str
-) -> list[dict[str, object]]:
+def _parse_routes(entries: list[ast.expr], tree: ast.Module, filename: str) -> list[dict[str, object]]:
     functions = {stmt.name: stmt for stmt in tree.body if isinstance(stmt, ast.FunctionDef)}
     routes: list[dict[str, object]] = []
     for entry in entries:
@@ -223,7 +236,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     segment count plus the literal comparisons, then the typed conversions."""
     segments: list[tuple[str, str]] = route["segments"]  # type: ignore[assignment]
     handler: dict[str, object] = route["handler"]  # type: ignore[assignment]
-    method: str = route["method"]  # type: ignore[assignment]
+
     # '/users' splits to ['', 'users']: the split parts count is the segment
     # count plus one, and literal segment i sits at index i + 1.
     count = len(segments) + 1
@@ -247,7 +260,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                 "            try:",
                 f"                {var}: {ptype} = {ptype}(__ps_parts[{idx}])",
                 "            except ValueError:",
-                "                __ps_svc_respond(self, 404, '{\"error\":\"not found\"}')",
+                '                __ps_svc_respond(self, 404, \'{"error":"not found"}\')',
                 "                return",
             ]
         call_args.append(f"{pname}={var}")
@@ -257,15 +270,18 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
         bname: str = body["name"]  # type: ignore[union-attr]
         btype: str = body["type"]  # type: ignore[assignment]
         lines += [
-            "            __ps_length_raw = self.headers.get(\"Content-Length\")",
+            '            __ps_length_raw = self.headers.get("Content-Length")',
             "            if __ps_length_raw is None:",
-            "                __ps_svc_respond(self, 400, '{\"error\":\"missing content length\"}')",
+            '                __ps_svc_respond(self, 400, \'{"error":"missing content length"}\')',
             "                return",
             "            __ps_raw = self.rfile.read(int(__ps_length_raw))",
             "            try:",
             f"                __ps_body: {btype} = json.loads(__ps_raw.decode())",
             "            except ValueError as __ps_exc:",
-            "                __ps_svc_respond(self, 422, '{\"error\":\"validation failed\",\"detail\":\"' + str(__ps_exc) + '\"}')",
+            "                __ps_svc_respond(",
+            "                    self, 422,",
+            '                    \'{"error":"validation failed","detail":"\' + str(__ps_exc) + \'"}\',',
+            "                )",
             "                return",
         ]
         call_args.append(f"{bname}=__ps_body")
@@ -297,7 +313,7 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
         "",
         'def __ps_svc_respond(__ps_handler: "__ps_svc_Handler", __ps_status: int, __ps_text: str) -> None:',
         "    __ps_handler.send_response(__ps_status)",
-        "    __ps_handler.send_header(\"Content-Type\", \"application/json\")",
+        '    __ps_handler.send_header("Content-Type", "application/json")',
         "    __ps_handler.end_headers()",
         "    __ps_handler.wfile.write(__ps_text.encode())",
         "",
@@ -309,11 +325,11 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
     ]
     for method in methods:
         out.append(f"    def do_{method}(self) -> None:")
-        out.append("        __ps_parts: list[str] = self.path.split(\"/\")")
+        out.append('        __ps_parts: list[str] = self.path.split("/")')
         for route in routes:
             if route["method"] == method:
                 out.extend(_gen_route_check(route))
-        out.append("        __ps_svc_respond(self, 404, '{\"error\":\"not found\"}')")
+        out.append('        __ps_svc_respond(self, 404, \'{"error":"not found"}\')')
         out.append("")
     out += [
         "",
@@ -364,7 +380,11 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
                 _fail(keyword.value, "PS2003", "serve host is a str constant", filename)
             host = keyword.value.value
         elif keyword.arg == "port":
-            if not (isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, int) and not isinstance(keyword.value.value, bool)):
+            if not (
+                isinstance(keyword.value, ast.Constant)
+                and isinstance(keyword.value.value, int)
+                and not isinstance(keyword.value.value, bool)
+            ):
                 _fail(keyword.value, "PS2003", "serve port is an int constant", filename)
             port = keyword.value.value
         else:
