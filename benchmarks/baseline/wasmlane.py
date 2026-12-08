@@ -101,7 +101,18 @@ def _run_workload(work: Path, workload: dict[str, Any], runs: int, wasmtime: str
         row["detail"] = _tail(oracle.stderr)
         return row
 
-    wasm_command = [wasmtime, str(wasm_file)]
+    # `--dir /` preopens the host root and `-S inherit-env` passes the
+    # harness environment through, so filesystem and getenv workloads see
+    # the same tree and variables the native and oracle runs see: WASI
+    # capabilities are explicit, and without them every open() fails with
+    # FileNotFoundError and getenv returns None no matter what the program
+    # does (six of the first green lane run's rows). The harness runs
+    # trusted compiled fixtures whose native rows already touch the same
+    # paths, so the capability adds nothing the comparison does not already
+    # assume. Workloads keyed on relative paths still mismatch because WASI
+    # has no process cwd, and subprocess cannot run under WASI at all;
+    # those keep their honest wasm-error.
+    wasm_command = [wasmtime, "--dir", "/", "-S", "inherit-env", str(wasm_file)]
     native_command = [str(native)]
     cpython_command = oracle_command(source, workload["call"], workload["args"])
 
