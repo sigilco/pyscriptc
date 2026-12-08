@@ -334,6 +334,25 @@ def _reads_stdin(value: Any) -> bool:
     return False
 
 
+def _const_has_name(value: Any) -> bool:
+    """True when a lowered tree still carries a `name` reference anywhere.
+
+    Single-file constants reify into their values inline, so a tree that
+    still names something — or carries a call, which only cross-module
+    re-binding leaves in a constant — is a cross-module reference the
+    sibling module's own initializer already evaluates once. Re-emitting it
+    in the synthesized module init both breaks name resolution and
+    double-runs it.
+    """
+    if isinstance(value, dict):
+        if value.get("kind") in {"name", "function", "call"}:
+            return True
+        return any(_const_has_name(child) for child in value.values())
+    if isinstance(value, list):
+        return any(_const_has_name(child) for child in value)
+    return False
+
+
 def _const_pure(value: dict[str, Any]) -> bool:
     """True when a stored module constant is a literal tree: evaluating it
     cannot raise and has no effect, so reification at read sites is the

@@ -39,6 +39,7 @@ from pyscriptc.lower._core import (
     _body_bound_names,
     _compare,
     _const_bool,
+    _const_has_name,
     _const_none,
     _const_pure,
     _const_str,
@@ -1635,14 +1636,16 @@ class Lowerer(
             self.fail(node, "PS2002", f"{name} is already bound")
         self.constants[name] = value
         self.declared.add(name)
-        if not _const_pure(value):
+        if not _const_pure(value) and not _const_has_name(value):
             # A stored constant reifies at each read and emits no runtime
             # initializer, so an initializer the fold declined — a division,
             # a subscript, anything potentially raising — would vanish with
             # its effects when the name is never read (#1655). CPython runs
             # the module body at import: the expression evaluates once at
             # module init whether or not anything reads the name. Pure
-            # literals owe nothing; they cannot raise.
+            # literals owe nothing; they cannot raise. A tree still carrying
+            # a name is a cross-module reference the sibling module's own
+            # initializer already evaluates once, so it owes nothing either.
             self.global_inits.append(value)
 
     def _bind_threading_global(self, name: str, value: dict[str, Any], typ: dict[str, Any], node: ast.AST) -> None:
