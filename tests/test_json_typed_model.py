@@ -574,18 +574,18 @@ import json
 from dataclasses import dataclass
 from typing import Annotated
 
-def Field(pattern: str = "") -> int:
+def Field(multiple_of: int = 0) -> int:
     return 0
 
 @dataclass
 class Rec:
-    name: Annotated[str, Field(pattern="^a")]
+    name: Annotated[str, Field(multiple_of=2)]
 
 r: Rec = json.loads('{"name": "abc"}')
 print(r.name)
 """
     err = compile_error(tmp_path, "cfence.py", source)
-    assert "PS2002" in err and "pattern" in err
+    assert "PS2002" in err and "multiple_of" in err
 
 
 def test_literal_field_membership(tmp_path):
@@ -662,3 +662,85 @@ except ValueError:
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_litanno", source)
     assert rc == 0, stderr
     assert stdout == b"a\nannotated literal raises\n"
+
+
+def test_constraint_pattern_hit_and_miss(tmp_path):
+    source = r"""
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(pattern: str = "") -> int:
+    return 0
+
+@dataclass
+class User:
+    email: Annotated[str, Field(pattern=r"^[\w.]+@[\w.]+$")]
+
+u: User = json.loads('{"email": "a@b.com"}')
+print(u.email)
+try:
+    bad: User = json.loads('{"email": "not-an-email"}')
+    print("no raise")
+except ValueError:
+    print("pattern raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cpat", source)
+    assert rc == 0, stderr
+    assert stdout == b"a@b.com\npattern raises\n"
+
+
+def test_constraint_pattern_search_semantics(tmp_path):
+    # pydantic's pattern is a search, not a fullmatch: an unanchored
+    # pattern hits anywhere in the value.
+    source = r"""
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(pattern: str = "") -> int:
+    return 0
+
+@dataclass
+class Rec:
+    code: Annotated[str, Field(pattern=r"[0-9]+")]
+
+r: Rec = json.loads('{"code": "ab12cd"}')
+print(r.code)
+try:
+    bad: Rec = json.loads('{"code": "abcd"}')
+    print("no raise")
+except ValueError:
+    print("pattern raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_csearch", source)
+    assert rc == 0, stderr
+    assert stdout == b"ab12cd\npattern raises\n"
+
+
+def test_constraint_pattern_on_optional_field(tmp_path):
+    source = r"""
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(pattern: str = "") -> int:
+    return 0
+
+@dataclass
+class Rec:
+    tag: Annotated[str | None, Field(pattern=r"^[a-z]+$")] = None
+
+r: Rec = json.loads('{"tag": "abc"}')
+print(r.tag)
+absent: Rec = json.loads('{}')
+print(absent.tag)
+try:
+    bad: Rec = json.loads('{"tag": "ABC"}')
+    print("no raise")
+except ValueError:
+    print("pattern raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cpatopt", source)
+    assert rc == 0, stderr
+    assert stdout == b"abc\nNone\npattern raises\n"
