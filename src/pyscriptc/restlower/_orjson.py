@@ -46,7 +46,7 @@ def _dumps(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         else:
             lo.fail(node, "PS2003", f"orjson.dumps keyword {keyword.arg} is not lowered")
     value = lo._expr(node.args[0])
-    lo._json_type(node, _node_type(value), "orjson.dumps")
+    lo._json_type(node, _node_type(value), "orjson.dumps", root=True)
     expr = _mod_call("orjson", "dumps", [value], _t_leaf("bytes"), span)
     expr.update({"json_flags": flags})
     return expr
