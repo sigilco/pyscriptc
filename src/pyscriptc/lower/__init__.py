@@ -40,6 +40,7 @@ from pyscriptc.lower._core import (
     _compare,
     _const_bool,
     _const_none,
+    _const_pure,
     _const_str,
     _declared_globals,
     _has_typevar,  # noqa: F401  # moved-verbatim import
@@ -1634,6 +1635,15 @@ class Lowerer(
             self.fail(node, "PS2002", f"{name} is already bound")
         self.constants[name] = value
         self.declared.add(name)
+        if not _const_pure(value):
+            # A stored constant reifies at each read and emits no runtime
+            # initializer, so an initializer the fold declined — a division,
+            # a subscript, anything potentially raising — would vanish with
+            # its effects when the name is never read (#1655). CPython runs
+            # the module body at import: the expression evaluates once at
+            # module init whether or not anything reads the name. Pure
+            # literals owe nothing; they cannot raise.
+            self.global_inits.append(value)
 
     def _bind_threading_global(self, name: str, value: dict[str, Any], typ: dict[str, Any], node: ast.AST) -> None:
         """A module-level record with identity binds a global slot.

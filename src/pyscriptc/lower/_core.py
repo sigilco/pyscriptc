@@ -334,6 +334,25 @@ def _reads_stdin(value: Any) -> bool:
     return False
 
 
+def _const_pure(value: dict[str, Any]) -> bool:
+    """True when a stored module constant is a literal tree: evaluating it
+    cannot raise and has no effect, so reification at read sites is the
+    whole story and no initializer emission is owed (#1655).
+
+    Anything the fold declined — arithmetic, a subscript, an attribute
+    read — is potentially raising, which is exactly when the constant must
+    still evaluate once at module init for CPython's import-time effect.
+    """
+    kind = _node_kind(value)
+    if kind == "const":
+        return True
+    if kind in {"list", "tuple-const"}:
+        return all(_const_pure(elem) for elem in value["elems"])
+    if kind == "dict":
+        return all(_const_pure(pair["key"]) and _const_pure(pair["value"]) for pair in value["pairs"])
+    return False
+
+
 def _module_closed(value: dict[str, Any]) -> bool:
     """A storable module constant: no `name` references anywhere inside.
 
