@@ -2177,8 +2177,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         return 3 if report["fences"] else 0
     # The mobile refusal is a property of the request, not of the host: it
     # fires before the toolchain check, so a mobile triple reports PS4101
-    # even on a machine without zig or clang.
+    # even on a machine without zig or clang. The extension cross-compile
+    # refusal follows the same rule: a property of the request, reported
+    # before the host's toolchain is even probed.
     _require_mobile_refusals(args)
+    if args.emit == "ext" and args.target is not None:
+        raise IRError(
+            "--emit ext builds for the importing interpreter on this host; "
+            "cross-compiled extension modules are not supported yet (drop --target)"
+        )
     _require_toolchain(args)
     sanitize = _require_sanitize(args)
     debug_info = _require_debug_info(args)
@@ -2788,11 +2795,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
 
             state["stage"] = "ext"
             dbg.begin("ext")
-            if args.target is not None:
-                raise IRError(
-                    "--emit ext builds for the importing interpreter on this host; "
-                    "cross-compiled extension modules are not supported yet (drop --target)"
-                )
             base = Path(args.output) if args.output else _artifact_base(args, source_path)
             stem = base.stem.removesuffix("_ext")
             extmod.check_ext_module_name(stem)
