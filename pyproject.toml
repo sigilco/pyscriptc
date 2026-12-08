@@ -82,6 +82,7 @@ where = ["src"]
 pyscriptc = [
     "runtime/*.c",
     "runtime/*.h",
+    "runtime/wasm/*.c",
     "native_packages.json",
     "runtime.lock.toml",
     "delegates/*.toml",
