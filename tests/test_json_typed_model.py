@@ -181,6 +181,91 @@ def test_unicode_string_values_parse(tmp_path: Path) -> None:
     assert got[0] == "\u0061d\u00e0\u4e16 1\n".encode()
 
 
+OPTMODEL = """
+import json
+from dataclasses import dataclass
+from typing import Optional
+
+@dataclass
+class Cfg:
+    name: str
+    nick: Optional[str] = None
+    level: Optional[int] = None
+    ratio: Optional[float] = None
+    on: Optional[bool] = None
+
+%s
+"""
+
+
+def run_opt(tmp_path: Path, name: str, body: str) -> tuple[bytes, bytes, int]:
+    return compile_and_run(tmp_path, name, OPTMODEL % body)
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_scalars_parse_values(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optvals.py",
+        'a: Cfg = json.loads(\'{"name": "ada", "nick": "countess", "level": 3, "ratio": 1.5, "on": true}\')\n'
+        "if a.nick is not None and a.level is not None and a.ratio is not None and a.on is not None:\n"
+        "    print(a.nick, a.level, a.ratio, a.on)\n",
+    )
+    assert got[0] == b"countess 3 1.5 True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_null_is_none(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optnull.py",
+        'b: Cfg = json.loads(\'{"name": "bob", "nick": null, "level": null}\')\n'
+        "print(b.nick is None, b.level is None, b.ratio is None, b.on is None)\n",
+    )
+    assert got[0] == b"True True True True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_absent_applies_the_none_default(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optabsent.py",
+        'c: Cfg = json.loads(\'{"name": "cy"}\')\nprint(c.nick is None, c.level is None)\n',
+    )
+    assert got[0] == b"True True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_zero_value_is_not_none(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optzero.py",
+        'd: Cfg = json.loads(\'{"name": "di", "level": 0, "ratio": 0.0, "on": false}\')\n'
+        "print(d.level is None, d.ratio is None, d.on is None)\n",
+    )
+    assert got[0] == b"False False False\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_required_without_default_still_raises(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n\n"
+        "@dataclass\n"
+        "class Req:\n"
+        "    name: str\n"
+        "    nick: Optional[str]\n\n"
+        "try:\n"
+        '    r: Req = json.loads(\'{"name": "ada"}\')\n'
+        '    print("no raise")\n'
+        "except ValueError:\n"
+        '    print("missing optional-required raises")\n'
+    )
+    got = compile_and_run(tmp_path, "optreq.py", body)
+    assert got[0] == b"missing optional-required raises\n"
+
+
 def compile_error(tmp_path: Path, name: str, body: str) -> str:
     path = tmp_path / name
     path.write_text(body, encoding="utf-8")
@@ -196,35 +281,19 @@ def compile_error(tmp_path: Path, name: str, body: str) -> str:
     return proc.stderr.decode("utf-8", "replace")
 
 
-def test_nested_model_is_fenced(tmp_path: Path) -> None:
-    body = (
-        "import json\n"
-        "from dataclasses import dataclass\n\n"
-        "@dataclass\n"
-        "class Inner:\n"
-        "    x: int\n\n"
-        "@dataclass\n"
-        "class Outer:\n"
-        "    inner: Inner\n\n"
-        'o: Outer = json.loads(\'{"inner": {"x": 1}}\')\n'
-        "print(o.inner.x)\n"
-    )
-    err = compile_error(tmp_path, "nested.py", body)
-    assert "PS2002" in err and "flat scalars" in err
-
-
-def test_list_field_is_fenced(tmp_path: Path) -> None:
+def test_bool_list_field_is_fenced(tmp_path: Path) -> None:
     body = (
         "import json\n"
         "from dataclasses import dataclass\n\n"
         "@dataclass\n"
         "class Bag:\n"
-        "    tags: list[str]\n\n"
-        "b: Bag = json.loads('{\"tags\": []}')\n"
-        "print(len(b.tags))\n"
+        "    name: str\n"
+        "    flags: list[bool]\n\n"
+        'b: Bag = json.loads(\'{"name": "a", "flags": []}\')\n'
+        "print(b.name)\n"
     )
-    err = compile_error(tmp_path, "listfield.py", body)
-    assert "PS2002" in err and "flat scalars" in err
+    err = compile_error(tmp_path, "boollistfield.py", body)
+    assert "PS2002" in err and "list[bool]" in err
 
 
 def test_str_default_is_fenced(tmp_path: Path) -> None:
@@ -239,3 +308,118 @@ def test_str_default_is_fenced(tmp_path: Path) -> None:
     )
     err = compile_error(tmp_path, "strdef.py", body)
     assert "PS2002" in err and "str default" in err
+
+
+LISTMODEL = """
+import json
+from dataclasses import dataclass, field
+
+@dataclass
+class Bag:
+    name: str
+    tags: list[str]
+    ids: list[int] = field(default_factory=list)
+    scores: list[float] = field(default_factory=list)
+
+%s
+"""
+
+NESTEDMODEL = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Address:
+    street: str
+    city: str
+    zipcode: str
+
+@dataclass
+class User:
+    name: str
+    age: int
+    address: Address
+
+%s
+"""
+
+
+def test_list_fields_parse_into_seqs(tmp_path):
+    body = (
+        'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [\\"x\\", \\"y\\"], '
+        '\\"ids\\": [1, 2], \\"scores\\": [1.5]}\')\n'
+        "print(b.tags, b.ids, b.scores)\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_list", LISTMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"['x', 'y'] [1, 2] [1.5]\n"
+
+
+def test_list_field_factory_default(tmp_path):
+    body = 'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": []}\')\nprint(b.ids, b.scores)\n'
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listdef", LISTMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"[] []\n"
+
+
+def test_required_list_field_missing_raises(tmp_path):
+    body = (
+        "try:\n"
+        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\"}\')\n'
+        "    print('no raise')\n"
+        "except ValueError:\n"
+        "    print('missing raises')\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listmiss", LISTMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"missing raises\n"
+
+
+def test_list_element_type_mismatch_raises(tmp_path):
+    body = (
+        "try:\n"
+        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [1]}\')\n'
+        "    print('no raise')\n"
+        "except ValueError:\n"
+        "    print('mistyped element raises')\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listbad", LISTMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"mistyped element raises\n"
+
+
+def test_nested_model_parses_recursively(tmp_path):
+    body = (
+        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, '
+        '\\"address\\": {\\"street\\": \\"1 Main\\", \\"city\\": \\"London\\", \\"zipcode\\": \\"123\\"}}\')\n'
+        "print(u.name, u.address.street, u.address.city)\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nested", NESTEDMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"ada 1 Main London\n"
+
+
+def test_nested_model_missing_field_raises(tmp_path):
+    body = (
+        "try:\n"
+        '    u: User = json.loads(\'{\\"name\\": \\"a\\", \\"age\\": 1, '
+        '\\"address\\": {\\"street\\": \\"x\\", \\"city\\": \\"y\\"}}\')\n'
+        "    print('no raise')\n"
+        "except ValueError:\n"
+        "    print('missing nested raises')\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nestedmiss", NESTEDMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"missing nested raises\n"
+
+
+def test_nested_model_skips_extra_keys_at_depth(tmp_path):
+    body = (
+        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, \\"address\\": '
+        '{\\"street\\": \\"s\\", \\"city\\": \\"c\\", \\"zipcode\\": \\"z\\", '
+        '\\"junk\\": [1, {\\"deep\\": true}]}}\')\n'
+        "print(u.address.zipcode)\n"
+    )
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nestedextra", NESTEDMODEL % body)
+    assert rc == 0, stderr
+    assert stdout == b"z\n"

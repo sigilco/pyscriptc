@@ -474,15 +474,24 @@ class CallsMoreMixin:
         """The typed-parse model gate (issue #1666): a class annotation on
         `json.loads` parses the object directly into the class struct.
 
-        The slice is deliberately flat: every field is a scalar the table
-        encodes (str, int, float, bool), defaults are compile-time
-        constants of the numeric kinds, and the class is a plain record —
-        not a tuple, iterator, or exception shape. Nesting, Optional arms
-        and unions are the next slices of the epic."""
-        name = str(typ.get("name") or "")
+        Fields are scalars the table encodes (str, int, float, bool),
+        optional scalars, lists of scalars, or nested models; defaults are
+        compile-time constants of the numeric kinds or the factory list.
+        The class is a plain record — not a tuple, iterator, or exception
+        shape. Unions and the deeper compositions are the next slices."""
+        self._json_model_gate(node, str(typ.get("name") or ""), what, set())
+
+    def _json_model_gate(self, node: ast.AST, name: str, what: str, seen: set[str]) -> None:
+        if name in seen:
+            # A model graph with a cycle cannot appear in finite input any
+            # deeper than the input itself, but the recursive validation
+            # would not terminate; the shapes behind one (forward
+            # references) are outside the slice anyway.
+            self.fail(node, "PS2002", f"{what} model {name} is recursive, which is not lowered (issue #1666)")
+        seen = seen | {name}
         info = self.classes.get(name)
         if info is None:
-            self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")
+            self.fail(node, "PS2001", f"{what} does not lower {name}")
         assert info is not None
         if info.get("tuple") or info.get("iterator") or info.get("exception") or info.get("synthetic"):
             self.fail(node, "PS2002", f"{what} does not parse the synthetic class {name}")
@@ -492,16 +501,60 @@ class CallsMoreMixin:
         if len(fields) > 255:
             self.fail(node, "PS2002", f"{what} model {name} has more than 255 fields")
         for field in fields:
-            fkind = _type_kind(field["type"])
+            ftype = field["type"]
+            fkind = _type_kind(ftype)
+            if fkind == "class" and ftype.get("optional"):
+                # The optional scalar arm (issue #1666 slice 2): the cell
+                # shape the runtime writes is the opt record the emitter
+                # already lays out. The element is the scalar.
+                fkind = _type_kind(ftype["elem"])
+            elif fkind == "class":
+                # The nested model arm (issue #1666 slice 4): the child is
+                # a model of its own, validated against the same gate.
+                if field.get("default") is not None or field.get("factory") is not None:
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} is a nested model with a default (issue #1666)",
+                    )
+                self._json_model_gate(node, str(ftype.get("name") or ""), what, seen)
+                continue
+            elif fkind == "list":
+                # The list-of-scalar arm (issue #1666 slice 3): the array
+                # parses type-directed into the seq. bool elements stay
+                # fenced with the rest of the json list[bool] surface.
+                ek = _type_kind(ftype["elem"])
+                if ek == "bool":
+                    self.fail(node, "PS2002", f"{what} model field {field['name']} is list[bool], which is not lowered")
+                if ek not in {"str", "int", "float"}:
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} is {_show(ftype)}; "
+                        "list elements are flat scalars (issue #1666)",
+                    )
+                fkind = "str"  # pass the scalar gate below
             if fkind not in {"str", "int", "float", "bool"}:
                 self.fail(
                     node,
                     "PS2002",
                     f"{what} model field {field['name']} is {_show(field['type'])}; "
-                    "the typed parse is flat scalars only (issue #1666)",
+                    "the typed parse is scalars, optional scalars, scalar lists and nested models (issue #1666)",
+                )
+            factory = field.get("factory")
+            if factory is not None and factory.get("name") != "list":
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} model field {field['name']} has a {factory.get('name')} factory default; "
+                    "only list is lowered (issue #1666)",
                 )
             default = field.get("default")
             if default is not None:
+                if default.get("type", {}).get("kind") == "none":
+                    # The None default of an optional field: the runtime
+                    # writes the zeroed cell, no bits needed.
+                    continue
                 if fkind == "str":
                     self.fail(
                         node,
