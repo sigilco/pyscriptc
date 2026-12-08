@@ -1,3 +1,4 @@
+# ruff: noqa: E501
 # SPDX-License-Identifier: Apache-2.0
 """Windows parity battery: cross-compile probe programs for
 x86_64-windows-gnu and execute them under wine, byte-comparing stdout and
