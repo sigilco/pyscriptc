@@ -70,6 +70,21 @@ The annotation is the schema, read straight off the handler signature:
 
 `serve` keyword arguments are constants: `host` (default `"127.0.0.1"`) and `port` (default `8000`). The decorator's `status_code` keyword sets the success status of its route - `@app.post("/users", status_code=201)` - as an int constant.
 
+## Middleware hooks
+
+Parity with the incumbent middleware corpus is unreachable by design, so the architecture's answer is that middleware is user code with a contract. `app.use` registers a hook the compiler weaves into the generated dispatch ahead of routing, in registration order:
+
+```python
+def auth(method: str, path: str) -> int:
+    if path.startswith("/admin"):
+        return 403
+    return 0
+
+app.use(auth)
+```
+
+The contract is the fixed signature `(method: str, path: str) -> int`: zero continues the chain, any other integer answers the request there with that status. Auth, rate limiting and method filtering are this shape; hooks compose because they are ordinary typed functions, not framework magic. The registration is compile-time like everything else - `app.use` calls are read syntactically, in source order, and never exist at runtime.
+
 ## What is deliberately out
 
 The slice boundary is the acceptance surface of [issue #1676](https://github.com/sigilco/pyscriptc/issues/1676): no middleware chains, no dependency injection, no OpenAPI emission, no websockets. Spellings outside the static contract fence at compile time with a PS2002 or PS2003 naming the rule — the import without a `serve` call, a second `serve` call, a route table that is not a constant, an unannotated handler. The substrate is the single-threaded `http.server` runtime surface, so concurrency is one connection at a time; the threaded server is outside the lowered runtime surface by design.

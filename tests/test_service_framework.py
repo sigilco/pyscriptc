@@ -535,3 +535,82 @@ def test_mixed_spellings_fence(tmp_path: Path) -> None:
         'serve([("GET", "/b", b)])\n',
     )
     assert "PS2002" in err and "not both" in err
+
+
+HOOKS = """
+from pyscriptc.service import App, serve
+
+app = App()
+
+
+def auth(method: str, path: str) -> int:
+    if path == "/admin":
+        return 403
+    return 0
+
+
+def logger(method: str, path: str) -> int:
+    return 0
+
+
+app.use(auth)
+app.use(logger)
+
+
+@app.get("/admin")
+def admin() -> str:
+    return '{"secret":true}'
+
+
+@app.get("/open")
+def open_route() -> str:
+    return '{"ok":true}'
+
+
+serve(app, port=8479)
+"""
+
+
+@pytest.fixture()
+def hook_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svchook.py", HOOKS)
+    if binary is None:
+        pytest.fail("the hook probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8479"
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_hook_rejects_with_its_status(hook_service) -> None:
+    status, body = fetch(hook_service + "/admin")
+    assert status == 403
+    assert json.loads(body)["error"] == "rejected"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_hook_passes_through_on_zero(hook_service) -> None:
+    status, body = fetch(hook_service + "/open")
+    assert status == 200
+    assert json.loads(body)["ok"] is True
+
+
+def test_hook_wrong_signature_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "badhook.py",
+        "from pyscriptc.service import App, serve\n\n"
+        "app = App()\n\n"
+        "def bad(x: int) -> int:\n"
+        "    return 0\n\n"
+        "app.use(bad)\n\n"
+        '@app.get("/a")\n'
+        "def a() -> str:\n"
+        "    return 'a'\n\n"
+        "serve(app)\n",
+    )
+    assert "PS2003" in err and "method: str, path: str" in err
