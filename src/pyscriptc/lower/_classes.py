@@ -797,6 +797,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if _type_kind(typ) == "func":
                         self.fail(stmt, "PS2002", "callable fields are not lowered")
                     field: dict[str, Any] = {"name": stmt.target.id, "type": typ}
+                    literal = self._literal_values(stmt.annotation)
+                    if literal is not None:
+                        # The Literal set of a field: the type erases to the
+                        # base scalar, so the values survive on the IR field
+                        # entry for the validation generator's membership
+                        # check (issue #1666), the same seam the annotated
+                        # metadata rides.
+                        field["literal"] = literal
                     annotated = self._annotated_metadata(stmt.annotation)
                     if annotated:
                         # Validation constraints ride the annotation (epic

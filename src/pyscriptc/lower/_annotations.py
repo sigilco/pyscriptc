@@ -911,6 +911,21 @@ class AnnotationMixin:
                 else:
                     self.fail(node, "PS1001", "Annotated needs a type")
             return self._annotation(inner)
+        if alias == "Literal":
+            # Literal is inert at runtime in CPython, and the IR has no
+            # value-set type: the spelling lowers as the base scalar of its
+            # constant arms. The set itself survives only where a consumer
+            # reads it statically - the dataclass field entry, where the
+            # validation generator checks membership (issue #1666).
+            values = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+            kinds = set()
+            for value in values:
+                if not isinstance(value, ast.Constant) or not isinstance(value.value, (str, int, bool)):
+                    self.fail(node, "PS2002", "Literal arms are str, int or bool constants")
+                kinds.add("bool" if isinstance(value.value, bool) else type(value.value).__name__)
+            if len(kinds) != 1:
+                self.fail(node, "PS2002", "Literal arms mix types")
+            return _type({"kind": kinds.pop()})
         if alias == "Optional":
             return self._opt_type(self._annotation(node.slice), node)
         if alias == "Union":
@@ -938,6 +953,27 @@ class AnnotationMixin:
             if resolved is not None and resolved[3] == "erased":
                 return resolved[2]
         return None
+
+    def _literal_values(self, node: ast.AST) -> list[Any] | None:
+        """The constant arms of a `Literal[...]` annotation, or None when the
+        annotation is not Literal-shaped. Handles the bare spelling and the
+        `Annotated[Literal[...], ...]` composition."""
+        target = node
+        if isinstance(node, ast.Subscript) and self._typing_alias(node.value) == "Annotated":
+            inner = node.slice
+            if isinstance(inner, ast.Tuple) and inner.elts:
+                target = inner.elts[0]
+        if not isinstance(target, ast.Subscript):
+            return None
+        if self._typing_alias(target.value) != "Literal":
+            return None
+        values = target.slice.elts if isinstance(target.slice, ast.Tuple) else [target.slice]
+        out: list[Any] = []
+        for value in values:
+            if not isinstance(value, ast.Constant):
+                return None
+            out.append(value.value)
+        return out
 
     def _annotated_metadata(self, node: ast.AST) -> list[dict[str, Any]]:
         """The statically analyzable metadata of an `Annotated[T, ...]` annotation.

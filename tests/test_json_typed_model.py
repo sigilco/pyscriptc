@@ -586,3 +586,79 @@ print(r.name)
 """
     err = compile_error(tmp_path, "cfence.py", source)
     assert "PS2002" in err and "pattern" in err
+
+
+def test_literal_field_membership(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass
+class Rec:
+    role: Literal["admin", "user"]
+    name: str
+
+r: Rec = json.loads('{"role": "admin", "name": "x"}')
+print(r.role)
+r2: Rec = json.loads('{"role": "user", "name": "y"}')
+print(r2.role)
+try:
+    bad: Rec = json.loads('{"role": "superadmin", "name": "z"}')
+    print("no raise")
+except ValueError:
+    print("literal raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_literal", source)
+    assert rc == 0, stderr
+    assert stdout == b"admin\nuser\nliteral raises\n"
+
+
+def test_literal_int_field(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass
+class Rec:
+    level: Literal[1, 2, 3]
+    name: str
+
+r: Rec = json.loads('{"level": 2, "name": "x"}')
+print(r.level)
+try:
+    bad: Rec = json.loads('{"level": 9, "name": "x"}')
+    print("no raise")
+except ValueError:
+    print("int literal raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_litint", source)
+    assert rc == 0, stderr
+    assert stdout == b"2\nint literal raises\n"
+
+
+def test_literal_in_annotated_composition(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated, Literal
+
+def Field(min_length: int = 0) -> int:
+    return 0
+
+@dataclass
+class Rec:
+    role: Annotated[Literal["a", "b"], Field(min_length=1)]
+
+r: Rec = json.loads('{"role": "a"}')
+print(r.role)
+try:
+    bad: Rec = json.loads('{"role": "c"}')
+    print("no raise")
+except ValueError:
+    print("annotated literal raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_litanno", source)
+    assert rc == 0, stderr
+    assert stdout == b"a\nannotated literal raises\n"
