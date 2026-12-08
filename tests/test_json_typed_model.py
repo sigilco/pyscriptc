@@ -423,3 +423,166 @@ def test_nested_model_skips_extra_keys_at_depth(tmp_path):
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_nestedextra", NESTEDMODEL % body)
     assert rc == 0, stderr
     assert stdout == b"z\n"
+
+
+def test_constraint_ge_raises_on_violation(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(ge: int = 0, le: int = 0, min_length: int = 0) -> int:
+    return 0
+
+@dataclass
+class User:
+    age: Annotated[int, Field(ge=0, le=150)]
+    name: str
+
+u: User = json.loads('{"age": 36, "name": "a"}')
+print(u.age)
+try:
+    bad: User = json.loads('{"age": -1, "name": "a"}')
+    print("no raise")
+except ValueError:
+    print("ge raises")
+try:
+    bad2: User = json.loads('{"age": 200, "name": "a"}')
+    print("no raise2")
+except ValueError:
+    print("le raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cge", source)
+    assert rc == 0, stderr
+    assert stdout == b"36\nge raises\nle raises\n"
+
+
+def test_constraint_min_length_on_str(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(min_length: int = 0) -> int:
+    return 0
+
+@dataclass
+class Rec:
+    name: Annotated[str, Field(min_length=1)]
+
+r: Rec = json.loads('{"name": "x"}')
+print(r.name)
+try:
+    bad: Rec = json.loads('{"name": ""}')
+    print("no raise")
+except ValueError:
+    print("minlen raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cminlen", source)
+    assert rc == 0, stderr
+    assert stdout == b"x\nminlen raises\n"
+
+
+def test_constraint_float_bounds(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(ge: float = 0.0, lt: float = 0.0) -> int:
+    return 0
+
+@dataclass
+class M:
+    score: Annotated[float, Field(ge=0.0, lt=10.0)]
+
+m: M = json.loads('{"score": 9.5}')
+print(m.score)
+try:
+    bad: M = json.loads('{"score": 10.0}')
+    print("no raise")
+except ValueError:
+    print("lt raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cfloat", source)
+    assert rc == 0, stderr
+    assert stdout == b"9.5\nlt raises\n"
+
+
+def test_constraint_on_nested_model_field(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(ge: int = 0) -> int:
+    return 0
+
+@dataclass
+class Inner:
+    x: Annotated[int, Field(ge=1)]
+
+@dataclass
+class Outer:
+    inner: Inner
+
+o: Outer = json.loads('{"inner": {"x": 5}}')
+print(o.inner.x)
+try:
+    bad: Outer = json.loads('{"inner": {"x": 0}}')
+    print("no raise")
+except ValueError:
+    print("nested constraint raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cnested", source)
+    assert rc == 0, stderr
+    assert stdout == b"5\nnested constraint raises\n"
+
+
+def test_constraint_optional_field_checks_only_present(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated, Optional
+
+def Field(ge: int = 0) -> int:
+    return 0
+
+@dataclass
+class Rec:
+    name: str
+    level: Annotated[Optional[int], Field(ge=1)] = None
+
+a: Rec = json.loads('{"name": "x"}')
+print(a.level is None)
+b: Rec = json.loads('{"name": "x", "level": 3}')
+print(b.level)
+try:
+    bad: Rec = json.loads('{"name": "x", "level": 0}')
+    print("no raise")
+except ValueError:
+    print("opt constraint raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_copt", source)
+    assert rc == 0, stderr
+    assert stdout == b"True\n3\nopt constraint raises\n"
+
+
+def test_unknown_field_constraint_fences(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(pattern: str = "") -> int:
+    return 0
+
+@dataclass
+class Rec:
+    name: Annotated[str, Field(pattern="^a")]
+
+r: Rec = json.loads('{"name": "abc"}')
+print(r.name)
+"""
+    err = compile_error(tmp_path, "cfence.py", source)
+    assert "PS2002" in err and "pattern" in err

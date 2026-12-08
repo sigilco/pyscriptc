@@ -8,11 +8,13 @@ import struct
 from typing import Any
 
 from pyscriptc._irnode import F_TOPT
+from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
     _field_name,
     _field_type,
     _items,
     _llvm_bytes,
+    _llvm_double,
     _llvm_type,
     _node_args,
     _type_of,
@@ -356,6 +358,148 @@ class StdlibMixin(EmitterBase):
                 return None
         return fields
 
+    def _json_constraints(self, field: dict[str, Any]) -> list[tuple[str, Any]]:
+        """The validation constraints of one model field as (op, value) pairs
+        (issue #1666, the constraint slice).
+
+        Two spellings read: the pydantic `Field(ge=0, ...)` kwargs form and
+        the bare constraint objects `Ge(0)`/`Gt`/`Le`/`Lt`. Every other
+        annotated entry is the lower's fence - by the time a model reaches
+        the emitter only these forms survive."""
+        out: list[tuple[str, Any]] = []
+        for entry in field.get("annotated") or []:
+            if not isinstance(entry, dict) or entry.get("form") != "call":
+                continue
+            name = str(entry.get("name") or "")
+            short = name.rsplit(".", 1)[-1]
+            if short == "Field":
+                for key in ("ge", "gt", "le", "lt", "min_length", "max_length"):
+                    value = entry.get("kwargs", {}).get(key)
+                    if value is not None:
+                        out.append((key, value))
+            elif short in {"Ge", "Gt", "Le", "Lt"} and entry.get("args"):
+                out.append((short.lower(), entry["args"][0]))
+        return out
+
+    def _json_constraint_value(self, ekind: str, slot: str) -> str:
+        if ekind == "int":
+            return self._load("i64", slot)
+        if ekind == "float":
+            return self._load("double", slot)
+        if ekind == "str":
+            # the buf length rides the first eight bytes of the str slot
+            return self._load("i64", slot)
+        return self._load("i8", slot)
+
+    def _emit_json_compares(
+        self,
+        field: dict[str, Any],
+        constraints: list[tuple[str, Any]],
+        ekind: str,
+        value: str,
+        fails: list[tuple[str, str]],
+    ) -> None:
+        numeric = ekind in {"int", "float"}
+        for op, bound in constraints:
+            if op in {"min_length", "max_length"}:
+                if ekind != "str":
+                    continue
+                pred = "slt" if op == "min_length" else "sgt"
+                cmpop = "icmp"
+                operand = str(int(bound))
+                kind = "i64"
+            elif numeric:
+                pred = {"ge": "slt", "gt": "sle", "le": "sgt", "lt": "sge"}[op]
+                cmpop = "icmp"
+                operand = str(int(bound))
+                kind = "i64"
+                if ekind == "float":
+                    pred = {"ge": "olt", "gt": "ole", "le": "ogt", "lt": "oge"}[op]
+                    cmpop = "fcmp"
+                    operand = _llvm_double(float(bound))
+                    kind = "double"
+            else:
+                continue
+            reg = self.tmp()
+            self.line(f"{reg} = {cmpop} {pred} {kind} {value}, {operand}")
+            bad = self.fresh("jc.fail")
+            ok = self.fresh("jc.ok")
+            self.line(f"br i1 {reg}, label %{bad}, label %{ok}")
+            self.terminated = 1
+            fname = field.get("name", "?")
+            fails.append((bad, f"JSON field '{fname}' violates the {op} constraint"))
+            self.block(ok)
+
+    def _emit_json_constraint_checks(self, name: str, fields: list[dict[str, Any]], objptr: str) -> None:
+        """The fused constraint evaluation behind the typed parse (issue
+        #1666): every constrained field compares its freshly parsed slot
+        against the compile-time bounds right after the object walk, so a
+        violating document raises the ValueError family before the model
+        value ever reaches user code. Optional fields check only behind
+        the tag - an absent value is the None the annotation allows."""
+        fails: list[tuple[str, str]] = []
+        any_check = False
+        for index, field in enumerate(fields):
+            ftype0 = _field_type(field)
+            if self._t_kind(ftype0) == "class" and not ftype0.get("optional"):
+                # A nested model's constraints ride its own struct: the
+                # child parse happens inside the runtime recursion, so the
+                # checks walk the child after the root object is back.
+                childptrslot = self.tmp()
+                self.line(f"{childptrslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                childptr = self._load("ptr", childptrslot)
+                childfields = self._json_model_fields(ftype0) or []
+                self._emit_json_constraint_checks(ftype0["name"], childfields, childptr)
+            constraints = self._json_constraints(field)
+            if not constraints:
+                continue
+            any_check = True
+            ftype = _field_type(field)
+            fkind = self._t_kind(ftype)
+            isopt = fkind == "class" and ftype.get("optional")
+            elemtyp = ftype["elem"] if isopt else ftype
+            ekind = self._t_kind(elemtyp)
+            slot = self.tmp()
+            self.line(f"{slot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+            if isopt:
+                cell = self._load("ptr", slot)
+                tag = self.tmp()
+                self.line(f"{tag} = load i8, ptr {cell}")
+                has = self.tmp()
+                self.line(f"{has} = icmp ne i8 {tag}, 0")
+                check_l = self.fresh("jc.opt")
+                skip_l = self.fresh("jc.skip")
+                self.line(f"br i1 {has}, label %{check_l}, label %{skip_l}")
+                self.terminated = 1
+                self.block(check_l)
+                payload = self.tmp()
+                self.line(f"{payload} = getelementptr i8, ptr {cell}, i64 8")
+                value = self._json_constraint_value(ekind, payload)
+                self._emit_json_compares(field, constraints, ekind, value, fails)
+                self.line(f"br label %{skip_l}")
+                self.terminated = 1
+                self.block(skip_l)
+            else:
+                value = self._json_constraint_value(ekind, slot)
+                self._emit_json_compares(field, constraints, ekind, value, fails)
+        if not any_check and not fails:
+            return
+        done = self.fresh("jc.done")
+        self.line(f"br label %{done}")
+        self.terminated = 1
+        for label, msg in fails:
+            self.block(label)
+            data = msg.encode("utf-8")
+            msym = f"@ps.json.cmsg.{len(self.globals)}"
+            self.globals.append(f'{msym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
+            gep = self.tmp()
+            self.line(f"{gep} = getelementptr [{len(data) + 1} x i8], ptr {msym}, i64 0, i64 0")
+            self._abi_decl("ps_raise_msg", "void", ["i32", "i64", "ptr"])
+            self.line(f"call void @ps_raise_msg(i32 {EXCEPTIONS['ValueError']}, i64 {len(data)}, ptr {gep}) noreturn")
+            self.line("unreachable")
+            self.terminated = 1
+        self.block(done)
+
     def _json_model_table(self, name: str, seen: set[str] | None = None) -> str:
         """The field table and descriptor of one model class, emitted once
         per module (issue #1666).
@@ -462,7 +606,9 @@ class StdlibMixin(EmitterBase):
             self._abi_decl("ps_json_loads_model", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
             fn = "ps_json_loads_model"
         self.line(f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(fields)}, i64 {size}, ptr {slot})")
-        return self._load("ptr", slot)
+        objptr = self._load("ptr", slot)
+        self._emit_json_constraint_checks(name, fields, objptr)
+        return objptr
 
     def _json_global(self, typ: dict[str, Any]) -> tuple[str, int]:
         entries: list[tuple[int, int] | None] = []

@@ -541,6 +541,39 @@ class CallsMoreMixin:
                     f"{what} model field {field['name']} is {_show(field['type'])}; "
                     "the typed parse is scalars, optional scalars, scalar lists and nested models (issue #1666)",
                 )
+            for entry in field.get("annotated") or []:
+                # The constraint slice of the annotated seam: the forms the
+                # generator reads are the pydantic Field kwargs and the bare
+                # Ge/Gt/Le/Lt objects over constant arguments. Anything else
+                # fences rather than validating too leniently (epic #1659).
+                if not isinstance(entry, dict) or entry.get("form") != "call":
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} carries annotated metadata the constraint "
+                        "generator cannot read statically (issue #1666)",
+                    )
+                short = str(entry.get("name") or "").rsplit(".", 1)[-1]
+                if short == "Field":
+                    known = {"ge", "gt", "le", "lt", "min_length", "max_length"}
+                    for key in entry.get("kwargs", {}):
+                        if key not in known:
+                            self.fail(
+                                node,
+                                "PS2002",
+                                f"{what} model field {field['name']} carries the Field constraint {key}, "
+                                "which is not lowered; the constraint slice covers ge/gt/le/lt and the "
+                                "length bounds (issue #1666)",
+                            )
+                elif short in {"Ge", "Gt", "Le", "Lt"}:
+                    pass
+                else:
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} carries annotated metadata '{entry.get('name')}' "
+                        "the constraint generator does not lower (issue #1666)",
+                    )
             factory = field.get("factory")
             if factory is not None and factory.get("name") != "list":
                 self.fail(
