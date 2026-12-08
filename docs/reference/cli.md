@@ -277,6 +277,7 @@ When compilation stops on unsupported constructs, pyscriptc prints the root caus
 Use `pyscriptc coverage FILE` to see every individual code.
 
 `PYSC_CC`, `PYSC_LINKER` and `PYSC_TARGET` fill `--driver`, `--linker` and `--target` when the flag is absent; an explicit flag always wins.
+The two WASI triples of `--target` (`wasm32-wasi-musl`, `wasm32-wasi-p2`) produce device-runnable artifacts rather than host binaries; [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
 
 ## Notes on `infer`
 
