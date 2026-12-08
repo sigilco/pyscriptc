@@ -662,6 +662,8 @@ except ValueError:
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_litanno", source)
     assert rc == 0, stderr
     assert stdout == b"a\nannotated literal raises\n"
+
+
 def test_constraint_pattern_hit_and_miss(tmp_path):
     source = r"""
 import json
