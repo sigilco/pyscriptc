@@ -756,6 +756,26 @@
       "status": "fenced"
     },
     {
+      "id": "D118",
+      "seam": "a class annotation on json.loads parses into the class struct; CPython binds a plain dict",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#118",
+      "probe": "probes/divergences/d118_json_typed_model.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "ada 36\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
@@ -2228,6 +2248,26 @@
       "cpython": null,
       "pyscriptc": null,
       "status": "unprobed"
+    },
+    {
+      "id": "D118",
+      "seam": "a class annotation on json.loads parses into the class struct; CPython binds a plain dict",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#118",
+      "probe": "probes/divergences/d118_json_typed_model.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "ada 36\n",
+        "stderr": ""
+      },
+      "status": "divergent"
     }
   ]
 }
