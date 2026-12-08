@@ -285,7 +285,8 @@ ROWS: list[dict[str, Any]] = [
         "*-windows-* targets produce a Win32 PE with a smaller than POSIX surface",
         None,
         docs=f"{DOC}#33",
-        note="cross-target divergence; emitted binaries are never executed",
+        note="cross-target divergence; the runtime surface is verified under wine by scripts/win_parity.py "
+        "(18 byte-compared probes), not on real Windows or in CI",
     ),
     _row(
         "D34",

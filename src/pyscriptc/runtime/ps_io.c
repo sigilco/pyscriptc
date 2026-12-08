@@ -164,7 +164,23 @@ PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
         memcpy(text, path, (size_t)n);
     }
     text[n] = '\0';
-    fp = fopen(text, how);
+    /* The CRT always opens binary: on Windows its text mode would
+       translate CRLF pairs behind the runtime's back, but the runtime
+       keeps its own universal-newline and codec layers on the raw bytes,
+       and byte counting only lines up when nobody else translates. The
+       handle's own `how` keeps the user's mode for those layers. */
+    char crt_mode[8];
+    const char *crt_how = how;
+    if (strchr(how, 'b') == NULL) {
+        size_t hl = strlen(how);
+        if (hl + 2 <= sizeof crt_mode) {
+            memcpy(crt_mode, how, hl);
+            crt_mode[hl] = 'b';
+            crt_mode[hl + 1] = '\0';
+            crt_how = crt_mode;
+        }
+    }
+    fp = fopen(text, crt_how);
     if (fp == NULL) {
         int err = errno;
         /* The path must survive the failure: the OSError names it. */
