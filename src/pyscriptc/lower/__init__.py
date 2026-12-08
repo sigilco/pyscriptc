@@ -899,7 +899,9 @@ class Lowerer(
         type, so it lowers as the plain `X = value` the checker infers from.
         """
         _erase_bare_final(tree)
-        return tree
+        from pyscriptc.lower._service import rewrite_serve
+
+        return rewrite_serve(tree, self.filename)
 
     def _ir_name(self, name: str) -> str:
         if self.module_name:
