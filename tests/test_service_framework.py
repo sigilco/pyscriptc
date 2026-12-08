@@ -675,3 +675,44 @@ def test_header_hook_lands_on_the_404(cors_service) -> None:
     status, headers = fetch_headers(cors_service + "/nope")
     assert status == 404
     assert headers.get("Access-Control-Allow-Origin") == "*"
+
+
+RAW = """
+from pyscriptc.service import App, serve
+
+app = App()
+
+
+@app.post("/webhook", status_code=202)
+def webhook(payload: bytes) -> str:
+    return '{"bytes":' + str(len(payload)) + "}"
+
+
+serve(app, port=8485)
+"""
+
+
+@pytest.fixture()
+def raw_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svcraw.py", RAW)
+    if binary is None:
+        pytest.fail("the raw probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8485"
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_raw_bytes_body_receives_non_json(raw_service) -> None:
+    req = urllib.request.Request(raw_service + "/webhook", data=b"plain text not json at all", method="POST")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            status, text = response.status, response.read().decode()
+    except urllib.error.HTTPError as exc:
+        status, text = exc.code, exc.read().decode()
+    assert status == 202
+    assert json.loads(text)["bytes"] == 26

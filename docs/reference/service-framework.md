@@ -98,6 +98,14 @@ def cors(method: str, path: str) -> dict[str, str]:
 app.use(cors)
 ```
 
+The escape hatch for what the extraction seam does not cover is the raw body: annotate the body parameter `bytes` and the handler receives the request body unparsed - non-JSON payloads, custom validation, manual parsing.
+
+```python
+@app.post("/webhook")
+def webhook(payload: bytes) -> str:
+    return str(len(payload))
+```
+
 The two contracts mix in one chain: the return annotation is what makes a hook one kind or the other, and both weave in registration order.
 
 ## What is deliberately out
