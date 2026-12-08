@@ -21,7 +21,7 @@ These are the boundary semantics of an extension module written in C; they are n
 - `int` arguments parse with the C `long long` contract: a bool is accepted (it is an int), and a Python int outside the signed 64-bit range raises `OverflowError` at the boundary, because compiled integers are 64-bit.
 - `bool` arguments apply truthiness (the `p` format unit), matching how CPython's own C-implemented builtins parse flag arguments.
 - `str` arguments must be exactly str-typed; `bytes` arguments exactly bytes-typed. A wrong type raises `TypeError` naming the parameter. There is no buffer-protocol or `__str__` coercion.
-- The module imports on the pinned CPython minor and every later one: the glue compiles against the limited C API with a 3.14 floor (`abi3`). Importing it on an older minor fails at load time with missing symbols.
+- The module imports on CPython 3.11 and every later minor: the glue compiles against the limited C API with a 3.11 floor (`abi3`). Importing it on an older minor fails at load time with missing symbols. The artifact's behavior does not depend on the host minor: the runtime is statically linked and the semantics are the compiler's pinned oracle, so a module behaves identically on every supported host.
 - Cross-compilation is refused: the module targets the importing interpreter on the build host.
 
 ## Errors

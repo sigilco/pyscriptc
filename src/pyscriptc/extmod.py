@@ -11,8 +11,8 @@ raise inside compiled code comes back as the Python exception of the same
 class, not a process exit.
 
 The glue is a generated C unit compiled against the limited API
-(`Py_LIMITED_API` at the pinned 3.14 floor), so the module imports on the
-pinned CPython and every later minor without a rebuild. On Linux and macOS
+(`Py_LIMITED_API` at the 3.11 floor), so the module imports on CPython 3.11
+and every later minor without a rebuild. On Linux and macOS
 the Python symbols stay undefined at link time and resolve from the host
 interpreter at import; macOS links with `-undefined dynamic_lookup`.
 
@@ -43,9 +43,11 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.errors import IRError
 
-# The limited-API floor: the pinned CPython minor. A module built against it
-# imports on 3.14 and every later CPython without a rebuild.
-LIMITED_API_HEX = "0x030E0000"
+# The limited-API floor: the oldest supported CPython minor. A module built
+# against it imports on 3.11 and every later CPython without a rebuild - the
+# compiled artifact's semantics are frozen into its own runtime, so the host
+# minor only gates the ABI, never the behavior.
+LIMITED_API_HEX = "0x030B0000"
 
 _SCALAR_C = {"int": "int64_t", "float": "double", "bool": "bool"}
 
@@ -147,8 +149,8 @@ def render_ext_glue(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("   limited C API, the call runs under the runtime's setjmp guard at the")
     lines.append("   ABI edge, and a raise is re-raised as the Python class of the same")
     lines.append("   name (CompiledError when it has no builtin counterpart). Built")
-    lines.append(f"   against Py_LIMITED_API {LIMITED_API_HEX}, so the module imports on the")
-    lines.append("   pinned CPython and every later minor. */")
+    lines.append(f"   against Py_LIMITED_API {LIMITED_API_HEX}, so the module imports on")
+    lines.append("   CPython 3.11 and every later minor. */")
     lines.append("")
     lines.append(f"#define Py_LIMITED_API {LIMITED_API_HEX}")
     lines.append("#include <Python.h>")
