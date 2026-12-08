@@ -74,7 +74,7 @@ def _loads(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
         expect = _t_leaf("dynval")
     else:
         expect = lo._json_codec_type(expect)
-    lo._json_type(node, expect, "orjson.loads")
+    lo._json_type(node, expect, "orjson.loads", root=True)
     arg = lo._expr(node.args[0])
     if _node_type_kind(arg) not in {"str", "bytes"}:
         lo.fail(node, "PS1003", "orjson.loads argument is " + repr(_node_type(arg)) + ", expected str or bytes")

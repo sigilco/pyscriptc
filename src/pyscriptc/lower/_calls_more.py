@@ -314,7 +314,7 @@ class CallsMoreMixin:
             expect = {"kind": "dynval"}
         else:
             expect = self._json_codec_type(expect)
-        self._json_type(node, expect, "json.loads")
+        self._json_type(node, expect, "json.loads", root=True)
         arg = self._expr(node.args[0])
         kind = _node_type_kind(arg)
         if kind not in {"str", "bytes"}:
@@ -336,7 +336,7 @@ class CallsMoreMixin:
             expect = {"kind": "dynval"}
         else:
             expect = self._json_codec_type(expect)
-        self._json_type(node, expect, "json.load")
+        self._json_type(node, expect, "json.load", root=True)
         handle = self._expr(node.args[0])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.load argument is a file handle (TextIO or BytesIO)")
@@ -436,7 +436,7 @@ class CallsMoreMixin:
             return {**typ, "value": self._json_codec_type(typ["value"])}
         return typ
 
-    def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
+    def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str, root: bool = False) -> None:
         kind = _type_kind(typ)
         if kind in {"int", "bool", "str", "float"}:
             return
@@ -462,7 +462,10 @@ class CallsMoreMixin:
                 self.fail(node, "PS2002", "dict values of bool are not lowered")
             self._json_type(node, typ["value"], what)
             return
-        if kind == "class":
+        if kind == "class" and root:
+            # The typed-parse model (issue #1666): only the annotation at the
+            # root of a loads call names the model. A class nested in a
+            # container, and every class on the dumps side, keeps the fence.
             self._json_model_type(node, typ, what)
             return
         self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")
