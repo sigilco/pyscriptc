@@ -12,12 +12,12 @@ full-surface clone (the perryTS antipattern).
 |---|---|---|---|
 | 16/17 | pydantic + pydantic-core | ~1500 | ALREADY BEATEN - typed-parse generator exceeds it in both directions on the canonical surface |
 | 63/39/43 | fastapi/starlette/uvicorn | ~1400 | never compiles; the compile-native answer shipped (serve/App); behavior parity is the assurance shape |
-| 8/31 | requests/httpx | ~2100 | the biggest gap: no compile-native HTTP CLIENT exists. Small-surface client is feasible and high-value |
+| 8/31 | requests/httpx | ~2100 | CORRECTED: the client EXISTS - `urllib.request` native subset compiles with https via libcurl (methods, headers, bodies, chunked, redirects, timeouts, HTTPError). The gap is only the requests-shaped convenience spelling |
 | 96/166 | openai/anthropic SDKs | 600 | thin generated wrappers over httpx - buildable small-surface once the client exists; the hermes path |
 | 580 | pydantic-ai-slim | 37 | never compiles (async + dynamic validation); but its output shape is what typed-parse serves - the compile-native agent runtime is a NEW small library, not a clone |
 | 155 | orjson | 226 | DONE - the orjson pack byte-matches loads/dumps including model direct-struct both directions |
-| 35 | pyjwt | ~400 | HS256/HS384/HS512 feasible pure-subset (hmac+hashlib+base64); RSA/EC need bignum - out for now |
-| 34 | python-dotenv | ~500 | trivial - a 100-line parser; easy drop-in |
+| 35 | pyjwt | ~400 | EXISTS - the jwt pack lowers HS256/384/512 encode/decode; RSA/EC honestly out (bignum) |
+| 34 | python-dotenv | ~500 | EXISTS - the dotenv restlower covers the subset |
 | 110/339 | mcp/fastmcp | 428 | protocol is JSON-RPC over stdio/sse - feasible small-surface once client exists; fastmcp itself never compiles |
 | 85/138 | sqlalchemy/redis | 682 | redis: RESP is a simple wire protocol, small client feasible over sockets. sqlalchemy: never - the answer is purpose-built minimal drivers, much later |
 | 18/40/41 | numpy/pandas/pillow | huge | not service-ecosystem; out of scope for this program |
@@ -71,23 +71,29 @@ dataclasses + Annotated[..., Field(...)]. Remaining gaps: discriminated
 unions (#1677, the deep one), custom validators, field aliases. The parity
 bar here is met for the mass-market payload shapes.
 
-### requests/httpx - the biggest real gap
+### requests/httpx - CORRECTED: the client exists
 
-Every service calls other services. pyscriptc has NO HTTP client today.
-Analysis of the client shape:
-- the substrate exists: sockets compile on posix (http.server proves it;
-  Windows sockets fence pending the winsock port)
-- the 90% surface is small: get/post/put/delete with headers, json bodies,
-  query params, timeouts, byte/text/json responses
-- TLS is the hard part - pure-python TLS is out of the question; the honest
-  answers are linking OpenSSL/mbedTLS through the runtime (like CPython's
-  ssl module does) or fetch-handler-shaped delegation on targets without it.
-  This is THE design question for the client library.
-- extensibility per the established pattern: auth signing, retries and
-  middleware as compile-time-composed typed hooks, same as serve()
+The original assessment was wrong: pyscriptc HAS a compile-native HTTP
+client, verified end-to-end on 2026-12-08 (a compiled binary fetched
+https://example.com, status 200 over TLS). The `urllib.request` native
+subset covers http:// and https://: methods through `Request`, bytes
+bodies, request headers, chunked transfer-encoding, HTTPError on 4xx/5xx
+with a readable body, timeouts as TimeoutError, redirects bounded at 10
+hops. TLS is solved production-grade by linking libcurl's easy API at
+build time (ps_http_curl.c) - the design question the original assessment
+flagged was already answered. The transport contract (ps_tls.h) keeps the
+HTTP layer transport-agnostic: four calls, plaintext TCP as the degraded
+fallback of a no-curl build.
 
-Verdict: build `pyscriptc.net` (or similar) small-surface client with the
-requests spelling for the 90% case. High value, feasible, correct size.
+What actually remains, smaller than assessed:
+- the requests-SHAPED convenience spelling (`requests.get(url, json=...)`
+  with `.json()` on the response) for migration familiarity - a thin
+  user-space layer over the urllib substrate, not a compiler feature
+- sessions/keep-alive - a performance refinement, not a blocker
+- Windows sockets for the client (the winsock port)
+
+Verdict: the openai/anthropic/MCP layers are unblocked TODAY - they needed
+exactly this transport. The requests spelling is a small nice-to-have.
 
 ### openai/anthropic SDKs - thin and buildable
 
