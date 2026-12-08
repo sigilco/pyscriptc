@@ -736,7 +736,7 @@ def _run_pyrefly(
         search += [str(root) for root in roots if str(root) not in search]
         config = Path(tmp) / "pyrefly.toml"
         config.write_text(
-            f'typeshed-path = "{typeshed}"\n'
+            f"typeshed-path = {json.dumps(str(typeshed))}\n"
             f"search-path = [{', '.join(json.dumps(s) for s in search)}]\n\n"
             "[errors]\n"
             "# The subset deliberately diverges from typeshed here: bare\n"
