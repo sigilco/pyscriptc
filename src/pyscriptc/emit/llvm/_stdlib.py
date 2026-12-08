@@ -326,8 +326,8 @@ class StdlibMixin(EmitterBase):
             # no dynval tree and no intermediate dict. The instance value is
             # already the struct pointer.
             n = self._json_model_table(typ["name"])
-            self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "ptr"])
-            return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}"])
+            self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "i32", "ptr"])
+            return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}", f"i32 {flags}"])
         symbol, root = self._json_global(typ)
         slot = self._json_write(typ, value)
         if flags:

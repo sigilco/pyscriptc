@@ -1248,7 +1248,7 @@ void ps_json_dumps_opts(const PsType *types, int32_t root, void *value, int32_t 
    are class field names, which the class declaration already forces to
    identifiers, so they never need escaping. */
 
-static void ps_dump_model_scalar(int kind, const char *slot, PsGrow *g) {
+static void ps_dump_model_scalar(int kind, const char *slot, PsGrow *g, int32_t flags) {
     if (kind == PS_JSON_INT) {
         int64_t v = 0;
         memcpy(&v, slot, 8);
@@ -1277,22 +1277,33 @@ static void ps_dump_model_scalar(int kind, const char *slot, PsGrow *g) {
     if (kind == PS_JSON_STR) {
         PsBuf buf;
         memcpy(&buf, slot, 16);
-        ps_dump_str_raw(buf, g, 0);
+        /* The raw bit of the writer flag word (0x20000): orjson writes the
+           non-ASCII text raw where json.dumps escapes it. */
+        ps_dump_str_raw(buf, g, (flags & 0x20000) ? 1 : 0);
         return;
     }
     ps_json_fail("JSON type is not lowered");
 }
 
-static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g) {
+static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, int32_t flags) {
+    int compact = (flags & 0x10000) != 0;
     ps_grow_byte(g, '{');
     for (int32_t f = 0; f < model->nfields; f++) {
         const PsJsonField *field = model->fields + f;
         if (f > 0) {
-            ps_grow_add(g, ", ", 2);
+            if (compact) {
+                ps_grow_byte(g, ',');
+            } else {
+                ps_grow_add(g, ", ", 2);
+            }
         }
         ps_grow_byte(g, '"');
         ps_grow_add(g, field->name, field->len);
-        ps_grow_add(g, "\": ", 3);
+        if (compact) {
+            ps_grow_add(g, "\":", 2);
+        } else {
+            ps_grow_add(g, "\": ", 3);
+        }
         int kind = field->kind;
         char *slot = obj + field->off;
         if (field->isopt) {
@@ -1307,7 +1318,7 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g) {
         if (kind & 0x20) {
             char *child = NULL;
             memcpy(&child, slot, 8);
-            ps_dump_model_obj((const PsJsonModel *)(uintptr_t)field->defbits, child, g);
+            ps_dump_model_obj((const PsJsonModel *)(uintptr_t)field->defbits, child, g, flags);
             continue;
         }
         if (kind & 0x10) {
@@ -1318,25 +1329,29 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g) {
             int64_t len = seq ? ps_seq_len(seq) : 0;
             for (int64_t i = 0; i < len; i++) {
                 if (i > 0) {
-                    ps_grow_add(g, ", ", 2);
+                    if (compact) {
+                        ps_grow_byte(g, ',');
+                    } else {
+                        ps_grow_add(g, ", ", 2);
+                    }
                 }
                 unsigned char tmp[16];
                 memset(tmp, 0, sizeof tmp);
                 ps_seq_get(seq, i, tmp);
-                ps_dump_model_scalar((int)elemkind, (const char *)tmp, g);
+                ps_dump_model_scalar((int)elemkind, (const char *)tmp, g, flags);
             }
             ps_grow_byte(g, ']');
             continue;
         }
-        ps_dump_model_scalar(kind, slot, g);
+        ps_dump_model_scalar(kind, slot, g, flags);
     }
     ps_grow_byte(g, '}');
 }
 
-void ps_json_dumps_model(const PsJsonModel *model, char *obj, PsBuf *out) {
+void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
-    ps_dump_model_obj(model, obj, &g);
+    ps_dump_model_obj(model, obj, &g, flags);
     ps_grow_finish(&g, out);
 }
 
