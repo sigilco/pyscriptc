@@ -415,7 +415,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     return lines
 
 
-def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
+def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list[str] | None = None) -> str:
     """The desugared service source. Everything generated is ordinary
     lowered-subset Python; the runtime behaviors ride the verified lanes."""
     methods = sorted({route["method"] for route in routes})  # type: ignore[type-var]
@@ -442,10 +442,18 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
         "        pass",
         "",
     ]
+    hooks = hooks or []
     for method in methods:
         out.append(f"    def do_{method}(self) -> None:")
         out.append('        __ps_qparts: list[str] = self.path.split("?")')
         out.append('        __ps_parts: list[str] = __ps_qparts[0].split("/")')
+        # The middleware hooks weave ahead of routing in registration order:
+        # zero continues the chain, any other int answers the request there.
+        for hook in hooks:
+            out.append(f'        __ps_hook_{hook}: int = {hook}("{method}", __ps_qparts[0])')
+            out.append(f"        if __ps_hook_{hook} != 0:")
+            out.append(f"""            __ps_svc_respond(self, __ps_hook_{hook}, '{{"error":"rejected"}}')""")
+            out.append("            return")
         for route in routes:
             if route["method"] == method:
                 out.extend(_gen_route_check(route))
@@ -534,6 +542,54 @@ def _decorator_routes(
     return routes, strip
 
 
+def _use_hooks(tree: ast.Module, instances: dict[str, ast.stmt], filename: str) -> tuple[list[str], list[ast.stmt]]:
+    """The `app.use(fn)` middleware registrations, in source order.
+
+    A hook is a module-level function `(method: str, path: str) -> int`
+    the compiler weaves into the generated dispatch ahead of routing: the
+    zero return continues the chain, any other int is the response status
+    and the request is answered there - the middleware contract is user
+    code with a fixed signature, since parity with the incumbent middleware
+    corpus is unreachable by design (issue #1676).
+    """
+    functions = {stmt.name: stmt for stmt in tree.body if isinstance(stmt, ast.FunctionDef)}
+    hooks: list[str] = []
+    drop: list[ast.stmt] = []
+    for stmt in tree.body:
+        if not (
+            isinstance(stmt, ast.Expr)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Attribute)
+            and stmt.value.func.attr == "use"
+            and isinstance(stmt.value.func.value, ast.Name)
+            and stmt.value.func.value.id in instances
+        ):
+            continue
+        call = stmt.value
+        if len(call.args) != 1 or not isinstance(call.args[0], ast.Name):
+            _fail(call, "PS2003", "app.use takes the hook as one direct function reference", filename)
+        fn = functions.get(call.args[0].id)
+        if fn is None:
+            _fail(call.args[0], "PS2003", f"serve hook {call.args[0].id} is not a module-level function", filename)
+        assert fn is not None
+        args = list(fn.args.args)
+        if (
+            len(args) != 2
+            or _annotation_name(args[0].annotation) != "str"
+            or _annotation_name(args[1].annotation) != "str"
+            or _annotation_name(fn.returns) != "int"
+        ):
+            _fail(
+                fn,
+                "PS2003",
+                f"serve hook {fn.name} signature is (method: str, path: str) -> int",
+                filename,
+            )
+        hooks.append(fn.name)
+        drop.append(stmt)
+    return hooks, drop
+
+
 def _strip_decorators(tree: ast.Module, strip: dict[str, list[ast.expr]], filename: str) -> None:
     """Remove the service decorators from their functions: the composition
     consumed them at compile time, and leaving one would lower a runtime
@@ -559,6 +615,7 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
     app_names.discard("")
     instances, drop_apps = _app_instances(tree, app_names)
     dec_routes, strip = _decorator_routes(tree, instances, filename)
+    hooks, drop_uses = _use_hooks(tree, instances, filename)
     if not names and not instances:
         return tree
     if not names and instances:
@@ -612,6 +669,13 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
                 span_of(node, filename),
                 None,
             )
+        if hooks:
+            raise Fence(
+                "PS2002",
+                "app.use hooks belong to the decorator spelling: the table composes without them (issue #1676)",
+                span_of(node, filename),
+                None,
+            )
         entries, drop_assign = _route_list(node, tree, filename)
         routes = _parse_routes(entries, tree, filename)
     host = "127.0.0.1"
@@ -631,11 +695,11 @@ def rewrite_serve(tree: ast.Module, filename: str) -> ast.Module:
             port = keyword.value.value
         else:
             _fail(node, "PS2003", f"serve keyword {keyword.arg} is not lowered", filename)
-    source = _generate(routes, host, port)
+    source = _generate(routes, host, port, hooks)
     generated = ast.parse(source)
     body: list[ast.stmt] = []
     for stmt in tree.body:
-        if stmt in drop_imports or stmt is drop_assign or stmt in drop_apps:
+        if stmt in drop_imports or stmt is drop_assign or stmt in drop_apps or stmt in drop_uses:
             continue
         if stmt is call_stmt:
             body.extend(generated.body)
