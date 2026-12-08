@@ -23,10 +23,19 @@ jobs:
       - name: hello world source
         run: |
           Set-Content -Path probe_hello.py -Value 'print("hello from windows native")'
-      - name: native compile
+      - name: install the ziglang wheel
+        run: uv pip install ziglang
+      - name: native compile (zig)
         run: uv run python -m pyscriptc compile probe_hello.py --emit bin -o probe_hello.exe
       - name: run the binary
+        if: success()
         run: .\probe_hello.exe
+      - name: native compile (clang driver)
+        if: always()
+        run: uv run python -m pyscriptc compile probe_hello.py --emit bin -o probe_hello_clang.exe --driver clang
+      - name: run the clang binary
+        if: success()
+        run: .\probe_hello_clang.exe
       - name: doctor view
         if: always()
         run: uv run python -m pyscriptc doctor
