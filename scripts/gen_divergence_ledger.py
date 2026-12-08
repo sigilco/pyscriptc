@@ -285,8 +285,10 @@ ROWS: list[dict[str, Any]] = [
         "*-windows-* targets produce a Win32 PE with a smaller than POSIX surface",
         None,
         docs=f"{DOC}#33",
-        note="cross-target divergence; the runtime surface is verified under wine by scripts/win_parity.py "
-        "(18 byte-compared probes), not on real Windows or in CI",
+        note="cross-target divergence; the runtime surface is byte-compared against the oracle by "
+        "scripts/win_parity.py (18 probes) on a real windows-2022 CI runner, and the native-compile leg "
+        "builds the same battery on the Windows host itself through zig cc (clang is refused with PS4305: "
+        "MSVC headers lack the runtime's POSIX surface)",
     ),
     _row(
         "D34",
