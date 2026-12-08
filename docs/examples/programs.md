@@ -126,3 +126,17 @@ The fixture `examples/access_logs.csv` holds 4000 rows. The run prints the repor
 ```
 
 Pass a second path in `--args` to write the report to a file as well. The same function is the `pipeline` workload of `benchmarks/baseline`, which carries the speed and memory numbers into the nightly gate.
+
+## Multi-target: one source, several tiers
+
+`examples/multitarget/` is one annotated program compiled per deployment tier: a native CPU binary, a WASI preview1 module and a WASI 0.2 component for gateways (run under a real wasmtime, as a subprocess or as an embedded library), and compiled kernels loaded in process beside real numpy, whose output the example compares against. Two FFI examples link real ecosystem libraries: the system SQLite and the OpenMP runtime.
+
+```bash
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin -o /tmp/ingest_server
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin --target wasm32-wasi-musl -o /tmp/ingest.wasm
+uv run pyscriptc compile examples/multitarget/ingest_logic.py --emit bin --target wasm32-wasi-p2 -o /tmp/ingest_p2.wasm
+mkdir -p /tmp/ib && uv run pyscriptc compile examples/multitarget/kernels.py --emit binding -o /tmp/ib/kern
+uv run --with numpy python examples/multitarget/gpu_host.py /tmp/ib
+```
+
+Every tier prints the same lines CPython prints from the same source. The WASI runs need a WASI runtime (`wasmtime`) and the p2 wrap needs `wasm-tools` on PATH. The FFI legs need the real libraries (Homebrew sqlite and libomp on macOS; the apt/dnf packages on Linux). See [proven patterns](../guide/proven-patterns.md#pattern-4-one-typed-core-three-deployment-tiers) for the shape and the limits.
