@@ -51,6 +51,12 @@ env:
   BENCH_ID: ${{ github.ref_type == 'tag' && github.ref_name || inputs.ref || github.sha }}
   # Runs per workload. The design asks for at least 20.
   BENCH_RUNS: "20"
+  # uv prefers its own managed interpreters over PATH, and those are
+  # python-build-standalone builds with statically linked extension modules:
+  # the island of the compiled binaries resolves _socket and friends from
+  # the interpreter's lib-dynload, which is empty there. The oracle must be
+  # the setup-python install (a traditional shared build).
+  UV_PYTHON_PREFERENCE: only-system
 
 jobs:
   bench:
@@ -73,9 +79,17 @@ jobs:
         if: inputs.ref != ''
         run: git checkout "$GITHUB_SHA" -- benchmarks/baseline
 
+      # The oracle interpreter is the harness's own `sys.executable`, and the
+      # island of every island-variant binary is the same install's libpython.
+      # It must be the micro the compiler pins (3.14.9: sys.version bakes into
+      # the sys-const workload) AND a traditional shared build: uv's
+      # python-build-standalone links _socket/_posixsubprocess statically, so
+      # lib-dynload is empty and island imports of them fail (the first pin
+      # attempt learned this the hard way). setup-python's builds carry the
+      # shared extensions.
       - uses: actions/setup-python@v6
         with:
-          python-version: "3.14"
+          python-version: "3.14.9"
 
       - uses: astral-sh/setup-uv@v6
         with:
@@ -83,13 +97,13 @@ jobs:
           enable-cache: true
           python-version: "3.14"
 
-      # The compiler folds the pinned target's constants (sys.version for
-      # 3.14.9 today), so the byte-exactness compare only holds when the
-      # oracle is the same micro; a drifting `3.14` runner image broke the
-      # sys-const row when the images moved to 3.14.10 (issue #1647 class).
-      - run: uv python install 3.14.9
-      - name: oracle is CPython 3.14.9
-        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+      # uv prefers its own managed interpreters over PATH, so pin it to the
+      # setup-python install or the oracle silently becomes a static build.
+      - name: oracle is CPython 3.14.9 with shared extensions
+        run: |
+          set -euo pipefail
+          uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+          uv run python -c "import sysconfig, pathlib; d = pathlib.Path(sysconfig.get_path('stdlib')) / 'lib-dynload'; assert (d / '_socket.cpython-314-x86_64-linux-gnu.so').exists() or any('socket' in p.name for p in d.glob('_socket*')), list(d.glob('_socket*'))"
 
       # The emitted binaries link the runtime C, so clang must be present.
       - name: Install clang
