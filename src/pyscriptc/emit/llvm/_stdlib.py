@@ -430,6 +430,65 @@ class StdlibMixin(EmitterBase):
             fails.append((bad, f"JSON field '{fname}' violates the {op} constraint"))
             self.block(ok)
 
+    def _emit_json_literal_check(
+        self,
+        field: dict[str, Any],
+        ekind: str,
+        cell: str,
+        fails: list[tuple[str, str]],
+    ) -> None:
+        """The Literal membership check of one field (issue #1666): the
+        freshly parsed value compares against each constant arm, and no
+        match raises the ValueError family. `cell` is the pointer the value
+        sits behind - the str length and data pointer ride its memory."""
+        values = field.get("literal") or []
+        if not values:
+            return
+        matched = None
+        for constant in values:
+            if ekind == "str":
+                data = str(constant).encode("utf-8")
+                lsym = f"@ps.json.lit.{len(self.globals)}"
+                self.globals.append(
+                    f'{lsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
+                )
+                vlen = self.tmp()
+                self.line(f"{vlen} = load i64, ptr {cell}")
+                vptr8 = self.tmp()
+                self.line(f"{vptr8} = getelementptr i8, ptr {cell}, i64 8")
+                vptr = self.tmp()
+                self.line(f"{vptr} = load ptr, ptr {vptr8}")
+                lptr = self.tmp()
+                self.line(f"{lptr} = getelementptr [{len(data) + 1} x i8], ptr {lsym}, i64 0, i64 0")
+                self.needed.add("str")
+                self._abi_decl("ps_str_cmp", "i32", ["i64", "ptr", "i64", "ptr"])
+                cmp = self._call_ret(
+                    "i32", "ps_str_cmp", [f"i64 {vlen}", f"ptr {vptr}", f"i64 {len(data)}", f"ptr {lptr}"]
+                )
+                eq = self.tmp()
+                self.line(f"{eq} = icmp eq i32 {cmp}, 0")
+            elif ekind == "int":
+                value = self._load("i64", cell)
+                eq = self.tmp()
+                self.line(f"{eq} = icmp eq i64 {value}, {int(constant)}")
+            else:
+                value = self._load("i8", cell)
+                eq = self.tmp()
+                self.line(f"{eq} = icmp eq i8 {value}, {1 if constant else 0}")
+            if matched is None:
+                matched = eq
+            else:
+                either = self.tmp()
+                self.line(f"{either} = or i1 {matched}, {eq}")
+                matched = either
+        bad = self.fresh("jc.litfail")
+        ok = self.fresh("jc.ok")
+        self.line(f"br i1 {matched}, label %{ok}, label %{bad}")
+        self.terminated = 1
+        fname = field.get("name", "?")
+        fails.append((bad, f"JSON field '{fname}' is not one of the literal values"))
+        self.block(ok)
+
     def _emit_json_constraint_checks(self, name: str, fields: list[dict[str, Any]], objptr: str) -> None:
         """The fused constraint evaluation behind the typed parse (issue
         #1666): every constrained field compares its freshly parsed slot
@@ -451,7 +510,7 @@ class StdlibMixin(EmitterBase):
                 childfields = self._json_model_fields(ftype0) or []
                 self._emit_json_constraint_checks(ftype0["name"], childfields, childptr)
             constraints = self._json_constraints(field)
-            if not constraints:
+            if not constraints and not field.get("literal"):
                 continue
             any_check = True
             ftype = _field_type(field)
@@ -476,12 +535,14 @@ class StdlibMixin(EmitterBase):
                 self.line(f"{payload} = getelementptr i8, ptr {cell}, i64 8")
                 value = self._json_constraint_value(ekind, payload)
                 self._emit_json_compares(field, constraints, ekind, value, fails)
+                self._emit_json_literal_check(field, ekind, payload, fails)
                 self.line(f"br label %{skip_l}")
                 self.terminated = 1
                 self.block(skip_l)
             else:
                 value = self._json_constraint_value(ekind, slot)
                 self._emit_json_compares(field, constraints, ekind, value, fails)
+                self._emit_json_literal_check(field, ekind, slot, fails)
         if not any_check and not fails:
             return
         done = self.fresh("jc.done")
