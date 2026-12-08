@@ -288,6 +288,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     segment count plus the literal comparisons, then the typed conversions."""
     segments: list[tuple[str, str]] = route["segments"]  # type: ignore[assignment]
     handler: dict[str, object] = route["handler"]  # type: ignore[assignment]
+    suv = "_" + str(handler["name"])
 
     # '/users' splits to ['', 'users']: the split parts count is the segment
     # count plus one, and literal segment i sits at index i + 1.
@@ -306,7 +307,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
         if param["kind"] == "query":
             continue
         idx = next(i for i, (kind, text) in enumerate(segments) if kind == "param" and text == pname) + 1
-        var = f"__ps_p_{pname}"
+        var = f"__ps_p{suv}_{pname}"
         if ptype == "str":
             lines.append(f"            {var}: str = __ps_parts[{idx}]")
         else:
@@ -327,9 +328,9 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
             continue
         qname: str = param["name"]  # type: ignore[assignment]
         qtype: str = param["type"]  # type: ignore[assignment]
-        raw = f"__ps_qv_{qname}"
-        has = f"__ps_has_{qname}"
-        var = f"__ps_p_{qname}"
+        raw = f"__ps_qv{suv}_{qname}"
+        has = f"__ps_has{suv}_{qname}"
+        var = f"__ps_p{suv}_{qname}"
         bad = '{"error":"validation failed","detail":"query parameter ' + qname + '"}'
         missing = '{"error":"validation failed","detail":"missing required query parameter ' + qname + '"}'
         lines += [
@@ -376,27 +377,29 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                     "                return",
                 ]
         call_args.append(f"{qname}={var}")
+    fname0: str = handler["name"]  # type: ignore[assignment]
+    sfx = "_" + fname0
     if handler["body"] is not None:
         body = handler["body"]
     if body is not None:
         bname: str = body["name"]  # type: ignore[union-attr]
         btype: str = body["type"]  # type: ignore[assignment]
         lines += [
-            '            __ps_length_raw = self.headers.get("Content-Length")',
-            "            if __ps_length_raw is None:",
+            f'            __ps_length_raw{sfx} = self.headers.get("Content-Length")',
+            f"            if __ps_length_raw{sfx} is None:",
             '                __ps_svc_respond(self, 400, \'{"error":"missing content length"}\', __ps_headers)',
             "                return",
-            "            __ps_raw = self.rfile.read(int(__ps_length_raw))",
+            f"            __ps_raw{sfx} = self.rfile.read(int(__ps_length_raw{sfx}))",
         ]
         # The raw-body escape hatch: a bytes-typed body param receives the
         # request body unparsed for what the extraction seam does not cover -
         # non-JSON payloads, custom validation, manual parsing.
         if btype == "bytes":
-            lines.append("            __ps_body: bytes = __ps_raw")
+            lines.append(f"            __ps_body{sfx}: bytes = __ps_raw{sfx}")
         else:
             lines += [
                 "            try:",
-                f"                __ps_body: {btype} = json.loads(__ps_raw.decode())",
+                f"                __ps_body{sfx}: {btype} = json.loads(__ps_raw{sfx}.decode())",
                 "            except ValueError as __ps_exc:",
                 "                __ps_svc_respond(",
                 "                    self, 422,",
@@ -405,20 +408,20 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                 "                )",
                 "                return",
             ]
-        call_args.append(f"{bname}=__ps_body")
+        call_args.append(f"{bname}=__ps_body{sfx}")
     ret: str = handler["return"]  # type: ignore[assignment]
     fname: str = handler["name"]  # type: ignore[assignment]
     status = route.get("status", 200)
     args_text = ", ".join(call_args)
     if ret == "str":
         lines += [
-            f"            __ps_result: str = {fname}({args_text})",
-            f"            __ps_svc_respond(self, {status}, __ps_result, __ps_headers)",
+            f"            __ps_result{sfx}: str = {fname}({args_text})",
+            f"            __ps_svc_respond(self, {status}, __ps_result{sfx}, __ps_headers)",
         ]
     else:
         lines += [
-            f"            __ps_result_m: {ret} = {fname}({args_text})",
-            f"            __ps_svc_respond(self, {status}, json.dumps(__ps_result_m), __ps_headers)",
+            f"            __ps_result_m{sfx}: {ret} = {fname}({args_text})",
+            f"            __ps_svc_respond(self, {status}, json.dumps(__ps_result_m{sfx}), __ps_headers)",
         ]
     lines.append("            return")
     return lines

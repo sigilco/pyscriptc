@@ -716,3 +716,61 @@ def test_raw_bytes_body_receives_non_json(raw_service) -> None:
         status, text = exc.code, exc.read().decode()
     assert status == 202
     assert json.loads(text)["bytes"] == 26
+
+
+MULTIBODY = """
+from dataclasses import dataclass
+from pyscriptc.service import App, serve
+
+
+@dataclass
+class Item:
+    name: str
+
+
+app = App()
+
+
+@app.post("/items", status_code=201)
+def create_item(body: Item) -> Item:
+    return body
+
+
+@app.post("/hooked", status_code=202)
+def hooked(payload: bytes) -> str:
+    return str(len(payload))
+
+
+serve(app, port=8489)
+"""
+
+
+@pytest.fixture()
+def multibody_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svcmulti.py", MULTIBODY)
+    if binary is None:
+        pytest.fail("the multibody probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8489"
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_model_and_bytes_bodies_share_one_method(multibody_service) -> None:
+    req = urllib.request.Request(
+        multibody_service + "/items",
+        data=json.dumps({"name": "x"}).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
+        assert response.status == 201
+        assert json.loads(response.read().decode())["name"] == "x"
+    req2 = urllib.request.Request(multibody_service + "/hooked", data=b"rawbytes!", method="POST")
+    with urllib.request.urlopen(req2, timeout=5) as response:
+        assert response.status == 202
+        assert response.read().decode() == "9"
