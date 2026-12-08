@@ -1,0 +1,32 @@
+# THROWAWAY PROBE (not for merge): how far does a native compile get on a
+# real Windows host? Divergence 33 says "not supported yet"; this workflow
+# is the empirical inventory of what breaks first.
+name: win-native-probe
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    name: native compile probe
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - name: hello world source
+        run: |
+          Set-Content -Path probe_hello.py -Value 'print("hello from windows native")'
+      - name: native compile
+        run: uv run python -m pyscriptc compile probe_hello.py --emit bin -o probe_hello.exe
+      - name: run the binary
+        run: .\probe_hello.exe
+      - name: doctor view
+        if: always()
+        run: uv run python -m pyscriptc doctor
