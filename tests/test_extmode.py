@@ -331,3 +331,52 @@ def test_ext_refuses_non_identifier_module_name(tmp_path: Path) -> None:
     )
     assert result.returncode != 0
     assert "not an ascii identifier" in result.stderr
+
+
+def _minor_interpreters() -> dict[str, str]:
+    """The python3.x binaries discoverable on this machine, keyed by minor.
+
+    Looks on PATH first, then the uv oracle directory developers keep
+    locally. CI installs the full set through uv before the abi-matrix
+    leg runs."""
+    import shutil as _sh
+
+    out: dict[str, str] = {}
+    for minor in ("3.11", "3.12", "3.13", "3.14"):
+        found = _sh.which(f"python{minor}")
+        if found is None:
+            oracles = Path.home() / "oracles"
+            if oracles.is_dir():
+                candidates = sorted(oracles.glob(f"cpython-{minor}.*/bin/python3"))
+                if candidates:
+                    found = str(candidates[-1])
+        if found is not None:
+            out[minor] = found
+    return out
+
+
+@needs_clang
+def test_ext_imports_across_the_lts_minors(tmp_path: Path) -> None:
+    """The abi3 floor promise: one module imports and runs on 3.11+.
+
+    The artifact is built once here and imported under every discoverable
+    3.11+ interpreter. Locally that may be just the host python; the CI
+    abi-matrix leg installs all four minors so the promise is actually
+    verified there."""
+    compile_ext(tmp_path, TYPED_SOURCE, "kern")
+    interpreters = _minor_interpreters()
+    assert interpreters, "no python3.x interpreters discoverable"
+    for minor, binary in sorted(interpreters.items()):
+        proc = subprocess.run(
+            [
+                binary,
+                "-c",
+                "import sys; sys.path.insert(0, '.'); import kern; print(kern.add(2, 3))",
+            ],
+            cwd=tmp_path,
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        assert proc.returncode == 0, f"{minor}: {proc.stderr}"
+        assert proc.stdout.strip() == "15", minor

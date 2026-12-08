@@ -295,6 +295,7 @@ jobs:
       - tsan-smoke
       - mobile-archives
       - network-receipt
+      - extmod-abi-matrix
     if: always()
     steps:
       - name: Collect the lane results
@@ -481,6 +482,29 @@ jobs:
       - name: oracle is CPython 3.14
         run: uv run python -c "import sys; assert sys.version_info[:2] == (3, 14), sys.version"
       - run: uv run pytest -q tests/compat2 -m "not linux_container"
+  extmod-abi-matrix:
+    # The abi3 floor promise: one extension module imports and runs on
+    # every supported CPython minor. The test discovers the interpreters
+    # under ~/oracles, installed here through uv.
+    name: extmod abi matrix
+    runs-on: ubuntu-latest
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - run: uv python install 3.11 3.12 3.13 3.14 --install-dir ~/oracles
+      - name: the module imports on every minor
+        run: uv run pytest -q tests/test_extmode.py -m "not linux_container" -k lts_minors
   macos-safe:
     # The real shard lane. The name carries the matrix value, so it never
     # matches the required context `tests without linux_container (shard
