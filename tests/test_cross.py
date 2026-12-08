@@ -299,34 +299,43 @@ def test_require_toolchain_selects_the_ziglang_shim_when_nothing_else_resolves(m
     assert args.driver == "zig"
 
 
-def test_native_windows_host_refuses_emitted_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A native Windows compile fails with PS4305, not a wall of MinGW header errors (#420).
+def test_native_windows_host_refuses_clang_emitted_programs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A native Windows compile under the clang driver fails with PS4305 (#420).
 
-    The platform check is mocked: the exit criterion is that the refusal fires
-    on a win32 host and names the explain/coverage tier and the cross-compile
-    route.
+    clang on Windows compiles against the MSVC headers, where the runtime's
+    POSIX surface is missing; zig targets x86_64-windows-gnu natively and is
+    the working lane, so the refusal names it.
     """
     from pyscriptc.emit.llvm import _driver
 
     monkeypatch.setattr(_driver.sys, "platform", "win32")
     with pytest.raises(IRError) as excinfo:
-        link_binary(HELLO_LL, tmp_path / "hello.exe", driver="zig")
+        link_binary(HELLO_LL, tmp_path / "hello.exe", driver="clang")
     message = str(excinfo.value)
     assert "PS4305" in message
-    assert "not supported on a native Windows host" in message
-    assert "pyscriptc explain" in message
-    assert "pyscriptc coverage" in message
+    assert "MSVC" in message
+    assert "zig" in message
     assert "packaging/TOOLCHAIN.md" in message
     assert not (tmp_path / "hello.exe").exists()
 
 
+def test_native_windows_host_allows_zig_emitted_programs(monkeypatch: pytest.MonkeyPatch) -> None:
+    """The zig driver compiles on a win32 host: zig cc targets the gnu triple
+    natively, the same one the cross lane compiles for, so the runtime units
+    compile exactly as they do in cross compilation."""
+    from pyscriptc.emit.llvm import _driver
+
+    monkeypatch.setattr(_driver.sys, "platform", "win32")
+    _driver.refuse_windows_host(None, "zig")  # no refusal
+
+
 def test_native_windows_host_refusal_covers_compile_unit(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The asm/obj path is refused too: it links the same POSIX runtime (#420)."""
+    """The asm/obj path is refused under clang too: it links the same POSIX runtime (#420)."""
     from pyscriptc.emit.llvm import _driver
 
     monkeypatch.setattr(_driver.sys, "platform", "win32")
     with pytest.raises(IRError) as excinfo:
-        _driver.compile_unit(HELLO_LL, tmp_path / "hello.o", "obj", driver="zig")
+        _driver.compile_unit(HELLO_LL, tmp_path / "hello.o", "obj", driver="clang")
     assert "PS4305" in str(excinfo.value)
 
 
