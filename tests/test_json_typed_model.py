@@ -1,0 +1,241 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The typed-parse model path (issue #1666): `json.loads` under a class
+annotation parses the object directly into the class struct.
+
+The walk builds no dynval tree and no intermediate map: keys dispatch
+against the compile-time field table and values parse type-directed into
+the struct slots. These tests pin the behavior contract: defaults applied
+for absent numeric fields, extra keys skipped at any depth, missing
+required fields and mistyped values raising the json ValueError family,
+and the compile-time fences for the shapes outside the flat-scalar slice.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+from tests.test_gates import ROOT
+from tests.test_runtime_divergences import compile_and_run
+
+ZIG = shutil.which("zig") is not None
+
+ENV = None
+
+MODEL = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+    age: int
+    score: float = 0.0
+    active: bool = True
+
+%s
+"""
+
+
+def run_case(tmp_path: Path, name: str, body: str) -> tuple[bytes, bytes, int]:
+    return compile_and_run(tmp_path, name, MODEL % body)
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_flat_model_parse(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "flat.py",
+        'u: User = json.loads(\'{"name": "ada", "age": 36, "score": 9.5, "active": false}\')\n'
+        "print(u.name, u.age, u.score, u.active)\n",
+    )
+    assert got[0] == b"ada 36 9.5 False\n"
+    assert got[2] == 0
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_defaults_apply_for_absent_fields(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "defaults.py",
+        'u: User = json.loads(\'{"name": "bob", "age": 1}\')\nprint(u.name, u.age, u.score, u.active)\n',
+    )
+    assert got[0] == b"bob 1 0.0 True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_keys_may_arrive_in_any_order(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "order.py",
+        'u: User = json.loads(\'{"active": false, "score": 1.5, "age": 2, "name": "zo"}\')\n'
+        "print(u.name, u.age, u.score, u.active)\n",
+    )
+    assert got[0] == b"zo 2 1.5 False\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_extra_keys_are_skipped_at_any_depth(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "extra.py",
+        'u: User = json.loads(\'{"name": "ada", "age": 36, "x": [1, {"y": "q\\\\"q"}], "d": {"a": {"b": []}}}\')\n'
+        "print(u.name, u.age)\n",
+    )
+    assert got[0] == b"ada 36\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_missing_required_field_raises(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "missing.py",
+        "try:\n"
+        '    u: User = json.loads(\'{"name": "ada"}\')\n'
+        '    print("no raise", u.age)\n'
+        "except ValueError:\n"
+        '    print("missing raises")\n',
+    )
+    assert got[0] == b"missing raises\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_wrong_value_type_raises(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "wrongtype.py",
+        "try:\n"
+        '    u: User = json.loads(\'{"name": "ada", "age": "old"}\')\n'
+        '    print("no raise")\n'
+        "except ValueError:\n"
+        '    print("mistyped raises")\n',
+    )
+    assert got[0] == b"mistyped raises\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_non_object_raises(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "nonobj.py",
+        "try:\n"
+        '    u: User = json.loads("[1, 2]")\n'
+        '    print("no raise")\n'
+        "except ValueError:\n"
+        '    print("non-object raises")\n',
+    )
+    assert got[0] == b"non-object raises\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_malformed_json_raises(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "malformed.py",
+        "try:\n"
+        '    u: User = json.loads(\'{"name": "ada",\')\n'
+        '    print("no raise")\n'
+        "except ValueError:\n"
+        '    print("malformed raises")\n',
+    )
+    assert got[0] == b"malformed raises\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_empty_object_with_all_defaults(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\n"
+        "class Opts:\n"
+        "    level: int = 3\n"
+        "    ratio: float = 1.5\n"
+        "    on: bool = True\n\n"
+        'o: Opts = json.loads("{}")\n'
+        "print(o.level, o.ratio, o.on)\n"
+    )
+    got = compile_and_run(tmp_path, "empty.py", body)
+    assert got[0] == b"3 1.5 True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_whitespace_forms_parse(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "ws.py",
+        'u: User = json.loads(\'{  "name" :\\n\\t"ada" ,  "age" : 36 }\')\nprint(u.name, u.age)\n',
+    )
+    assert got[0] == b"ada 36\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_unicode_string_values_parse(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "uni.py",
+        'u: User = json.loads(\'{"name": "ad\\\\u00e0\\\\u4e16", "age": 1}\')\nprint(u.name, u.age)\n',
+    )
+    assert got[0] == "\u0061d\u00e0\u4e16 1\n".encode()
+
+
+def compile_error(tmp_path: Path, name: str, body: str) -> str:
+    path = tmp_path / name
+    path.write_text(body, encoding="utf-8")
+    import os
+
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    proc = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--emit", "bin", "-o", str(tmp_path / "x.bin")],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+    )
+    return proc.stderr.decode("utf-8", "replace")
+
+
+def test_nested_model_is_fenced(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\n"
+        "class Inner:\n"
+        "    x: int\n\n"
+        "@dataclass\n"
+        "class Outer:\n"
+        "    inner: Inner\n\n"
+        'o: Outer = json.loads(\'{"inner": {"x": 1}}\')\n'
+        "print(o.inner.x)\n"
+    )
+    err = compile_error(tmp_path, "nested.py", body)
+    assert "PS2002" in err and "flat scalars" in err
+
+
+def test_list_field_is_fenced(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\n"
+        "class Bag:\n"
+        "    tags: list[str]\n\n"
+        "b: Bag = json.loads('{\"tags\": []}')\n"
+        "print(len(b.tags))\n"
+    )
+    err = compile_error(tmp_path, "listfield.py", body)
+    assert "PS2002" in err and "flat scalars" in err
+
+
+def test_str_default_is_fenced(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n\n"
+        "@dataclass\n"
+        "class Cfg:\n"
+        '    mode: str = "fast"\n\n'
+        'c: Cfg = json.loads("{}")\n'
+        "print(c.mode)\n"
+    )
+    err = compile_error(tmp_path, "strdef.py", body)
+    assert "PS2002" in err and "str default" in err

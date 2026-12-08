@@ -367,6 +367,12 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#44",
     ),
     _row(
+        "D118",
+        "a class annotation on json.loads parses into the class struct; CPython binds a plain dict",
+        "d118_json_typed_model.py",
+        docs=f"{DOC}#118",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
@@ -1068,6 +1074,12 @@ ROWS: list[dict[str, Any]] = [
         note="the surface has no CPython counterpart, so the pinned NIST CAVP and RFC 5869 vectors plus "
         "the validation and authentication-failure behavior live in tests/test_ffi_crypto_adapter.py "
         "rather than in a probe the pinned oracle can run",
+    ),
+    _row(
+        "D118",
+        "a class annotation on json.loads parses into the class struct; CPython binds a plain dict",
+        "d118_json_typed_model.py",
+        docs=f"{DOC}#118",
     ),
 ]
 

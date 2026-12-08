@@ -314,7 +314,7 @@ class CallsMoreMixin:
             expect = {"kind": "dynval"}
         else:
             expect = self._json_codec_type(expect)
-        self._json_type(node, expect, "json.loads")
+        self._json_type(node, expect, "json.loads", root=True)
         arg = self._expr(node.args[0])
         kind = _node_type_kind(arg)
         if kind not in {"str", "bytes"}:
@@ -336,7 +336,7 @@ class CallsMoreMixin:
             expect = {"kind": "dynval"}
         else:
             expect = self._json_codec_type(expect)
-        self._json_type(node, expect, "json.load")
+        self._json_type(node, expect, "json.load", root=True)
         handle = self._expr(node.args[0])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.load argument is a file handle (TextIO or BytesIO)")
@@ -436,7 +436,7 @@ class CallsMoreMixin:
             return {**typ, "value": self._json_codec_type(typ["value"])}
         return typ
 
-    def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
+    def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str, root: bool = False) -> None:
         kind = _type_kind(typ)
         if kind in {"int", "bool", "str", "float"}:
             return
@@ -462,7 +462,59 @@ class CallsMoreMixin:
                 self.fail(node, "PS2002", "dict values of bool are not lowered")
             self._json_type(node, typ["value"], what)
             return
+        if kind == "class" and root:
+            # The typed-parse model (issue #1666): only the annotation at the
+            # root of a loads call names the model. A class nested in a
+            # container, and every class on the dumps side, keeps the fence.
+            self._json_model_type(node, typ, what)
+            return
         self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")
+
+    def _json_model_type(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
+        """The typed-parse model gate (issue #1666): a class annotation on
+        `json.loads` parses the object directly into the class struct.
+
+        The slice is deliberately flat: every field is a scalar the table
+        encodes (str, int, float, bool), defaults are compile-time
+        constants of the numeric kinds, and the class is a plain record —
+        not a tuple, iterator, or exception shape. Nesting, Optional arms
+        and unions are the next slices of the epic."""
+        name = str(typ.get("name") or "")
+        info = self.classes.get(name)
+        if info is None:
+            self.fail(node, "PS2001", f"{what} does not lower {_show(typ)}")
+        assert info is not None
+        if info.get("tuple") or info.get("iterator") or info.get("exception") or info.get("synthetic"):
+            self.fail(node, "PS2002", f"{what} does not parse the synthetic class {name}")
+        fields = info.get("fields", [])
+        if not fields:
+            self.fail(node, "PS2002", f"{what} model {name} has no fields to parse into")
+        if len(fields) > 255:
+            self.fail(node, "PS2002", f"{what} model {name} has more than 255 fields")
+        for field in fields:
+            fkind = _type_kind(field["type"])
+            if fkind not in {"str", "int", "float", "bool"}:
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} model field {field['name']} is {_show(field['type'])}; "
+                    "the typed parse is flat scalars only (issue #1666)",
+                )
+            default = field.get("default")
+            if default is not None:
+                if fkind == "str":
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} has a str default; "
+                        "only numeric defaults are lowered yet (issue #1666)",
+                    )
+                if not isinstance(default, dict) or default.get("kind") != "const":
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} has a non-constant default (issue #1666)",
+                    )
 
     def _struct_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         if len(node.args) < 1:
