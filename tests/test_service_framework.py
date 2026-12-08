@@ -1,0 +1,263 @@
+# SPDX-License-Identifier: Apache-2.0
+"""The serve() compile-time route composition (issue #1676).
+
+`from pyscriptc.service import serve` plus `serve(routes)` is a compiler
+intrinsic: the desugar walks the static route table, reads the handler
+signatures out of the module tree and splices a generated service of
+ordinary lowered-subset Python into the module AST. These tests pin the
+behavioral contract of the generated dispatch - typed path extraction,
+the typed-parse validation seam, the model serialization - and the
+compile-time fences for the spellings outside the intrinsic.
+"""
+
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+import pytest
+from tests.test_gates import ROOT
+
+ZIG = shutil.which("zig") is not None
+
+SERVICE = """
+import json
+from dataclasses import dataclass, field
+from typing import Annotated
+from pyscriptc.service import serve
+
+
+def Field(ge: int = 0, le: int = 0, pattern: str = "") -> int:
+    return 0
+
+
+@dataclass
+class Address:
+    street: str
+    city: str
+    zipcode: Annotated[str, Field(pattern=r"^\\d{5}$")]
+
+
+@dataclass
+class User:
+    name: str
+    age: Annotated[int, Field(ge=0, le=150)]
+    email: str
+    address: Address
+    tags: list[str] = field(default_factory=list)
+
+
+def get_user(id: int) -> User:
+    return User(name="ada", age=id, email="a@b.c", address=Address("s", "c", "12345"), tags=[])
+
+
+def create_user(body: User) -> User:
+    return body
+
+
+def health() -> str:
+    return '{"status":"ok"}'
+
+
+routes = [
+    ("GET", "/health", health),
+    ("GET", "/users/{id}", get_user),
+    ("POST", "/users", create_user),
+]
+serve(routes, port=%d)
+"""
+
+
+def compile_binary(tmp_path: Path, name: str, body: str) -> Path | None:
+    path = tmp_path / name
+    path.write_text(body, encoding="utf-8")
+    import os
+
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    binary = tmp_path / (name + ".bin")
+    proc = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--emit", "bin", "-o", str(binary)],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+    )
+    if proc.returncode != 0 or not binary.exists():
+        return None
+    return binary
+
+
+def compile_error(tmp_path: Path, name: str, body: str) -> str:
+    path = tmp_path / name
+    path.write_text(body, encoding="utf-8")
+    import os
+
+    env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
+    proc = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--emit", "bin", "-o", str(tmp_path / "x.bin")],
+        cwd=ROOT,
+        env=env,
+        capture_output=True,
+    )
+    return proc.stderr.decode("utf-8", "replace")
+
+
+def fetch(url: str, payload: dict | None = None) -> tuple[int, str]:
+    data = None
+    headers = {}
+    if payload is not None:
+        data = json.dumps(payload).encode()
+        headers["Content-Type"] = "application/json"
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST" if data else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=5) as response:
+            return response.status, response.read().decode()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.read().decode()
+
+
+@pytest.fixture()
+def service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svc.py", SERVICE % 8471)
+    if binary is None:
+        pytest.fail("the service probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    base = "http://127.0.0.1:8471"
+    for _ in range(50):
+        try:
+            urllib.request.urlopen(base + "/health", timeout=1)
+            break
+        except Exception:
+            import time
+
+            time.sleep(0.1)
+    yield base
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_get_route_serializes_the_model(service) -> None:
+    status, body = fetch(service + "/users/36")
+    assert status == 200
+    got = json.loads(body)
+    assert got["name"] == "ada" and got["age"] == 36
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_bad_path_param_is_a_404(service) -> None:
+    status, _ = fetch(service + "/users/abc")
+    assert status == 404
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_unknown_path_is_a_404(service) -> None:
+    status, body = fetch(service + "/nope")
+    assert status == 404
+    assert json.loads(body)["error"] == "not found"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_post_valid_body_round_trips(service) -> None:
+    payload = {
+        "name": "x",
+        "age": 3,
+        "email": "e",
+        "address": {"street": "s", "city": "c", "zipcode": "12345"},
+        "tags": [],
+    }
+    status, body = fetch(service + "/users", payload)
+    assert status == 200
+    assert json.loads(body)["age"] == 3
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_post_constraint_violation_is_a_422(service) -> None:
+    payload = {
+        "name": "x",
+        "age": 200,
+        "email": "e",
+        "address": {"street": "s", "city": "c", "zipcode": "12345"},
+        "tags": [],
+    }
+    status, body = fetch(service + "/users", payload)
+    assert status == 422
+    assert "le constraint" in body
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_post_nested_pattern_violation_is_a_422(service) -> None:
+    payload = {
+        "name": "x",
+        "age": 3,
+        "email": "e",
+        "address": {"street": "s", "city": "c", "zipcode": "abc"},
+        "tags": [],
+    }
+    status, body = fetch(service + "/users", payload)
+    assert status == 422
+    assert "pattern constraint" in body
+
+
+def test_import_without_serve_call_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "noservecall.py",
+        "from pyscriptc.service import serve\n\nprint('x')\n",
+    )
+    assert "PS2002" in err and "never called" in err
+
+
+def test_non_constant_table_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "nonconst.py",
+        "from pyscriptc.service import serve\n\n"
+        "def health() -> str:\n"
+        "    return 'ok'\n\n"
+        "def build():\n"
+        '    return [("GET", "/health", health)]\n\n'
+        "serve(build())\n",
+    )
+    assert "PS2002" in err and "compile time" in err
+
+
+def test_missing_path_param_in_handler_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "missingparam.py",
+        "from pyscriptc.service import serve\n\n"
+        "def get_user(other: int) -> str:\n"
+        "    return 'x'\n\n"
+        'serve([("GET", "/users/{id}", get_user)])\n',
+    )
+    assert "PS2003" in err and "path parameter" in err
+
+
+def test_unannotated_handler_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "noann.py",
+        "from pyscriptc.service import serve\n\n"
+        "def get_user(id) -> str:\n"
+        "    return 'x'\n\n"
+        'serve([("GET", "/users/{id}", get_user)])\n',
+    )
+    assert "PS2003" in err and "annotation" in err
+
+
+def test_double_serve_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "double.py",
+        "from pyscriptc.service import serve\n\n"
+        "def health() -> str:\n"
+        "    return 'ok'\n\n"
+        'serve([("GET", "/a", health)])\n'
+        'serve([("GET", "/b", health)])\n',
+    )
+    assert "PS2002" in err and "once per program" in err
