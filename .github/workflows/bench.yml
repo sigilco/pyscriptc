@@ -83,6 +83,14 @@ jobs:
           enable-cache: true
           python-version: "3.14"
 
+      # The compiler folds the pinned target's constants (sys.version for
+      # 3.14.9 today), so the byte-exactness compare only holds when the
+      # oracle is the same micro; a drifting `3.14` runner image broke the
+      # sys-const row when the images moved to 3.14.10 (issue #1647 class).
+      - run: uv python install 3.14.9
+      - name: oracle is CPython 3.14.9
+        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+
       # The emitted binaries link the runtime C, so clang must be present.
       - name: Install clang
         run: command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
