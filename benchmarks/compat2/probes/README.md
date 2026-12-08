@@ -48,7 +48,7 @@ Denominator is every concrete `ast` node type of the oracle CPython. Nodes that 
 
 ## Calibration
 
-`calibrate.py` compiles every probe row in the four JSONL files plus `../continuity/v1equiv.jsonl`. It records one outcome per id (`id`, `outcome`, `cell`) and the CPython version that actually ran the comparison.
+`calibrate.py` compiles every probe row in the four JSONL files plus `../continuity/v1equiv.jsonl`. It records one outcome per id (`id`, `outcome`, `cell`) and the CPython version that actually ran the comparison. The oracle answers twice per probe; a probe whose oracle disagrees with itself records `flaky` instead of a pass verdict judged against one sample (issue #1191), so nondeterministic rows stop biasing the denominator quietly.
 
 ```
 uv run python -m benchmarks.compat2.probes.calibrate --shard 0/8 --workers 2 --out /tmp/pyscriptc-a2-cal/shard-0.json
