@@ -419,6 +419,7 @@ int32_t ps_exc_code(void);
 int32_t ps_exc_isa(int32_t raised, int32_t wanted);
 void ps_exc_register(int32_t code, int32_t parent, const char *name);
 void *ps_alloc(int64_t n);
+void *ps_arena(int64_t n);
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);

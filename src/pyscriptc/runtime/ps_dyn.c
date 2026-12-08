@@ -17,11 +17,7 @@
 #include <string.h>
 
 PsDyn *ps_dyn_new(int32_t tag) {
-    PsDyn *v = calloc(1, sizeof(PsDyn));
-    if (v == NULL) {
-        abort();
-    }
-    ps_own(v);
+    PsDyn *v = ps_arena((int64_t)sizeof(PsDyn));
     v->tag = tag;
     return v;
 }

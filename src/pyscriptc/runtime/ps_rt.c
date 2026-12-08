@@ -11,6 +11,7 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 #include <float.h>
 #include <limits.h>
 #include <math.h>
+#include <pthread.h>
 #include <errno.h>
 #include <setjmp.h>
 #include <stdint.h>
@@ -824,6 +825,47 @@ void *ps_alloc(int64_t n) {
     return p;
 }
 
+/* The bump arena for objects that live until the process dies: the dynval
+   cell, the sequence and map headers. None of them is ever freed, so
+   suballocating them out of zeroed chunks turns the per-object calloc and
+   registry anchor into a pointer bump. The chunk chain is anchored start
+   to start through the global head, so every chunk stays reachable at the
+   exit fence by construction and the per-object ps_own entry is not owed.
+   Large requests pass through to calloc. */
+#define PS_ARENA_CHUNK (1 << 16)
+static void *ps_arena_head = NULL;
+static pthread_mutex_t ps_arena_lock = PTHREAD_MUTEX_INITIALIZER;
+/* Threads share the memory but never the bump state: each thread bumps its
+   own cursor, so the per-object allocation stays a plain pointer bump with
+   no atomics. The chunk chain links under the lock; a chunk is rare (one
+   per 64KiB per thread) and objects inside chunks move freely between
+   threads afterwards since nothing is ever freed. */
+static _Thread_local char *ps_arena_cur = NULL;
+static _Thread_local int64_t ps_arena_left = 0;
+
+void *ps_arena(int64_t n) {
+    if (n < 1) {
+        n = 1;
+    }
+    n = (n + 15) & ~(int64_t)15;
+    if (n > PS_ARENA_CHUNK / 4) {
+        return ps_alloc(n);
+    }
+    if (n > ps_arena_left) {
+        char *chunk = ps_alloc(PS_ARENA_CHUNK);
+        pthread_mutex_lock(&ps_arena_lock);
+        *(void **)chunk = ps_arena_head;
+        ps_arena_head = chunk;
+        pthread_mutex_unlock(&ps_arena_lock);
+        ps_arena_cur = chunk + 16;
+        ps_arena_left = PS_ARENA_CHUNK - 16;
+    }
+    void *p = ps_arena_cur;
+    ps_arena_cur += n;
+    ps_arena_left -= n;
+    return p;
+}
+
 /* The exit registry. The runtime has no refcounts and no GC and the emitted
    IR has no free op, so every sequence and map a program builds lives until
    the process dies. LeakSanitizer flags what is unreachable at exit, and
@@ -931,11 +973,7 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     if (n > 0 && (uint64_t)n > UINT64_MAX / (uint64_t)elem) {
         ps_raise_code(PS_OVERFLOW);
     }
-    PsSeq *s = calloc(1, sizeof(PsSeq));
-    if (s == NULL) {
-        abort();
-    }
-    ps_owned_push(s);
+    PsSeq *s = ps_arena((int64_t)sizeof(PsSeq));
     s->len = n;
     s->elem = elem;
     s->cap = n;
@@ -1287,11 +1325,7 @@ PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t 
     if (cap < 0 || key_size <= 0 || val_size <= 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    PsMap *m = calloc(1, sizeof(PsMap));
-    if (m == NULL) {
-        abort();
-    }
-    ps_owned_push(m);
+    PsMap *m = ps_arena((int64_t)sizeof(PsMap));
     m->key_kind = key_kind;
     m->key_size = key_size;
     m->val_size = val_size;
