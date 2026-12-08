@@ -37,6 +37,7 @@ benchmarks/real/.scratch/
 /with.txt
 /nums.json
 *.obj
+/*.o
 
 # session plans stay on the owner disk; planning lives in GitHub milestones
 .agents/plans/
