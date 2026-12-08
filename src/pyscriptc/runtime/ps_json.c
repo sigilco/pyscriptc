@@ -653,6 +653,8 @@ static void ps_parse_scalar(PsJson *j, int kind, char *out) {
    and memcmp and the value parses type-directed into the struct slot.
    Defaults are applied before the first key so an absent optional field
    keeps its default, and a missing required field fails the parse. */
+static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nfields, char *obj);
+
 void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
     PsJson j = {p, n, 0, NULL};
     PsJson *jp = &j;
@@ -660,6 +662,13 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
     memset(obj, 0, (size_t)size);
     for (int32_t f = 0; f < nfields; f++) {
         if (!fields[f].hasdef) {
+            continue;
+        }
+        if (fields[f].hasdef == 3) {
+            /* The empty-container default of a factory=list field. */
+            int64_t elemkind = fields[f].kind & 0xF;
+            PsSeq *seq = ps_seq_new(ps_slot(elemkind), 0);
+            memcpy(obj + fields[f].off, &seq, 8);
             continue;
         }
         if (fields[f].isopt) {
@@ -678,28 +687,39 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             memcpy(obj + fields[f].off, &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 1 : 8);
         }
     }
+    ps_parse_model_obj(jp, fields, nfields, obj);
     ps_skip(jp);
-    if (j.i >= j.n || j.p[j.i] != '{') {
-        ps_json_fail_at(jp, "JSON value does not match the annotation", j.i);
+    if (j.i != j.n) {
+        ps_json_fail_at(jp, "Extra data", j.i);
     }
-    j.i++;
+    memcpy(out, &obj, 8);
+}
+
+/* The object walk behind the model parse (issue #1666): split out so a
+   nested model field recurses into the same walk for its own struct. */
+static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nfields, char *obj) {
+    ps_skip(jp);
+    if (jp->i >= jp->n || jp->p[jp->i] != '{') {
+        ps_json_fail_at(jp, "JSON value does not match the annotation", jp->i);
+    }
+    jp->i++;
     uint64_t seen[4] = {0, 0, 0, 0};
     ps_skip(jp);
-    if (j.i < j.n && j.p[j.i] == '}') {
-        j.i++;
+    if (jp->i < jp->n && jp->p[jp->i] == '}') {
+        jp->i++;
     } else {
         for (;;) {
             ps_skip(jp);
-            if (j.i >= j.n || j.p[j.i] != '"') {
-                ps_json_fail_at(jp, "Expecting property name enclosed in double quotes", j.i);
+            if (jp->i >= jp->n || jp->p[jp->i] != '"') {
+                ps_json_fail_at(jp, "Expecting property name enclosed in double quotes", jp->i);
             }
             PsBuf key;
             ps_parse_string(jp, &key);
             ps_skip(jp);
-            if (j.i >= j.n || j.p[j.i] != ':') {
-                ps_json_fail_at(jp, "Expecting ':' delimiter", j.i);
+            if (jp->i >= jp->n || jp->p[jp->i] != ':') {
+                ps_json_fail_at(jp, "Expecting ':' delimiter", jp->i);
             }
-            j.i++;
+            jp->i++;
             ps_skip(jp);
             int32_t match = -1;
             for (int32_t f = 0; f < nfields; f++) {
@@ -713,14 +733,60 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             } else {
                 const PsJsonField *field = &fields[match];
                 char *slot = obj + field->off;
-                if (field->isopt) {
+                if (field->kind & 0x20) {
+                    /* The nested model field (issue #1666 slice 4): the
+                       child object recurses into the same walk, straight
+                       into its own freshly allocated struct. */
+                    const PsJsonModel *child = (const PsJsonModel *)(uintptr_t)field->defbits;
+                    char *sub = ps_alloc(child->size);
+                    memset(sub, 0, (size_t)child->size);
+                    ps_parse_model_obj(jp, child->fields, child->nfields, sub);
+                    memcpy(slot, &sub, 8);
+                } else if (field->kind & 0x10) {
+                    /* The list-of-scalar field (issue #1666 slice 3): the
+                       array parses type-directed straight into the seq;
+                       the dynamic tree never exists. */
+                    int64_t elemkind = field->kind & 0xF;
+                    PsSeq *seq = ps_seq_new(ps_slot(elemkind), 0);
+                    ps_skip(jp);
+                    if (jp->i >= jp->n || jp->p[jp->i] != '[') {
+                        ps_json_fail("JSON value does not match the annotation");
+                    }
+                    jp->i++;
+                    ps_skip(jp);
+                    if (jp->i < jp->n && jp->p[jp->i] == ']') {
+                        jp->i++;
+                    } else {
+                        for (;;) {
+                            unsigned char eslot[16];
+                            memset(eslot, 0, sizeof eslot);
+                            ps_parse_scalar(jp, elemkind, (char *)eslot);
+                            ps_seq_push(seq, eslot);
+                            ps_skip(jp);
+                            if (jp->i >= jp->n || (jp->p[jp->i] != ',' && jp->p[jp->i] != ']')) {
+                                ps_json_fail_at(jp, "Expecting ',' delimiter", jp->i);
+                            }
+                            if (jp->p[jp->i] == ']') {
+                                jp->i++;
+                                break;
+                            }
+                            int64_t ecomma = jp->i;
+                            jp->i++;
+                            ps_skip(jp);
+                            if (jp->i < jp->n && jp->p[jp->i] == ']') {
+                                ps_json_fail_at(jp, "Illegal trailing comma before end of array", ecomma);
+                            }
+                        }
+                    }
+                    memcpy(slot, &seq, 8);
+                } else if (field->isopt) {
                     /* The optional scalar: null leaves the zeroed cell's
                        tag clear, a value parses behind the tag. The slot
                        always carries the cell pointer. */
                     int64_t cellsize = ps_opt_off(field->kind) + ps_slot(field->kind);
                     char *cell = ps_alloc(cellsize);
-                    if (j.i + 4 <= j.n && memcmp(j.p + j.i, "null", 4) == 0) {
-                        j.i += 4;
+                    if (jp->i + 4 <= jp->n && memcmp(jp->p + jp->i, "null", 4) == 0) {
+                        jp->i += 4;
                     } else {
                         ps_parse_scalar(jp, field->kind, cell + ps_opt_off(field->kind));
                         cell[0] = 1;
@@ -732,17 +798,17 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
                 seen[match >> 6] |= (uint64_t)1 << (match & 63);
             }
             ps_skip(jp);
-            if (j.i >= j.n || (j.p[j.i] != ',' && j.p[j.i] != '}')) {
-                ps_json_fail_at(jp, "Expecting ',' delimiter", j.i);
+            if (jp->i >= jp->n || (jp->p[jp->i] != ',' && jp->p[jp->i] != '}')) {
+                ps_json_fail_at(jp, "Expecting ',' delimiter", jp->i);
             }
-            if (j.p[j.i] == '}') {
-                j.i++;
+            if (jp->p[jp->i] == '}') {
+                jp->i++;
                 break;
             }
-            int64_t comma = j.i;
-            j.i++;
+            int64_t comma = jp->i;
+            jp->i++;
             ps_skip(jp);
-            if (j.i < j.n && j.p[j.i] == '}') {
+            if (jp->i < jp->n && jp->p[jp->i] == '}') {
                 ps_json_fail_at(jp, "Illegal trailing comma before end of object", comma);
             }
         }
@@ -752,11 +818,6 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             ps_json_fail("JSON object is missing a required field");
         }
     }
-    ps_skip(jp);
-    if (j.i != j.n) {
-        ps_json_fail_at(jp, "Extra data", j.i);
-    }
-    memcpy(out, &obj, 8);
 }
 
 void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {

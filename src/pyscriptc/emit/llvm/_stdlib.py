@@ -339,59 +339,112 @@ class StdlibMixin(EmitterBase):
             fkind = self._t_kind(ftype)
             if fkind == "class" and ftype.get("optional"):
                 fkind = self._t_kind(ftype["elem"])
+            elif fkind == "list":
+                fkind = self._t_kind(ftype["elem"])
+            elif fkind == "class":
+                # A nested model field (issue #1666 slice 4): the child is
+                # a model of its own. The lower validates the whole graph;
+                # the emitter trusts it.
+                continue
             if fkind not in {"str", "int", "float", "bool"}:
                 return None
         return fields
 
-    def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
-        """The typed-parse model path (issue #1666): the object parses
-        directly into a fresh class struct — no dynval tree, no map.
+    def _json_model_table(self, name: str, seen: set[str] | None = None) -> str:
+        """The field table and descriptor of one model class, emitted once
+        per module (issue #1666).
 
-        The compiler emits the field table next to the call: the key's
-        bytes, the scalar kind tag, the struct offset as a constant-folded
-        GEP, and the numeric default bits. The runtime scan dispatches a
-        key by length and memcmp and writes the slot, so the per-key cost
-        is the comparison, not a hash insert."""
+        Nested models recurse: the child descriptor is a static record of
+        the child table pointer, the field count and the child struct size
+        as constant-folded GEP arithmetic, and the parent field's defbits
+        is the descriptor pointer. The runtime never sees a type name —
+        only tables, offsets and sizes."""
+        if not hasattr(self, "_json_model_tables"):
+            self._json_model_tables = {}
+        if name in self._json_model_tables:
+            return self._json_model_tables[name]
         kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
-        name = typ["name"]
-        fields = self._json_model_fields(typ) or []
+        record = self.class_index[name]
+        fields = _items(record, "fields")
         if "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }" not in self.globals:
             self.globals.append("%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }")
+        if "%ps.json.model = type { ptr, i32, i32, i64 }" not in self.globals:
+            self.globals.append("%ps.json.model = type { ptr, i32, i32, i64 }")
+        # The table number is allocated up front: a nested model recurses
+        # inside the field loop, and the child's emission must not collide
+        # with the parent's name constants.
+        n = self.json_n
+        self.json_n += 1
         entries: list[str] = []
         for index, field in enumerate(fields):
             fname = _field_name(field)
             ftype = _field_type(field)
-            isopt = 1 if self._t_kind(ftype) == "class" and ftype.get("optional") else 0
-            kind = kinds[self._t_kind(ftype["elem"]) if isopt else self._t_kind(ftype)]
+            fkind = self._t_kind(ftype)
+            isopt = 1 if fkind == "class" and ftype.get("optional") else 0
+            islist = fkind == "list"
+            isnested = fkind == "class" and not isopt
+            elemtyp = ftype["elem"] if (isopt or islist) else ftype
+            kind = 0 if isnested else kinds[self._t_kind(elemtyp)]
+            if islist:
+                kind |= 0x10
+            if isnested:
+                kind |= 0x20
             data = fname.encode("utf-8")
-            nsym = f"@ps.json.fname.{self.json_n}.{index}"
-            self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
+            nsym = f"@ps.json.fname.{n}.{index}"
+            self.globals.append(
+                f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
+            )
             off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
-            defbits = 0
+            defbits = "0"
             hasdef = 0
+            factory = field.get("factory")
             default = field.get("default")
-            if isinstance(default, dict) and default.get("kind") == "const":
+            if isnested:
+                child = self._json_model_table(ftype["name"], seen)
+                defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
+            elif isinstance(factory, dict) and factory.get("name") == "list":
+                hasdef = 3
+            elif isinstance(default, dict) and default.get("kind") == "const":
                 raw = default.get("value")
                 if raw is None:
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
                     hasdef = 2
                 elif kind == 1:
-                    defbits = int(raw) & 0xFFFFFFFFFFFFFFFF
+                    defbits = str(int(raw) & 0xFFFFFFFFFFFFFFFF)
                     hasdef = 1
                 elif kind == 2:
-                    defbits = 1 if raw in (True, "True", "true", "1", 1) else 0
+                    defbits = str(1 if raw in (True, "True", "true", "1", 1) else 0)
                     hasdef = 1
                 elif kind == 6:
-                    defbits = struct.unpack("<q", struct.pack("<d", float(raw)))[0] & 0xFFFFFFFFFFFFFFFF
+                    defbits = str(struct.unpack("<q", struct.pack("<d", float(raw)))[0] & 0xFFFFFFFFFFFFFFFF)
                     hasdef = 1
             entries.append(
                 f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
                 f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"
             )
-        table = f"@ps.json.fields.{self.json_n}"
-        self.json_n += 1
+        table = f"@ps.json.fields.{n}"
         self.globals.append(f"{table} = private constant [{len(entries)} x %ps.json.field] [{', '.join(entries)}]")
+        size = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i64 1) to i64)"
+        self.globals.append(
+            f"@ps.json.model.{n} = private constant %ps.json.model "
+            f"{{ ptr {table}, i32 {len(entries)}, i32 0, i64 {size} }}"
+        )
+        self._json_model_tables[name] = str(n)
+        return str(n)
+
+    def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
+        """The typed-parse model path (issue #1666): the object parses
+        directly into a fresh class struct — no dynval tree, no map.
+
+        The tables come from `_json_model_table`, memoized per class so a
+        model used at several loads sites emits once. The runtime scan
+        dispatches a key by length and memcmp and writes the slot, so the
+        per-key cost is the comparison, not a hash insert."""
+        name = typ["name"]
+        n = self._json_model_table(name)
+        fields = self._json_model_fields(typ) or []
+        table = f"@ps.json.fields.{n}"
         length, ptr = self._buf_parts(text)
         size_ptr = self.tmp()
         size = self.tmp()
@@ -404,7 +457,9 @@ class StdlibMixin(EmitterBase):
         else:
             self._abi_decl("ps_json_loads_model", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
             fn = "ps_json_loads_model"
-        self.line(f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(entries)}, i64 {size}, ptr {slot})")
+        self.line(
+            f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(fields)}, i64 {size}, ptr {slot})"
+        )
         return self._load("ptr", slot)
 
     def _json_global(self, typ: dict[str, Any]) -> tuple[str, int]:

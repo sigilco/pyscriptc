@@ -298,7 +298,24 @@ typedef struct PsJsonField {
     int64_t defbits;
     int32_t hasdef; /* 0: required, 1: defbits is the value, 2: the None default */
     int32_t isopt; /* the slot is a pointer to the { tag, payload } opt cell */
+    /* kind bit 4 (0x10) marks a list-of-scalar field: the slot carries the
+       PsSeq pointer and the elements parse with the scalar kind in the low
+       bits. hasdef 3 is the empty-container default of a
+       field(default_factory=list) member. kind bit 5 (0x20) marks a nested
+       model field: defbits is the child model descriptor pointer (the
+       PsJsonModel below) and the slot carries the child struct pointer. */
 } PsJsonField;
+
+/* The nested-model descriptor a model field's defbits points at: the child
+   table, its field count and the child struct's byte size, all compile-time
+   constants the emitter writes next to the tables. The layout is the LLVM
+   `{ ptr, i32, i32, i64 }` constant. */
+typedef struct PsJsonModel {
+    const PsJsonField *fields;
+    int32_t nfields;
+    int32_t pad;
+    int64_t size;
+} PsJsonModel;
 
 /* Parse a json object directly into a freshly allocated class struct
    (issue #1666): no dynval tree and no intermediate map is built; each
