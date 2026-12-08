@@ -18,6 +18,7 @@ DEBUG, and unknown bits raise ValueError at the call. */
 
 #include "ps_rt.h"
 
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -79,7 +80,32 @@ typedef struct Comp {
     int nbits;
     int groups;
     const char *err;
+    int shared;
+    const char *keypat;
+    int64_t keypn;
+    int64_t keyflags;
 } Comp;
+
+/* The compiled-program cache (issue #1666, the pattern-constraint
+   follow-up). Strings are immutable and the runtime never frees, so a
+   pattern pointer identifies one byte sequence for the life of the
+   program and pointer equality is a sound key. A hit shares the ops and
+   bit tables read-only across engines; a miss publishes the freshly
+   compiled program and never frees it, matching the runtime's arena
+   discipline. Thirty-two entries cover the constant patterns a program
+   spells; past that the compile simply runs uncached. */
+#define RE_CACHE_SIZE 32
+
+typedef struct {
+    const char *pat;
+    int64_t pn;
+    int64_t flags;
+    Comp comp;
+} ReCacheEnt;
+
+static ReCacheEnt re_cache[RE_CACHE_SIZE];
+static int re_cache_n;
+static pthread_mutex_t re_cache_mu = PTHREAD_MUTEX_INITIALIZER;
 
 typedef struct Frame {
     int pc;
@@ -1206,6 +1232,9 @@ static int eng_search(Eng *e, int64_t pos, int64_t *start, int64_t *end) {
 }
 
 static void compile_or_raise(Comp *c) {
+    if (c->shared) {
+        return;
+    }
     compile_pattern(c);
     if (c->err) {
         const char *msg = c->err;
@@ -1215,6 +1244,17 @@ static void compile_or_raise(Comp *c) {
         c->bits = NULL;
         ps_raise_cstr(PS_VALUE, msg);
     }
+    pthread_mutex_lock(&re_cache_mu);
+    if (re_cache_n < RE_CACHE_SIZE) {
+        ReCacheEnt *ent = &re_cache[re_cache_n];
+        ent->pat = c->keypat;
+        ent->pn = c->keypn;
+        ent->flags = c->keyflags;
+        ent->comp = *c;
+        re_cache_n++;
+        c->shared = 1;
+    }
+    pthread_mutex_unlock(&re_cache_mu);
 }
 
 static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
@@ -1238,8 +1278,10 @@ static void eng_init(Eng *e, Comp *c, const char *text, int64_t tlen) {
 
 static void eng_free(Eng *e) {
     free(e->stack);
-    free(e->pool->ops);
-    free(e->pool->bits);
+    if (!e->pool->shared) {
+        free(e->pool->ops);
+        free(e->pool->bits);
+    }
 }
 
 static PsBuf slice_of(const char *text, int64_t a, int64_t b) {
@@ -1384,6 +1426,19 @@ static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     if (flags & RE_DEBUG) {
         ps_raise_cstr(PS_VALUE, "re.DEBUG is not supported");
     }
+    pthread_mutex_lock(&re_cache_mu);
+    for (int k = 0; k < re_cache_n; k++) {
+        if (re_cache[k].pat == pat && re_cache[k].pn == pn && re_cache[k].flags == flags) {
+            *c = re_cache[k].comp;
+            c->shared = 1;
+            pthread_mutex_unlock(&re_cache_mu);
+            return;
+        }
+    }
+    pthread_mutex_unlock(&re_cache_mu);
+    c->keypat = pat;
+    c->keypn = pn;
+    c->keyflags = flags;
     c->flags = flags;
     c->p = pat;
     c->n = pn;
@@ -1393,7 +1448,11 @@ static void comp_open(Comp *c, int64_t pn, char *pat, int64_t flags) {
     }
 }
 
-static void comp_close(Comp *c) { free(c->owned); }
+static void comp_close(Comp *c) {
+    if (!c->shared) {
+        free(c->owned);
+    }
+}
 
 /* One engine run. anchor 0 scans like re.search, 1 runs only position 0
 (re.match), and 2 also requires the end (re.fullmatch). On a hit the

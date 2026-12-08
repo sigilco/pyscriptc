@@ -555,15 +555,15 @@ class CallsMoreMixin:
                     )
                 short = str(entry.get("name") or "").rsplit(".", 1)[-1]
                 if short == "Field":
-                    known = {"ge", "gt", "le", "lt", "min_length", "max_length"}
+                    known = {"ge", "gt", "le", "lt", "min_length", "max_length", "pattern"}
                     for key in entry.get("kwargs", {}):
                         if key not in known:
                             self.fail(
                                 node,
                                 "PS2002",
                                 f"{what} model field {field['name']} carries the Field constraint {key}, "
-                                "which is not lowered; the constraint slice covers ge/gt/le/lt and the "
-                                "length bounds (issue #1666)",
+                                "which is not lowered; the constraint slice covers ge/gt/le/lt, the "
+                                "length bounds and pattern (issue #1666)",
                             )
                 elif short in {"Ge", "Gt", "Le", "Lt"}:
                     pass
