@@ -15,6 +15,10 @@ Usage:
                                             oracle outputs; runs the exes
                                             directly on Windows, under wine
                                             elsewhere
+  python scripts/win_parity.py native DIR   compile every probe natively (no
+                                            --target: zig cc on win32 targets
+                                            the gnu triple itself) and compare
+                                            against the recorded oracle outputs
 
 The build/run split is what the CI windows leg uses: the ubuntu job
 cross-compiles and records the oracle, the windows-2022 job downloads the
@@ -46,7 +50,7 @@ def norm(data: bytes) -> bytes:
     return data.replace(b"\r\n", b"\n")
 
 
-def compile_probe(name: str, source: str, workdir: Path) -> tuple[str, str]:
+def compile_probe(name: str, source: str, workdir: Path, native: bool = False) -> tuple[str, str]:
     """Compile one probe for windows; return (status, detail)."""
     workdir.mkdir(parents=True, exist_ok=True)
     src = workdir / f"probe_{name}.py"
@@ -63,8 +67,10 @@ def compile_probe(name: str, source: str, workdir: Path) -> tuple[str, str]:
             str(src),
             "--emit",
             "bin",
-            "--target",
-            "x86_64-windows-gnu",
+            # The cross battery compiles explicitly for the gnu triple; the
+            # native mode compiles with no --target because zig cc on a
+            # Windows host targets x86_64-windows-gnu natively already.
+            *(("--target", "x86_64-windows-gnu") if not native else ()),
             "-o",
             str(exe),
         ],
@@ -149,6 +155,36 @@ def run_all(out: Path) -> int:
     return 0 if oks == len(results) else 1
 
 
+def native_all(out: Path) -> int:
+    """Compile every probe of the artifact natively on the Windows host and
+    compare against the recorded oracle bytes.
+
+    The compile drops `--target`: zig cc on win32 targets the gnu triple
+    natively, which is exactly what the cross lane produces. The oracle
+    bytes stay the linux-recorded ones — the runtime semantics are the same
+    surface either way, so the comparison measures what the claim needs:
+    natively compiled binaries behave identically to cross-compiled ones.
+    """
+    case_dirs = sorted(d for d in out.iterdir() if d.is_dir())
+    results: list[tuple[str, str, str]] = []
+    for case_dir in case_dirs:
+        name = case_dir.name
+        src = case_dir / f"probe_{name}.py"
+        if not src.exists():
+            results.append((name, "MISSING", "no probe source in the artifact"))
+            continue
+        status, detail = compile_probe(name, src.read_text(encoding="utf-8"), case_dir, native=True)
+        if status != "BUILT":
+            results.append((name, status, detail))
+            continue
+        results.append(run_case(case_dir))
+    oks = sum(1 for r in results if r[1] == "OK")
+    print(f"NATIVE-PARITY: {oks}/{len(results)}")
+    for name, note, detail in results:
+        print(f"{note:12s} {name} {detail[:170]}")
+    return 0 if oks == len(results) else 1
+
+
 CASES: list[tuple[str, str]] = [
     (
         "arith",
@@ -227,6 +263,8 @@ def main() -> int:
         return build_all(Path(sys.argv[2]))
     if len(sys.argv) >= 3 and sys.argv[1] == "run":
         return run_all(Path(sys.argv[2]))
+    if len(sys.argv) >= 3 and sys.argv[1] == "native":
+        return native_all(Path(sys.argv[2]))
     with cf.ThreadPoolExecutor(4) as pool:
         results = list(pool.map(one, CASES))
     oks = sum(1 for r in results if r[1] == "OK")

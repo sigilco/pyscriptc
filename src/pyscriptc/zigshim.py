@@ -162,8 +162,9 @@ def ensure_on_path() -> bool:
 
     Installs the shim when needed and prepends its directory to PATH. A shim
     whose interpreter is gone is dropped from PATH and rebuilt, so a deleted
-    venv cannot leave a broken `zig` on the path. On Windows the resolution
-    returns the wheel's own `zig.exe`, so the PATH stays untouched.
+    venv cannot leave a broken `zig` on the path. On Windows the wheel's
+    real `zig.exe` directory joins PATH instead: the exe is directly
+    executable, unlike the POSIX shim scripts.
     Returns True when a zig is reachable afterwards.
     """
     directory = shim_dir()
@@ -171,12 +172,20 @@ def ensure_on_path() -> bool:
     if script.exists() and not _valid_shim(script):
         script.unlink(missing_ok=True)
     resolved = resolve_zig()
-    if sys.platform != "win32":
-        entries = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
-        entries = [part for part in entries if Path(part).as_posix() != directory.as_posix()]
-        if resolved is not None and Path(resolved).parent.as_posix() == directory.as_posix():
-            entries.insert(0, str(directory))
-        os.environ["PATH"] = os.pathsep.join(entries)
+    entries = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
+    entries = [part for part in entries if Path(part).as_posix() != directory.as_posix()]
+    if resolved is not None and Path(resolved).parent.as_posix() == directory.as_posix():
+        entries.insert(0, str(directory))
+    if sys.platform == "win32" and resolved is not None:
+        # The wheel ships a real zig.exe, which subprocess resolves by name
+        # once its directory is on PATH; the compile pipeline invokes the
+        # driver as plain `zig`, so the exe directory rides PATH exactly the
+        # way the shim directory does on POSIX. No shim script is written:
+        # the scripts are shell text, not subprocess-resolvable binaries.
+        wheel_dir = str(Path(resolved).parent)
+        if wheel_dir not in entries:
+            entries.insert(0, wheel_dir)
+    os.environ["PATH"] = os.pathsep.join(entries)
     return resolved is not None
 
 

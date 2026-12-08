@@ -318,7 +318,7 @@ typedef struct PsJsonModel {
     int64_t size;
 } PsJsonModel;
 
-void ps_json_dumps_model(const PsJsonModel *model, char *obj, PsBuf *out);
+void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsBuf *out);
 
 /* Parse a json object directly into a freshly allocated class struct
    (issue #1666): no dynval tree and no intermediate map is built; each
