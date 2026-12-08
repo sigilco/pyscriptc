@@ -608,6 +608,45 @@ static void ps_skip_json_value(PsJson *j) {
     }
 }
 
+/* The scalar value parse behind the model walk (issue #1666): one kind,
+   one slot. Strings land in the 16-byte PsBuf shape the class field
+   carries; bool writes the single byte the i1 field reads. */
+static void ps_parse_scalar(PsJson *j, int kind, char *out) {
+    if (kind == PS_JSON_INT) {
+        int64_t v = 0;
+        ps_parse_int(j, &v);
+        memcpy(out, &v, 8);
+        return;
+    }
+    if (kind == PS_JSON_BOOL) {
+        if (j->i + 4 <= j->n && memcmp(j->p + j->i, "true", 4) == 0) {
+            j->i += 4;
+            out[0] = 1;
+            return;
+        }
+        if (j->i + 5 <= j->n && memcmp(j->p + j->i, "false", 5) == 0) {
+            j->i += 5;
+            out[0] = 0;
+            return;
+        }
+        ps_json_fail("JSON bool expected");
+    }
+    if (kind == PS_JSON_FLOAT) {
+        double v = 0.0;
+        ps_parse_float(j, &v);
+        memcpy(out, &v, 8);
+        return;
+    }
+    if (kind == PS_JSON_STR) {
+        if (j->i >= j->n || j->p[j->i] != '"') {
+            ps_json_fail("JSON value does not match the annotation");
+        }
+        ps_parse_string(j, (PsBuf *)out);
+        return;
+    }
+    ps_json_fail("JSON type is not lowered");
+}
+
 /* The typed-parse model walk (issue #1666): the object parses directly
    into a fresh class struct. No dynval tree and no intermediate map is
    built; a key dispatches against the compile-time field table by length
@@ -620,7 +659,22 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
     char *obj = ps_alloc(size);
     memset(obj, 0, (size_t)size);
     for (int32_t f = 0; f < nfields; f++) {
-        if (fields[f].hasdef) {
+        if (!fields[f].hasdef) {
+            continue;
+        }
+        if (fields[f].isopt) {
+            /* The optional default: the slot always carries a cell
+               pointer. A None default (hasdef 2) is the zeroed cell
+               calloc hands back; a value default writes the payload
+               behind the tag. */
+            int64_t cellsize = ps_opt_off(fields[f].kind) + ps_slot(fields[f].kind);
+            char *cell = ps_alloc(cellsize);
+            if (fields[f].hasdef == 1) {
+                memcpy(cell + ps_opt_off(fields[f].kind), &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 4 : 8);
+                cell[0] = 1;
+            }
+            memcpy(obj + fields[f].off, &cell, 8);
+        } else {
             memcpy(obj + fields[f].off, &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 1 : 8);
         }
     }
@@ -659,31 +713,21 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             } else {
                 const PsJsonField *field = &fields[match];
                 char *slot = obj + field->off;
-                if (field->kind == PS_JSON_INT) {
-                    int64_t v = 0;
-                    ps_parse_int(jp, &v);
-                    memcpy(slot, &v, 8);
-                } else if (field->kind == PS_JSON_BOOL) {
-                    if (j.i + 4 <= j.n && memcmp(j.p + j.i, "true", 4) == 0) {
+                if (field->isopt) {
+                    /* The optional scalar: null leaves the zeroed cell's
+                       tag clear, a value parses behind the tag. The slot
+                       always carries the cell pointer. */
+                    int64_t cellsize = ps_opt_off(field->kind) + ps_slot(field->kind);
+                    char *cell = ps_alloc(cellsize);
+                    if (j.i + 4 <= j.n && memcmp(j.p + j.i, "null", 4) == 0) {
                         j.i += 4;
-                        slot[0] = 1;
-                    } else if (j.i + 5 <= j.n && memcmp(j.p + j.i, "false", 5) == 0) {
-                        j.i += 5;
-                        slot[0] = 0;
                     } else {
-                        ps_json_fail("JSON bool expected");
+                        ps_parse_scalar(jp, field->kind, cell + ps_opt_off(field->kind));
+                        cell[0] = 1;
                     }
-                } else if (field->kind == PS_JSON_FLOAT) {
-                    double v = 0.0;
-                    ps_parse_float(jp, &v);
-                    memcpy(slot, &v, 8);
-                } else if (field->kind == PS_JSON_STR) {
-                    if (j.i >= j.n || j.p[j.i] != '"') {
-                        ps_json_fail("JSON value does not match the annotation");
-                    }
-                    ps_parse_string(jp, (PsBuf *)slot);
+                    memcpy(slot, &cell, 8);
                 } else {
-                    ps_json_fail("JSON type is not lowered");
+                    ps_parse_scalar(jp, field->kind, slot);
                 }
                 seen[match >> 6] |= (uint64_t)1 << (match & 63);
             }
@@ -715,15 +759,6 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
     memcpy(out, &obj, 8);
 }
 
-void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *out) {
-    PsJson j = {p, n, 0, types};
-    ps_parse_value(&j, root, out);
-    ps_skip(&j);
-    if (j.i != j.n) {
-        ps_json_fail_at(&j, "Extra data", j.i);
-    }
-}
-
 void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
     /* The bytes-input twin of the model parse (issue #1666): malformed
        UTF-8 raises the decode family before the scan, like the typed
@@ -731,6 +766,15 @@ void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, in
     PsBuf decoded;
     ps_utf8_decode(n, p, &decoded);
     ps_json_loads_model(n, p, fields, nfields, size, out);
+}
+
+void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *out) {
+    PsJson j = {p, n, 0, types};
+    ps_parse_value(&j, root, out);
+    ps_skip(&j);
+    if (j.i != j.n) {
+        ps_json_fail_at(&j, "Extra data", j.i);
+    }
 }
 
 void ps_json_loads_bytes(int64_t n, char *p, const PsType *types, int32_t root, void *out) {

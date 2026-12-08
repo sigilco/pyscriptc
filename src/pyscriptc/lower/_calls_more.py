@@ -492,16 +492,26 @@ class CallsMoreMixin:
         if len(fields) > 255:
             self.fail(node, "PS2002", f"{what} model {name} has more than 255 fields")
         for field in fields:
-            fkind = _type_kind(field["type"])
+            ftype = field["type"]
+            fkind = _type_kind(ftype)
+            if fkind == "class" and ftype.get("optional"):
+                # The optional scalar arm (issue #1666 slice 2): the cell
+                # shape the runtime writes is the opt record the emitter
+                # already lays out. The element is the scalar.
+                fkind = _type_kind(ftype["elem"])
             if fkind not in {"str", "int", "float", "bool"}:
                 self.fail(
                     node,
                     "PS2002",
                     f"{what} model field {field['name']} is {_show(field['type'])}; "
-                    "the typed parse is flat scalars only (issue #1666)",
+                    "the typed parse is flat scalars and optional scalars (issue #1666)",
                 )
             default = field.get("default")
             if default is not None:
+                if default.get("type", {}).get("kind") == "none":
+                    # The None default of an optional field: the runtime
+                    # writes the zeroed cell, no bits needed.
+                    continue
                 if fkind == "str":
                     self.fail(
                         node,

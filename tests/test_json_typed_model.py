@@ -181,6 +181,91 @@ def test_unicode_string_values_parse(tmp_path: Path) -> None:
     assert got[0] == "\u0061d\u00e0\u4e16 1\n".encode()
 
 
+OPTMODEL = """
+import json
+from dataclasses import dataclass
+from typing import Optional
+
+@dataclass
+class Cfg:
+    name: str
+    nick: Optional[str] = None
+    level: Optional[int] = None
+    ratio: Optional[float] = None
+    on: Optional[bool] = None
+
+%s
+"""
+
+
+def run_opt(tmp_path: Path, name: str, body: str) -> tuple[bytes, bytes, int]:
+    return compile_and_run(tmp_path, name, OPTMODEL % body)
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_scalars_parse_values(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optvals.py",
+        'a: Cfg = json.loads(\'{"name": "ada", "nick": "countess", "level": 3, "ratio": 1.5, "on": true}\')\n'
+        "if a.nick is not None and a.level is not None and a.ratio is not None and a.on is not None:\n"
+        "    print(a.nick, a.level, a.ratio, a.on)\n",
+    )
+    assert got[0] == b"countess 3 1.5 True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_null_is_none(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optnull.py",
+        'b: Cfg = json.loads(\'{"name": "bob", "nick": null, "level": null}\')\n'
+        "print(b.nick is None, b.level is None, b.ratio is None, b.on is None)\n",
+    )
+    assert got[0] == b"True True True True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_absent_applies_the_none_default(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optabsent.py",
+        'c: Cfg = json.loads(\'{"name": "cy"}\')\nprint(c.nick is None, c.level is None)\n',
+    )
+    assert got[0] == b"True True\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_zero_value_is_not_none(tmp_path: Path) -> None:
+    got = run_opt(
+        tmp_path,
+        "optzero.py",
+        'd: Cfg = json.loads(\'{"name": "di", "level": 0, "ratio": 0.0, "on": false}\')\n'
+        "print(d.level is None, d.ratio is None, d.on is None)\n",
+    )
+    assert got[0] == b"False False False\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_optional_required_without_default_still_raises(tmp_path: Path) -> None:
+    body = (
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n\n"
+        "@dataclass\n"
+        "class Req:\n"
+        "    name: str\n"
+        "    nick: Optional[str]\n\n"
+        "try:\n"
+        '    r: Req = json.loads(\'{"name": "ada"}\')\n'
+        '    print("no raise")\n'
+        "except ValueError:\n"
+        '    print("missing optional-required raises")\n'
+    )
+    got = compile_and_run(tmp_path, "optreq.py", body)
+    assert got[0] == b"missing optional-required raises\n"
+
+
 def compile_error(tmp_path: Path, name: str, body: str) -> str:
     path = tmp_path / name
     path.write_text(body, encoding="utf-8")

@@ -335,7 +335,11 @@ class StdlibMixin(EmitterBase):
         if not fields:
             return None
         for field in fields:
-            if self._t_kind(_field_type(field)) not in {"str", "int", "float", "bool"}:
+            ftype = _field_type(field)
+            fkind = self._t_kind(ftype)
+            if fkind == "class" and ftype.get("optional"):
+                fkind = self._t_kind(ftype["elem"])
+            if fkind not in {"str", "int", "float", "bool"}:
                 return None
         return fields
 
@@ -356,7 +360,9 @@ class StdlibMixin(EmitterBase):
         entries: list[str] = []
         for index, field in enumerate(fields):
             fname = _field_name(field)
-            kind = kinds[self._t_kind(_field_type(field))]
+            ftype = _field_type(field)
+            isopt = 1 if self._t_kind(ftype) == "class" and ftype.get("optional") else 0
+            kind = kinds[self._t_kind(ftype["elem"]) if isopt else self._t_kind(ftype)]
             data = fname.encode("utf-8")
             nsym = f"@ps.json.fname.{self.json_n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
@@ -366,7 +372,11 @@ class StdlibMixin(EmitterBase):
             default = field.get("default")
             if isinstance(default, dict) and default.get("kind") == "const":
                 raw = default.get("value")
-                if kind == 1:
+                if raw is None:
+                    # The None default of an optional field: the runtime
+                    # writes the zeroed cell, no bits needed.
+                    hasdef = 2
+                elif kind == 1:
                     defbits = int(raw) & 0xFFFFFFFFFFFFFFFF
                     hasdef = 1
                 elif kind == 2:
@@ -377,7 +387,7 @@ class StdlibMixin(EmitterBase):
                     hasdef = 1
             entries.append(
                 f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
-                f"i64 {defbits}, i32 {hasdef}, i32 0 }}"
+                f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"
             )
         table = f"@ps.json.fields.{self.json_n}"
         self.json_n += 1

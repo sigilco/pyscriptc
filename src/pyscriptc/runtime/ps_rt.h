@@ -296,8 +296,8 @@ typedef struct PsJsonField {
     int32_t kind;
     int32_t off;
     int64_t defbits;
-    int32_t hasdef;
-    int32_t pad;
+    int32_t hasdef; /* 0: required, 1: defbits is the value, 2: the None default */
+    int32_t isopt; /* the slot is a pointer to the { tag, payload } opt cell */
 } PsJsonField;
 
 /* Parse a json object directly into a freshly allocated class struct
