@@ -74,6 +74,7 @@ def _carries_tuple_template(typ: dict[str, Any]) -> bool:
     return False
 
 
+_META_OPAQUE = object()
 _UNWRAP_FORMS = frozenset({"Final", "ClassVar", "Annotated", "Required", "NotRequired"})
 _NEVER_ALIASES = frozenset({"NoReturn", "Never"})
 _DYNAMIC_ANNOTATIONS = frozenset({"object", "Any", "Protocol", "TypeVar", "Generic", "Callable", "ABC"})
@@ -937,6 +938,82 @@ class AnnotationMixin:
             if resolved is not None and resolved[3] == "erased":
                 return resolved[2]
         return None
+
+    def _annotated_metadata(self, node: ast.AST) -> list[dict[str, Any]]:
+        """The statically analyzable metadata of an `Annotated[T, ...]` annotation.
+
+        The unwrap in `_typing_annotation` discards the metadata for typing
+        purposes (CPython does the same at runtime); this helper recovers it
+        for the consumers that carry it into the IR — validation constraints
+        ride annotations, so a model field spelled `Annotated[int, Field(ge=0)]`
+        must not lose the constraint (epic #1659, slice 1). Every entry is a
+        closed static form: a constant, a dotted reference, or a call over
+        constant arguments. A form the compiler cannot read statically records
+        `{"form": "opaque"}` rather than vanishing, so a later consumer can
+        fence the constraint instead of silently validating too leniently.
+        Returns [] when the annotation is not Annotated-shaped.
+        """
+        if not isinstance(node, ast.Subscript):
+            return []
+        alias = self._typing_alias(node.value)
+        if alias != "Annotated":
+            return []
+        inner = node.slice
+        if not isinstance(inner, ast.Tuple) or len(inner.elts) < 2:
+            return []
+        return [self._annotated_meta_entry(elt) for elt in inner.elts[1:]]
+
+    def _annotated_meta_entry(self, node: ast.expr) -> dict[str, Any]:
+        if isinstance(node, ast.Call):
+            name = self._meta_dotted(node.func)
+            if name is None:
+                return {"form": "opaque"}
+            args: list[dict[str, Any]] = []
+            kwargs: dict[str, Any] = {}
+            for arg in node.args:
+                if isinstance(arg, ast.Starred):
+                    return {"form": "opaque"}
+                folded = self._meta_const(arg)
+                if folded is _META_OPAQUE:
+                    return {"form": "opaque"}
+                args.append(folded)
+            for keyword in node.keywords:
+                if keyword.arg is None:
+                    return {"form": "opaque"}
+                folded = self._meta_const(keyword.value)
+                if folded is _META_OPAQUE:
+                    return {"form": "opaque"}
+                kwargs[keyword.arg] = folded
+            return {"form": "call", "name": name, "args": args, "kwargs": kwargs}
+        dotted = self._meta_dotted(node)
+        if dotted is not None:
+            return {"form": "ref", "name": dotted}
+        folded = self._meta_const(node)
+        if folded is not _META_OPAQUE:
+            return {"form": "const", "value": folded}
+        return {"form": "opaque"}
+
+    def _meta_dotted(self, node: ast.expr) -> str | None:
+        if isinstance(node, ast.Name):
+            return node.id
+        if isinstance(node, ast.Attribute):
+            base = self._meta_dotted(node.value)
+            if base is not None:
+                return base + "." + node.attr
+        return None
+
+    def _meta_const(self, node: ast.expr) -> Any:
+        """The closed constant value of a metadata argument, or _META_OPAQUE."""
+        if isinstance(node, ast.Constant):
+            if isinstance(node.value, (int, float, str, bool, bytes)) or node.value is None:
+                return node.value
+            return _META_OPAQUE
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            inner = self._meta_const(node.operand)
+            if isinstance(inner, (int, float)) and not isinstance(inner, bool):
+                return -inner
+            return _META_OPAQUE
+        return _META_OPAQUE
 
     def _synthetic_classes(self, seen: set[str], deferred_only: bool = False) -> list[dict[str, Any]]:
         found: list[dict[str, Any]] = []

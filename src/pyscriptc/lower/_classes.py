@@ -797,6 +797,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if _type_kind(typ) == "func":
                         self.fail(stmt, "PS2002", "callable fields are not lowered")
                     field: dict[str, Any] = {"name": stmt.target.id, "type": typ}
+                    annotated = self._annotated_metadata(stmt.annotation)
+                    if annotated:
+                        # Validation constraints ride the annotation (epic
+                        # 1659, slice 1): the type erases them, so the
+                        # statically analyzable metadata survives on the IR
+                        # field entry for the validation generator.
+                        field["annotated"] = annotated
 
                     if stmt.value is not None:
                         saved_prelude = self.prelude
