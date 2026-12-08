@@ -203,24 +203,31 @@ def refuse_unsupported_target(text: str, target: str | None) -> None:
     )
 
 
-def refuse_windows_host(target: str | None) -> None:
-    """Refuse an emitted-program build on a native Windows host (PS4305).
+def refuse_windows_host(target: str | None, driver: str = "zig") -> None:
+    """Refuse an emitted-program build on a native Windows host under the
+    clang driver (PS4305).
 
-    The emitted-program path links the POSIX-only runtime (`dlfcn.h`,
-    `dirent.h`, `unistd.h`), which MinGW-w64 does not provide, so a native
-    Windows compile dies in a wall of C header errors. The Windows tier is
-    explain/coverage-only by decision (#285), so the compiler says so plainly
-    before the toolchain runs. Cross-compiling a Windows target from a Unix
-    host is a different case and stays allowed (issue #420).
+    clang on Windows compiles against the MSVC/UCRT headers, where the POSIX
+    surface the runtime uses (`ssize_t`, `read`, `close`) either is missing
+    or carries only the deprecated underscore spellings, so a native clang
+    compile dies in a wall of C errors. `zig cc` is the working lane: on a
+    Windows host it targets x86_64-windows-gnu natively — the same triple
+    the cross-compile lane (#420) compiles the runtime for — and ships the
+    MinGW-w64 headers the runtime's portability guards are written against,
+    so the zig driver compiles the same units natively that the cross lane
+    compiles from a Unix host.
     """
 
     if sys.platform != "win32":
         return
+    if driver == "zig":
+        return
     raise IRError(
-        "PS4305: emitted programs are not supported on a native Windows host yet: the runtime "
-        "needs POSIX headers that MinGW-w64 does not provide. Use `pyscriptc explain` or "
-        "`pyscriptc coverage` to validate the workload, or cross-compile from macOS or Linux "
-        "with zig (`--target x86_64-windows-gnu`). See packaging/TOOLCHAIN.md."
+        "PS4305: emitted programs need the zig driver on a native Windows host: clang compiles "
+        "against the MSVC headers, which lack the POSIX surface the runtime uses (`ssize_t`, "
+        "`read`, `close`). `zig cc` targets x86_64-windows-gnu natively — the triple the "
+        "cross-compile lane compiles — and is the default on Windows; install it with "
+        "`pip install ziglang` or use --driver zig. See packaging/TOOLCHAIN.md."
     )
 
 
@@ -272,7 +279,7 @@ def link_binary(
     runtime's own include surface.
     """
     output.parent.mkdir(parents=True, exist_ok=True)
-    refuse_windows_host(target)
+    refuse_windows_host(target, driver)
     if driver == "zig":
         # `pip install ziglang` alone satisfies this: the wheel ships the zig
         # binary but only exposes `python-zig`, so pyscriptc installs a `zig`
@@ -694,7 +701,7 @@ def compile_unit(
     debug_info: bool = False,
 ) -> None:
     """Compile the module's `.ll` alone to assembly (`asm`) or an object (`obj`)."""
-    refuse_windows_host(target)
+    refuse_windows_host(target, driver)
     if driver == "zig":
         from pyscriptc import zigshim
 
