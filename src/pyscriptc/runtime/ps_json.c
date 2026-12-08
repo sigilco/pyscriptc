@@ -1335,7 +1335,16 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g) {
                 unsigned char tmp[16];
                 memset(tmp, 0, sizeof tmp);
                 ps_seq_get(seq, i, tmp);
-                ps_dump_model_scalar((int)elemkind, (const char *)tmp, g);
+                if (field->kind & 0x40) {
+                    /* The list-of-model element: the seq entry is the
+                       child struct pointer, serialized through the same
+                       table the parse walks. */
+                    char *child = NULL;
+                    memcpy(&child, tmp, 8);
+                    ps_dump_model_obj((const PsJsonModel *)(uintptr_t)field->defbits, child, g);
+                } else {
+                    ps_dump_model_scalar((int)elemkind, (const char *)tmp, g);
+                }
             }
             ps_grow_byte(g, ']');
             continue;
