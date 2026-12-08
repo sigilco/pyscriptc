@@ -85,6 +85,19 @@ app.use(auth)
 
 The contract is the fixed signature `(method: str, path: str) -> int`: zero continues the chain, any other integer answers the request there with that status. Auth, rate limiting and method filtering are this shape; hooks compose because they are ordinary typed functions, not framework magic. The registration is compile-time like everything else - `app.use` calls are read syntactically, in source order, and never exist at runtime.
 
+A hook returning `dict[str, str]` instead is the header hook: the pairs land on every response of the request, whatever the answer turns out to be - the success, a validation 422, a rejection, the fallthrough 404. CORS is this shape:
+
+```python
+def cors(method: str, path: str) -> dict[str, str]:
+    h: dict[str, str] = {}
+    h["Access-Control-Allow-Origin"] = "*"
+    return h
+
+app.use(cors)
+```
+
+The two contracts mix in one chain: the return annotation is what makes a hook one kind or the other, and both weave in registration order.
+
 ## What is deliberately out
 
 The slice boundary is the acceptance surface of [issue #1676](https://github.com/sigilco/pyscriptc/issues/1676): no middleware chains, no dependency injection, no OpenAPI emission, no websockets. Spellings outside the static contract fence at compile time with a PS2002 or PS2003 naming the rule — the import without a `serve` call, a second `serve` call, a route table that is not a constant, an unannotated handler. The substrate is the single-threaded `http.server` runtime surface, so concurrency is one connection at a time; the threaded server is outside the lowered runtime surface by design.

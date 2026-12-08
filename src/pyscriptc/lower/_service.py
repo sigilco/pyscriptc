@@ -314,7 +314,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                 "            try:",
                 f"                {var}: {ptype} = {ptype}(__ps_parts[{idx}])",
                 "            except ValueError:",
-                '                __ps_svc_respond(self, 404, \'{"error":"not found"}\')',
+                '                __ps_svc_respond(self, 404, \'{"error":"not found"}\', __ps_headers)',
                 "                return",
             ]
         call_args.append(f"{pname}={var}")
@@ -356,13 +356,13 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                     "                try:",
                     f"                    {var} = {qtype}({raw})",
                     "                except ValueError:",
-                    f"                    __ps_svc_respond(self, 422, {bad!r})",
+                    f"                    __ps_svc_respond(self, 422, {bad!r}, __ps_headers)",
                     "                    return",
                 ]
         else:
             lines += [
                 f"            if not {has}:",
-                f"                __ps_svc_respond(self, 422, {missing!r})",
+                f"                __ps_svc_respond(self, 422, {missing!r}, __ps_headers)",
                 "                return",
             ]
             if qtype == "str":
@@ -372,7 +372,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                     "            try:",
                     f"                {var}: {qtype} = {qtype}({raw})",
                     "            except ValueError:",
-                    f"                __ps_svc_respond(self, 422, {bad!r})",
+                    f"                __ps_svc_respond(self, 422, {bad!r}, __ps_headers)",
                     "                return",
                 ]
         call_args.append(f"{qname}={var}")
@@ -384,7 +384,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
         lines += [
             '            __ps_length_raw = self.headers.get("Content-Length")',
             "            if __ps_length_raw is None:",
-            '                __ps_svc_respond(self, 400, \'{"error":"missing content length"}\')',
+            '                __ps_svc_respond(self, 400, \'{"error":"missing content length"}\', __ps_headers)',
             "                return",
             "            __ps_raw = self.rfile.read(int(__ps_length_raw))",
             "            try:",
@@ -393,6 +393,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
             "                __ps_svc_respond(",
             "                    self, 422,",
             '                    \'{"error":"validation failed","detail":"\' + str(__ps_exc) + \'"}\',',
+            "                    __ps_headers,",
             "                )",
             "                return",
         ]
@@ -404,12 +405,12 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     if ret == "str":
         lines += [
             f"            __ps_result: str = {fname}({args_text})",
-            f"            __ps_svc_respond(self, {status}, __ps_result)",
+            f"            __ps_svc_respond(self, {status}, __ps_result, __ps_headers)",
         ]
     else:
         lines += [
             f"            __ps_result_m: {ret} = {fname}({args_text})",
-            f"            __ps_svc_respond(self, {status}, json.dumps(__ps_result_m))",
+            f"            __ps_svc_respond(self, {status}, json.dumps(__ps_result_m), __ps_headers)",
         ]
     lines.append("            return")
     return lines
@@ -430,9 +431,16 @@ def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list
         "from http.server import BaseHTTPRequestHandler, HTTPServer",
         "",
         "",
-        'def __ps_svc_respond(__ps_handler: "__ps_svc_Handler", __ps_status: int, __ps_text: str) -> None:',
+        "def __ps_svc_respond(",
+        '    __ps_handler: "__ps_svc_Handler",',
+        "    __ps_status: int,",
+        "    __ps_text: str,",
+        "    __ps_extra: dict[str, str],",
+        ") -> None:",
         "    __ps_handler.send_response(__ps_status)",
         '    __ps_handler.send_header("Content-Type", "application/json")',
+        "    for __ps_hk in __ps_extra:",
+        "        __ps_handler.send_header(__ps_hk, __ps_extra[__ps_hk])",
         "    __ps_handler.end_headers()",
         "    __ps_handler.wfile.write(__ps_text.encode())",
         "",
@@ -448,16 +456,28 @@ def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list
         out.append('        __ps_qparts: list[str] = self.path.split("?")')
         out.append('        __ps_parts: list[str] = __ps_qparts[0].split("/")')
         # The middleware hooks weave ahead of routing in registration order:
-        # zero continues the chain, any other int answers the request there.
+        # a before-hook's zero continues the chain and any other int answers
+        # the request there; a header hook contributes its response headers
+        # whatever the answer turns out to be.
+        out.append("        __ps_headers: dict[str, str] = {}")
         for hook in hooks:
-            out.append(f'        __ps_hook_{hook}: int = {hook}("{method}", __ps_qparts[0])')
-            out.append(f"        if __ps_hook_{hook} != 0:")
-            out.append(f"""            __ps_svc_respond(self, __ps_hook_{hook}, '{{"error":"rejected"}}')""")
-            out.append("            return")
+            hname = hook["name"] if isinstance(hook, dict) else hook
+            hkind = hook["kind"] if isinstance(hook, dict) else "before"
+            if hkind == "before":
+                out.append(f'        __ps_hook_{hname}: int = {hname}("{method}", __ps_qparts[0])')
+                out.append(f"        if __ps_hook_{hname} != 0:")
+                out.append(
+                    f"""            __ps_svc_respond(self, __ps_hook_{hname}, '{{"error":"rejected"}}', __ps_headers)"""
+                )
+                out.append("            return")
+            else:
+                out.append(f'        __ps_hh_{hname}: dict[str, str] = {hname}("{method}", __ps_qparts[0])')
+                out.append(f"        for __ps_hk in __ps_hh_{hname}:")
+                out.append(f"            __ps_headers[__ps_hk] = __ps_hh_{hname}[__ps_hk]")
         for route in routes:
             if route["method"] == method:
                 out.extend(_gen_route_check(route))
-        out.append('        __ps_svc_respond(self, 404, \'{"error":"not found"}\')')
+        out.append('        __ps_svc_respond(self, 404, \'{"error":"not found"}\', __ps_headers)')
         out.append("")
     out += [
         "",
@@ -542,7 +562,9 @@ def _decorator_routes(
     return routes, strip
 
 
-def _use_hooks(tree: ast.Module, instances: dict[str, ast.stmt], filename: str) -> tuple[list[str], list[ast.stmt]]:
+def _use_hooks(
+    tree: ast.Module, instances: dict[str, ast.stmt], filename: str
+) -> tuple[list[dict[str, str]], list[ast.stmt]]:
     """The `app.use(fn)` middleware registrations, in source order.
 
     A hook is a module-level function `(method: str, path: str) -> int`
@@ -573,19 +595,34 @@ def _use_hooks(tree: ast.Module, instances: dict[str, ast.stmt], filename: str) 
             _fail(call.args[0], "PS2003", f"serve hook {call.args[0].id} is not a module-level function", filename)
         assert fn is not None
         args = list(fn.args.args)
-        if (
-            len(args) != 2
-            or _annotation_name(args[0].annotation) != "str"
-            or _annotation_name(args[1].annotation) != "str"
-            or _annotation_name(fn.returns) != "int"
-        ):
+        returns = _annotation_name(fn.returns)
+        if returns is None and isinstance(fn.returns, ast.Subscript):
+            # dict[str, str] spells as a subscript; the header contract.
+            returns = _annotation_name(fn.returns.value) if isinstance(fn.returns, ast.Subscript) else returns
+        is_before = (
+            len(args) == 2
+            and _annotation_name(args[0].annotation) == "str"
+            and _annotation_name(args[1].annotation) == "str"
+            and returns == "int"
+        )
+        is_header = (
+            len(args) == 2
+            and _annotation_name(args[0].annotation) == "str"
+            and _annotation_name(args[1].annotation) == "str"
+            and isinstance(fn.returns, ast.Subscript)
+            and _annotation_name(fn.returns.value) == "dict"
+        )
+        if not (is_before or is_header):
             _fail(
                 fn,
                 "PS2003",
-                f"serve hook {fn.name} signature is (method: str, path: str) -> int",
+                (
+                    f"serve hook {fn.name} signature is (method: str, path: str) -> int "
+                    "for a before-hook or -> dict[str, str] for a header hook"
+                ),
                 filename,
             )
-        hooks.append(fn.name)
+        hooks.append({"name": fn.name, "kind": "before" if is_before else "header"})
         drop.append(stmt)
     return hooks, drop
 
