@@ -671,6 +671,12 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             memcpy(obj + fields[f].off, &seq, 8);
             continue;
         }
+        if (fields[f].hasdef == 4) {
+            /* The str default: defbits is a constant PsBuf the slot copies;
+               the text itself is immutable and shared. */
+            memcpy(obj + fields[f].off, (const void *)(uintptr_t)fields[f].defbits, 16);
+            continue;
+        }
         if (fields[f].isopt) {
             /* The optional default: the slot always carries a cell
                pointer. A None default (hasdef 2) is the zeroed cell
@@ -736,12 +742,29 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                 if (field->kind & 0x20) {
                     /* The nested model field (issue #1666 slice 4): the
                        child object recurses into the same walk, straight
-                       into its own freshly allocated struct. */
+                       into its own freshly allocated struct. The optional
+                       composition rides the opt cell: null leaves the tag
+                       clear, a present object parses into a child struct
+                       whose pointer is the payload. */
                     const PsJsonModel *child = (const PsJsonModel *)(uintptr_t)field->defbits;
-                    char *sub = ps_alloc(child->size);
-                    memset(sub, 0, (size_t)child->size);
-                    ps_parse_model_obj(jp, child->fields, child->nfields, sub);
-                    memcpy(slot, &sub, 8);
+                    if (field->isopt) {
+                        char *cell = ps_alloc(16);
+                        if (jp->i + 4 <= jp->n && memcmp(jp->p + jp->i, "null", 4) == 0) {
+                            jp->i += 4;
+                        } else {
+                            char *sub = ps_alloc(child->size);
+                            memset(sub, 0, (size_t)child->size);
+                            ps_parse_model_obj(jp, child->fields, child->nfields, sub);
+                            memcpy(cell + 8, &sub, 8);
+                            cell[0] = 1;
+                        }
+                        memcpy(slot, &cell, 8);
+                    } else {
+                        char *sub = ps_alloc(child->size);
+                        memset(sub, 0, (size_t)child->size);
+                        ps_parse_model_obj(jp, child->fields, child->nfields, sub);
+                        memcpy(slot, &sub, 8);
+                    }
                 } else if (field->kind & 0x10) {
                     /* The list-of-scalar field (issue #1666 slice 3): the
                        array parses type-directed straight into the seq;
@@ -1215,6 +1238,108 @@ void ps_json_dumps_opts(const PsType *types, int32_t root, void *value, int32_t 
     ps_dump_fmt(types, root, value, &g, indent, 0, sort_keys, compact, raw);
     ps_grow_finish(&g, out);
 }
+
+/* ---- the typed-parse model writer (issue #1666, the dumps slice) ------
+
+   The mirror of the model parse: the struct serializes straight off the
+   compile-time field table, no dynval tree and no intermediate map. The
+   spelling is CPython's default `json.dumps` of the equivalent dict -
+   ", " between items, ": " after the key, ASCII-escaped strings. Keys
+   are class field names, which the class declaration already forces to
+   identifiers, so they never need escaping. */
+
+static void ps_dump_model_scalar(int kind, const char *slot, PsGrow *g) {
+    if (kind == PS_JSON_INT) {
+        int64_t v = 0;
+        memcpy(&v, slot, 8);
+        char tmp[32];
+        int wrote = snprintf(tmp, sizeof tmp, "%lld", (long long)v);
+        if (wrote < 0) {
+            ps_json_fail("cannot format JSON integer");
+        }
+        ps_grow_add(g, tmp, wrote);
+        return;
+    }
+    if (kind == PS_JSON_BOOL) {
+        if (slot[0]) {
+            ps_grow_add(g, "true", 4);
+        } else {
+            ps_grow_add(g, "false", 5);
+        }
+        return;
+    }
+    if (kind == PS_JSON_FLOAT) {
+        double v = 0.0;
+        memcpy(&v, slot, 8);
+        ps_dump_float(v, g);
+        return;
+    }
+    if (kind == PS_JSON_STR) {
+        PsBuf buf;
+        memcpy(&buf, slot, 16);
+        ps_dump_str_raw(buf, g, 0);
+        return;
+    }
+    ps_json_fail("JSON type is not lowered");
+}
+
+static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g) {
+    ps_grow_byte(g, '{');
+    for (int32_t f = 0; f < model->nfields; f++) {
+        const PsJsonField *field = model->fields + f;
+        if (f > 0) {
+            ps_grow_add(g, ", ", 2);
+        }
+        ps_grow_byte(g, '"');
+        ps_grow_add(g, field->name, field->len);
+        ps_grow_add(g, "\": ", 3);
+        int kind = field->kind;
+        char *slot = obj + field->off;
+        if (field->isopt) {
+            char *cell = NULL;
+            memcpy(&cell, slot, 8);
+            if (cell == NULL || cell[0] == 0) {
+                ps_grow_add(g, "null", 4);
+                continue;
+            }
+            slot = cell + ps_opt_off(kind);
+        }
+        if (kind & 0x20) {
+            char *child = NULL;
+            memcpy(&child, slot, 8);
+            ps_dump_model_obj((const PsJsonModel *)(uintptr_t)field->defbits, child, g);
+            continue;
+        }
+        if (kind & 0x10) {
+            int64_t elemkind = kind & 0xF;
+            PsSeq *seq = NULL;
+            memcpy(&seq, slot, 8);
+            ps_grow_byte(g, '[');
+            int64_t len = seq ? ps_seq_len(seq) : 0;
+            for (int64_t i = 0; i < len; i++) {
+                if (i > 0) {
+                    ps_grow_add(g, ", ", 2);
+                }
+                unsigned char tmp[16];
+                memset(tmp, 0, sizeof tmp);
+                ps_seq_get(seq, i, tmp);
+                ps_dump_model_scalar((int)elemkind, (const char *)tmp, g);
+            }
+            ps_grow_byte(g, ']');
+            continue;
+        }
+        ps_dump_model_scalar(kind, slot, g);
+    }
+    ps_grow_byte(g, '}');
+}
+
+void ps_json_dumps_model(const PsJsonModel *model, char *obj, PsBuf *out) {
+    PsGrow g;
+    ps_grow_init(&g);
+    ps_dump_model_obj(model, obj, &g);
+    ps_grow_finish(&g, out);
+}
+
 
 /* ---- the dynamic value path (issue #1267) ---------------------------- */
 

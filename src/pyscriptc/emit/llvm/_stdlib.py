@@ -320,6 +320,14 @@ class StdlibMixin(EmitterBase):
                 return self._buf_out("ps_json_dumps_dyn_opts", [f"ptr {value}", f"i32 {flags}"])
             self._abi_decl("ps_json_dumps_dyn", "void", ["ptr", "ptr"])
             return self._buf_out("ps_json_dumps_dyn", [f"ptr {value}"])
+        if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
+            # The dumps mirror of the typed parse (issue #1666): the struct
+            # serializes straight off the same field table the parse walks,
+            # no dynval tree and no intermediate dict. The instance value is
+            # already the struct pointer.
+            n = self._json_model_table(typ["name"])
+            self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "ptr"])
+            return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}"])
         symbol, root = self._json_global(typ)
         slot = self._json_write(typ, value)
         if flags:
@@ -346,7 +354,12 @@ class StdlibMixin(EmitterBase):
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
             if fkind == "class" and ftype.get("optional"):
-                fkind = self._t_kind(ftype["elem"])
+                elemkind = self._t_kind(ftype["elem"])
+                if elemkind == "class":
+                    # The optional nested composition: the child is a model
+                    # of its own, validated by the lower.
+                    continue
+                fkind = elemkind
             elif fkind == "list":
                 fkind = self._t_kind(ftype["elem"])
             elif fkind == "class":
@@ -542,6 +555,30 @@ class StdlibMixin(EmitterBase):
                 childptr = self._load("ptr", childptrslot)
                 childfields = self._json_model_fields(ftype0) or []
                 self._emit_json_constraint_checks(ftype0["name"], childfields, childptr)
+            elif self._t_kind(ftype0) == "class" and ftype0.get("optional") and self._t_kind(ftype0["elem"]) == "class":
+                # The optional nested composition: the child's constraints
+                # check only behind the tag - an absent value is the None
+                # the annotation allows. The payload is the child pointer.
+                optslot = self.tmp()
+                self.line(f"{optslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                cell = self._load("ptr", optslot)
+                otag = self.tmp()
+                self.line(f"{otag} = load i8, ptr {cell}")
+                has = self.tmp()
+                self.line(f"{has} = icmp ne i8 {otag}, 0")
+                check_l = self.fresh("jc.optnest")
+                skip_l = self.fresh("jc.nestskip")
+                self.line(f"br i1 {has}, label %{check_l}, label %{skip_l}")
+                self.terminated = 1
+                self.block(check_l)
+                payl = self.tmp()
+                self.line(f"{payl} = getelementptr i8, ptr {cell}, i64 8")
+                childptr = self._load("ptr", payl)
+                childfields = self._json_model_fields(ftype0["elem"]) or []
+                self._emit_json_constraint_checks(ftype0["elem"]["name"], childfields, childptr)
+                self.line(f"br label %{skip_l}")
+                self.terminated = 1
+                self.block(skip_l)
             constraints = self._json_constraints(field)
             if not constraints and not field.get("literal"):
                 continue
@@ -626,8 +663,10 @@ class StdlibMixin(EmitterBase):
             fkind = self._t_kind(ftype)
             isopt = 1 if fkind == "class" and ftype.get("optional") else 0
             islist = fkind == "list"
-            isnested = fkind == "class" and not isopt
             elemtyp = ftype["elem"] if (isopt or islist) else ftype
+            isnested = (fkind == "class" and not isopt) or (
+                isopt and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
+            )
             kind = 0 if isnested else kinds[self._t_kind(elemtyp)]
             if islist:
                 kind |= 0x10
@@ -642,8 +681,18 @@ class StdlibMixin(EmitterBase):
             factory = field.get("factory")
             default = field.get("default")
             if isnested:
-                child = self._json_model_table(ftype["name"], seen)
+                childtyp = elemtyp if isopt else ftype
+                child = self._json_model_table(childtyp["name"], seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
+                if (
+                    isopt
+                    and isinstance(default, dict)
+                    and default.get("kind") == "const"
+                    and default.get("value") is None
+                ):
+                    # The None default of an optional nested field: the
+                    # runtime writes the zeroed cell, no bits needed.
+                    hasdef = 2
             elif isinstance(factory, dict) and factory.get("name") == "list":
                 hasdef = 3
             elif isinstance(default, dict) and default.get("kind") == "const":
@@ -661,6 +710,24 @@ class StdlibMixin(EmitterBase):
                 elif kind == 6:
                     defbits = str(struct.unpack("<q", struct.pack("<d", float(raw)))[0] & 0xFFFFFFFFFFFFFFFF)
                     hasdef = 1
+                elif kind == 3 and isinstance(raw, str):
+                    # The str default: defbits points at a constant PsBuf
+                    # (hasdef 4) - the length in the first eight bytes, the
+                    # data pointer behind it. The bytes themselves are the
+                    # second constant; the runtime copies the sixteen bytes
+                    # into the slot and the immutable text is shared.
+                    data = raw.encode("utf-8")
+                    bsym = f"@ps.json.sdefb.{n}.{index}"
+                    self.globals.append(
+                        f'{bsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
+                    )
+                    ssym = f"@ps.json.sdef.{n}.{index}"
+                    self.globals.append(
+                        f"{ssym} = private constant {{ i64, ptr }} "
+                        f"{{ i64 {len(data)}, ptr getelementptr ([{len(data) + 1} x i8], ptr {bsym}, i64 0, i64 0) }}"
+                    )
+                    defbits = f"ptrtoint (ptr {ssym} to i64)"
+                    hasdef = 4
             entries.append(
                 f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
                 f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"

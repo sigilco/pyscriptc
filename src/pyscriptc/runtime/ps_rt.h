@@ -318,6 +318,8 @@ typedef struct PsJsonModel {
     int64_t size;
 } PsJsonModel;
 
+void ps_json_dumps_model(const PsJsonModel *model, char *obj, PsBuf *out);
+
 /* Parse a json object directly into a freshly allocated class struct
    (issue #1666): no dynval tree and no intermediate map is built; each
    key dispatches against the compile-time field table and the value
