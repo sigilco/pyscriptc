@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-08",
-  "commit": "9d40579c9d96eb2d62f9e27b3eb9ef5fe82e5e0e",
+  "commit": "541288bbc0706f2d9c44c6f7d3eb8bd2a343acb5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -867,7 +867,7 @@
       "label": "`typing`, `typing_extensions`",
       "status": "\ud83d\udfe1",
       "count": 2,
-      "missing": "Any annotation, bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Literal annotation, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read",
+      "missing": "Any annotation, bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read",
       "codes": [
         "PS1003",
         "PS1102",
@@ -975,7 +975,7 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "240/641",
+      "ratio": "238/641",
       "blocking": "name-resolution (186), construct-other (110), field-lookup (60)",
       "codes": "PS2002, PS2001, PS1106"
     },
@@ -1031,15 +1031,15 @@
       "name": "packaging",
       "version": "26.3",
       "status": "\ud83d\udfe1",
-      "ratio": "269/558",
-      "blocking": "name-resolution (106), unlowered-type-name (95), construct-other (75)",
+      "ratio": "264/558",
+      "blocking": "name-resolution (111), unlowered-type-name (96), construct-other (75)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
       "name": "pathspec",
       "version": "1.1.1",
       "status": "\ud83d\udd34",
-      "ratio": "71/132",
+      "ratio": "70/132",
       "blocking": "name-resolution (27), unlowered-type-name (20), construct-other (13)",
       "codes": "PS2002, PS1106, PS2001"
     },
@@ -1095,7 +1095,7 @@
       "name": "urllib3",
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
-      "ratio": "215/617",
+      "ratio": "213/617",
       "blocking": "name-resolution (99), unlowered-type-name (77), construct-other (60)",
       "codes": "PS2002, PS1106, PS2001"
     },
