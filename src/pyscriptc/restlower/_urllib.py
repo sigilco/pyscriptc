@@ -26,7 +26,7 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc.lower._core import _dict_field, _list_field, _maybe_node_kind, _maybe_type_kind, _show
+from pyscriptc.lower._core import _dict_field, _maybe_type_kind, _show
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower._shared import (
     _class,

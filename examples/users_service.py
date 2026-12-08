@@ -1,6 +1,8 @@
 """The reference service: the framework spelling a coding agent knows from FastAPI."""
+
 from dataclasses import dataclass
 from typing import Annotated
+
 from pyscriptc.service import App, serve
 
 

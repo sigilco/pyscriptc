@@ -2,6 +2,7 @@ import json
 import os
 import urllib.request
 from dataclasses import dataclass
+
 from pyscriptc.service import App, serve
 
 
@@ -34,7 +35,9 @@ app = App()
 def call_llm(prompt: str) -> str:
     key: str = os.environ.get("CAUCE_AI_API_KEY") or ""
     base: str = os.environ.get("CAUCE_AI_BASE_URL") or ""
-    payload: str = '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"' + prompt + '"}],"max_tokens":30}'
+    payload: str = (
+        '{"model":"openai/gpt-4o-mini","messages":[{"role":"user","content":"' + prompt + '"}],"max_tokens":30}'
+    )
     req = urllib.request.Request(
         base + "/chat/completions",
         data=payload.encode("utf-8"),
