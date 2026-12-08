@@ -591,13 +591,6 @@ class CallsMoreMixin:
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
                     continue
-                if fkind == "str":
-                    self.fail(
-                        node,
-                        "PS2002",
-                        f"{what} model field {field['name']} has a str default; "
-                        "only numeric defaults are lowered yet (issue #1666)",
-                    )
                 if not isinstance(default, dict) or default.get("kind") != "const":
                     self.fail(
                         node,

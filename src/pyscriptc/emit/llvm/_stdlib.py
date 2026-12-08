@@ -669,6 +669,24 @@ class StdlibMixin(EmitterBase):
                 elif kind == 6:
                     defbits = str(struct.unpack("<q", struct.pack("<d", float(raw)))[0] & 0xFFFFFFFFFFFFFFFF)
                     hasdef = 1
+                elif kind == 3 and isinstance(raw, str):
+                    # The str default: defbits points at a constant PsBuf
+                    # (hasdef 4) - the length in the first eight bytes, the
+                    # data pointer behind it. The bytes themselves are the
+                    # second constant; the runtime copies the sixteen bytes
+                    # into the slot and the immutable text is shared.
+                    data = raw.encode("utf-8")
+                    bsym = f"@ps.json.sdefb.{n}.{index}"
+                    self.globals.append(
+                        f'{bsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
+                    )
+                    ssym = f"@ps.json.sdef.{n}.{index}"
+                    self.globals.append(
+                        f"{ssym} = private constant {{ i64, ptr }} "
+                        f"{{ i64 {len(data)}, ptr getelementptr ([{len(data) + 1} x i8], ptr {bsym}, i64 0, i64 0) }}"
+                    )
+                    defbits = f"ptrtoint (ptr {ssym} to i64)"
+                    hasdef = 4
             entries.append(
                 f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
                 f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"

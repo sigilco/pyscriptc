@@ -296,20 +296,6 @@ def test_bool_list_field_is_fenced(tmp_path: Path) -> None:
     assert "PS2002" in err and "list[bool]" in err
 
 
-def test_str_default_is_fenced(tmp_path: Path) -> None:
-    body = (
-        "import json\n"
-        "from dataclasses import dataclass\n\n"
-        "@dataclass\n"
-        "class Cfg:\n"
-        '    mode: str = "fast"\n\n'
-        'c: Cfg = json.loads("{}")\n'
-        "print(c.mode)\n"
-    )
-    err = compile_error(tmp_path, "strdef.py", body)
-    assert "PS2002" in err and "str default" in err
-
-
 LISTMODEL = """
 import json
 from dataclasses import dataclass, field
@@ -744,3 +730,23 @@ except ValueError:
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_cpatopt", source)
     assert rc == 0, stderr
     assert stdout == b"abc\nNone\npattern raises\n"
+
+
+def test_str_default_applies_when_absent(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    role: str = "user"
+    age: int = 0
+
+u: User = json.loads('{"age": 3}')
+print(u.role, u.age)
+u2: User = json.loads('{"role": "admin", "age": 5}')
+print(u2.role, u2.age)
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_strdef", source)
+    assert rc == 0, stderr
+    assert stdout == b"user 3\nadmin 5\n"

@@ -671,6 +671,12 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             memcpy(obj + fields[f].off, &seq, 8);
             continue;
         }
+        if (fields[f].hasdef == 4) {
+            /* The str default: defbits is a constant PsBuf the slot copies;
+               the text itself is immutable and shared. */
+            memcpy(obj + fields[f].off, (const void *)(uintptr_t)fields[f].defbits, 16);
+            continue;
+        }
         if (fields[f].isopt) {
             /* The optional default: the slot always carries a cell
                pointer. A None default (hasdef 2) is the zeroed cell
