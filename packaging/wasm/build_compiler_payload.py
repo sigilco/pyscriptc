@@ -29,6 +29,7 @@ HOST_ONLY_FILES = {
     "backend_provenance.py",
     "bindeps.py",
     "binding.py",
+    "extmod.py",
     "boundary.py",
     "bundle.py",
     "bundleartifacts.py",
