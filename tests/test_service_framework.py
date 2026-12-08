@@ -242,7 +242,7 @@ def test_missing_path_param_in_handler_fences(tmp_path: Path) -> None:
         "    return 'x'\n\n"
         'serve([("GET", "/users/{id}", get_user)])\n',
     )
-    assert "PS2003" in err and "path parameter" in err
+    assert "PS2003" in err and "no matching handler parameter" in err
 
 
 def test_unannotated_handler_fences(tmp_path: Path) -> None:
@@ -351,3 +351,87 @@ def test_patch_int_param_composes(verb_service) -> None:
 def test_delete_bad_float_is_a_404(verb_service) -> None:
     status, _ = verb_fetch(verb_service + "/items/xy", "DELETE")
     assert status == 404
+
+
+QUERY = """
+from pyscriptc.service import serve
+
+
+def search(q: str, limit: int = 10) -> str:
+    return '{"q":"' + q + '","limit":' + str(limit) + "}"
+
+
+def needit(q: str) -> str:
+    return q
+
+
+serve([
+    ("GET", "/search", search),
+    ("GET", "/need", needit),
+], port=8475)
+"""
+
+
+@pytest.fixture()
+def query_service(tmp_path: Path) -> object:
+    binary = compile_binary(tmp_path, "svcquery.py", QUERY)
+    if binary is None:
+        pytest.fail("the query probe failed to compile")
+    proc = subprocess.Popen([str(binary)])
+    import time
+
+    time.sleep(1.0)
+    yield "http://127.0.0.1:8475"
+    proc.kill()
+    proc.wait()
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_present(query_service) -> None:
+    status, body = fetch(query_service + "/search?q=hi")
+    assert status == 200
+    assert json.loads(body)["q"] == "hi"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_default_applies(query_service) -> None:
+    status, body = fetch(query_service + "/search?q=hi")
+    assert json.loads(body)["limit"] == 10
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_override(query_service) -> None:
+    status, body = fetch(query_service + "/search?q=hi&limit=3")
+    assert json.loads(body)["limit"] == 3
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_percent_decoding(query_service) -> None:
+    status, body = fetch(query_service + "/search?q=a+b%20c")
+    assert json.loads(body)["q"] == "a b c"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_bad_conversion_is_a_422(query_service) -> None:
+    status, body = fetch(query_service + "/search?q=hi&limit=xy")
+    assert status == 422
+    assert "query parameter limit" in body
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_query_param_required_missing_is_a_422(query_service) -> None:
+    status, body = fetch(query_service + "/need")
+    assert status == 422
+    assert "missing required query parameter q" in body
+
+
+def test_bool_query_param_fences(tmp_path: Path) -> None:
+    err = compile_error(
+        tmp_path,
+        "boolquery.py",
+        "from pyscriptc.service import serve\n\n"
+        "def search(flag: bool) -> str:\n"
+        "    return 'x'\n\n"
+        'serve([("GET", "/search", search)])\n',
+    )
+    assert "PS2003" in err and "bool" in err

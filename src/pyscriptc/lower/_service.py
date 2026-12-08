@@ -169,13 +169,19 @@ def _handler_info(
                 )
             params.append({"name": arg.arg, "kind": "path", "type": ann})
         else:
-            if ann in _SCALAR_CONVERTERS or ann == "bool":
+            if ann in _SCALAR_CONVERTERS:
+                # A scalar parameter that matches no path segment is the
+                # query-parameter seam (issue #1684): optional when the
+                # signature carries a default, required otherwise.
+                params.append({"name": arg.arg, "kind": "query", "type": ann})
+                continue
+            if ann == "bool":
                 _fail(
                     arg,
                     "PS2003",
                     (
-                        f"serve handler {fn.name} parameter {arg.arg} is neither a path "
-                        "parameter nor a model body (issue #1676)"
+                        f"serve handler {fn.name} parameter {arg.arg} is a bool, which neither path "
+                        "nor query converts (issue #1676)"
                     ),
                     filename,
                 )
@@ -192,6 +198,49 @@ def _handler_info(
             )
     if body_param is not None and method == "GET":
         _fail(node, "PS2003", f"serve GET handler {fn.name} cannot take a body", filename)
+    # The defaults of the trailing positional args, keyed by the parameter
+    # name: query extraction reads them for the optional/required split.
+    positional = list(fn.args.args)
+    defaults: dict[str, ast.expr] = {}
+    ndefaults = len(fn.args.defaults)
+    for arg, default in zip(positional[len(positional) - ndefaults :], fn.args.defaults, strict=True):
+        defaults[arg.arg] = default
+    for param in params:
+        if param["kind"] != "query" or param["name"] not in defaults:
+            continue
+        node_default = defaults[param["name"]]
+        value = node_default.value if isinstance(node_default, ast.Constant) else None
+        if (
+            not isinstance(node_default, ast.Constant)
+            or isinstance(value, bool)
+            or not isinstance(value, (int, float, str))
+        ):
+            _fail(
+                node_default, "PS2003", f"serve query parameter {param['name']} default is a scalar constant", filename
+            )
+        ptype = param["type"]
+        if ptype == "int" and not isinstance(value, int):
+            _fail(
+                node_default,
+                "PS2003",
+                f"serve query parameter {param['name']} default does not match its int type",
+                filename,
+            )
+        if ptype == "float" and not isinstance(value, (int, float)):
+            _fail(
+                node_default,
+                "PS2003",
+                f"serve query parameter {param['name']} default does not match its float type",
+                filename,
+            )
+        if ptype == "str" and not isinstance(value, str):
+            _fail(
+                node_default,
+                "PS2003",
+                f"serve query parameter {param['name']} default does not match its str type",
+                filename,
+            )
+        param["default"] = value
     ret = _annotation_name(fn.returns)
     if ret is None:
         _fail(fn, "PS2003", f"serve handler {fn.name} needs a return annotation of a model class or str", filename)
@@ -251,6 +300,8 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     for param in handler["params"]:  # type: ignore[union-attr]
         pname: str = param["name"]  # type: ignore[assignment]
         ptype: str = param["type"]  # type: ignore[assignment]
+        if param["kind"] == "query":
+            continue
         idx = next(i for i, (kind, text) in enumerate(segments) if kind == "param" and text == pname) + 1
         var = f"__ps_p_{pname}"
         if ptype == "str":
@@ -264,6 +315,64 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                 "                return",
             ]
         call_args.append(f"{pname}={var}")
+    # The query-parameter seam (issue #1684): a scalar param matching no
+    # path segment reads the urlencoded query. Required means absent is a
+    # 422; a default makes the parameter optional. A failed numeric
+    # conversion is a 422, not the path's route no-match 404.
+    for param in handler["params"]:  # type: ignore[union-attr]
+        if param["kind"] != "query":
+            continue
+        qname: str = param["name"]  # type: ignore[assignment]
+        qtype: str = param["type"]  # type: ignore[assignment]
+        raw = f"__ps_qv_{qname}"
+        has = f"__ps_has_{qname}"
+        var = f"__ps_p_{qname}"
+        bad = '{"error":"validation failed","detail":"query parameter ' + qname + '"}'
+        missing = '{"error":"validation failed","detail":"missing required query parameter ' + qname + '"}'
+        lines += [
+            f'            {raw}: str = ""',
+            f"            {has}: bool = False",
+            "            if len(__ps_qparts) > 1:",
+            '                for __ps_pair in __ps_qparts[1].split("&"):',
+            '                    __ps_kv: list[str] = __ps_pair.split("=")',
+            f'                    if len(__ps_kv) == 2 and __ps_kv[0] == "{qname}":',
+            f"                        {raw} = urllib.parse.unquote_plus(__ps_kv[1])",
+            f"                        {has} = True",
+        ]
+        if "default" in param:
+            default = param["default"]
+            if qtype == "str":
+                lines.append(f"            {var}: str = {default!r}")
+            else:
+                lines.append(f"            {var}: {qtype} = {qtype}({default!r})")
+            lines.append(f"            if {has}:")
+            if qtype == "str":
+                lines.append(f"                {var} = {raw}")
+            else:
+                lines += [
+                    "                try:",
+                    f"                    {var} = {qtype}({raw})",
+                    "                except ValueError:",
+                    f"                    __ps_svc_respond(self, 422, {bad!r})",
+                    "                    return",
+                ]
+        else:
+            lines += [
+                f"            if not {has}:",
+                f"                __ps_svc_respond(self, 422, {missing!r})",
+                "                return",
+            ]
+            if qtype == "str":
+                lines.append(f"            {var}: str = {raw}")
+            else:
+                lines += [
+                    "            try:",
+                    f"                {var}: {qtype} = {qtype}({raw})",
+                    "            except ValueError:",
+                    f"                __ps_svc_respond(self, 422, {bad!r})",
+                    "                return",
+                ]
+        call_args.append(f"{qname}={var}")
     if handler["body"] is not None:
         body = handler["body"]
     if body is not None:
@@ -306,8 +415,14 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
     """The desugared service source. Everything generated is ordinary
     lowered-subset Python; the runtime behaviors ride the verified lanes."""
     methods = sorted({route["method"] for route in routes})  # type: ignore[type-var]
+    needs_query = any(
+        param["kind"] == "query"
+        for route in routes
+        for param in route["handler"]["params"]  # type: ignore[index,union-attr]
+    )
     out: list[str] = [
         "import json",
+        "import urllib.parse" if needs_query else "",
         "from http.server import BaseHTTPRequestHandler, HTTPServer",
         "",
         "",
@@ -325,7 +440,8 @@ def _generate(routes: list[dict[str, object]], host: str, port: int) -> str:
     ]
     for method in methods:
         out.append(f"    def do_{method}(self) -> None:")
-        out.append('        __ps_parts: list[str] = self.path.split("?")[0].split("/")')
+        out.append('        __ps_qparts: list[str] = self.path.split("?")')
+        out.append('        __ps_parts: list[str] = __ps_qparts[0].split("/")')
         for route in routes:
             if route["method"] == method:
                 out.extend(_gen_route_check(route))
