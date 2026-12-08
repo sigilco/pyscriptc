@@ -1848,7 +1848,34 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return None
         span = span_of(node, self.filename)
         frozen = str(PurePosixPath(frozen))
+        # The native-plane data rebase (issue #1635): a frozen text under the
+        # program root does not bake as a bare constant when the compile
+        # stages sibling data. The root string rides a `ps_data_rebase` call
+        # instead, so a relocated binary resolves the lookup against the
+        # staged `pyscriptc-data` tree, falling back to the compile-time path
+        # when the staged tree is absent. Texts outside the root stay bare
+        # constants: the runtime prefix rule would pass them through
+        # unchanged, so the call would be dead weight.
+        root = self.data_rebase_root
+        rebase = bool(root) and (frozen == root or frozen.startswith(root + "/"))
         if is_str_result:
+            if rebase:
+                return (
+                    self._abi_call(
+                        "pyscriptc.data",
+                        "rebase",
+                        [
+                            _const_str(frozen, span),
+                            _const_str(root, span),
+                            _const_str(self.data_rebase_name, span),
+                        ],
+                        {"kind": "str"},
+                        "ps_data_rebase",
+                        span,
+                    ),
+                    frozen,
+                    False,
+                )
             return _const_str(frozen, span), frozen, False
         ctor = ast.Call(
             func=ast.Name(id="Path", ctx=ast.Load()),
@@ -1862,6 +1889,19 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return None
         if not isinstance(value, dict):
             return None
+        if rebase and value.get("kind") == "call" and isinstance(value.get("args"), list) and value["args"]:
+            value["args"][0] = self._abi_call(
+                "pyscriptc.data",
+                "rebase",
+                [
+                    _const_str(frozen, span),
+                    _const_str(root, span),
+                    _const_str(self.data_rebase_name, span),
+                ],
+                {"kind": "str"},
+                "ps_data_rebase",
+                span,
+            )
         return value, frozen, True
 
     def _module_fold(self, node: ast.expr) -> dict[str, Any] | None:

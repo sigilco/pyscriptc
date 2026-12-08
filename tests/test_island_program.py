@@ -8,6 +8,7 @@ Every case diffs the compiled binary against CPython.
 
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
@@ -358,6 +359,14 @@ def test_program_data_subdirectory_survives_relocation(tmp_path: Path) -> None:
     got = subprocess.run([str(relocated / "bin")], capture_output=True, text=True, timeout=60, env={})
     assert got.returncode == 0, got.stderr
     assert got.stdout == "2\n"
+
+    # Issue #1635: the rebase reaches the native plane, so the data-carrying
+    # program keeps its native lanes instead of riding the whole-program
+    # island the way the conservative routing before it forced.
+    report = json.loads((tmp_path / "out" / "bin.report.json").read_text(encoding="utf-8"))
+    planes = report["planeMap"]
+    assert planes["functions"].get("reader.count") == "native"
+    assert planes["moduleTopLevel"] == "native"
 
 
 def test_relocated_run_puts_no_binary_dir_on_sys_path(tmp_path: Path) -> None:

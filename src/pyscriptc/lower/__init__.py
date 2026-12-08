@@ -538,6 +538,15 @@ class Lowerer(
         # The program root package name, when the tree is a program. It is the
         # prefix for the program's own package-style names.
         self.program_root = ""
+        # The native-plane data rebase (issue #1635): when a program compile
+        # stages sibling data files, `__file__` and the module constants
+        # folded from it emit a `ps_data_rebase` call against this
+        # compile-time program root instead of the bare frozen path, so the
+        # staged `pyscriptc-data` tree answers after a relocation. Empty
+        # means no staging: the frozen constant is the whole story
+        # (divergence 46).
+        self.data_rebase_root = ""
+        self.data_rebase_name = ""
         # The top-level names of the dependency source roots (issue #398):
         # a program module may import them by their plain names, the way
         # `sys.path` resolves an unpacked wheel's packages.
