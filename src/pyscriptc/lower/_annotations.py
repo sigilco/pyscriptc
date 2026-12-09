@@ -1138,6 +1138,12 @@ class AnnotationMixin:
                 record["exception"] = True
                 record["exc_code"] = info["exc_code"]
                 record["exc_parent"] = info.get("exc_parent", EXCEPTIONS["Exception"])
+            if info.get("union"):
+                # The tagged-sum identity (issue #1677): the emitter reads
+                # the discriminator table off these keys, so the synthetic
+                # record keeps them past the fixed-schema copy.
+                record["union"] = True
+                record["arms"] = info["arms"]
             found.append(record)
         return found
 

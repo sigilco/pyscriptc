@@ -739,7 +739,77 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
             } else {
                 const PsJsonField *field = &fields[match];
                 char *slot = obj + field->off;
-                if (field->kind & 0x20) {
+                if (field->kind & 0x80) {
+                    /* The discriminated-union field (issue #1677 slice 2):
+                       scan the object once for the discriminator key, pick
+                       the arm whose literal matches its string value, and
+                       parse the object with that arm's table into a fresh
+                       struct. The union cell is the tagged pair the
+                       compiler's synthetic union class lays out: the arm
+                       index at the head, the payload pointer behind it. */
+                    const PsJsonUnion *u = (const PsJsonUnion *)(uintptr_t)field->defbits;
+                    int64_t start = jp->i;
+                    PsJson sc = *jp;
+                    const char *disc = NULL;
+                    int64_t disclen = 0;
+                    ps_skip(&sc);
+                    if (sc.i < sc.n && sc.p[sc.i] == '{') {
+                        sc.i++;
+                        for (;;) {
+                            ps_skip(&sc);
+                            if (sc.i >= sc.n || sc.p[sc.i] == '}') {
+                                break;
+                            }
+                            if (sc.p[sc.i] != '"') {
+                                break;
+                            }
+                            PsBuf key;
+                            ps_parse_string(&sc, &key);
+                            ps_skip(&sc);
+                            if (sc.i >= sc.n || sc.p[sc.i] != ':') {
+                                break;
+                            }
+                            sc.i++;
+                            ps_skip(&sc);
+                            if (key.len == u->dkeylen && memcmp(key.data, u->dkey, (size_t)key.len) == 0 && sc.i < sc.n &&
+                                sc.p[sc.i] == '"') {
+                                PsBuf dv;
+                                ps_parse_string(&sc, &dv);
+                                disc = dv.data;
+                                disclen = dv.len;
+                                break;
+                            }
+                            ps_skip_json_value(&sc);
+                            ps_skip(&sc);
+                            if (sc.i < sc.n && sc.p[sc.i] == ',') {
+                                sc.i++;
+                                continue;
+                            }
+                            break;
+                        }
+                    }
+                    int32_t arm = -1;
+                    if (disc != NULL) {
+                        for (int32_t a = 0; a < u->narms; a++) {
+                            if (u->arms[a].litlen == disclen && memcmp(u->arms[a].lit, disc, (size_t)disclen) == 0) {
+                                arm = a;
+                                break;
+                            }
+                        }
+                    }
+                    if (arm < 0) {
+                        ps_json_fail_at(jp, "JSON value does not match the annotation", start);
+                    }
+                    const PsJsonModel *umodel = u->arms[arm].model;
+                    char *sub = ps_alloc(umodel->size);
+                    memset(sub, 0, (size_t)umodel->size);
+                    ps_parse_model_obj(jp, umodel->fields, umodel->nfields, sub);
+                    char *ucell = ps_alloc(16);
+                    int64_t tag = arm;
+                    memcpy(ucell, &tag, 8);
+                    memcpy(ucell + 8, &sub, 8);
+                    memcpy(slot, &ucell, 8);
+                } else if (field->kind & 0x20) {
                     /* The nested model field (issue #1666 slice 4): the
                        child object recurses into the same walk, straight
                        into its own freshly allocated struct. The optional
@@ -1326,6 +1396,24 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, in
                 continue;
             }
             slot = cell + ps_opt_off(kind);
+        }
+        if (kind & 0x80) {
+            /* The union field: the cell carries the arm index at the head
+               and the payload pointer behind it, so the dump is the arm
+               table's writer on the payload (issue #1677 slice 2). */
+            char *ucell = NULL;
+            memcpy(&ucell, slot, 8);
+            int64_t tag = 0;
+            memcpy(&tag, ucell, 8);
+            char *payload = NULL;
+            memcpy(&payload, ucell + 8, 8);
+            const PsJsonUnion *u = (const PsJsonUnion *)(uintptr_t)field->defbits;
+            if (tag >= 0 && tag < u->narms) {
+                ps_dump_model_obj(u->arms[tag].model, payload, g, flags);
+            } else {
+                ps_grow_add(g, "null", 4);
+            }
+            continue;
         }
         if (kind & 0x20) {
             char *child = NULL;
