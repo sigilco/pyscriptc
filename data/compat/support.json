@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-09",
-  "commit": "bacd4db0676d61ccdb6a76b0ba282e1a30ef5d71",
+  "commit": "6dc86e3f4e2e51dc1a0361666292a43e9129c5dd",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -952,7 +952,7 @@
       "version": "3.5.2",
       "status": "\ud83d\udfe1",
       "ratio": "51/148",
-      "blocking": "name-resolution (43), construct-other (35), type-mismatch (16)",
+      "blocking": "name-resolution (37), construct-other (33), type-mismatch (16)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -968,15 +968,15 @@
       "version": "1.2.4",
       "status": "\ud83d\udd34",
       "ratio": "43/75",
-      "blocking": "construct-other (25), name-resolution (24), unlowered-call (24)",
+      "blocking": "unlowered-call (20), construct-other (20), unlowered-type-name (16)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "238/641",
-      "blocking": "name-resolution (186), construct-other (110), field-lookup (60)",
+      "ratio": "233/641",
+      "blocking": "name-resolution (145), construct-other (62), field-lookup (59)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -992,7 +992,7 @@
       "version": "3.20",
       "status": "\ud83d\udd34",
       "ratio": "33/56",
-      "blocking": "keyword-args (47), name-resolution (18), type-mismatch (16)",
+      "blocking": "keyword-args (31), name-resolution (17), type-mismatch (15)",
       "codes": "PS2003, PS2002, PS1003"
     },
     {
@@ -1016,7 +1016,7 @@
       "version": "2.15.1",
       "status": "\ud83d\udfe1",
       "ratio": "46/171",
-      "blocking": "name-resolution (18), unlowered-type-name (18), unlowered-call (4)",
+      "blocking": "unlowered-type-name (18), name-resolution (14), dynamic-annotation (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1024,16 +1024,16 @@
       "version": "0.1.2",
       "status": "\ud83d\udfe1",
       "ratio": "6/12",
-      "blocking": "name-resolution (16), construct-other (6), call-arity (4)",
-      "codes": "PS2002, PS2003, PS2001"
+      "blocking": "name-resolution (9), construct-other (4), unlowered-call (3)",
+      "codes": "PS2002, PS1106, PS2004"
     },
     {
       "name": "packaging",
       "version": "26.3",
       "status": "\ud83d\udfe1",
       "ratio": "264/558",
-      "blocking": "name-resolution (110), unlowered-type-name (96), construct-other (76)",
-      "codes": "PS2002, PS2001, PS1106"
+      "blocking": "unlowered-type-name (96), name-resolution (72), construct-other (59)",
+      "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "pathspec",
@@ -1047,9 +1047,9 @@
       "name": "platformdirs",
       "version": "4.13.0",
       "status": "\ud83d\udfe1",
-      "ratio": "132/388",
-      "blocking": "name-resolution (68), construct-other (65), optional-types (34)",
-      "codes": "PS2002, PS1102, PS1001"
+      "ratio": "131/388",
+      "blocking": "construct-other (43), name-resolution (40), optional-types (34)",
+      "codes": "PS2002, PS1102, PS2001"
     },
     {
       "name": "pytz",
@@ -1064,7 +1064,7 @@
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
       "ratio": "120/319",
-      "blocking": "name-resolution (45), unlowered-type-name (42), construct-other (21)",
+      "blocking": "unlowered-type-name (42), name-resolution (31), construct-other (18)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1096,7 +1096,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "213/617",
-      "blocking": "name-resolution (99), unlowered-type-name (77), construct-other (60)",
+      "blocking": "unlowered-type-name (77), name-resolution (71), construct-other (49)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
