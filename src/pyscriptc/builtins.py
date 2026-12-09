@@ -237,9 +237,9 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
 
     if name == "len" and len(arg_types) == 1 and _len_ok(arg_types[0]):
         return {"kind": "int"}
-    if name == "int" and len(arg_types) == 1 and arg_types[0]["kind"] in {"float", "bytes", "str"}:
+    if name == "int" and len(arg_types) == 1 and arg_types[0]["kind"] in {"int", "bool", "float", "bytes", "str"}:
         return {"kind": "int"}
-    if name == "float" and len(arg_types) == 1 and arg_types[0]["kind"] in {"int", "str"}:
+    if name == "float" and len(arg_types) == 1 and arg_types[0]["kind"] in {"int", "bool", "float", "str"}:
         return {"kind": "float"}
     if (
         name == "str"
