@@ -155,6 +155,7 @@ select = ["E", "F", "I", "UP", "B"]
 # reference on purpose: the class body is still executing when the oracle
 # evaluates the annotation, so the unquoted name is a NameError there.
 "probes/differential/operator_dunders.py" = ["UP037"]
+"probes/differential/reflected_operators.py" = ["UP037"]
 # Self-host spell: the `Dict` container form is deliberate (the lowercase
 # `dict[str, Any]` annotation fences PS1106 dynamic-annotation rows on
 # every signature; the census lowerer does not resolve PEP 585 spellings).
