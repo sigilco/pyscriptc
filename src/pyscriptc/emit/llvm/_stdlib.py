@@ -557,7 +557,12 @@ class StdlibMixin(EmitterBase):
         for index, field in enumerate(fields):
             ftype0 = _field_type(field)
             frecord0 = self.class_index.get(ftype0.get("name") or "") if self._t_kind(ftype0) == "class" else None
-            if self._t_kind(ftype0) == "class" and not ftype0.get("optional") and frecord0 is not None and frecord0.get("union"):
+            if (
+                self._t_kind(ftype0) == "class"
+                and not ftype0.get("optional")
+                and frecord0 is not None
+                and frecord0.get("union")
+            ):
                 # A union field (issue #1677): the slot holds the box
                 # (tag, payload), and the constraints of the arm behind the
                 # tag are the ones that apply. The dispatch reads the tag
@@ -566,7 +571,6 @@ class StdlibMixin(EmitterBase):
                 boxslot = self.tmp()
                 self.line(f"{boxslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
                 boxptr = self._load("ptr", boxslot)
-                ulim = len(_items(frecord0, "arms"))
                 utag = self._load("i64", boxptr)
                 payslot = self.tmp()
                 self.line(f"{payslot} = getelementptr i8, ptr {boxptr}, i64 8")
@@ -713,13 +717,9 @@ class StdlibMixin(EmitterBase):
             lsym = f"@ps.json.ulit.{n}.{index}"
             self.globals.append(f'{lsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
             child = self._json_model_table(aname)
-            entries.append(
-                f"%ps.json.unionarm {{ ptr {lsym}, i64 {len(data)}, ptr @ps.json.model.{child} }}"
-            )
+            entries.append(f"%ps.json.unionarm {{ ptr {lsym}, i64 {len(data)}, ptr @ps.json.model.{child} }}")
         atable = f"@ps.json.uarms.{n}"
-        self.globals.append(
-            f"{atable} = private constant [{len(entries)} x %ps.json.unionarm] [{', '.join(entries)}]"
-        )
+        self.globals.append(f"{atable} = private constant [{len(entries)} x %ps.json.unionarm] [{', '.join(entries)}]")
         kdata = discrim.encode("utf-8")
         ksym = f"@ps.json.ukey.{n}"
         self.globals.append(f'{ksym} = private unnamed_addr constant [{len(kdata) + 1} x i8] c"{_llvm_bytes(kdata)}"')
