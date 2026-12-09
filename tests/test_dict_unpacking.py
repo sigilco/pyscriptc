@@ -19,7 +19,13 @@ def test_basic_unpacking(tmp_path):
 
 
 def test_override_order(tmp_path):
-    src = 'd: dict[str, int] = {"a": 1}\nf: dict[str, int] = {**d, "a": 9}\nprint(f["a"])\ng: dict[str, int] = {"a": 5, **d}\nprint(g["a"])\n'
+    src = (
+        'd: dict[str, int] = {"a": 1}\n'
+        'f: dict[str, int] = {**d, "a": 9}\n'
+        'print(f["a"])\n'
+        'g: dict[str, int] = {"a": 5, **d}\n'
+        'print(g["a"])\n'
+    )
     out, _, rc = compile_and_run(tmp_path, "dup_order", src)
     assert rc == 0 and out == b"9\n1\n"
 
@@ -31,7 +37,12 @@ def test_expression_position(tmp_path):
 
 
 def test_multiple_sources(tmp_path):
-    src = 'a: dict[str, int] = {"x": 1}\nb: dict[str, int] = {"y": 2}\nc: dict[str, int] = {**a, **b}\nprint(c["x"], c["y"], len(c))\n'
+    src = (
+        'a: dict[str, int] = {"x": 1}\n'
+        'b: dict[str, int] = {"y": 2}\n'
+        'c: dict[str, int] = {**a, **b}\n'
+        'print(c["x"], c["y"], len(c))\n'
+    )
     out, _, rc = compile_and_run(tmp_path, "dup_multi", src)
     assert rc == 0 and out == b"1 2 2\n"
 
@@ -48,7 +59,10 @@ def test_non_dict_source_fences():
         srcf = Path(td) / "fence.py"
         srcf.write_text(src)
         proc = subprocess.run(
-            [sys.executable, "-m", "pyscriptc", "compile", str(srcf), "--emit", "bin", "--skip-check", "-o", str(Path(td) / "out.bin")],
+            [
+                sys.executable, "-m", "pyscriptc", "compile", str(srcf),
+                "--emit", "bin", "--skip-check", "-o", str(Path(td) / "out.bin"),
+            ],
             capture_output=True,
         )
         assert proc.returncode != 0
