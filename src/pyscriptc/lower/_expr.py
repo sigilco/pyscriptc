@@ -469,8 +469,31 @@ class ExprMixin(ExprCompareMixin):
             return self._ifexp(node, span, expect)
         if isinstance(node, ast.Lambda):
             return self._lambda(node, span, expect)
+        if isinstance(node, ast.NamedExpr):
+            return self._walrus(node, span)
         self.fail(node, "PS2002", f"{_node_text(node)} is not lowered")
         raise AssertionError("unreachable")
+
+    def _walrus(self, node: ast.NamedExpr, span: dict[str, Any]) -> dict[str, Any]:
+        """The walrus binding (issue: language-feature parity): the value
+        lowers once, the store rides the current prelude so short-circuit
+        and branch control flow sequence it exactly where the expression
+        evaluates, and the expression's own value is the readback of the
+        fresh binding - a duplicated value node would run a call's effects
+        twice. The binding rules mirror a plain assignment target: a fresh
+        name takes the value's type, a rebind must type-match. The target
+        is a bare Name by syntax; comprehension-scope leakage is a no-op
+        here because comprehensions lower eagerly inside the same frame."""
+        name = node.target.id
+        value = self._expr(node.value)
+        typ = value["type"]
+        existing = self.locals.get(name)
+        if existing is None:
+            self.locals[name] = typ
+        elif not types_equal(existing, typ):
+            self.fail(node, "PS1003", f"{name} is {_show(existing)}, and the walrus value is {_show(typ)}")
+        self.prelude.append(_assign(name, value, span))
+        return _name_node(name, self.locals[name], span)
 
     def _name(self, node: ast.Name, span: dict[str, Any]) -> dict[str, Any]:
         if node.id in self.dead_names:
