@@ -92,7 +92,9 @@ MUST_FENCE: list[tuple[str, str, tuple[str, ...]]] = [
     ("class-metaclass", "class A(metaclass=type):\n    pass\n", ("PS1203",)),
     ("nested-class", "class A:\n    class B:\n        pass\n", ("PS1204",)),
     # -- expression forms (PS2002/PS2003/PS2004) -----------------------------
-    ("walrus-in-call", "def f() -> int:\n    x: int = int(y := 3)\n    return x\n", ("PS2002",)),
+    # The walrus binding lowers (the walrus slice); `int(y := 3)` now reaches
+    # the int-of-int conversion gap instead, which is a builtins row, not a
+    # language feature - the positive walrus coverage is in test_walrus.py.
     # Statically-lengthed starred operands lower (the starred-call slice);
     # a runtime-length operand keeps the PS2002 fence.
     ("starred-call", "def f(xs: list[int]) -> int:\n    print(*xs)\n    return 1\n", ("PS2002",)),
