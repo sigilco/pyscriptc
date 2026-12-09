@@ -484,6 +484,45 @@ class CallsMoreMixin:
         shape. Unions and the deeper compositions are the next slices."""
         self._json_model_gate(node, str(typ.get("name") or ""), what, set())
 
+    def _json_union_gate(self, node: ast.AST, name: str, what: str, seen: set[str]) -> None:
+        """Validate the discriminator shape of a union model field (issue #1677)."""
+        info = self.classes.get(name)
+        assert info is not None
+        arms = info.get("arms") or []
+        discrim: str | None = None
+        tags: set[Any] = set()
+        for arm in arms:
+            aname = str(arm.get("name") or "")
+            ainfo = self.classes.get(aname) or {}
+            candidates = []
+            for afield in ainfo.get("fields", []):
+                values = afield.get("literal")
+                if values and len(values) == 1 and isinstance(values[0], str):
+                    candidates.append((str(afield.get("name") or ""), values[0]))
+            if not candidates:
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} union arm {aname} has no single-valued str Literal field to discriminate on (issue #1677)",
+                )
+            fname, value = candidates[0]
+            if discrim is None:
+                discrim = fname
+            elif discrim != fname:
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} union arms disagree on the discriminator field ({discrim} vs {fname}) (issue #1677)",
+                )
+            if value in tags:
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} union arms share the discriminator value {value!r} (issue #1677)",
+                )
+            tags.add(value)
+            self._json_model_gate(node, aname, what, seen)
+
     def _json_model_gate(self, node: ast.AST, name: str, what: str, seen: set[str]) -> None:
         if name in seen:
             # A model graph with a cycle cannot appear in finite input any
@@ -531,6 +570,20 @@ class CallsMoreMixin:
                     self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
                     continue
                 fkind = _type_kind(ftype["elem"])
+            elif fkind == "class" and (self.classes.get(ftype.get("name") or "") or {}).get("union"):
+                # The discriminated-union field (issue #1677 slice 2): every
+                # arm is a model of its own sharing one discriminator field -
+                # a same-named field in every arm carrying exactly one Literal
+                # value, distinct across arms. The parse scans the object for
+                # the key and dispatches on it.
+                if field.get("default") is not None or field.get("factory") is not None:
+                    self.fail(
+                        node,
+                        "PS2002",
+                        f"{what} model field {field['name']} is a union with a default (issue #1677)",
+                    )
+                self._json_union_gate(node, str(ftype.get("name") or ""), what, seen)
+                continue
             elif fkind == "class":
                 # The nested model arm (issue #1666 slice 4): the child is
                 # a model of its own, validated against the same gate.

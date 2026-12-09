@@ -304,7 +304,10 @@ typedef struct PsJsonField {
        bits. hasdef 3 is the empty-container default of a
        field(default_factory=list) member. kind bit 5 (0x20) marks a nested
        model field: defbits is the child model descriptor pointer (the
-       PsJsonModel below) and the slot carries the child struct pointer. */
+       PsJsonModel below) and the slot carries the child struct pointer.
+       kind bit 6 (0x40) marks a list-of-model field and bit 7 (0x80) a
+       discriminated-union field: defbits is the union descriptor and the
+       slot carries the tagged union cell pointer. */
 } PsJsonField;
 
 /* The nested-model descriptor a model field's defbits points at: the child
@@ -317,6 +320,24 @@ typedef struct PsJsonModel {
     int32_t pad;
     int64_t size;
 } PsJsonModel;
+
+/* The discriminated-union descriptor a union field's defbits points at
+   (issue #1677 slice 2): the discriminator key and one record per arm -
+   the arm's literal tag text and its model descriptor. The layouts are the
+   LLVM constants the emitter writes next to the tables: an arm is
+   `{ ptr, i64, ptr }` and the union `{ ptr, i64, i32, ptr }`. */
+typedef struct PsJsonUnionArm {
+    const char *lit;
+    int64_t litlen;
+    const PsJsonModel *model;
+} PsJsonUnionArm;
+
+typedef struct PsJsonUnion {
+    const char *dkey;
+    int64_t dkeylen;
+    int32_t narms;
+    const PsJsonUnionArm *arms;
+} PsJsonUnion;
 
 void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsBuf *out);
 
