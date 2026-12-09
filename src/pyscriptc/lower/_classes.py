@@ -326,6 +326,15 @@ _REFUSED_HOOKS: dict[str, str] = {
 }
 
 
+_CONST_FIELD_TYPES: dict[type, dict[str, Any]] = {
+    bool: {"kind": "bool"},
+    int: {"kind": "int"},
+    float: {"kind": "float"},
+    str: {"kind": "str"},
+    bytes: {"kind": "bytes"},
+}
+
+
 class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
     def _install_class_export(
         self,
@@ -1368,9 +1377,24 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 target = stmt.targets[0]
                 if isinstance(stmt.value, ast.Name):
                     typ = arg_types.get(stmt.value.id)
+                elif isinstance(stmt.value, ast.Constant):
+                    # A literal is self-evidently typed: `self.count = 0`
+                    # can only carry an int. This is not the inference the
+                    # subset refuses - it is the constant's own type, the
+                    # same answer the literal has in every other position.
+                    # bool before int: True is a bool constant in the ast.
+                    typ = _CONST_FIELD_TYPES.get(type(stmt.value.value))
+                elif (
+                    isinstance(stmt.value, ast.UnaryOp)
+                    and isinstance(stmt.value.op, (ast.USub, ast.UAdd))
+                    and isinstance(stmt.value.operand, ast.Constant)
+                ):
+                    # `self.x = -1` spells a negated literal: the sign does
+                    # not change the type.
+                    typ = _CONST_FIELD_TYPES.get(type(stmt.value.operand.value))
                 else:
-                    # A value that is not a parameter: the class body's
-                    # annotation is the only type the field has.
+                    # A value that is neither a parameter nor a literal: the
+                    # class body's annotation is the only type the field has.
                     typ = const_types.get(target.attr)
                 if typ is None:
                     continue
