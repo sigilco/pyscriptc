@@ -978,11 +978,69 @@ class StmtAMixin:
             return self._stmt_core(assign)
         if target not in self.locals:
             self.fail(stmt, "PS1001", f"{target} needs an annotation before use")
+        iassigned = self._user_dunder_aug(stmt, target, span)
+        if iassigned is not None:
+            return iassigned
         left = ast.Name(id=target, ctx=ast.Load())
         ast.copy_location(left, stmt)
         node = ast.BinOp(left=left, op=stmt.op, right=stmt.value)
         ast.copy_location(node, stmt)
         value = self._expr(node)
+        self._expect(stmt, value["type"], self.locals[target], target)
+        return [_assign(target, value, span)]
+
+    def _user_dunder_aug(self, stmt: ast.AugAssign, target: str, span: dict[str, Any]) -> list[dict[str, Any]] | None:
+        """`a += b` on a user class with `__iadd__` dispatches to it: CPython
+        tries the in-place dunder before falling back to the plain operator,
+        and the difference is observable - the in-place arm mutates the
+        receiver, so aliases see the change, where the fallback rebinds. The
+        lowered shape is `a = a.__iadd__(b)`, the rebind of the dunder's
+        return exactly like CPython's own slot contract. A class without the
+        in-place dunder falls through to the plain-operator desugar, which
+        reaches `__add__` and friends through the binary dispatch."""
+        idunder = {
+            ast.Add: "__iadd__",
+            ast.Sub: "__isub__",
+            ast.Mult: "__imul__",
+            ast.Div: "__itruediv__",
+            ast.FloorDiv: "__ifloordiv__",
+            ast.Mod: "__imod__",
+            ast.Pow: "__ipow__",
+            ast.BitOr: "__ior__",
+            ast.BitAnd: "__iand__",
+            ast.BitXor: "__ixor__",
+            ast.LShift: "__ilshift__",
+            ast.RShift: "__irshift__",
+        }.get(type(stmt.op))
+        if idunder is None:
+            return None
+        typ = self.locals[target]
+        info = self.classes.get(typ.get("name") or "")
+        if info is None or info.get("synthetic"):
+            return None
+        sig = info.get("methods", {}).get(idunder)
+        kind = info.get("method_kind", {}).get(idunder, "method")
+        if sig is None or kind != "method":
+            return None
+        params = [param for param in sig[0] if param["name"] != "self"]
+        if len(params) != 1:
+            return None
+        right = self._expr(stmt.value)
+        if not types_equal(params[0]["type"], right["type"]):
+            return None
+        owner = self._emit_owner(typ["name"], idunder)
+        receiver = _name(target, typ, span)
+        value = node_to_dict(
+            _ir.call(
+                dict_to_node({"kind": "function", "name": f"cls.{owner}.{idunder}"}),
+                [dict_to_node(receiver), dict_to_node(right)],
+                dict_to_type(sig[1]),
+                _mk_span_of(span),
+                "",
+                "",
+                -1,
+            )
+        )
         self._expect(stmt, value["type"], self.locals[target], target)
         return [_assign(target, value, span)]
 

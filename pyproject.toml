@@ -151,6 +151,10 @@ select = ["E", "F", "I", "UP", "B"]
 # The dynamic-equality probe exercises `==` against True and None on purpose:
 # the point is the tagged sum's comparison semantics, not the `is` spelling.
 "probes/differential/dyn_json_equality.py" = ["E711", "E712"]
+# The operator-dunder probe annotates the operand with the quoted forward
+# reference on purpose: the class body is still executing when the oracle
+# evaluates the annotation, so the unquoted name is a NameError there.
+"probes/differential/operator_dunders.py" = ["UP037"]
 # Self-host spell: the `Dict` container form is deliberate (the lowercase
 # `dict[str, Any]` annotation fences PS1106 dynamic-annotation rows on
 # every signature; the census lowerer does not resolve PEP 585 spellings).
