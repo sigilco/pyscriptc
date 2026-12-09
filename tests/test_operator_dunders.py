@@ -103,3 +103,38 @@ c: Plain = a + b
         )
         assert proc.returncode != 0
         assert b"PS2004" in proc.stderr
+
+
+def test_iadd_mutates_in_place(tmp_path):
+    src = (
+        "class Counter:\n"
+        "    def __init__(self, n: int) -> None:\n"
+        "        self.n = n\n"
+        '    def __iadd__(self, other: "Counter") -> "Counter":\n'
+        "        self.n = self.n + other.n\n"
+        "        return self\n"
+        "a: Counter = Counter(1)\n"
+        "alias: Counter = a\n"
+        "b: Counter = Counter(2)\n"
+        "a += b\n"
+        "print(alias.n)\n"
+    )
+    out, _, rc = compile_and_run(tmp_path, "dunder_iadd", src)
+    assert rc == 0 and out == b"3\n"
+
+
+def test_iadd_fallback_rebinds(tmp_path):
+    src = (
+        "class Counter:\n"
+        "    def __init__(self, n: int) -> None:\n"
+        "        self.n = n\n"
+        '    def __add__(self, other: "Counter") -> "Counter":\n'
+        "        return Counter(self.n + other.n)\n"
+        "a: Counter = Counter(1)\n"
+        "alias: Counter = a\n"
+        "b: Counter = Counter(2)\n"
+        "a += b\n"
+        "print(a.n, alias.n)\n"
+    )
+    out, _, rc = compile_and_run(tmp_path, "dunder_iadd_fallback", src)
+    assert rc == 0 and out == b"3 1\n"
