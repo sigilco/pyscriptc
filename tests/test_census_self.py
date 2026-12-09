@@ -395,6 +395,9 @@ def test_self_census_ballpark() -> None:
     # route composition, about 800 lines), the urllib client headers and
     # the json model tables take the census to 109,741, so the ceiling
     # moves to 111k.
+    # #1677's discriminated-union machinery (the tagged-sum formation in
+    # _annotations, the narrowing in _stmt_a and the isinstance tag test in
+    # restlower) adds a few hundred lines inside the same ceiling.
     assert 11_000 <= census["lines"] <= 111_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
