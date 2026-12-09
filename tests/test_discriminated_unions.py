@@ -135,3 +135,135 @@ def test_post_if_narrowing_flows_forward(tmp_path: Path) -> None:
     )
     assert got[0] == b"cat\n"
     assert got[2] == 0
+
+
+JSON_HEADER = '''
+import json
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass
+class Cat:
+    kind: Literal["cat"]
+    lives: int
+
+@dataclass
+class Dog:
+    kind: Literal["dog"]
+    barks: bool
+
+@dataclass
+class Owner:
+    name: str
+    pet: Cat | Dog
+'''
+
+
+def test_union_field_parses_the_cat_arm(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "uparse_cat.py",
+        JSON_HEADER
+        + """
+o: Owner = json.loads('{"name": "ada", "pet": {"kind": "cat", "lives": 9}}')
+print(o.name)
+pet: Cat | Dog = o.pet
+if isinstance(pet, Cat):
+    print("cat", pet.lives)
+""",
+    )
+    assert got[0] == b"ada\ncat 9\n"
+    assert got[2] == 0
+
+
+def test_union_field_parses_the_dog_arm(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "uparse_dog.py",
+        JSON_HEADER
+        + """
+o: Owner = json.loads('{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+pet: Cat | Dog = o.pet
+if isinstance(pet, Dog):
+    print("dog", pet.barks)
+""",
+    )
+    assert got[0] == b"dog True\n"
+    assert got[2] == 0
+
+
+def test_union_field_dumps_round_trips(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "udumps.py",
+        JSON_HEADER
+        + """
+o: Owner = json.loads('{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+print(json.dumps(o))
+""",
+    )
+    assert got[0] == b'{"name": "ada", "pet": {"kind": "dog", "barks": true}}\n'
+    assert got[2] == 0
+
+
+def test_union_field_rejects_an_unknown_discriminator(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "ureject.py",
+        JSON_HEADER
+        + """
+o: Owner = json.loads('{"name": "ada", "pet": {"kind": "fish", "lives": 9}}')
+print("never")
+""",
+    )
+    assert b"never" not in got[0]
+    assert got[2] != 0
+
+
+def test_union_field_rejects_a_missing_discriminator(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "umissing.py",
+        JSON_HEADER
+        + """
+o: Owner = json.loads('{"name": "ada", "pet": {"lives": 9}}')
+print("never")
+""",
+    )
+    assert b"never" not in got[0]
+    assert got[2] != 0
+
+
+def test_union_field_honors_arm_constraints(tmp_path: Path) -> None:
+    got = compile_and_run(
+        tmp_path,
+        "uconstr.py",
+        """
+import json
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass
+class Cat:
+    kind: Literal["cat"]
+    lives: int
+
+@dataclass
+class Dog:
+    kind: Literal["dog"]
+    barks: bool
+
+@dataclass
+class Owner:
+    name: str
+    pet: Cat | Dog
+
+# The dog arm parses, then the cat-only literal would be nonsense: this
+# input is a valid dog, which must validate clean (the tag dispatch picks
+# the right arm's checks).
+o: Owner = json.loads('{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+print("valid")
+""",
+    )
+    assert got[0] == b"valid\n"
+    assert got[2] == 0
