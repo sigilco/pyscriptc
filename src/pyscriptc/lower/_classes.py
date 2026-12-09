@@ -126,6 +126,21 @@ _DUNDER_BINARY = {
     ast.RShift: "__rshift__",
 }
 
+_DUNDER_REFLECTED = {
+    ast.Add: "__radd__",
+    ast.Sub: "__rsub__",
+    ast.Mult: "__rmul__",
+    ast.Div: "__rtruediv__",
+    ast.FloorDiv: "__rfloordiv__",
+    ast.Mod: "__rmod__",
+    ast.Pow: "__rpow__",
+    ast.BitOr: "__ror__",
+    ast.BitAnd: "__rand__",
+    ast.BitXor: "__rxor__",
+    ast.LShift: "__rlshift__",
+    ast.RShift: "__rrshift__",
+}
+
 
 def _function_call(fname: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The call to a lowered function."""
@@ -3077,6 +3092,35 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         owner = self._emit_owner(left_name, dunder)
         return _function_call(f"cls.{owner}.{dunder}", [left, right], sig[1], span)
 
+    def _user_dunder_reflected(
+        self, node: ast.BinOp, rdunder: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """`a + b` where `a` carries no matching dunder tries `b`'s reflected
+        `__radd__` next, exactly like CPython's second arm: statically, to the
+        right operand owner's body, with `b` as self and `a` as the parameter.
+
+        The narrowing matches the forward dispatch: the operand must type-match
+        the annotation or the operator keeps its fence. CPython's subclass
+        precedence (a reflected arm on a subclass of the left type goes first)
+        cannot appear statically here - the forward arm only wins when it
+        type-matched, which is the same order CPython resolves for unrelated
+        types."""
+        right_name = right["type"].get("name")
+        info = self.classes.get(right_name or "")
+        if info is None or info.get("synthetic"):
+            return None
+        sig = info.get("methods", {}).get(rdunder)
+        kind = info.get("method_kind", {}).get(rdunder, "method")
+        if sig is None or kind != "method":
+            return None
+        params = [param for param in sig[0] if param["name"] != "self"]
+        if len(params) != 1:
+            return None
+        if not types_equal(params[0]["type"], left["type"]):
+            return None
+        owner = self._emit_owner(right_name, rdunder)
+        return _function_call(f"cls.{owner}.{rdunder}", [right, left], sig[1], span)
+
     def _class_binary(
         self, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
     ) -> dict[str, Any]:
@@ -3105,6 +3149,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             dispatched = self._user_dunder_binary(node, dunder, left, right, span)
             if dispatched is not None:
                 return dispatched
+            rdunder = _DUNDER_REFLECTED.get(op)
+            if rdunder is not None:
+                # CPython's second arm: `a + b` with no matching forward dunder
+                # asks `b.__radd__(a)` before giving up.
+                reflected = self._user_dunder_reflected(node, rdunder, left, right, span)
+                if reflected is not None:
+                    return reflected
         if op is ast.Div:
             # `p / x` is pathlib's __truediv__/__rtruediv__: joinpath each way.
             if left_name == "Path" and _type_kind(right["type"]) == "str":
