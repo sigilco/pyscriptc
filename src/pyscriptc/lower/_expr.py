@@ -713,10 +713,11 @@ class ExprMixin(ExprCompareMixin):
         right_kind = right["type"]["kind"]
         if left_kind == "bool" or right_kind == "bool":
             self.fail(node, "PS2004", "bool arithmetic is not lowered (bool is a subclass of int in Python)")
-        if isinstance(node.op, ast.Pow):
+        has_class_operand = left_kind == "class" or right_kind == "class"
+        if isinstance(node.op, ast.Pow) and not has_class_operand:
             return self._pow(node, left, right, span)
         if isinstance(node.op, ast.Mod) and (left_kind not in _NUMERIC or right_kind not in _NUMERIC):
-            if not (_nd_is_ndarray(left["type"]) or _nd_is_ndarray(right["type"])):
+            if not (_nd_is_ndarray(left["type"]) or _nd_is_ndarray(right["type"])) and not has_class_operand:
                 # Anything but a numeric `%` stays on the format-string path.
                 # An array operand is the array's elementwise modulo, which
                 # the ndarray path lowers.

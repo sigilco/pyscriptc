@@ -111,6 +111,22 @@ def _class_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span
     return _call_node({"kind": "class", "name": name}, args, typ, span)
 
 
+_DUNDER_BINARY = {
+    ast.Add: "__add__",
+    ast.Sub: "__sub__",
+    ast.Mult: "__mul__",
+    ast.Div: "__truediv__",
+    ast.FloorDiv: "__floordiv__",
+    ast.Mod: "__mod__",
+    ast.Pow: "__pow__",
+    ast.BitOr: "__or__",
+    ast.BitAnd: "__and__",
+    ast.BitXor: "__xor__",
+    ast.LShift: "__lshift__",
+    ast.RShift: "__rshift__",
+}
+
+
 def _function_call(fname: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The call to a lowered function."""
     return _call_node({"kind": "function", "name": fname}, args, typ, span)
@@ -3032,6 +3048,35 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             self.class_queue.append((base_node, name, mapping))
         return name
 
+    def _user_dunder_binary(
+        self, node: ast.BinOp, dunder: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """`a + b` on a user class dispatches to its `__add__` (and the rest of
+        the arithmetic dunders likewise) exactly like the explicit call
+        `a.__add__(b)` would: statically, to the owner's body.
+
+        The dispatch is deliberately narrower than CPython's: the operand must
+        type-match the parameter's annotation, or the operator keeps its fence.
+        CPython would try the reflected `__radd__` next; the subset does not
+        dispatch reflected operators yet, so a mismatched operand fences rather
+        than silently computing the wrong arm. Synthetic stdlib classes never
+        enter here - their arithmetic is the hardcoded table above."""
+        left_name = left["type"].get("name")
+        info = self.classes.get(left_name or "")
+        if info is None or info.get("synthetic"):
+            return None
+        sig = info.get("methods", {}).get(dunder)
+        kind = info.get("method_kind", {}).get(dunder, "method")
+        if sig is None or kind != "method":
+            return None
+        params = [param for param in sig[0] if param["name"] != "self"]
+        if len(params) != 1:
+            return None
+        if not types_equal(params[0]["type"], right["type"]):
+            return None
+        owner = self._emit_owner(left_name, dunder)
+        return _function_call(f"cls.{owner}.{dunder}", [left, right], sig[1], span)
+
     def _class_binary(
         self, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
     ) -> dict[str, Any]:
@@ -3055,6 +3100,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 return _binary_node(sign, left, right, left["type"], span)
             if op is ast.Sub and left_name == right_name and left_name in {"Date", "DateTime"}:
                 return _binary_node("-", left, right, _class_type("TimeDelta"), span)
+        dunder = _DUNDER_BINARY.get(op)
+        if dunder is not None:
+            dispatched = self._user_dunder_binary(node, dunder, left, right, span)
+            if dispatched is not None:
+                return dispatched
         if op is ast.Div:
             # `p / x` is pathlib's __truediv__/__rtruediv__: joinpath each way.
             if left_name == "Path" and _type_kind(right["type"]) == "str":
