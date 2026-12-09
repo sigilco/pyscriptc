@@ -238,6 +238,14 @@ class ExprMixin(ExprCompareMixin):
                 return self._opt_box(
                     None if value["type"]["kind"] == "none" else value, expect, span_of(node, self.filename)
                 )
+        if expect is not None and expect.get("union") and not value["type"].get("union"):
+            # Discriminated unions (issue #1677): an arm value boxes into the
+            # tagged sum - `_tag` is the arm index, `_val` the payload. The
+            # payload store retypes to the field's first-arm spelling because
+            # the representation is uniform (every arm is a pointer).
+            index = self._union_arm_index(expect, value["type"])
+            if index is not None:
+                return self._union_box(value, expect, index, span_of(node, self.filename))
         if expect is not None and _type_kind(expect) == "dynval" and _type_kind(value["type"]) != "dynval":
             # The tagged dynamic value (issue #1226) takes any lowered value
             # by boxing it: a heap cell whose tag names the arm and whose
@@ -352,6 +360,33 @@ class ExprMixin(ExprCompareMixin):
             return self._abi_call("builtins", "dyn.get", [cell], {"kind": "str"}, symbol, span)
         return self._abi_call("builtins", "dyn.get", [cell], arm, symbol, span)
 
+    def _union_arm_index(self, union: dict[str, Any], value_type: dict[str, Any]) -> int | None:
+        """The arm index a value type boxes into, or None when it is no arm (issue #1677)."""
+        for index, arm in enumerate(union.get("arms") or []):
+            if types_equal(value_type, arm):
+                return index
+        return None
+
+    def _union_box(
+        self, value: dict[str, Any], typ: dict[str, Any], index: int, span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """Box `value` into the tagged-union heap cell (issue #1677).
+
+        The cell is the synthetic class the union annotation declared:
+        `_tag` carries the arm index, `_val` the payload pointer. The store
+        retypes the payload to the field's spelling because every arm is a
+        pointer - the layout never depends on which arm wrote it.
+        """
+        field_type = self.classes[typ["name"]]["fields"][1]["type"]
+        dest = self._temp("union")
+        self.locals[dest] = typ
+        made = _class_call(typ["name"], [], typ, span)
+        self.prelude.append(_assign_node(dest, made, span))
+        box = _name_node(dest, typ, span)
+        self.prelude.append(_setattr_node(box, "_tag", _const_int(index, span), span))
+        self.prelude.append(_setattr_node(box, "_val", {**value, "type": field_type}, span))
+        return box
+
     def _opt_box(self, value: dict[str, Any] | None, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """Box `value` into the `opt_*` heap cell, or emit the tagged-empty one.
 
@@ -461,6 +496,13 @@ class ExprMixin(ExprCompareMixin):
                 # Inside `if isinstance(x, T):` a read of x is the arm's
                 # payload, projected off the same cell (issue #1280).
                 return self._dyn_project(node.id, arm, span)
+            uarm = self.union_narrow.get(node.id)
+            if uarm is not None:
+                # Inside `if isinstance(x, Cat):` on a discriminated union a
+                # read of x is the `_val` payload typed as the arm (issue
+                # #1677). The projection is layout-free because every arm is
+                # a pointer.
+                return _attr_node(_name(node.id, self.locals[node.id], span), "_val", uarm, span)
             return _name(node.id, self.locals[node.id], span)
         if node.id == "cls" and self.cls_class is not None:
             # A classmethod body's `cls` is the compile-time class id

@@ -5,11 +5,12 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.lower._core import _const_bool
+from pyscriptc.lower._core import _compare, _const_bool
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
 from pyscriptc.restlower._folds import _STATIC_MISSING, _static_builtin_fold, _static_scalar
 from pyscriptc.restlower._shared import (
     _binary,
+    _const_int,
     _const_text,
     _field,
     _flag,
@@ -51,6 +52,25 @@ def _isinstance(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         if lo._isinstance_holds(operand["elem"], want):
             return _field(obj, "_tag", _t_leaf("bool"), span)
         return _const_bool(False, span)
+    uinfo = lo.classes.get(operand.get("name") or "") if _type_kind(operand) == "class" else None
+    if uinfo is not None and uinfo.get("union"):
+        # Discriminated unions (issue #1677): the type test is the `_tag`
+        # against the indices of every arm the target class matches. An arm
+        # matches when it is the target or a subclass of it - the same
+        # nominal test `_isinstance_holds` answers for plain values. The
+        # arms read off the class table because the IR node's embedded type
+        # drops the union metadata in the typed-record round-trip.
+        if _type_kind(want) != "class":
+            lo.fail(node, "PS2001", "isinstance on a union takes a class")
+        matches = [index for index, arm in enumerate(uinfo.get("arms") or []) if lo._isinstance_holds(arm, want)]
+        if not matches:
+            return _const_bool(False, span)
+        tag = _field(obj, "_tag", _t_leaf("int"), span)
+        result = _compare("==", tag, _const_int(matches[0], span), span)
+        for index in matches[1:]:
+            right = _compare("==", tag, _const_int(index, span), span)
+            result = _binary("|", result, right, _t_leaf("bool"), span)
+        return result
     if _type_kind(operand) == "dynval":
         # Issue #1226: the type test on a dynamic value is the runtime tag.
         # The arm names are the lowered scalars and the two heap containers;

@@ -434,6 +434,63 @@ class StmtAMixin:
             return trues, falses
         return none, none
 
+    def _narrow_union_names(self, test: ast.expr) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
+        """The discriminated-union locals an `isinstance` test proves, and the
+        arm each proves (issue #1677).
+
+        Mirrors `_narrow_dyn_names`: `isinstance(x, Cat)` on a union local
+        narrows x to Cat inside the taken branch, where a read projects the
+        payload out of the tagged cell typed as the arm. The false side
+        proves the complement arms only when exactly one remains: a two-arm
+        union minus one arm is the other arm. `not` swaps the sides, `and`
+        carries both sides' proofs, `or` carries none.
+        """
+        none: dict[str, dict[str, Any]] = {}
+        if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+            when_true, when_false = self._narrow_union_names(test.operand)
+            return when_false, when_true
+        if isinstance(test, ast.Call) and isinstance(test.func, ast.Name) and test.func.id == "isinstance":
+            if len(test.args) != 2 or not isinstance(test.args[0], ast.Name) or not isinstance(test.args[1], ast.Name):
+                return none, none
+            name = test.args[0].id
+            typ = self.locals.get(name)
+            if typ is None or name in self.fn_globals:
+                return none, none
+            uinfo = self.classes.get(typ.get("name") or "") if typ.get("kind") == "class" else None
+            if uinfo is None or not uinfo.get("union"):
+                return none, none
+            arms = uinfo.get("arms") or []
+            want = test.args[1].id
+            matches = [arm for arm in arms if arm.get("name") == want]
+            if not matches:
+                return none, none
+            when_true = {name: matches[0]}
+            # The complement: a two-arm union minus the tested arm is exactly
+            # the other arm. Subclass overlaps make a wider complement
+            # unsound to narrow, so only the exact two-arm shape proves here.
+            rest = [arm for arm in arms if arm.get("name") != want]
+            when_false = {name: rest[0]} if len(arms) == 2 and len(rest) == 1 else {}
+            if not when_false:
+                when_false = {}
+            return when_true, when_false
+        if isinstance(test, ast.BoolOp):
+            if isinstance(test.op, ast.And):
+                trues: dict[str, dict[str, Any]] = {}
+                falses: dict[str, dict[str, Any]] = {}
+                for value in test.values:
+                    part_true, part_false = self._narrow_union_names(value)
+                    for key, arm in part_true.items():
+                        if key in trues and not types_equal(trues[key], arm):
+                            trues.pop(key)
+                        elif key not in trues:
+                            trues[key] = arm
+                    for key, arm in part_false.items():
+                        if key not in falses:
+                            falses[key] = arm
+                return trues, falses
+            return none, none
+        return none, none
+
     def _narrowed_dyn(self, proven: dict[str, dict[str, Any]], scope: list[ast.stmt] | ast.expr, body: Any) -> Any:
         """Run `body()` with the dynamic-value names narrowed to their arms.
 
@@ -448,6 +505,19 @@ class StmtAMixin:
             return body()
         finally:
             self.dyn_narrow = saved
+
+    def _narrowed_union(self, proven: dict[str, dict[str, Any]], scope: list[ast.stmt] | ast.expr, body: Any) -> Any:
+        """Run `body()` with the union names narrowed to their arms (issue #1677).
+
+        Same scoping rule as `_narrowed_dyn`: a rebinding inside the scope
+        drops the proof from the rebinding on.
+        """
+        saved = dict(self.union_narrow)
+        self.union_narrow.update(proven)
+        try:
+            return body()
+        finally:
+            self.union_narrow = saved
 
     def _match(self, stmt: ast.Match, span: dict[str, Any]) -> list[dict[str, Any]]:
         """`match` is an if chain; a case's prelude (binds, guard eval) runs only when earlier cases miss."""

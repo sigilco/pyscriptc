@@ -59,6 +59,11 @@ def _carries_tuple_template(typ: dict[str, Any]) -> bool:
     dict until the substitution re-forms the concrete class."""
     if not isinstance(typ, dict):
         return False
+    if typ.get("union"):
+        # A tagged-sum union type (issue #1677): the `arms` list has no typed
+        # spelling, so the union stays a plain dict. The emitter only reads
+        # the kind and name, which survive either way.
+        return True
     if typ.get("tuple_template") is not None or typ.get("tuple_var"):
         return True
     if typ.get("iterator_template") is not None:
@@ -526,7 +531,61 @@ class AnnotationMixin:
         still has no representation.
         """
         arms = self._union_arms(node)
+        # Every arm must annotate before the tagged sum can form, but an
+        # arm the subset cannot resolve (a subscripted stdlib shell, say)
+        # is not a fence: the union keeps the erasure the first arm spelled
+        # before #1677, so real-world signatures like `str | os.PathLike[str]`
+        # compile exactly as they did. The caught-fence list restores too:
+        # a failed arm probe must not poison the enclosing compile.
+        caught_len = len(self.caught)
+        try:
+            types = [self._annotation(arm) for arm in arms]
+        except Fence:
+            del self.caught[caught_len:]
+            return self._annotation(arms[0])
+        if len(types) >= 2 and all(
+            typ["kind"] == "class" and not typ.get("optional") and not typ.get("union") and not typ.get("tuple")
+            for typ in types
+        ):
+            # Discriminated unions (issue #1677): a union of model classes is
+            # a tagged sum, not an erasure. The cell is a synthetic class with
+            # a `_tag` arm index and a `_val` payload - uniform because every
+            # class value is a pointer at the LLVM level.
+            return self._union_type(types, node)
         return self._annotation(arms[0])
+
+    def _union_type(self, arms: list[dict[str, Any]], node: ast.AST) -> dict[str, Any]:
+        """Declare or reuse the tagged-sum class for a union of class arms (issue #1677).
+
+        The arms sort by class name so `Cat | Dog` and `Dog | Cat` spell one
+        type. The payload field carries the first arm purely for typing; the
+        representation is uniform across arms because class values are
+        pointers, so a store of any arm is layout-correct.
+        """
+        keyed = sorted(arms, key=lambda typ: str(typ.get("name") or ""))
+        names = [str(typ.get("name") or "") for typ in keyed]
+        if len(set(names)) != len(names):
+            self.fail(node, "PS1103", "a union's arms must be distinct classes")
+        name = "union_" + "_".join(names)
+        label = " | ".join(str(typ.get("name") or "?") for typ in keyed)
+        existing = self.classes.get(name)
+        if existing is None:
+            if name in self.declared:
+                self.fail(node, "PS2002", f"{name} clashes with a union type")
+            self.classes[name] = {
+                "fields": [
+                    {"name": "_tag", "type": _type({"kind": "int"})},
+                    {"name": "_val", "type": keyed[0]},
+                ],
+                "methods": {},
+                "synthetic": True,
+                "union": True,
+                "arms": keyed,
+            }
+            self.declared.add(name)
+        elif not existing.get("union"):
+            self.fail(node, "PS2002", f"{name} clashes with a union type")
+        return _type({"kind": "class", "name": name, "label": label, "union": True, "arms": keyed})
 
     def _erased_union(self, arms: list[ast.expr], node: ast.AST) -> dict[str, Any]:
         """The erased type of a `Union[...]` spelling: its first arm (issue #413)."""
