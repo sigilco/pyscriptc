@@ -174,6 +174,14 @@ class CallsMixin(EmitterBase):
         if name in {"min", "max"}:
             return self._emit_minmax(name, values, arg_types)
         if name == "int":
+            if arg_kind == "int":
+                # int(x) of an int is the identity conversion; the value
+                # already is the result.
+                return values[0]
+            if arg_kind == "bool":
+                reg = self.tmp()
+                self.line(f"{reg} = zext i1 {values[0]} to i64")
+                return reg
             if arg_kind in {"bytes", "str"}:
                 # The bytes kind strips ASCII whitespace only (#1424); str
                 # keeps ps_int_from_bytes, the name the IR spells for both kinds.
@@ -186,6 +194,15 @@ class CallsMixin(EmitterBase):
             needed = self.needed
             needed.add("math")
             return self._call_ret("i64", "ps_float_to_int", [f"double {values[0]}"])
+        if name == "float" and arg_kind == "float":
+            # float(x) of a float is the identity conversion.
+            return values[0]
+        if name == "float" and arg_kind == "bool":
+            wide = self.tmp()
+            self.line(f"{wide} = zext i1 {values[0]} to i64")
+            reg = self.tmp()
+            self.line(f"{reg} = sitofp i64 {wide} to double")
+            return reg
         if name == "float" and arg_kind == "str":
             self._abi_decl("ps_float_from_str", "double", ["i64", "ptr"])
             parts2: tuple[str, str] = self._buf_parts(values[0])
