@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-09",
-  "commit": "bacd4db0676d61ccdb6a76b0ba282e1a30ef5d71",
+  "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-09",
-    "commit": "bacd4db0676d61ccdb6a76b0ba282e1a30ef5d71",
+    "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3765
+    "fences": 3360
   },
   "builtins": [
     {
@@ -1699,21 +1699,21 @@
       "plane": {
         "definitions": 148,
         "native": 94,
-        "island": 1,
-        "blocked": 53
+        "island": 0,
+        "blocked": 54
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 200,
+      "fences": 189,
       "definitions": 148,
       "fenced_definitions": 51,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 43
+          "count": 37
         },
         {
           "family": "construct-other",
-          "count": 35
+          "count": 33
         },
         {
           "family": "type-mismatch",
@@ -1723,11 +1723,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 86
+          "count": 78
         },
         {
           "code": "PS2001",
-          "count": 39
+          "count": 36
         },
         {
           "code": "PS1003",
@@ -1749,7 +1749,7 @@
         "blocked": 46
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 82,
+      "fences": 75,
       "definitions": 77,
       "fenced_definitions": 42,
       "top_families": [
@@ -1769,7 +1769,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 42
+          "count": 36
         },
         {
           "code": "PS1001",
@@ -1777,7 +1777,7 @@
         },
         {
           "code": "PS2003",
-          "count": 3
+          "count": 2
         }
       ],
       "pypi": "https://pypi.org/project/colorama/"
@@ -1795,27 +1795,27 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 121,
+      "fences": 102,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
         {
-          "family": "construct-other",
-          "count": 25
-        },
-        {
-          "family": "name-resolution",
-          "count": 24
-        },
-        {
           "family": "unlowered-call",
-          "count": 24
+          "count": 20
+        },
+        {
+          "family": "construct-other",
+          "count": 20
+        },
+        {
+          "family": "unlowered-type-name",
+          "count": 16
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 80
+          "count": 63
         },
         {
           "code": "PS1106",
@@ -1823,7 +1823,7 @@
         },
         {
           "code": "PS2001",
-          "count": 11
+          "count": 10
         }
       ],
       "pypi": "https://pypi.org/project/python-dotenv/"
@@ -1836,36 +1836,36 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 383,
+        "native": 388,
         "island": 4,
-        "blocked": 254
+        "blocked": 249
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 681,
+      "fences": 582,
       "definitions": 641,
-      "fenced_definitions": 238,
+      "fenced_definitions": 233,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 186
+          "count": 145
         },
         {
           "family": "construct-other",
-          "count": 110
+          "count": 62
         },
         {
           "family": "field-lookup",
-          "count": 60
+          "count": 59
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 401
+          "count": 313
         },
         {
           "code": "PS2001",
-          "count": 112
+          "count": 110
         },
         {
           "code": "PS1106",
@@ -1887,7 +1887,7 @@
         "blocked": 61
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 191,
+      "fences": 187,
       "definitions": 133,
       "fenced_definitions": 70,
       "top_families": [
@@ -1907,7 +1907,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 109
+          "count": 107
         },
         {
           "code": "PS1106",
@@ -1933,35 +1933,35 @@
         "blocked": 34
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 126,
+      "fences": 99,
       "definitions": 56,
       "fenced_definitions": 33,
       "top_families": [
         {
           "family": "keyword-args",
-          "count": 47
+          "count": 31
         },
         {
           "family": "name-resolution",
-          "count": 18
+          "count": 17
         },
         {
           "family": "type-mismatch",
-          "count": 16
+          "count": 15
         }
       ],
       "codes": [
         {
           "code": "PS2003",
-          "count": 54
+          "count": 36
         },
         {
           "code": "PS2002",
-          "count": 32
+          "count": 30
         },
         {
           "code": "PS1003",
-          "count": 16
+          "count": 15
         }
       ],
       "pypi": "https://pypi.org/project/idna/"
@@ -2055,27 +2055,27 @@
         "blocked": 53
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 92,
+      "fences": 86,
       "definitions": 171,
       "fenced_definitions": 46,
       "top_families": [
-        {
-          "family": "name-resolution",
-          "count": 18
-        },
         {
           "family": "unlowered-type-name",
           "count": 18
         },
         {
-          "family": "unlowered-call",
+          "family": "name-resolution",
+          "count": 14
+        },
+        {
+          "family": "dynamic-annotation",
           "count": 4
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 47
+          "count": 42
         },
         {
           "code": "PS1106",
@@ -2101,34 +2101,34 @@
         "blocked": 7
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 38,
+      "fences": 26,
       "definitions": 12,
       "fenced_definitions": 6,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 16
+          "count": 9
         },
         {
           "family": "construct-other",
-          "count": 6
+          "count": 4
         },
         {
-          "family": "call-arity",
-          "count": 4
+          "family": "unlowered-call",
+          "count": 3
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 27
+          "count": 19
         },
         {
-          "code": "PS2003",
-          "count": 4
+          "code": "PS1106",
+          "count": 2
         },
         {
-          "code": "PS2001",
+          "code": "PS2004",
           "count": 2
         }
       ],
@@ -2147,35 +2147,35 @@
         "blocked": 279
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 617,
+      "fences": 530,
       "definitions": 558,
       "fenced_definitions": 264,
       "top_families": [
-        {
-          "family": "name-resolution",
-          "count": 110
-        },
         {
           "family": "unlowered-type-name",
           "count": 96
         },
         {
+          "family": "name-resolution",
+          "count": 72
+        },
+        {
           "family": "construct-other",
-          "count": 76
+          "count": 59
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 248
-        },
-        {
-          "code": "PS2001",
-          "count": 109
+          "count": 191
         },
         {
           "code": "PS1106",
           "count": 96
+        },
+        {
+          "code": "PS2001",
+          "count": 91
         }
       ],
       "pypi": "https://pypi.org/project/packaging/"
@@ -2193,7 +2193,7 @@
         "blocked": 79
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 160,
+      "fences": 159,
       "definitions": 132,
       "fenced_definitions": 70,
       "top_families": [
@@ -2234,22 +2234,22 @@
       "island": "runs",
       "plane": {
         "definitions": 388,
-        "native": 248,
+        "native": 249,
         "island": 0,
-        "blocked": 140
+        "blocked": 139
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 249,
+      "fences": 209,
       "definitions": 388,
-      "fenced_definitions": 132,
+      "fenced_definitions": 131,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 68
+          "family": "construct-other",
+          "count": 43
         },
         {
-          "family": "construct-other",
-          "count": 65
+          "family": "name-resolution",
+          "count": 40
         },
         {
           "family": "optional-types",
@@ -2259,15 +2259,15 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 146
+          "count": 96
         },
         {
           "code": "PS1102",
           "count": 34
         },
         {
-          "code": "PS1001",
-          "count": 23
+          "code": "PS2001",
+          "count": 21
         }
       ],
       "pypi": "https://pypi.org/project/platformdirs/"
@@ -2331,27 +2331,27 @@
         "blocked": 125
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 348,
+      "fences": 323,
       "definitions": 319,
       "fenced_definitions": 120,
       "top_families": [
-        {
-          "family": "name-resolution",
-          "count": 45
-        },
         {
           "family": "unlowered-type-name",
           "count": 42
         },
         {
+          "family": "name-resolution",
+          "count": 31
+        },
+        {
           "family": "construct-other",
-          "count": 21
+          "count": 18
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 214
+          "count": 197
         },
         {
           "code": "PS1106",
@@ -2359,7 +2359,7 @@
         },
         {
           "code": "PS2001",
-          "count": 28
+          "count": 27
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2473,27 +2473,27 @@
         "blocked": 228
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 573,
+      "fences": 506,
       "definitions": 617,
       "fenced_definitions": 213,
       "top_families": [
-        {
-          "family": "name-resolution",
-          "count": 99
-        },
         {
           "family": "unlowered-type-name",
           "count": 77
         },
         {
+          "family": "name-resolution",
+          "count": 71
+        },
+        {
           "family": "construct-other",
-          "count": 60
+          "count": 49
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 339
+          "count": 294
         },
         {
           "code": "PS1106",
@@ -2501,7 +2501,7 @@
         },
         {
           "code": "PS2001",
-          "count": 55
+          "count": 49
         }
       ],
       "pypi": "https://pypi.org/project/urllib3/"
@@ -2811,20 +2811,20 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1950,
+      "count": 1645,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 429,
+      "count": 391,
       "packages": 17
     },
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 405,
-      "packages": 17
+      "count": 376,
+      "packages": 15
     },
     {
       "code": "PS1106",
@@ -2839,15 +2839,15 @@
       "packages": 11
     },
     {
-      "code": "PS2003",
-      "title": "call arguments not supported",
-      "count": 135,
+      "code": "PS1003",
+      "title": "type mismatch",
+      "count": 119,
       "packages": 12
     },
     {
-      "code": "PS1003",
-      "title": "type mismatch",
-      "count": 107,
+      "code": "PS2003",
+      "title": "call arguments not supported",
+      "count": 98,
       "packages": 12
     },
     {
@@ -2865,8 +2865,8 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 36,
-      "packages": 10
+      "count": 28,
+      "packages": 9
     },
     {
       "code": "PS1201",
@@ -3010,12 +3010,12 @@
     },
     {
       "date": "2026-12-09",
-      "commit": "bacd4db0676d61ccdb6a76b0ba282e1a30ef5d71",
+      "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3765
+      "fences": 3360
     }
   ]
 }
