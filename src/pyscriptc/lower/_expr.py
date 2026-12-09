@@ -961,15 +961,79 @@ class ExprMixin(ExprCompareMixin):
             self.prelude.append(_expr_stmt_node(push, span))
         return _name(acc, typ, span)
 
+    def _dict_unpacking(self, node: ast.Dict, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
+        """`{**d, "k": v, **e}` lowers as the accumulation CPython specifies:
+        a fresh dict, then the unpacked sources and the keyed entries applied
+        left to right, later entries overriding earlier ones. The display is
+        an expression in any position, so the accumulation rides the prelude
+        the way the pow loop does and the expression's value is the
+        accumulator's readback. The homogeneity rule is the display's own: one
+        key type and one value type across the keyed entries and every
+        unpacked source."""
+        key_expect = expect["key"] if expect and expect["kind"] == "dict" else None
+        val_expect = expect["value"] if expect and expect["kind"] == "dict" else None
+        entries = []
+        key_t = key_expect
+        val_t = val_expect
+        for key_node, val_node in zip(node.keys, node.values, strict=True):
+            if key_node is None:
+                source = self._expr(val_node)
+                if source["type"]["kind"] != "dict":
+                    self.fail(val_node, "PS1003", "dict unpacking takes a dict")
+                entries.append((None, source))
+                if key_t is None:
+                    key_t = source["type"]["key"]
+                    val_t = source["type"]["value"]
+            else:
+                key = self._expr(key_node, key_expect)
+                value = self._expr(val_node, val_expect)
+                entries.append((key, value))
+                if key_t is None:
+                    key_t = key["type"]
+                    val_t = value["type"]
+        if key_t["kind"] not in {"int", "str"} and not self._tuple_key_ok(key_t):
+            self.fail(node, "PS2002", "dict keys are int or str")
+        typ = {"kind": "dict", "key": key_t, "value": val_t}
+        acc = self._temp("dictunpack")
+        self.locals[acc] = typ
+        self.prelude.append(_assign(acc, _dict_node([], typ, span), span))
+        for key, value in entries:
+            if key is None:
+                self._expect(node, value["type"]["key"], key_t, "dict unpacking key")
+                self._expect(node, value["type"]["value"], val_t, "dict unpacking value")
+                call = self._abi_call(
+                    "builtins",
+                    "dict.update",
+                    [_name_node(acc, typ, span), value],
+                    {"kind": "none"},
+                    "ps_map_update",
+                    span,
+                )
+                self.prelude.append(_expr_stmt_node(call, span))
+            else:
+                self._expect(node, key["type"], key_t, "dict")
+                self._expect(node, value["type"], val_t, "dict")
+                self.prelude.append(
+                    node_to_dict(
+                        _ir.setitem_stmt(
+                            dict_to_node(_name_node(acc, typ, span)),
+                            dict_to_node(key),
+                            dict_to_node(value),
+                            _mk_span(span),
+                        )
+                    )
+                )
+        return _name_node(acc, typ, span)
+
     def _dict(self, node: ast.Dict, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
-        if not node.keys or any(key is None for key in node.keys):
+        if not node.keys:
             if expect is not None and expect["kind"] == "dynval":
                 return _dict_node([], {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "dynval"}}, span)
             if expect is None or expect["kind"] != "dict":
                 self.fail(node, "PS1001", "an empty dict needs a dict annotation")
-            if any(key is None for key in node.keys):
-                self.fail(node, "PS2002", "dict unpacking is not lowered")
             return _dict_node([], expect, span)
+        if any(key is None for key in node.keys):
+            return self._dict_unpacking(node, span, expect)
         key_expect = expect["key"] if expect and expect["kind"] == "dict" else None
         val_expect = expect["value"] if expect and expect["kind"] == "dict" else None
         if expect is not None and _type_kind(expect) == "dynval":
