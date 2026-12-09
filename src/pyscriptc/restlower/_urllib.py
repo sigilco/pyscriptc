@@ -26,7 +26,7 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc.lower._core import _dict_field, _list_field, _maybe_node_kind, _maybe_type_kind, _show
+from pyscriptc.lower._core import _dict_field, _maybe_type_kind, _show
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower._shared import (
     _class,
@@ -100,14 +100,25 @@ def _headers_arg(lo: Any, node: ast.expr, what: str) -> dict[str, Any] | None:
         lo.fail(node, "PS1003", f"{what} is " + _show(lowered_type) + ", expected dict[str, str]")
     if _node_kind(lowered) != "dict":
         lo.fail(node, "PS2001", f"{what} is a dict display with constant str keys and values")
-    rows: list[str] = []
-    for pair in _list_field(lowered, "pairs"):
-        key = _dict_field(pair, "key") or {}
-        value = _dict_field(pair, "value") or {}
-        if _maybe_node_kind(key) != "const" or _maybe_node_kind(value) != "const":
-            lo.fail(node, "PS2001", f"{what} is a dict display with constant str keys and values")
-        rows.append(f"{_node_value(key)}: {_node_value(value)}\r\n")
-    return _const_text("".join(rows), "str", _node_span(lowered))
+    # Keys stay compile-time constant so the wire shape is static; values may
+    # be any str expression - a Bearer token read off the environment is the
+    # mass-market case. The block lowers as one synthesized concat chain, so
+    # a non-constant value rides the verified str-concat lane instead of
+    # needing a C-side renderer over PsMap.
+    if not isinstance(node, ast.Dict):
+        lo.fail(node, "PS2001", f"{what} is a dict display with constant str keys and values")
+    parts: list[ast.expr] = []
+    for key_node, value_node in zip(node.keys, node.values, strict=True):
+        if not (isinstance(key_node, ast.Constant) and isinstance(key_node.value, str)):
+            lo.fail(node, "PS2001", f"{what} keys are constant str")
+        parts.append(ast.Constant(value=key_node.value + ": "))
+        parts.append(value_node)
+        parts.append(ast.Constant(value="\r\n"))
+    chain: ast.expr = parts[0]
+    for part in parts[1:]:
+        chain = ast.BinOp(left=chain, op=ast.Add(), right=part)
+    ast.fix_missing_locations(chain)
+    return lo._expr(chain)
 
 
 def _split_args(

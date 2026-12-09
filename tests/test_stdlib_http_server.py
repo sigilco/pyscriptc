@@ -281,7 +281,7 @@ def test_the_handler_without_a_do_method_fences() -> None:
         "    pass\n\n"
         "srv: HTTPServer = HTTPServer(('127.0.0.1', 0), Handler)\n",
         "PS2002",
-        "defines no do_GET or do_POST",
+        "defines no do_ verb method",
     )
 
 

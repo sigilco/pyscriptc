@@ -103,9 +103,12 @@ def test_counts_match_spec_tables():
     # classifies it as a script. The ndarray demo (#496) is the 30th
     # example and has no `__main__` guard, so it is not a script. The
     # log pipeline app (#498) is the 31st example and has a `__main__`
-    # guard, so it is the sixth script.
-    assert len(examples) == 31
-    assert sum(1 for r in examples if r["is_script"]) == 6
+    # guard, so it is the sixth script. The serve() reference services
+    # (#1676) are the 32nd and 33rd examples; their module-level `serve`
+    # call is a bare entry call, so the detector classifies both as
+    # scripts, the seventh and eighth.
+    assert len(examples) == 33
+    assert sum(1 for r in examples if r["is_script"]) == 8
     assert len(scripts) == 20
     assert sum(1 for r in scripts if r["is_script"]) == 20
 

@@ -80,8 +80,17 @@ _BOOL = _t_leaf("bool")
 # The handler methods the subset dispatches on, with the request method
 # each answers. The runtime reads the method off the request line; the
 # lowering maps it onto one of these.
-HANDLER_METHODS = ("do_GET", "do_POST")
-_METHOD_FOR = {"do_GET": "GET", "do_POST": "POST"}
+# Issue #1676: the service framework composes the full verb set, and the
+# dispatch is a method-name string compare, so the verbs beyond GET and
+# POST cost nothing but the table entry.
+HANDLER_METHODS = ("do_GET", "do_POST", "do_PUT", "do_DELETE", "do_PATCH")
+_METHOD_FOR = {
+    "do_GET": "GET",
+    "do_POST": "POST",
+    "do_PUT": "PUT",
+    "do_DELETE": "DELETE",
+    "do_PATCH": "PATCH",
+}
 
 # The base class the user's handler extends. The handler's request-backed
 # attributes read through the records the loop parks in `_request` and
@@ -150,7 +159,7 @@ def _handler_class(lo: Any, arg: ast.expr) -> str:
         lo.fail(arg, "PS2002", "the http.server handler class extends BaseHTTPRequestHandler")
     methods = info.get("methods", {})
     if not any(method in methods for method in HANDLER_METHODS):
-        lo.fail(arg, "PS2002", "the http.server handler class defines no do_GET or do_POST")
+        lo.fail(arg, "PS2002", "the http.server handler class defines no do_ verb method")
     return name
 
 
