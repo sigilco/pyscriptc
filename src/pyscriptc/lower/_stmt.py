@@ -466,6 +466,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             when_true, when_false = self._narrow_names(stmt.test)
             dyn_true, dyn_false = self._narrow_dyn_names(stmt.test)
             uni_true, uni_false = self._narrow_union_names(stmt.test)
+            # The test lowers before the branches, evaluation order made
+            # structural: a walrus target inside it (`if (n := len(x)) > 3:`)
+            # binds for both arms because the binding exists by the time
+            # either body lowers.
+            cond = self._bool_cond_of(stmt.test, {"kind": "bool"})
             then_body = self._narrowed(
                 when_true,
                 stmt.body,
@@ -484,7 +489,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     lambda: self._narrowed_union(uni_false, stmt.orelse, lambda: self._body(list(stmt.orelse))),
                 ),
             )
-            return [_if_stmt(self._bool_cond_of(stmt.test, {"kind": "bool"}), then_body, span, else_body)]
+            return [_if_stmt(cond, then_body, span, else_body)]
         if isinstance(stmt, ast.Assert):
             return self._assert(stmt, span)
         if isinstance(stmt, ast.While):

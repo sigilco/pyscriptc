@@ -64,10 +64,14 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # (`if x is None: x = v`) clears one more fence in the vendored tree.
     # 63 after the scalar numeric methods: int.bit_count and int.bit_length
     # lower, clearing the two remaining vendored-tree bit-op fences.
+    # 62 after the if-test evaluation-order reorder (the walrus slice): the
+    # test expression now lowers before either branch body, so one fence
+    # cascade in the vendored tree no longer double-counts a body fence that
+    # only the test's failure used to trigger.
     # Shrinking means a backlog lowering cleared fences here; update the pin
     # when that happens. `compile` prints at most 3 root fences and counts the rest.
     assert proc.stderr.count("PS") == 3
-    assert "(and 63 more fences)" in proc.stderr
+    assert "(and 62 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
