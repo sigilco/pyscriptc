@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-09",
-  "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
+  "commit": "7b1e5133102b1c7c7d3e60abb87f855195d7f7ab",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-09",
-    "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
+    "commit": "7b1e5133102b1c7c7d3e60abb87f855195d7f7ab",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3360
+    "fences": 3340
   },
   "builtins": [
     {
@@ -1836,18 +1836,18 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 388,
+        "native": 389,
         "island": 4,
-        "blocked": 249
+        "blocked": 248
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 582,
+      "fences": 572,
       "definitions": 641,
-      "fenced_definitions": 233,
+      "fenced_definitions": 232,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 145
+          "count": 146
         },
         {
           "family": "construct-other",
@@ -1855,17 +1855,17 @@
         },
         {
           "family": "field-lookup",
-          "count": 59
+          "count": 48
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 313
+          "count": 314
         },
         {
           "code": "PS2001",
-          "count": 110
+          "count": 99
         },
         {
           "code": "PS1106",
@@ -2142,14 +2142,14 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 279,
+        "native": 281,
         "island": 0,
-        "blocked": 279
+        "blocked": 277
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 530,
+      "fences": 521,
       "definitions": 558,
-      "fenced_definitions": 264,
+      "fenced_definitions": 262,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2157,7 +2157,7 @@
         },
         {
           "family": "name-resolution",
-          "count": 72
+          "count": 68
         },
         {
           "family": "construct-other",
@@ -2167,7 +2167,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 191
+          "count": 187
         },
         {
           "code": "PS1106",
@@ -2175,7 +2175,7 @@
         },
         {
           "code": "PS2001",
-          "count": 91
+          "count": 89
         }
       ],
       "pypi": "https://pypi.org/project/packaging/"
@@ -2473,7 +2473,7 @@
         "blocked": 228
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 506,
+      "fences": 505,
       "definitions": 617,
       "fenced_definitions": 213,
       "top_families": [
@@ -2501,7 +2501,7 @@
         },
         {
           "code": "PS2001",
-          "count": 49
+          "count": 48
         }
       ],
       "pypi": "https://pypi.org/project/urllib3/"
@@ -2811,19 +2811,19 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1645,
+      "count": 1642,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 391,
+      "count": 377,
       "packages": 17
     },
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 376,
+      "count": 372,
       "packages": 15
     },
     {
@@ -2841,7 +2841,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 119,
+      "count": 120,
       "packages": 12
     },
     {
@@ -3010,12 +3010,12 @@
     },
     {
       "date": "2026-12-09",
-      "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
+      "commit": "7b1e5133102b1c7c7d3e60abb87f855195d7f7ab",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3360
+      "fences": 3340
     }
   ]
 }
