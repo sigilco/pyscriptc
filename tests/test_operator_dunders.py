@@ -56,7 +56,10 @@ print(combine(Vec(1, 1), Vec(2, 2)).x)
 
 
 def test_stdlib_class_arithmetic_untouched(tmp_path):
-    src = "from datetime import timedelta\na: timedelta = timedelta(days=1)\nb: timedelta = timedelta(days=2)\nc: timedelta = a + b\nprint(c.days)\n"
+    src = (
+        "from datetime import timedelta\na: timedelta = timedelta(days=1)\nb: timedelta = timedelta(days=2)\n"
+        "c: timedelta = a + b\nprint(c.days)\n"
+    )
     out, _, rc = compile_and_run(tmp_path, "dunder_stdlib", src)
     assert rc == 0 and out == b"3\n"
 
