@@ -531,7 +531,18 @@ class AnnotationMixin:
         still has no representation.
         """
         arms = self._union_arms(node)
-        types = [self._annotation(arm) for arm in arms]
+        # Every arm must annotate before the tagged sum can form, but an
+        # arm the subset cannot resolve (a subscripted stdlib shell, say)
+        # is not a fence: the union keeps the erasure the first arm spelled
+        # before #1677, so real-world signatures like `str | os.PathLike[str]`
+        # compile exactly as they did. The caught-fence list restores too:
+        # a failed arm probe must not poison the enclosing compile.
+        caught_len = len(self.caught)
+        try:
+            types = [self._annotation(arm) for arm in arms]
+        except Fence:
+            del self.caught[caught_len:]
+            return self._annotation(arms[0])
         if len(types) >= 2 and all(
             typ["kind"] == "class" and not typ.get("optional") and not typ.get("union") and not typ.get("tuple")
             for typ in types
