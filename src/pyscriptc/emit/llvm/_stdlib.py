@@ -345,7 +345,13 @@ class StdlibMixin(EmitterBase):
         record = self.class_index.get(typ.get("name") or "")
         if record is None:
             return None
-        if record.get("synthetic") or record.get("tuple") or record.get("iterator") or record.get("exception"):
+        if (
+            record.get("synthetic")
+            or record.get("union")
+            or record.get("tuple")
+            or record.get("iterator")
+            or record.get("exception")
+        ):
             return None
         fields = _items(record, "fields")
         if not fields:
@@ -550,6 +556,43 @@ class StdlibMixin(EmitterBase):
         any_check = False
         for index, field in enumerate(fields):
             ftype0 = _field_type(field)
+            frecord0 = self.class_index.get(ftype0.get("name") or "") if self._t_kind(ftype0) == "class" else None
+            if (
+                self._t_kind(ftype0) == "class"
+                and not ftype0.get("optional")
+                and frecord0 is not None
+                and frecord0.get("union")
+            ):
+                # A union field (issue #1677): the slot holds the box
+                # (tag, payload), and the constraints of the arm behind the
+                # tag are the ones that apply. The dispatch reads the tag
+                # and walks the matching arm's struct - the other arms are
+                # a different document's business.
+                boxslot = self.tmp()
+                self.line(f"{boxslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                boxptr = self._load("ptr", boxslot)
+                utag = self._load("i64", boxptr)
+                payslot = self.tmp()
+                self.line(f"{payslot} = getelementptr i8, ptr {boxptr}, i64 8")
+                payload = self._load("ptr", payslot)
+                uend = self.fresh("jc.uend")
+                for armindex, arm in enumerate(_items(frecord0, "arms")):
+                    isarm = self.tmp()
+                    self.line(f"{isarm} = icmp eq i64 {utag}, {armindex}")
+                    arml = self.fresh("jc.uarm")
+                    nextl = self.fresh("jc.unext")
+                    self.line(f"br i1 {isarm}, label %{arml}, label %{nextl}")
+                    self.terminated = 1
+                    self.block(arml)
+                    armfields = self._json_model_fields(arm) or []
+                    self._emit_json_constraint_checks(arm["name"], armfields, payload)
+                    self.line(f"br label %{uend}")
+                    self.terminated = 1
+                    self.block(nextl)
+                self.line(f"br label %{uend}")
+                self.terminated = 1
+                self.block(uend)
+                continue
             if self._t_kind(ftype0) == "class" and not ftype0.get("optional"):
                 # A nested model's constraints ride its own struct: the
                 # child parse happens inside the runtime recursion, so the
@@ -635,6 +678,58 @@ class StdlibMixin(EmitterBase):
             self.terminated = 1
         self.block(done)
 
+    def _json_union_table(self, name: str) -> str:
+        """The discriminator descriptor of one union type, emitted once per
+        module (issue #1677 slice 2).
+
+        The record pairs the discriminator key with one entry per arm - the
+        arm's literal tag text and its model table - so the runtime scan is
+        a memcmp dispatch with no type names. The arm order is the sorted
+        order the union type itself carries, so the table index matches the
+        `_tag` values construction writes."""
+        if not hasattr(self, "_json_union_tables"):
+            self._json_union_tables = {}
+        if name in self._json_union_tables:
+            return self._json_union_tables[name]
+        record = self.class_index[name]
+        arms = _items(record, "arms")
+        if "%ps.json.unionarm = type { ptr, i64, ptr }" not in self.globals:
+            self.globals.append("%ps.json.unionarm = type { ptr, i64, ptr }")
+        if "%ps.json.union = type { ptr, i64, i32, ptr }" not in self.globals:
+            self.globals.append("%ps.json.union = type { ptr, i64, i32, ptr }")
+        n = self.json_n
+        self.json_n += 1
+        discrim = ""
+        entries = []
+        for index, arm in enumerate(arms):
+            aname = str(arm.get("name") or "")
+            arecord = self.class_index[aname]
+            lit = None
+            for afield in _items(arecord, "fields"):
+                values = afield.get("literal")
+                if values and len(values) == 1 and isinstance(values[0], str):
+                    lit = str(values[0])
+                    if not discrim:
+                        discrim = str(afield.get("name") or "")
+                    break
+            assert lit is not None, f"union arm {aname} lost its literal discriminator"
+            data = lit.encode("utf-8")
+            lsym = f"@ps.json.ulit.{n}.{index}"
+            self.globals.append(f'{lsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
+            child = self._json_model_table(aname)
+            entries.append(f"%ps.json.unionarm {{ ptr {lsym}, i64 {len(data)}, ptr @ps.json.model.{child} }}")
+        atable = f"@ps.json.uarms.{n}"
+        self.globals.append(f"{atable} = private constant [{len(entries)} x %ps.json.unionarm] [{', '.join(entries)}]")
+        kdata = discrim.encode("utf-8")
+        ksym = f"@ps.json.ukey.{n}"
+        self.globals.append(f'{ksym} = private unnamed_addr constant [{len(kdata) + 1} x i8] c"{_llvm_bytes(kdata)}"')
+        self.globals.append(
+            f"@ps.json.union.{n} = private constant %ps.json.union "
+            f"{{ ptr {ksym}, i64 {len(kdata)}, i32 {len(entries)}, ptr {atable} }}"
+        )
+        self._json_union_tables[name] = str(n)
+        return str(n)
+
     def _json_model_table(self, name: str, seen: set[str] | None = None) -> str:
         """The field table and descriptor of one model class, emitted once
         per module (issue #1666).
@@ -668,17 +763,21 @@ class StdlibMixin(EmitterBase):
             isopt = 1 if fkind == "class" and ftype.get("optional") else 0
             islist = fkind == "list"
             elemtyp = ftype["elem"] if (isopt or islist) else ftype
-            isnested = (fkind == "class" and not isopt) or (
+            frecord = self.class_index.get(ftype.get("name") or "") if fkind == "class" else None
+            isunion = bool(frecord and frecord.get("union")) and not isopt
+            isnested = (fkind == "class" and not isopt and not isunion) or (
                 isopt and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
             )
             islistmodel = islist and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
-            kind = 0 if (isnested or islistmodel) else kinds[self._t_kind(elemtyp)]
+            kind = 0 if (isnested or islistmodel or isunion) else kinds[self._t_kind(elemtyp)]
             if islist:
                 kind |= 0x10
             if isnested:
                 kind |= 0x20
             if islistmodel:
                 kind |= 0x40
+            if isunion:
+                kind |= 0x80
             data = fname.encode("utf-8")
             nsym = f"@ps.json.fname.{n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
@@ -687,7 +786,10 @@ class StdlibMixin(EmitterBase):
             hasdef = 0
             factory = field.get("factory")
             default = field.get("default")
-            if isnested or islistmodel:
+            if isunion:
+                uni = self._json_union_table(str(ftype.get("name") or ""))
+                defbits = f"ptrtoint (ptr @ps.json.union.{uni} to i64)"
+            elif isnested or islistmodel:
                 childtyp = elemtyp if (isopt or islist) else ftype
                 child = self._json_model_table(childtyp["name"], seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
