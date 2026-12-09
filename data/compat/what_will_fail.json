@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "836546d4ec59820eeba90d95487baa7395c3ac28",
+  "commit": "538af76ac674633e8aee74bc955cf86ffe104c86",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 41,
+    "total_fences": 37,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -39,18 +39,6 @@
           "construct": "`itertools.product`",
           "code": "PS2001",
           "diagnostic": "itertools.product is not in the lowered subset of itertools"
-        },
-        {
-          "module": "pathlib",
-          "construct": "`p.is_dir`",
-          "code": "PS2001",
-          "diagnostic": "p.is_dir is not in the lowered subset of pathlib"
-        },
-        {
-          "module": "pathlib",
-          "construct": "`p.is_file`",
-          "code": "PS2001",
-          "diagnostic": "p.is_file is not in the lowered subset of pathlib"
         }
       ]
     },
@@ -195,12 +183,6 @@
         },
         {
           "module": "builtins",
-          "construct": "`files.remove()`",
-          "code": "PS2001",
-          "diagnostic": "call of attribute is not lowered (files.remove)"
-        },
-        {
-          "module": "builtins",
           "construct": "`global` statement",
           "code": "PS2002",
           "diagnostic": "global pw is not a module slot"
@@ -246,12 +228,6 @@
           "construct": "`DateTime.strftime`",
           "code": "PS2001",
           "diagnostic": "DateTime.strftime is not a method"
-        },
-        {
-          "module": "pathlib",
-          "construct": "`Path.endswith`",
-          "code": "PS2001",
-          "diagnostic": "Path.endswith is not a method"
         }
       ]
     },
