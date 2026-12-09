@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-09",
-  "commit": "864f1b879a1b7637b96ac4f9a4cb54c7f99f0550",
+  "commit": "712b71d70fc5d56b58352bc50ba5f4934298558c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,8 +9,8 @@
   },
   "summary": {
     "builtins": {
-      "green": 26,
-      "yellow": 21,
+      "green": 27,
+      "yellow": 20,
       "red": 23
     },
     "stdlib": {
@@ -59,19 +59,17 @@
       "label": "`int`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "unknown keyword, int(bool)",
+      "missing": "unknown keyword",
       "codes": [
         "PS2003"
       ]
     },
     {
       "label": "`float`",
-      "status": "\ud83d\udfe1",
+      "status": "\ud83d\udfe2",
       "count": 1,
-      "missing": "float(bool)",
-      "codes": [
-        "PS2003"
-      ]
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`str` and the `str` methods",
@@ -975,8 +973,8 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "233/641",
-      "blocking": "name-resolution (145), construct-other (62), field-lookup (59)",
+      "ratio": "232/641",
+      "blocking": "name-resolution (144), construct-other (62), field-lookup (59)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
