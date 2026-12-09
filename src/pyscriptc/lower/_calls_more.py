@@ -549,14 +549,27 @@ class CallsMoreMixin:
                 ek = _type_kind(ftype["elem"])
                 if ek == "bool":
                     self.fail(node, "PS2002", f"{what} model field {field['name']} is list[bool], which is not lowered")
-                if ek not in {"str", "int", "float"}:
+                if ek == "class":
+                    # The list-of-model arm: every element recurses into the
+                    # child walk. Optional elements and class composition
+                    # beyond the plain model stay fenced.
+                    if ftype["elem"].get("optional"):
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} is a list of an optional model (issue #1666)",
+                        )
+                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
+                    fkind = "str"  # pass the scalar gate below
+                elif ek not in {"str", "int", "float"}:
                     self.fail(
                         node,
                         "PS2002",
                         f"{what} model field {field['name']} is {_show(ftype)}; "
-                        "list elements are flat scalars (issue #1666)",
+                        "list elements are flat scalars or models (issue #1666)",
                     )
-                fkind = "str"  # pass the scalar gate below
+                else:
+                    fkind = "str"  # pass the scalar gate below
             if fkind not in {"str", "int", "float", "bool"}:
                 self.fail(
                     node,

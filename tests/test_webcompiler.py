@@ -73,7 +73,10 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     assert host_plane.isdisjoint(payload["modules"])
     # The inventory is allowed to shrink, but new kernel imports need an explicit
     # payload-size/self-hosting review rather than arriving as import side effects.
-    assert len(payload["modules"]) <= 117
+    # lower/_service.py (#1676) is the serve() composition lowering: it is
+    # compiler machinery the browser kernel needs for parity, reviewed as
+    # one module of payload growth.
+    assert len(payload["modules"]) <= 118
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:

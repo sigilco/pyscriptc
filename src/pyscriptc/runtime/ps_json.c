@@ -766,11 +766,16 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                         memcpy(slot, &sub, 8);
                     }
                 } else if (field->kind & 0x10) {
-                    /* The list-of-scalar field (issue #1666 slice 3): the
-                       array parses type-directed straight into the seq;
-                       the dynamic tree never exists. */
+                    /* The list field (issue #1666 slice 3, plus the
+                       list-of-model arm): the array parses type-directed
+                       straight into the seq; the dynamic tree never
+                       exists. A model element (kind bit 0x40) recurses
+                       into the child walk, one freshly allocated struct
+                       per element, its pointer the seq entry. */
                     int64_t elemkind = field->kind & 0xF;
-                    PsSeq *seq = ps_seq_new(ps_slot(elemkind), 0);
+                    const PsJsonModel *lchild = (const PsJsonModel *)(uintptr_t)field->defbits;
+                    int ismodel = (field->kind & 0x40) != 0;
+                    PsSeq *seq = ps_seq_new(ismodel ? 8 : ps_slot(elemkind), 0);
                     ps_skip(jp);
                     if (jp->i >= jp->n || jp->p[jp->i] != '[') {
                         ps_json_fail("JSON value does not match the annotation");
@@ -783,7 +788,14 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                         for (;;) {
                             unsigned char eslot[16];
                             memset(eslot, 0, sizeof eslot);
-                            ps_parse_scalar(jp, elemkind, (char *)eslot);
+                            if (ismodel) {
+                                char *sub = ps_alloc(lchild->size);
+                                memset(sub, 0, (size_t)lchild->size);
+                                ps_parse_model_obj(jp, lchild->fields, lchild->nfields, sub);
+                                memcpy(eslot, &sub, 8);
+                            } else {
+                                ps_parse_scalar(jp, elemkind, (char *)eslot);
+                            }
                             ps_seq_push(seq, eslot);
                             ps_skip(jp);
                             if (jp->i >= jp->n || (jp->p[jp->i] != ',' && jp->p[jp->i] != ']')) {
@@ -1338,7 +1350,16 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, in
                 unsigned char tmp[16];
                 memset(tmp, 0, sizeof tmp);
                 ps_seq_get(seq, i, tmp);
-                ps_dump_model_scalar((int)elemkind, (const char *)tmp, g, flags);
+                if (field->kind & 0x40) {
+                    /* The list-of-model element: the seq entry is the
+                       child struct pointer, serialized through the same
+                       table the parse walks. */
+                    char *child = NULL;
+                    memcpy(&child, tmp, 8);
+                    ps_dump_model_obj((const PsJsonModel *)(uintptr_t)field->defbits, child, g, flags);
+                } else {
+                    ps_dump_model_scalar((int)elemkind, (const char *)tmp, g, flags);
+                }
             }
             ps_grow_byte(g, ']');
             continue;

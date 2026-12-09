@@ -835,3 +835,92 @@ print(u.pet)
 """
     err = compile_error(tmp_path, "optnestdef.py", source)
     assert "PS2002" in err
+
+
+def test_list_of_model_roundtrip(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Item:
+    name: str
+    qty: int
+
+@dataclass
+class Order:
+    id: str
+    items: list[Item]
+
+o: Order = json.loads('{"id": "A1", "items": [{"name": "x", "qty": 2}, {"name": "y", "qty": 3}]}')
+print(o.items[0].name)
+print(o.items[1].qty)
+print(len(o.items))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listmodel", source)
+    assert rc == 0, stderr
+    assert stdout == b"x\n3\n2\n"
+
+
+def test_list_of_model_empty(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Item:
+    name: str
+
+@dataclass
+class Order:
+    items: list[Item]
+
+o: Order = json.loads('{"items": []}')
+print(len(o.items))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listempty", source)
+    assert rc == 0, stderr
+    assert stdout == b"0\n"
+
+
+def test_list_of_model_type_error_raises(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Item:
+    qty: int
+
+@dataclass
+class Order:
+    items: list[Item]
+
+try:
+    o: Order = json.loads('{"items": [{"qty": "no"}]}')
+    print("no raise")
+except ValueError:
+    print("raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listbad", source)
+    assert rc == 0, stderr
+    assert stdout == b"raises\n"
+
+
+def test_list_of_optional_model_fences(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Item:
+    name: str
+
+@dataclass
+class Order:
+    items: list[Item | None]
+
+o: Order = json.loads('{"items": []}')
+"""
+    err = compile_error(tmp_path, "json_model_listoptfence", source)
+    assert "PS" in err

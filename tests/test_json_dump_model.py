@@ -124,3 +124,50 @@ print(json.dumps(Rec(age=1), indent=2))
 """
     err = compile_error(tmp_path, "dumfence.py", source)
     assert "PS2002" in err
+
+
+def test_dump_list_of_model(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Msg:
+    role: str
+    content: str
+
+@dataclass
+class ChatReq:
+    model: str
+    messages: list[Msg]
+
+r = ChatReq(model="m", messages=[Msg(role="user", content="hi")])
+print(json.dumps(r))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_listmodel", source)
+    assert rc == 0, stderr
+    assert stdout == b'{"model": "m", "messages": [{"role": "user", "content": "hi"}]}\n'
+
+
+def test_roundtrip_list_of_model(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Msg:
+    role: str
+    content: str
+
+@dataclass
+class ChatReq:
+    model: str
+    messages: list[Msg]
+
+r = ChatReq(model="m", messages=[Msg(role="user", content="hi")])
+back: ChatReq = json.loads(json.dumps(r))
+print(back.messages[0].content)
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rt_listmodel", source)
+    assert rc == 0, stderr
+    assert stdout == b"hi\n"

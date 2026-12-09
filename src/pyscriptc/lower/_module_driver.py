@@ -84,7 +84,21 @@ class ModuleDriverMixin:
                 "classes": [],
                 "fences": [fence.as_dict()],
             }
-        tree = self._desugar(tree)
+        try:
+            tree = self._desugar(tree)
+        except Fence as exc:
+            # Desugar-time fences (the serve() intrinsic's spelling rules)
+            # surface through the same record shape as the depth guard.
+            return {
+                "irVersion": IR_VERSION,
+                "subset": SUBSET,
+                "cpython": cpython_version(),
+                "sourceFile": self.filename,
+                "entry": None,
+                "functions": [],
+                "classes": [],
+                "fences": [exc.as_dict()],
+            }
         # The G3b owner tags: a nested generator def plans in the enclosing
         # module's scope (`_coro_plan_lifted`) when no class body owns it;
         # the tags ride attributes and every consumer is the coro pass.
