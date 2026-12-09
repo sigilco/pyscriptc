@@ -137,7 +137,7 @@ def test_post_if_narrowing_flows_forward(tmp_path: Path) -> None:
     assert got[2] == 0
 
 
-JSON_HEADER = '''
+JSON_HEADER = """
 import json
 from dataclasses import dataclass
 from typing import Literal
@@ -156,7 +156,7 @@ class Dog:
 class Owner:
     name: str
     pet: Cat | Dog
-'''
+"""
 
 
 def test_union_field_parses_the_cat_arm(tmp_path: Path) -> None:
