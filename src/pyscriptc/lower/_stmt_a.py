@@ -1350,8 +1350,23 @@ def _always_returns(body: list[dict[str, Any]]) -> bool:
     for stmt in body:
         if _node_kind(stmt) == "return" or _node_kind(stmt) == "raise":
             return True
-        if _node_kind(stmt) == "if" and _always_returns(stmt["then"]) and _always_returns(stmt["else"]):
-            return True
+        if _node_kind(stmt) == "if":
+            cond = stmt.get("cond") or {}
+            if _node_kind(cond) == "const" and cond.get("value") is True:
+                # A constant-true test never falls to the else arm: the if
+                # always returns exactly when the then arm does. The match
+                # lowering ends its chain in a wildcard case's if-true, so
+                # this is what makes an exhaustive match read as
+                # exhaustive to the return-flow scan.
+                if _always_returns(stmt["then"]):
+                    return True
+                continue
+            if _node_kind(cond) == "const" and cond.get("value") is False:
+                if _always_returns(stmt["else"]):
+                    return True
+                continue
+            if _always_returns(stmt["then"]) and _always_returns(stmt["else"]):
+                return True
         if _node_kind(stmt) == "try":
             body: list[dict[str, Any]] = stmt["body"]
             handlers: list[dict[str, Any]] = stmt["handlers"]
