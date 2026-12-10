@@ -9,40 +9,19 @@ from tests.test_runtime_divergences import compile_and_run
 
 
 def test_annotated_int_global(tmp_path):
-    src = (
-        "count: int = 0\n"
-        "def bump() -> None:\n"
-        "    global count\n"
-        "    count = count + 1\n"
-        "bump()\nbump()\n"
-        "print(count)\n"
-    )
+    src = "count: int = 0\ndef bump() -> None:\n    global count\n    count = count + 1\nbump()\nbump()\nprint(count)\n"
     out, _, rc = compile_and_run(tmp_path, "glob_ann_int", src)
     assert rc == 0 and out == b"2\n"
 
 
 def test_annotated_str_global(tmp_path):
-    src = (
-        'name: str = "start"\n'
-        "def rename() -> None:\n"
-        "    global name\n"
-        '    name = "mutated"\n'
-        "rename()\n"
-        "print(name)\n"
-    )
+    src = 'name: str = "start"\ndef rename() -> None:\n    global name\n    name = "mutated"\nrename()\nprint(name)\n'
     out, _, rc = compile_and_run(tmp_path, "glob_ann_str", src)
     assert rc == 0 and out == b"mutated\n"
 
 
 def test_annotated_float_global(tmp_path):
-    src = (
-        "ratio: float = 1.5\n"
-        "def scale() -> None:\n"
-        "    global ratio\n"
-        "    ratio = ratio * 2.0\n"
-        "scale()\n"
-        "print(ratio)\n"
-    )
+    src = "ratio: float = 1.5\ndef scale() -> None:\n    global ratio\n    ratio = ratio * 2.0\nscale()\nprint(ratio)\n"
     out, _, rc = compile_and_run(tmp_path, "glob_ann_float", src)
     assert rc == 0 and out == b"3.0\n"
 
