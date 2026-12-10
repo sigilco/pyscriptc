@@ -11,7 +11,7 @@ def test_scalar_left_reflected(tmp_path):
         "class Vec:\n"
         "    def __init__(self, x: int) -> None:\n"
         "        self.x = x\n"
-        "    def __radd__(self, other: int) -> \"Vec\":\n"
+        '    def __radd__(self, other: int) -> "Vec":\n'
         "        return Vec(self.x + other)\n"
         "    def value(self) -> int:\n"
         "        return self.x\n"
@@ -28,7 +28,7 @@ def test_literal_left_reflected(tmp_path):
         "class Vec:\n"
         "    def __init__(self, x: int) -> None:\n"
         "        self.x = x\n"
-        "    def __rmul__(self, other: int) -> \"Vec\":\n"
+        '    def __rmul__(self, other: int) -> "Vec":\n'
         "        return Vec(self.x * other)\n"
         "    def value(self) -> int:\n"
         "        return self.x\n"
@@ -44,9 +44,9 @@ def test_forward_wins_over_reflected(tmp_path):
         "class Both:\n"
         "    def __init__(self, x: int) -> None:\n"
         "        self.x = x\n"
-        "    def __add__(self, other: int) -> \"Both\":\n"
+        '    def __add__(self, other: int) -> "Both":\n'
         "        return Both(self.x + other + 100)\n"
-        "    def __radd__(self, other: int) -> \"Both\":\n"
+        '    def __radd__(self, other: int) -> "Both":\n'
         "        return Both(self.x + other)\n"
         "    def value(self) -> int:\n"
         "        return self.x\n"
@@ -63,7 +63,7 @@ def test_reflected_operands_not_swapped(tmp_path):
         "class Vec:\n"
         "    def __init__(self, x: int) -> None:\n"
         "        self.x = x\n"
-        "    def __rsub__(self, other: int) -> \"Vec\":\n"
+        '    def __rsub__(self, other: int) -> "Vec":\n'
         "        return Vec(other - self.x)\n"
         "    def value(self) -> int:\n"
         "        return self.x\n"

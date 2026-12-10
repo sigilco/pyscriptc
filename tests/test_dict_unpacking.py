@@ -40,7 +40,7 @@ def test_multiple_sources(tmp_path):
     src = (
         'a: dict[str, int] = {"x": 1}\n'
         'b: dict[str, int] = {"y": 2}\n'
-        'c: dict[str, int] = {**a, **b}\n'
+        "c: dict[str, int] = {**a, **b}\n"
         'print(c["x"], c["y"], len(c))\n'
     )
     out, _, rc = compile_and_run(tmp_path, "dup_multi", src)
@@ -54,14 +54,22 @@ def test_source_dict_unmutated(tmp_path):
 
 
 def test_non_dict_source_fences():
-    src = 'xs: list[int] = [1]\nd: dict[str, int] = {**xs}\nprint(len(d))\n'
+    src = "xs: list[int] = [1]\nd: dict[str, int] = {**xs}\nprint(len(d))\n"
     with tempfile.TemporaryDirectory() as td:
         srcf = Path(td) / "fence.py"
         srcf.write_text(src)
         proc = subprocess.run(
             [
-                sys.executable, "-m", "pyscriptc", "compile", str(srcf),
-                "--emit", "bin", "--skip-check", "-o", str(Path(td) / "out.bin"),
+                sys.executable,
+                "-m",
+                "pyscriptc",
+                "compile",
+                str(srcf),
+                "--emit",
+                "bin",
+                "--skip-check",
+                "-o",
+                str(Path(td) / "out.bin"),
             ],
             capture_output=True,
         )
