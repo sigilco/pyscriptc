@@ -2,6 +2,7 @@
 reads as exhaustive to the return-flow scan: the function compiles
 without the trailing return a non-exhaustive match would need."""
 
+
 def classify(n: int) -> str:
     match n:
         case 0:
@@ -11,6 +12,7 @@ def classify(n: int) -> str:
         case _:
             return "many"
 
+
 def fallible(n: int) -> str:
     match n:
         case 0:
@@ -18,6 +20,7 @@ def fallible(n: int) -> str:
         case 1:
             return "one"
     return "fell through"
+
 
 print(classify(0), classify(1), classify(5))
 print(fallible(0), fallible(1), fallible(7))
