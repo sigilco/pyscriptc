@@ -619,13 +619,14 @@ class TestClassSlice:
 
     def test_fenced_user_class_stays_out(self, tmp_path: Path) -> None:
         # The same class shape without the class-level field annotation
-        # fences `__init__` and `main` upstream (PS2001), so nothing
+        # fences `__init__` and `main` upstream (PS2001) - a bare container
+        # literal carries no element type the field could keep - so nothing
         # reaches the slice predicates at all.
         src = tmp_path / "userclass.py"
         src.write_text(
             "class Node:\n"
             "    def __init__(self) -> None:\n"
-            "        self.v = 1\n"
+            "        self.v = []\n"
             "\n"
             "\n"
             "def main() -> None:\n"
