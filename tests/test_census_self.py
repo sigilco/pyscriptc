@@ -473,6 +473,9 @@ def test_self_census_ballpark() -> None:
     # Optional-import fallback binding (#1337): the branch and helper
     # signatures in lower/_entry.py add four dynamic-annotation fences
     # (24 -> 28), the same shape as the file's other AST helpers.
+    # Dynamic None operands for unresolved container reads (#1702): the
+    # `_misc_emit._none_operand` helper has the file's usual `ast.expr` signature
+    # fence (28 -> 29).
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
