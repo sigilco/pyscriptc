@@ -620,13 +620,21 @@ class MiscEmitMixin:
             name = self._slot_read_name(left)
             if name is not None:
                 return self._slot_is_unset(name, span, negated)
-            return self._compare_none(node, self._expr(left), negated, span, none_on_left=False)
+            return self._compare_none(node, self._none_operand(left), negated, span, none_on_left=False)
         if _is_none_expr(left):
             name = self._slot_read_name(right)
             if name is not None:
                 return self._slot_is_unset(name, span, negated)
-            return self._compare_none(node, self._expr(right), negated, span, none_on_left=True)
+            return self._compare_none(node, self._none_operand(right), negated, span, none_on_left=True)
         return self._identity(node, span, negated)
+
+    def _none_operand(self, node: ast.expr) -> dict[str, Any]:
+        # A None check never proves an unresolved container element's type.
+        # Read it as the tagged dynamic value instead of letting the boolean
+        # test context infer the cell itself as bool.
+        if isinstance(node, ast.Subscript):
+            return self._expr(node, {"kind": "dynval"})
+        return self._expr(node)
 
     def _slot_read_name(self, node: ast.expr) -> str | None:
         if not isinstance(node, ast.Name) or node.id in self.locals:
