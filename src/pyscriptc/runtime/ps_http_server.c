@@ -70,6 +70,7 @@ typedef struct PsHttpReq {
     int64_t headers_len;
     char *body;
     int64_t body_len;
+    int64_t body_pos;
 } PsHttpReq;
 
 /* The response record: the status line and the header block the handler
@@ -200,16 +201,22 @@ void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
 }
 
 /* rfile.read(n): the request's body bytes. The body is already read, so
-   the count is the clamp of n against it (CPython's buffered read answers
-   min(n, what is left)). */
+   the count is the clamp of n against what is left in it and the reader
+   keeps a cursor for the next call. */
 void ps_httpreq_rfile_read(void *box, int64_t n, PsBuf *out) {
     PsHttpReq *req;
     ps_req_of(box, &req);
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    int64_t take = req->body_len < n ? req->body_len : n;
-    ps_buf_copy(out, req->body, take);
+    int64_t pos = req->body_pos;
+    if (pos > req->body_len) {
+        pos = req->body_len;
+    }
+    int64_t left = req->body_len - pos;
+    int64_t take = left < n ? left : n;
+    ps_buf_copy(out, req->body == NULL ? "" : req->body + pos, take);
+    req->body_pos = pos + take;
 }
 
 /* ----- the response record ----- */
@@ -355,7 +362,8 @@ void *ps_httpreq_headers(void *box) {
 }
 
 /* The request's body reader, the handle the handler's `rfile` attribute
-   carries. The body is already read; `read(n)` clamps against it. */
+   carries. The body is already read; `read(n)` clamps against what is
+   left and advances the request reader's cursor. */
 void *ps_httpreq_rfile(void *box) {
     PsHttpReq *req;
     ps_req_of(box, &req);

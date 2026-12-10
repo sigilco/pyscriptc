@@ -239,6 +239,41 @@ def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     assert oracle.stderr == built.stderr
 
 
+def test_the_committed_rfile_cursor_probe_matches_cpython(tmp_path: Path) -> None:
+    """Repeated rfile.read(n) calls advance the same cursor as CPython."""
+    probe = Path(__file__).resolve().parent.parent / "probes" / "differential" / "http_server_rfile_cursor.py"
+    assert probe.is_file()
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(probe),
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "probe_cursor"),
+            "--run",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        env={**__import__("os").environ, "PYTHONPATH": str(Path(__file__).resolve().parent.parent)},
+    )
+    assert built.returncode == 0, built.stderr
+    oracle = subprocess.run(
+        [sys.executable, "-c", _ORACLE_STUB + f"exec(open({str(probe)!r}).read())"],
+        capture_output=True,
+        text=True,
+        timeout=ORACLE_TIMEOUT,
+    )
+    assert oracle.returncode == built.returncode
+    assert oracle.stdout == built.stdout, (oracle.stdout, built.stdout)
+    assert oracle.stderr == built.stderr
+    assert built.stdout == "parts True True True\nstatus True\n"
+
+
 def test_the_unknown_module_member_fences() -> None:
     _fence(
         "from http.server import HTTPServer\n\nx = HTTPServer.test_only()\n",
