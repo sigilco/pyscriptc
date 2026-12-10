@@ -68,13 +68,13 @@ no = [["prompt argument", 'y: str = input("p")', "PS2003"]]
 
 [[builtin]]
 names = ["int"]
-ok = ['y: int = int(s)', 'y: int = int(x)', 'y: int = int(b)', 'y: int = int(s, 16)']
-no = [["unknown keyword", 'y: int = int(s, radix=8)', "PS2003"], ["int(bool)", 'y: int = int(t)', "PS2003"]]
+ok = ['y: int = int(s)', 'y: int = int(x)', 'y: int = int(b)', 'y: int = int(s, 16)', 'y: int = int(t)', 'y: int = int(n)']
+no = [["unknown keyword", 'y: int = int(s, radix=8)', "PS2003"]]
 
 [[builtin]]
 names = ["float"]
-ok = ['y: float = float(n)', 'y: float = float(s)']
-no = [["float(bool)", 'y: float = float(t)', "PS2003"]]
+ok = ['y: float = float(n)', 'y: float = float(s)', 'y: float = float(t)', 'y: float = float(x)']
+no = []
 
 [[builtin]]
 names = ["str"]
