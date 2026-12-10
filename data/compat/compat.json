@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-10",
-  "commit": "ab5a15207322f3a4786536f479f2910c3292a40d",
+  "commit": "81979df0b7492cfe1721efb9310971d4b9cfb259",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-10",
-    "commit": "ab5a15207322f3a4786536f479f2910c3292a40d",
+    "commit": "81979df0b7492cfe1721efb9310971d4b9cfb259",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -31,7 +31,7 @@
     "packages_full": 2,
     "packages_partial": 11,
     "packages_none": 8,
-    "weighted_pass": 958.1,
+    "weighted_pass": 1903.3,
     "fences": 3337
   },
   "builtins": [
@@ -2555,16 +2555,15 @@
       "label": "language",
       "probes": 440,
       "outcomes": {
-        "fence": 108,
-        "pass": 332
+        "fence": 87,
+        "pass": 353
       },
-      "weighted_pass": 332.0,
+      "weighted_pass": 353.0,
       "fence_codes": {
-        "PS2002": 60,
-        "PS1001": 16,
-        "PS2003": 11,
+        "PS2002": 55,
         "PS1004": 10,
-        "PS2001": 6,
+        "PS2003": 9,
+        "PS1001": 8,
         "PS2004": 3,
         "PS1106": 2
       }
@@ -2575,60 +2574,62 @@
       "probes": 403,
       "outcomes": {
         "excluded": 2,
-        "fence": 233,
-        "pass": 168
+        "fence": 219,
+        "pass": 182
       },
-      "weighted_pass": 165.3,
+      "weighted_pass": 179.3,
       "fence_codes": {
         "PS1106": 108,
-        "PS2001": 56,
-        "PS2002": 33,
-        "PS2003": 23,
+        "PS2001": 40,
+        "PS2002": 34,
+        "PS2003": 25,
         "PS1103": 9,
-        "PS1003": 3,
-        "PS1104": 1
+        "PS1003": 3
       }
     },
     {
       "id": "stdlib",
       "label": "stdlib modules",
-      "probes": 12849,
+      "probes": 12861,
       "outcomes": {
         "build-error": 1,
-        "excluded": 1395,
-        "fence": 10314,
-        "pass": 1139
+        "crash": 18,
+        "excluded": 1439,
+        "fence": 9397,
+        "pass": 1972,
+        "wrong-output": 34
       },
-      "weighted_pass": 402.8,
+      "weighted_pass": 1234.0,
       "fence_codes": {
-        "PS2002": 6489,
-        "PS1106": 2720,
-        "PS2001": 966,
-        "PS2003": 55,
-        "PS1001": 37,
-        "PS1003": 33,
-        "PS1104": 12,
-        "PS1103": 2
+        "PS1106": 5318,
+        "PS2001": 2781,
+        "PS2002": 1073,
+        "PS1003": 87,
+        "PS2003": 70,
+        "PS1001": 47,
+        "PS1104": 14,
+        "PS1103": 7
       }
     },
     {
       "id": "top100",
       "label": "PyPI packages",
-      "probes": 86,
+      "probes": 127,
       "outcomes": {
-        "build-error": 5,
-        "fence": 79,
-        "pass": 2
+        "build-error": 2,
+        "crash": 39,
+        "excluded": 7,
+        "fence": 38,
+        "pass": 40,
+        "wrong-output": 1
       },
-      "weighted_pass": 10.0,
+      "weighted_pass": 86.0,
       "fence_codes": {
-        "PS2002": 63,
-        "PS1001": 8,
-        "PS1106": 2,
-        "PS1201": 2,
-        "PS1101": 1,
-        "PS1103": 1,
-        "PS1104": 1,
+        "PS2002": 30,
+        "PS3099": 3,
+        "PS1001": 2,
+        "PS1102": 1,
+        "PS1106": 1,
         "PS1203": 1
       }
     }
@@ -2641,8 +2642,8 @@
         "label": "Single-file script",
         "corpus": "benchmarks/scripts_corpus/scripts",
         "total": 45,
-        "compiled": 23,
-        "passed": 19,
+        "compiled": 35,
+        "passed": 31,
         "measured": true
       },
       {
@@ -2689,22 +2690,16 @@
       "label": "Vendored real script",
       "corpus": "benchmarks/real_scripts/scripts",
       "total": 39,
-      "passed": 3,
-      "rate": 0.0769,
-      "fences": 273,
-      "date": "2026-11-28",
+      "passed": 4,
+      "rate": 0.1026,
+      "fences": 239,
+      "date": "2026-12-10",
       "blockers": [
         {
           "family": "keyword-args",
           "rootCause": "call-table",
           "scriptsBlocked": 2,
           "scriptsAlone": 2
-        },
-        {
-          "family": "module-assign",
-          "rootCause": "statements",
-          "scriptsBlocked": 2,
-          "scriptsAlone": 1
         },
         {
           "family": "dynamic-annotation",
@@ -2715,13 +2710,13 @@
         {
           "family": "construct-other",
           "rootCause": "statements",
-          "scriptsBlocked": 10,
+          "scriptsBlocked": 9,
           "scriptsAlone": 2
         },
         {
           "family": "annotation-other",
           "rootCause": "inference",
-          "scriptsBlocked": 3,
+          "scriptsBlocked": 1,
           "scriptsAlone": 0
         },
         {
@@ -2745,27 +2740,33 @@
         {
           "family": "local-inference",
           "rootCause": "inference",
-          "scriptsBlocked": 10,
+          "scriptsBlocked": 9,
+          "scriptsAlone": 0
+        },
+        {
+          "family": "module-assign",
+          "rootCause": "statements",
+          "scriptsBlocked": 1,
           "scriptsAlone": 0
         },
         {
           "family": "name-resolution",
           "rootCause": "inference",
-          "scriptsBlocked": 21,
+          "scriptsBlocked": 20,
           "scriptsAlone": 0
         }
       ],
       "rootCauses": [
         {
-          "cause": "statements",
+          "cause": "call-table",
           "scriptsReleased": 3
         },
         {
-          "cause": "call-table",
+          "cause": "inference",
           "scriptsReleased": 2
         },
         {
-          "cause": "inference",
+          "cause": "statements",
           "scriptsReleased": 2
         }
       ],
@@ -2799,6 +2800,12 @@
           "passed": 3,
           "total": 39,
           "rate": 0.0769
+        },
+        {
+          "date": "2026-12-10",
+          "passed": 4,
+          "total": 39,
+          "rate": 0.1026
         }
       ]
     }
@@ -3015,8 +3022,8 @@
     },
     {
       "date": "2026-12-10",
-      "commit": "ab5a15207322f3a4786536f479f2910c3292a40d",
-      "weighted_pass": 958.1,
+      "commit": "81979df0b7492cfe1721efb9310971d4b9cfb259",
+      "weighted_pass": 1903.3,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
