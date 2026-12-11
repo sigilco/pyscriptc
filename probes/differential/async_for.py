@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 
 
@@ -7,7 +9,7 @@ class Counter:
     def __init__(self, n: int) -> None:
         self.n = n
 
-    def __aiter__(self) -> "Counter":
+    def __aiter__(self) -> Counter:
         return self
 
     async def __anext__(self) -> int:
@@ -18,14 +20,14 @@ class Counter:
 
 
 class Iter:
-    src: "Range2"
+    src: Range2
     i: int
 
-    def __init__(self, src: "Range2") -> None:
+    def __init__(self, src: Range2) -> None:
         self.src = src
         self.i = 0
 
-    def __aiter__(self) -> "Iter":
+    def __aiter__(self) -> Iter:
         return self
 
     async def __anext__(self) -> int:
