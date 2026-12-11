@@ -25,19 +25,19 @@ class AdminUser(User, table="admins"):
     pass
 
 
-registered: list[int] = []
+registered: list[str] = []
 
 
 class Registry:
-    def __init_subclass__(cls) -> None:
-        registered.append(cls)
+    def __init_subclass__(cls, tag: str = "") -> None:
+        registered.append(tag)
 
 
-class Alpha(Registry):
+class Alpha(Registry, tag="alpha"):
     pass
 
 
-class Beta(Alpha):
+class Beta(Alpha, tag="beta"):
     pass
 
 
@@ -51,7 +51,7 @@ class Leaf(Middle, table="leaf"):
 
 
 def run() -> int:
-    print("registered", len(registered))
+    print("registered", len(registered), registered[0], registered[1])
     return 0
 
 
