@@ -9,6 +9,8 @@
       "coro.boom.resume": "native",
       "drain": "native",
       "coro.drain.resume": "native",
+      "drain_for": "native",
+      "coro.drain_for.resume": "native",
       "main": "native",
       "coro.main.resume": "native"
     },
@@ -26,6 +28,8 @@
       "coro.boom.resume": "native",
       "drain": "native",
       "coro.drain.resume": "native",
+      "drain_for": "native",
+      "coro.drain_for.resume": "native",
       "main": "native",
       "coro.main.resume": "native"
     },
