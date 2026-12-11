@@ -528,6 +528,110 @@ class StmtBMixin:
         )
         return out
 
+    def _async_for(self, stmt: ast.AsyncFor, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """`async for x in obj`: the `_for` scaffolding around the async iterator
+        protocol - the loop drains `await it.__anext__()` until it raises
+        StopAsyncIteration, mirroring `_for_dunder` with an awaited step."""
+        if not isinstance(stmt.target, ast.Name):
+            self.fail(stmt, "PS2002", "async for targets a single name")
+        saved_break = self.break_flag
+        saved_cont = self.continue_flag
+        saved_broke = self.broke_flag
+        self.break_flag = self._loop_flag(list(stmt.body))
+        self.continue_flag = self._continue_loop_flag(list(stmt.body))
+        self.broke_flag = self._temp("els") if stmt.orelse and self.break_flag is not None else None
+        if self.broke_flag is not None:
+            self.locals[self.broke_flag] = {"kind": "bool"}
+        try:
+            out = self._async_for_dunder(stmt, span)
+        finally:
+            broke = self.broke_flag
+            self.break_flag = saved_break
+            self.continue_flag = saved_cont
+            self.broke_flag = saved_broke
+        if stmt.orelse:
+            else_body = self._body(list(stmt.orelse))
+            if broke is None:
+                return [*out, *else_body]
+            return [
+                _assign(broke, _const_bool(False, span), span),
+                *out,
+                _if_stmt(_not_bool(broke, span), else_body, span),
+            ]
+        return out
+
+    def _async_for_dunder(self, stmt: ast.AsyncFor, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """`async for x in it` on a class with the async iterator protocol:
+        `it.__aiter__()` binds the iterator once (a plain synchronous call,
+        per the protocol since Python 3.7) and each step awaits
+        `it.__anext__()` inside the try, so a raised StopAsyncIteration ends
+        the loop the way `_for_dunder` drains StopIteration. The suspension
+        prelude of the awaited step lands inside the try at the exact
+        position of the await, which the guard transform re-enters."""
+        iterable = self._expr(stmt.iter)
+        it_t = iterable["type"]
+        aiter_definer = self._definer(it_t["name"], "__aiter__")
+        if aiter_definer is None:
+            self.fail(stmt, "PS2002", f"async for over {it_t['name']} needs an __aiter__ method")
+        aiter_sig = self.classes[aiter_definer]["methods"]["__aiter__"]
+        if str(aiter_sig[1].get("name", "")).startswith("coro."):
+            self.fail(stmt, "PS2003", f"{it_t['name']}.__aiter__ is synchronous in the async iterator protocol")
+        iter_t = aiter_sig[1]
+        anext_definer = self._definer(iter_t["name"], "__anext__")
+        if anext_definer is None:
+            self.fail(stmt, "PS2002", f"async for over {it_t['name']} needs the iterator to carry __anext__")
+        anext_sig = self.classes[anext_definer]["methods"]["__anext__"]
+        if not str(anext_sig[1].get("name", "")).startswith("coro."):
+            self.fail(stmt, "PS2003", f"{iter_t['name']}.__anext__ is async def in the async iterator protocol")
+        aiter_call = self._dunder_call(stmt, iterable, "__aiter__", [], span)
+        if aiter_call is None:
+            self.fail(stmt, "PS2001", f"{it_t['name']}.__aiter__ is not a method")
+        itn = self._temp("ait")
+        self.locals[itn] = iter_t
+        step_pre, step = self._awaited_dunder(itn, "__anext__", [], stmt)
+        elem = step["type"]
+        target = stmt.target.id
+        fresh = self._bind_loop_target(target, elem, stmt.target)
+        flag = self._temp("itr")
+        self.locals[flag] = {"kind": "bool"}
+        saved_break = self.break_flag
+        self.break_flag = flag
+        body = self._skip_on_break(self._loop_body(stmt), span)
+        self.break_flag = saved_break
+        out = [_assign(itn, aiter_call, span), _assign(flag, _const_bool(False, span), span)]
+        if fresh:
+            out.append(_assign(target, _zero(elem, span), span))
+        out.append(
+            node_to_dict(
+                _ir.while_stmt(
+                    dict_to_node(_not_bool(flag, span)),
+                    [
+                        dict_to_node(
+                            node_to_dict(
+                                _ir.try_stmt(
+                                    [
+                                        *[dict_to_node(pre) for pre in step_pre],
+                                        dict_to_node(_assign(target, step, span)),
+                                    ],
+                                    [
+                                        _ir.Handler(
+                                            ["StopAsyncIteration"],
+                                            [44],
+                                            [dict_to_node(_assign(flag, _const_bool(True, span), span))],
+                                        )
+                                    ],
+                                    _mk_span_of(span),
+                                )
+                            )
+                        ),
+                        *_body_nodes(body),
+                    ],
+                    _mk_span_of(span),
+                )
+            )
+        )
+        return out
+
     def _for_range(self, stmt: ast.For, span: dict[str, Any]) -> list[dict[str, Any]]:
         call = stmt.iter
         assert isinstance(call, ast.Call)
