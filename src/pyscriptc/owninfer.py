@@ -682,7 +682,13 @@ class OwnEngine:
                 locals_ = scope_locals.get((node.lineno, node.col_offset), {})
                 facts = typer.type_of(node, locals_)
                 if facts is not None:
-                    expressions.setdefault(f"{node.lineno}:{node.col_offset}", facts)
+                    # The exact span is the key, the way the checker
+                    # adapters key theirs: nested expressions share a start
+                    # position, so a start-only key answers the wrong
+                    # expression's type (issue #1702).
+                    end_line = getattr(node, "end_lineno", None) or node.lineno
+                    end_col = getattr(node, "end_col_offset", None) or node.col_offset
+                    expressions.setdefault(f"{node.lineno}:{node.col_offset}-{end_line}:{end_col}", facts)
             out[state.path.resolve()] = BridgeFacts(path=state.path, provider="own", expressions=expressions, defs=defs)
         return out
 

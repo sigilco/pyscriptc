@@ -98,8 +98,12 @@ class CallableFacts:
 class ModuleFacts:
     """Facts for one compiled module, keyed for lowering queries.
 
-    `expressions` maps "line:col" (1-based line, 0-based column) to the resolved type of the expression starting
-    there. `callables` maps a function's qualified name to its resolved
+    `expressions` maps "line:col-end_line:end_col" (1-based line, 0-based
+    column, end-exclusive) to the resolved type of the expression spanning
+    exactly there. The full span is the key because nested expressions share
+    a start position: `data["y"] is None` and the `data["y"]` and `data` it
+    nests all start at `data`, and a start-only key cannot tell them apart
+    (issue #1702). `callables` maps a function's qualified name to its resolved
     signature; `overloads` maps an overloaded name to every declared
     variant.
     """
@@ -110,8 +114,28 @@ class ModuleFacts:
     callables: dict[str, CallableFacts]
     overloads: dict[str, tuple[CallableFacts, ...]]
 
-    def expression_at(self, line: int, col: int) -> TypeFacts | None:
-        return self.expressions.get(f"{line}:{col}")
+    def expression_at(
+        self, line: int, col: int, end_line: int | None = None, end_col: int | None = None
+    ) -> TypeFacts | None:
+        if end_line is not None and end_col is not None:
+            return self.expressions.get(f"{line}:{col}-{end_line}:{end_col}")
+        # A start-only lookup is ambiguous where nested expressions share the
+        # position (issue #1702); it answers for the outermost expression at
+        # the start, the legacy reading, and exists for callers that do not
+        # know the span. The compiler's own queries always carry the span.
+        prefix = f"{line}:{col}-"
+        best: TypeFacts | None = None
+        best_span: tuple[int, int] | None = None
+        for key, facts in self.expressions.items():
+            if not key.startswith(prefix):
+                continue
+            tail = key[len(prefix):]
+            end_line_s, _, end_col_s = tail.partition(":")
+            span = (int(end_line_s) - line, int(end_col_s) - col)
+            if best_span is None or span > best_span:
+                best_span = span
+                best = facts
+        return best
 
     def signature(self, name: str) -> CallableFacts | None:
         return self.callables.get(name)
@@ -752,12 +776,18 @@ _PYSA_PARAM_KIND = {
 
 
 def _pysa_location_key(span: str) -> str | None:
-    """`"14:13-14:20"` (1-based, end-exclusive) -> `"14:12"` (mypy space)."""
-    start = span.split("-", 1)[0]
+    """`"14:13-14:20"` (1-based, end-exclusive) -> `"14:12-14:19"` (ast space).
+
+    The end survives in the key: nested expressions share a start position,
+    so the exact span is the only unambiguous key (issue #1702)."""
+    start, _, end = span.partition("-")
     line, _, col = start.partition(":")
+    end_line, _, end_col = end.partition(":")
     if not line.isdigit() or not col.isdigit() or int(col) < 1:
         return None
-    return f"{int(line)}:{int(col) - 1}"
+    if not end_line.isdigit() or not end_col.isdigit() or int(end_col) < 1:
+        return None
+    return f"{int(line)}:{int(col) - 1}-{int(end_line)}:{int(end_col) - 1}"
 
 
 def _pysa_type(entry: Mapping[str, Any]) -> TypeFacts:
@@ -934,7 +964,10 @@ def _pysa_module_facts(
     for fdef in (definitions_doc.get("function_definitions") or {}).values():
         if not isinstance(fdef, Mapping):
             continue
-        name_location = _pysa_location_key(str(fdef.get("name_location") or ""))
+        raw_name_location = str(fdef.get("name_location") or "")
+        start = raw_name_location.split("-", 1)[0]
+        sl, _, sc = start.partition(":")
+        name_location = f"{int(sl)}:{int(sc) - 1}" if sl.isdigit() and sc.isdigit() else None
         qualname = name_map.get(tuple(int(part) for part in name_location.split(":"))) if name_location else None
         if qualname is None:
             name = str(fdef.get("name") or "")
@@ -1445,8 +1478,14 @@ class PyreflyTspFactsAdapter:
             if idx is None:
                 continue
             node_slots[id(node)] = idx
-            key = f"{node.lineno}:{node.col_offset}"
-            if id(node) not in annotation_ids and key not in expr_slots:
+            # The key is the node's exact span, not its start: nested
+            # expressions share a start position (`data["y"] is None` nests
+            # `data["y"]` and `data`, all at `data`), and a start-only key
+            # answers the enclosing expression's type for the inner read -
+            # the compare's bool for the subscript, which folded `is None`
+            # to a wrong constant downstream (issue #1702).
+            key = f"{node.lineno}:{node.col_offset}-{node.end_lineno}:{node.end_col_offset}"
+            if id(node) not in annotation_ids:
                 expr_slots[key] = idx
         defs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, int | None]] = []
 

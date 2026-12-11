@@ -43,8 +43,8 @@ def _class_names(*names: str) -> dict:
 
 
 def test_pysa_location_key() -> None:
-    assert _pysa_location_key("14:13-14:20") == "14:12"
-    assert _pysa_location_key("3:5-4:1") == "3:4"
+    assert _pysa_location_key("14:13-14:20") == "14:12-14:19"
+    assert _pysa_location_key("3:5-4:1") == "3:4-4:0"
     assert _pysa_location_key("bogus") is None
     assert _pysa_location_key("0:0-0:0") is None
 

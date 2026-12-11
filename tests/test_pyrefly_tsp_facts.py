@@ -158,3 +158,28 @@ def test_live_pyrefly_tsp(tmp_path: Path) -> None:
     assert len(facts.overload_choices("__main__.pick")) == 2
     assert facts.overload_choices("builtins.str.upper")
     assert again.expressions.keys() == facts.expressions.keys()
+
+
+def test_live_pyrefly_tsp_innermost_expression_wins_the_position(tmp_path: Path) -> None:
+    # Issue #1702: `data["y"] is None` and its `data["y"]` operand share the
+    # same start position. The slot must answer for the innermost expression:
+    # the compare's bool at the subscript read silently folded `is None` to a
+    # wrong constant downstream. For a concretely typed dict the subscript's
+    # own type answers; the compare's bool never claims the position.
+    path = tmp_path / "nested.py"
+    path.write_text(
+        textwrap.dedent(
+            """\
+            def probe(data: dict[str, int]) -> None:
+                if data["y"] is None:
+                    print("none")
+            """
+        )
+    )
+    with PyreflyTspFactsAdapter() as adapter:
+        facts = adapter.facts(path)
+    # `data["y"]` spans columns 7-16 of line 2; the exact-span query the
+    # compiler performs answers the subscript's own int.
+    read = facts.expression_at(2, 7, 2, 16)
+    assert read is not None
+    assert read.kind == "int"

@@ -267,7 +267,8 @@ def collect_calls(
     caller could not resolve contributes nothing: the pin needs every
     call site to agree, and an unresolved call site is a disagreement.
 
-    `expressions` is the module's own fact map, keyed `line:col`.
+    `expressions` is the module's own fact map, keyed by exact span
+    `line:col-end_line:end_col` (issue #1702).
     """
 
     calls: list[CallSiteFacts] = []
@@ -322,7 +323,7 @@ def _argument_facts(node: ast.Call, expressions: dict[str, TypeFacts]) -> dict[s
 
     params: dict[str, TypeFacts] = {}
     for index, arg in enumerate(node.args):
-        facts = expressions.get(f"{arg.lineno}:{arg.col_offset}")
+        facts = expressions.get(f"{arg.lineno}:{arg.col_offset}-{arg.end_lineno}:{arg.end_col_offset}")
         if facts is None:
             return None
         params[f"#{index}"] = facts
@@ -331,7 +332,8 @@ def _argument_facts(node: ast.Call, expressions: dict[str, TypeFacts]) -> dict[s
             # `**kwargs` at a call site: the parameter it binds is not
             # knowable from the call, so the call site is unresolved.
             return None
-        facts = expressions.get(f"{kw.value.lineno}:{kw.value.col_offset}")
+        value = kw.value
+        facts = expressions.get(f"{value.lineno}:{value.col_offset}-{value.end_lineno}:{value.end_col_offset}")
         if facts is None:
             return None
         params[kw.arg] = facts
