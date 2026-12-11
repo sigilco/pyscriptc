@@ -42,6 +42,7 @@ async def main() -> int:
     a: int = await drain(1, 3, 10)
     b: int = await drain(2, 2, 100)
     c: int = await drain_for(3, 3, 10)
+    print("totals", a + b + c)
     g = boom()
     it = g.__aiter__()
     x: int = await it.__anext__()

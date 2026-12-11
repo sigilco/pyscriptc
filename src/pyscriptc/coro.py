@@ -55,8 +55,16 @@ desugars into a `try`, and the guard transform handles that shape. A child
 coroutine that raises after a suspension reaches its awaiter: the loop parks
 the exception against the child frame and the awaiter re-raises it at its
 own await point, so a `try` around the await sees it. Not yet: nested or
-generic resumables, `async with`, `async for`, async generators,
-`contextmanager` used as a call, `yield from` expressions (send delegation). Async generators lower: an `async def` with yields annotated `AsyncIterator[T]`/`AsyncIterable[T]`/`AsyncGenerator[T, None]` is the hybrid frame — awaits park like a coroutine's, a yield answers the round's `await gen.__anext__()` with the value in `.ps_result` through the consume protocol (`.ps_yready`), and completion raises StopAsyncIteration into the consumer's await. Not yet for them: methods on classes, asend/athrow/aclose, cross-unit frames.
+generic resumables, `contextmanager` used as a call, `yield from`
+expressions (send delegation).
+
+Async generators lower: an `async def` with yields annotated
+`AsyncIterator[T]`/`AsyncIterable[T]`/`AsyncGenerator[T, None]` is the
+hybrid frame — awaits park like a coroutine's, a yield answers the round's
+`await gen.__anext__()` with the value in `.ps_result` through the consume
+protocol (`.ps_yready`), and completion raises StopAsyncIteration into the
+consumer's await. Not yet for them: methods on classes, asend/athrow/aclose,
+cross-unit frames.
 `PYSC_CORO=0` turns the lowering off (generators and coroutines fence as
 before).
 """
@@ -531,21 +539,28 @@ class CoroMixin:
         ann = fn.returns
         if ann is None or not isinstance(ann, ast.Subscript):
             self.fail(
-                fn, "PS1001", f"{fn.name} is annotated AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]"
+                fn,
+                "PS1001",
+                f"the async generator {fn.name} needs an annotation: "
+                "AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]",
             )
         form = self._typing_alias(ann.value)
         if form not in _ASYNC_GENERATOR_FORMS:
             self.fail(
                 ann,
                 "PS1001",
-                "an async generator is annotated AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]",
+                "the async generator annotation must be AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]",
             )
         args = list(ann.slice.elts) if isinstance(ann.slice, ast.Tuple) else [ann.slice]
         if form == "AsyncGenerator":
             if len(args) != 2:
                 self.fail(ann, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
             if not (isinstance(args[1], ast.Constant) and args[1].value is None):
-                self.fail(ann, "PS2002", "asend is not lowered: the send type stays None")
+                self.fail(
+                    ann,
+                    "PS2002",
+                    "asend is not lowered yet, so the send type must stay None: annotate AsyncGenerator[T, None]",
+                )
         elif len(args) != 1:
             self.fail(ann, "PS1001", f"{form}[T] takes one type")
         return self._annotation(args[0])
