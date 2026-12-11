@@ -184,32 +184,79 @@ def test_starred_runtime_length_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "f")
 
 
-def test_starred_spread_over_defaults_stays_fenced() -> None:
-    mod = lower_source(
+def test_starred_spread_over_defaults_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stdef.py",
         """
 def probe(a: int, b: int = 5) -> int:
     return a + b
-def run() -> int:
+
+
+def f() -> int:
     xs: list[int] = [1, 2]
-    return probe(*xs)
-"""
+    ys: list[int] = [1]
+    print(probe(*xs))
+    print(probe(*ys))
+    return 0
+""",
     )
-    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert "PS2002" in {fence["code"] for fence in mod["fences"] + fences}
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
 
 
-def test_starred_spread_into_varargs_stays_fenced() -> None:
-    mod = lower_source(
+def test_starred_spread_over_defaults_errors_match_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stdefe.py",
+        """
+def probe(a: int, b: int = 5) -> int:
+    return a + b
+
+
+def f() -> int:
+    short: list[int] = []
+    long: list[int] = [1, 2, 3]
+    try:
+        probe(*short)
+    except TypeError:
+        print("short")
+    try:
+        probe(*long)
+    except TypeError:
+        print("long")
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_spread_into_varargs_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stvar.py",
         """
 def probe(a: int, *rest: int) -> int:
-    return a
-def run() -> int:
-    xs: list[int] = [1, 2]
-    return probe(*xs)
-"""
+    total = a
+    for r in rest:
+        total += r
+    return total
+
+
+def f() -> int:
+    one: list[int] = [5]
+    four: list[int] = [1, 2, 3, 4]
+    print(probe(*one))
+    print(probe(*four))
+    return 0
+""",
     )
-    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert "PS2002" in {fence["code"] for fence in mod["fences"] + fences}
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
 
 
 def test_starred_spread_element_type_mismatch_fences() -> None:

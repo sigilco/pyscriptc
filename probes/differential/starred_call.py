@@ -57,3 +57,61 @@ def run() -> int:
 
 
 run()
+
+
+def spread_defaults(a: int, b: int = 10, c: int = 20) -> int:
+    return a + b + c
+
+
+def run_defaults() -> int:
+    one: list[int] = [1]
+    two: list[int] = [1, 2]
+    three: list[int] = [1, 2, 3]
+    print(spread_defaults(*one))
+    print(spread_defaults(*two))
+    print(spread_defaults(*three))
+    empty: list[int] = []
+    try:
+        spread_defaults(*empty)
+    except TypeError:
+        print("short")
+    many: list[int] = [1, 2, 3, 4]
+    try:
+        spread_defaults(*many)
+    except TypeError:
+        print("long")
+    return 0
+
+
+run_defaults()
+
+
+def spread_varargs(a: int, *rest: int) -> int:
+    total = a
+    for r in rest:
+        total += r
+    return total
+
+
+def spread_mixed(a: int, b: int = 100, *rest: int) -> int:
+    return a + b + sum(rest)
+
+
+def run_varargs() -> int:
+    one: list[int] = [5]
+    two: list[int] = [1, 2]
+    four: list[int] = [1, 2, 3, 4]
+    print(spread_varargs(*one))
+    print(spread_varargs(*four))
+    print(spread_mixed(*one))
+    print(spread_mixed(*two))
+    print(spread_mixed(*four))
+    empty: list[int] = []
+    try:
+        spread_varargs(*empty)
+    except TypeError:
+        print("short")
+    return 0
+
+
+run_varargs()
