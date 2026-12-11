@@ -30,9 +30,18 @@ async def drain(tag: int, n: int, step: int) -> int:
     return total
 
 
+async def drain_for(tag: int, n: int, step: int) -> int:
+    total: int = 0
+    async for v in gen(n, step):
+        total = total + v
+    print("for", tag, total)
+    return total
+
+
 async def main() -> int:
     a: int = await drain(1, 3, 10)
     b: int = await drain(2, 2, 100)
+    c: int = await drain_for(3, 3, 10)
     g = boom()
     it = g.__aiter__()
     x: int = await it.__anext__()
