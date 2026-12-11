@@ -1,0 +1,66 @@
+"""async generators: yields across suspension, exhaustion, exceptions, interleaving."""
+
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int, step: int) -> AsyncIterator[int]:
+    for i in range(n):
+        await asyncio.sleep(0)
+        yield i * step
+
+
+async def boom() -> AsyncIterator[int]:
+    yield 1
+    await asyncio.sleep(0)
+    raise ValueError("boom")
+
+
+async def drain(tag: int, n: int, step: int) -> int:
+    total: int = 0
+    g = gen(n, step)
+    it = g.__aiter__()
+    while True:
+        try:
+            v: int = await it.__anext__()
+        except StopAsyncIteration:
+            break
+        total = total + v
+    print("drain", tag, total)
+    return total
+
+
+async def drain_for(tag: int, n: int, step: int) -> int:
+    total: int = 0
+    async for v in gen(n, step):
+        total = total + v
+    print("for", tag, total)
+    return total
+
+
+async def main() -> int:
+    a: int = await drain(1, 3, 10)
+    b: int = await drain(2, 2, 100)
+    c: int = await drain_for(3, 3, 10)
+    print("totals", a + b + c)
+    g = boom()
+    it = g.__aiter__()
+    x: int = await it.__anext__()
+    print("got", x)
+    try:
+        y: int = await it.__anext__()
+        print("got", y)
+    except ValueError:
+        print("caught")
+    # a bare yield in a generator that never awaits completes inline
+    inline = gen(0, 1)
+    it2 = inline.__aiter__()
+    try:
+        z: int = await it2.__anext__()
+        print("never", z)
+    except StopAsyncIteration:
+        print("empty")
+    return 0
+
+
+print(asyncio.run(main()))
