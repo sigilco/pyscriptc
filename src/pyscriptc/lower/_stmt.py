@@ -551,6 +551,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             return [_assign(self.continue_flag, _const_bool(True, span), span)]
         if isinstance(stmt, ast.For):
             return self._for(stmt, span)
+        if isinstance(stmt, ast.AsyncFor):
+            return self._async_for(stmt, span)
         if isinstance(stmt, ast.Return):
             if self.inst_sig is not None:
                 _params, ret = self.inst_sig
