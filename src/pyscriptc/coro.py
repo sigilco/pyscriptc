@@ -56,7 +56,7 @@ coroutine that raises after a suspension reaches its awaiter: the loop parks
 the exception against the child frame and the awaiter re-raises it at its
 own await point, so a `try` around the await sees it. Not yet: nested or
 generic resumables, `async with`, `async for`, async generators,
-`contextmanager` used as a call, `yield from` expressions (send delegation).
+`contextmanager` used as a call, `yield from` expressions (send delegation). Async generators lower: an `async def` with yields annotated `AsyncIterator[T]`/`AsyncIterable[T]`/`AsyncGenerator[T, None]` is the hybrid frame — awaits park like a coroutine's, a yield answers the round's `await gen.__anext__()` with the value in `.ps_result` through the consume protocol (`.ps_yready`), and completion raises StopAsyncIteration into the consumer's await. Not yet for them: methods on classes, asend/athrow/aclose, cross-unit frames.
 `PYSC_CORO=0` turns the lowering off (generators and coroutines fence as
 before).
 """
@@ -97,6 +97,7 @@ SLEEP_MARKER = "__ps_sleep__"
 RETURN_MARKER = "__ps_return__"
 STATE = ".ps_state"
 RESULT = ".ps_result"
+YREADY = ".ps_yready"
 # The value a generator's `return v` carries. CPython hands it to the
 # `yield from` that drains the generator as `StopIteration.value`; the
 # statement-form `yield from` this subset lowers discards it, so the value
@@ -163,6 +164,7 @@ _PRIM_SYMBOLS: dict[str, str] = {
 # The resume shim's outward type: every coroutine's callable cell carries it.
 _RESUME_FUNC = {"kind": "func", "params": [{"kind": "class", "name": "@frame"}], "return": {"kind": "int"}}
 _GENERATOR_FORMS = {"Iterator", "Iterable", "Generator"}
+_ASYNC_GENERATOR_FORMS = {"AsyncIterator", "AsyncIterable", "AsyncGenerator"}
 
 
 class CoroError(Exception):
@@ -415,7 +417,12 @@ class CoroMixin:
         ):
             return None
         coroutine = isinstance(fn, ast.AsyncFunctionDef)
-        if coroutine:
+        async_gen = coroutine and is_generator(fn)
+        if async_gen:
+            elem = self._coro_async_gen_elem(fn)
+            send = dict(_NONE)
+            ret = dict(_NONE)
+        elif coroutine:
             elem = self._coro_result(fn)
             send = dict(_NONE)
             ret = dict(_NONE)
@@ -435,8 +442,14 @@ class CoroMixin:
         frame = f"{'coro' if coroutine else 'gen'}.{fn.name}"
         frame_t = {"kind": "class", "name": frame}
         self_t = [{"name": "self", "type": frame_t}]
-        if coroutine:
-            methods: dict[str, Any] = {"resume": (self_t, _INT)}
+        if async_gen:
+            methods = {
+                "resume": (self_t, _INT),
+                "__aiter__": (self_t, frame_t),
+                "__anext__": (self_t, frame_t),
+            }
+        elif coroutine:
+            methods = {"resume": (self_t, _INT)}
         else:
             methods = {
                 "__iter__": (self_t, frame_t),
@@ -456,7 +469,7 @@ class CoroMixin:
             "method_kind": {},
             "method_owner": {},
             "base": None,
-            "coro": "coroutine" if coroutine else "generator",
+            "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             "coro_elem": copy.deepcopy(elem),
         }
         self.known_classes.add(frame)
@@ -493,7 +506,7 @@ class CoroMixin:
             }
             self.known_classes.add(manager)
         self._coro_plans()[fn.name] = FramePlan(
-            "coroutine" if coroutine else "generator",
+            "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             fn.name,
             frame,
             elem,
@@ -510,6 +523,32 @@ class CoroMixin:
         if fn.returns is None:
             self.fail(fn, "PS1001", f"{fn.name} needs a return annotation")
         return self._annotation(fn.returns)
+
+    def _coro_async_gen_elem(self, fn: ast.AsyncFunctionDef) -> dict[str, Any]:
+        """The yield element of an async generator: `AsyncIterator[T]`,
+        `AsyncIterable[T]` or `AsyncGenerator[T, S]` all yield T. Send is not
+        lowered (asend is outside the subset), so a non-None send type fences."""
+        ann = fn.returns
+        if ann is None or not isinstance(ann, ast.Subscript):
+            self.fail(
+                fn, "PS1001", f"{fn.name} is annotated AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]"
+            )
+        form = self._typing_alias(ann.value)
+        if form not in _ASYNC_GENERATOR_FORMS:
+            self.fail(
+                ann,
+                "PS1001",
+                "an async generator is annotated AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]",
+            )
+        args = list(ann.slice.elts) if isinstance(ann.slice, ast.Tuple) else [ann.slice]
+        if form == "AsyncGenerator":
+            if len(args) != 2:
+                self.fail(ann, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
+            if not (isinstance(args[1], ast.Constant) and args[1].value is None):
+                self.fail(ann, "PS2002", "asend is not lowered: the send type stays None")
+        elif len(args) != 1:
+            self.fail(ann, "PS1001", f"{form}[T] takes one type")
+        return self._annotation(args[0])
 
     def _coro_elem(self, fn: ast.FunctionDef) -> dict[str, Any]:
         return self._coro_types(fn)[0]
@@ -1635,6 +1674,11 @@ class _Kind:
     """What a suspension and a completion mean for one resumable flavour."""
 
     marker: str
+    # Capability flags: a plain generator only yields, a plain coroutine only
+    # awaits, the async generator does both. The marker routing reads these
+    # instead of the singular `marker` when both can appear in one body.
+    yields: bool = False
+    awaits: bool = False
 
     def methods(self, frame: _Frame, resume: dict[str, Any]) -> list[dict[str, Any]]:
         raise NotImplementedError
@@ -1644,6 +1688,18 @@ class _Kind:
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
         raise NotImplementedError
+
+    def park(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+        """The suspension an await-point parks with. For a plain coroutine the
+        park is the only suspension there is, so it is the suspend; the async
+        generator overrides it because its yield-suspend means something
+        different (produce a value) from its await-park (wait for the child)."""
+        return self.suspend(frame, value, span)
+
+    def prologue_entry(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """Extra prologue steps after the terminal-state check. Only the async
+        generator needs one: the consume-protocol short-circuit."""
+        return []
 
 
 class _GeneratorKind(_Kind):
@@ -1667,6 +1723,7 @@ class _GeneratorKind(_Kind):
     """
 
     marker = YIELD_MARKER
+    yields = True
 
     def methods(self, frame: _Frame, resume: dict[str, Any]) -> list[dict[str, Any]]:
         span = frame.span
@@ -1854,6 +1911,7 @@ class _CoroutineKind(_Kind):
     """
 
     marker = AWAIT_MARKER
+    awaits = True
 
     def methods(self, frame: _Frame, resume: dict[str, Any]) -> list[dict[str, Any]]:
         return [{**resume, "name": "resume", "returnType": _INT}]
@@ -1877,7 +1935,96 @@ class _CoroutineKind(_Kind):
         ]
 
 
-_KINDS: dict[str, _Kind] = {"generator": _GeneratorKind(), "coroutine": _CoroutineKind()}
+class _AsyncGeneratorKind(_Kind):
+    """The hybrid frame: a coroutine-shaped driver whose body also yields.
+
+    `async def` with yields is both machines at once: awaits park exactly the
+    way a coroutine's do (status pending, the loop re-drives), while a yield
+    produces one round's value — the frame stores it in `.ps_result` and
+    answers COMPLETE for this drive, because the consumer's `await
+    gen.__anext__()` is the poll that reads it. The yield is not terminal:
+    the suspension point id stays in `.ps_state`, so the next `__anext__`
+    drive re-enters at the yield. Completion (end of body or `return`) raises
+    StopAsyncIteration: the await machinery treats it as a child failure and
+    the consumer's async-for catches it as the loop exit, which is exactly
+    CPython's protocol. A re-poll of the exhausted frame raises again (the
+    prologue early-exit reaches `finish`), matching CPython.
+    """
+
+    marker = YIELD_MARKER
+    yields = True
+    awaits = True
+
+    def methods(self, frame: _Frame, resume: dict[str, Any]) -> list[dict[str, Any]]:
+        span = frame.span
+        this = frame.self_name(span)
+        aiter_m = {
+            "name": "__aiter__",
+            "params": [{"name": SELF, "type": frame.frame_t}],
+            "returnType": frame.frame_t,
+            "locals": [{"name": SELF, "type": frame.frame_t}],
+            "body": [_return_node(this, span)],
+            "span": span,
+        }
+        # `__anext__` answers the frame itself: the frame IS the awaitable.
+        # Awaiting it polls `resume`, which drives the body to the next yield
+        # (the value lands in `.ps_result`) or to completion (StopAsyncIteration).
+        anext_m = {
+            "name": "__anext__",
+            "params": [{"name": SELF, "type": frame.frame_t}],
+            "returnType": frame.frame_t,
+            "locals": [{"name": SELF, "type": frame.frame_t}],
+            "body": [_return_node(this, span)],
+            "span": span,
+        }
+        return [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m]
+
+    def prologue_entry(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
+        # A re-poll of a frame whose last drive ended at a yield answers
+        # COMPLETE again without advancing: the wake re-poll after a mid-round
+        # suspension is indistinguishable from the next round's first poll
+        # inside the resume, so the round boundary rides in `.ps_yready` — the
+        # consumer's continuation clears it when it reads the value.
+        ret: dict[str, Any] = _return_node(_const(COMPLETE, _INT, span), span)
+        return [
+            _if(
+                _compare("!=", frame.field_get(YREADY, _INT, span), _const(0, _INT, span), span),
+                [ret],
+                [],
+                span,
+            )
+        ]
+
+    def suspend(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+        # The yield suspension: the produced value rides in `.ps_result` and
+        # this drive answers COMPLETE — the awaiting consumer's poll reads the
+        # value as the awaited result of this `__anext__` round.
+        out: dict[str, Any] = _return_node(_const(COMPLETE, _INT, span), span)
+        out["suspend"] = True
+        return [
+            frame.field_set(RESULT, value, span),
+            frame.field_set(YREADY, _const(1, _INT, span), span),
+            out,
+        ]
+
+    def park(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+        # The await-park is the coroutine's: pending, the loop re-drives.
+        out: dict[str, Any] = _return_node(_const(PENDING, _INT, span), span)
+        out["suspend"] = True
+        return [out]
+
+    def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
+        return [
+            frame.field_set(STATE, _const(DONE, _INT, span), span),
+            _raise_node("StopAsyncIteration", span),
+        ]
+
+
+_KINDS: dict[str, _Kind] = {
+    "generator": _GeneratorKind(),
+    "coroutine": _CoroutineKind(),
+    "async_generator": _AsyncGeneratorKind(),
+}
 
 
 class _Frame:
@@ -1979,6 +2126,7 @@ class _Frame:
         prologue = [
             _assign(RESUME, self.field_get(STATE, _INT, span), span),
             _if(_compare("==", self.rs(span), _const(DONE, _INT, span), span), self.kind.finish(self, span), [], span),
+            *self.kind.prologue_entry(self, span),
             self.field_set(STATE, _const(DONE, _INT, span), span),
             *self.copy_in(span),
         ]
@@ -2000,8 +2148,8 @@ class _Frame:
             "span": span,
         }
         fields = [{"name": STATE, "type": _INT}]
-        if self.plan.kind == "coroutine":
-            # `.ps_task` is field 1 on every coroutine frame: the run loop in
+        if self.plan.kind in {"coroutine", "async_generator"}:
+            # `.ps_task` is field 1 on every loop-driven frame: the run loop in
             # ps_loop.c reads the resume cell at a fixed offset.
             fields.append({"name": TASK, "type": _RESUME_FUNC})
         fields.append({"name": RESULT, "type": self.plan.elem})
@@ -2019,11 +2167,21 @@ class _Frame:
             # can suspend inside a handler carry the field, so layouts that
             # never suspend inside a try stay byte-identical.
             fields.append({"name": EXC, "type": dict(_EXC)})
-        if self.plan.kind == "generator":
+        if self.plan.kind in {"generator", "async_generator"}:
             # G2b: the exception code a `throw`/`close` injects at the next
-            # resume. Only generator frames carry it, so a coroutine's layout
-            # stays byte-identical.
+            # resume. Coroutine frames do not carry it, so their layout stays
+            # byte-identical. The async generator carries it because the
+            # generic yield-resume path emits the throw check (throw/close on
+            # async generators are a later slice).
             fields.append({"name": THROW, "type": _INT})
+        if self.plan.kind == "async_generator":
+            # The consume protocol: a yield answers COMPLETE for the round
+            # with the flag set, and the prologue short-circuits re-polls of
+            # the completed round — the wake re-poll after a mid-round
+            # suspension must not advance the body past the yield. The
+            # consumer's await continuation clears the flag when it reads
+            # the result, so the next round's first poll drives on.
+            fields.append({"name": YREADY, "type": _INT})
         fields.extend(self.locals)
         frame = {
             "name": self.plan.frame,
@@ -2041,7 +2199,7 @@ class _Frame:
         closure cell can only name a module-level function. The frame class
         keeps its `resume` method; this forwarder just calls it.
         """
-        if self.plan.kind != "coroutine":
+        if self.plan.kind not in {"coroutine", "async_generator"}:
             return None
         span = self.span
         self_arg = _name(SELF, self.frame_t, span)
@@ -2074,7 +2232,7 @@ class _Frame:
             if param["name"] == ".ps_env":
                 continue
             body.append(_attr_set(target, param["name"], _name(param["name"], param["type"], span), span))
-        if self.plan.kind == "coroutine":
+        if self.plan.kind in {"coroutine", "async_generator"}:
             # The run loop reaches the resume body through this cell
             # (ps_loop.c reads field 1).
             body.append(
@@ -2211,9 +2369,9 @@ class _Frame:
                 return self._await_thread(ref, {"thread_elem": _call_type(expr, "thread_elem")}, span)
             if _is_marker(stmt, PROC_MARKER):
                 return self._await_proc(ref, span)
-            if _is_marker(stmt, self.kind.marker):
-                if self.kind.marker == AWAIT_MARKER:
-                    return self._await(ref, span)
+            if self.kind.awaits and _is_marker(stmt, AWAIT_MARKER):
+                return self._await(ref, span)
+            if self.kind.yields and _is_marker(stmt, YIELD_MARKER):
                 self.points += 1
                 point = self.points
                 value = args[0] if args else _const(None, _NONE, span)
@@ -2567,7 +2725,7 @@ class _Frame:
                     ),
                     _if(
                         _const(True, _BOOL, span),
-                        self.kind.suspend(self, _const(0, _INT, span), span),
+                        self.kind.park(self, _const(0, _INT, span), span),
                         [],
                         span,
                     ),
@@ -2591,6 +2749,12 @@ class _Frame:
             *pending,
         ]
         result_set = [_assign(result, read, span)] if result is not None else []
+        for plan in self.plans.values():
+            if plan.frame == child_frame and plan.kind == "async_generator":
+                # Consume the round: the value is read, so the ready flag
+                # clears and the next `__anext__` drive advances the body
+                # instead of short-circuiting in the prologue.
+                result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
         return [
             _if(self.fresh(span), leave, arrive, span),
             *result_set,
@@ -2721,7 +2885,7 @@ class _Frame:
             self.field_set(STATE, _const(point, _INT, span), span),
             _if(
                 _compare("==", park, _const(0, _INT, span), span),
-                self.kind.suspend(self, _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
                 [],
                 span,
             ),
@@ -2753,7 +2917,7 @@ class _Frame:
             _if(_name(failed, _BOOL, span), [raise_here], [], span),
             _if(
                 _compare("==", _name(status, _INT, span), _const(0, _INT, span), span),
-                self.kind.suspend(self, _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
                 [],
                 span,
             ),
@@ -2792,7 +2956,7 @@ class _Frame:
             self.field_set(STATE, _const(point, _INT, span), span),
             _if(
                 _compare("==", park, _const(0, _INT, span), span),
-                self.kind.suspend(self, _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
                 [],
                 span,
             ),
@@ -2811,7 +2975,7 @@ class _Frame:
                 _assign(RESUME, _const(0, _INT, span), span),
                 _if(
                     _compare("==", park, _const(0, _INT, span), span),
-                    self.kind.suspend(self, _const(0, _INT, span), span),
+                    self.kind.park(self, _const(0, _INT, span), span),
                     [],
                     span,
                 ),
@@ -2865,7 +3029,7 @@ class _Frame:
             _expr_node(park, span),
             _if(
                 _compare("==", poll, _const(0, _INT, span), span),
-                self.kind.suspend(self, _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
                 [],
                 span,
             ),
@@ -2907,7 +3071,7 @@ class _Frame:
             self.field_set(STATE, _const(point, _INT, span), span),
             _if(
                 _compare("==", park, _const(0, _INT, span), span),
-                self.kind.suspend(self, _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
                 [],
                 span,
             ),
@@ -2946,7 +3110,7 @@ class _Frame:
             *self.copy_out(span),
             self.field_set(STATE, _const(point, _INT, span), span),
             _expr_node(arm, span),
-            *self.kind.suspend(self, _const(0, _INT, span), span),
+            *self.kind.park(self, _const(0, _INT, span), span),
         ]
         arrive = [_assign(RESUME, _const(0, _INT, span), span)]
         return [_if(self.fresh(span), leave, arrive, span)]

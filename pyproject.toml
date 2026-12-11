@@ -156,6 +156,9 @@ select = ["E", "F", "I", "UP", "B"]
 # evaluates the annotation, so the unquoted name is a NameError there.
 "probes/differential/operator_dunders.py" = ["UP037"]
 "probes/differential/reflected_operators.py" = ["UP037"]
+# typing.AsyncIterator is the spelling the sync-generator probes already use;
+# the compiler resolves both import sources through the erased-import table.
+"probes/differential/async_gen.py" = ["UP035"]
 # Self-host spell: the `Dict` container form is deliberate (the lowercase
 # `dict[str, Any]` annotation fences PS1106 dynamic-annotation rows on
 # every signature; the census lowerer does not resolve PEP 585 spellings).
