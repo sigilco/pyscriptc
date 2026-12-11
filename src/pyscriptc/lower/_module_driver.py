@@ -243,6 +243,11 @@ class ModuleDriverMixin:
             for record in class_attr_inits:
                 init = self._class_attr_init_call(record["name"], record.get("span") or {})
                 self.global_inits.append(init)
+        # The `__init_subclass__` calls (issue #1709): the class tables are
+        # closed here, so the hook resolution reads the final method owners.
+        # The validated calls ride `initsub_inits` and join the module's
+        # global initializers after every other init at the final assembly.
+        self._lower_initsub_hooks(class_nodes, fences)
         # boxed:begin
         # The boxed plane decision happens here, before any body lowers, so
         # every call site sees the same `island_fns` (issue #612). Names the
@@ -464,6 +469,12 @@ class ModuleDriverMixin:
         # lowered functions: their bodies are already the IR statements, so
         # no body pass runs over them.
         lowered.extend(class_attr_inits)
+        # The `__init_subclass__` calls run after every other module init
+        # (issue #1709): a module global the hook reads - the registration
+        # list - is initialized before the hook fires, the order CPython's
+        # statement execution gives the dominant spelling.
+        self.global_inits.extend(self.initsub_inits)
+        self.initsub_inits = []
         # A program module's global slot initializers belong to its module
         # body: in CPython the assignment runs when the module is imported,
         # so the synthesized `__init__` carries them. The single-file shape

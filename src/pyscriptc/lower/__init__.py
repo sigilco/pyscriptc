@@ -584,6 +584,12 @@ class Lowerer(
         # `name = const` initializers for active global slots, emitted at the
         # top of main as ps_global_set_* calls.
         self.global_inits: list[dict[str, Any]] = []
+        # Class keywords awaiting the `__init_subclass__` emission pass
+        # (issue #1709): the subclass name maps to the keyword list of its
+        # class statement, and the validated hook calls join the module's
+        # global initializers after every other init.
+        self.initsub_class_keywords: dict[str, list[ast.keyword]] = {}
+        self.initsub_inits: list[dict[str, Any]] = []
         # Module assignments and decorated definitions whose value may be a
         # callable: they need every function signature, which does not exist
         # during `_split_entry`, so they bind after the sigs pass, in source

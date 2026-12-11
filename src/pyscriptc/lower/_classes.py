@@ -147,6 +147,16 @@ def _function_call(fname: str, args: list[dict[str, Any]], typ: dict[str, Any], 
     return _call_node({"kind": "function", "name": fname}, args, typ, span)
 
 
+def _const_keyword_value(node: ast.expr) -> bool:
+    """Whether a class keyword value is a plain constant (issue #1709): a
+    literal, or a signed numeric literal."""
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, ast.UnaryOp) and isinstance(node.op, (ast.USub, ast.UAdd)):
+        return isinstance(node.operand, ast.Constant) and isinstance(node.operand.value, (int, float))
+    return False
+
+
 def _attr_node(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The attribute read node."""
     return node_to_dict(_ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span)))
@@ -545,6 +555,81 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 record["exc_parent"] = 7
             self.classes[name] = record
 
+    def _lower_initsub_hooks(self, class_nodes: list[ast.ClassDef], fences: list[Fence]) -> None:
+        """Emit the `__init_subclass__` call of every class statement (issue #1709).
+
+        CPython fires the nearest base chain's hook once per subclass at class
+        creation, with `cls` bound to the subclass under creation. pyscriptc
+        classes are compile-time, so the calls join the module's global
+        initializers in class-definition order, after every other module init:
+        the registration shape (`registry` initialized at module scope, the
+        hook appending into it) reads the initialized globals.
+
+        The hook is looked up in the class's parent chain only: a class's own
+        `__init_subclass__` fires for its subclasses, never for itself. The
+        `cls` argument is the subclass's compile-time class id - the same
+        value a classmethod receiver carries (issue #447). Class keywords
+        forward; they must be constants, and a class statement with keywords
+        but no hook in the chain keeps the PS1203 fence CPython would raise
+        as a TypeError at creation time.
+        """
+        for node in class_nodes:
+            info = self.classes.get(node.name)
+            if info is None:
+                continue
+            span = span_of(node, self.filename)
+            owner = None
+            sig = None
+            for ancestor in info.get("mro", [node.name])[1:]:
+                ainfo = self.classes.get(ancestor)
+                if ainfo is None:
+                    continue
+                owns_hook = ainfo.get("method_owner", {}).get("__init_subclass__") == ancestor
+                if owns_hook and "__init_subclass__" in ainfo.get("methods", {}):
+                    owner = ancestor
+                    sig = ainfo["methods"]["__init_subclass__"]
+                    break
+            kws = list(self.initsub_class_keywords.get(node.name, []))
+            if owner is None or sig is None:
+                if kws:
+                    fences.append(Fence("PS1203", "class keywords are not lowered", span, None))
+                continue
+            bad = next((kw for kw in kws if not _const_keyword_value(kw.value)), None)
+            if bad is not None:
+                fences.append(Fence("PS2002", "a class keyword argument must be a constant", span, None))
+                continue
+            saved_locals = dict(self.locals)
+            saved_prelude = self.prelude
+            saved_function = self.function
+            self.locals = {}
+            self.prelude = []
+            self.function = "__module__"
+            try:
+                fake = ast.Call(
+                    func=ast.Attribute(
+                        value=ast.Name(id=node.name, ctx=ast.Load()), attr="__init_subclass__", ctx=ast.Load()
+                    ),
+                    args=[],
+                    keywords=kws,
+                )
+                try:
+                    args = self._fill_args(fake, sig[0], f"the {node.name} class creation")
+                except Fence as exc:
+                    fences.append(exc)
+                    continue
+                if self.prelude:
+                    # Constant keyword values never need a prelude; a fill that
+                    # produced one is outside the constant shape this pass lowers.
+                    fences.append(Fence("PS2002", "a class keyword argument must be a constant", span, None))
+                    continue
+            finally:
+                self.locals = saved_locals
+                self.prelude = saved_prelude
+                self.function = saved_function
+            cls_id = _const_int(self._class_ids.of(node.name), span)
+            call = _function_call(f"cls.{owner}.__init_subclass__", [cls_id, *args], sig[1], span)
+            self.initsub_inits.append(call)
+
     def _is_field_call(self, node: ast.expr) -> bool:
         """Whether the expression is the `dataclasses.field` call, spelled
         either `field(...)` or `dataclasses.field(...)`."""
@@ -643,7 +728,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if keywords:
             if any(kw.arg == "metaclass" for kw in keywords):
                 self.fail(node, "PS1203", metaclass_note())
-            self.fail(node, "PS1203", "class keywords are not lowered")
+            # Class keywords forward to the nearest `__init_subclass__` in
+            # the base chain (issue #1709). Whether the chain carries one is
+            # unknown until the method tables close, so the keywords record
+            # here and the emission pass validates: no hook in the chain
+            # keeps the PS1203 fence there.
+            self.initsub_class_keywords[node.name] = keywords
         if node.name in self.bindings or node.name in self.sigs or node.name in self.declared:
             self.fail(node, "PS2002", f"{node.name} is already bound")
         deco = self._class_decorator(node)
@@ -945,6 +1035,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if code is not None:
                         self.fail(stmt, code, f"the {stmt.name} hook is refused by design")
                     kind = self._method_decorator(stmt)  # type: ignore[arg-type]
+                    if stmt.name == "__init_subclass__" and kind == "method":
+                        # CPython makes the hook an implicit classmethod
+                        # (issue #1709): the first parameter binds the
+                        # subclass under creation whatever its name. The
+                        # subset keeps the explicit-classmethod naming rule,
+                        # so the parameter is `cls` or the definition fences.
+                        first = stmt.args.args[0].arg if stmt.args.args else ""
+                        if first != "cls":
+                            self.fail(
+                                stmt,
+                                "PS2002",
+                                "__init_subclass__ is an implicit classmethod: its first parameter must be cls",
+                            )
+                        kind = "class"
                     if stmt.name == "__setattr__":
                         # D3 (issue #436): the hook lowers for one shape only,
                         # a plain instance method `def __setattr__(self,
