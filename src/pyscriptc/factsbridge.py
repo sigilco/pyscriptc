@@ -261,8 +261,28 @@ class BridgeFacts:
     expressions: dict[str, TypeFacts]
     defs: dict[str, DefFacts]
 
-    def expression_at(self, line: int, col: int) -> TypeFacts | None:
-        return self.expressions.get(f"{line}:{col}")
+    def expression_at(
+        self, line: int, col: int, end_line: int | None = None, end_col: int | None = None
+    ) -> TypeFacts | None:
+        if end_line is not None and end_col is not None:
+            return self.expressions.get(f"{line}:{col}-{end_line}:{end_col}")
+        # A start-only lookup is ambiguous where nested expressions share the
+        # position (issue #1702); it answers for the outermost expression at
+        # the start, the legacy reading, and exists for callers that do not
+        # know the span. The compiler's own queries always carry the span.
+        prefix = f"{line}:{col}-"
+        best: TypeFacts | None = None
+        best_span: tuple[int, int] | None = None
+        for key, facts in self.expressions.items():
+            if not key.startswith(prefix):
+                continue
+            tail = key[len(prefix):]
+            end_line_s, _, end_col_s = tail.partition(":")
+            span = (int(end_line_s) - line, int(end_col_s) - col)
+            if best_span is None or span > best_span:
+                best_span = span
+                best = facts
+        return best
 
     def def_at(self, line: int, col: int) -> DefFacts | None:
         return self.defs.get(f"{line}:{col}")
@@ -331,7 +351,9 @@ class MypyBridge:
                 continue
             if typ is None:
                 continue
-            expressions.setdefault(f"{node.line}:{node.column}", _mypy_type_facts(typ))
+            end_line = getattr(node, "end_line", None) or node.line
+            end_column = getattr(node, "end_column", None) or node.column
+            expressions.setdefault(f"{node.line}:{node.column}-{end_line}:{end_column}", _mypy_type_facts(typ))
         defs: dict[str, DefFacts] = {}
         module_prefix: str = f"{module.fullname}."
         for node in _iter_mypy_nodes(module):
@@ -588,7 +610,10 @@ class PyreflyBridge:
         returns = _collect_ast_returns(node)
         if not returns:
             return None
-        resolved = [expressions.get(f"{expr.lineno}:{expr.col_offset}") for expr in returns]
+        resolved = [
+            expressions.get(f"{expr.lineno}:{expr.col_offset}-{expr.end_lineno}:{expr.end_col_offset}")
+            for expr in returns
+        ]
         if not all(facts is not None for facts in resolved):
             return None
         widened = [_widen_literal_facts(facts) for facts in resolved if facts is not None]
@@ -957,7 +982,7 @@ class CheckerBridge:
         classes: dict[str, Any] | None = None,
     ) -> dict[str, Any] | None:
         """The IR type mypy proved for an expression, or None."""
-        facts = self._facts.expression_at(node.lineno, node.col_offset)
+        facts = self._facts.expression_at(node.lineno, node.col_offset, node.end_lineno, node.end_col_offset)
         if facts is None:
             return None
         return facts_to_ir(facts, classes)
