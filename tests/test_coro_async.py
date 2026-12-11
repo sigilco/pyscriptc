@@ -376,6 +376,129 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
     return built.stdout, expected
 
 
+ASYNC_GEN_BASIC = """\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        yield i * 10
+
+
+async def main() -> int:
+    g = gen(3)
+    it = g.__aiter__()
+    x: int = await it.__anext__()
+    print("a", x)
+    y: int = await it.__anext__()
+    print("b", y)
+    z: int = await it.__anext__()
+    print("c", z)
+    try:
+        w: int = await it.__anext__()
+        print("d", w)
+    except StopAsyncIteration:
+        print("exhausted")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ASYNC_GEN_SUSPEND = """\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        await asyncio.sleep(0)
+        yield i * 10
+
+
+async def main() -> int:
+    g = gen(3)
+    it = g.__aiter__()
+    x: int = await it.__anext__()
+    print("a", x)
+    y: int = await it.__anext__()
+    print("b", y)
+    z: int = await it.__anext__()
+    print("c", z)
+    try:
+        w: int = await it.__anext__()
+        print("d", w)
+    except StopAsyncIteration:
+        print("exhausted")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ASYNC_GEN_INTERLEAVE = """\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int, step: int) -> AsyncIterator[int]:
+    for i in range(n):
+        await asyncio.sleep(0)
+        yield i * step
+
+
+async def drain(tag: int, n: int, step: int) -> int:
+    total: int = 0
+    g = gen(n, step)
+    it = g.__aiter__()
+    while True:
+        try:
+            v: int = await it.__anext__()
+        except StopAsyncIteration:
+            break
+        total = total + v
+    print("drain", tag, total)
+    return total
+
+
+async def main() -> int:
+    a: int = await drain(1, 3, 10)
+    b: int = await drain(2, 2, 100)
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ASYNC_GEN_RAISE = """\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen() -> AsyncIterator[int]:
+    yield 1
+    await asyncio.sleep(0)
+    raise ValueError("boom")
+
+
+async def main() -> int:
+    g = gen()
+    it = g.__aiter__()
+    x: int = await it.__anext__()
+    print("got", x)
+    try:
+        y: int = await it.__anext__()
+        print("got", y)
+    except ValueError:
+        print("caught")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -392,6 +515,10 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
         # frame, so the loop-woken awaiter's re-poll reads done instead of
         # resuming the frame mid-body as a zombie.
         ("zombie_repoll", ZOMBIE_REPOLL),
+        ("async_gen_basic", ASYNC_GEN_BASIC),
+        ("async_gen_suspend", ASYNC_GEN_SUSPEND),
+        ("async_gen_interleave", ASYNC_GEN_INTERLEAVE),
+        ("async_gen_raise", ASYNC_GEN_RAISE),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
