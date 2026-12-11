@@ -195,6 +195,8 @@ def test_json_dumps_indent_and_sort_keys(tmp_path: Path) -> None:
                 "    data: dict[str, int] = {'b': 1, 'a': 2}",
                 "    print(json.dumps(data, indent=2, sort_keys=True))",
                 "    print(json.dumps(data, sort_keys=True))",
+                "    print(json.dumps(data, separators=(',', ':')))",
+                "    print(json.dumps(data, separators=(',', ':'), indent=2, sort_keys=True))",
                 "    xs: list[int] = [1, 2, 3]",
                 "    print(json.dumps(xs, indent=2))",
                 "    nested: dict[str, list[int]] = {'k': [1, 2]}",
@@ -213,15 +215,16 @@ def test_json_dumps_indent_and_sort_keys(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "run")
 
 
-def test_json_dumps_unknown_keyword_fences() -> None:
+def test_json_dumps_keyword_fences() -> None:
     from pyscriptc.lower import lower_source
 
     mod = lower_source("import json\njson.dumps({'a': 1}, separators=(',', ':'))\n")
+    assert [f["code"] for f in mod["fences"]] == []
+    mod = lower_source("import json\njson.dumps({'a': 1}, separators=(', ', ':'))\n")
     assert [f["code"] for f in mod["fences"]] == ["PS2003"]
-    assert "json.dumps keyword separators is not lowered" in mod["fences"][0]["message"]
-    # ensure_ascii=False lowers (issue #495): the raw UTF-8 form is no
-    # longer a fence, so the non-ASCII keyword set is indent, sort_keys
-    # and either ensure_ascii spelling.
+    assert "json.dumps separators is the exact constant tuple" in mod["fences"][0]["message"]
+    mod = lower_source("import json\njson.dumps({'a': 1}, separators=None)\n")
+    assert [f["code"] for f in mod["fences"]] == ["PS2003"]
     mod = lower_source("import json\njson.dumps({'a': 1}, ensure_ascii=False)\n")
     assert [f["code"] for f in mod["fences"]] == []
     mod = lower_source("import json\njson.dumps({'a': 1}, ensure_ascii=True)\n")

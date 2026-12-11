@@ -181,7 +181,7 @@ CPython byte for byte (stdout, stderr and the exit code).
 | Program | What it covers |
 | --- | --- |
 | `fractions` | `fractions.Fraction` arithmetic and `str()` of the result |
-| `json` | `json.dumps` with sort keys and `ensure_ascii=False`, `json.loads` |
+| `json` | `json.dumps` with sort keys, `ensure_ascii=False`, and exact compact separators, `json.loads` |
 | `re` | `re.match` with groups, `re.findall`, `re.sub` |
 | `dataclasses` | a dataclass with a nested dataclass, `dataclasses.fields`, `asdict` |
 | `exceptions` | a caught exception, a chained one, a locally defined exception class |

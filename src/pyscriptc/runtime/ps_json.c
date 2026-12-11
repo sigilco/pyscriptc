@@ -1124,21 +1124,24 @@ static void ps_dump(const PsType *types, int32_t idx, const void *value, PsGrow 
 /* The dumps options: bit 0 sorts the dict keys, bits 8-15 hold the
    indent width (0 keeps the compact form), bit 16 drops the space after
    the separators (the orjson form), bit 17 writes non-ASCII text raw
-   (`ensure_ascii=False`) where the default escapes it. */
+   (`ensure_ascii=False`) where the default escapes it, and bit 18 keeps
+   the colon compact even under an indent (json.dumps's explicit compact
+   separators, as distinct from its default indent spelling). */
 #define PS_JSON_SORT_KEYS 1
 #define PS_JSON_COMPACT 0x10000
+#define PS_JSON_COMPACT_COLON 0x40000
 #define PS_JSON_RAW_UTF8 0x20000
 
 /* ps_dump_fmt writes one value. `indent` is the pad width per level and
    `level` the current depth; a positive indent puts every item on its
    own line, the way `json.dumps(indent=n)` does. */
-static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t raw);
+static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t compact_colon, int32_t raw);
 
 /* The dynamic arm's writer (issue #1267): the tagged tree walks itself. */
-static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t raw);
+static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t compact_colon, int32_t raw);
 
 static void ps_dump(const PsType *types, int32_t idx, const void *value, PsGrow *g) {
-    ps_dump_fmt(types, idx, value, g, 0, 0, 0, 0, 0);
+    ps_dump_fmt(types, idx, value, g, 0, 0, 0, 0, 0, 0);
 }
 
 /* The newline and pad an indented item carries. */
@@ -1149,7 +1152,7 @@ static void ps_dump_pad(PsGrow *g, int32_t indent, int32_t level) {
     }
 }
 
-static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t raw) {
+static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t compact_colon, int32_t raw) {
     PsType typ = types[idx];
     if (typ.kind == PS_JSON_INT) {
         int64_t v = 0;
@@ -1186,7 +1189,7 @@ static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsG
             return;
         }
         PsType child = types[typ.child];
-        ps_dump_fmt(types, typ.child, cell + ps_opt_off(child.kind), g, indent, level, sort_keys, compact, raw);
+        ps_dump_fmt(types, typ.child, cell + ps_opt_off(child.kind), g, indent, level, sort_keys, compact, compact_colon, raw);
         return;
     }
     if (typ.kind == PS_JSON_DYN) {
@@ -1194,7 +1197,7 @@ static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsG
            the slot carries its pointer. */
         PsDyn *v = NULL;
         memcpy(&v, value, sizeof v);
-        ps_dump_dyn_cell(v, g, indent, level, sort_keys, compact, raw);
+        ps_dump_dyn_cell(v, g, indent, level, sort_keys, compact, compact_colon, raw);
         return;
     }
     if (typ.kind == PS_JSON_STR) {
@@ -1221,7 +1224,7 @@ static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsG
             if (indent) {
                 ps_dump_pad(g, indent, level + 1);
             }
-            ps_dump_fmt(types, typ.child, (char *)seq->data + (size_t)i * (size_t)seq->elem, g, indent, level + 1, sort_keys, compact, raw);
+            ps_dump_fmt(types, typ.child, (char *)seq->data + (size_t)i * (size_t)seq->elem, g, indent, level + 1, sort_keys, compact, compact_colon, raw);
         }
         if (indent) {
             ps_dump_pad(g, indent, level);
@@ -1284,15 +1287,16 @@ static void ps_dump_fmt(const PsType *types, int32_t idx, const void *value, PsG
             ps_map_key_at(map, at, &key);
             ps_dump_str_raw(key, g, raw);
             ps_grow_byte(g, ':');
-            /* The indented forms keep the space after the colon, the way
-               json.dumps(indent=n) and orjson's OPT_INDENT_2 do. */
-            if (!compact || indent) {
+            /* The default indented forms keep the space after the colon, the
+               way json.dumps(indent=n) and orjson's OPT_INDENT_2 do; an
+               explicit compact separators tuple does not. */
+            if (!compact || (indent && !compact_colon)) {
                 ps_grow_byte(g, ' ');
             }
             unsigned char slot[16];
             memset(slot, 0, sizeof slot);
             ps_map_val_at(map, at, slot);
-            ps_dump_fmt(types, typ.child, slot, g, indent, level + 1, sort_keys, compact, raw);
+            ps_dump_fmt(types, typ.child, slot, g, indent, level + 1, sort_keys, compact, compact_colon, raw);
         }
         if (indent) {
             ps_dump_pad(g, indent, level);
@@ -1316,8 +1320,9 @@ void ps_json_dumps_opts(const PsType *types, int32_t root, void *value, int32_t 
     int32_t indent = (flags >> 8) & 0xff;
     int32_t sort_keys = flags & PS_JSON_SORT_KEYS;
     int32_t compact = flags & PS_JSON_COMPACT;
+    int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
-    ps_dump_fmt(types, root, value, &g, indent, 0, sort_keys, compact, raw);
+    ps_dump_fmt(types, root, value, &g, indent, 0, sort_keys, compact, compact_colon, raw);
     ps_grow_finish(&g, out);
 }
 
@@ -1658,7 +1663,7 @@ void ps_json_loads_dyn(int64_t n, char *p, void *out) {
    is the same insertion sort over the map's dense rows the typed dict arm
    runs. */
 
-static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t raw) {
+static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t level, int32_t sort_keys, int32_t compact, int32_t compact_colon, int32_t raw) {
     if (v == NULL || v->tag == PS_DYN_NONE) {
         ps_grow_add(g, "null", 4);
         return;
@@ -1709,7 +1714,7 @@ static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t 
             }
             PsDyn *item = NULL;
             memcpy(&item, (char *)seq->data + (size_t)i * (size_t)seq->elem, sizeof item);
-            ps_dump_dyn_cell(item, g, indent, level + 1, sort_keys, compact, raw);
+            ps_dump_dyn_cell(item, g, indent, level + 1, sort_keys, compact, compact_colon, raw);
         }
         if (indent) {
             ps_dump_pad(g, indent, level);
@@ -1774,12 +1779,12 @@ static void ps_dump_dyn_cell(const PsDyn *v, PsGrow *g, int32_t indent, int32_t 
             memcpy(&kb, key, sizeof kb);
             ps_dump_str_raw(kb, g, raw);
             ps_grow_byte(g, ':');
-            if (!compact || indent) {
+            if (!compact || (indent && !compact_colon)) {
                 ps_grow_byte(g, ' ');
             }
             PsDyn *item = NULL;
             ps_map_val_at(map, at, &item);
-            ps_dump_dyn_cell(item, g, indent, level + 1, sort_keys, compact, raw);
+            ps_dump_dyn_cell(item, g, indent, level + 1, sort_keys, compact, compact_colon, raw);
         }
         free(key);
         if (indent) {
@@ -1798,8 +1803,9 @@ void ps_json_dumps_dyn_opts(const PsDyn *v, int32_t flags, PsBuf *out) {
     int32_t indent = (flags >> 8) & 0xff;
     int32_t sort_keys = flags & PS_JSON_SORT_KEYS;
     int32_t compact = flags & PS_JSON_COMPACT;
+    int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
-    ps_dump_dyn_cell(v, &g, indent, 0, sort_keys, compact, raw);
+    ps_dump_dyn_cell(v, &g, indent, 0, sort_keys, compact, compact_colon, raw);
     ps_grow_finish(&g, out);
 }
 
