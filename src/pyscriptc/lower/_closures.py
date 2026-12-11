@@ -164,8 +164,38 @@ class ClosuresMixin:
             stmts.append(_assign(fn.name, value, span))
         return stmts
 
+    def _is_wraps_erasure(self, dec: ast.expr) -> bool:
+        """`functools.wraps(fn)` as a decorator expression, or False.
+
+        What wraps copies - `__name__`, `__doc__`, the module and the
+        `__wrapped__` link - is invisible in the subset: reading
+        `fn.__name__` fences PS2001, so no compiled program can observe
+        the copy. The wrap is the identity here and erases with no
+        divergence, the way the shadow module's own decorators do.
+        """
+        if not isinstance(dec, ast.Call) or dec.keywords:
+            return False
+        func = dec.func
+        if isinstance(func, ast.Name):
+            binding = self.bindings.get(func.id)
+            return (
+                binding is not None
+                and getattr(binding, "module", None) == "functools"
+                and getattr(binding, "attr", None) == "wraps"
+            )
+        if isinstance(func, ast.Attribute):
+            if func.attr != "wraps":
+                return False
+            resolved = self._resolve_module(func)
+            if resolved is not None:
+                return resolved[1] == "functools" and resolved[2] == "wraps"
+            return isinstance(func.value, ast.Name) and func.value.id == "functools"
+        return False
+
     def _apply_decorator(self, dec: ast.expr, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """`dec(value)` as a callable-value call; the result must stay callable."""
+        if self._is_wraps_erasure(dec):
+            return value
         dec_expr: dict[str, Any] | None = None
         try:
             dec_expr = self._expr(dec)
