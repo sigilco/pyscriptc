@@ -348,7 +348,8 @@ class CallsMoreMixin:
         """`json.dump(obj, fp)` serializes the value and writes the handle.
 
         The value goes through the same annotation-checked `json.dumps` path
-        (the closed `indent`/`sort_keys`/`ensure_ascii` keyword set), then the
+        (the closed `indent`/`sort_keys`/`ensure_ascii`/compact-`separators`
+        keyword set), then the
         text is written through the TextIO/BytesIO row the `f.write()`
         lowering uses. The handle is the second positional argument, like
         CPython.
@@ -383,12 +384,14 @@ class CallsMoreMixin:
 
     def _json_dumps_flags(self, node: ast.Call) -> int:
         """The dumps options: bit 0 sorts the keys, bits 8-15 the indent,
-        bit 17 writes the non-ASCII text raw.
+        bit 16 drops the separator spaces, bit 17 writes the non-ASCII
+        text raw, and bit 18 keeps the colon compact under an indent.
 
-        The closed set is `indent`, `sort_keys` and `ensure_ascii`; the
-        other CPython options stay fenced. `ensure_ascii=False` (issue
-        #495) writes the text raw as UTF-8 where the default escapes it
-        as the `\\uXXXX` sequence CPython writes.
+        The closed set is `indent`, `sort_keys`, `ensure_ascii`, and the
+        exact compact spelling `separators=(",", ":")`; the other CPython
+        options and custom separator strings stay fenced. `ensure_ascii=False`
+        (issue #495) writes the text raw as UTF-8 where the default escapes
+        it as the `\\uXXXX` sequence CPython writes.
         """
         flags = 0
         for keyword in node.keywords:
@@ -416,6 +419,16 @@ class CallsMoreMixin:
                     self.fail(node, "PS2003", "json.dumps ensure_ascii is a bool constant")
                 if not keyword.value.value:
                     flags |= 0x20000
+            elif name == "separators":
+                value = keyword.value
+                if (
+                    not isinstance(value, ast.Tuple)
+                    or len(value.elts) != 2
+                    or not all(isinstance(part, ast.Constant) for part in value.elts)
+                    or [part.value for part in value.elts if isinstance(part, ast.Constant)] != [",", ":"]
+                ):
+                    self.fail(node, "PS2003", "json.dumps separators is the exact constant tuple (',', ':')")
+                flags |= 0x10000 | 0x40000
             else:
                 self.fail(node, "PS2003", f"json.dumps keyword {name} is not lowered")
         return flags
