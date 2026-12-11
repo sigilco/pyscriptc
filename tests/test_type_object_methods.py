@@ -107,3 +107,70 @@ def test_type_object_method_outside_table_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode != 0
     assert "str.maketrans is a type-object method and is not in the lowered subset" in got.stderr
+
+
+def test_fromkeys_matches_cpython(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def run() -> int:",
+            "    d: dict[str, int] = dict.fromkeys(['a', 'b'], 0)",
+            "    print(d['a'], len(d))",
+            "    print(dict.fromkeys(['x'], 7)['x'])",
+            "    e: dict[str, str] = dict.fromkeys(['k'], 'v')",
+            "    print(e['k'])",
+            "    return 0",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "fk_basic.py", source) == "0 2\n7\nv\n0\n"
+
+
+def test_fromkeys_shares_one_default_object(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def run() -> int:",
+            "    seed: list[int] = []",
+            "    d: dict[str, list[int]] = dict.fromkeys(['a', 'b'], seed)",
+            "    d['a'].append(1)",
+            "    print(d['b'])",
+            "    return 0",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "fk_share.py", source) == "[1]\n0\n"
+
+
+def test_fromkeys_evaluates_operands_once_in_order(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def keys() -> list[str]:",
+            "    print('keys eval')",
+            "    return ['a', 'b']",
+            "",
+            "def dflt() -> int:",
+            "    print('dflt eval')",
+            "    return 5",
+            "",
+            "def run() -> int:",
+            "    d: dict[str, int] = dict.fromkeys(keys(), dflt())",
+            "    print(sorted(d))",
+            "    return 0",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "fk_order.py", source) == "keys eval\ndflt eval\n['a', 'b']\n0\n"
+
+
+def test_fromkeys_without_default_fences(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "def run() -> int:",
+            "    d: dict[str, int] = dict.fromkeys(['a'])",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "fk_nodefault.py", source)
+    got = compile_run(tmp_path, path, "run", extra=["--skip-check"])
+    assert got.returncode != 0
+    assert "dict.fromkeys without a default fills None" in got.stderr

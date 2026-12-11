@@ -10,3 +10,10 @@ def run() -> None:
     print(len(bytes.fromhex("de ad be ef")))
     b: bytes = bytes.fromhex("6869")
     print(b + bytes.fromhex("21"))
+    d: dict[str, int] = dict.fromkeys(["a", "b"], 0)
+    print(d["a"], len(d))
+    print(dict.fromkeys(["x"], 7)["x"])
+    seed: list[int] = []
+    shared: dict[str, list[int]] = dict.fromkeys(["p", "q"], seed)
+    shared["p"].append(1)
+    print(shared["q"])

@@ -227,6 +227,49 @@ class CallAttrMixin:
             if arg["type"]["kind"] != "str":
                 self.fail(node, "PS1003", "bytes.fromhex argument is str")
             return self._abi_call("bytes", "fromhex", [arg], {"kind": "bytes"}, "ps_bytes_fromhex", span)
+        if (type_name, attr) == ("dict", "fromkeys"):
+            self._reject_keywords(node)
+            if len(node.args) not in {1, 2}:
+                self.fail(node, "PS2003", "dict.fromkeys expects 1-2 argument(s)")
+            if len(node.args) == 1:
+                self.fail(
+                    node,
+                    "PS2001",
+                    "dict.fromkeys without a default fills None, which the value model "
+                    "does not lower; pass the default explicitly",
+                )
+            # The rewrite is the comprehension `{k: dflt for k in keys}` over
+            # both operands pinned left to right into temporaries first: each
+            # evaluates once in source order, and the comprehension reads the
+            # one pinned default object per key, which is the object sharing
+            # CPython's fromkeys shows for a mutable default.
+            temps: list[str] = []
+            for arg_node in node.args:
+                value = self._expr(arg_node)
+                temp = self._temp("fk")
+                self.locals[temp] = value["type"]
+                self.prelude.append(_assign(temp, value, span))
+                temps.append(temp)
+            key_name = self._temp("fk")
+            comp = ast.fix_missing_locations(
+                ast.copy_location(
+                    ast.DictComp(
+                        key=ast.Name(id=key_name, ctx=ast.Load()),
+                        value=ast.Name(id=temps[1], ctx=ast.Load()),
+                        generators=[
+                            ast.comprehension(
+                                target=ast.Name(id=key_name, ctx=ast.Store()),
+                                iter=ast.Name(id=temps[0], ctx=ast.Load()),
+                                ifs=[],
+                                is_async=0,
+                            )
+                        ],
+                    ),
+                    node,
+                )
+            )
+            return self._expr(comp)
+        self.fail(node, "PS2001", f"{type_name}.{attr} is a type-object method and is not in the lowered subset")
         self.fail(node, "PS2001", f"{type_name}.{attr} is a type-object method and is not in the lowered subset")
         raise AssertionError("unreachable")
 
