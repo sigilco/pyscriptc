@@ -234,7 +234,6 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
     return built.stdout, expected
 
 
-
 @pytest.mark.parametrize(
     ("name", "source"),
     [
