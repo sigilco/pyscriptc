@@ -391,6 +391,7 @@ def test_excluded_symbols_cover_both_excluded_files() -> None:
         "ps_httpreq_path",
         "ps_httpreq_body",
         "ps_httpreq_header",
+        "ps_httpreq_header_hit",
         "ps_httpreq_headers",
         "ps_httpreq_rfile",
         "ps_httpreq_rfile_read",
