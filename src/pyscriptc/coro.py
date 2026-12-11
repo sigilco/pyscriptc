@@ -633,7 +633,12 @@ class CoroMixin:
             return None
         if not enabled() or not (is_generator(fn) or coroutine):
             return None
-        if coroutine:
+        async_gen = coroutine and is_generator(fn)
+        if async_gen:
+            elem = self._coro_async_gen_elem(fn)
+            send = dict(_NONE)
+            ret = dict(_NONE)
+        elif coroutine:
             elem = self._coro_result(fn)
             send = dict(_NONE)
             ret = dict(_NONE)
@@ -654,7 +659,13 @@ class CoroMixin:
         frame = f"{prefix}.{class_name}.{fn.name}"
         frame_t = {"kind": "class", "name": frame}
         self_t = [{"name": "self", "type": frame_t}]
-        if coroutine:
+        if async_gen:
+            method_sigs = {
+                "resume": (self_t, _INT),
+                "__aiter__": (self_t, frame_t),
+                "__anext__": (self_t, frame_t),
+            }
+        elif coroutine:
             method_sigs: dict[str, Any] = {"resume": (self_t, _INT)}
         else:
             method_sigs = {
@@ -677,7 +688,7 @@ class CoroMixin:
             "method_kind": {},
             "method_owner": {},
             "base": None,
-            "coro": "coroutine" if coroutine else "generator",
+            "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             "coro_elem": copy.deepcopy(elem),
         }
         self.known_classes.add(frame)
@@ -711,7 +722,7 @@ class CoroMixin:
             }
             self.known_classes.add(manager)
         self._coro_plans()[key] = FramePlan(
-            "coroutine" if coroutine else "generator",
+            "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             key,
             frame,
             elem,
@@ -1538,7 +1549,8 @@ def _lower_method_resumables(
             plan = plans.get(f"{cls_name}.{method_name}")
             if (
                 plan is None
-                or plan.frame != f"{'coro' if plan.kind == 'coroutine' else 'gen'}.{cls_name}.{method_name}"
+                or plan.frame
+                != f"{'coro' if plan.kind in {'coroutine', 'async_generator'} else 'gen'}.{cls_name}.{method_name}"
             ):
                 methods.append(method)
                 continue
