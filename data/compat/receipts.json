@@ -1,6 +1,6 @@
 {
-  "commit": "949fbbb0cb4ceac8c9809a1c6c7e935a8f2a50a6",
-  "generated": "2026-11-28",
+  "commit": "0356f2809153d2e692eab57afa577ef7a5c5d96d",
+  "generated": "2026-12-11",
   "host": {
     "system": "Linux x86_64",
     "zig": "0.16.0"
