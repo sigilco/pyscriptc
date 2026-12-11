@@ -1525,6 +1525,200 @@ class StmtBMixin:
         )
         return out
 
+    def _async_with(self, stmt: ast.AsyncWith, span: dict[str, Any]) -> list[dict[str, Any]]:
+        if len(stmt.items) > 1:
+            # `async with a, b:` nests like the sync form.
+            inner = ast.copy_location(ast.AsyncWith(items=list(stmt.items[1:]), body=list(stmt.body)), stmt)
+            stmt = ast.copy_location(ast.AsyncWith(items=[stmt.items[0]], body=[inner]), stmt)
+        item = stmt.items[0]
+        ctx_v = self._expr(item.context_expr)
+        if _node_type_kind(ctx_v) == "class" and "__aenter__" in self.classes.get(ctx_v["type"].get("name"), {}).get(
+            "methods", {}
+        ):
+            return self._async_with_cm(stmt, item, ctx_v, span)
+        name = ctx_v["type"].get("name", "")
+        if name in {"AsyncLock", "AsyncEvent", "AsyncSemaphore", "AsyncQueue"}:
+            self.fail(
+                stmt,
+                "PS2001",
+                f"async with on asyncio.{name[5:]} is not lowered yet; await acquire() and release in a finally",
+            )
+        self.fail(
+            stmt,
+            "PS2001",
+            "async with is lowered for user classes with async __aenter__/__aexit__ only",
+        )
+        raise AssertionError("unreachable")
+
+    def _awaited_dunder(
+        self, mgr: str, attr: str, args: list[tuple[str, dict[str, Any]]], stmt: ast.stmt
+    ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """`await mgr.<attr>(*args)` composed through the coroutine machinery.
+
+        The manager and the argument carriers are already temporaries in
+        locals, so the call spells them as AST names and the ordinary
+        attribute-call dispatch resolves the async method into its coroutine
+        frame, which the await interception polls. The suspension prelude
+        (the child slot and the poll marker) is collected here so the caller
+        can inline it at the exact control-flow position of the await: the
+        shared `self.prelude` would flush at the next enclosing statement
+        instead.
+        """
+        call = ast.copy_location(
+            ast.Call(
+                func=ast.copy_location(
+                    ast.Attribute(
+                        value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt),
+                        attr=attr,
+                        ctx=ast.Load(),
+                    ),
+                    stmt,
+                ),
+                args=[ast.copy_location(ast.Name(id=name, ctx=ast.Load()), stmt) for name, _ in args],
+                keywords=[],
+            ),
+            stmt,
+        )
+        await_node = ast.copy_location(ast.Await(value=call), stmt)
+        ast.fix_missing_locations(await_node)
+        saved = self.prelude
+        self.prelude = []
+        value = self._expr(await_node)
+        pre = self.prelude
+        self.prelude = saved
+        return pre, value
+
+    def _async_with_cm(
+        self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """`async with CM() as c`: the `_with_cm` control flow with awaited dunders.
+
+        `__aenter__` binds the target, `__aexit__` runs on both the normal
+        and the raised path through the same exception carriers the sync
+        form uses, and a truthy `__aexit__` suppresses the in-flight
+        exception. Both dunder calls are coroutine frames the parent polls:
+        the enter await suspends before the try, the clean exit inside it,
+        and the raised exit inside the handler, which the guard transform
+        already re-enters (the caught exception rides the frame and
+        `ps_exc_restore` puts it back on the resume).
+        """
+        class_name = ctx_v["type"]["name"]
+        info = self.classes[class_name]
+        exit_sig = info["methods"].get("__aexit__")
+        if exit_sig is None or info.get("method_kind", {}).get("__aexit__", "method") != "method":
+            self.fail(stmt, "PS2001", f"{class_name}.__aexit__ is not a method")
+        enter_sig = info["methods"].get("__aenter__")
+        if enter_sig is None or info.get("method_kind", {}).get("__aenter__", "method") != "method":
+            self.fail(stmt, "PS2001", f"{class_name}.__aenter__ is not a method")
+        if not str(exit_sig[1].get("name", "")).startswith("coro.") or not str(enter_sig[1].get("name", "")).startswith(
+            "coro."
+        ):
+            self.fail(stmt, "PS2001", f"{class_name}.__aenter__ and {class_name}.__aexit__ are async def")
+        params = exit_sig[0]
+        if len(params) != 4:
+            self.fail(
+                stmt, "PS2003", f"{class_name}.__aexit__ takes (Optional[str], Optional[Exception], Optional[str])"
+            )
+        slot_types = [_carrier_slot_type(param["type"]) for param in params[1:]]
+        if slot_types != ["str", "exc", "str"]:
+            self.fail(
+                stmt, "PS2003", f"{class_name}.__aexit__ takes (Optional[str], Optional[Exception], Optional[str])"
+            )
+        target = item.optional_vars
+        if target is not None and not isinstance(target, ast.Name):
+            self.fail(stmt, "PS2002", "async-with-as needs a name")
+        mgr = self._temp("mgr")
+        self.locals[mgr] = ctx_v["type"]
+        opt_str = self._opt_type({"kind": "str"}, stmt)
+        opt_exc = self._opt_type({"kind": "exc"}, stmt)
+        exc_slot = self._temp("exc")
+        self.locals[exc_slot] = {"kind": "exc"}
+        exc_n = _name(exc_slot, {"kind": "exc"}, span)
+
+        def box(typ: dict[str, Any], value: dict[str, Any] | None) -> tuple[str, list[dict[str, Any]]]:
+            temp = self._temp("opt")
+            self.locals[temp] = typ
+            made = node_to_dict(
+                _ir.call(_ir.class_callee(typ["name"]), [], dict_to_type(typ), _mk_span_of(span), "", "", -1)
+            )
+            stmts = [_assign(temp, made, span)]
+            if value is not None:
+                stmts += [
+                    node_to_dict(
+                        _ir.setattr_stmt(
+                            dict_to_node(_name(temp, typ, span)),
+                            "_tag",
+                            dict_to_node(_const_bool(True, span)),
+                            _mk_span_of(span),
+                        )
+                    ),
+                    node_to_dict(
+                        _ir.setattr_stmt(
+                            dict_to_node(_name(temp, typ, span)), "_val", dict_to_node(value), _mk_span_of(span)
+                        ),
+                    ),
+                ]
+            return temp, stmts
+
+        et_n, et_stmts = box(
+            opt_str, self._abi_call("builtins", "exc.name", [exc_n], {"kind": "str"}, "ps_exc_class", span)
+        )
+        ev_n, ev_stmts = box(opt_exc, exc_n)
+        tb_n, tb_stmts = box(opt_str, None)
+        raised_pre, raised_exit = self._awaited_dunder(
+            mgr, "__aexit__", [(et_n, opt_str), (ev_n, opt_exc), (tb_n, opt_str)], stmt
+        )
+        et0, et0_stmts = box(opt_str, None)
+        ev0, ev0_stmts = box(opt_exc, None)
+        tb0, tb0_stmts = box(opt_str, None)
+        clean_pre, clean_exit = self._awaited_dunder(
+            mgr, "__aexit__", [(et0, opt_str), (ev0, opt_exc), (tb0, opt_str)], stmt
+        )
+        enter_pre, enter = self._awaited_dunder(mgr, "__aenter__", [], stmt)
+        suppressed = self._temp("supp")
+        self.locals[suppressed] = {"kind": "bool"}
+        out = [_assign(mgr, ctx_v, span)]
+        out.extend(enter_pre)
+        if target is None:
+            out.append(_expr_wrap(enter, span))
+        else:
+            self.locals[target.id] = enter["type"]
+            out.append(_assign(target.id, enter, span))
+        body = self._body(list(stmt.body))
+        handler_body = [
+            *et_stmts,
+            *ev_stmts,
+            *tb_stmts,
+            *raised_pre,
+            _assign(suppressed, raised_exit, span),
+            _if_stmt(
+                _not_bool(suppressed, span),
+                [_raise_node("Exception", span, reraise=True, excslot=exc_slot)],
+                span,
+            ),
+        ]
+        out.append(
+            node_to_dict(
+                _ir.try_stmt(
+                    [
+                        *dict_to_list(et0_stmts),
+                        *dict_to_list(ev0_stmts),
+                        *dict_to_list(tb0_stmts),
+                        *dict_to_list(body),
+                        *dict_to_list(clean_pre),
+                        dict_to_node(_expr_wrap(clean_exit, span)),
+                    ],
+                    [
+                        _ir.Handler(
+                            ["Exception"], None, [dict_to_node(item) for item in handler_body], exc_slot, exc_slot
+                        )
+                    ],
+                    _mk_span_of(span),
+                )
+            )
+        )
+        return out
+
     def _with_open(self, stmt: ast.With, item: ast.withitem, span: dict[str, Any]) -> list[dict[str, Any]]:
         if not isinstance(item.optional_vars, ast.Name):
             self.fail(stmt, "PS2002", "with open needs a name")

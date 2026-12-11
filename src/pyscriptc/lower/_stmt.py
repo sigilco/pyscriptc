@@ -98,7 +98,7 @@ def _stmt_jumps_this_loop(stmt: ast.stmt, jump: type[ast.stmt]) -> bool:
         nested = [*stmt.body, *stmt.orelse, *stmt.finalbody]
         for handler in stmt.handlers:
             nested.extend(handler.body)
-    elif isinstance(stmt, ast.With):
+    elif isinstance(stmt, (ast.With, ast.AsyncWith)):
         nested = list(stmt.body)
     elif isinstance(stmt, ast.Match):
         nested = [child for case in stmt.cases for child in case.body]
@@ -600,6 +600,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             return [self._try(stmt, span)]
         if isinstance(stmt, ast.With):
             return self._with(stmt, span)
+        if isinstance(stmt, ast.AsyncWith):
+            return self._async_with(stmt, span)
         if isinstance(stmt, ast.Match):
             return self._match(stmt, span)
         if isinstance(stmt, ast.Delete):
