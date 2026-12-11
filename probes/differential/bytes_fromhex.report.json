@@ -1,0 +1,22 @@
+{
+  "target": "probes/differential/bytes_fromhex.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

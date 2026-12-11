@@ -902,6 +902,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _fill_args(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
         self._expand_kwdisplay(node)
         node.args = self._expand_starred(node)
+        if any(isinstance(arg, ast.Starred) for arg in node.args):
+            return self._fill_list_splat(node, params, what)
         if any(kw.arg is None for kw in node.keywords):
             return self._fill_dict_splat(node, params, what)
         var_index = next(
@@ -1215,7 +1217,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 isinstance(elt, ast.Starred) for elt in operand.elts
             )
             if not display:
-                self.fail(arg, "PS2002", "starred calls are not lowered")
+                # A runtime-length operand (a bound list name, a call
+                # result) stays in the argument list: `_fill_args` routes
+                # the call to `_fill_list_splat`, which binds the static
+                # parameter table against the runtime sequence the way
+                # `_fill_dict_splat` binds it against a runtime dict.
+                expanded.append(arg)
+                continue
             expanded.extend(operand.elts)
         return expanded
 
@@ -1250,6 +1258,244 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(key_node, "PS2002", kwargs_call_note())
                 keywords.append(ast.keyword(arg=key_node.value, value=val_node))
         node.keywords = keywords
+
+    def _materialize_param_default(self, param: dict[str, Any], span: dict[str, Any], node: ast.AST) -> dict[str, Any]:
+        """The materialized default for an omitted parameter, mirroring the
+        fill logic: tuple defaults replay per site, factories run per
+        omission, optional defaults box."""
+        if _maybe_node_kind(param.get("default", {})) == "tuple-default":
+            got = self._materialize_tuple(list(param["default"]["elems"]), span, node)
+            return got
+        if "factory" in param:
+            return self._factory_default(param["factory"], param["type"], node)
+        got = param["default"]
+        if param.get("optdefault"):
+            return self._opt_box(
+                None if _node_type_kind(got) == "none" else got,
+                param["type"],
+                got.get("span", span),
+            )
+        return got
+
+    def _fill_list_splat(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
+        """Fill a call whose positional tail arrives in one runtime list.
+
+        The compiler cannot know the sequence length, but it knows the
+        callee's parameter table. The static prefix fills its slots, the
+        spread evaluates once into a temporary, a runtime length check
+        answers TypeError the way CPython's argument binding does, and
+        each covered parameter reads its element at a static index. The
+        supported shape is exact: no variadic parameters, no defaults
+        under the spread, and no keyword naming a positional parameter -
+        each of those makes the binding depend on the runtime length in
+        ways the slice does not yet replay, so they keep the fence.
+        """
+        span = span_of(node, self.filename)
+        stars = [index for index, arg in enumerate(node.args) if isinstance(arg, ast.Starred)]
+        if len(stars) != 1:
+            self.fail(node, "PS2002", "one positional spread is lowered in a call")
+        star_index = stars[0]
+        star_node = node.args[star_index]
+        assert isinstance(star_node, ast.Starred)
+        if any(param.get("kwarg") for param in params):
+            self.fail(star_node, "PS2002", "a positional spread into keyword-variadic parameters is not lowered")
+        vararg_index = next((index for index, param in enumerate(params) if param.get("vararg")), None)
+        kwonly_start = next((index for index, param in enumerate(params) if param.get("kwonly")), len(params))
+        fixed_end = vararg_index if vararg_index is not None else kwonly_start
+        positional = params[:fixed_end]
+        kwonly = params[kwonly_start:]
+        vararg = params[vararg_index] if vararg_index is not None else None
+        prefix = node.args[:star_index]
+        if len(prefix) > len(positional):
+            self.fail(node, "PS1003", f"{what} expects {len(positional)} argument(s)")
+        pos_names = {param["name"] for param in positional}
+        for kw in node.keywords:
+            assert kw.arg is not None
+            if kw.arg in pos_names:
+                self.fail(kw, "PS2002", "a keyword over a positional parameter is not lowered in a starred call")
+            if kw.arg not in {param["name"] for param in kwonly}:
+                self.fail(kw, "PS2003", f"unexpected keyword argument {kw.arg}")
+        covered = positional[len(prefix) :]
+        # Required parameters are always a prefix of the covered slice -
+        # Python syntax keeps a non-defaulted parameter from following a
+        # defaulted one - so the binding splits into a required count the
+        # spread must reach and a defaulted tail that binds conditionally.
+        required_count = 0
+        for param in covered:
+            if "default" in param or "factory" in param:
+                break
+            required_count += 1
+        # The prefix evaluates in source order before the spread: CPython
+        # evaluates the arguments left to right, so the spread expression
+        # is lowered after the prefix even though the length check and the
+        # extraction emit ahead of the call.
+        args: list[dict[str, Any] | None] = []
+        for index, arg_node in enumerate(prefix):
+            value = self._expr(arg_node, positional[index]["type"])
+            if _node_kind(value) not in {"const", "name"}:
+                # Pin the prefix in source order: the spread temporary and
+                # the length check emit into the prelude, and a call node
+                # left inline would evaluate after them no matter when it
+                # lowered - the effect order would invert.
+                temp = self._temp("arg")
+                self.locals[temp] = value["type"]
+                self.prelude.append(_assign(temp, value, span))
+                value = _name(temp, value["type"], span)
+            args.append(value)
+        spread = self._expr(star_node.value)
+        spread_t = spread["type"]
+        tuple_class = None
+        if _type_kind(spread_t) == "class" and self.classes.get(str(spread_t.get("name")), {}).get("tuple"):
+            tuple_class = self.classes[str(spread_t.get("name"))]
+        if _type_kind(spread_t) != "list" and tuple_class is None:
+            self.fail(star_node, "PS2002", "a positional spread takes a list[T] or tuple[...]")
+        elem_t = spread_t["elem"] if _type_kind(spread_t) == "list" else None
+        if elem_t is not None:
+            for param in covered:
+                if not types_equal(elem_t, param["type"]):
+                    self.fail(
+                        star_node,
+                        "PS1003",
+                        f"the spread element type does not match parameter {param['name']} of {what}",
+                    )
+        spread_name = self._temp("spr")
+        self.locals[spread_name] = spread_t
+        self.prelude.append(_assign(spread_name, spread, span))
+        spread_ref = _name(spread_name, spread_t, span)
+
+        def raise_type(message: dict[str, Any]) -> dict[str, Any]:
+            return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
+
+        if tuple_class is not None:
+            # A fixed-shape tuple carries its arity in the type: the binding
+            # is static, so a mismatch is a compile-time type error exactly
+            # the way a wrong-arity direct call is, and no element binds
+            # conditionally.
+            arity = len(tuple_class["fields"])
+            if vararg is not None:
+                self.fail(star_node, "PS2002", "a tuple spread into variadic parameters is not lowered")
+            if arity < required_count or arity > len(covered):
+                self.fail(node, "PS1003", f"{what} expects {len(positional)} argument(s)")
+            for position in range(len(covered)):
+                param = covered[position]
+                if position < arity:
+                    field = tuple_class["fields"][position]
+                    element = _attr(spread_ref, f"_{position}", field["type"], span)
+                    if not types_equal(field["type"], param["type"]) and not self._accepts_protocol(
+                        param["type"], field["type"]
+                    ):
+                        self.fail(
+                            star_node,
+                            "PS1003",
+                            f"the spread element type does not match parameter {param['name']} of {what}",
+                        )
+                    args.append(element)
+                else:
+                    args.append(self._materialize_param_default(param, span, node))
+            # The keyword fill below consumes `args` in parameter order, so
+            # the static binding slots in exactly where the runtime one would.
+            spread_len = None
+            mismatches = []
+            elem_t = None
+        else:
+            spread_len = _len_call(spread_ref, span)
+        message = _const_str(f"{what}() argument count does not match the spread length", span)
+        if tuple_class is not None:
+            mismatches = []
+        elif vararg is not None:
+            # The variadic parameter takes the surplus, so only the
+            # required-prefix shortfall is a TypeError.
+            mismatches = [_compare("<", spread_len, _const_int(required_count, span), span)]
+        elif required_count == len(covered):
+            mismatches = [_compare("!=", spread_len, _const_int(len(covered), span), span)]
+        else:
+            # The spread may stop anywhere inside the defaulted tail: too
+            # short for the required prefix or too long for the covered
+            # slice is the TypeError, one check each.
+            mismatches = [
+                _compare("<", spread_len, _const_int(required_count, span), span),
+                _compare(">", spread_len, _const_int(len(covered), span), span),
+            ]
+        for length_mismatch in mismatches:
+            check = node_to_dict(
+                _ir.if_stmt(
+                    dict_to_node(length_mismatch),
+                    [dict_to_node(raise_type(message))],
+                    [],
+                    _mk_span(span),
+                )
+            )
+            self.prelude.append(check)
+        for position in range(len(covered)) if tuple_class is None else []:
+            param = covered[position]
+            element = _item(spread_ref, _const_int(position, span), elem_t, span)
+            if position < required_count:
+                args.append(element)
+                continue
+            # A defaulted parameter binds conditionally on the runtime
+            # length: the element when the spread reaches the position, the
+            # default otherwise - CPython's binding rule, replayed under the
+            # static type the parameter table fixes.
+            temp = self._temp("spl")
+            self.locals[temp] = param["type"]
+            default = self._materialize_param_default(param, span, node)
+            take_element = node_to_dict(
+                _ir.if_stmt(
+                    dict_to_node(_compare(">", spread_len, _const_int(position, span), span)),
+                    [dict_to_node(_assign(temp, element, span))],
+                    [dict_to_node(_assign(temp, default, span))],
+                    _mk_span(span),
+                )
+            )
+            self.prelude.append(take_element)
+            args.append(_name(temp, param["type"], span))
+        if vararg is not None:
+            if not types_equal(elem_t, vararg["type"]["elem"]):
+                self.fail(
+                    star_node,
+                    "PS1003",
+                    f"the spread element type does not match the variadic parameter of {what}",
+                )
+            # The remainder is the slice past the covered positions, empty
+            # when the spread stops inside them - CPython binds the fixed
+            # parameters first and the variadic takes what is left.
+            slice_node = ast.fix_missing_locations(
+                ast.copy_location(
+                    ast.Subscript(
+                        value=ast.Name(id=spread_name, ctx=ast.Load()),
+                        slice=ast.Slice(lower=ast.Constant(value=len(covered)), upper=None, step=None),
+                        ctx=ast.Load(),
+                    ),
+                    star_node,
+                )
+            )
+            rest = self._expr(slice_node)
+            if not types_equal(rest["type"], vararg["type"]):
+                self.fail(star_node, "PS2002", "the variadic slice does not carry the parameter type")
+            args.append(rest)
+        kw_values: dict[str, dict[str, Any]] = {}
+        for kw in node.keywords:
+            target = next(param for param in kwonly if param["name"] == kw.arg)
+            value = self._expr(kw.value, target["type"])
+            if not types_equal(value["type"], target["type"]):
+                self.fail(node, "PS1003", f"argument {kw.arg} of {what} has the wrong type")
+            if _node_kind(value) not in {"const", "name"}:
+                # Pin in evaluation order the way the prefix pins: the
+                # keyword writes after the spread in CPython's order, and
+                # an inline call node would evaluate at the call site.
+                temp = self._temp("arg")
+                self.locals[temp] = value["type"]
+                self.prelude.append(_assign(temp, value, span))
+                value = _name(temp, value["type"], span)
+            kw_values[kw.arg] = value
+        for param in kwonly:
+            got = kw_values.get(param["name"])
+            if got is None:
+                if "default" not in param and "factory" not in param:
+                    self.fail(node, "PS1003", f"{what} expects keyword argument {param['name']}")
+                got = param.get("default")
+            args.append(got)
+        return [arg for arg in args if arg is not None]
 
     def _fill_dict_splat(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
         """Fill a call whose keywords arrive in one runtime `dict[str, T]`.
@@ -1842,7 +2088,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         self._reject_keywords(node)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "bool expects 1 argument(s)")
-        arg = self._expr(node.args[0])
+        # The argument is consumed for its truthiness, so the join inside a
+        # mixed `bool(x or 0)` is the degradation the consumer asked for
+        # (#1706).
+        arg = self._expr(node.args[0], {"kind": "bool"})
         folded = _static_builtin_fold("bool", arg, span, fence=self)
         if folded is not None:
             return folded

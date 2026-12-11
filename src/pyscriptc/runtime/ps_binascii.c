@@ -77,3 +77,42 @@ void ps_bin_hexlify(int64_t n, const char *p, PsBuf *out) {
     out->len = w;
     out->data = q;
 }
+
+/* `bytes.fromhex(text)`: the bytes the hex text spells, ASCII whitespace
+   ignored (CPython 3.11 behaviour: every ASCII whitespace byte skips, not
+   only the spaces between byte pairs). The decode is the unhexlify scan
+   over the non-whitespace bytes. */
+void ps_bytes_fromhex(int64_t n, const char *p, PsBuf *out) {
+    if (n < 0) {
+        ps_raise_cstr(PS_VALUE, "bytes.fromhex length is negative");
+    }
+    char *q = malloc((size_t)n / 2 + 2);
+    if (q == NULL) {
+        abort();
+    }
+    int hi = -1;
+    int64_t w = 0;
+    for (int64_t i = 0; i < n; i++) {
+        char c = p[i];
+        if (c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f') {
+            continue;
+        }
+        int v = ps_bin_hexval(c);
+        if (v < 0) {
+            free(q);
+            ps_raise_cstr(PS_VALUE, "non-hexadecimal number found in fromhex() arg");
+        }
+        if (hi < 0) {
+            hi = v;
+        } else {
+            q[w++] = (char)((hi << 4) | v);
+            hi = -1;
+        }
+    }
+    if (hi >= 0) {
+        free(q);
+        ps_raise_cstr(PS_VALUE, "non-hexadecimal number found in fromhex() arg");
+    }
+    out->len = w;
+    out->data = q;
+}

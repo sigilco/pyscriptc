@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
@@ -218,8 +219,35 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lo._reject_keywords(node)
     if key is not None:
         lam = key
+        if isinstance(lam, ast.Name) and lam.id in {"len", "abs", "str", "int", "float"}:
+            # A first-class single-argument builtin as the key is the lambda
+            # `lambda x: len(x)` spelled short: the parameter passing is
+            # identical, so the synthesis routes through the same lowering
+            # rather than duplicating the key machinery (issue #1641).
+            param = ast.arg(arg="x", annotation=None)
+            lam = ast.fix_missing_locations(
+                ast.copy_location(
+                    ast.Lambda(
+                        args=ast.arguments(
+                            posonlyargs=[],
+                            args=[param],
+                            vararg=None,
+                            kwonlyargs=[],
+                            kw_defaults=[],
+                            kwarg=None,
+                            defaults=[],
+                        ),
+                        body=ast.Call(
+                            func=ast.Name(id=key.id, ctx=ast.Load()),
+                            args=[ast.Name(id="x", ctx=ast.Load())],
+                            keywords=[],
+                        ),
+                    ),
+                    key,
+                )
+            )
         if not isinstance(lam, ast.Lambda):
-            lo.fail(lam, "PS2003", "sorted key= takes an inline lambda")
+            lo.fail(lam, "PS2003", "sorted key= takes an inline lambda or a single-argument builtin")
         args = lam.args
         params = args.posonlyargs + args.args
         variadic = args.vararg or args.kwarg or args.kwonlyargs or args.defaults or any(args.kw_defaults)
@@ -296,18 +324,32 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
         # The block reuses the lambda's own parameter name as the loop
         # variable; a pre-existing local is pinned and restored after.
+        # The loop variable is a fresh temporary, never the lambda's own
+        # parameter name: the key body is a plain expression by the gate
+        # above (no nested lambda or comprehension can shadow the name), so
+        # substituting the parameter in the unparsed body is exact. The
+        # machinery lowers twice for one call, and reusing the parameter
+        # name made the second pass see the first pass's loop variable in
+        # locals as a declaration no valid value ever reached - the save
+        # copy and the str release then read uninitialized memory and the
+        # binary died in the string scan (issue #1729). A fresh temporary
+        # collides with nothing, so no save/restore dance is needed at all.
+        lw = temp("kw")
+        lo.locals[lw] = elem
+
+        def substitute(field: ast.expr) -> str:
+            cloned = copy.deepcopy(field)
+            for sub in ast.walk(cloned):
+                if isinstance(sub, ast.Name) and sub.id == w:
+                    sub.id = lw
+            return ast.unparse(cloned)
+
         lines = [f"{e} = {elems_expr.format(s=s)}"]
-        if saved_w is not None:
-            save_w = temp("save")
-            lo.locals[save_w] = elem
-            lines.append(f"{save_w} = {w}")
         for k in keys:
             lines.append(f"{k} = []")
-        lines.append(f"for {w} in {e}:")
+        lines.append(f"for {lw} in {e}:")
         for pos, k in enumerate(keys):
-            lines.append(f"    {k}.append({ast.unparse(fields[pos])})")
-        if saved_w is not None:
-            lines.append(f"{w} = {save_w}")
+            lines.append(f"    {k}.append({substitute(fields[pos])})")
         lines += [
             f"{n} = len({keys[0]})",
             f"{idx} = []",

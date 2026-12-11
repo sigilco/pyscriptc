@@ -13,8 +13,10 @@ the CPython `TypeError` forms for unknown or missing bindings.
 
 Starred positional operands with a static length lower: `f(*[1, 2])` and
 `f(*(1, 2))` expand into the known signature positionally, so arity errors are
-the ordinary PS1003 count checks. An operand whose length the compiler cannot
-see (a bound list name, a call result) keeps the PS2002 fence.
+the ordinary PS1003 count checks. A runtime-length list operand (a bound list
+name, a call result) binds the static table at run time: the spread evaluates
+once, a length check answers TypeError, and each covered parameter reads its
+element at a static index.
 """
 
 from __future__ import annotations
@@ -148,7 +150,7 @@ def run() -> int:
     assert [arg.kind for arg in call.args] == ["const", "const"]
 
 
-def test_starred_runtime_length_operand_stays_fenced() -> None:
+def test_starred_runtime_length_operand_lowers() -> None:
     mod = lower_source(
         """
 def probe(a: int, b: int) -> int:
@@ -158,8 +160,117 @@ def run() -> int:
     return probe(*xs)
 """
     )
+    assert mod["fences"] == []
+
+
+def test_starred_runtime_length_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "starsplat.py",
+        "\n".join(
+            [
+                "def probe(a: int, b: int, c: int) -> int:",
+                "    return a * 100 + b * 10 + c",
+                "def f() -> int:",
+                "    xs: list[int] = [1, 2, 3]",
+                "    total = probe(*xs)",
+                "    ys: list[int] = [2, 3]",
+                "    return total + probe(1, *ys)",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_spread_over_defaults_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stdef.py",
+        """
+def probe(a: int, b: int = 5) -> int:
+    return a + b
+
+
+def f() -> int:
+    xs: list[int] = [1, 2]
+    ys: list[int] = [1]
+    print(probe(*xs))
+    print(probe(*ys))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_spread_over_defaults_errors_match_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stdefe.py",
+        """
+def probe(a: int, b: int = 5) -> int:
+    return a + b
+
+
+def f() -> int:
+    short: list[int] = []
+    long: list[int] = [1, 2, 3]
+    try:
+        probe(*short)
+    except TypeError:
+        print("short")
+    try:
+        probe(*long)
+    except TypeError:
+        print("long")
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_spread_into_varargs_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stvar.py",
+        """
+def probe(a: int, *rest: int) -> int:
+    total = a
+    for r in rest:
+        total += r
+    return total
+
+
+def f() -> int:
+    one: list[int] = [5]
+    four: list[int] = [1, 2, 3, 4]
+    print(probe(*one))
+    print(probe(*four))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_spread_element_type_mismatch_fences() -> None:
+    mod = lower_source(
+        """
+def probe(a: int, b: str) -> int:
+    return a
+def run() -> int:
+    xs: list[int] = [1, 2]
+    return probe(*xs)
+"""
+    )
     fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert "PS2002" in {fence["code"] for fence in mod["fences"] + fences}
+    assert "PS1003" in {fence["code"] for fence in mod["fences"] + fences}
 
 
 def test_starred_display_arity_mismatch_is_a_count_error() -> None:
@@ -528,3 +639,38 @@ def test_kwargs_with_varargs_matches_cpython(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+def test_starred_tuple_spread_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stup.py",
+        """
+def probe(a: int, b: int) -> int:
+    return a * 10 + b
+
+
+def f() -> int:
+    print(probe(*(1, 2)))
+    t: tuple[int, int] = (3, 4)
+    print(probe(*t))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_tuple_spread_wrong_arity_fences() -> None:
+    mod = lower_source(
+        """
+def probe(a: int, b: int) -> int:
+    return a + b
+def run() -> int:
+    t: tuple[int, int, int] = (1, 2, 3)
+    return probe(*t)
+"""
+    )
+    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
+    assert "PS1003" in {fence["code"] for fence in mod["fences"] + fences}

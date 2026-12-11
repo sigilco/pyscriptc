@@ -398,7 +398,10 @@ def test_self_census_ballpark() -> None:
     # #1677's discriminated-union machinery (the tagged-sum formation in
     # _annotations, the narrowing in _stmt_a and the isinstance tag test in
     # restlower) adds a few hundred lines inside the same ceiling.
-    assert 11_000 <= census["lines"] <= 111_000
+    # The correctness/async wave (#1736): async-with dunder machinery, the
+    # starred-call binding, type-object dispatch, the boolop fence and the
+    # sorted-key fix add ~300 lines of implementation surface.
+    assert 11_000 <= census["lines"] <= 112_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

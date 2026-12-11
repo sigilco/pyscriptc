@@ -458,7 +458,7 @@ class ExprMixin(ExprCompareMixin):
         if isinstance(node, ast.Subscript):
             return self._subscript(node, span, expect)
         if isinstance(node, ast.BoolOp):
-            return self._boolop(node, span)
+            return self._boolop(node, span, expect=expect)
         if isinstance(node, ast.JoinedStr):
             return self._joined(node, span)
         if isinstance(node, (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
@@ -1405,7 +1405,9 @@ class ExprMixin(ExprCompareMixin):
             return self._boolop(node, span_of(node, self.filename), as_cond=True)
         return self._expr(node)
 
-    def _boolop(self, node: ast.BoolOp, span: dict[str, Any], *, as_cond: bool = False) -> dict[str, Any]:
+    def _boolop(
+        self, node: ast.BoolOp, span: dict[str, Any], *, as_cond: bool = False, expect: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
         """Same-type `and`/`or` still yields the operand.
 
         A mixed `and`/`or` lowers as the truthiness of each side joined by bool
@@ -1454,6 +1456,19 @@ class ExprMixin(ExprCompareMixin):
                 right_ok = self._mixed_cond_kind(right["type"]["kind"])
                 if not left_ok or not right_ok:
                     self.fail(node, "PS2004", "and/or across two types is not lowered")
+                if not as_cond and (expect is None or expect.get("kind") != "bool"):
+                    # `int(x or 0)` reads the deciding operand in CPython
+                    # (#1706). The join degrades it to bool here because the
+                    # IR has no tagged union for `T_a | T_b` (epic E3c), so
+                    # only a consumer that provably wants the truthiness -
+                    # a condition or a bool-typed slot - composes honestly.
+                    self.fail(
+                        node,
+                        "PS2004",
+                        "mixed-type and/or in value position returns the deciding operand in CPython, "
+                        "which the IR cannot represent yet (needs tagged unions, epic E3c); "
+                        "if the truthiness is the intent, wrap the join in bool(...) or annotate the slot as bool",
+                    )
                 if typ["kind"] != "bool":
                     bool_temp = self._temp("cond")
                     self.locals[bool_temp] = {"kind": "bool"}
