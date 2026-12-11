@@ -1712,7 +1712,12 @@ class _GeneratorKind(_Kind):
         return [out]
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
-        return [_raise_node("StopIteration", span)]
+        # Terminal-state write, same as the coroutine finish: a completed
+        # frame must read as done, not as suspended at its last point.
+        return [
+            frame.field_set(STATE, _const(DONE, _INT, span), span),
+            _raise_node("StopIteration", span),
+        ]
 
     # --- throw and close (G2b, issue #438) ---------------------------------
 
@@ -1859,7 +1864,17 @@ class _CoroutineKind(_Kind):
         return [out]
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
-        return [_return_node(_const(COMPLETE, _INT, span), span)]
+        # The completion writes the terminal state: the suspension copy-out
+        # writes the point id before the child is even polled, so a frame
+        # whose await then completes inline (and whose body completes in the
+        # same drive) would otherwise keep the point id — and a re-poll of
+        # the completed frame (the loop woke the awaiter, which re-polls as
+        # designed) would resume it mid-body as a zombie instead of hitting
+        # the done early-exit (#1737).
+        return [
+            frame.field_set(STATE, _const(DONE, _INT, span), span),
+            _return_node(_const(COMPLETE, _INT, span), span),
+        ]
 
 
 _KINDS: dict[str, _Kind] = {"generator": _GeneratorKind(), "coroutine": _CoroutineKind()}
