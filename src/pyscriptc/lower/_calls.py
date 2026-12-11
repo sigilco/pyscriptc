@@ -902,6 +902,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _fill_args(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
         self._expand_kwdisplay(node)
         node.args = self._expand_starred(node)
+        if any(isinstance(arg, ast.Starred) for arg in node.args):
+            return self._fill_list_splat(node, params, what)
         if any(kw.arg is None for kw in node.keywords):
             return self._fill_dict_splat(node, params, what)
         var_index = next(
@@ -1215,7 +1217,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 isinstance(elt, ast.Starred) for elt in operand.elts
             )
             if not display:
-                self.fail(arg, "PS2002", "starred calls are not lowered")
+                # A runtime-length operand (a bound list name, a call
+                # result) stays in the argument list: `_fill_args` routes
+                # the call to `_fill_list_splat`, which binds the static
+                # parameter table against the runtime sequence the way
+                # `_fill_dict_splat` binds it against a runtime dict.
+                expanded.append(arg)
+                continue
             expanded.extend(operand.elts)
         return expanded
 
@@ -1250,6 +1258,124 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(key_node, "PS2002", kwargs_call_note())
                 keywords.append(ast.keyword(arg=key_node.value, value=val_node))
         node.keywords = keywords
+
+    def _fill_list_splat(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
+        """Fill a call whose positional tail arrives in one runtime list.
+
+        The compiler cannot know the sequence length, but it knows the
+        callee's parameter table. The static prefix fills its slots, the
+        spread evaluates once into a temporary, a runtime length check
+        answers TypeError the way CPython's argument binding does, and
+        each covered parameter reads its element at a static index. The
+        supported shape is exact: no variadic parameters, no defaults
+        under the spread, and no keyword naming a positional parameter -
+        each of those makes the binding depend on the runtime length in
+        ways the slice does not yet replay, so they keep the fence.
+        """
+        span = span_of(node, self.filename)
+        stars = [index for index, arg in enumerate(node.args) if isinstance(arg, ast.Starred)]
+        if len(stars) != 1:
+            self.fail(node, "PS2002", "one positional spread is lowered in a call")
+        star_index = stars[0]
+        star_node = node.args[star_index]
+        assert isinstance(star_node, ast.Starred)
+        if any(param.get("vararg") or param.get("kwarg") for param in params):
+            self.fail(star_node, "PS2002", "a positional spread into variadic parameters is not lowered")
+        kwonly_start = next((index for index, param in enumerate(params) if param.get("kwonly")), len(params))
+        positional = params[:kwonly_start]
+        kwonly = params[kwonly_start:]
+        prefix = node.args[:star_index]
+        if len(prefix) > len(positional):
+            self.fail(node, "PS1003", f"{what} expects {len(positional)} argument(s)")
+        pos_names = {param["name"] for param in positional}
+        for kw in node.keywords:
+            assert kw.arg is not None
+            if kw.arg in pos_names:
+                self.fail(kw, "PS2002", "a keyword over a positional parameter is not lowered in a starred call")
+            if kw.arg not in {param["name"] for param in kwonly}:
+                self.fail(kw, "PS2003", f"unexpected keyword argument {kw.arg}")
+        covered = positional[len(prefix) :]
+        if any("default" in param or "factory" in param for param in covered):
+            self.fail(star_node, "PS2002", "a positional spread over defaulted parameters is not lowered")
+        # The prefix evaluates in source order before the spread: CPython
+        # evaluates the arguments left to right, so the spread expression
+        # is lowered after the prefix even though the length check and the
+        # extraction emit ahead of the call.
+        args: list[dict[str, Any] | None] = []
+        for index, arg_node in enumerate(prefix):
+            value = self._expr(arg_node, positional[index]["type"])
+            if _node_kind(value) not in {"const", "name"}:
+                # Pin the prefix in source order: the spread temporary and
+                # the length check emit into the prelude, and a call node
+                # left inline would evaluate after them no matter when it
+                # lowered - the effect order would invert.
+                temp = self._temp("arg")
+                self.locals[temp] = value["type"]
+                self.prelude.append(_assign(temp, value, span))
+                value = _name(temp, value["type"], span)
+            args.append(value)
+        spread = self._expr(star_node.value)
+        spread_t = spread["type"]
+        if _type_kind(spread_t) != "list":
+            self.fail(star_node, "PS2002", "a positional spread takes a list[T]")
+        elem_t = spread_t["elem"]
+        for param in covered:
+            if not types_equal(elem_t, param["type"]):
+                self.fail(
+                    star_node,
+                    "PS1003",
+                    f"the spread element type does not match parameter {param['name']} of {what}",
+                )
+        spread_name = self._temp("spr")
+        self.locals[spread_name] = spread_t
+        self.prelude.append(_assign(spread_name, spread, span))
+        spread_ref = _name(spread_name, spread_t, span)
+
+        def raise_type(message: dict[str, Any]) -> dict[str, Any]:
+            return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
+
+        length_mismatch = _compare(
+            "!=",
+            _len_call(spread_ref, span),
+            _const_int(len(covered), span),
+            span,
+        )
+        message = _const_str(f"{what}() argument count does not match the spread length", span)
+        check = node_to_dict(
+            _ir.if_stmt(
+                dict_to_node(length_mismatch),
+                [dict_to_node(raise_type(message))],
+                [],
+                _mk_span(span),
+            )
+        )
+        self.prelude.append(check)
+        for position in range(len(covered)):
+            element = _item(spread_ref, _const_int(position, span), elem_t, span)
+            args.append(element)
+        kw_values: dict[str, dict[str, Any]] = {}
+        for kw in node.keywords:
+            target = next(param for param in kwonly if param["name"] == kw.arg)
+            value = self._expr(kw.value, target["type"])
+            if not types_equal(value["type"], target["type"]):
+                self.fail(node, "PS1003", f"argument {kw.arg} of {what} has the wrong type")
+            if _node_kind(value) not in {"const", "name"}:
+                # Pin in evaluation order the way the prefix pins: the
+                # keyword writes after the spread in CPython's order, and
+                # an inline call node would evaluate at the call site.
+                temp = self._temp("arg")
+                self.locals[temp] = value["type"]
+                self.prelude.append(_assign(temp, value, span))
+                value = _name(temp, value["type"], span)
+            kw_values[kw.arg] = value
+        for param in kwonly:
+            got = kw_values.get(param["name"])
+            if got is None:
+                if "default" not in param and "factory" not in param:
+                    self.fail(node, "PS1003", f"{what} expects keyword argument {param['name']}")
+                got = param.get("default")
+            args.append(got)
+        return [arg for arg in args if arg is not None]
 
     def _fill_dict_splat(self, node: ast.Call, params: list[dict[str, Any]], what: str) -> list[dict[str, Any]]:
         """Fill a call whose keywords arrive in one runtime `dict[str, T]`.
