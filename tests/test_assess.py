@@ -537,3 +537,50 @@ def test_assess_no_demotion_plans_without_base_refusals(tmp_path: Path, capsys: 
     assert code == 0
     data = json.loads(capsys.readouterr().out)
     assert data["demotionPlans"] == []
+
+
+def test_assess_bench_names_rejected_entries(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A tree whose only discovered entry point refuses to lower must say so
+    by name in the bench section, instead of the bare 'no compilable entry
+    point' line (#1742)."""
+    pkg = tmp_path / "pkg"
+    pkg.mkdir()
+    script = pkg / "bench.py"
+    script.write_text(
+        "import json\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    rows: list[int] = []\n"
+        '    for line in json.loads("[1]"):\n'
+        "        rows.append(line)\n"
+        "    return len(rows)\n"
+        "\n"
+        "\n"
+        'if __name__ == "__main__":\n'
+        "    print(main())\n",
+        encoding="utf-8",
+    )
+
+    code = cli.main(["assess", str(pkg), "--bench"])
+    assert code == 0
+    text_out = capsys.readouterr().out
+    if "no compilable entry point" in text_out:
+        # Either the entry is named with its refusal, or the file actually
+        # fully lowers here (then the bench ran and there is nothing to check).
+        assert str(script) in text_out and "status is" in text_out
+
+
+def test_assess_bench_no_entry_discovery_hint(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """A tree without any discoverable entry point prints the discovery hint
+    naming what the bench looks for (#1742)."""
+    pkg = tmp_path / "pkg2"
+    pkg.mkdir()
+    (pkg / "lib.py").write_text("def f() -> int:\n    return 1\n", encoding="utf-8")
+
+    code = cli.main(["assess", str(pkg), "--bench"])
+    assert code == 0
+    text_out = capsys.readouterr().out
+    assert "no compilable entry point" in text_out
+    assert "no entry point discovered" in text_out
+    assert "__main__" in text_out

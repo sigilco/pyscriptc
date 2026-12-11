@@ -737,14 +737,25 @@ def assess(
     # 7. Compilable entry points
     entry_points = _discover_entry_points(target)
     compilable_entries: list[Path] = []
+    rejected_entries: list[tuple[Path, str]] = []
     for entry in entry_points:
         entry_resolved = str(entry.resolve())
         matching_file = next((f for f in file_results if f["absolutePath"] == entry_resolved), None)
         if matching_file is not None:
             if matching_file["status"] == STATUS_FULLY:
                 compilable_entries.append(entry)
+            else:
+                reason = f"status is {matching_file['status']}"
+                grouped = matching_file.get("groupedFences") or {}
+                unsupported = grouped.get("unsupported-construct") or []
+                if unsupported:
+                    first = unsupported[0]
+                    reason += f"; first fence line {first.get('line')}: {first.get('code')} {first.get('message')}"
+                rejected_entries.append((entry, reason))
         elif not file_results or all(f["status"] == STATUS_FULLY for f in file_results):
             compilable_entries.append(entry)
+        else:
+            rejected_entries.append((entry, "the entry is not part of the assessed file set"))
 
     oracle: verify.Oracle | None = None
     if bench or verify_diff:
@@ -921,6 +932,7 @@ def assess(
         "demotionPlans": unique_plans,
         "notes": island_notes,
         "compilableEntries": [str(e) for e in compilable_entries],
+        "rejectedEntries": [[str(e), why] for e, why in rejected_entries],
         "verify": verify_receipts if verify_diff else None,
         "bench": bench_results if bench else None,
     }
@@ -1281,6 +1293,11 @@ def render_text(
         lines.append("Benchmark:")
         if not bench_list:
             lines.append("  (no compilable entry point to benchmark)")
+            for entry, why in report.get("rejectedEntries", []):
+                lines.append(f"    {entry}: {why}")
+            if not report.get("rejectedEntries"):
+                lines.append("    no entry point discovered: the bench looks for a top-level main.py,")
+                lines.append('    __main__.py or a script with an `if __name__ == "__main__"` guard')
         for b in bench_list:
             b_entry: str = b["entry"]
             if "error" in b:
