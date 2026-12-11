@@ -70,6 +70,9 @@ typedef struct PsHttpReq {
     int64_t headers_len;
     char *body;
     int64_t body_len;
+    /* The read cursor: rfile.read(n) consumes the body, so the clamp is
+       against what remains, not the whole body (issue #1700). */
+    int64_t body_off;
 } PsHttpReq;
 
 /* The response record: the status line and the header block the handler
@@ -208,8 +211,13 @@ void ps_httpreq_rfile_read(void *box, int64_t n, PsBuf *out) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    int64_t take = req->body_len < n ? req->body_len : n;
-    ps_buf_copy(out, req->body, take);
+    int64_t left = req->body_len - req->body_off;
+    if (left < 0) {
+        left = 0;
+    }
+    int64_t take = left < n ? left : n;
+    ps_buf_copy(out, req->body + req->body_off, take);
+    req->body_off += take;
 }
 
 /* ----- the response record ----- */
