@@ -282,6 +282,7 @@ MOBILE_EXCLUDED_SYMBOLS: dict[str, str] = {
     "ps_httpreq_path": "httpsrv",
     "ps_httpreq_body": "httpsrv",
     "ps_httpreq_header": "httpsrv",
+    "ps_httpreq_header_hit": "httpsrv",
     "ps_httpreq_headers": "httpsrv",
     "ps_httpreq_rfile": "httpsrv",
     "ps_httpreq_rfile_read": "httpsrv",
