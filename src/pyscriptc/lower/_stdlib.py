@@ -50,11 +50,11 @@ from pyscriptc.lower._core import (
     _make_const,
     _mk_span,
     _mk_type,
-    _type_rt,
     _module_closed,
     _name,
     _raw_const,
     _show,
+    _type_rt,
     module_needs_slot,
 )
 from pyscriptc.lower._misc_emit import _one_identity_note
