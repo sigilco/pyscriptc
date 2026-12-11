@@ -251,3 +251,34 @@ print(f())
     mod = lowerer.module(ast.parse(source))
     names = {fn["name"] for fn in mod["functions"]}
     assert "main" not in names and "__entry__" not in names
+
+
+def test_module_class_annotation_never_fences_not_lowered() -> None:
+    # Issue #1670: the binding scan runs before the class collection, so an
+    # annotation naming one of the module's own classes used to fence PS1106
+    # "names a type that is not lowered" — a wrong-layer lie, since the class
+    # lowers fine. The scan resolves the annotation optimistically now, and
+    # the fence the binding earns is about the value, never about the class.
+    mod = lower_source(
+        """
+from dataclasses import dataclass
+
+@dataclass
+class Rec:
+    name: str
+
+r: Rec = Rec(name="abc")
+"""
+    )
+    assert "names a type that is not lowered" not in {f["message"] for f in mod["fences"]}
+
+
+def test_unknown_annotation_still_fences_not_lowered() -> None:
+    # The optimistic resolution is scoped to the module's own classes: a name
+    # nothing defines keeps the exact PS1106 it always raised.
+    mod = lower_source(
+        """
+r: Nope = 5
+"""
+    )
+    assert "the annotation Nope names a type that is not lowered" in {f["message"] for f in mod["fences"]}

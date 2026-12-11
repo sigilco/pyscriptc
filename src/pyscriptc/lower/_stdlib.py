@@ -50,6 +50,7 @@ from pyscriptc.lower._core import (
     _make_const,
     _mk_span,
     _mk_type,
+    _type_rt,
     _module_closed,
     _name,
     _raw_const,
@@ -1484,7 +1485,22 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 if self._is_type_alias_stmt(stmt):
                     self._declare_type_alias(stmt.target.id, stmt.value, stmt)
                     return
-                typ = self._annotation(stmt.annotation)
+                try:
+                    typ = self._annotation(stmt.annotation)
+                except Fence:
+                    # The binding scan runs before the class collection, so
+                    # an annotation naming one of the module's own classes
+                    # would fence PS1106 for pass ordering alone (issue
+                    # #1670). Resolve it optimistically instead: the binding
+                    # logic then answers the honest verdict for the value
+                    # (a constructor call is no module constant) instead of
+                    # the wrong-layer lie that the class is not lowered.
+                    if not (
+                        isinstance(stmt.annotation, ast.Name)
+                        and self._module_class_name(stmt.annotation.id) is not None
+                    ):
+                        raise
+                    typ = _type_rt({"kind": "class", "name": self._module_class_name(stmt.annotation.id)})
                 is_call = isinstance(stmt.value, ast.Call)
                 shape = stmt.value.func if is_call else None
                 is_pattern_call = (
