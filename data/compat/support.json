@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-10",
-  "commit": "5fb77e2f15ef4b77b5f8210ef417c11f53f5e12e",
+  "generated": "2026-12-11",
+  "commit": "859cc349ef8929772eff63a716be4cd34a490f70",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
