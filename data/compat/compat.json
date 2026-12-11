@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3334
+    "fences": 3333
   },
   "builtins": [
     {
@@ -2464,14 +2464,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 617,
-        "native": 387,
+        "native": 388,
         "island": 2,
-        "blocked": 228
+        "blocked": 227
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 505,
+      "fences": 504,
       "definitions": 617,
-      "fenced_definitions": 213,
+      "fenced_definitions": 212,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2483,13 +2483,13 @@
         },
         {
           "family": "construct-other",
-          "count": 50
+          "count": 49
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 294
+          "count": 293
         },
         {
           "code": "PS1106",
@@ -2807,7 +2807,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1646,
+      "count": 1645,
       "packages": 18
     },
     {
@@ -3029,7 +3029,7 @@
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3334
+      "fences": 3333
     }
   ]
 }

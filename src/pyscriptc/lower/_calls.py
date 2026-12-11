@@ -2088,7 +2088,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         self._reject_keywords(node)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "bool expects 1 argument(s)")
-        arg = self._expr(node.args[0])
+        # The argument is consumed for its truthiness, so the join inside a
+        # mixed `bool(x or 0)` is the degradation the consumer asked for
+        # (#1706).
+        arg = self._expr(node.args[0], {"kind": "bool"})
         folded = _static_builtin_fold("bool", arg, span, fence=self)
         if folded is not None:
             return folded
