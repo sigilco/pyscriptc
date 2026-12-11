@@ -118,9 +118,14 @@ jobs:
 
       # ccache is content addressed (preprocessed source plus flags), so a restored
       # cache can only miss, never return a stale object. Nuitka picks ccache up from PATH.
+      # The step normally completes in seconds; on macOS it shells out to
+      # `brew install ccache`, and a brew/ghcr flake hangs it for hours
+      # otherwise (issue #1721). A hang here can only ever be the install,
+      # never real cache work, so failing fast is always the right answer.
       - name: ccache
         if: runner.os != 'Windows'
         uses: hendrikmuhs/ccache-action@v1.2
+        timeout-minutes: 5
         with:
           key: nuitka-${{ matrix.target }}-${{ hashFiles('uv.lock', 'packaging/build.sh') }}
           restore-keys: nuitka-${{ matrix.target }}-
