@@ -406,3 +406,57 @@ def test_bare_tuple_still_fences_ps1106(tmp_path: Path) -> None:
     path = write_case(tmp_path, "bare_tuple.py", source)
     got = compile_run(tmp_path, path, "main")
     assert "PS1106" in got.stderr
+
+
+def test_shared_start_read_never_answers_the_enclosing_type(tmp_path: Path) -> None:
+    # Issue #1702: `data["y"] is None` nests the read under the compare at the
+    # same start position. Before the span-keyed bridge the position lookup
+    # answered the compare's bool for the subscript read, and the bool-typed
+    # `is None` comparison constant-folded to a wrong answer in the binary.
+    # The read must now either prove its own type or keep the PS1107 fence -
+    # never compile to a folded constant.
+    source = "\n".join(
+        [
+            "import json",
+            "",
+            "def probe(data: dict) -> None:",
+            "    if data['y'] is None:",
+            "        print('true')",
+            "    else:",
+            "        print('false')",
+            "",
+            "def run() -> int:",
+            "    value: object = json.loads('{\"y\": null}')",
+            "    if isinstance(value, dict):",
+            "        probe(value)",
+            "    return 0",
+            "",
+            "run()",
+        ]
+    )
+    path = write_case(tmp_path, "shared_start_read.py", source)
+    got = compile_run(tmp_path, path, "run")
+    assert "PS1107" in got.stderr
+
+
+def test_shared_start_read_with_proven_type_byte_matches(tmp_path: Path) -> None:
+    # The same nesting against a concretely typed dict: the read proves its
+    # own int, the comparison lowers, and the binary byte-matches the oracle.
+    source = "\n".join(
+        [
+            "def probe(data: dict[str, int]) -> None:",
+            "    if data['y'] is None:",
+            "        print('none')",
+            "    else:",
+            "        print('some')",
+            "",
+            "def main() -> int:",
+            "    probe({'y': 1})",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "shared_start_proven.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main")
