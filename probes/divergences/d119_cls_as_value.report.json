@@ -1,0 +1,26 @@
+{
+  "target": "probes/divergences/d119_cls_as_value.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "main": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "main": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

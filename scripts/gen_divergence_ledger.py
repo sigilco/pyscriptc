@@ -375,6 +375,14 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#118",
     ),
     _row(
+        "D119",
+        "cls as a value is the raw compile-time class id: id equality is class identity and "
+        "int-keyed registration is exact, but printing shows the integer and the class-shaped uses "
+        "of a stored id fence through the int static type",
+        "d119_cls_as_value.py",
+        docs=f"{DOC}#119",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
