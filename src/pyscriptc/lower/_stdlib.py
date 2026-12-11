@@ -1563,6 +1563,28 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     )
                 elif not typ.get("optional"):
                     self._expect(stmt, value["type"], typ, stmt.target.id)
+                if stmt.target.id in self.global_slots and not self.global_slots[stmt.target.id].get("call"):
+                    # `count: int = 0` under a `global count` declaration is
+                    # the same binding the bare assign serves: the slot
+                    # activates and the constant emits as a ps_global_set_*
+                    # initializer, or every mutation the function writes
+                    # would land in a slot no read ever consults - the
+                    # constant replay inlines the initializer's value.
+                    target_name = stmt.target.id
+                    if self._script_line is not None and stmt.lineno > self._script_line:
+                        self.fail(stmt, "PS2002", "a module global initializer must precede script statements")
+                    if value["kind"] != "const" or value["type"].get("kind") not in {"str", "int", "float"}:
+                        self.fail(stmt, "PS2002", "a module global initializer must be a str, int or float constant")
+                    slot = self.global_slots[target_name]
+                    if slot.get("type") is None:
+                        slot["type"] = value["type"]
+                    elif not types_equal(slot["type"], value["type"]):
+                        self.fail(stmt, "PS2002", f"global {target_name} is already bound")
+                    if not slot.get("active"):
+                        self._activate_slot(target_name, stmt)
+                    init = self._global_set(target_name, value, span_of(stmt, self.filename))
+                    self.global_inits.append(init["expr"])
+                    return
                 self._store_constant(stmt.target.id, value, stmt)
                 return
             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
