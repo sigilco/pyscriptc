@@ -337,7 +337,12 @@ def test_module_instance_rebind_through_global(tmp_path: Path) -> None:
 def test_annotated_bool_call_fences_honestly(tmp_path: Path) -> None:
     """A type the slot layer cannot represent fences instead of replaying
     the constant - the replay would re-run the call at every read."""
-    path = write_case(tmp_path, "boolcall.py", "def pick() -> bool:\n    return True\nb: bool = pick()\n\n\ndef read() -> bool:\n    return b\n\n\nprint(read())\n")
+    path = write_case(
+        tmp_path,
+        "boolcall.py",
+        "def pick() -> bool:\n    return True\nb: bool = pick()\n\n\n"
+        "def read() -> bool:\n    return b\n\n\nprint(read())\n",
+    )
     out = str(tmp_path / "boolcall.bin")
     got = run_cli("compile", str(path), "--emit", "bin", "-o", out)
     assert got.returncode != 0
