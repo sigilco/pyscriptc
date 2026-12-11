@@ -1,5 +1,285 @@
 # Changelog
 
+## [0.11.0] - 2026-12-11
+
+v0.11.0 turns pyscriptc into a service compiler. The typed-parse model landed slice by slice until `json.loads` under a class annotation parses straight into the struct, the `serve()` framework composes validated routes at compile time behind the FastAPI decorator spelling, and a compiled binary can serve an endpoint whose handler calls a live LLM API over TLS. The language itself took the largest step since the project started: discriminated unions are a real tagged-sum type, operators dispatch to user-class dunders, and the walrus, dict unpacking, literal constructor fields, global mutation and exhaustive-match return flow all lower. Programs embed back into stock CPython as abi3 extension modules importing on 3.11 through 3.14, and the compiler itself now runs natively on Windows.
+
+### Highlights
+
+- **The compile-native service shape lands:** `serve()` composes routes at compile time behind the FastAPI decorator spelling, with query-parameter extraction, compile-time middleware hooks, response-header hooks, status codes and a raw-body escape hatch (#1682). The reference receipt: one static binary serving a validated `POST /ask` endpoint whose handler calls a live LLM API over TLS.
+- **Typed parse becomes the model:** `json.loads` under a class annotation parses directly into the struct (#1668), growing slice by slice through optional, scalar-list and nested-model arms (#1669), fused annotated constraints (#1671, #1674), Literal field arms (#1673) and dynamic-value iteration (#1672); `orjson.dumps` serializes a model straight off the struct (#1675, #1683), including list-of-model fields both directions.
+- **Discriminated unions are a real type:** `Cat | Dog` forms a tagged sum with construction, return and argument boxing, isinstance as tag test and branch narrowing (#1687), and the typed parse reads discriminator keys into union fields (#1689).
+- **The language wave:** arithmetic operators dispatch to user-class dunders including in-place and reflected arms (#1691, #1695), the walrus binding lowers with if-tests in evaluation order (#1690), dict displays unpack left to right (#1692), constructor fields infer from literal assignments (#1694), identity numeric conversions lower (#1693), annotated module scalars bind under `global`, and exhaustive matches read as exhaustive in the return-flow scan.
+- **Extension modules import on CPython 3.11 through 3.14 from one artifact** (#1656, #1685): the abi3 floor drops to 3.11 with the import matrix verified in CI — a pyscriptc-compiled validation module inside a stock FastAPI+uvicorn app runs the validate-serialize roundtrip 2.2x faster than pydantic.
+- **The compiler runs natively on Windows** (#1681), compiling emitted programs through zig with the runtime surface verified (#1667).
+- **Annotated metadata survives** onto dataclass field entries (#1662), non-literal module constants evaluate once at module init (#1665), and the json runtime scans strings once with floats parsed through a stack buffer (#1663).
+
+### Receipt
+
+- Visible corpus score on the release parent (`nightly` visible-score job, run 48665895663, CPython 3.14.9 oracle): 13,851 probes scored, 2,564 pass, 9,741 fence, 1,448 excluded, 57 crash, 35 wrong-output, 6 build-error, weighted pass 1903.3. The 0.10.0 release measured 1,727 pass and weighted pass 1026.3 - pass count grew 48% and the weighted score 85% in one cycle.
+- Self-host fences (`tests/census_pins/` pin sum): 3,740 at v0.10.0 and 4,290 on the release parent. The sum grows because the new language features and the service framework add self-host code; it is not a quality score.
+- Boxed ledger window (`mise run boxed:cost`, newest window 98c219e39c74..bdbda61217e3, 10 commits): code 4.4%, churn 0.0%, bugs 0.0%, tax 0.0%, drop flag false.
+- Release rehearsal on the release parent `7c46cf5a9d687027470ee27ee37d83633c6035e5` (run 48695684589): the build matrix, smoke and wheel verify pass.
+
+### Features
+- bind annotated module scalars under a global declaration
+- dispatch operators to the reflected dunders second
+- unpack dicts in displays left to right
+- infer constructor fields from literal assignments
+- lower the identity numeric conversions
+- dispatch augmented assignment to the in-place dunders
+- dispatch arithmetic operators to user-class dunders
+- the walrus binding, with if-tests lowered in evaluation order
+- parse and dump discriminated-union model fields (#1677 slice 2)
+- discriminated unions of model classes as tagged sums (slice 1)
+- the abi3 floor drops to CPython 3.11 (#1685)
+- serialize list-of-model fields off the struct
+- parse list-of-model fields, and runtime-valued request headers
+- serialize models straight off the struct through orjson.dumps (#1683)
+- the raw-body escape hatch
+- response-header hooks
+- compile-time middleware hooks
+- the FastAPI decorator spelling and status codes
+- compile emitted programs natively on a Windows host through zig (#1681)
+- query-parameter extraction
+- dispatch the do_PUT, do_DELETE and do_PATCH verbs
+- the serve() compile-time route composition
+- the dumps mirror - serialize a model straight off the struct (#1675)
+- fuse the Field pattern constraint into the typed parse (#1674)
+- Literal field arms in the typed-parse model (#1673)
+- fuse annotated constraints into the typed parse (#1671)
+- optional, scalar-list and nested-model arms in the typed-parse model (#1669)
+- parse json.loads under a class annotation directly into the struct (#1668)
+- preserve Annotated metadata on dataclass field entries (#1662)
+- the CPython extension-module output mode (--emit ext) (#1656)
+- multi-target tier examples + the wasm wheel packaging fix (#1488) (#1478)
+- integration wave 3 (scalar numerics, rindex, isidentifier, strip/replace optional args) (#1642)
+- the versioned browser-compiler wasm bundle (#1645)
+- copy-box concrete scalar containers into the dynamic sum (#1618)
+- lower re.finditer and Pattern.finditer as the materialized match list
+- copy-box concrete scalar containers into the dynamic sum
+- lower html.unescape with the full HTML5 table
+- dynamic equality and inferred json typing
+- count explain tier usage (#1580)
+- landing hero, measured bars, terminal replay and section order (#1572) (#1576)
+- examples funnel and playground install panel (#1577)
+- shell polish for navbar, theme switch, footer and mobile spacing (#1574)
+- playground on the shared shell with gated WASM compiler (#1536 slice 9) (#1553)
+- scripted terminal preview on the landing (#1535 slice 8) (#1551)
+- agent-first setup prompt, agent.md and pyscriptc skill (#1534 slice 7) (#1549)
+- compare index and per-tool pages (#1533 slice 6) (#1548)
+- landing editor with preset selector and compiler-verified output (#1530 slice 3) (#1547)
+- rebuild the compat page as a searchable coverage explorer (#1544)
+- /examples page with real compiled-program cards (#1532) (#1545)
+- landing sections for hero, gains, taxonomy, measured, FAQ and CTA (#1529 slice 2) (#1543)
+- theme shell — tokens, light/dark toggle, pill nav, footer (#1528 slice 1) (#1539)
+- enable warm live compiler preview (#1527)
+- add foreign delegate target surface
+- gate custom capability manifests
+- add asymmetric signing primitives
+- add OpenSSL primitive backend pilot
+- consolidate client semantics on libcurl
+- add pilot capability provenance contract
+- add string and byte binding ABI
+- refuse island-crossing foreign bindings
+- stage locked dependency artifacts into island bundles
+- route console scripts through the main compile pipeline
+- offload-boundary report for divergence-59 cascades (#1458)
+- add the application receipt runner and versioned schema
+- add app receipt scenario manifests and dependency providers
+- select locked wheel artifacts for bundle targets
+- describe the bundle runtime target in the runtime lock
+- enable FTS5 in the pyscriptc-sqlite adapter
+- consume existing dependency manifests and locks
+- add the dependency-source key
+- named PS4305 diagnostic when a native Windows compile is attempted
+- the call-site type pins are the default (slice A) (#1420)
+- the strong receipt, a pure dependency compiles from source and matches CPython (#415) (#1410)
+- @specialize and the specialization report (#1309) (#1409)
+- the data formats over code points (#477, S5) (#1408)
+- G2b generator throw/close semantics with GeneratorExit (#438) (#1407)
+- __setattr__ writes lower to a direct hook call with a constant name (#436, D3) (#1405)
+- typing.NamedTuple class base as a tuple record (construct, field read, unpack) (#1402)
+- property setters lower, c.a = v dispatches to the setter (#439, D4a) (#1401)
+- str() of a dynamic value, a dynval class attribute and defaults (#1226) (#1395)
+- G3b pass-through decorators and nested generator defs lifted with closure capture (#442) (#1400)
+- the O3b container, iter and with protocol dispatch for user classes (#446) (#1399)
+- the strictness levels of the typing quality lane (#1315) (#1396)
+- a shape-aware first-run toolchain hint instead of a hard ziglang dependency (#1291) (#1391)
+- S4 ps_unicode over code points with generated full-range tables (#476) (#1394)
+- functools.cached_property instance slot with first-read compute (D4b, #440) (#1388)
+- tuple dict keys for setitem, get and in (#1368) (#1390)
+- generator methods, self as a copy-in/copy-out frame local and the frame crossings (G3a, #441) (#1389)
+- a None-initialised local widens to T | None from its later typed bindings (#1370) (#1387)
+- the enum member surface, the StrEnum and flag bases (O5a, #451) (#1384)
+- static protocol dispatch for compare, ordering, hash, bool and format (O3a, #445) (#1381)
+- per-target probe receipts, the nightly JSON and the static table page (#1380)
+- O2b - the cheap class-field refusals lift (constant defaults in any order, tuple defaults, the Optional class attribute) (#1379)
+- classmethod calls deliver the class as a compile-time class id (fixes divergence 10) (#1378)
+- G2a - yield as an expression lowers, the send receipt byte-matches CPython (#1377)
+- the sqlite3 subset for a job queue (#1343) (#1374)
+- Popen env=, cwd=, start_new_session= and text mode (#1344) (#1376)
+- nargs= on add_argument and the remaining subparser surface (#1373) (#1375)
+- the Popen child-handle surface (pid, poll, wait, signals, incremental pipes) (#1366)
+- the subparser surface (#1346) (#1371)
+- SIGTERM/SIGINT handlers that call a compiled function (#1347) (#1365)
+- a pure-dependency IR cache keyed by wheel hash and compiler version (#1364)
+- lower the issue #493 tail (dist, ulp, nextafter, modf, frexp, ldexp, expm1, log1p, fma, sumprod) (#1358)
+- the log pipeline reference app, the CPU-bound beta showcase (#1361)
+- the numeric tower and container algebra match CPython (#504) (#1357)
+- a differential probe lane in the nightly that byte-compares against CPython (#523) (#1362)
+- UTF-8 text I/O default, strict at the OS boundaries (#478) (#1355)
+- the residual TypeVar shapes for #412 — tuple fields, the homogeneous tuple, the lazy bound (#1356)
+- close the M1 gaps of #496 (axis argmin/argmax, the dtype alias, the demo) (#1353)
+- the math surface completion widens the closed surface (#493) (#1350)
+- lower asyncio.to_thread as a synthesized coroutine frame (#1352)
+- OrderedDict and defaultdict in the value form, over the closed collections subset (#1351)
+- named events for the dependency and package paths (deps.*, package.*) (#1349)
+- N3 small-gaps batch - enum-as-int, enum subclass, bool fields, one-field tuples (#1329)
+- per-class island demotion plans for the class-base wall (#1326)
+- route the @island marker definitions to the island lane (#1322)
+- per-base-kind census of the PS2002 class-base fences (#1324)
+- add the inert pyscriptc._annotations shadow module (Refs #1306) (#1321)
+- the inference coverage report as infer --report (#1304) (#1320)
+- the asyncio.start_server server surface lowers (issue #1281) (#1300)
+- time.process_time, json bytes input and ensure_ascii=False (#503, #495) (#1299)
+- accept any CPython 3.14.x oracle silently and opt in to an older one (#1294)
+- the http.server handler surface lowers (the loopback subset, issue #1270) (#1295)
+- open_connection and the StreamReader / StreamWriter pair (#1281) (#1288)
+- island-side type promotion, isinstance narrows an object value into its arm (#1287)
+- dataclasses.field(default_factory=...) lowers to a per-instance default (#1286)
+- add --version and -V (#1284)
+- the blocking TCP surface (bind, listen, accept, connect, recv, send) (#1275)
+- the email builder surface (EmailMessage, set_content, as_string) (#1272)
+- subprocess stdout/stderr pipes and Process.communicate (#1266) (#1271)
+- json.loads into the tagged dynamic value and its print (#1267) (#1269)
+
+### Performance
+- scan json strings once and parse floats through a stack buffer (#1663)
+- vectorize the ascii scan behind every str op (#1626)
+- vectorize the ascii scan behind every str op
+- gc unused runtime sections (#1568)
+- narrow browser compiler kernel payload (#1542)
+- minimize browser compiler payload (#1526)
+- the per-module fact cache takes the repeat compile off the checker (issue #1318) (#1327)
+- the compile-time inference suite, report-only (issue #1319) (#1328)
+- the skip fast path takes the engine out of annotated trees (issue #1317) (#1325)
+
+### Fixes
+- read a constant-true branch as taken in the return-flow scan
+- re-pin the tir baseline for the language wave from the canonical CI generator
+- re-pin the tir baseline from the canonical CI generator
+- unresolvable union arms keep the erasure, and regenerate the fence surface
+- mangle the per-route extraction slots
+- strip the query string before the segment match
+- iterate list[dynval] and len() of a dynamic value (#1672)
+- open files in CRT binary mode and verify the windows runtime surface (#1667)
+- evaluate non-literal module constants once at module init (#1665)
+- match the re runtime declares to their C signatures (#1654)
+- record self-disagreeing oracle probes as flaky in calibration (#1652)
+- rebase the native plane's frozen program paths onto the staged data tree (#1649)
+- regenerate the tir baseline under the pinned 3.14.9 oracle (#1648)
+- lower the ascii encode and decode codecs
+- lower the latin-1 encode and decode codecs
+- answer the case predicates from the generated case tables
+- ride data-carrying programs on the whole-program island
+- declare the nightly score source in the regenerated file
+- carry the nightly language rows through the union regeneration
+- answer str.isprintable from the category table
+- report scan errors in CPython's words and positions (#1622)
+- type sorted of a set as the element list (#1623)
+- answer the str digit predicates from the Unicode tables
+- release pin-rescued definitions from the island plan
+- append through subscript and call receivers
+- answer the str is* predicates from the Unicode tables
+- scope comprehension targets to the comprehension
+- scale the regex fuel budget with the scan length
+- type sorted of a set as the element list
+- report scan errors in CPython's words and positions
+- fence the concrete-container dynamic box miscompile (#1613)
+- copy homogeneous tuples in list() (#1615)
+- fold module-level path constants
+- close the union CI gaps
+- fence the concrete-container dynamic box miscompile
+- batch posthog events and count ci usage
+- route the elem read through the ir seam; repin for the merged master
+- lower rglob, relative_to, is_symlink and dict key iteration (#1603)
+- raise the errno's OSError subclass with CPython's message
+- freeze __file__ as the source path (#1604)
+- fold identity and equality with None on non-optional values
+- place the probe lint pin ahead of the imports
+- render scalar-member list and dict containers
+- lower open errors policies (#1589)
+- reify tuple module constants (#1583)
+- accept leading inline regex flags
+- accept stdio reconfigure errors (#1585)
+- lower regex lookaround assertions (#1587)
+- capture forward local bindings (#1581)
+- bind live dict keyword splats (#1579)
+- bind optional import fallbacks (#1578)
+- route relative imports to project mode (#1575)
+- keep module logger globals in slots (#1570)
+- allow scorer island libpython links (#1567)
+- decode regex hex and octal escapes (#1565)
+- accept hyphenated console scripts (#1564)
+- fence module tuple temporaries (#1563)
+- print bool results from call entries (#1562)
+- enforce supported zig versions (#1561)
+- avoid memfs directory stat assertions (#1538)
+- avoid pre-hydration playground clicks (#1525)
+- keep target resources self-pack compatible
+- order delegate artifact output before execution
+- harden delegate artifact contracts
+- isolate delegate build side effects
+- tighten delegate handoff validation
+- keep entry initializer execution order
+- run program module bodies once
+- load config ffi manifests once
+- use stable LLVM target ABI wrappers
+- make backend receipt host independent
+- ignore type-checking imports in cycle detection
+- lazy-load artifact staging in self-host binaries
+- route packaging through the self-host island
+- curated pack modules are not external imports, so a demo importing pyscriptc_ndarray no longer resolves the project lock
+- restore PS3103/PS3104 diagnostics and keep wheel URLs out of the cached manifest
+- check requirement schemes before at-splitting so bare wheel URLs and local paths parse correctly
+- accept the empty cursor slot in the cursor close thunk
+- walk returned values without recursion in typing levels
+- key the run cache on the dependency inputs
+- honor extern manifests in plane and libpython reporting
+- bind --ffi manifests in the program catalog pass
+- keep the environment marker out of the report's wheel column
+- ship runtime lock in the wheel for clean island bundles
+- make Iterator[TypeVar] a template instead of invalid IR (#1432)
+- fence an attribute write to a class whose collection fenced (#1432)
+- fence the zero of a bare Callable annotation (#1432)
+- probe the zig candidate and fall back to clang when it is broken
+- pass --allow-host-libpython for island benches; fail the check gate on errored benches
+- accept PYSC_ORACLE as an oracle path in typeshed probe versioning
+- the ndarray receipt times the arithmetic in-process, not only the process
+- abort the divergence ledger generator on a broken C toolchain
+- sweep temp leftovers a killed compile leaves in the caches
+- do not cache a transient build failure (#1437)
+- stop redirecting import numpy onto the ndarray pack
+- bytes methods use bytes semantics, not str semantics (#1428)
+- try-outline env keeps None-typed slots; thread stubs return void (#1427)
+- bytes len/slice/index count bytes, not code points (#1416) (#1423)
+- drop unused Path import in test_divergences_doc (S7, #479)
+- disarm the to_thread waiter when the task runs on, so it resumes once (#1296) (#1421)
+- send signal 0 in the os call-table probes, signal 19 stops Linux runs (#1415)
+- wake the parked to_thread task the exit check stranded (#1296) (#1414)
+- one dest a parent and a subcommand register is one namespace slot (#1404)
+- renumber the object/Any divergence to D105 after the D104 collision with #442 (#1403)
+- a cross-module class base keeps the inherited method's owner (#732) (#1393)
+- carry the island routing notes through every compile path (Refs #1308) (#1323)
+- the default driver resolves the ziglang PATH shim (#1292)
+- asyncio.gather answers a list, the way CPython does (#1278) (#1285)
+
+### Internal
+- The wasm browser-compiler slices land end to end: the versioned wasm bundle, output-perf lane, port isolation and payload narrowing across nine waves (#1645, #1644, #1555-#1559, #1526, #1542).
+- The site and docs plane ships wholesale: the theme shell, landing, examples funnel, compare pages, coverage explorer and playground (#1539-#1553, #1572-#1577).
+- Nightly, census, tir and fence-surface regeneration infrastructure plus the crypto/delegate/embedded-engine pilots and the boxed-cost ledger tooling.
+
 ## [0.10.0] - 2026-11-16
 
 v0.10.0 widens what compiles and runs without a Python install. The tool host now runs on any CPython 3.11-3.15 host with the C toolchain one `zig` extra away, while compiled programs still target 3.14. More of the stdlib lowers natively (bisect, the finite itertools names, os.symlink and readlink, tempfile.mkstemp, uuid, binascii, shlex and secrets), inference picks up chained facts from pyrefly and an own-inference arm, decorators and class bodies lower further, and the embed engine grows a capability manifest, an engine descriptor with `--island-engine` and a PyPy seam.
@@ -683,3 +963,5 @@ Initial release.
 [0.9.0]: https://github.com/sigilco/pyscriptc/compare/v0.8.0...v0.9.0
 [0.10.0]: https://github.com/sigilco/pyscriptc/compare/v0.9.0...v0.10.0
 [0.8.0]: https://github.com/sigilco/pyscriptc/compare/v0.7.0...v0.8.0
+
+[0.11.0]: https://github.com/sigilco/pyscriptc/compare/v0.10.0...v0.11.0
