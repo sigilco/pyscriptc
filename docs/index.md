@@ -53,6 +53,7 @@ That prints `285`, the same value CPython returns, from a native binary.
   - [Comparison with other tools](/guide/comparison/)
 - [CLI reference](/reference/cli/)
   - [Diagnostic codes](/reference/diagnostics/)
+  - [Debugging compiled programs](/reference/debugging/)
   - [Mobile apps](/guide/mobile/)
   - [Browser playground](/reference/browser-playground/)
   - [The service framework](/reference/service-framework/)
