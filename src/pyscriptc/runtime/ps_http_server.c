@@ -70,6 +70,9 @@ typedef struct PsHttpReq {
     int64_t headers_len;
     char *body;
     int64_t body_len;
+    /* The read cursor: rfile.read(n) consumes the body, so the clamp is
+       against what remains, not the whole body (issue #1700). */
+    int64_t body_off;
 } PsHttpReq;
 
 /* The response record: the status line and the header block the handler
@@ -140,13 +143,12 @@ void ps_httpreq_body(void *box, PsBuf *out) {
     ps_buf_copy(out, req->body, req->body_len);
 }
 
-/* The value of one header, looked up case-insensitively. The answer is
-   empty when the header is absent, the way an absent header reads on the
-   wire. */
-void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
-    PsHttpReq *req;
-    ps_req_of(box, &req);
-    int64_t name_len = n;
+/* The header lookup behind both reads: answers 1 with the value's span
+   when a row matches the name case-insensitively, 0 when no row does.
+   The hit flag is what `headers.get` needs to tell an absent header
+   (None) apart from a present empty one (""), the way CPython's
+   email.Message.get reads (issue #1707). */
+static int ps_header_find(PsHttpReq *req, int64_t name_len, const char *name, const char **val, int64_t *val_len) {
     const char *rows = req->headers;
     int64_t rows_len = req->headers_len;
     int64_t at = 0;
@@ -190,11 +192,36 @@ void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
                 while (end > start && (row[end - 1] == '\r' || row[end - 1] == ' ')) {
                     end--;
                 }
-                ps_buf_view(out, row + start, end - start);
-                return;
+                *val = row + start;
+                *val_len = end - start;
+                return 1;
             }
         }
         at += row_len + 1;
+    }
+    return 0;
+}
+
+/* 1 when the header is present (even with an empty value), 0 when absent. */
+int32_t ps_httpreq_header_hit(void *box, int64_t n, const char *name) {
+    PsHttpReq *req;
+    ps_req_of(box, &req);
+    const char *val = "";
+    int64_t val_len = 0;
+    return ps_header_find(req, n, name, &val, &val_len);
+}
+
+/* The value of one header, looked up case-insensitively. The answer is
+   empty when the header is absent, the way an absent header reads on the
+   wire. */
+void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
+    PsHttpReq *req;
+    ps_req_of(box, &req);
+    const char *val = "";
+    int64_t val_len = 0;
+    if (ps_header_find(req, n, name, &val, &val_len)) {
+        ps_buf_view(out, val, val_len);
+        return;
     }
     ps_buf_view(out, "", 0);
 }
@@ -208,8 +235,13 @@ void ps_httpreq_rfile_read(void *box, int64_t n, PsBuf *out) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    int64_t take = req->body_len < n ? req->body_len : n;
-    ps_buf_copy(out, req->body, take);
+    int64_t left = req->body_len - req->body_off;
+    if (left < 0) {
+        left = 0;
+    }
+    int64_t take = left < n ? left : n;
+    ps_buf_copy(out, req->body + req->body_off, take);
+    req->body_off += take;
 }
 
 /* ----- the response record ----- */
@@ -880,6 +912,14 @@ void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
     (void)name;
     (void)out;
     ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
+}
+
+int32_t ps_httpreq_header_hit(void *box, int64_t n, const char *name) {
+    (void)box;
+    (void)n;
+    (void)name;
+    ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
+    return 0;
 }
 
 void *ps_httpreq_headers(void *box) {

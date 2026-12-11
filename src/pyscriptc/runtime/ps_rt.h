@@ -959,6 +959,7 @@ void ps_httpreq_method(void *box, PsBuf *out);
 void ps_httpreq_path(void *box, PsBuf *out);
 void ps_httpreq_body(void *box, PsBuf *out);
 void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out);
+int32_t ps_httpreq_header_hit(void *box, int64_t n, const char *name);
 void *ps_httpreq_headers(void *box);
 void *ps_httpreq_rfile(void *box);
 void ps_httpreq_rfile_read(void *box, int64_t n, PsBuf *out);

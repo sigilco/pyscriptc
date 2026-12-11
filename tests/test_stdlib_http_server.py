@@ -39,7 +39,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
-        self.send_header("X-Echo", self.headers.get("X-Probe"))
+        echo: str | None = self.headers.get("X-Probe")
+        if echo is not None:
+            self.send_header("X-Echo", echo)
         self.end_headers()
         body: bytes = ("hello " + self.path).encode()
         self.wfile.write(body)
@@ -83,7 +85,10 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_POST(self) -> None:
-        length: int = int(self.headers.get("Content-Length"))
+        length_header: str | None = self.headers.get("Content-Length")
+        length: int = 0
+        if length_header is not None:
+            length = int(length_header)
         data: bytes = self.rfile.read(length)
         self.send_response(201)
         self.end_headers()
