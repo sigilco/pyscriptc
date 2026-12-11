@@ -2,7 +2,7 @@
 """http.server: the handler subset (issue #1270, slice 2).
 
 The closed surface is `HTTPServer`, a `BaseHTTPRequestHandler` subclass
-with `do_GET` and `do_POST`, `send_response`, `send_header`,
+with the `do_<METHOD>` verbs in `HANDLER_METHODS`, `send_response`, `send_header`,
 `end_headers`, `wfile.write`, `rfile.read(n)`, `headers.get`, `path`,
 `serve_forever`, `handle_request` and `shutdown`. The runtime
 (`ps_http_server.c`) owns the socket, the request-line and header parsing
@@ -11,7 +11,7 @@ fences.
 
 The split follows the runtime file's own contract: the runtime answers
 the method name of the request it just parsed, and the lowering turns
-that name into the user's `do_GET` / `do_POST` call through the ordinary
+that name into the user's `do_<METHOD>` call through the ordinary
 class-method lowering. No new dispatch mechanism is introduced and the
 handler stays a lowered user class, not a runtime record.
 
@@ -84,9 +84,10 @@ _BOOL = _t_leaf("bool")
 # Issue #1676: the service framework composes the full verb set, and the
 # dispatch is a method-name string compare, so the verbs beyond GET and
 # POST cost nothing but the table entry.
-HANDLER_METHODS = ("do_GET", "do_POST", "do_PUT", "do_DELETE", "do_PATCH")
+HANDLER_METHODS = ("do_GET", "do_HEAD", "do_POST", "do_PUT", "do_DELETE", "do_PATCH")
 _METHOD_FOR = {
     "do_GET": "GET",
+    "do_HEAD": "HEAD",
     "do_POST": "POST",
     "do_PUT": "PUT",
     "do_DELETE": "DELETE",

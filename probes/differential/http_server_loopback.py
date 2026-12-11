@@ -2,8 +2,8 @@
 """The http.server handler surface over the loopback (issue #1270).
 
 The closed surface is `HTTPServer((host, port), Handler)` with a handler
-class that extends `BaseHTTPRequestHandler` and defines `do_GET`, plus
-`send_response`, `send_header`, `end_headers`, `wfile.write`,
+class that extends `BaseHTTPRequestHandler` and defines `do_GET` and
+`do_HEAD`, plus `send_response`, `send_header`, `end_headers`, `wfile.write`,
 `headers.get` and `self.path`. The probe binds the server on port 0 (the
 kernel picks the port, so two runs never collide), reads the assigned
 port back through `server_port`, and a client thread sends one request
@@ -40,20 +40,29 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def client(port: int) -> None:
+def request(port: int, wire: bytes) -> bytes:
     conn: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     conn.connect(("127.0.0.1", port))
-    conn.sendall(b"GET /probe?q=1 HTTP/1.0\r\nHost: probe\r\nX-Probe: sent\r\n\r\n")
+    conn.sendall(wire)
     data: bytes = b""
     while True:
         chunk: bytes = conn.recv(4096)
         if not chunk:
             break
         data += chunk
+    conn.close()
+    return data
+
+
+def client(port: int) -> None:
+    data: bytes = request(port, b"GET /probe?q=1 HTTP/1.0\r\nHost: probe\r\nX-Probe: sent\r\n\r\n")
     print("status", data.startswith(b"HTTP/1.0 200 OK"))
     print("path", data.endswith(b"hello /probe?q=1"))
     print("header", b"X-Echo: sent" in data)
-    conn.close()
+    head: bytes = request(port, b"HEAD /head-probe HTTP/1.0\r\nHost: probe\r\n\r\n")
+    print("head status", head.startswith(b"HTTP/1.0 204"))
+    print("head path", b"X-Head: /head-probe" in head)
+    print("head empty", head.endswith(b"\r\n\r\n"))
 
 
 def run() -> int:
@@ -62,6 +71,7 @@ def run() -> int:
 
     worker: threading.Thread = threading.Thread(target=client, args=(srv.server_port,))
     worker.start()
+    srv.handle_request()
     srv.handle_request()
     worker.join()
     srv.server_close()
