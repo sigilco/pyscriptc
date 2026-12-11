@@ -776,6 +776,26 @@
       "status": "divergent"
     },
     {
+      "id": "D119",
+      "seam": "cls as a value is the raw compile-time class id: id equality is class identity and int-keyed registration is exact, but printing shows the integer and the class-shaped uses of a stored id fence through the int static type",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#119",
+      "probe": "probes/divergences/d119_cls_as_value.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "<class '__main__.User'>\nTrue\n<class '__main__.Post'>\nTrue\n0\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "2\nTrue\n3\nTrue\n0\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
