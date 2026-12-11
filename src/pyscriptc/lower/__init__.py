@@ -1798,7 +1798,11 @@ class Lowerer(
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_path", span)
         if _type_kind(typ) == "func":
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_ptr", span)
-        if _type_kind(typ) == "class" and typ.get("name") in PTR_CLASSES:
+        if _type_kind(typ) == "class" and (typ.get("name") in PTR_CLASSES or typ.get("name") in self.classes):
+            # A user-class instance is a heap pointer the way the threading
+            # and queue records are: every read must be the same object or
+            # a mutation through one reader is invisible to the others
+            # (#1715).
             return self._abi_call("builtins", "global_get", [key], typ, "ps_global_get_ptr", span)
         # boxed:begin
         if typ.get("handle"):
@@ -1838,7 +1842,7 @@ class Lowerer(
             symbol = "ps_global_set_path"
         elif _type_kind(typ) == "func":
             symbol = "ps_global_set_ptr"
-        elif _type_kind(typ) == "class" and typ.get("name") in PTR_CLASSES:
+        elif _type_kind(typ) == "class" and (typ.get("name") in PTR_CLASSES or typ.get("name") in self.classes):
             symbol = "ps_global_set_ptr"
         # boxed:begin
         elif typ.get("handle"):
@@ -1946,7 +1950,7 @@ class Lowerer(
                 else:
                     value = self._expr(stmt.value)
                 if (
-                    isinstance(stmt, ast.Assign)
+                    isinstance(stmt, (ast.Assign, ast.AnnAssign))
                     and isinstance(stmt.value, ast.Call)
                     and not self.prelude
                     # Under the fallback tier the island seed owns the call:
@@ -1971,6 +1975,15 @@ class Lowerer(
             except Fence as exc:
                 self.caught.append(exc)
             if value is None or self.caught or _node_type_kind(value) != "func" or self.prelude:
+                if self.caught and isinstance(stmt, (ast.Assign, ast.AnnAssign)) and isinstance(stmt.value, ast.Call):
+                    # A module call result cannot replay as a stored
+                    # constant: the call would re-run at every read, so the
+                    # effects multiply and no identity holds (#502, #1715).
+                    # The slot's own fence - an unrepresentable type, say -
+                    # is the honest verdict.
+                    fences.extend(self.caught)
+                    self.caught = []
+                    return
                 # Not a lowered callable (or one needing prelude temps, which
                 # have no home at module scope): replay the ordinary binding
                 # path so constants still bind and fences stay identical.
@@ -2169,7 +2182,12 @@ class Lowerer(
                     if isinstance(node.ctx, ast.Load):
                         return True
                     if isinstance(node.ctx, (ast.Store, ast.Del)):
-                        return False
+                        # A store the bound-names scan did not exclude is a
+                        # write through the module global (`global r` plus
+                        # `r = ...`): the slot serves the write the way it
+                        # serves a read, or the entry would keep the name
+                        # local and the write would have no home.
+                        return True
         return False
 
     def _scan_global_slots(self, statements: list[ast.stmt]) -> dict[str, dict[str, Any]]:
