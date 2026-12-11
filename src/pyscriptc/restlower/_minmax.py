@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import ast
+import copy
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
@@ -296,18 +297,32 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
         # The block reuses the lambda's own parameter name as the loop
         # variable; a pre-existing local is pinned and restored after.
+        # The loop variable is a fresh temporary, never the lambda's own
+        # parameter name: the key body is a plain expression by the gate
+        # above (no nested lambda or comprehension can shadow the name), so
+        # substituting the parameter in the unparsed body is exact. The
+        # machinery lowers twice for one call, and reusing the parameter
+        # name made the second pass see the first pass's loop variable in
+        # locals as a declaration no valid value ever reached - the save
+        # copy and the str release then read uninitialized memory and the
+        # binary died in the string scan (issue #1729). A fresh temporary
+        # collides with nothing, so no save/restore dance is needed at all.
+        lw = temp("kw")
+        lo.locals[lw] = elem
+
+        def substitute(field: ast.expr) -> str:
+            cloned = copy.deepcopy(field)
+            for sub in ast.walk(cloned):
+                if isinstance(sub, ast.Name) and sub.id == w:
+                    sub.id = lw
+            return ast.unparse(cloned)
+
         lines = [f"{e} = {elems_expr.format(s=s)}"]
-        if saved_w is not None:
-            save_w = temp("save")
-            lo.locals[save_w] = elem
-            lines.append(f"{save_w} = {w}")
         for k in keys:
             lines.append(f"{k} = []")
-        lines.append(f"for {w} in {e}:")
+        lines.append(f"for {lw} in {e}:")
         for pos, k in enumerate(keys):
-            lines.append(f"    {k}.append({ast.unparse(fields[pos])})")
-        if saved_w is not None:
-            lines.append(f"{w} = {save_w}")
+            lines.append(f"    {k}.append({substitute(fields[pos])})")
         lines += [
             f"{n} = len({keys[0]})",
             f"{idx} = []",
