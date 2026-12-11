@@ -26,6 +26,74 @@ ROOT = Path(__file__).resolve().parents[1]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
 ENV.pop("PYSC_CORO", None)
 
+ZOMBIE_REPOLL = """\
+import asyncio
+
+
+class Counter:
+    n: int
+
+    def __init__(self, n: int) -> None:
+        self.n = n
+
+    async def __anext__(self) -> int:
+        if self.n <= 0:
+            raise StopAsyncIteration()
+        self.n = self.n - 1
+        return self.n
+
+
+class Iter:
+    i: int
+    n: int
+
+    def __init__(self, n: int) -> None:
+        self.i = 0
+        self.n = n
+
+    async def __anext__(self) -> int:
+        if self.i >= self.n:
+            raise StopAsyncIteration()
+        self.i = self.i + 1
+        return self.i
+
+
+async def first() -> int:
+    total: int = 0
+    it: Counter = Counter(1)
+    while True:
+        try:
+            v: int = await it.__anext__()
+        except StopAsyncIteration:
+            break
+        await asyncio.sleep(0)
+        total = total + v
+    print(total)
+    return 0
+
+
+async def second() -> int:
+    total: int = 0
+    it: Iter = Iter(2)
+    while True:
+        try:
+            v: int = await it.__anext__()
+        except StopAsyncIteration:
+            break
+        total = total + v
+    print(total)
+    return 0
+
+
+async def main() -> int:
+    await first()
+    await second()
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
 NESTED = """\
 import asyncio
 
@@ -320,6 +388,10 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
         ("timer_order", TIMER_ORDER),
         ("method", METHOD),
         ("method_nested", METHOD_NESTED),
+        # #1737: a coroutine that completes leaves the terminal state on the
+        # frame, so the loop-woken awaiter's re-poll reads done instead of
+        # resuming the frame mid-body as a zombie.
+        ("zombie_repoll", ZOMBIE_REPOLL),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
