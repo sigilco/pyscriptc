@@ -225,7 +225,7 @@ print(*args)
 """
     )
     assert starred["fences"][0]["code"] == "PS2002"
-    assert "starred calls are not lowered" in starred["fences"][0]["message"]
+    assert "print of a positional spread is not lowered" in starred["fences"][0]["message"]
     splatted = lower_source("print(**{})\n")
     assert splatted["fences"][0]["code"] == "PS2002"
     assert "keyword forwarding (**kwargs)" in splatted["fences"][0]["message"]
