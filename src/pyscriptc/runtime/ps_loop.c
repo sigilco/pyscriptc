@@ -30,6 +30,7 @@ live setjmp outside the frame's own try).
 #include "ps_rt.h"
 
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -51,6 +52,77 @@ int32_t ps_aproc_pending(void) { return 0; }
 
 /* Offsets into every coroutine frame (coro.py guarantees this layout). */
 #define PS_TASK_OFF 8
+
+/* --- runtime invariant assertions -----------------------------------------
+
+The forensic layer of #1746. Silent async miscompiles (#1737 the witness)
+are semantic invariant violations: every structural verifier passes and the
+wrongness only shows in specific interleavings. The assertions here watch
+the invariants the loop can observe, so a violation aborts at the
+transition that breaks the contract instead of corrupting downstream.
+
+The layer is always compiled in and activates at runtime: set
+PS_DEBUG_RT=1 (any value) in the environment and the same binary a user
+already has reports violations — no recompile, which is what makes it a
+user-space forensic tool and not just a dogfooding one. The cost when
+inactive is one branch per frame step.
+
+Invariants watched:
+  - a frame's `.ps_task` cell is never null when the loop drives it
+    (a null cell otherwise faults with no diagnostic)
+  - terminal stickiness: once a frame's `.ps_state` reads DONE (-1), no
+    later step of that frame may report pending — a corpse that resumes
+    is the zombie class
+*/
+static int32_t ps_rt_active = -1;
+
+typedef struct {
+    void *frame;
+} PsRtDone;
+
+#define PS_RT_DONE_CAP 4096
+static void *ps_rt_done[PS_RT_DONE_CAP];
+static int64_t ps_rt_done_len = 0;
+
+static int32_t ps_rt_on(void) {
+    if (ps_rt_active < 0) {
+        const char *v = getenv("PS_DEBUG_RT");
+        ps_rt_active = (v != NULL && v[0] != '\0' && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
+    }
+    return ps_rt_active;
+}
+
+static void ps_rt_violate(const char *what, void *frame) {
+    fprintf(stderr, "[ps-rt] INVARIANT VIOLATED: %s (frame=%p)\n", what, frame);
+    fprintf(stderr, "[ps-rt] the async runtime broke its own contract; this is a pyscriptc bug — "
+                    "please report it with `pyscriptc reduce` output attached\n");
+    abort();
+}
+
+/* Note the frame's state after a step and check terminal stickiness.
+   Returns nothing; a violation aborts. `pending` is what the step just
+   reported (1 when the step came back unfinished). */
+static void ps_rt_note(void *frame, int32_t pending) {
+    if (!ps_rt_on()) {
+        return;
+    }
+    int64_t state = *(int64_t *)frame;
+    int32_t was_done = 0;
+    for (int64_t i = 0; i < ps_rt_done_len; i++) {
+        if (ps_rt_done[i] == frame) {
+            was_done = 1;
+            break;
+        }
+    }
+    if (was_done && pending) {
+        ps_rt_violate("a frame observed at the terminal state resumed as pending (zombie resurrection)", frame);
+    }
+    if (state == -1 && !was_done) {
+        if (ps_rt_done_len < PS_RT_DONE_CAP) {
+            ps_rt_done[ps_rt_done_len++] = frame;
+        }
+    }
+}
 
 typedef struct PsTask PsTask;
 
@@ -306,6 +378,9 @@ void ps_loop_wake_task(void *task) {
 resume shim. The cell is { impl, env }. */
 static void ps_task_of(void *frame, int64_t (**impl)(void *, void *), void **env) {
     void *cell = *(void **)((char *)frame + PS_TASK_OFF);
+    if (ps_rt_on() && cell == NULL) {
+        ps_rt_violate("a frame's .ps_task cell is null at drive time", frame);
+    }
     *impl = *(int64_t (**)(void *, void *))cell;
     *env = *(void **)((char *)cell + 8);
 }
@@ -401,6 +476,7 @@ static int64_t ps_task_step(PsTask *task) {
     if (ps_exc_catch(ps_task_shim, task, &status, &caught) != 0) {
         status = 2;
     }
+    ps_rt_note(task->frame, status == 0 ? 1 : 0);
     if (status == 1 || status == 2) {
         task->done = 1;
         int64_t kept = 0;
@@ -523,6 +599,7 @@ int64_t ps_await_poll(void *child, void *parent) {
         ps_fail_store(child, caught);
         return 2;
     }
+    ps_rt_note(child, status == 0 ? 1 : 0);
     return status;
 }
 
