@@ -1,0 +1,36 @@
+{
+  "target": "probes/differential/async_with.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "main": "native",
+      "coro.main.resume": "native",
+      "coro.Res.__aenter__.resume": "native",
+      "coro.Res.__aexit__.resume": "native",
+      "coro.Swallower.__aenter__.resume": "native",
+      "coro.Swallower.__aexit__.resume": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "main": "native",
+      "coro.main.resume": "native",
+      "coro.Res.__aenter__.resume": "native",
+      "coro.Res.__aexit__.resume": "native",
+      "coro.Swallower.__aenter__.resume": "native",
+      "coro.Swallower.__aexit__.resume": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

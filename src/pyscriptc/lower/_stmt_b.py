@@ -47,6 +47,7 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._protocols import _exit_returns_bool
 from pyscriptc.lower._stmt_a import (
     _body_nodes,  # noqa: F401  # moved-verbatim import
+    _const_none,  # noqa: F401  # moved-verbatim import
     _expr_wrap,  # noqa: F401  # moved-verbatim import
     _if_stmt,  # noqa: F401  # moved-verbatim import
     _mk_span_of,  # noqa: F401  # moved-verbatim import
@@ -1641,11 +1642,13 @@ class StmtBMixin:
         ):
             return self._async_with_cm(stmt, item, ctx_v, span)
         name = ctx_v["type"].get("name", "")
-        if name in {"AsyncLock", "AsyncEvent", "AsyncSemaphore", "AsyncQueue"}:
+        if name in {"AsyncLock", "AsyncSemaphore"}:
+            return self._async_with_prim(stmt, item, ctx_v, span)
+        if name in {"AsyncEvent", "AsyncQueue"}:
             self.fail(
                 stmt,
                 "PS2001",
-                f"async with on asyncio.{name[5:]} is not lowered yet; await acquire() and release in a finally",
+                f"asyncio.{name[5:]} has no async context manager protocol in CPython either",
             )
         self.fail(
             stmt,
@@ -1691,6 +1694,66 @@ class StmtBMixin:
         pre = self.prelude
         self.prelude = saved
         return pre, value
+
+    def _async_with_prim(
+        self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """`async with lock:` on the asyncio primitives: the acquire/release desugar.
+
+        CPython's `Lock.__aenter__` is `await self.acquire()` and `__aexit__` is
+        `self.release()` (the semaphore spells the same pair), and the `as`
+        target binds None. The acquire awaits through the same prim machinery
+        the manual spelling uses; the release is the synchronous runtime
+        method. The try/finally is the exact control flow: the release runs
+        on the normal and the raised path and never suppresses.
+        """
+        target = item.optional_vars
+        if target is not None and not isinstance(target, ast.Name):
+            self.fail(stmt, "PS2002", "async-with-as needs a name")
+        mgr = self._temp("awlm")
+        self.locals[mgr] = ctx_v["type"]
+        acq_pre, acq_val = self._awaited_dunder(mgr, "acquire", [], stmt)
+        out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span)]
+        out.extend(acq_pre)
+        out.append(_expr_wrap(acq_val, span))
+        body: list[dict[str, Any]] = []
+        if target is not None:
+            self.locals.setdefault(target.id, {"kind": "none"})
+            body.append(_assign(target.id, _const_none(span), span))
+        body.extend(self._body(list(stmt.body)))
+        release_call = ast.copy_location(
+            ast.Expr(
+                value=ast.copy_location(
+                    ast.Call(
+                        func=ast.copy_location(
+                            ast.Attribute(
+                                value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt),
+                                attr="release",
+                                ctx=ast.Load(),
+                            ),
+                            stmt,
+                        ),
+                        args=[],
+                        keywords=[],
+                    ),
+                    stmt,
+                )
+            ),
+            stmt,
+        )
+        ast.fix_missing_locations(release_call)
+        rel = self._stmt(release_call)
+        out.append(
+            node_to_dict(
+                _ir.try_stmt(
+                    dict_to_list(body),
+                    [],
+                    _mk_span_of(span),
+                    finalbody=dict_to_list(rel),
+                )
+            )
+        )
+        return out
 
     def _async_with_cm(
         self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
