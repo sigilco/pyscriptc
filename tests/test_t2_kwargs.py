@@ -639,3 +639,38 @@ def test_kwargs_with_varargs_matches_cpython(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+def test_starred_tuple_spread_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "stup.py",
+        """
+def probe(a: int, b: int) -> int:
+    return a * 10 + b
+
+
+def f() -> int:
+    print(probe(*(1, 2)))
+    t: tuple[int, int] = (3, 4)
+    print(probe(*t))
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_starred_tuple_spread_wrong_arity_fences() -> None:
+    mod = lower_source(
+        """
+def probe(a: int, b: int) -> int:
+    return a + b
+def run() -> int:
+    t: tuple[int, int, int] = (1, 2, 3)
+    return probe(*t)
+"""
+    )
+    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
+    assert "PS1003" in {fence["code"] for fence in mod["fences"] + fences}

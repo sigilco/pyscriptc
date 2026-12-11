@@ -1344,16 +1344,20 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             args.append(value)
         spread = self._expr(star_node.value)
         spread_t = spread["type"]
-        if _type_kind(spread_t) != "list":
-            self.fail(star_node, "PS2002", "a positional spread takes a list[T]")
-        elem_t = spread_t["elem"]
-        for param in covered:
-            if not types_equal(elem_t, param["type"]):
-                self.fail(
-                    star_node,
-                    "PS1003",
-                    f"the spread element type does not match parameter {param['name']} of {what}",
-                )
+        tuple_class = None
+        if _type_kind(spread_t) == "class" and self.classes.get(str(spread_t.get("name")), {}).get("tuple"):
+            tuple_class = self.classes[str(spread_t.get("name"))]
+        if _type_kind(spread_t) != "list" and tuple_class is None:
+            self.fail(star_node, "PS2002", "a positional spread takes a list[T] or tuple[...]")
+        elem_t = spread_t["elem"] if _type_kind(spread_t) == "list" else None
+        if elem_t is not None:
+            for param in covered:
+                if not types_equal(elem_t, param["type"]):
+                    self.fail(
+                        star_node,
+                        "PS1003",
+                        f"the spread element type does not match parameter {param['name']} of {what}",
+                    )
         spread_name = self._temp("spr")
         self.locals[spread_name] = spread_t
         self.prelude.append(_assign(spread_name, spread, span))
@@ -1362,9 +1366,43 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         def raise_type(message: dict[str, Any]) -> dict[str, Any]:
             return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
 
-        spread_len = _len_call(spread_ref, span)
+        if tuple_class is not None:
+            # A fixed-shape tuple carries its arity in the type: the binding
+            # is static, so a mismatch is a compile-time type error exactly
+            # the way a wrong-arity direct call is, and no element binds
+            # conditionally.
+            arity = len(tuple_class["fields"])
+            if vararg is not None:
+                self.fail(star_node, "PS2002", "a tuple spread into variadic parameters is not lowered")
+            if arity < required_count or arity > len(covered):
+                self.fail(node, "PS1003", f"{what} expects {len(positional)} argument(s)")
+            for position in range(len(covered)):
+                param = covered[position]
+                if position < arity:
+                    field = tuple_class["fields"][position]
+                    element = _attr(spread_ref, f"_{position}", field["type"], span)
+                    if not types_equal(field["type"], param["type"]) and not self._accepts_protocol(
+                        param["type"], field["type"]
+                    ):
+                        self.fail(
+                            star_node,
+                            "PS1003",
+                            f"the spread element type does not match parameter {param['name']} of {what}",
+                        )
+                    args.append(element)
+                else:
+                    args.append(self._materialize_param_default(param, span, node))
+            # The keyword fill below consumes `args` in parameter order, so
+            # the static binding slots in exactly where the runtime one would.
+            spread_len = None
+            mismatches = []
+            elem_t = None
+        else:
+            spread_len = _len_call(spread_ref, span)
         message = _const_str(f"{what}() argument count does not match the spread length", span)
-        if vararg is not None:
+        if tuple_class is not None:
+            mismatches = []
+        elif vararg is not None:
             # The variadic parameter takes the surplus, so only the
             # required-prefix shortfall is a TypeError.
             mismatches = [_compare("<", spread_len, _const_int(required_count, span), span)]
@@ -1388,7 +1426,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 )
             )
             self.prelude.append(check)
-        for position in range(len(covered)):
+        for position in range(len(covered)) if tuple_class is None else []:
             param = covered[position]
             element = _item(spread_ref, _const_int(position, span), elem_t, span)
             if position < required_count:

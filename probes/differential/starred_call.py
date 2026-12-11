@@ -115,3 +115,28 @@ def run_varargs() -> int:
 
 
 run_varargs()
+
+
+def triple(a: int, b: int, c: int) -> int:
+    return a * 100 + b * 10 + c
+
+
+def mixed(name: str, n: int, sep: str = "-") -> str:
+    return name + sep + str(n)
+
+
+def pair() -> tuple[str, int]:
+    return ("ab", 3)
+
+
+def run_tuple_spreads() -> int:
+    print(triple(*(1, 2, 3)))
+    t: tuple[int, int, int] = (4, 5, 6)
+    print(triple(*t))
+    print(mixed(*("x", 1)))
+    print(mixed(*("x", 1, "+")))
+    print(mixed(*pair()))
+    return 0
+
+
+run_tuple_spreads()
