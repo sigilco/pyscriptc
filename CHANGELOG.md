@@ -57,7 +57,6 @@ v0.11.0 turns pyscriptc into a service compiler. The typed-parse model landed sl
 - the versioned browser-compiler wasm bundle (#1645)
 - copy-box concrete scalar containers into the dynamic sum (#1618)
 - lower re.finditer and Pattern.finditer as the materialized match list
-- copy-box concrete scalar containers into the dynamic sum
 - lower html.unescape with the full HTML5 table
 - dynamic equality and inferred json typing
 - count explain tier usage (#1580)
@@ -157,7 +156,6 @@ v0.11.0 turns pyscriptc into a service compiler. The typed-parse model landed sl
 ### Performance
 - scan json strings once and parse floats through a stack buffer (#1663)
 - vectorize the ascii scan behind every str op (#1626)
-- vectorize the ascii scan behind every str op
 - gc unused runtime sections (#1568)
 - narrow browser compiler kernel payload (#1542)
 - minimize browser compiler payload (#1526)
@@ -194,13 +192,10 @@ v0.11.0 turns pyscriptc into a service compiler. The typed-parse model landed sl
 - answer the str is* predicates from the Unicode tables
 - scope comprehension targets to the comprehension
 - scale the regex fuel budget with the scan length
-- type sorted of a set as the element list
-- report scan errors in CPython's words and positions
 - fence the concrete-container dynamic box miscompile (#1613)
 - copy homogeneous tuples in list() (#1615)
 - fold module-level path constants
 - close the union CI gaps
-- fence the concrete-container dynamic box miscompile
 - batch posthog events and count ci usage
 - route the elem read through the ir seam; repin for the merged master
 - lower rglob, relative_to, is_symlink and dict key iteration (#1603)
@@ -279,6 +274,8 @@ v0.11.0 turns pyscriptc into a service compiler. The typed-parse model landed sl
 - The wasm browser-compiler slices land end to end: the versioned wasm bundle, output-perf lane, port isolation and payload narrowing across nine waves (#1645, #1644, #1555-#1559, #1526, #1542).
 - The site and docs plane ships wholesale: the theme shell, landing, examples funnel, compare pages, coverage explorer and playground (#1539-#1553, #1572-#1577).
 - Nightly, census, tir and fence-surface regeneration infrastructure plus the crypto/delegate/embedded-engine pilots and the boxed-cost ledger tooling.
+
+
 
 ## [0.10.0] - 2026-11-16
 
