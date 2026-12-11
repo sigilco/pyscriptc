@@ -219,8 +219,35 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lo._reject_keywords(node)
     if key is not None:
         lam = key
+        if isinstance(lam, ast.Name) and lam.id in {"len", "abs", "str", "int", "float"}:
+            # A first-class single-argument builtin as the key is the lambda
+            # `lambda x: len(x)` spelled short: the parameter passing is
+            # identical, so the synthesis routes through the same lowering
+            # rather than duplicating the key machinery (issue #1641).
+            param = ast.arg(arg="x", annotation=None)
+            lam = ast.fix_missing_locations(
+                ast.copy_location(
+                    ast.Lambda(
+                        args=ast.arguments(
+                            posonlyargs=[],
+                            args=[param],
+                            vararg=None,
+                            kwonlyargs=[],
+                            kw_defaults=[],
+                            kwarg=None,
+                            defaults=[],
+                        ),
+                        body=ast.Call(
+                            func=ast.Name(id=key.id, ctx=ast.Load()),
+                            args=[ast.Name(id="x", ctx=ast.Load())],
+                            keywords=[],
+                        ),
+                    ),
+                    key,
+                )
+            )
         if not isinstance(lam, ast.Lambda):
-            lo.fail(lam, "PS2003", "sorted key= takes an inline lambda")
+            lo.fail(lam, "PS2003", "sorted key= takes an inline lambda or a single-argument builtin")
         args = lam.args
         params = args.posonlyargs + args.args
         variadic = args.vararg or args.kwarg or args.kwonlyargs or args.defaults or any(args.kw_defaults)

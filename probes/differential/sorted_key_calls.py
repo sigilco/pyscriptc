@@ -41,3 +41,16 @@ def run() -> int:
 
 
 run()
+
+
+def builtin_keys() -> int:
+    ns: list[int] = [3, -1, 2, -4]
+    for n in sorted(ns, key=abs):
+        print(n)
+    xs: list[str] = ["bb", "a", "ccc"]
+    for x in sorted(xs, key=len, reverse=True):
+        print(x)
+    return 0
+
+
+builtin_keys()
