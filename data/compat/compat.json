@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-11",
-  "commit": "859cc349ef8929772eff63a716be4cd34a490f70",
+  "commit": "c1d3fff5b85612b6c50c7b975673061181e8f837",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,7 +9,7 @@
     "score": "nightly/visible-score.json"
   },
   "channel": {
-    "released": "0.10.0",
+    "released": "0.11.0",
     "install_released": "uv tool install pyscriptc",
     "install_master": "uv pip install git+https://github.com/sigilco/pyscriptc"
   },
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-11",
-    "commit": "859cc349ef8929772eff63a716be4cd34a490f70",
+    "commit": "c1d3fff5b85612b6c50c7b975673061181e8f837",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1857,7 +1857,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 313
+          "count": 314
         },
         {
           "code": "PS2001",
@@ -2071,7 +2071,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 42
+          "count": 44
         },
         {
           "code": "PS1106",
@@ -2163,7 +2163,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 187
+          "count": 189
         },
         {
           "code": "PS1106",
@@ -2807,7 +2807,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1641,
+      "count": 1646,
       "packages": 18
     },
     {
@@ -2871,16 +2871,16 @@
       "packages": 3
     },
     {
-      "code": "PS1203",
-      "title": "class header form",
-      "count": 25,
-      "packages": 5
-    },
-    {
       "code": "PS1204",
       "title": "class body statement",
       "count": 24,
       "packages": 4
+    },
+    {
+      "code": "PS1203",
+      "title": "class header form",
+      "count": 20,
+      "packages": 3
     },
     {
       "code": "PS2006",
@@ -3024,7 +3024,7 @@
     },
     {
       "date": "2026-12-11",
-      "commit": "859cc349ef8929772eff63a716be4cd34a490f70",
+      "commit": "c1d3fff5b85612b6c50c7b975673061181e8f837",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
