@@ -578,7 +578,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d35_setattr.py:6:4: PS1106: the annotation P names a type that is not lowered\n  p: P = P()\n     ^\nprobes/divergences/d35_setattr.py:7:1: PS2002: module assignment is not lowered\n  p.x = 1\n  ^\n"
+        "stderr": "probes/divergences/d35_setattr.py:6:8: PS2002: call to P is not lowered\n  p: P = P()\n         ^\nprobes/divergences/d35_setattr.py:7:1: PS2002: module assignment is not lowered\n  p.x = 1\n  ^\n"
       },
       "status": "fenced"
     },
@@ -864,7 +864,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps \u2014 annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
+        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps — annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
       },
       "status": "fenced"
     },
@@ -926,8 +926,7 @@
         "stdout": "base\n10\nTrue\n",
         "stderr": ""
       },
-      "status": "fenced",
-      "note": "Amended for the literal-init-fields slice: `self.n = 3` registers the field now, so the class compiles and runs; the divergence narrows to the erased decorator's own effect (`registered` never prints)."
+      "status": "divergent"
     },
     {
       "id": "D54",
@@ -1929,13 +1928,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
         "stderr": ""
       },
       "status": "identical"
@@ -1962,7 +1961,7 @@
     },
     {
       "id": "D106",
-      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced \u2014 C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
+      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced — C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
       "listed": true,
       "docs": "docs/reference/divergences.md#106",
       "probe": "probes/divergences/d106_property_class_access.py",
@@ -2010,13 +2009,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caf\u00e9\n\u012c\n",
+        "stdout": "café\nĬ\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caf\u00e9\n\u012c\n",
+        "stdout": "café\nĬ\n",
         "stderr": ""
       },
       "status": "identical"
