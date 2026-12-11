@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-11",
-  "commit": "b46131d04ef715f2d1d397c7159a5e2d6cb635b1",
+  "commit": "2676184b781a11d14474fb284fd7dab876ac62f5",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-11",
-    "commit": "b46131d04ef715f2d1d397c7159a5e2d6cb635b1",
+    "commit": "2676184b781a11d14474fb284fd7dab876ac62f5",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3332
+    "fences": 3334
   },
   "builtins": [
     {
@@ -181,7 +181,7 @@
       "status": "partial",
       "count": 2,
       "unsupported": [
-        "key= a function name"
+        "key= a user function"
       ],
       "fences": [
         "PS2003"
@@ -198,7 +198,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "key= a function name"
+        "key= a user function"
       ],
       "fences": [
         "PS2003"
@@ -1832,14 +1832,14 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 391,
+        "native": 390,
         "island": 4,
-        "blocked": 246
+        "blocked": 247
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 568,
+      "fences": 569,
       "definitions": 641,
-      "fenced_definitions": 230,
+      "fenced_definitions": 231,
       "top_families": [
         {
           "family": "name-resolution",
@@ -1847,7 +1847,7 @@
         },
         {
           "family": "construct-other",
-          "count": 62
+          "count": 64
         },
         {
           "family": "field-lookup",
@@ -1857,7 +1857,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 314
+          "count": 316
         },
         {
           "code": "PS2001",
@@ -2061,7 +2061,7 @@
         },
         {
           "family": "name-resolution",
-          "count": 13
+          "count": 14
         },
         {
           "family": "dynamic-annotation",
@@ -2071,7 +2071,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 43
+          "count": 44
         },
         {
           "code": "PS1106",
@@ -2079,7 +2079,7 @@
         },
         {
           "code": "PS2001",
-          "count": 13
+          "count": 12
         }
       ],
       "pypi": "https://pypi.org/project/pyjwt/"
@@ -2464,14 +2464,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 617,
-        "native": 388,
+        "native": 387,
         "island": 2,
-        "blocked": 227
+        "blocked": 228
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 504,
+      "fences": 505,
       "definitions": 617,
-      "fenced_definitions": 212,
+      "fenced_definitions": 213,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2483,13 +2483,13 @@
         },
         {
           "family": "construct-other",
-          "count": 49
+          "count": 50
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 293
+          "count": 294
         },
         {
           "code": "PS1106",
@@ -2807,13 +2807,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1642,
+      "count": 1646,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 378,
+      "count": 377,
       "packages": 17
     },
     {
@@ -2837,7 +2837,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 120,
+      "count": 119,
       "packages": 12
     },
     {
@@ -3024,12 +3024,12 @@
     },
     {
       "date": "2026-12-11",
-      "commit": "b46131d04ef715f2d1d397c7159a5e2d6cb635b1",
+      "commit": "2676184b781a11d14474fb284fd7dab876ac62f5",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3332
+      "fences": 3334
     }
   ]
 }
