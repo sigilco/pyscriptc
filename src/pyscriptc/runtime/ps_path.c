@@ -1489,6 +1489,43 @@ void ps_path_anchor(PsPath *path, PsBuf *out) {
     ps_buf_copy(out, "/", 1);
 }
 
+/* parts: the anchor plus each name, the way CPython parses them -
+   empty segments from collapsed slashes and single dots drop, `..`
+   stays. An empty or dot-only path has no parts at all. */
+PsSeq *ps_path_parts(PsPath *path) {
+    PsSeq *out = ps_seq_new((int64_t)sizeof(PsBuf), 0);
+    int64_t n = path->path.len;
+    const char *s = path->path.data;
+    int64_t at = 0;
+    PsBuf anchor;
+    ps_path_anchor(path, &anchor);
+    if (anchor.len > 0) {
+        ps_seq_push(out, &anchor);
+        while (at < n && IS_DIR_SEP(s[at])) {
+            at++;
+        }
+    }
+    while (at < n) {
+        int64_t end = at;
+        while (end < n && !IS_DIR_SEP(s[end])) {
+            end++;
+        }
+        int64_t len = end - at;
+        int is_dot = len == 1 && s[at] == '.';
+        if (len > 0 && !is_dot) {
+            PsBuf part;
+            ps_buf_copy(&part, s + at, len);
+            ps_seq_push(out, &part);
+        }
+        at = end;
+        while (at < n && IS_DIR_SEP(s[at])) {
+            at++;
+        }
+    }
+    return out;
+}
+
+
 /* `p.with_suffix(s)` swaps the basename's last suffix. CPython raises
    ValueError for a suffix that neither is empty nor starts with '.', and
    for a path whose name is empty. */
