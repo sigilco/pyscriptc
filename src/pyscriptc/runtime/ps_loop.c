@@ -30,6 +30,7 @@ live setjmp outside the frame's own try).
 #include "ps_rt.h"
 
 #include <stdlib.h>
+#include <stdio.h>
 #include <string.h>
 #include <time.h>
 
@@ -51,6 +52,47 @@ int32_t ps_aproc_pending(void) { return 0; }
 
 /* Offsets into every coroutine frame (coro.py guarantees this layout). */
 #define PS_TASK_OFF 8
+
+/* --- runtime invariant assertions -----------------------------------------
+
+The forensic layer of #1746, activated at runtime with PS_DEBUG_RT=1 (no
+recompile: a user reruns the same binary). This slice carries the
+zombie-class invariant itself: a poll that reports COMPLETE (1) must mean
+the frame's state is terminal — the async generator's round completion
+reports ROUND (4) instead, so the invariant has no legitimate exception.
+#1737 is the witness for the class: a coroutine that completes without
+writing the terminal state resurrects as a zombie on the next poll, and
+every structural verifier passes while it happens.
+*/
+static int32_t ps_rt_active = -1;
+
+static int32_t ps_rt_on(void) {
+    if (ps_rt_active < 0) {
+        const char *v = getenv("PS_DEBUG_RT");
+        ps_rt_active = (v != NULL && v[0] != '\0' && !(v[0] == '0' && v[1] == '\0')) ? 1 : 0;
+    }
+    return ps_rt_active;
+}
+
+static void ps_rt_violate(const char *what, void *frame) {
+    fprintf(stderr, "[ps-rt] INVARIANT VIOLATED: %s (frame=%p)\n", what, frame);
+    fprintf(stderr, "[ps-rt] the async runtime broke its own contract; this is a pyscriptc bug — "
+                    "please report it with `pyscriptc reduce` output attached\n");
+    abort();
+}
+
+/* The zombie-class invariant: completion implies the terminal state.
+   Reads `.ps_state` (field 0) directly. */
+static void ps_rt_complete_means_terminal(void *frame, int32_t status) {
+    if (!ps_rt_on() || status != 1) {
+        return;
+    }
+    int64_t state = *(int64_t *)frame;
+    if (state != -1) {
+        ps_rt_violate("a poll reported COMPLETE but the frame's state is not terminal "
+                      "(completion without the terminal write — the #1737 zombie class)", frame);
+    }
+}
 
 typedef struct PsTask PsTask;
 
@@ -401,7 +443,14 @@ static int64_t ps_task_step(PsTask *task) {
     if (ps_exc_catch(ps_task_shim, task, &status, &caught) != 0) {
         status = 2;
     }
-    if (status == 1 || status == 2) {
+    ps_rt_complete_means_terminal(task->frame, status);
+    if (status == 1 || status == 2 || status == 4) {
+        /* Status 4 (ROUND) is the async generator's round completion: the
+           drive is complete exactly like a coroutine's completion — the
+           waiters parked on this round wake and read the value — except the
+           frame lives on, which is precisely why the zombie invariant
+           excludes it. The task wrapper is single-use either way: the next
+           round's poll drives the frame directly. */
         task->done = 1;
         int64_t kept = 0;
         int64_t awaiters = 0;
@@ -523,6 +572,7 @@ int64_t ps_await_poll(void *child, void *parent) {
         ps_fail_store(child, caught);
         return 2;
     }
+    ps_rt_complete_means_terminal(child, status);
     return status;
 }
 
