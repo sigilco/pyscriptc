@@ -528,6 +528,43 @@ print(asyncio.run(main()))
 """
 
 
+ASYNC_GEN_METHOD = """\\
+import asyncio
+from typing import AsyncIterator
+
+
+class Source:
+    n: int
+    tag: int
+
+    def __init__(self, n: int, tag: int) -> None:
+        self.n = n
+        self.tag = tag
+
+    async def gen(self) -> AsyncIterator[int]:
+        for i in range(self.n):
+            await asyncio.sleep(0)
+            yield i * self.tag
+
+
+async def main() -> int:
+    a = Source(2, 10)
+    b = Source(3, 100)
+    total: int = 0
+    async for v in a.gen():
+        total = total + v
+    print("a", total)
+    total2: int = 0
+    async for v in b.gen():
+        total2 = total2 + v
+    print("b", total2)
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -549,6 +586,7 @@ print(asyncio.run(main()))
         ("async_gen_interleave", ASYNC_GEN_INTERLEAVE),
         ("async_gen_raise", ASYNC_GEN_RAISE),
         ("async_gen_for", ASYNC_GEN_FOR),
+        ("async_gen_method", ASYNC_GEN_METHOD),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:

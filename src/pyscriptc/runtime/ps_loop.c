@@ -124,6 +124,22 @@ static void ps_rt_note(void *frame, int32_t pending) {
     }
 }
 
+/* The zombie-class invariant: completion implies the terminal state.
+   A poll that reports COMPLETE (1) must mean the frame's state is
+   terminal — the async generator's round completion reports ROUND (4)
+   instead, so the invariant has no legitimate exception. Reads
+   `.ps_state` (field 0) directly. */
+static void ps_rt_complete_means_terminal(void *frame, int32_t status) {
+    if (!ps_rt_on() || status != 1) {
+        return;
+    }
+    int64_t state = *(int64_t *)frame;
+    if (state != -1) {
+        ps_rt_violate("a poll reported COMPLETE but the frame's state is not terminal "
+                      "(completion without the terminal write — the #1737 zombie class)", frame);
+    }
+}
+
 typedef struct PsTask PsTask;
 
 struct PsTask {
@@ -477,7 +493,14 @@ static int64_t ps_task_step(PsTask *task) {
         status = 2;
     }
     ps_rt_note(task->frame, status == 0 ? 1 : 0);
-    if (status == 1 || status == 2) {
+    ps_rt_complete_means_terminal(task->frame, status);
+    if (status == 1 || status == 2 || status == 4) {
+        /* Status 4 (ROUND) is the async generator's round completion: the
+           drive is complete exactly like a coroutine's completion — the
+           waiters parked on this round wake and read the value — except the
+           frame lives on, which is precisely why the zombie invariant
+           excludes it. The task wrapper is single-use either way: the next
+           round's poll drives the frame directly. */
         task->done = 1;
         int64_t kept = 0;
         int64_t awaiters = 0;
@@ -600,6 +623,7 @@ int64_t ps_await_poll(void *child, void *parent) {
         return 2;
     }
     ps_rt_note(child, status == 0 ? 1 : 0);
+    ps_rt_complete_means_terminal(child, status);
     return status;
 }
 
