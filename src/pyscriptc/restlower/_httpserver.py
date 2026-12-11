@@ -57,6 +57,7 @@ from pyscriptc.restlower._shared import (
     _if_stmt,
     _mk_span,
     _nm,
+    _node_id,
     _node_type_kind,
     _set_field,
     _t_leaf,
@@ -515,12 +516,15 @@ def handler_attr(lo: Any, node: ast.Attribute, span: dict[str, Any], receiver: d
 
 
 def headers_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any] | None:
-    """`self.headers.get(name)`: the header's value, case-insensitively.
+    """`self.headers.get(name)`: the tagged `str | None`, case-insensitively.
 
-    CPython's `email.Message.get` answers None for an absent header; the
-    closed subset answers the empty string instead, so the read has one
-    type and the program compares it with a str (divergence 80).
+    CPython's `email.Message.get` answers None for an absent header and the
+    empty string for a present empty one; the read follows the hit-then-fill
+    shape of `os.getenv`, so the handler can tell the two apart (issue
+    #1707, closing divergence 80 for the 1-arg form).
     """
+    from pyscriptc.lower._call_attr import _if_node, _opt_fill
+
     if node.func.attr != "get":
         return None
     lo.mobile_guard(node, "BaseHTTPRequestHandler.headers.get", "httpsrv")
@@ -530,7 +534,13 @@ def headers_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
     name = lo._expr(node.args[0])
     if _node_type_kind(name) != "str":
         lo.fail(node.args[0], "PS1003", "HttpHeaders.get name is str")
-    return lo._abi_call("http.server", "header_get", [receiver, name], _STR, "ps_httpreq_header", span)
+    opt_t = lo._opt_type(_t_leaf("str"), node)
+    res = lo._opt_box(None, opt_t, span)
+    dest = _node_id(res)
+    hit = lo._abi_call("http.server", "header_hit", [receiver, name], _BOOL, "ps_httpreq_header_hit", span)
+    got = lo._abi_call("http.server", "header_get", [receiver, name], _STR, "ps_httpreq_header", span)
+    lo.prelude.append(_if_node(hit, _opt_fill(dest, opt_t, got, span), [], span))
+    return res
 
 
 def reader_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any] | None:

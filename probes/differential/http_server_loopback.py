@@ -32,7 +32,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self.send_response(200)
         self.send_header("Content-Type", "text/plain")
-        self.send_header("X-Echo", self.headers.get("X-Probe"))
+        echo: str | None = self.headers.get("X-Probe")
+        if echo is not None:
+            self.send_header("X-Echo", echo)
         self.end_headers()
         body: bytes = ("hello " + self.path).encode()
         self.wfile.write(body)
