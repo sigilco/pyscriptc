@@ -1,0 +1,32 @@
+{
+  "target": "probes/differential/asyncio_gather_list.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "work": "native",
+      "coro.work.resume": "native",
+      "root": "native",
+      "coro.root.resume": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "work": "native",
+      "coro.work.resume": "native",
+      "root": "native",
+      "coro.root.resume": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}
