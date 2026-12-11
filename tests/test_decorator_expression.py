@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from tests.test_gates import run_cli, write_case
+from tests.test_gates import compile_run, oracle, run_cli, write_case
 
 # A decorator whose value is an object: the shape that used to crash.
 _CLASS_DECORATOR = "\n".join(
@@ -131,3 +131,37 @@ def test_decorator_expression_no_traceback_under_fallback(tmp_path: Path) -> Non
     got = run_cli("run", "--fallback=cpython", str(path))
     assert "KeyError" not in got.stderr, got.stderr
     assert "Traceback" not in got.stderr, got.stderr
+
+
+def test_functools_wraps_erases_inside_a_typed_decorator(tmp_path: Path) -> None:
+    """The standard decorator idiom: wraps copies metadata the subset cannot
+    observe, so the decoration lowers exactly like the wrapper without it."""
+    path = write_case(
+        tmp_path,
+        "wrapsdeco.py",
+        "\n".join(
+            [
+                "import functools",
+                "from collections.abc import Callable",
+                "",
+                "def login_required(fn: Callable[[], None]) -> Callable[[], None]:",
+                "    @functools.wraps(fn)",
+                "    def wrapper() -> None:",
+                "        print('checked')",
+                "        fn()",
+                "    return wrapper",
+                "",
+                "@login_required",
+                "def view() -> None:",
+                "    print('view')",
+                "",
+                "def f() -> int:",
+                "    view()",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
