@@ -11,8 +11,11 @@
       "coro.drain.resume": "native",
       "drain_for": "native",
       "coro.drain_for.resume": "native",
+      "drain_method": "native",
+      "coro.drain_method.resume": "native",
       "main": "native",
-      "coro.main.resume": "native"
+      "coro.main.resume": "native",
+      "coro.Source.gen.resume": "native"
     },
     "classes": {},
     "topLevelFences": 0,
@@ -30,8 +33,11 @@
       "coro.drain.resume": "native",
       "drain_for": "native",
       "coro.drain_for.resume": "native",
+      "drain_method": "native",
+      "coro.drain_method.resume": "native",
       "main": "native",
-      "coro.main.resume": "native"
+      "coro.main.resume": "native",
+      "coro.Source.gen.resume": "native"
     },
     "classes": {},
     "topLevelFences": 0,

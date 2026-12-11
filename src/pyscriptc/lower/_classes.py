@@ -1034,16 +1034,6 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     code = _REFUSED_HOOKS.get(stmt.name)
                     if code is not None:
                         self.fail(stmt, code, f"the {stmt.name} hook is refused by design")
-                    if isinstance(stmt, ast.AsyncFunctionDef) and coro.is_generator(stmt):
-                        # An async generator is a module-level hybrid frame;
-                        # the method frame layout (self in the frame prefix)
-                        # does not carry the consume protocol yet.
-                        self.fail(
-                            stmt,
-                            "PS2002",
-                            "async generator methods are not lowered yet: move the generator to module level "
-                            "and pass the instance in, or compose a module-level generator inside the method",
-                        )
                     kind = self._method_decorator(stmt)  # type: ignore[arg-type]
                     if stmt.name == "__init_subclass__" and kind == "method":
                         # CPython makes the hook an implicit classmethod

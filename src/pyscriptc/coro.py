@@ -137,6 +137,12 @@ COMPLETE = 1
 # The poll's third outcome: the child raised. The loop parks the exception
 # against the child frame and the awaiter re-raises it in its own body.
 FAILED = 2
+
+# A hybrid frame's yield answers ROUND, not COMPLETE: the round produced its
+# value but the frame lives on. The distinction is what lets the loop assert
+# the zombie-class invariant — a COMPLETE report must mean the terminal
+# state, which only holds if round completions never report it (#1746).
+ROUND = 4
 # The task await's fourth outcome: the task was cancelled, so the awaiting
 # frame raises CancelledError instead of reading a result. It is distinct
 # from FAILED so one park call can carry both.
@@ -627,7 +633,12 @@ class CoroMixin:
             return None
         if not enabled() or not (is_generator(fn) or coroutine):
             return None
-        if coroutine:
+        async_gen = coroutine and is_generator(fn)
+        if async_gen:
+            elem = self._coro_async_gen_elem(fn)
+            send = dict(_NONE)
+            ret = dict(_NONE)
+        elif coroutine:
             elem = self._coro_result(fn)
             send = dict(_NONE)
             ret = dict(_NONE)
@@ -648,7 +659,13 @@ class CoroMixin:
         frame = f"{prefix}.{class_name}.{fn.name}"
         frame_t = {"kind": "class", "name": frame}
         self_t = [{"name": "self", "type": frame_t}]
-        if coroutine:
+        if async_gen:
+            method_sigs = {
+                "resume": (self_t, _INT),
+                "__aiter__": (self_t, frame_t),
+                "__anext__": (self_t, frame_t),
+            }
+        elif coroutine:
             method_sigs: dict[str, Any] = {"resume": (self_t, _INT)}
         else:
             method_sigs = {
@@ -671,7 +688,7 @@ class CoroMixin:
             "method_kind": {},
             "method_owner": {},
             "base": None,
-            "coro": "coroutine" if coroutine else "generator",
+            "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             "coro_elem": copy.deepcopy(elem),
         }
         self.known_classes.add(frame)
@@ -705,7 +722,7 @@ class CoroMixin:
             }
             self.known_classes.add(manager)
         self._coro_plans()[key] = FramePlan(
-            "coroutine" if coroutine else "generator",
+            "async_generator" if async_gen else "coroutine" if coroutine else "generator",
             key,
             frame,
             elem,
@@ -1532,7 +1549,8 @@ def _lower_method_resumables(
             plan = plans.get(f"{cls_name}.{method_name}")
             if (
                 plan is None
-                or plan.frame != f"{'coro' if plan.kind == 'coroutine' else 'gen'}.{cls_name}.{method_name}"
+                or plan.frame
+                != f"{'coro' if plan.kind in {'coroutine', 'async_generator'} else 'gen'}.{cls_name}.{method_name}"
             ):
                 methods.append(method)
                 continue
@@ -2000,7 +2018,7 @@ class _AsyncGeneratorKind(_Kind):
         # suspension is indistinguishable from the next round's first poll
         # inside the resume, so the round boundary rides in `.ps_yready` — the
         # consumer's continuation clears it when it reads the value.
-        ret: dict[str, Any] = _return_node(_const(COMPLETE, _INT, span), span)
+        ret: dict[str, Any] = _return_node(_const(ROUND, _INT, span), span)
         return [
             _if(
                 _compare("!=", frame.field_get(YREADY, _INT, span), _const(0, _INT, span), span),
@@ -2014,7 +2032,7 @@ class _AsyncGeneratorKind(_Kind):
         # The yield suspension: the produced value rides in `.ps_result` and
         # this drive answers COMPLETE — the awaiting consumer's poll reads the
         # value as the awaited result of this `__anext__` round.
-        out: dict[str, Any] = _return_node(_const(COMPLETE, _INT, span), span)
+        out: dict[str, Any] = _return_node(_const(ROUND, _INT, span), span)
         out["suspend"] = True
         return [
             frame.field_set(RESULT, value, span),
@@ -2704,6 +2722,14 @@ class _Frame:
         read = _attr_expr(_name(slot, child_t, span), RESULT, self._await_result_type(child_frame), span)
         pending = [
             _assign(done, _compare("==", _name(status, _INT, span), _const(COMPLETE, _INT, span), span), span),
+            # A hybrid frame's yield answers ROUND: the round produced its
+            # value, which the consumer reads exactly like a completion.
+            _if(
+                _compare("==", _name(status, _INT, span), _const(ROUND, _INT, span), span),
+                [_assign(done, _const(True, _BOOL, span), span)],
+                [],
+                span,
+            ),
             _assign(failed, _compare("==", _name(status, _INT, span), _const(FAILED, _INT, span), span), span),
             # A failed child re-raises here, before the parent parks: the
             # exception belongs to the parent's frame, not to the child's.
