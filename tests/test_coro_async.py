@@ -917,6 +917,7 @@ def test_an_uncaught_child_failure_is_reported(tmp_path: Path) -> None:
     assert built.returncode == 1
     assert "ValueError: late" in built.stderr
 
+
 def test_debug_rt_layer_keeps_output_byte_identical(tmp_path: Path) -> None:
     """The runtime invariant layer (#1746) activates with PS_DEBUG_RT=1 and
     must not change a correct program's output: the same binary runs clean
@@ -925,7 +926,18 @@ def test_debug_rt_layer_keeps_output_byte_identical(tmp_path: Path) -> None:
     path.write_text(ZOMBIE_REPOLL, encoding="utf-8")
     expected = subprocess.run([sys.executable, str(path)], capture_output=True, text=True, check=True).stdout
     built = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "dbg")],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "dbg"),
+        ],
         cwd=tmp_path,
         env=ENV,
         capture_output=True,
@@ -937,4 +949,3 @@ def test_debug_rt_layer_keeps_output_byte_identical(tmp_path: Path) -> None:
     ran = subprocess.run([str(tmp_path / "dbg")], env=env, capture_output=True, text=True)
     assert ran.returncode == 0, ran.stderr
     assert ran.stdout == expected
-
