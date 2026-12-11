@@ -1735,6 +1735,7 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
     "stem": (_S, "ps_path_stem"),
     "parent": (_PATH, "ps_path_parent"),
     "anchor": (_S, "ps_path_anchor"),
+    "parts": (_LS, "ps_path_parts"),
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
