@@ -140,6 +140,15 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
         lo.fail(node, "PS2003", "asyncio.sleep expects 1 argument(s)")
     if not enabled():
         lo.fail(node, "PS2001", "coroutines are not lowered")
+    for kw in node.keywords:
+        if kw.arg == "result":
+            lo.fail(
+                node,
+                "PS2001",
+                "asyncio.sleep result keyword is not lowered: the value must survive the suspension in a frame local, "
+                "which the sleep marker does not plumb yet. Bind the value yourself after the await.",
+            )
+        lo.fail(node, "PS2003", f"asyncio.sleep got an unexpected keyword argument '{kw.arg}'")
     delay = _as_float(lo, node, lo._expr(node.args[0]), span, "asyncio.sleep")
     if lo._coro_current() is None:
         lo.fail(node, "PS2002", "asyncio.sleep is only lowered inside a coroutine")
