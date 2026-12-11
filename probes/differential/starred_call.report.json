@@ -1,0 +1,52 @@
+{
+  "target": "probes/differential/starred_call.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "g": "native",
+      "scaled": "native",
+      "first": "native",
+      "make": "native",
+      "run": "native",
+      "spread_defaults": "native",
+      "run_defaults": "native",
+      "spread_varargs": "native",
+      "spread_mixed": "native",
+      "run_varargs": "native",
+      "triple": "native",
+      "mixed": "native",
+      "pair": "native",
+      "run_tuple_spreads": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "g": "native",
+      "scaled": "native",
+      "first": "native",
+      "make": "native",
+      "run": "native",
+      "spread_defaults": "native",
+      "run_defaults": "native",
+      "spread_varargs": "native",
+      "spread_mixed": "native",
+      "run_varargs": "native",
+      "triple": "native",
+      "mixed": "native",
+      "pair": "native",
+      "run_tuple_spreads": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

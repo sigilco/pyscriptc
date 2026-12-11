@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-11",
-  "commit": "d2d8586a5a7eb37be6595ea82372c82b11080140",
+  "commit": "b46131d04ef715f2d1d397c7159a5e2d6cb635b1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -973,8 +973,8 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "231/641",
-      "blocking": "name-resolution (145), construct-other (64), field-lookup (48)",
+      "ratio": "230/641",
+      "blocking": "name-resolution (145), construct-other (62), field-lookup (48)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1093,8 +1093,8 @@
       "name": "urllib3",
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
-      "ratio": "213/617",
-      "blocking": "unlowered-type-name (77), name-resolution (71), construct-other (50)",
+      "ratio": "212/617",
+      "blocking": "unlowered-type-name (77), name-resolution (71), construct-other (49)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
