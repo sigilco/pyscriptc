@@ -254,7 +254,7 @@ def test_async_with_matches_cpython(tmp_path: Path, name: str, source: str) -> N
     assert got == expected
 
 
-def test_async_with_lock_fences_with_the_workaround(tmp_path: Path) -> None:
+def test_async_with_lock_composes(tmp_path: Path) -> None:
     source = """\
 import asyncio
 
@@ -268,25 +268,56 @@ async def main() -> int:
 
 print(asyncio.run(main()))
 """
-    path = tmp_path / "aw_lock.py"
-    path.write_text(source, encoding="utf-8")
-    built = subprocess.run(
-        [
-            sys.executable,
-            "-m",
-            "pyscriptc",
-            "compile",
-            str(path),
-            "--skip-check",
-            "--emit",
-            "bin",
-            "-o",
-            str(tmp_path / "aw_lock"),
-        ],
-        cwd=tmp_path,
-        env=ENV,
-        capture_output=True,
-        text=True,
-    )
-    assert built.returncode != 0
-    assert "async with on asyncio.Lock is not lowered yet" in built.stderr
+    got, expected = _run_both(tmp_path, "aw_lock", source)
+    assert expected
+    assert got == expected
+
+
+def test_async_with_lock_release_paths(tmp_path: Path) -> None:
+    source = """\
+import asyncio
+
+
+async def worker(lock: asyncio.Lock, tag: int) -> int:
+    async with lock:
+        print("held", tag)
+        await asyncio.sleep(0)
+    print("out", tag)
+    return 0
+
+
+async def sem() -> int:
+    s = asyncio.Semaphore(1)
+    async with s:
+        print("sem")
+    return 0
+
+
+async def excpath() -> int:
+    lock = asyncio.Lock()
+    try:
+        async with lock:
+            raise ValueError()
+    except ValueError:
+        print("caught")
+    print("free", lock.locked())
+    return 0
+
+
+async def main() -> int:
+    lock = asyncio.Lock()
+    await worker(lock, 1)
+    t = asyncio.create_task(worker(lock, 2))
+    async with lock as x:
+        print("as", x is None)
+    await t
+    await sem()
+    await excpath()
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    got, expected = _run_both(tmp_path, "aw_lock_paths", source)
+    assert expected
+    assert got == expected

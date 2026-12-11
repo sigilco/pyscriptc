@@ -36,6 +36,17 @@ async def main() -> int:
     for i in range(2):
         async with Res(i):
             print("iter", i)
+    lock = asyncio.Lock()
+    async with lock:
+        print("lock")
+    sem = asyncio.Semaphore(1)
+    try:
+        async with sem:
+            raise ValueError()
+    except ValueError:
+        print("sem caught")
+    async with sem:
+        print("sem reacquired")
     return 0
 
 
