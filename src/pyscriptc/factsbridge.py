@@ -276,7 +276,7 @@ class BridgeFacts:
         for key, facts in self.expressions.items():
             if not key.startswith(prefix):
                 continue
-            tail = key[len(prefix):]
+            tail = key[len(prefix) :]
             end_line_s, _, end_col_s = tail.partition(":")
             span = (int(end_line_s) - line, int(end_col_s) - col)
             if best_span is None or span > best_span:

@@ -575,7 +575,10 @@ class StmtBMixin:
         if aiter_definer is None:
             self.fail(stmt, "PS2002", f"async for over {it_t['name']} needs an __aiter__ method")
         aiter_sig = self.classes[aiter_definer]["methods"]["__aiter__"]
-        if str(aiter_sig[1].get("name", "")).startswith("coro."):
+        # A `coro.*` return reads as an async def __aiter__ — except when the
+        # iterable is itself a generated frame (an async generator): its
+        # __aiter__ is the synchronous protocol method returning self.
+        if str(aiter_sig[1].get("name", "")).startswith("coro.") and not it_t["name"].startswith("coro."):
             self.fail(stmt, "PS2003", f"{it_t['name']}.__aiter__ is synchronous in the async iterator protocol")
         iter_t = aiter_sig[1]
         anext_definer = self._definer(iter_t["name"], "__anext__")
