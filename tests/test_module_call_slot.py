@@ -220,3 +220,125 @@ def test_call_result_read_by_a_definition_takes_the_slot(tmp_path: Path) -> None
             "print(read() is x)\n"
         ),
     )
+
+
+def test_annotated_constructor_instance_shares_identity(tmp_path: Path) -> None:
+    """The #1715 acceptance case: a mutation through one reader is visible
+    to the others, and the constructor runs once."""
+    differential(
+        tmp_path,
+        "modinst.py",
+        (
+            "class Rec:\n"
+            "    name: str\n"
+            "\n"
+            "    def __init__(self, name: str):\n"
+            "        self.name = name\n"
+            "\n"
+            "\n"
+            "r: Rec = Rec('abc')\n"
+            "\n"
+            "\n"
+            "def mutate() -> None:\n"
+            "    r.name = 'xyz'\n"
+            "\n"
+            "\n"
+            "def get() -> str:\n"
+            "    return r.name\n"
+            "\n"
+            "\n"
+            "print(get())\n"
+            "mutate()\n"
+            "print(get())\n"
+        ),
+    )
+
+
+def test_annotated_call_result_runs_once(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "annonce.py",
+        (
+            "def compute() -> int:\n"
+            "    print('compute runs')\n"
+            "    return 42\n"
+            "\n"
+            "\n"
+            "x: int = compute()\n"
+            "\n"
+            "\n"
+            "def read() -> int:\n"
+            "    return x\n"
+            "\n"
+            "\n"
+            "print(read())\n"
+            "print(read())\n"
+        ),
+    )
+
+
+def test_bare_constructor_instance_shares_identity(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "bareinst.py",
+        (
+            "class Rec:\n"
+            "    name: str\n"
+            "\n"
+            "    def __init__(self, name: str):\n"
+            "        self.name = name\n"
+            "\n"
+            "\n"
+            "r = Rec('abc')\n"
+            "\n"
+            "\n"
+            "def mutate() -> None:\n"
+            "    r.name = 'xyz'\n"
+            "\n"
+            "\n"
+            "def get() -> str:\n"
+            "    return r.name\n"
+            "\n"
+            "\n"
+            "print(get())\n"
+            "mutate()\n"
+            "print(get())\n"
+        ),
+    )
+
+
+def test_module_instance_rebind_through_global(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "modrebind.py",
+        (
+            "class Rec:\n"
+            "    name: str\n"
+            "\n"
+            "    def __init__(self, name: str):\n"
+            "        self.name = name\n"
+            "\n"
+            "\n"
+            "r: Rec = Rec('first')\n"
+            "\n"
+            "\n"
+            "def rebind() -> None:\n"
+            "    global r\n"
+            "    r = Rec('second')\n"
+            "\n"
+            "\n"
+            "print(r.name)\n"
+            "rebind()\n"
+            "print(r.name)\n"
+        ),
+    )
+
+
+def test_annotated_bool_call_fences_honestly(tmp_path: Path) -> None:
+    """A type the slot layer cannot represent fences instead of replaying
+    the constant - the replay would re-run the call at every read."""
+    path = write_case(tmp_path, "boolcall.py", "def pick() -> bool:\n    return True\nb: bool = pick()\n\n\ndef read() -> bool:\n    return b\n\n\nprint(read())\n")
+    out = str(tmp_path / "boolcall.bin")
+    got = run_cli("compile", str(path), "--emit", "bin", "-o", out)
+    assert got.returncode != 0
+    assert "global b of bool is not lowered" in got.stderr or "global b of bool is not lowered" in got.stdout

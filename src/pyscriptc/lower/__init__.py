@@ -2182,11 +2182,12 @@ class Lowerer(
                     if isinstance(node.ctx, ast.Load):
                         return True
                     if isinstance(node.ctx, (ast.Store, ast.Del)):
-                        # A store in this body is a write through the module
-                        # global (the bound-names scan already excluded the
-                        # bodies that bind the name themselves), not evidence
-                        # that no other body reads it: keep scanning.
-                        break
+                        # A store the bound-names scan did not exclude is a
+                        # write through the module global (`global r` plus
+                        # `r = ...`): the slot serves the write the way it
+                        # serves a read, or the entry would keep the name
+                        # local and the write would have no home.
+                        return True
         return False
 
     def _scan_global_slots(self, statements: list[ast.stmt]) -> dict[str, dict[str, Any]]:
