@@ -13,7 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from tests.test_gates import oracle, run_cli, write_case
+from tests.test_gates import compile_run, oracle, run_cli, write_case
 
 from pyscriptc._irnode import F_TOPT
 from pyscriptc.lower import lower_source
@@ -285,3 +285,33 @@ def probe(xs: set[str]) -> list[str]:
 """
     )
     assert mod["fences"] == []
+
+
+def test_sorted_key_len_builtin_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "sklen.py",
+        """
+def f() -> int:
+    xs: list[str] = ["ccc", "a", "bb"]
+    for y in sorted(xs, key=len):
+        print(y)
+    return 0
+""",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
+
+
+def test_sorted_key_lambda_still_required_for_callables() -> None:
+    mod = lower_source(
+        """
+def keyfn(x: int) -> int:
+    return x
+def probe(items: list[int]) -> list[int]:
+    return sorted(items, key=keyfn)
+"""
+    )
+    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
+    assert "PS2003" in {fence["code"] for fence in mod["fences"] + fences}

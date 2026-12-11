@@ -149,6 +149,16 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lo.fail(kw, "PS1003", f"print {kw.arg}= takes a str")
         extras[kw.arg] = value
     expanded = lo._expand_starred(node)
+    for arg in expanded:
+        if isinstance(arg, ast.Starred):
+            # print is variadic over heterogeneous values: a runtime list
+            # spread has no static arity to print against, so the spread
+            # keeps its own fence rather than the generic expression one.
+            lo.fail(
+                arg,
+                "PS2002",
+                "print of a positional spread is not lowered; join the values or pass them one by one",
+            )
     args = [lo._expr(arg) for arg in expanded]
     for index, arg in enumerate(args):
         if _node_type_kind(arg) == "class" and lo.classes.get(_type_name(_node_type(arg)), {}).get("namedtuple"):
