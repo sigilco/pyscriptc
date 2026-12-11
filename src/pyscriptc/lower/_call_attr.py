@@ -349,7 +349,18 @@ class CallAttrMixin:
                     f"{_dotted(node.func)} mutates a container nothing keeps — "
                     f"{_one_identity_note(name, typ)}",
                 )
-        if isinstance(node.func.value, ast.Name) and node.func.value.id in {"str", "bytes", "int", "float", "bool", "list", "dict", "set", "frozenset", "tuple"}:
+        if isinstance(node.func.value, ast.Name) and node.func.value.id in {
+            "str",
+            "bytes",
+            "int",
+            "float",
+            "bool",
+            "list",
+            "dict",
+            "set",
+            "frozenset",
+            "tuple",
+        }:
             type_call = self._type_object_call(node, span, node.func.value.id)
             if type_call is not None:
                 return type_call
