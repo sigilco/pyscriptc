@@ -121,6 +121,18 @@ async def main() -> int:
         print("eno-stop")
     except StopAsyncIteration:
         print("estopped")
+    # aclose: uncaught GeneratorExit swallows, catch-and-yield is a RuntimeError
+    cl = gen(3, 1)
+    await cl.__anext__()
+    await cl.aclose()
+    print("closed")
+    yl = guarded_gen(2)
+    await yl.__anext__()
+    try:
+        await yl.aclose()
+        print("yno-error")
+    except RuntimeError:
+        print("yruntime")
     return 0
 
 
