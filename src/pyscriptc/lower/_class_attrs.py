@@ -51,8 +51,9 @@ def storable_slot_type(typ: dict[str, Any]) -> bool:
 
     The registry holds a str, an i64, a path or a pointer. A list and a
     dict are pointers to a heap object, so they keep their identity
-    through the slot. A float, a bool, a tuple and a user class instance
-    have no slot form, so an attribute of those types keeps its fence.
+    through the slot. A float, a bool and a tuple have no slot form, so an
+    attribute of those types keeps its fence. A user-class instance is a
+    heap pointer, so it rides the pointer slot.
     A tagged dynamic value (issue #1226) is a pointer to its heap cell,
     so it rides the pointer slot.
     """
@@ -60,6 +61,13 @@ def storable_slot_type(typ: dict[str, Any]) -> bool:
     if kind in {"str", "int", "list", "dict", "func", "dynval"}:
         return True
     if kind == "class" and (typ.get("name") == "Path" or typ.get("name") in PTR_CLASSES):
+        return True
+    if kind == "class" and not typ.get("name", "").startswith("tuple_"):
+        # A user-class instance is a heap pointer the same way a Path or a
+        # PTR_CLASSES record is, so it rides the pointer slot: the registry
+        # keeps the one object the class body created and every read sees
+        # its identity, exactly the class dictionary's semantics. A tuple
+        # lowers as a by-value struct and keeps its fence.
         return True
     return False
 
@@ -219,6 +227,7 @@ class ClassAttrsMixin:
                         self._expect(stmt, value["type"], want, attr)
                     if not storable_slot_type(value["type"]):
                         self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
+                    hook = self._set_name_call(node.name, attr, value["type"], span)
                 except Fence as exc:
                     fences.append(exc)
                     self.caught.append(exc)
@@ -227,6 +236,8 @@ class ClassAttrsMixin:
                 body.extend(self.prelude)
                 self.prelude = []
                 body.append(self._class_attr_store(key, value, span))
+                if hook is not None:
+                    body.append(hook)
                 types[attr] = value["type"]
                 info = self.classes.get(node.name)
                 if info is not None:
@@ -253,6 +264,62 @@ class ClassAttrsMixin:
             "body": body,
             "span": span_of(node, self.filename),
         }
+
+    def _set_name_call(
+        self, owner: str, attr: str, vtype: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any] | None:
+        """The `__set_name__` protocol call for one class attribute, or None.
+
+        CPython invokes `value.__set_name__(owner, name)` on every class-body
+        value that defines it, at class creation. The class initializer is
+        exactly that moment: the value is read back out of its slot (the same
+        object the store wrote, so identity holds) and the method is invoked
+        with the owner compile-time class id, the same encoding `cls` carries
+        everywhere (divergence 119). Only a method the value's own type
+        defines fires; the protocol does not apply to scalar containers.
+        """
+        if vtype.get("kind") != "class":
+            return None
+        vcls = vtype.get("name", "")
+        info = self.classes.get(vcls)
+        if info is None:
+            return None
+        sig = info.get("methods", {}).get("__set_name__")
+        if sig is None:
+            return None
+        from pyscriptc.lower import _text_ir
+        from pyscriptc.lower._classes import _const_int_node, _function_call
+
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        owner_param = params[1] if len(params) > 1 else None
+        owner_kind = _type_kind(owner_param.get("type", {})) if isinstance(owner_param, dict) else ""
+        cls_id = _const_int_node(self._class_ids.of(owner), span)
+        if owner_kind == "dynval":
+            # An object-typed owner receives the class id boxed into the
+            # dynamic cell, the same encoding every int argument takes.
+            cls_id = self._abi_call("builtins", "dyn_box", [cls_id], {"kind": "dynval"}, "ps_dyn_new_int", span)
+        elif owner_kind != "int":
+            # The class id is the only owner spelling pyscriptc has
+            # (divergence 119); a method that annotates it otherwise has no
+            # honest argument, so the attribute keeps its PS1204 fence.
+            # Skipping the hook silently would bind the attribute without
+            # the protocol the class body promises, a wrong-answer shape.
+            self.fail(
+                {"lineno": span.get("line", 0), "col_offset": span.get("col", 0)},
+                "PS1204",
+                f"__set_name__ on {vcls} annotates owner as {owner_kind};"
+                " the only owner spelling is the class id (int or object)",
+            )
+            return None
+        reread = self._class_attr_read(owner, attr, vtype, span)
+        method_owner = info.get("method_owner", {}).get("__set_name__", vcls)
+        call = _function_call(
+            f"cls.{method_owner}.__set_name__",
+            [reread, cls_id, _text_ir(attr, "str", span)],
+            sig[1],
+            span,
+        )
+        return {"kind": "expr", "expr": call, "span": span}
 
     def _class_attr_store(self, key: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The statement that stores a class attribute into its slot."""
