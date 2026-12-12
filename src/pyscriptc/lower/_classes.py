@@ -14,7 +14,7 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc import coro
-from pyscriptc.builtins import EXCEPTIONS
+from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS
 from pyscriptc.errors import span_of
 from pyscriptc.ir import type_key, types_equal
 from pyscriptc.lower._annotations import (
@@ -1525,6 +1525,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # `self.x = -1` spells a negated literal: the sign does
                     # not change the type.
                     typ = _CONST_FIELD_TYPES.get(type(stmt.value.operand.value))
+                elif (
+                    isinstance(stmt.value, ast.Call)
+                    and isinstance(stmt.value.func, ast.Name)
+                    and (stmt.value.func.id in EXCEPTIONS or stmt.value.func.id in RESERVED_EXCEPTIONS)
+                ):
+                    # `self.err = ValueError(tag)`: the constructor-as-value
+                    # is self-evidently an exception record, the same rule
+                    # the literal arm follows (issue #1750).
+                    typ = {"kind": "exc"}
                 else:
                     # A value that is neither a parameter nor a literal: the
                     # class body's annotation is the only type the field has.

@@ -170,3 +170,58 @@ def test_non_scalar_argument_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "measure")
     assert got.returncode != 0
     assert "PS2003" in (got.stderr + got.stdout) or "scalar" in got.stderr
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_iteration_over_exception_containers(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "iter.py",
+        "\n".join(
+            [
+                "def measure() -> int:",
+                '    errors: list[ValueError] = [ValueError("one"), ValueError("two")]',
+                "    for err in errors:",
+                '        print("iter", str(err))',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_exception_typed_field_inferred_and_annotated(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "fields.py",
+        "\n".join(
+            [
+                "class Holder:",
+                "    def __init__(self, tag: str) -> None:",
+                "        self.err = ValueError(tag)",
+                "",
+                "class Annotated:",
+                "    def __init__(self) -> None:",
+                '        self.err: ValueError = ValueError("ann")',
+                "",
+                "def measure() -> int:",
+                '    h = Holder("inferred")',
+                "    print(str(h.err))",
+                "    a = Annotated()",
+                "    print(str(a.err))",
+                "    try:",
+                "        raise h.err",
+                "    except ValueError as e:",
+                '        print("field-raise", str(e))',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")

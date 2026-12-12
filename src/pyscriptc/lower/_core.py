@@ -12,6 +12,7 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import P_BOOL, P_FLOAT, P_INT, P_NONE, P_STR, t_leaf, t_list
+from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
 
@@ -779,6 +780,11 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
                 -1,
             )
         )
+    if kind == "exc":
+        # The definite-assignment zero for a fresh loop target: an empty
+        # record, unobservable in a conforming program (the loop rebinds
+        # before any read) and never a crash if a zero-trip read escapes.
+        return node_to_dict(_ir.excmake("Exception", _mk_span(span), EXCEPTIONS["Exception"], None, dict_to_type(typ)))
     return node_to_dict(_ir.const_node(P_STR, "", dict_to_type(typ), _mk_span(span)))
 
 
