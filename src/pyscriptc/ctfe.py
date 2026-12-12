@@ -126,10 +126,19 @@ def _eval_int_binop(op: str, left: int, right: int) -> Any:
     """
 
     if isinstance(left, bool) or isinstance(right, bool):
-        # bool arithmetic is a subset fence (PS2004); a bool operand means
-        # the program does not compile, so the fold never sees one in a
-        # valid program — but the evaluator answers MISSING rather than
-        # compute on a shape the lowering refused.
+        # bool arithmetic is a subset fence (PS2004) — but the bitwise
+        # operators on two bools are not arithmetic: CPython evaluates
+        # `True & False` to the bool False, exact in both engines, and the
+        # module-scope fold positions already answer it today. Only the
+        # bool-bool bitwise spelling folds; a mixed operand or any other
+        # operator is the fence's shape, and the evaluator answers MISSING
+        # rather than compute on a shape the lowering refused.
+        if isinstance(left, bool) and isinstance(right, bool) and op in {"|", "&", "^"}:
+            if op == "|":
+                return left | right
+            if op == "&":
+                return left & right
+            return left ^ right
         return MISSING
     try:
         if op == "+":
@@ -200,6 +209,65 @@ def _eval_float_binop(op: str, left: float, right: float) -> Any:
     return MISSING
 
 
+def _eval_repetition(op: str, left: Any, right: Any) -> Any:
+    """`seq * n` / `n * seq` on str and bytes. The fold caps the result
+    size: compile time is user-facing latency and the binary carries the
+    bytes, so a repetition past the cap computes at runtime instead —
+    same answer, no compile-time blowup. Negative counts empty the
+    sequence, exactly CPython."""
+
+    if op != "*":
+        return MISSING
+    for seq, count in ((left, right), (right, left)):
+        if isinstance(count, bool) or not isinstance(count, int):
+            continue
+        if not isinstance(seq, (str, bytes)):
+            continue
+        if count <= 0:
+            return type(seq)()
+        if len(seq) * count > _REPETITION_CAP:
+            return MISSING
+        return seq * count
+    return MISSING
+
+
+#: The repetition cap in bytes: generous enough for any honest constant
+#: (padding, separators, tables), small enough that a pathological
+#: `x * 10**8` cannot turn compile time into a memory event.
+_REPETITION_CAP = 1 << 20
+
+
+def const_payload(value: Any) -> tuple[str, str] | None:
+    """The (kind, payload-string) a Python scalar spells as a const node,
+    or None when the value has no literal spelling in the subset — the
+    emission direction of the algebra, inverse to `const_value`.
+
+    Ints encode as decimal strings, floats as their repr, str as itself,
+    bytes as the Latin-1 decoding, bools as the true/false words, none as
+    the empty payload. Non-Latin-1 text has no spelling (the literal path
+    fences it), and containers stay the callers' own shapes.
+    """
+
+    if isinstance(value, bool):
+        return ("bool", "true" if value else "false")
+    if isinstance(value, int):
+        return ("int", str(value))
+    if isinstance(value, float):
+        return ("float", repr(value))
+    if isinstance(value, str):
+        if any(0xD800 <= ord(ch) <= 0xDFFF for ch in value) or any(ord(ch) > 0xFF for ch in value):
+            return None
+        return ("str", value)
+    if isinstance(value, bytes):
+        try:
+            return ("bytes", value.decode("latin1"))
+        except UnicodeDecodeError:
+            return None
+    if value is None:
+        return ("none", "")
+    return None
+
+
 #: The comparison operators over scalars. `is`/`is not` fold only on the
 #: singletons (None) and small-cached values — CPython's identity semantics
 #: for general objects are implementation-defined, so the fold refuses
@@ -250,15 +318,13 @@ def evaluate(node: Any) -> Any:
         right = evaluate(node.get("right"))
         if left is MISSING or right is MISSING:
             return MISSING
-        if (
-            isinstance(left, int)
-            and isinstance(right, int)
-            and not isinstance(left, bool)
-            and not isinstance(right, bool)
-        ):
+        if isinstance(left, int) and isinstance(right, int):
+            # bools enter the algebra too: `_eval_int_binop` refuses bool
+            # arithmetic but answers the bool-bool bitwise spelling, which
+            # is exact in both engines.
             if op in _INT_BINOPS:
                 return _eval_int_binop(op, left, right)
-            if op == "/":
+            if op == "/" and not isinstance(left, bool) and not isinstance(right, bool):
                 # `/` on ints lifts both sides to float in the lowering;
                 # the fold reproduces the lift exactly.
                 return _eval_float_binop("/", float(left), float(right))
@@ -276,6 +342,9 @@ def evaluate(node: Any) -> Any:
             return left + right
         if op == "+" and isinstance(left, bytes) and isinstance(right, bytes):
             return left + right
+        rep = _eval_repetition(op, left, right)
+        if rep is not MISSING:
+            return rep
         return MISSING
     if kind == "compare":
         op = node.get("op")
@@ -369,18 +438,13 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
         right = evaluate_ast(node.right, names)
         if left is MISSING or right is MISSING:
             return MISSING
-        if (
-            isinstance(left, int)
-            and isinstance(right, int)
-            and not isinstance(left, bool)
-            and not isinstance(right, bool)
-        ):
+        if isinstance(left, int) and isinstance(right, int):
             op = _AST_BINOP_SYMBOLS.get(type(node.op))
             if op is None:
                 return MISSING
             if op in _INT_BINOPS:
                 return _eval_int_binop(op, left, right)
-            if op == "/":
+            if op == "/" and not isinstance(left, bool) and not isinstance(right, bool):
                 return _eval_float_binop("/", float(left), float(right))
             return MISSING
         if (
@@ -397,6 +461,10 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
             return left + right
         if isinstance(node.op, ast.Add) and isinstance(left, bytes) and isinstance(right, bytes):
             return left + right
+        if isinstance(node.op, ast.Mult):
+            rep = _eval_repetition("*", left, right)
+            if rep is not MISSING:
+                return rep
         return MISSING
     if isinstance(node, ast.BoolOp):
         # Short-circuit semantics: the value is the last evaluated
