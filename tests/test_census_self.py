@@ -404,7 +404,10 @@ def test_self_census_ballpark() -> None:
     # The async generator protocol wave (#1759-#1763): asend/athrow/aclose,
     # the send-consume fix and the .ps_send initialization cross 112k, so
     # the ceiling moves to 113k.
-    assert 11_000 <= census["lines"] <= 113_000
+    # The class-attribute wave (#1769), the optimistic module scan
+    # (#1771) and the ctfe evaluator (#1773) measure 113,001, so the
+    # ceiling moves to 114k.
+    assert 11_000 <= census["lines"] <= 114_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

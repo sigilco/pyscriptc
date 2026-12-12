@@ -16,6 +16,7 @@ from typing import Any, NoReturn
 from pyscriptc import _irnode as _ir
 from pyscriptc.boxed import island_class_type
 from pyscriptc.builtins import EXCEPTIONS
+from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ffitypes import handle_type
 from pyscriptc.ir import type_key
 from pyscriptc.lower._core import (
@@ -1383,14 +1384,16 @@ def _type_slug(typ: dict[str, Any]) -> str:
 
 
 def _const_int_index(node: ast.expr) -> int | None:
-    if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
-        return node.value
-    if (
-        isinstance(node, ast.UnaryOp)
-        and isinstance(node.op, ast.USub)
-        and isinstance(node.operand, ast.Constant)
-        and isinstance(node.operand.value, int)
-        and not isinstance(node.operand.value, bool)
-    ):
-        return -node.operand.value
-    return None
+    """The int a constant index/member expression spells, or None.
+
+    The extraction is the shared compile-time evaluator's (issue #1773):
+    `t[2 - 3]` and `A = 1 << 4` in an enum body fold through the same
+    algebra the IR positions use, so a computed constant answers in every
+    position a literal did. Non-int answers and non-constant shapes still
+    answer None, and the caller's fence stands for them.
+    """
+
+    value = evaluate_ast(node)
+    if value is MISSING or isinstance(value, bool) or not isinstance(value, int):
+        return None
+    return value

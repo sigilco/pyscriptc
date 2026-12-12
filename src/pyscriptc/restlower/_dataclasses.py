@@ -31,6 +31,8 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.ctfe import MISSING, evaluate_ast
+
 #: The container factories the marker names directly: the construction
 #: site builds the empty container of the field's type, so no callable
 #: value is lowered.
@@ -60,14 +62,16 @@ def _flag_value(lo: Any, kw: ast.keyword) -> int:
     """The value of a `repr=`/`compare=`/`init=` keyword: 1 or 0.
 
     CPython takes any truthy object, but the lowered subset reads a
-    literal `True` or `False`: a name or a call would need a runtime
-    value, and the flags decide the generated body at compile time. The
-    value rides the marker as an int, the shape the compiler's own dict
-    values take.
+    constant `True` or `False` — computed boolean expressions fold
+    through the shared compile-time evaluator (issue #1773), while a
+    name or a call would need a runtime value, and the flags decide the
+    generated body at compile time. The value rides the marker as an
+    int, the shape the compiler's own dict values take.
     """
-    if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, bool):
+    value = evaluate_ast(kw.value)
+    if value is MISSING or not isinstance(value, bool):
         lo.fail(kw, "PS2002", f"field({kw.arg}=...) takes True or False")
-    if kw.value.value:
+    if value:
         return 1
     return 0
 
