@@ -1461,6 +1461,42 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return aliased
         return None
 
+    def _optimistic_module_annotation(self, node: ast.expr) -> dict[str, Any] | None:
+        """The pass-ordering-tolerant annotation resolution (issues #1670, #1754).
+
+        The module binding scan runs before the class collection, so a user
+        class name cannot resolve through the ordinary annotation path. When
+        every user-type leaf of the annotation is one of the module's own
+        classes, the type composes optimistically: the honest verdict for the
+        binding then comes from the value, not the scan order. None when any
+        leaf does not resolve, so the caller re-raises the original fence.
+        """
+        if isinstance(node, ast.Name):
+            cls = self._module_class_name(node.id)
+            if cls is not None:
+                return _type_rt({"kind": "class", "name": cls})
+            if node.id in {"int", "float", "bool", "str", "bytes"}:
+                return _type_rt({"kind": node.id})
+            return None
+        if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "list":
+            elem = self._optimistic_module_annotation(node.slice)
+            if elem is None:
+                return None
+            return _type_rt({"kind": "list", "elem": elem})
+        if (
+            isinstance(node, ast.Subscript)
+            and isinstance(node.value, ast.Name)
+            and node.value.id == "dict"
+            and isinstance(node.slice, ast.Tuple)
+            and len(node.slice.elts) == 2
+        ):
+            key = self._optimistic_module_annotation(node.slice.elts[0])
+            value = self._optimistic_module_annotation(node.slice.elts[1])
+            if key is None or value is None:
+                return None
+            return _type_rt({"kind": "dict", "key": key, "value": value})
+        return None
+
     def _bind_module_assign(self, stmt: ast.stmt) -> None:
         try:
             # D4a (issue #439): `C.a = v` writes the class attribute. The
@@ -1495,12 +1531,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     # logic then answers the honest verdict for the value
                     # (a constructor call is no module constant) instead of
                     # the wrong-layer lie that the class is not lowered.
-                    if not (
-                        isinstance(stmt.annotation, ast.Name)
-                        and self._module_class_name(stmt.annotation.id) is not None
-                    ):
+                    # The container spellings compose the same way (issue
+                    # #1754): `list[H]` is the class element inside the
+                    # ordinary list shape.
+                    typ = self._optimistic_module_annotation(stmt.annotation)
+                    if typ is None:
                         raise
-                    typ = _type_rt({"kind": "class", "name": self._module_class_name(stmt.annotation.id)})
                 is_call = isinstance(stmt.value, ast.Call)
                 shape = stmt.value.func if is_call else None
                 is_pattern_call = (

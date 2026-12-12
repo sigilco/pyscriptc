@@ -6,6 +6,9 @@ constant replay that would inline the value at every read."""
 from __future__ import annotations
 
 from tests.test_runtime_divergences import compile_and_run
+from tests.test_gates import compile_run, oracle, write_case
+
+from pyscriptc.lower import lower_source
 
 
 def test_annotated_int_global(tmp_path):
@@ -39,3 +42,64 @@ def test_mutation_visible_across_functions(tmp_path):
     )
     out, _, rc = compile_and_run(tmp_path, "glob_cross", src)
     assert rc == 0 and out == b"1\n"
+
+
+def test_module_container_of_user_class_objects(tmp_path: Path) -> None:
+    # Issue #1754: `list[H]` at module scope with H a module class binds
+    # through the optimistic pass-ordering resolution, so function bodies
+    # read and mutate the registry - the shape web frameworks are built on.
+    source = (
+        "class Handler:\n"
+        "    def __init__(self, path: str) -> None:\n"
+        "        self.path = path\n"
+        "        self.hits = 0\n"
+        "\n"
+        "\n"
+        "ROUTES: list[Handler] = []\n"
+        "TABLE: dict[str, Handler] = {}\n"
+        "\n"
+        "\n"
+        "def register(path: str) -> None:\n"
+        "    h = Handler(path)\n"
+        "    ROUTES.append(h)\n"
+        "    TABLE[path] = h\n"
+        "\n"
+        "\n"
+        "def hit(path: str) -> None:\n"
+        "    if path in TABLE:\n"
+        "        TABLE[path].hits += 1\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        '    register("/a")\n'
+        '    register("/b")\n'
+        '    hit("/a")\n'
+        '    hit("/a")\n'
+        "    total: int = 0\n"
+        "    for h in ROUTES:\n"
+        "        total += h.hits\n"
+        '    print("routes", len(ROUTES), ROUTES[0].path, total)\n'
+        '    print("table", TABLE["/b"].path, ROUTES[0] is TABLE["/a"])\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_module_container_annotation_lowers_clean() -> None:
+    module = lower_source(
+        "class H:\n"
+        "    path: str\n"
+        "\n"
+        "\n"
+        "XS: list[H] = []\n"
+        "TABLE: dict[str, H] = {}\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    return len(XS) + len(TABLE)\n",
+        "case.py",
+    )
+    assert module["fences"] == []
