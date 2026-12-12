@@ -920,7 +920,7 @@ def test_taskgroup_child_exception_propagates(tmp_path: Path) -> None:
     The join collects every child failure instead of propagating the first
     one raw: the caught group carries the failure in `.exceptions`, and the
     str is the byte-exact "unhandled errors in a TaskGroup (N sub-exceptions)"
-    (issue #1750). The sibling cancel is the remaining divergence.
+    (issue #1750). The sibling cancel lands at discovery; the ordering window is d120.
     """
     source = """\
 import asyncio
@@ -1041,6 +1041,66 @@ print(asyncio.run(main()))
     )
     assert oracle.returncode == 0, oracle.stderr
     assert "slow finished" not in oracle.stdout
+    assert built.stdout == oracle.stdout
+
+
+def test_cancellederror_is_not_an_exception(tmp_path: Path) -> None:
+    """CPython derives asyncio.CancelledError from BaseException since 3.8:
+    `except Exception` must not swallow a cancellation (issue #1750).
+    """
+    source = """\
+import asyncio
+
+
+async def slow() -> int:
+    await asyncio.sleep(2.0)
+    return 1
+
+
+async def main() -> int:
+    t = asyncio.create_task(slow())
+    await asyncio.sleep(0.01)
+    t.cancel()
+    try:
+        await t
+    except Exception:
+        print("caught as Exception")
+    except BaseException:
+        print("caught as BaseException")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "cancel_isa.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "cancel_isa"),
+            "--run",
+        ],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert "caught as BaseException" in oracle.stdout
     assert built.stdout == oracle.stdout
 
 
