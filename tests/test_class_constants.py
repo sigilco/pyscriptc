@@ -518,3 +518,84 @@ def test_declarative_field_shape_byte_matches_with_inheritance(tmp_path: Path) -
     got = compile_run(tmp_path, case, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_set_name_fires_at_class_creation(tmp_path: Path) -> None:
+    # The descriptor protocol: every class-body value defining __set_name__
+    # is invoked at class creation with the owner class id and the
+    # attribute name, before any read of the attribute.
+    source = (
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        '        self.name = ""\n'
+        "        self.value = 0\n"
+        "\n"
+        "    def __set_name__(self, owner: object, name: str) -> None:\n"
+        "        self.name = name\n"
+        "\n"
+        "\n"
+        "class User:\n"
+        "    id = Field()\n"
+        "    label = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        '    print("names", User.id.name, User.label.name)\n'
+        "    User.id.value = 5\n"
+        "    u = User()\n"
+        '    print("shared", u.id.value, u.id.name)\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_set_name_owner_id_registration_byte_matches(tmp_path: Path) -> None:
+    # The declarative-registry shape: owner-keyed registration keyed on the
+    # compile-time class id, the encoding of divergence 119.
+    source = (
+        "REGISTRY: dict[int, list[str]] = {}\n"
+        "\n"
+        "\n"
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        '        self.name = ""\n'
+        "\n"
+        "    def __set_name__(self, owner: int, name: str) -> None:\n"
+        "        self.name = name\n"
+        "        if owner not in REGISTRY:\n"
+        "            REGISTRY[owner] = []\n"
+        "        REGISTRY[owner].append(name)\n"
+        "\n"
+        "\n"
+        "class User:\n"
+        "    id = Field()\n"
+        "    label = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    n: int = 0\n"
+        "    for k in REGISTRY:\n"
+        "        n += len(REGISTRY[k])\n"
+        '    print("registered", n, User.id.name)\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_set_name_with_an_unspellable_owner_fences() -> None:
+    fences = _fences(
+        "class Field:\n"
+        "    def __set_name__(self, owner: str, name: str) -> None:\n"
+        "        pass\n"
+        "\n"
+        "\n"
+        "class User:\n"
+        "    id = Field()\n"
+    )
+    assert any(fence["code"] == "PS1204" and "__set_name__" in fence["message"] for fence in fences), fences
