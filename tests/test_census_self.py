@@ -401,9 +401,6 @@ def test_self_census_ballpark() -> None:
     # The correctness/async wave (#1736): async-with dunder machinery, the
     # starred-call binding, type-object dispatch, the boolop fence and the
     # sorted-key fix add ~300 lines of implementation surface.
-    # The async generator protocol wave (#1759-#1763): asend/athrow/aclose,
-    # the send-consume fix and the .ps_send initialization cross 112k, so
-    # the ceiling moves to 113k.
     assert 11_000 <= census["lines"] <= 113_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
