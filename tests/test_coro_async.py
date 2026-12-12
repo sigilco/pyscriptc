@@ -698,6 +698,78 @@ print(asyncio.run(main()))
 """
 
 
+ASYNC_GEN_ACLOSE = """\
+import asyncio
+from typing import AsyncGenerator
+
+
+async def simple() -> AsyncGenerator[int, None]:
+    yield 1
+    yield 2
+
+
+async def catcher() -> AsyncGenerator[int, None]:
+    try:
+        yield 1
+    except GeneratorExit:
+        print("caught-ge")
+
+
+async def yielder() -> AsyncGenerator[int, None]:
+    try:
+        yield 1
+    except GeneratorExit:
+        yield 99
+
+
+async def raiser() -> AsyncGenerator[int, None]:
+    try:
+        yield 1
+    except GeneratorExit:
+        raise ValueError("boom")
+
+
+async def main() -> int:
+    g = simple()
+    await g.__anext__()
+    await g.aclose()
+    print("simple-closed")
+    g2 = simple()
+    await g2.aclose()
+    print("fresh-closed")
+    c = catcher()
+    await c.__anext__()
+    await c.aclose()
+    print("catcher-closed")
+    y = yielder()
+    await y.__anext__()
+    try:
+        await y.aclose()
+        print("yielder-no-error")
+    except RuntimeError as re:
+        print("yielder-runtime:", re)
+    r = raiser()
+    await r.__anext__()
+    try:
+        await r.aclose()
+        print("raiser-no-error")
+    except ValueError as ve:
+        print("raiser-propagated:", ve)
+    xg = simple()
+    try:
+        await xg.__anext__()
+        await xg.__anext__()
+    except StopAsyncIteration:
+        pass
+    await xg.aclose()
+    print("exhausted-closed")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -723,6 +795,7 @@ print(asyncio.run(main()))
         ("async_gen_athrow", ASYNC_GEN_ATHROW),
         ("async_gen_athrow_done", ASYNC_GEN_ATHROW_DONE),
         ("async_gen_asend", ASYNC_GEN_ASEND),
+        ("async_gen_aclose", ASYNC_GEN_ACLOSE),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
