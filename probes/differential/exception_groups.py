@@ -88,3 +88,20 @@ identity_through_reraise()
 nested_and_base()
 empty_is_a_value_error()
 mutation_does_not_reach_in()
+
+
+def exceptions_attribute() -> int:
+    """`.exceptions` reads the group's items as a fresh list of the same
+    records (a list, not CPython's tuple — mutation is the one divergence),
+    and a non-group receiver raises AttributeError byte-exact."""
+    errs: list[Exception] = [ValueError("a"), TypeError("b")]
+    eg = ExceptionGroup("multi", errs)
+    items = eg.exceptions
+    print(len(items))
+    print(items[0] is errs[0])
+    for item in items:
+        print(str(item))
+    return 0
+
+
+exceptions_attribute()

@@ -150,3 +150,30 @@ def probe() -> int:
     assert len(mod["fences"]) == 1
     assert mod["fences"][0]["code"] == "PS2003"
     assert "a list of exceptions" in mod["fences"][0]["message"]
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_group_exceptions_attribute(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "excitems.py",
+        "\n".join(
+            [
+                "def measure() -> int:",
+                '    errs: list[Exception] = [ValueError("a"), TypeError("b")]',
+                "    try:",
+                '        raise ExceptionGroup("multi", errs)',
+                "    except ExceptionGroup as eg:",
+                "        items = eg.exceptions",
+                "        print(len(items))",
+                "        print(items[0] is errs[0])",
+                "        for item in items:",
+                "            print(str(item))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")

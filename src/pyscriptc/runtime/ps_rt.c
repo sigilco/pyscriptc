@@ -423,6 +423,28 @@ PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *exc
     return e;
 }
 
+/* `.exceptions` on a group reads the copied payload back as a fresh list
+   of the same records: mutation of the list cannot reach the record, but
+   the items themselves are the identical objects CPython's tuple holds.
+   A non-group receiver raises AttributeError the way CPython does. */
+PsSeq *ps_exc_group_items(PsExc *e) {
+    if (e == NULL || e->payload == NULL || !ps_exc_isa(e->code, PS_BASEEXCEPTIONGROUP)) {
+        /* CPython spells the receiver's class: "'ValueError' object has no
+           attribute 'exceptions'". */
+        const char *ename = e != NULL ? e->name.data : "Exception";
+        char msg[128];
+        int len = snprintf(msg, sizeof(msg), "'%s' object has no attribute 'exceptions'", ename);
+        ps_raise_msg(PS_ATTRIBUTEERROR, (int64_t)len, msg);
+    }
+    int64_t *slots = (int64_t *)e->payload;
+    int64_t n = slots[0];
+    PsSeq *s = ps_seq_new((int64_t)sizeof(void *), n);
+    for (int64_t i = 0; i < n; i++) {
+        ((void **)s->data)[i] = (void *)slots[i + 1];
+    }
+    return s;
+}
+
 void ps_exc_set_payload(PsExc *e, void *payload) {
     if (e != NULL) {
         e->payload = payload;
