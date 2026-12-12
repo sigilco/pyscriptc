@@ -460,6 +460,7 @@ class CoroMixin:
                 "resume": (self_t, _INT),
                 "__aiter__": (self_t, frame_t),
                 "__anext__": (self_t, frame_t),
+                "_ps_aclose": (self_t, frame_t),
                 **(
                     {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
                     if send.get("kind") != "none"
@@ -664,6 +665,7 @@ class CoroMixin:
                 "resume": (self_t, _INT),
                 "__aiter__": (self_t, frame_t),
                 "__anext__": (self_t, frame_t),
+                "_ps_aclose": (self_t, frame_t),
                 **(
                     {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
                     if send.get("kind") != "none"
@@ -978,8 +980,8 @@ class CoroMixin:
                     ast.Await(
                         value=at(
                             ast.Call(
-                                func=at(ast.Attribute(value=receiver, attr="athrow", ctx=ast.Load())),
-                                args=[at(ast.Name(id="GeneratorExit", ctx=ast.Load()))],
+                                func=at(ast.Attribute(value=receiver, attr="_ps_aclose", ctx=ast.Load())),
+                                args=[],
                                 keywords=[],
                             )
                         )
@@ -2149,6 +2151,25 @@ class _AsyncGeneratorKind(_Kind):
                 "span": span,
             }
             out.append(asend_m)
+        # `_ps_aclose()`: the aclose desugar's throw arm. Unlike `athrow` the
+        # GeneratorExit code stores unconditionally — aclose on an exhausted
+        # frame must raise StopAsyncIteration at the consumer's await (the
+        # prologue's finish answers it), where athrow's round-completion
+        # trick would complete with a stale value and the desugar's
+        # RuntimeError would fire for a generator that never ignored
+        # anything. The prologue's throw edge covers the never-started case.
+        close_m = {
+            "name": "_ps_aclose",
+            "params": [{"name": SELF, "type": frame.frame_t}],
+            "returnType": frame.frame_t,
+            "locals": [{"name": SELF, "type": frame.frame_t}],
+            "body": [
+                frame.field_set(THROW, _const(EXCEPTIONS["GeneratorExit"], _INT, span), span),
+                _return_node(this, span),
+            ],
+            "span": span,
+        }
+        out.append(close_m)
         return out
 
     def prologue_entry(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
