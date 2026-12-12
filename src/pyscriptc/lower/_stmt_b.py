@@ -1835,7 +1835,9 @@ class StmtBMixin:
                                         ast.Await(
                                             value=at(
                                                 ast.Call(
-                                                    func=at(ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())),
+                                                    func=at(
+                                                        ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())
+                                                    ),
                                                     args=[at(ast.Name(id="_tg_i", ctx=ast.Load()))],
                                                     keywords=[],
                                                 )

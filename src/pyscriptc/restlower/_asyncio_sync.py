@@ -303,7 +303,12 @@ def _prim_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
             lo.locals[hslot] = task_t
             lo.prelude.append(_asg(hslot, handle, span))
             add = lo._abi_call(
-                "asyncio", "TaskGroup.create_task", [receiver, _nm(hslot, task_t, span)], _t_leaf("none"), "ps_tg_add", span
+                "asyncio",
+                "TaskGroup.create_task",
+                [receiver, _nm(hslot, task_t, span)],
+                _t_leaf("none"),
+                "ps_tg_add",
+                span,
             )
             lo.prelude.append(_expr_stmt(add, span))
             return _nm(hslot, task_t, span)

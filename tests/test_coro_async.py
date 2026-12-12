@@ -851,7 +851,19 @@ print(asyncio.run(main()))
     path = tmp_path / "tg_body.py"
     path.write_text(source, encoding="utf-8")
     built = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "tg_body"), "--run"],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "tg_body"),
+            "--run",
+        ],
         cwd=tmp_path,
         env=ENV,
         capture_output=True,
@@ -892,7 +904,19 @@ print(asyncio.run(main()))
     path = tmp_path / "tg_child.py"
     path.write_text(source, encoding="utf-8")
     built = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "tg_child"), "--run"],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "tg_child"),
+            "--run",
+        ],
         cwd=tmp_path,
         env=ENV,
         capture_output=True,
