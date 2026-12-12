@@ -593,3 +593,119 @@ def test_set_name_with_an_unspellable_owner_fences() -> None:
         "    id = Field()\n"
     )
     assert any(fence["code"] == "PS1204" and "__set_name__" in fence["message"] for fence in fences), fences
+
+
+def test_descriptor_get_set_dispatch_byte_matches(tmp_path: Path) -> None:
+    # The instance-side descriptor protocol: `obj.x` answers the __get__
+    # call and `obj.x = v` the __set__ call, with the one object the class
+    # body created shared across instances.
+    source = (
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        '        self.name = ""\n'
+        '        self.stored = "empty"\n'
+        "\n"
+        "    def __set_name__(self, owner: object, name: str) -> None:\n"
+        "        self.name = name\n"
+        "\n"
+        "    def __get__(self, obj: 'Model', objtype: object) -> str:\n"
+        '        return "got_" + self.name + "_" + self.stored\n'
+        "\n"
+        "    def __set__(self, obj: 'Model', value: str) -> None:\n"
+        "        self.stored = value\n"
+        "\n"
+        "\n"
+        "class Model:\n"
+        "    id = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    m = Model()\n"
+        "    print(m.id)\n"
+        '    m.id = "x"\n'
+        "    print(m.id)\n"
+        "    n = Model()\n"
+        "    print(n.id)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_descriptor_inherited_access_byte_matches(tmp_path: Path) -> None:
+    # A subclass instance read dispatches with the subclass's own class id
+    # for objtype, CPython's type(obj) spelling; the obj parameter typed as
+    # the definer's owner accepts the subclass instance through the MRO.
+    source = (
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        '        self.stored = "empty"\n'
+        "\n"
+        "    def __get__(self, obj: 'Base', objtype: object) -> str:\n"
+        '        return "v_" + self.stored\n'
+        "\n"
+        "    def __set__(self, obj: 'Base', value: str) -> None:\n"
+        "        self.stored = value\n"
+        "\n"
+        "\n"
+        "class Base:\n"
+        "    code = Field()\n"
+        "\n"
+        "\n"
+        "class Sub(Base):\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    s = Sub()\n"
+        "    print(s.code)\n"
+        '    s.code = "w"\n'
+        "    print(s.code)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_descriptor_obj_object_annotation_fences() -> None:
+    # An object-typed obj cannot receive the instance today (PS2002): the
+    # access fences honestly rather than skipping the promised protocol.
+    fences = _fences(
+        "class Field:\n"
+        "    def __get__(self, obj: object, objtype: object) -> str:\n"
+        '        return "x"\n'
+        "\n"
+        "\n"
+        "class Model:\n"
+        "    id = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    m = Model()\n"
+        "    print(m.id)\n"
+        "    return 0\n"
+    )
+    assert any(fence["code"] == "PS1204" and "__get__" in fence["message"] for fence in fences), fences
+
+
+def test_descriptor_objtype_unspellable_fences() -> None:
+    fences = _fences(
+        "class Field:\n"
+        "    def __get__(self, obj: 'Model', objtype: str) -> str:\n"
+        '        return "x"\n'
+        "\n"
+        "\n"
+        "class Model:\n"
+        "    id = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    m = Model()\n"
+        "    print(m.id)\n"
+        "    return 0\n"
+    )
+    assert any(fence["code"] == "PS1204" and "objtype" in fence["message"] for fence in fences), fences

@@ -400,11 +400,13 @@ _ENTRIES = (
         "PS4201",
         "dynamic attribute protocol refused",
         (
-            "`__getattribute__`, `__get__` and `__set__` "
-            "intercept attribute access at run time. Attribute access is resolved "
+            "`__getattribute__` "
+            "intercepts attribute access at run time. Attribute access is resolved "
             "statically to declared fields, so a hook that can intercept any name "
             "lookup has nothing to run in, and the hook would be silently "
-            "dropped or silently bypassed. `__setattr__` compiles only as a "
+            "dropped or silently bypassed. `__get__` and `__set__` compile on a "
+            "class-body object and dispatch statically at the access site; "
+            "`__setattr__` compiles only as a "
             "plain `(self, name: str, value: T) -> None` method and a "
             "`__getattr__` only as a plain `(self, name: str) -> T` one; any "
             "other spelling of either hook is refused."

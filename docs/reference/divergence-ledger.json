@@ -827,6 +827,17 @@
       "status": "unprobed"
     },
     {
+      "id": "D122",
+      "seam": "the descriptor protocol is the instance side; the class-level read is the checker's type error in the exact-owner spelling, and the T | None obj shape is not yet dispatched",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#122",
+      "probe": null,
+      "note": "the instance-side dispatch is byte-compared by probes/differential/descriptor_get_set.py; the class-level read refuses in the checker before it can diverge, so no host probe spells the seam",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
