@@ -606,6 +606,11 @@ int32_t ps_exc_isa(int32_t raised, int32_t wanted) {
                exceptions stay plain Exceptions. */
             if (code == PS_GENERATOR_EXIT) {
                 code = PS_GENERATOREXIT;
+            } else if (code == PS_CANCELLED) {
+                /* CPython derives asyncio.CancelledError from BaseException
+                   since 3.8, not Exception: `except Exception` must not
+                   swallow a cancellation. */
+                code = PS_BASEEXCEPTION;
             } else {
                 code = PS_EXCEPTION;
             }

@@ -915,11 +915,12 @@ print(asyncio.run(main()))
 
 
 def test_taskgroup_child_exception_propagates(tmp_path: Path) -> None:
-    """A child failure re-raises out of the join, first failure wins.
+    """A child failure joins into the ExceptionGroup CPython raises (v2).
 
-    CPython aggregates every child failure into an ExceptionGroup and
-    cancels the siblings; the v1 surface propagates the first child
-    exception raw and the remaining tasks run out (issue #1750).
+    The join collects every child failure instead of propagating the first
+    one raw: the caught group carries the failure in `.exceptions`, and the
+    str is the byte-exact "unhandled errors in a TaskGroup (N sub-exceptions)"
+    (issue #1750). The sibling cancel lands at discovery; the ordering window is d120.
     """
     source = """\
 import asyncio
@@ -934,8 +935,10 @@ async def main() -> int:
     try:
         async with asyncio.TaskGroup() as tg:
             tg.create_task(bad())
-    except ValueError as e:
-        print("caught", str(e))
+    except ExceptionGroup as eg:
+        print("caught", str(eg))
+        for item in eg.exceptions:
+            print("item", str(item))
     print("after")
     return 0
 
@@ -964,7 +967,141 @@ print(asyncio.run(main()))
         text=True,
     )
     assert built.returncode == 0, built.stderr
-    assert built.stdout == "caught child boom\nafter\n0\n"
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert built.stdout == oracle.stdout
+
+
+def test_taskgroup_failure_cancels_the_siblings(tmp_path: Path) -> None:
+    """The failing child created first cancels the slow sibling (issue #1750).
+
+    The join discovers the failure at the first child's await and cancels
+    every later sibling before joining it: the slow sibling never prints,
+    matching CPython byte for byte. The reverse ordering - slow sibling
+    first - is the discovery-window divergence, probed in d120.
+    """
+    source = """\
+import asyncio
+
+
+async def bad() -> int:
+    await asyncio.sleep(0.01)
+    raise ValueError("child boom")
+
+
+async def slow() -> int:
+    await asyncio.sleep(0.2)
+    print("slow finished")
+    return 1
+
+
+async def main() -> int:
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(bad())
+            tg.create_task(slow())
+    except ExceptionGroup as eg:
+        print("caught", str(eg))
+    print("after")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "tg_cancel.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "tg_cancel"),
+            "--run",
+        ],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert "slow finished" not in oracle.stdout
+    assert built.stdout == oracle.stdout
+
+
+def test_cancellederror_is_not_an_exception(tmp_path: Path) -> None:
+    """CPython derives asyncio.CancelledError from BaseException since 3.8:
+    `except Exception` must not swallow a cancellation (issue #1750).
+    """
+    source = """\
+import asyncio
+
+
+async def slow() -> int:
+    await asyncio.sleep(2.0)
+    return 1
+
+
+async def main() -> int:
+    t = asyncio.create_task(slow())
+    await asyncio.sleep(0.01)
+    t.cancel()
+    try:
+        await t
+    except Exception:
+        print("caught as Exception")
+    except BaseException:
+        print("caught as BaseException")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "cancel_isa.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "cancel_isa"),
+            "--run",
+        ],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert "caught as BaseException" in oracle.stdout
+    assert built.stdout == oracle.stdout
 
 
 @pytest.mark.parametrize(
