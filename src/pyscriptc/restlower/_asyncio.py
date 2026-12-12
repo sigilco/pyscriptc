@@ -157,7 +157,7 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
         args.append(result_expr)
     call = _call_builtin(SLEEP_MARKER, args, _t_leaf("none"), span)
     if result_expr is not None:
-        call["sleep_result"] = result_expr["type"]
+        call["sleep_result"] = _node_type(result_expr)
     return call
 
 
