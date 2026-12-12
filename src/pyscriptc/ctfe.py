@@ -583,11 +583,22 @@ class ExecEnv:
     """One invocation's mutable store: the locals of the frame, the table
     of evaluatable functions, and the shared fuel/depth budget state."""
 
-    def __init__(self, functions: Any = None, budget: list[int] | None = None, depth: int = 0) -> None:
+    def __init__(
+        self,
+        functions: Any = None,
+        budget: list[int] | None = None,
+        depth: int = 0,
+        globals_table: dict[str, Any] | None = None,
+    ) -> None:
         self.store: dict[str, Any] = {}
         self.functions = functions if functions is not None else {}
         self.budget = budget if budget is not None else [EXEC_FUEL]
         self.depth = depth
+        # Module-level bindings the compile-time module object holds.
+        # Shared by reference across every frame of one execution, exactly
+        # like the runtime module — a mutation through one frame is visible
+        # in every later read.
+        self.globals = globals_table if globals_table is not None else {}
 
     def spend(self, cost: int = 1) -> bool:
         self.budget[0] -= cost
@@ -783,6 +794,11 @@ def _eval_call(node: Any, env: ExecEnv) -> Any:
             return str(args[0])
         if name == "int" and len(args) == 1 and isinstance(args[0], (int, bool)):
             return int(args[0])
+        if name.startswith("global_get") and len(args) == 1 and isinstance(args[0], str):
+            # The answer aliases the module object — mutations through the
+            # reference land in the shared table, which is the point of the
+            # registration patterns this layer exists for.
+            return env.globals.get(args[0], MISSING)
         return MISSING
     if callee.get("kind") == "function":
         return _invoke(callee.get("name"), args, env)
@@ -796,7 +812,7 @@ def _invoke(name: str, args: list[Any], env: ExecEnv) -> Any:
     params, body = spec
     if len(args) != len(params):
         return MISSING
-    frame = ExecEnv(env.functions, env.budget, env.depth + 1)
+    frame = ExecEnv(env.functions, env.budget, env.depth + 1, env.globals)
     for param, value in zip(params, args, strict=True):
         frame.store[param] = value
     try:
@@ -879,16 +895,23 @@ class ExecRefuse(Exception):
     pass
 
 
-def execute_function(name: str, args: list[Any], functions: Any) -> Any:
+def execute_function(
+    name: str, args: list[Any], functions: Any, globals_table: dict[str, Any] | None = None
+) -> Any:
     """The public shape: invoke a pure user function at compile time.
 
     `functions` maps names to (params, body) pairs in the dict IR. The
     answer is the function's return value, or MISSING when anything in
     the execution refuses — unknown nodes, runtime-error shapes, budget
     exhaustion — which the consumer reads as its ordinary fence.
+
+    `globals_table` is the compile-time module object: global_get reads
+    resolve through it, and since containers answer by reference the
+    caller observes the execution's registration effects in the same
+    table afterwards.
     """
 
-    env = ExecEnv(functions)
+    env = ExecEnv(functions, globals_table=globals_table)
     try:
         return _invoke(name, args, env)
     except ExecRefuse:

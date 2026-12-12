@@ -10,7 +10,7 @@ runaway loops answer MISSING — never a wrong compile-time value.
 
 from __future__ import annotations
 
-from pyscriptc.ctfe import MISSING, execute_function
+from pyscriptc.ctfe import execute_function, MISSING
 from pyscriptc.lower import lower_source
 
 
@@ -154,3 +154,59 @@ def down(n: int) -> int:
     # not a crash and not a wrong value.
     assert execute_function("down", [200], fns) is MISSING
     assert execute_function("down", [20], fns) == 0
+
+
+def _lower_functions(source: str) -> dict:
+    from pyscriptc.lower import lower_source
+
+    out = lower_source(source, "probe.py")
+    return {
+        f["name"]: ([p["name"] for p in f.get("params", [])], f["body"])
+        for f in out.get("functions", [])
+    }
+
+
+def test_global_registration_mutation_lands_in_the_shared_table():
+    fns = _lower_functions(
+        """
+REGISTRY: dict[str, int] = {}
+
+def register(name: str, code: int) -> int:
+    REGISTRY[name] = code
+    return code
+"""
+    )
+    globals_table: dict = {"REGISTRY": {}}
+    result = execute_function("register", ["handler", 42], fns, globals_table)
+    assert result == 42
+    assert globals_table["REGISTRY"] == {"handler": 42}
+    execute_function("register", ["other", 7], fns, globals_table)
+    assert globals_table["REGISTRY"] == {"handler": 42, "other": 7}
+
+
+def test_global_get_miss_refuses():
+    fns = _lower_functions(
+        """
+def read_it() -> int:
+    return TABLE["x"]
+"""
+    )
+    assert execute_function("read_it", [], fns, {}) is MISSING
+
+
+def test_frames_share_the_globals_table():
+    fns = _lower_functions(
+        """
+LOG: list[str] = {}
+
+def inner(tag: str) -> int:
+    LOG.append(tag)
+    return 1
+
+def outer() -> int:
+    return inner("a") + inner("b")
+""".replace("{}", "[]")
+    )
+    globals_table: dict = {"LOG": []}
+    assert execute_function("outer", [], fns, globals_table) == 2
+    assert globals_table["LOG"] == ["a", "b"]
