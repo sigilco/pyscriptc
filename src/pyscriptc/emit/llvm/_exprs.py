@@ -239,6 +239,16 @@ class ExprsMixin(EmitterBase):
                 msg = self.emit_expr(dict_to_dict(node.message))
                 mlen, mptr = self._buf_parts(msg)
                 made = self._call_ret("ptr", "ps_exc_make", [f"i32 {code}", f"i64 {mlen}", f"ptr {mptr}"])
+            if node.payload is not None:
+                # A user exception class constructor (issue #1750): the
+                # instance record is the payload, the same sequence the
+                # raise emission spells minus the raise — the class-call
+                # path allocates the record and runs the user `__init__`,
+                # so the custom fields are live before the record rides
+                # the exception.
+                self._abi_decl("ps_exc_set_payload", "void", ["ptr", "ptr"])
+                instance = self.emit_call(dict_to_dict(node.payload))
+                self._call_void("ps_exc_set_payload", [f"ptr {made}", f"ptr {instance}"])
             return made
         raise IRError(f"cannot emit expression {kind}")
 

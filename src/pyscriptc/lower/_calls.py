@@ -372,7 +372,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             # that class's constructor (issue #447).
             return self._construct(node, span, self.cls_class)
         if name in self.class_aliases or name in self.classes:
-            return self._construct(node, span, self.class_aliases.get(name, name))
+            resolved = self.class_aliases.get(name, name)
+            info = self.classes.get(resolved)
+            if info is not None and info.get("exception") and resolved not in EXCEPTIONS and resolved not in RESERVED_EXCEPTIONS:
+                return self._user_exc_construct(node, resolved, info, span)
+            return self._construct(node, span, resolved)
         ftype = self.locals.get(name, self.captures.get(name))
         if ftype is not None and _type_kind(ftype) == "func":
             args = self._fill_args(node, self._callable_params(ftype), name)
@@ -921,6 +925,53 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         code = EXCEPTIONS.get(name, RESERVED_EXCEPTIONS.get(name, -1))
         exc_type = _mk_type({"kind": "exc"})
         return node_to_dict(_ir.excmake(name, _mk_span(span), code, dict_to_node(message), dict_to_type(exc_type)))
+
+    def _user_exc_construct(
+        self, node: ast.Call, resolved: str, info: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any]:
+        """A user exception class constructor as a value (issue #1750).
+
+        The same pairing the raise emission spells: the record is made
+        eagerly with the class instance as its payload, so the value
+        re-raises through the generalized reraise with identity intact and
+        the custom fields read through the payload (issue #448). The static
+        type names the class in the exc kind, the way the handler binding
+        does, so attribute reads route to the payload path. The message
+        rules mirror the raise site: a chained `super().__init__(msg)`
+        message wins, a class without its own `__init__` stringifies the
+        single scalar argument, and a class whose `__init__` does not chain
+        carries no message (divergence 9).
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", f"{resolved} keyword arguments are not lowered")
+        init = info["methods"].get("__init__")
+        chained_node = self._exc_chain_message(resolved, info, list(node.args))
+        message: dict[str, Any] | None = None
+        if chained_node is not None:
+            chained = self._expr(chained_node, {"kind": "str"})
+            if _node_type_kind(chained) == "str":
+                message = chained
+        elif init is None and node.args:
+            if len(node.args) > 1:
+                self.fail(node, "PS2003", "exception takes one scalar argument")
+            expr = self._expr(node.args[0])
+            if _node_type_kind(expr) == "bool":
+                message = _builtin_call("str", [expr], {"kind": "str"}, span)
+            elif _node_type_kind(expr) in {"str", "int", "float"}:
+                message = self._as_str(expr, node)
+            else:
+                self.fail(node, "PS2003", "exception argument is a scalar")
+        args: list[dict[str, Any]] = []
+        if init is not None:
+            params = [param for param in init[0] if param["name"] != "self"]
+            if node.args or any("default" not in param for param in params):
+                args = self._fill_args(node, params, resolved)
+        exc_type = {"kind": "exc", "name": resolved}
+        made = node_to_dict(
+            _ir.excmake(resolved, _mk_span(span), info["exc_code"], dict_to_node(message), dict_to_type(exc_type))
+        )
+        made["payload"] = self._exc_instance(resolved, span, args if init is not None else None)
+        return made
 
     def _abi_call(
         self,

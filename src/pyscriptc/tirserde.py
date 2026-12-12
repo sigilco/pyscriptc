@@ -707,6 +707,7 @@ def dict_to_node(d: Any) -> Any:
             dict_to_type(d.get("type")),
             dict_to_node(d.get("payload")),
         )
+(feat(lower): user exception class constructors as values (issue #1750))
     if kind == "method":
         return method_callee(d["receiver"], d["name"], d.get("tuple", ""))
     if kind == "module":
