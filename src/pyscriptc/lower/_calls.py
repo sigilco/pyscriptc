@@ -374,7 +374,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if name in self.class_aliases or name in self.classes:
             resolved = self.class_aliases.get(name, name)
             info = self.classes.get(resolved)
-            if info is not None and info.get("exception") and resolved not in EXCEPTIONS and resolved not in RESERVED_EXCEPTIONS:
+            is_user_exc = (
+                info is not None
+                and info.get("exception")
+                and resolved not in EXCEPTIONS
+                and resolved not in RESERVED_EXCEPTIONS
+            )
+            if is_user_exc:
                 return self._user_exc_construct(node, resolved, info, span)
             return self._construct(node, span, resolved)
         ftype = self.locals.get(name, self.captures.get(name))
