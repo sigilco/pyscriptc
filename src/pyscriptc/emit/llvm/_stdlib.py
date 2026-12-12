@@ -304,6 +304,15 @@ class StdlibMixin(EmitterBase):
         # unwrap before the class branch.
         if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
             return self._emit_json_loads_model(text, typ, symbol_name)
+        elemtyp = typ.get("elem") if isinstance(typ, dict) else None
+        if (
+            self._t_kind(typ) == "list"
+            and isinstance(elemtyp, dict)
+            and self._t_kind(elemtyp) == "class"
+            and not elemtyp.get("optional")
+            and self._json_model_fields(elemtyp) is not None
+        ):
+            return self._emit_json_loads_model_list(text, elemtyp, symbol_name)
         symbol, root = self._json_global(typ)
         length, ptr = self._buf_parts(text)
         slot = self._json_alloca(typ)
@@ -328,6 +337,21 @@ class StdlibMixin(EmitterBase):
             n = self._json_model_table(typ["name"])
             self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "i32", "ptr"])
             return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}", f"i32 {flags}"])
+        elemtyp2 = typ.get("elem") if isinstance(typ, dict) else None
+        if (
+            self._t_kind(typ) == "list"
+            and isinstance(elemtyp2, dict)
+            and self._t_kind(elemtyp2) == "class"
+            and not elemtyp2.get("optional")
+            and self._json_model_fields(elemtyp2) is not None
+        ):
+            # The root list-of-models dump: the seq serializes straight off
+            # the element model's table, one object writer per entry.
+            elemtyp = elemtyp2
+            n = self._json_model_table(elemtyp["name"])
+            self._abi_decl("ps_json_dumps_model_list", "void", ["ptr", "ptr", "i32", "ptr"])
+            modelref = f"ptr @ps.json.model.{n}"
+            return self._buf_out("ps_json_dumps_model_list", [modelref, f"ptr {value}", f"i32 {flags}"])
         symbol, root = self._json_global(typ)
         slot = self._json_write(typ, value)
         if flags:
@@ -879,6 +903,63 @@ class StdlibMixin(EmitterBase):
         objptr = self._load("ptr", slot)
         self._emit_json_constraint_checks(name, fields, objptr)
         return objptr
+
+    def _emit_json_loads_model_list(self, text: str, elemtyp: dict[str, Any], symbol_name: str) -> str:
+        """The root list-of-models parse: `json.loads` under `list[Model]`.
+
+        The element model's field table and struct size drive the runtime
+        array walk exactly like the single-model entry drives the object
+        walk; the answer is the seq itself, the representation a class
+        list already carries. Constraint checks run per element off the
+        seq once the parse returns — every element is its own document
+        object, so every element's constraints apply."""
+        name = elemtyp["name"]
+        n = self._json_model_table(name)
+        fields = self._json_model_fields(elemtyp) or []
+        table = f"@ps.json.fields.{n}"
+        length, ptr = self._buf_parts(text)
+        size_ptr = self.tmp()
+        size = self.tmp()
+        self.line(f"{size_ptr} = getelementptr %cls.{name}, ptr null, i64 1")
+        self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
+        slot = self._alloca("ptr")
+        if symbol_name == "ps_json_loads_bytes":
+            self._abi_decl("ps_json_loads_model_list_bytes", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
+            fn = "ps_json_loads_model_list_bytes"
+        else:
+            self._abi_decl("ps_json_loads_model_list", "void", ["i64", "ptr", "ptr", "i32", "i64", "ptr"])
+            fn = "ps_json_loads_model_list"
+        self.line(f"call void @{fn}(i64 {length}, ptr {ptr}, ptr {table}, i32 {len(fields)}, i64 {size}, ptr {slot})")
+        seq = self._load("ptr", slot)
+        self.needed.add("seq")
+        count = self._call_ret("i64", "ps_seq_len", [f"ptr {seq}"])
+        idx = self._alloca("i64")
+        self.line(f"store i64 0, ptr {idx}")
+        loop_l = self.fresh("jml.loop")
+        body_l = self.fresh("jml.body")
+        done_l = self.fresh("jml.done")
+        self.line(f"br label %{loop_l}")
+        self.terminated = 1
+        self.block(loop_l)
+        cur = self._load("i64", idx)
+        more = self.tmp()
+        self.line(f"{more} = icmp slt i64 {cur}, {count}")
+        self.line(f"br i1 {more}, label %{body_l}, label %{done_l}")
+        self.terminated = 1
+        self.block(body_l)
+        eslot = self._alloca("ptr")
+        cur2 = self._load("i64", idx)
+        self.line(f"call void @ps_seq_get(ptr {seq}, i64 {cur2}, ptr {eslot})")
+        objptr = self._load("ptr", eslot)
+        self._emit_json_constraint_checks(name, fields, objptr)
+        nxt = self.tmp()
+        cur3 = self._load("i64", idx)
+        self.line(f"{nxt} = add i64 {cur3}, 1")
+        self.line(f"store i64 {nxt}, ptr {idx}")
+        self.line(f"br label %{loop_l}")
+        self.terminated = 1
+        self.block(done_l)
+        return seq
 
     def _json_global(self, typ: dict[str, Any]) -> tuple[str, int]:
         entries: list[tuple[int, int] | None] = []

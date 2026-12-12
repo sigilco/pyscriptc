@@ -466,6 +466,14 @@ class CallsMoreMixin:
         if kind == "list":
             if _type_kind(typ["elem"]) == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
+            if root and _type_kind(typ["elem"]) == "class" and not typ["elem"].get("optional"):
+                # The root list-of-models shape (`response_model=list[X]`,
+                # issue #1666's follow-up): the array parses elementwise
+                # straight into fresh structs and serializes off the same
+                # table. The model gate is the element's own; a class in a
+                # deeper container position keeps the fence.
+                self._json_model_type(node, typ["elem"], what)
+                return
             self._json_type(node, typ["elem"], what)
             return
         if kind == "dict":
