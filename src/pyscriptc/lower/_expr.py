@@ -1338,6 +1338,21 @@ class ExprMixin(ExprCompareMixin):
             runtime = self._class_runtime_attr(class_name, node.attr)
             if runtime is not None:
                 owner, attr_type = runtime
+                descriptor = self._descriptor_method(attr_type, "__get__")
+                if descriptor is not None:
+                    # `C.x` calls `__get__(None, C)` in CPython: the null
+                    # spelling exists when the hook types obj as `Owner |
+                    # None` (the annotation the checker accepts for the
+                    # class-level read), and the dispatch is the same static
+                    # call the instance read makes.
+                    vcls, method_owner, sig = descriptor
+                    null_obj = self._descriptor_null_obj(sig, span)
+                    if null_obj is not None:
+                        from pyscriptc.lower._classes import _function_call
+
+                        cls_arg = self._descriptor_owner_arg(vcls, "__get__", sig, class_name, span, node)
+                        reread = self._class_attr_read(owner, node.attr, attr_type, span)
+                        return _function_call(f"cls.{method_owner}.__get__", [reread, null_obj, cls_arg], sig[1], span)
                 return self._class_attr_read(owner, node.attr, attr_type, span)
             if info.get("method_kind", {}).get(node.attr) == "property":
                 # D4a (issue #439): `C.a` reads the property object itself in
