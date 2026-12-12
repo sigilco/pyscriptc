@@ -220,10 +220,12 @@ class ExprsMixin(EmitterBase):
             # path with its identity and message intact.
             self.needed.add("exc")
             code = node.code if node.code is not None and node.code >= 0 else EXCEPTIONS[node.exc]
-            if node.payload is not None:
+            if node.exc in {"ExceptionGroup", "BaseExceptionGroup"} and node.payload is not None:
                 # An ExceptionGroup: the payload is the sub-exception list,
                 # which the runtime copies into the record so a later
                 # mutation of the constructor's argument cannot reach in.
+                # (The same field carries a user exception class constructor's
+                # instance record, discriminated by the exc name.)
                 self._abi_decl("ps_exc_make_group", "ptr", ["i32", "i64", "ptr", "ptr"])
                 mlen, mptr = "0", "null"
                 if node.message is not None:
@@ -239,6 +241,16 @@ class ExprsMixin(EmitterBase):
                 msg = self.emit_expr(dict_to_dict(node.message))
                 mlen, mptr = self._buf_parts(msg)
                 made = self._call_ret("ptr", "ps_exc_make", [f"i32 {code}", f"i64 {mlen}", f"ptr {mptr}"])
+            if node.payload is not None:
+                # A user exception class constructor (issue #1750): the
+                # instance record is the payload, the same sequence the
+                # raise emission spells minus the raise — the class-call
+                # path allocates the record and runs the user `__init__`,
+                # so the custom fields are live before the record rides
+                # the exception.
+                self._abi_decl("ps_exc_set_payload", "void", ["ptr", "ptr"])
+                instance = self.emit_call(dict_to_dict(node.payload))
+                self._call_void("ps_exc_set_payload", [f"ptr {made}", f"ptr {instance}"])
             return made
         raise IRError(f"cannot emit expression {kind}")
 

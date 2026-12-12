@@ -833,12 +833,19 @@ def dict_type(key: T, value: T) -> IrNode:
 
 
 def excmake(
-    exc: str, span: Span, code: int, message: IrNode | None = None, type: T | None = None, items: IrNode | None = None
+    exc: str,
+    span: Span,
+    code: int,
+    message: IrNode | None = None,
+    type: T | None = None,
+    items: IrNode | None = None,
+    payload: IrNode | None = None,
 ) -> IrNode:
     """The `raise E from cause` cause record, or a constructor-as-value.
 
     `items` is the sub-exception list of an ExceptionGroup construction;
-    every other shape passes None.
+    `payload` is the instance record of a user exception class constructor.
+    The two never ride the same node; both land in the one `payload` field.
     """
     return IrNode(
         kind="excmake",
@@ -871,7 +878,7 @@ def excmake(
         message=message,
         cause=None,
         target_node=None,
-        payload=items,
+        payload=payload if payload is not None else items,
         exc=exc,
         code=code,
     )
