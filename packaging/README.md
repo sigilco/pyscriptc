@@ -16,11 +16,11 @@ GitHub Actions workflow [`.github/workflows/release.yml`](../.github/workflows/r
 | `pyscriptc-macos-x86_64` | `macos-15-intel` | full |
 | `pyscriptc-linux-x86_64` | `ubuntu-24.04` | full (`patchelf` installed on the runner) |
 | `pyscriptc-linux-aarch64` | `ubuntu-24.04-arm` | full |
-| `pyscriptc-windows-x86_64.exe` | `windows-2022` | explain / `--help` only (experimental) |
+| `pyscriptc-windows-x86_64.exe` | `windows-2022` | full compile+run smoke through zig |
 
 macOS x86_64 uses the native `macos-15-intel` runner. `macos-13` is retired. The workflow does not cross-compile that target from `macos-26`.
 
-`pyscriptc-windows-x86_64.exe` is experimental. The compiler binary may build with Nuitka MinGW64 (`--assume-yes-for-downloads`, plus `--experimental=force-mingw64` because Nuitka rejects MinGW64 on Python 3.14 otherwise). Programs it emits need POSIX headers (`dirent.h`, `dlfcn.h`, `unistd.h`) and are out of scope, so the Windows smoke does not compile or run. Only that smoke step may fail without failing the job. The Windows build step may not. There is no Windows arm64 artifact.
+The Windows binary builds with Nuitka MinGW64 (`--assume-yes-for-downloads`, plus `--experimental=force-mingw64` because Nuitka rejects MinGW64 on Python 3.14 otherwise). Emitted programs compile and run natively: the runtime's POSIX surface is ported (#1667 — `ps_mix.c` loads through `LoadLibrary`, io is CRT binary mode) and the compile drives `zig cc` against x86_64-windows-gnu (#1681), with the parity battery verified on windows-2022 in CI. The release smoke compiles and runs a fixture exactly like the unix rows. There is no Windows arm64 artifact yet.
 
 Linux x86_64 and aarch64 are built on ubuntu-24.04, whose glibc is 2.39. That floor is recorded in the draft release notes. The workflow does not switch runners to chase an older glibc.
 
@@ -34,7 +34,7 @@ A final job writes `sha256sums.txt` over all five binaries and uploads them toge
 | macOS x86_64 | `pyscriptc-macos-x86_64` | Intel Mac (`macos-15-intel` in CI) | CI matrix |
 | Linux aarch64 | `pyscriptc-linux-aarch64` | Linux aarch64 host or container, `patchelf`, `clang` or `gcc` | see the status section below |
 | Linux x86_64 | `pyscriptc-linux-x86_64` | Linux x86_64 host (the Dory VM here is aarch64, so not built locally) | CI matrix |
-| Windows x86_64 | `pyscriptc-windows-x86_64.exe` | Windows x86_64, Nuitka MinGW64 (no arm64) | experimental; emitted programs need `dirent.h`, `dlfcn.h`, `unistd.h` and are out of scope |
+| Windows x86_64 | `pyscriptc-windows-x86_64.exe` | Windows x86_64, Nuitka MinGW64 (no arm64) | full compile+run smoke through zig (#1667, #1681) |
 
 Nuitka does not cross compile. Build each target on its own OS and architecture.
 
