@@ -434,3 +434,87 @@ def test_method_decorators_keep_the_closed_set() -> None:
         "case.py",
     )
     assert not any(fence["code"] == "PS1201" for fence in module["fences"]), module["fences"]
+
+
+def test_user_class_instances_ride_the_class_attribute_slot() -> None:
+    # A class-body assignment of a user-class instance has CPython's class
+    # dictionary semantics: one object, created once at class creation,
+    # shared by reads through the class, through instances, and through
+    # `self`, with mutation visible across every read.
+    module = lower_source(
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        "        self.value = 0\n"
+        "\n"
+        "\n"
+        "class User:\n"
+        "    id = Field()\n",
+        "case.py",
+    )
+    assert module["fences"] == []
+
+
+def test_user_class_instance_semantics_byte_match(tmp_path: Path) -> None:
+    source = (
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        "        self.value = 0\n"
+        "\n"
+        "\n"
+        "class User:\n"
+        "    id = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    User.id.value = 42\n"
+        "    u = User()\n"
+        '    print("via class", User.id.value)\n'
+        '    print("via instance", u.id.value)\n'
+        "    u.id.value = 7\n"
+        '    print("shared", User.id.value)\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_declarative_field_shape_byte_matches_with_inheritance(tmp_path: Path) -> None:
+    # The Django-model shape: declarative field instances as unannotated
+    # class attributes, reads through subclasses resolving to the defining
+    # class's one object, and two attributes of one class distinct.
+    source = (
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        "        self.value = 0\n"
+        "        self.label = \"\"\n"
+        "\n"
+        "\n"
+        "class Model:\n"
+        "    pass\n"
+        "\n"
+        "\n"
+        "class User(Model):\n"
+        "    id = Field()\n"
+        "    name = Field()\n"
+        "\n"
+        "\n"
+        "class Admin(User):\n"
+        "    extra = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    User.id.value = 1\n"
+        "    User.name.label = \"n\"\n"
+        "    a = Admin()\n"
+        '    print("id", User.id.value, a.id.value)\n'
+        '    print("label", User.name.label, a.name.label)\n'
+        '    print("extra", a.extra.value)\n'
+        '    print("distinct", User.id is not User.name)\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout

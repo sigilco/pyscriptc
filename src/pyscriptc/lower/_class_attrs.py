@@ -51,8 +51,9 @@ def storable_slot_type(typ: dict[str, Any]) -> bool:
 
     The registry holds a str, an i64, a path or a pointer. A list and a
     dict are pointers to a heap object, so they keep their identity
-    through the slot. A float, a bool, a tuple and a user class instance
-    have no slot form, so an attribute of those types keeps its fence.
+    through the slot. A float, a bool and a tuple have no slot form, so an
+    attribute of those types keeps its fence. A user-class instance is a
+    heap pointer, so it rides the pointer slot.
     A tagged dynamic value (issue #1226) is a pointer to its heap cell,
     so it rides the pointer slot.
     """
@@ -60,6 +61,13 @@ def storable_slot_type(typ: dict[str, Any]) -> bool:
     if kind in {"str", "int", "list", "dict", "func", "dynval"}:
         return True
     if kind == "class" and (typ.get("name") == "Path" or typ.get("name") in PTR_CLASSES):
+        return True
+    if kind == "class" and not typ.get("name", "").startswith("tuple_"):
+        # A user-class instance is a heap pointer the same way a Path or a
+        # PTR_CLASSES record is, so it rides the pointer slot: the registry
+        # keeps the one object the class body created and every read sees
+        # its identity, exactly the class dictionary's semantics. A tuple
+        # lowers as a by-value struct and keeps its fence.
         return True
     return False
 
