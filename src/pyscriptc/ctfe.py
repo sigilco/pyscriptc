@@ -37,6 +37,7 @@ that need them.
 
 from __future__ import annotations
 
+import ast
 from typing import Any
 
 #: The no-fold sentinel. A distinct object rather than None because None
@@ -308,3 +309,168 @@ def evaluate(node: Any) -> Any:
             return MISSING
         return MISSING
     return MISSING
+
+
+def evaluate_ast(node: Any, names: Any = None) -> Any:
+    """The constant value of an AST expression, or MISSING.
+
+    The pre-lowering frontend over the same algebra (issue #1773): the
+    positions that read constants before the lowering pipeline runs —
+    enum member collection, module-scope folding, dataclass field flags —
+    cannot consume IR because lowering has not happened yet. They share
+    the algebra through this walker instead, so `1 + 2` means the same
+    thing in every position of the compiler.
+
+    `names`, when given, resolves a bare `ast.Name` to its constant value
+    (or MISSING): the caller owns the scope, the evaluator owns the
+    algebra. Attribute access, calls and every other shape answer
+    MISSING — the positions keep their existing fences for them.
+
+    The operator implementations are the IR walker's own: one semantics,
+    two frontends.
+    """
+
+    if isinstance(node, ast.Constant):
+        value = node.value
+        if isinstance(value, (int, float, str, bytes, bool)) or value is None:
+            if isinstance(value, int) and not isinstance(value, bool) and not _in_i64(value):
+                # A literal outside the machine range is not a value the
+                # subset can spell at runtime either; the fold refuses it
+                # rather than bake in an answer the arithmetic could not
+                # reproduce.
+                return MISSING
+            return value
+        return MISSING
+    if isinstance(node, ast.Name) and names is not None:
+        return names(node.id)
+    if isinstance(node, ast.UnaryOp):
+        operand = evaluate_ast(node.operand, names)
+        if operand is MISSING:
+            return MISSING
+        if isinstance(node.op, ast.Not):
+            return not operand
+        if isinstance(node.op, (ast.UAdd, ast.USub)):
+            if isinstance(operand, bool) or not isinstance(operand, (int, float)):
+                return MISSING
+            if isinstance(node.op, ast.UAdd):
+                return operand
+            result = -operand
+            if isinstance(result, int) and not _in_i64(result):
+                return MISSING
+            return result
+        if isinstance(node.op, ast.Invert):
+            if isinstance(operand, bool) or not isinstance(operand, int):
+                return MISSING
+            result = ~operand
+            return result if _in_i64(result) else MISSING
+        return MISSING
+    if isinstance(node, ast.BinOp):
+        left = evaluate_ast(node.left, names)
+        right = evaluate_ast(node.right, names)
+        if left is MISSING or right is MISSING:
+            return MISSING
+        if (
+            isinstance(left, int)
+            and isinstance(right, int)
+            and not isinstance(left, bool)
+            and not isinstance(right, bool)
+        ):
+            op = _AST_BINOP_SYMBOLS.get(type(node.op))
+            if op is None:
+                return MISSING
+            if op in _INT_BINOPS:
+                return _eval_int_binop(op, left, right)
+            if op == "/":
+                return _eval_float_binop("/", float(left), float(right))
+            return MISSING
+        if (
+            isinstance(left, (int, float))
+            and isinstance(right, (int, float))
+            and not isinstance(left, bool)
+            and not isinstance(right, bool)
+        ):
+            op = _AST_BINOP_SYMBOLS.get(type(node.op))
+            if op in _FLOAT_BINOPS:
+                return _eval_float_binop(op, float(left), float(right))
+            return MISSING
+        if isinstance(node.op, ast.Add) and isinstance(left, str) and isinstance(right, str):
+            return left + right
+        if isinstance(node.op, ast.Add) and isinstance(left, bytes) and isinstance(right, bytes):
+            return left + right
+        return MISSING
+    if isinstance(node, ast.BoolOp):
+        # Short-circuit semantics: the value is the last evaluated
+        # operand, and evaluation stops at the deciding one. Every operand
+        # must fold — an unknown later operand means the answer depends on
+        # runtime truthiness the evaluator cannot see.
+        result: Any = MISSING
+        for value_node in node.values:
+            result = evaluate_ast(value_node, names)
+            if result is MISSING:
+                return MISSING
+            truthy = bool(result)
+            if isinstance(node.op, ast.And) and not truthy:
+                return result
+            if isinstance(node.op, ast.Or) and truthy:
+                return result
+        return result
+    if isinstance(node, ast.IfExp):
+        test = evaluate_ast(node.test, names)
+        if test is MISSING:
+            return MISSING
+        branch = node.body if test else node.orelse
+        return evaluate_ast(branch, names)
+    if isinstance(node, ast.Compare) and len(node.ops) == 1:
+        op = _AST_COMPARE_SYMBOLS.get(type(node.ops[0]))
+        if op is None or op not in _COMPARE_OPS:
+            return MISSING
+        left = evaluate_ast(node.left, names)
+        right = evaluate_ast(node.comparators[0], names)
+        if left is MISSING or right is MISSING:
+            return MISSING
+        try:
+            if op == "==":
+                return left == right
+            if op == "!=":
+                return left != right
+            if type(left) is not type(right) and not (
+                isinstance(left, (int, float)) and isinstance(right, (int, float))
+            ):
+                return MISSING
+            if op == "<":
+                return left < right
+            if op == "<=":
+                return left <= right
+            if op == ">":
+                return left > right
+            if op == ">=":
+                return left >= right
+        except TypeError:
+            return MISSING
+        return MISSING
+    return MISSING
+
+
+_AST_BINOP_SYMBOLS = {
+    ast.Add: "+",
+    ast.Sub: "-",
+    ast.Mult: "*",
+    ast.Div: "/",
+    ast.FloorDiv: "//",
+    ast.Mod: "%",
+    ast.Pow: "**",
+    ast.LShift: "<<",
+    ast.RShift: ">>",
+    ast.BitOr: "|",
+    ast.BitAnd: "&",
+    ast.BitXor: "^",
+}
+
+_AST_COMPARE_SYMBOLS = {
+    ast.Eq: "==",
+    ast.NotEq: "!=",
+    ast.Lt: "<",
+    ast.LtE: "<=",
+    ast.Gt: ">",
+    ast.GtE: ">=",
+}

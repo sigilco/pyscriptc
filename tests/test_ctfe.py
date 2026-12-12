@@ -150,3 +150,47 @@ def test_bool_operands_refuse_arithmetic() -> None:
     # bool arithmetic is a subset fence (PS2004): the algebra answers
     # MISSING rather than compute on a shape the lowering refuses.
     assert evaluate(_binary("+", _const(True, "bool"), _const(1, "int"), "int")) is MISSING
+
+
+def test_evaluate_ast_matches_cpython() -> None:
+    import ast as _ast
+
+    from pyscriptc.ctfe import evaluate_ast
+
+    cases = [
+        ("1 + 2 * 3", 7),
+        ("(1 + 2) * 3", 9),
+        ("-5 + 3", -2),
+        ("2 ** 8", 256),
+        ("7 // 2", 3),
+        ("7 % -2", -1),
+        ("'a' + 'b'", "ab"),
+        ("1 if True else 2", 1),
+        ("1 if 5 < 4 else 2", 2),
+        ("True and 5", 5),
+        ("0 or 'x'", "x"),
+        ("not 0", True),
+        ("~5", -6),
+        ("1.5 + 2.25", 3.75),
+    ]
+    for src, want in cases:
+        assert evaluate_ast(_ast.parse(src, mode="eval").body) == want, src
+
+
+def test_evaluate_ast_refusals() -> None:
+    import ast as _ast
+
+    from pyscriptc.ctfe import evaluate_ast
+
+    for src in ["1 // 0", "2 ** -1", "1 << 64", "2 ** 100", "x + 1", "f(1)", "obj.attr", "[1, 2][0]"]:
+        assert evaluate_ast(_ast.parse(src, mode="eval").body) is MISSING, src
+
+
+def test_evaluate_ast_names_delegate_to_the_caller_scope() -> None:
+    import ast as _ast
+
+    from pyscriptc.ctfe import evaluate_ast
+
+    resolve = lambda name: 41 if name == "BASE" else MISSING  # noqa: E731
+    assert evaluate_ast(_ast.parse("BASE + 1", mode="eval").body, names=resolve) == 42
+    assert evaluate_ast(_ast.parse("OTHER + 1", mode="eval").body, names=resolve) is MISSING

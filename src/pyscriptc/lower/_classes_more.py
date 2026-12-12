@@ -24,6 +24,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS
 from pyscriptc.coro import enabled
+from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._annotations import _const_int_index
 from pyscriptc.lower._call_attr import _function_call_node
@@ -40,10 +41,17 @@ ENUM_BASE_NAMES = frozenset({"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"})
 
 
 def _const_str_value(node: ast.expr) -> str | None:
-    """The string a constant expression spells, or None."""
-    if isinstance(node, ast.Constant) and isinstance(node.value, str):
-        return node.value
-    return None
+    """The string a constant expression spells, or None.
+
+    The extraction is the shared compile-time evaluator's (issue #1773):
+    `A = "x" + "y"` in a StrEnum body folds through the same algebra the
+    IR positions use. Non-str answers and non-constant shapes still
+    answer None, and the caller's fence stands for them.
+    """
+    value = evaluate_ast(node)
+    if value is MISSING or not isinstance(value, str):
+        return None
+    return value
 
 
 def _type_rt(typ: dict[str, Any]) -> dict[str, Any]:

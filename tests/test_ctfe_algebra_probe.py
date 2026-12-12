@@ -28,3 +28,13 @@ def test_probe_matches_cpython(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert got.stdout == want.stdout
     assert got.stderr == want.stderr
+
+
+def test_enum_constants_probe_matches_cpython(tmp_path: Path) -> None:
+    probe = ROOT / "probes" / "differential" / "ctfe_enum_constants.py"
+    want = subprocess.run([oracle_bin(), str(probe)], capture_output=True, text=True, encoding="latin-1", cwd=str(ROOT))
+    assert want.returncode == 0, want.stderr
+    got = run_cli("compile", str(probe), "--run", "-o", str(tmp_path / "probe_enum"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == want.stdout
+    assert got.stderr == want.stderr
