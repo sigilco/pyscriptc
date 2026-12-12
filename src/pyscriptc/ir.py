@@ -67,6 +67,7 @@ EXPR_KINDS = {
     "contains",
     "closure",
     "tuple-const",
+    "excmake",
 }
 STMT_KINDS = {"assign", "if", "while", "return", "expr", "pass", "setitem", "setattr", "try", "raise"}
 # Kinds that would import a JavaScript object model. Named so a reused
@@ -346,6 +347,12 @@ def validate_expr(expr: Any, where: str) -> None:
         if expr.get("op") != "int_to_float":
             raise IRError(f"{where}: unsupported cast")
         validate_expr(expr.get("value"), f"{where}.value")
+    elif kind == "excmake":
+        if not isinstance(expr.get("exc"), str):
+            raise IRError(f"{where}: excmake needs an exception name")
+        message = expr.get("message")
+        if message is not None:
+            validate_expr(message, f"{where}.message")
     elif kind == "contains":
         validate_expr(expr.get("hay"), f"{where}.hay")
         validate_expr(expr.get("needle"), f"{where}.needle")

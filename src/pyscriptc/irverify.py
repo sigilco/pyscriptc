@@ -369,6 +369,9 @@ class Verifier:
         elif kind == "contains":
             self.check_expr(expr.get("hay"), scope, label)
             self.check_expr(expr.get("needle"), scope, label)
+        elif kind == "excmake":
+            if isinstance(expr.get("message"), dict):
+                self.check_expr(expr["message"], scope, label)
         elif kind == "closure":
             name = expr.get("name")
             if isinstance(name, str) and name not in self.functions and name not in self.classes:

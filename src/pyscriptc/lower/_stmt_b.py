@@ -64,9 +64,11 @@ if TYPE_CHECKING:
 
 
 def _excmake_node(exc: str, span: dict[str, Any], message: dict[str, Any] | None, code: int = -1) -> dict[str, Any]:
-    from pyscriptc.tirserde import dict_to_span
+    from pyscriptc.tirserde import dict_to_span, dict_to_type
 
-    return node_to_dict(_ir.excmake(exc, dict_to_span(span), code, dict_to_node(message)))
+    return node_to_dict(
+        _ir.excmake(exc, dict_to_span(span), code, dict_to_node(message), dict_to_type({"kind": "exc"}))
+    )
 
 
 def _handler_names(lowerer: Lowerer, node: ast.expr) -> list[str]:
@@ -747,6 +749,30 @@ class StmtBMixin:
         # `raise SystemExit(3)` is the exception: an int (or bool, which is an
         # int in CPython) stays typed so the emitter can hand the value to
         # ps_raise_system_exit, and the uncaught program exits with it (#603).
+        # A raise of a computed exception value (issue #1750) — a factory
+        # call, an attribute read, a constructor-as-value — is not the
+        # direct class shape the machinery below lowers. The expression
+        # evaluates to the record (the same shape `except ... as e` binds),
+        # and the raise rides the reraise path, which re-raises the record
+        # as it is: message, identity and payload intact.
+        if stmt.exc is not None:
+            direct = isinstance(stmt.exc, ast.Name)
+            if isinstance(stmt.exc, ast.Call) and isinstance(stmt.exc.func, ast.Name):
+                fid = stmt.exc.func.id
+                finfo = self.classes.get(self.class_aliases.get(fid, fid))
+                direct = (
+                    fid in EXCEPTIONS
+                    or fid in RESERVED_EXCEPTIONS
+                    or (finfo is not None and bool(finfo.get("exception")))
+                )
+            if not direct:
+                value = self._expr(stmt.exc)
+                if _node_type_kind(value) != "exc":
+                    self.fail(stmt, "PS2002", "raise names a lowered exception")
+                slot = self._temp("raise")
+                self.locals[slot] = {"kind": "exc"}
+                self.prelude.append(_assign(slot, value, span))
+                return _raise_node("Exception", span, reraise=True, excslot=slot)
         exit_value = (
             isinstance(stmt.exc, ast.Call) and isinstance(stmt.exc.func, ast.Name) and stmt.exc.func.id == "SystemExit"
         )

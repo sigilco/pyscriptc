@@ -832,12 +832,12 @@ def dict_type(key: T, value: T) -> IrNode:
     )
 
 
-def excmake(exc: str, span: Span, code: int, message: IrNode | None = None) -> IrNode:
-    """The `raise E from cause` cause record."""
+def excmake(exc: str, span: Span, code: int, message: IrNode | None = None, type: T | None = None) -> IrNode:
+    """The `raise E from cause` cause record, or a constructor-as-value."""
     return IrNode(
         kind="excmake",
         span=span,
-        type=None,
+        type=type,
         value=None,
         object=None,
         callee=None,
