@@ -442,13 +442,7 @@ def test_user_class_instances_ride_the_class_attribute_slot() -> None:
     # shared by reads through the class, through instances, and through
     # `self`, with mutation visible across every read.
     module = lower_source(
-        "class Field:\n"
-        "    def __init__(self) -> None:\n"
-        "        self.value = 0\n"
-        "\n"
-        "\n"
-        "class User:\n"
-        "    id = Field()\n",
+        "class Field:\n    def __init__(self) -> None:\n        self.value = 0\n\n\nclass User:\n    id = Field()\n",
         "case.py",
     )
     assert module["fences"] == []
@@ -488,7 +482,7 @@ def test_declarative_field_shape_byte_matches_with_inheritance(tmp_path: Path) -
         "class Field:\n"
         "    def __init__(self) -> None:\n"
         "        self.value = 0\n"
-        "        self.label = \"\"\n"
+        '        self.label = ""\n'
         "\n"
         "\n"
         "class Model:\n"
@@ -506,7 +500,7 @@ def test_declarative_field_shape_byte_matches_with_inheritance(tmp_path: Path) -
         "\n"
         "def main() -> int:\n"
         "    User.id.value = 1\n"
-        "    User.name.label = \"n\"\n"
+        '    User.name.label = "n"\n'
         "    a = Admin()\n"
         '    print("id", User.id.value, a.id.value)\n'
         '    print("label", User.name.label, a.name.label)\n'
