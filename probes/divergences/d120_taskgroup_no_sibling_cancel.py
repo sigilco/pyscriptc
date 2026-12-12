@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# Divergence D120: a child failure inside a TaskGroup does not cancel the
-# siblings. CPython's exit join aborts the still-running tasks, so the slow
-# sibling never finishes; the lowered surface awaits every child in creation
-# order, so the sibling runs out before the group raises. The aggregation
-# itself is exact since the v2 join: the ExceptionGroup's message and items
-# byte-match (issue #1750).
+# Divergence D120: the TaskGroup cancels the siblings of a failed child when
+# the join discovers the failure, not when the failing child finishes. This
+# probe creates the slow sibling first: the join is still awaiting it when
+# the fast child fails, so the sibling runs out where CPython aborts it.
+# Created the other way around the cancel lands in time and the output
+# byte-matches (the aggregation itself is exact either way: the
+# ExceptionGroup's message, count and items, issue #1750).
 import asyncio
 
 

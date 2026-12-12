@@ -976,6 +976,74 @@ print(asyncio.run(main()))
     assert built.stdout == oracle.stdout
 
 
+def test_taskgroup_failure_cancels_the_siblings(tmp_path: Path) -> None:
+    """The failing child created first cancels the slow sibling (issue #1750).
+
+    The join discovers the failure at the first child's await and cancels
+    every later sibling before joining it: the slow sibling never prints,
+    matching CPython byte for byte. The reverse ordering - slow sibling
+    first - is the discovery-window divergence, probed in d120.
+    """
+    source = """\
+import asyncio
+
+
+async def bad() -> int:
+    await asyncio.sleep(0.01)
+    raise ValueError("child boom")
+
+
+async def slow() -> int:
+    await asyncio.sleep(0.2)
+    print("slow finished")
+    return 1
+
+
+async def main() -> int:
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(bad())
+            tg.create_task(slow())
+    except ExceptionGroup as eg:
+        print("caught", str(eg))
+    print("after")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "tg_cancel.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "tg_cancel"),
+            "--run",
+        ],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert "slow finished" not in oracle.stdout
+    assert built.stdout == oracle.stdout
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [

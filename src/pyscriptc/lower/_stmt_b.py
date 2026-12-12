@@ -1840,7 +1840,9 @@ class StmtBMixin:
         # namespace and CPython's delete-after-except rule does not exist
         # in the lowered form.
         exc_bind = self._temp("tgexc").replace(".", "_")
+        cxl_name = self._temp("tgc").replace(".", "_")
         self.locals[idx_name] = {"kind": "int"}
+        self.locals[cxl_name] = {"kind": "int"}
         self.locals[cnt_name] = {"kind": "int"}
         self.locals[errs_name] = {"kind": "list", "elem": {"kind": "exc"}}
 
@@ -1876,9 +1878,76 @@ class StmtBMixin:
                     handlers=[
                         at(
                             ast.ExceptHandler(
+                                type=at(ast.Name(id="CancelledError", ctx=ast.Load())),
+                                name=None,
+                                body=[at(ast.Pass())],
+                            )
+                        ),
+                        at(
+                            ast.ExceptHandler(
                                 type=at(ast.Name(id="Exception", ctx=ast.Load())),
                                 name=exc_bind,
                                 body=[
+                                    at(
+                                        ast.For(
+                                            target=at(ast.Name(id=cxl_name, ctx=ast.Store())),
+                                            iter=at(
+                                                ast.Call(
+                                                    func=at(ast.Name(id="range", ctx=ast.Load())),
+                                                    args=[
+                                                        at(
+                                                            ast.BinOp(
+                                                                left=at(ast.Name(id=idx_name, ctx=ast.Load())),
+                                                                op=ast.Add(),
+                                                                right=at(ast.Constant(value=1)),
+                                                            )
+                                                        ),
+                                                        at(ast.Name(id=cnt_name, ctx=ast.Load())),
+                                                    ],
+                                                    keywords=[],
+                                                )
+                                            ),
+                                            body=[
+                                                at(
+                                                    ast.Expr(
+                                                        value=at(
+                                                            ast.Call(
+                                                                func=at(
+                                                                    ast.Attribute(
+                                                                        value=at(
+                                                                            ast.Call(
+                                                                                func=at(
+                                                                                    ast.Attribute(
+                                                                                        value=mgr_ref(),
+                                                                                        attr="_task",
+                                                                                        ctx=ast.Load(),
+                                                                                    )
+                                                                                ),
+                                                                                args=[
+                                                                                    at(
+                                                                                        ast.Name(
+                                                                                            id=cxl_name,
+                                                                                            ctx=ast.Load(),
+                                                                                        )
+                                                                                    )
+                                                                                ],
+                                                                                keywords=[],
+                                                                            )
+                                                                        ),
+                                                                        attr="cancel",
+                                                                        ctx=ast.Load(),
+                                                                    )
+                                                                ),
+                                                                args=[],
+                                                                keywords=[],
+                                                            )
+                                                        )
+                                                    )
+                                                )
+                                            ],
+                                            orelse=[],
+                                        )
+                                    ),
                                     at(
                                         ast.Expr(
                                             value=at(
