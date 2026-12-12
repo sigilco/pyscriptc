@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-12",
-  "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
+  "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-12",
-    "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
+    "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -2831,7 +2831,7 @@
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 132,
+      "count": 133,
       "packages": 11
     },
     {
@@ -2903,12 +2903,6 @@
     {
       "code": "PS4203",
       "title": "finalizer refused",
-      "count": 1,
-      "packages": 1
-    },
-    {
-      "code": "PS4201",
-      "title": "dynamic attribute protocol refused",
       "count": 1,
       "packages": 1
     }
@@ -3033,7 +3027,7 @@
     },
     {
       "date": "2026-12-12",
-      "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
+      "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

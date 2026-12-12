@@ -7,6 +7,8 @@ the class body created, so state the hooks write through the protocol is
 visible across instances - the identity the class dictionary gives.
 """
 
+from __future__ import annotations
+
 
 class Field:
     def __init__(self) -> None:
@@ -16,10 +18,10 @@ class Field:
     def __set_name__(self, owner: object, name: str) -> None:
         self.name = name
 
-    def __get__(self, obj: "Model", objtype: object) -> str:
+    def __get__(self, obj: Model, objtype: object) -> str:
         return "got_" + self.name + "_" + self.stored
 
-    def __set__(self, obj: "Model", value: str) -> None:
+    def __set__(self, obj: Model, value: str) -> None:
         self.stored = value
 
 
@@ -28,10 +30,10 @@ class Model:
 
 
 class BaseField(Field):
-    def __get__(self, obj: "Base", objtype: object) -> str:
+    def __get__(self, obj: Base, objtype: object) -> str:
         return "got_" + self.name + "_" + self.stored
 
-    def __set__(self, obj: "Base", value: str) -> None:
+    def __set__(self, obj: Base, value: str) -> None:
         self.stored = value
 
 
