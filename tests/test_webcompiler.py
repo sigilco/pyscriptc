@@ -75,8 +75,10 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # payload-size/self-hosting review rather than arriving as import side effects.
     # lower/_service.py (#1676) is the serve() composition lowering: it is
     # compiler machinery the browser kernel needs for parity, reviewed as
-    # one module of payload growth.
-    assert len(payload["modules"]) <= 118
+    # one module of payload growth. ctfe.py (#1773) is the compile-time
+    # evaluator shared by the lowering fold positions: kernel machinery
+    # likewise, reviewed as one further module.
+    assert len(payload["modules"]) <= 119
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
