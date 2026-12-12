@@ -77,8 +77,10 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # compiler machinery the browser kernel needs for parity, reviewed as
     # one module of payload growth. ctfe.py (#1773) is the compile-time
     # evaluator shared by the lowering fold positions: kernel machinery
-    # likewise, reviewed as one further module.
-    assert len(payload["modules"]) <= 119
+    # likewise, reviewed as one further module. lower/_cache_expand.py is
+    # the functools memoization synthesis: lowering machinery, reviewed as
+    # one further module.
+    assert len(payload["modules"]) <= 120
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
