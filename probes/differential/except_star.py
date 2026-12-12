@@ -62,7 +62,7 @@ def copy_class_recomputed() -> int:
 def tuple_and_nobind() -> int:
     try:
         raise ExceptionGroup("eg", [ValueError("v"), TypeError("t"), KeyError("k")])
-    except* (ValueError, TypeError):
+    except* ValueError, TypeError:
         print("tuple matched without bind")
     except* KeyError as kg:
         print("rest", len(kg.exceptions))
