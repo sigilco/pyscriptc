@@ -64,7 +64,7 @@ def test_str_mixin_members_answer_as_strs(tmp_path: Path) -> None:
         tmp_path,
         "sm.py",
         "from enum import Enum\n\n"
-        "class Status(str, Enum):\n    OK = \"ok\"\n\n"
+        'class Status(str, Enum):\n    OK = "ok"\n\n'
         "def main() -> int:\n    print(Status.OK.value.upper())\n    return 0\n\nprint(main())\n",
     )
     got = run_cli("compile", str(path), "--skip-check", "--run", "--emit", "bin", "-o", str(tmp_path / "sm.bin"))
