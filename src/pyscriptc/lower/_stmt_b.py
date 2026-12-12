@@ -1802,13 +1802,18 @@ class StmtBMixin:
                 )
             )
 
+        idx_name = self._temp("tgi")
+        cnt_name = self._temp("tgn")
+        self.locals[idx_name] = {"kind": "int"}
+        self.locals[cnt_name] = {"kind": "int"}
+
         def join_stmts() -> list[ast.stmt]:
             """The join loop, freshly built: one tree per control-flow copy."""
             return [
                 method_expr("_close", []),
                 at(
                     ast.Assign(
-                        targets=[at(ast.Name(id="_tg_n", ctx=ast.Store()))],
+                        targets=[at(ast.Name(id=cnt_name, ctx=ast.Store()))],
                         value=at(
                             ast.Call(
                                 func=at(ast.Attribute(value=mgr_ref(), attr="_len", ctx=ast.Load())),
@@ -1818,14 +1823,14 @@ class StmtBMixin:
                         ),
                     )
                 ),
-                at(ast.Assign(targets=[at(ast.Name(id="_tg_i", ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
+                at(ast.Assign(targets=[at(ast.Name(id=idx_name, ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
                 at(
                     ast.While(
                         test=at(
                             ast.Compare(
-                                left=at(ast.Name(id="_tg_i", ctx=ast.Load())),
+                                left=at(ast.Name(id=idx_name, ctx=ast.Load())),
                                 ops=[ast.Lt()],
-                                comparators=[at(ast.Name(id="_tg_n", ctx=ast.Load()))],
+                                comparators=[at(ast.Name(id=cnt_name, ctx=ast.Load()))],
                             )
                         ),
                         body=[
@@ -1838,7 +1843,7 @@ class StmtBMixin:
                                                     func=at(
                                                         ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())
                                                     ),
-                                                    args=[at(ast.Name(id="_tg_i", ctx=ast.Load()))],
+                                                    args=[at(ast.Name(id=idx_name, ctx=ast.Load()))],
                                                     keywords=[],
                                                 )
                                             )
@@ -1848,7 +1853,7 @@ class StmtBMixin:
                             ),
                             at(
                                 ast.AugAssign(
-                                    target=at(ast.Name(id="_tg_i", ctx=ast.Store())),
+                                    target=at(ast.Name(id=idx_name, ctx=ast.Store())),
                                     op=ast.Add(),
                                     value=at(ast.Constant(value=1)),
                                 )
