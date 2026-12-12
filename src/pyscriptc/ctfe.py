@@ -551,3 +551,345 @@ _AST_COMPARE_SYMBOLS = {
     ast.Gt: ">",
     ast.GtE: ">=",
 }
+
+
+# ---------------------------------------------------------------------------
+# Phase 2 (issue #1774): statement execution over the dict IR.
+#
+# The expression algebra above answers "what constant does this expression
+# fold to". The executor answers "what does this pure function compute":
+# assignments, conditionals, loops, container mutation, and calls to other
+# pure user functions, in the positions compile-time evaluation owns —
+# class-creation shapes first. The same refusals bind everything: a node
+# outside the executed set, a runtime error the program could catch, an
+# int escaping i64, or a budget exhausted all answer MISSING, never a
+# wrong compile-time value.
+#
+# The executed language is the *lowered* subset, which works in the
+# executor's favour: the lowering already desugared `for` into cursor
+# temporaries and `break` into flag assignments, so the statement set is
+# assign / setitem / expr / if / while / return and nothing else.
+
+#: Operations counted before the evaluation fences. Compile time is
+#: user-facing latency; the budget sizes the worst case at milliseconds.
+EXEC_FUEL = 20000
+
+#: Call depth cap — recursion is legal in the evaluated subset as long as
+#: it terminates inside the latency budget; the cap is the backstop.
+EXEC_DEPTH = 64
+
+
+class ExecEnv:
+    """One invocation's mutable store: the locals of the frame, the table
+    of evaluatable functions, and the shared fuel/depth budget state."""
+
+    def __init__(self, functions: Any = None, budget: list[int] | None = None, depth: int = 0) -> None:
+        self.store: dict[str, Any] = {}
+        self.functions = functions if functions is not None else {}
+        self.budget = budget if budget is not None else [EXEC_FUEL]
+        self.depth = depth
+
+    def spend(self, cost: int = 1) -> bool:
+        self.budget[0] -= cost
+        return self.budget[0] >= 0
+
+
+class _Return(Exception):
+    def __init__(self, value: Any) -> None:
+        super().__init__()
+        self.value = value
+
+
+def _truthy(value: Any) -> bool:
+    # The truthiness every container and scalar agrees on in both engines.
+    if isinstance(value, (list, dict, tuple, str, bytes)):
+        return len(value) > 0
+    return bool(value)
+
+
+def evaluate_in(node: Any, env: ExecEnv) -> Any:
+    """The value of a dict-IR expression inside an executing frame.
+
+    Everything the closed algebra folds folds here untouched; the frame
+    adds name resolution, container displays, subscript reads and calls.
+    Values are host Python objects — ints fit-i64-checked at the operation
+    sites, containers shared by reference exactly the way the subset's
+    mutation semantics need.
+    """
+
+    if node is None or not isinstance(node, dict):
+        return MISSING
+    kind = _node_kind(node)
+    if kind == "name":
+        # Temps the lowering introduces (`.ps_*`) are ordinary slots: the
+        # desugared loop machinery rides them, so the executor must too.
+        return env.store.get(node.get("id"), MISSING)
+    if kind in {"const", "unary", "binary", "compare"}:
+        # The closed forms delegate — except their operands may now read
+        # the frame, so the closed algebra only applies when no name is
+        # reachable. The cheap correct path: evaluate operands frame-aware
+        # and apply the same operators here.
+        return _eval_in_closed(node, env)
+    if kind in {"list", "tuple"}:
+        elems = []
+        for item in node.get("elems", []):
+            value = evaluate_in(item, env)
+            if value is MISSING:
+                return MISSING
+            elems.append(value)
+        return tuple(elems) if kind == "tuple" else elems
+    if kind == "dict":
+        pairs = {}
+        for pair in node.get("pairs", []):
+            key = evaluate_in(pair.get("key"), env)
+            val = evaluate_in(pair.get("value"), env)
+            if key is MISSING or val is MISSING:
+                return MISSING
+            try:
+                pairs[key] = val
+            except TypeError:
+                return MISSING
+        return pairs
+    if kind == "subscript":
+        container = evaluate_in(node.get("value"), env)
+        index = evaluate_in(node.get("index"), env)
+        if container is MISSING or index is MISSING:
+            return MISSING
+        try:
+            return container[index]
+        except (KeyError, IndexError, TypeError):
+            # A miss raises at runtime and the program may catch it — no
+            # error folding, so the execution refuses whole.
+            return MISSING
+    if kind == "call":
+        return _eval_call(node, env)
+    return MISSING
+
+
+def _eval_in_closed(node: Any, env: ExecEnv) -> Any:
+    """The closed-algebra kinds with frame-aware operands: same operators,
+    same refusal rules, the operands read through evaluate_in."""
+
+    kind = _node_kind(node)
+    if kind == "const":
+        return const_value(node)
+    if kind == "unary":
+        operand = evaluate_in(node.get("operand"), env)
+        if operand is MISSING:
+            return MISSING
+        # Reuse the closed unary table by routing through evaluate with a
+        # constant-only spelling: cheaper to reimplement the three ops.
+        op = node.get("op")
+        if op == "not":
+            return not _truthy(operand)
+        if op in {"-", "+"}:
+            if isinstance(operand, bool) or not isinstance(operand, (int, float)):
+                return MISSING
+            if op == "+":
+                return operand
+            result = -operand
+            if isinstance(result, int) and not _in_i64(result):
+                return MISSING
+            return result
+        if op == "~":
+            if isinstance(operand, bool) or not isinstance(operand, int):
+                return MISSING
+            return ~operand if _in_i64(~operand) else MISSING
+        return MISSING
+    if kind == "binary":
+        left = evaluate_in(node.get("left"), env)
+        right = evaluate_in(node.get("right"), env)
+        if left is MISSING or right is MISSING:
+            return MISSING
+        op = node.get("op")
+        if isinstance(left, int) and isinstance(right, int):
+            if op in _INT_BINOPS:
+                return _eval_int_binop(op, left, right)
+            if op == "/" and not isinstance(left, bool) and not isinstance(right, bool):
+                return _eval_float_binop("/", float(left), float(right))
+            return MISSING
+        if (
+            isinstance(left, (int, float))
+            and isinstance(right, (int, float))
+            and not isinstance(left, bool)
+            and not isinstance(right, bool)
+        ):
+            if op in _FLOAT_BINOPS:
+                return _eval_float_binop(op, float(left), float(right))
+            return MISSING
+        if op == "+" and isinstance(left, str) and isinstance(right, str):
+            return left + right
+        if op == "+" and isinstance(left, bytes) and isinstance(right, bytes):
+            return left + right
+        if op == "+" and isinstance(left, list) and isinstance(right, list):
+            return left + right
+        return _eval_repetition(op, left, right)
+    if kind == "compare":
+        op = node.get("op")
+        if op not in _COMPARE_OPS:
+            return MISSING
+        left = evaluate_in(node.get("left"), env)
+        right = evaluate_in(node.get("right"), env)
+        if left is MISSING or right is MISSING:
+            return MISSING
+        try:
+            if op == "==":
+                return left == right
+            if op == "!=":
+                return left != right
+            if type(left) is not type(right) and not (
+                isinstance(left, (int, float)) and isinstance(right, (int, float))
+            ):
+                return MISSING
+            if op == "<":
+                return left < right
+            if op == "<=":
+                return left <= right
+            if op == ">":
+                return left > right
+            if op == ">=":
+                return left >= right
+        except TypeError:
+            return MISSING
+    return MISSING
+
+
+def _eval_call(node: Any, env: ExecEnv) -> Any:
+    callee = node.get("callee", {})
+    args = []
+    for arg in node.get("args", []):
+        value = evaluate_in(arg, env)
+        if value is MISSING:
+            return MISSING
+        args.append(value)
+    builtin_call = callee.get("kind") == "module" and callee.get("module") == "builtins"
+    plain_builtin = callee.get("kind") == "builtin"
+    if builtin_call or plain_builtin:
+        name = callee.get("name", "")
+        # Container mutation rides the call shape in the lowered IR:
+        # `xs.append(v)` is a builtins call whose first argument is the
+        # receiver. The mutation is the point — the answer is None.
+        if name == "list.append" and len(args) == 2 and isinstance(args[0], list):
+            args[0].append(args[1])
+            return None
+        if name == "list.pop" and len(args) == 1 and isinstance(args[0], list):
+            try:
+                return args[0].pop()
+            except IndexError:
+                return MISSING
+        if name == "len" and len(args) == 1 and isinstance(args[0], (str, bytes, list, tuple, dict)):
+            return len(args[0])
+        if name == "str" and len(args) == 1:
+            return str(args[0])
+        if name == "int" and len(args) == 1 and isinstance(args[0], (int, bool)):
+            return int(args[0])
+        return MISSING
+    if callee.get("kind") == "function":
+        return _invoke(callee.get("name"), args, env)
+    return MISSING
+
+
+def _invoke(name: str, args: list[Any], env: ExecEnv) -> Any:
+    spec = env.functions.get(name)
+    if spec is None or env.depth >= EXEC_DEPTH:
+        return MISSING
+    params, body = spec
+    if len(args) != len(params):
+        return MISSING
+    frame = ExecEnv(env.functions, env.budget, env.depth + 1)
+    for param, value in zip(params, args, strict=True):
+        frame.store[param] = value
+    try:
+        execute_body(body, frame)
+    except _Return as ret:
+        return ret.value
+    return None
+
+
+def execute_body(nodes: Any, env: ExecEnv) -> str:
+    """Execute a dict-IR statement list in the frame.
+
+    Returns "fallthrough" when the body runs off its end; a return raises
+    _Return with the value. Any statement or expression outside the
+    executed set — or any budget exhausted — raises nothing and answers
+    nothing: the whole execution is abandoned by the caller catching
+    ExecRefuse. Fence-on-unknown is total, so a consumer never executes a
+    program halfway and keeps the answer.
+    """
+
+    for node in nodes or []:
+        if not env.spend():
+            raise ExecRefuse("fuel exhausted")
+        kind = _node_kind(node)
+        if kind == "assign":
+            target = node.get("target")
+            if not isinstance(target, str):
+                raise ExecRefuse("non-name assign target")
+            value = evaluate_in(node.get("value"), env)
+            if value is MISSING:
+                raise ExecRefuse("assign value not evaluatable")
+            env.store[target] = value
+            continue
+        if kind == "setitem":
+            container = evaluate_in(node.get("container"), env)
+            index = evaluate_in(node.get("index"), env)
+            value = evaluate_in(node.get("value"), env)
+            if container is MISSING or index is MISSING or value is MISSING:
+                raise ExecRefuse("setitem not evaluatable")
+            try:
+                container[index] = value
+            except (IndexError, TypeError, KeyError):
+                raise ExecRefuse("setitem raises at runtime")
+            continue
+        if kind == "expr":
+            value = evaluate_in(node.get("expr"), env)
+            if value is MISSING:
+                raise ExecRefuse("expr not evaluatable")
+            continue
+        if kind == "if":
+            cond = evaluate_in(node.get("cond"), env)
+            if cond is MISSING:
+                raise ExecRefuse("if condition not evaluatable")
+            branch = node.get("then") if _truthy(cond) else node.get("else")
+            execute_body(branch, env)
+            continue
+        if kind == "while":
+            while True:
+                if not env.spend():
+                    raise ExecRefuse("loop fuel exhausted")
+                cond = evaluate_in(node.get("cond"), env)
+                if cond is MISSING:
+                    raise ExecRefuse("while condition not evaluatable")
+                if not _truthy(cond):
+                    break
+                execute_body(node.get("body"), env)
+            continue
+        if kind == "return":
+            value = evaluate_in(node.get("value"), env)
+            if value is MISSING:
+                raise ExecRefuse("return value not evaluatable")
+            raise _Return(value)
+        if kind == "pass":
+            continue
+        raise ExecRefuse(f"statement kind {kind} not executed")
+    return "fallthrough"
+
+
+class ExecRefuse(Exception):
+    pass
+
+
+def execute_function(name: str, args: list[Any], functions: Any) -> Any:
+    """The public shape: invoke a pure user function at compile time.
+
+    `functions` maps names to (params, body) pairs in the dict IR. The
+    answer is the function's return value, or MISSING when anything in
+    the execution refuses — unknown nodes, runtime-error shapes, budget
+    exhaustion — which the consumer reads as its ordinary fence.
+    """
+
+    env = ExecEnv(functions)
+    try:
+        return _invoke(name, args, env)
+    except ExecRefuse:
+        return MISSING
