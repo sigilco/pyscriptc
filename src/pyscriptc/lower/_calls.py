@@ -25,7 +25,7 @@ import copy
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc.builtins import builtin_spec
+from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS, builtin_spec
 from pyscriptc.errors import span_of
 from pyscriptc.ir import type_key, types_equal
 from pyscriptc.lower._annotations import _type_slug
@@ -62,6 +62,7 @@ from pyscriptc.lower._core import (
     _sig_typevars,
     _zero,
 )
+from pyscriptc.lower._expr import _builtin_call
 from pyscriptc.reflection import kwargs_call_note, typing_note
 from pyscriptc.restlower import _static_builtin_fold, builtin_call
 from pyscriptc.restlower._dataclasses import container_factory, factory_value
@@ -445,6 +446,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     -1,
                 )
             )
+        if name in EXCEPTIONS or name in RESERVED_EXCEPTIONS:
+            return self._exc_construct(node, name, span)
         self.fail(node, "PS2002", f"call to {name} is not lowered")
         raise AssertionError("unreachable")
 
@@ -863,6 +866,34 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             )
         )
         return _name(out, _t_leaf("str"), span)
+
+    def _exc_construct(self, node: ast.Call, name: str, span: dict[str, Any]) -> dict[str, Any]:
+        """An exception constructor as a value (issue #1750).
+
+        The record is built eagerly in the same shape the raise emission
+        makes, so the value stores, returns, and re-raises through the
+        reraise path with its identity intact. One scalar argument is the
+        message, stringified the way the raise site stringifies it; the
+        zero-argument form carries no message. Multi-argument construction
+        (CPython's tuple repr) and non-scalar arguments fence.
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", f"{name} keyword arguments are not lowered")
+        if len(node.args) > 1:
+            self.fail(node, "PS2003", f"{name} with several arguments is not lowered")
+        message: dict[str, Any] | None = None
+        if node.args:
+            arg = self._expr(node.args[0])
+            kind = _node_type_kind(arg)
+            if kind == "bool":
+                message = _builtin_call("str", [arg], {"kind": "str"}, span)
+            elif kind in {"str", "int", "float"}:
+                message = self._as_str(arg, node)
+            else:
+                self.fail(node, "PS2003", "exception argument is a scalar")
+        code = EXCEPTIONS.get(name, RESERVED_EXCEPTIONS.get(name, -1))
+        exc_type = _mk_type({"kind": "exc"})
+        return node_to_dict(_ir.excmake(name, _mk_span(span), code, dict_to_node(message), dict_to_type(exc_type)))
 
     def _abi_call(
         self,

@@ -7,6 +7,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc._irnode import F_NEGATED, P_BOOL
+from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
     _elem_size,
     _field_type,
@@ -212,6 +213,20 @@ class ExprsMixin(EmitterBase):
             return self.emit_contains(expr)
         if kind == "closure":
             return self.emit_closure(expr)
+        if kind == "excmake":
+            # An exception constructor as a value (issue #1750): the record
+            # is built eagerly, the same shape the raise emission makes, so
+            # a stored or returned exception re-raises through the reraise
+            # path with its identity and message intact.
+            self.needed.add("exc")
+            code = node.code if node.code is not None and node.code >= 0 else EXCEPTIONS[node.exc]
+            self._abi_decl("ps_exc_make", "ptr", ["i32", "i64", "ptr"])
+            made = self._call_ret("ptr", "ps_exc_make", [f"i32 {code}", "i64 0", "ptr null"])
+            if node.message is not None:
+                msg = self.emit_expr(dict_to_dict(node.message))
+                mlen, mptr = self._buf_parts(msg)
+                made = self._call_ret("ptr", "ps_exc_make", [f"i32 {code}", f"i64 {mlen}", f"ptr {mptr}"])
+            return made
         raise IRError(f"cannot emit expression {kind}")
 
     def emit_const(self, expr: dict[str, Any]) -> str:

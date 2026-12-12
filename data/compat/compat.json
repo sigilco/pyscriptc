@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-12",
-  "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
+  "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-12",
-    "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
+    "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3332
+    "fences": 3331
   },
   "builtins": [
     {
@@ -1837,17 +1837,17 @@
         "blocked": 246
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 568,
+      "fences": 567,
       "definitions": 641,
       "fenced_definitions": 230,
       "top_families": [
         {
           "family": "name-resolution",
-          "count": 145
+          "count": 146
         },
         {
           "family": "construct-other",
-          "count": 62
+          "count": 60
         },
         {
           "family": "field-lookup",
@@ -1857,7 +1857,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 314
+          "count": 313
         },
         {
           "code": "PS2001",
@@ -1934,7 +1934,7 @@
       "fenced_definitions": 33,
       "top_families": [
         {
-          "family": "keyword-args",
+          "family": "unlowered-call",
           "count": 31
         },
         {
@@ -1948,16 +1948,16 @@
       ],
       "codes": [
         {
-          "code": "PS2003",
-          "count": 36
-        },
-        {
           "code": "PS2002",
-          "count": 30
+          "count": 60
         },
         {
           "code": "PS1003",
           "count": 15
+        },
+        {
+          "code": "PS2001",
+          "count": 7
         }
       ],
       "pypi": "https://pypi.org/project/idna/"
@@ -2341,13 +2341,13 @@
         },
         {
           "family": "construct-other",
-          "count": 18
+          "count": 17
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 197
+          "count": 198
         },
         {
           "code": "PS1106",
@@ -2483,13 +2483,13 @@
         },
         {
           "family": "construct-other",
-          "count": 49
+          "count": 46
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 293
+          "count": 294
         },
         {
           "code": "PS1106",
@@ -2497,7 +2497,7 @@
         },
         {
           "code": "PS2001",
-          "count": 48
+          "count": 47
         }
       ],
       "pypi": "https://pypi.org/project/urllib3/"
@@ -2807,13 +2807,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1644,
+      "count": 1675,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 378,
+      "count": 377,
       "packages": 17
     },
     {
@@ -2843,7 +2843,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 94,
+      "count": 64,
       "packages": 12
     },
     {
@@ -2861,7 +2861,7 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 28,
+      "count": 27,
       "packages": 9
     },
     {
@@ -3027,12 +3027,12 @@
     },
     {
       "date": "2026-12-12",
-      "commit": "8c9df4cf689d91f621743665c8d09fd084fc369b",
+      "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3332
+      "fences": 3331
     }
   ]
 }

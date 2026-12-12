@@ -414,7 +414,7 @@ _NODE_FIELDS: dict[str, tuple[str, ...]] = {
     "contains": ("hay", "needle", "negated", "type"),
     "const": ("value", "type"),
     "dict": ("pairs", "type"),
-    "excmake": ("exc", "code", "message"),
+    "excmake": ("exc", "code", "message", "type"),
     "expr": ("expr",),
     "function": ("name",),
     "if": ("cond", "then", "else"),

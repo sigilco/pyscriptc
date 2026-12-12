@@ -1060,6 +1060,34 @@ def _fixture_contains_kinds() -> dict[str, Any]:
     )
 
 
+def _fixture_excmake() -> dict[str, Any]:
+    """An exception constructor as a value (issue #1750): the typed excmake
+    node emits the ps_exc_make record the raise machinery rides."""
+
+    return module(
+        [
+            fn(
+                "excmake_value",
+                [
+                    stmt(
+                        "assign",
+                        target="e",
+                        value={
+                            "kind": "excmake",
+                            "exc": "ValueError",
+                            "code": 51,
+                            "message": const("boom", "str"),
+                            "type": typ("exc"),
+                            "span": dict(SPAN),
+                        },
+                    )
+                ],
+                locals_=[{"name": "e", "type": typ("exc")}],
+            )
+        ]
+    )
+
+
 FIXTURE_BUILDERS: dict[str, Any] = {
     "assign": _fixture_assign,
     "const": _fixture_const,
@@ -1085,6 +1113,7 @@ FIXTURE_BUILDERS: dict[str, Any] = {
     "setattr": _fixture_setattr,
     "try": _fixture_try,
     "raise": _fixture_raise,
+    "excmake": _fixture_excmake,
     "class_layout": _fixture_class_layout,
     "env_closure": _fixture_env_closure,
     "main_entry": _fixture_main_entry,
@@ -1135,6 +1164,7 @@ COVERAGE: dict[str, list[str]] = {
     "setattr": ["setattr"],
     "try": ["try"],
     "raise": ["raise"],
+    "excmake": ["excmake"],
     "class_layout": [],
     "env_closure": [],
     "main_entry": [],
@@ -1211,6 +1241,7 @@ SURFACE: dict[str, list[str]] = {
     "try_finally": ["try:finally"],
     "raise": ["raise:plain"],
     "raise_cause": ["raise:cause"],
+    "excmake": ["excmake:builtin"],
     "class_layout": [],
     "env_closure": [],
     "main_entry": [],
@@ -1277,6 +1308,7 @@ EXPECTED_SURFACE: set[str] = {
     "setattr:class-field",
     "try:handlers",
     "try:finally",
+    "excmake:builtin",
     "raise:plain",
     "raise:cause",
 }
