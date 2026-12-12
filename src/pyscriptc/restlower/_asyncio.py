@@ -140,19 +140,25 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
         lo.fail(node, "PS2003", "asyncio.sleep expects 1 argument(s)")
     if not enabled():
         lo.fail(node, "PS2001", "coroutines are not lowered")
+    result_expr: dict[str, Any] | None = None
     for kw in node.keywords:
-        if kw.arg == "result":
-            lo.fail(
-                node,
-                "PS2001",
-                "asyncio.sleep result keyword is not lowered: the value must survive the suspension in a frame local, "
-                "which the sleep marker does not plumb yet. Bind the value yourself after the await.",
-            )
-        lo.fail(node, "PS2003", f"asyncio.sleep got an unexpected keyword argument '{kw.arg}'")
+        if kw.arg != "result":
+            lo.fail(node, "PS2003", f"asyncio.sleep got an unexpected keyword argument '{kw.arg}'")
+        result_expr = lo._expr(kw.value)
     delay = _as_float(lo, node, lo._expr(node.args[0]), span, "asyncio.sleep")
     if lo._coro_current() is None:
         lo.fail(node, "PS2002", "asyncio.sleep is only lowered inside a coroutine")
-    return _call_builtin(SLEEP_MARKER, [delay], _t_leaf("none"), span)
+    args = [delay]
+    if result_expr is not None:
+        # The value rides as a second marker argument: the frame expansion
+        # pins it into the result local before the copy-out, so it survives
+        # the suspension like any frame local. `sleep_result` carries the
+        # type for the await machinery's temp.
+        args.append(result_expr)
+    call = _call_builtin(SLEEP_MARKER, args, _t_leaf("none"), span)
+    if result_expr is not None:
+        call["sleep_result"] = _node_type(result_expr)
+    return call
 
 
 def _task_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:

@@ -159,6 +159,23 @@ async def root() -> str:
 print(asyncio.run(root()))
 """
 
+SLEEP_RESULT = """\
+import asyncio
+
+
+async def root() -> str:
+    x: int = await asyncio.sleep(0.0, result=42)
+    y: str = await asyncio.sleep(0.0, result="abc")
+    a: int = 5
+    b: int = await asyncio.sleep(0.0, result=a * 2)
+    await asyncio.sleep(0.0)
+    print("results", x, y, b)
+    return y
+
+
+print(asyncio.run(root()))
+"""
+
 GATHER = """\
 import asyncio
 
@@ -776,6 +793,7 @@ print(asyncio.run(main()))
         ("nested", NESTED),
         ("sequential", SEQUENTIAL),
         ("sleep", SLEEP),
+        ("sleep_result", SLEEP_RESULT),
         ("gather", GATHER),
         ("mixed", MIXED),
         ("conditional", CONDITIONAL),
