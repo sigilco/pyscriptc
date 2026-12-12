@@ -443,6 +443,7 @@ void ps_report_current(const char *prefix);
 PsExc *ps_exc_current(void);
 void ps_exc_restore(PsExc *e);
 PsExc *ps_exc_make(int32_t code, int64_t n, const char *data);
+PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *excs);
 /* Attach the user exception class's instance record. `raise C(args)` runs
    the user `__init__` over a fresh class instance and the emitter hands the
    record here before ps_raise_exc (issue #448, divergence 9). */

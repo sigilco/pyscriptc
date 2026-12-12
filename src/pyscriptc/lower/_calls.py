@@ -879,6 +879,33 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         """
         if node.keywords:
             self.fail(node, "PS2003", f"{name} keyword arguments are not lowered")
+        group = name in {"ExceptionGroup", "BaseExceptionGroup"}
+        if group:
+            # `ExceptionGroup(msg, errs)` is the two-argument special case:
+            # the sub-exception list rides the excmake payload and the
+            # runtime copies it into the record, so a caught group's str is
+            # "msg (N sub-exceptions)" and the value re-raises whole.
+            if len(node.args) != 2:
+                self.fail(node, "PS2003", f"{name} takes a message and a list of exceptions")
+            msg_arg = self._expr(node.args[0])
+            if _node_type_kind(msg_arg) != "str":
+                self.fail(node, "PS2003", f"{name} message is a str")
+            items = self._expr(node.args[1])
+            it = items["type"]
+            if _type_kind(it) != "list" or _type_kind(it.get("elem", {})) != "exc":
+                self.fail(node, "PS2003", f"{name} wraps a list of exceptions")
+            code = EXCEPTIONS.get(name, RESERVED_EXCEPTIONS.get(name, -1))
+            exc_type = _mk_type({"kind": "exc"})
+            return node_to_dict(
+                _ir.excmake(
+                    name,
+                    _mk_span(span),
+                    code,
+                    dict_to_node(msg_arg),
+                    dict_to_type(exc_type),
+                    dict_to_node(items),
+                )
+            )
         if len(node.args) > 1:
             self.fail(node, "PS2003", f"{name} with several arguments is not lowered")
         message: dict[str, Any] | None = None

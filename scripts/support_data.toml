@@ -132,13 +132,12 @@ ok = ['y: int = eval("1")']
 no = [["anything but a constant expression", 'y: int = eval("1+1")', "PS2002"]]
 
 [[builtin]]
-names = ["BaseException", "Exception", "ValueError", "KeyError", "RuntimeError", "TypeError", "StopIteration"]
+names = ["BaseException", "Exception", "ValueError", "KeyError", "RuntimeError", "TypeError", "StopIteration", "ExceptionGroup", "BaseExceptionGroup"]
 label = "`BaseException` and subclasses"
 ok = ['''try:
     raise ValueError("a")
 except (ValueError, KeyError) as e:
-    pass''']
-no = [["ExceptionGroup", 'raise ExceptionGroup("a", [ValueError("x")])', "PS2003"]]
+    pass''', 'raise ExceptionGroup("a", [ValueError("x")])']
 
 [[builtin]]
 names = ["bytes", "bytearray", "memoryview", "callable", "complex", "dict", "format", "tuple", "type", "object", "super", "vars", "dir", "globals", "locals", "exec", "issubclass", "ascii", "setattr", "delattr", "slice", "hash", "__import__"]
