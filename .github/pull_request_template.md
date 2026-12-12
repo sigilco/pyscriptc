@@ -4,7 +4,8 @@
 
 ## Checklist
 
-- [ ] Atomic conventional commit(s) without co-author trailers
+- [ ] Atomic conventional commit(s) authored by you, without co-author trailers
+- [ ] The last line of this description is `AI Assisted; model <model-name>; harness <harness>` or `AI Assisted: no`
 - [ ] No emdashes used in markdown documentation or messages
 - [ ] Markdown formatted with one paragraph per line
 - [ ] No absolute home paths, personal hostnames or emails in notes

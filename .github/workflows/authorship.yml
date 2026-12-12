@@ -1,0 +1,33 @@
+name: authorship
+
+# Owner decision 2026-12-11: the owner is the sole author and committer of
+# everything on master; AI help is disclosed in the PR body with model and
+# harness. Rules in .github/scripts/authorship_guard.py and CONTRIBUTING.md.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+jobs:
+  authorship:
+    name: authorship guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Commits are authored by the owner, no co-author trailers
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: python3 .github/scripts/authorship_guard.py commits --base "$BASE" --head "$HEAD"
+      - name: PR author is a maintainer and the body discloses AI assistance
+        env:
+          AUTHOR: ${{ github.event.pull_request.user.login }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/pr_body.md"
+          python3 .github/scripts/authorship_guard.py pr --author "$AUTHOR" --body-file "$RUNNER_TEMP/pr_body.md"
