@@ -800,17 +800,17 @@
       "seam": "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an ExceptionGroup; siblings are not cancelled and the joins after the failure are skipped",
       "listed": true,
       "docs": "docs/reference/divergences.md#120",
-      "probe": "probes/divergences/d120_taskgroup_raw_child_failure.py",
+      "probe": "probes/divergences/d120_taskgroup_no_sibling_cancel.py",
       "cpython": {
         "stage": "run",
-        "exit": 1,
-        "stdout": "",
-        "stderr": "  + Exception Group Traceback (most recent call last):\n  |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 25, in <module>\n  |     asyncio.run(main())\n  |     ~~~~~~~~~~~^^^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/runners.py\", line 205, in run\n  |     return runner.run(main)\n  |            ~~~~~~~~~~^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/runners.py\", line 128, in run\n  |     return self._loop.run_until_complete(task)\n  |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/base_events.py\", line 720, in run_until_complete\n  |     return future.result()\n  |            ~~~~~~~~~~~~~^^\n  |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 18, in main\n  |     async with asyncio.TaskGroup() as tg:\n  |                ~~~~~~~~~~~~~~~~~^^\n  |   File \"<oracle>/lib/python3.14/asyncio/taskgroups.py\", line 72, in __aexit__\n  |     return await self._aexit(et, exc)\n  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/taskgroups.py\", line 174, in _aexit\n  |     raise BaseExceptionGroup(\n  |     ...<2 lines>...\n  |     ) from None\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\n  +-+---------------- 1 ----------------\n    | Traceback (most recent call last):\n    |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 13, in bad\n    |     raise ValueError(\"child boom\")\n    | ValueError: child boom\n    +------------------------------------\n"
+        "exit": 0,
+        "stdout": "caught unhandled errors in a TaskGroup (1 sub-exception)\n",
+        "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caught child boom\n",
+        "stdout": "slow finished\ncaught unhandled errors in a TaskGroup (1 sub-exception)\n",
         "stderr": ""
       },
       "status": "divergent"
