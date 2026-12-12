@@ -360,8 +360,6 @@ _ERASED_DECORATORS = frozenset({"abstractmethod", "overload"})
 # diverge.
 _REFUSED_HOOKS: dict[str, str] = {
     "__getattribute__": "PS4201",
-    "__get__": "PS4201",
-    "__set__": "PS4201",
     "__delattr__": "PS4202",
     "__del__": "PS4203",
 }
@@ -3507,6 +3505,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         runtime = self._class_runtime_attr(class_name, name)
         if runtime is not None:
             owner, attr_type = runtime
+            dispatched = self._descriptor_read(owner, name, attr_type, obj, class_name, span, node)
+            if dispatched is not None:
+                return dispatched
             return self._class_attr_read(owner, name, attr_type, span)
         if info.get("method_kind", {}).get(name) == "property":
             sig = info["methods"][name]

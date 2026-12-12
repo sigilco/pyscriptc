@@ -1,14 +1,17 @@
 """Issue #432: the dynamic attribute protocol is refused by design (PS42xx).
 
 A class that defines `__getattr__`, `__setattr__`, `__getattribute__`,
-`__get__`/`__set__`, `__delattr__` or `__del__` used to compile, and the hook
+`__delattr__` or `__del__` used to compile, and the hook
 was then silently dropped (`__del__` never ran) or silently bypassed
 (`c.a = 1` wrote the field straight, the hook never ran). The refusal names
 the hook at its definition site, so a library probe gets an honest signal.
 
 `@property` getters are not refused: they lower and the getter is called at the
-read site. The `PS42xx` range is the refusal range (never, and here is what to
-write instead); `PS4001`-`PS4016` are the FFI manifest range.
+read site. `__get__`/`__set__` are not refused either: they compile as ordinary
+methods and dispatch statically at the instance access site when the class-body
+object's type defines them (issue #1770). The `PS42xx` range is the refusal range
+(never, and here is what to write instead); `PS4001`-`PS4016` are the FFI
+manifest range.
 """
 
 from __future__ import annotations
@@ -45,8 +48,6 @@ def _class_source(hook: str, body: list[str]) -> str:
 
 _HOOKS = [
     ("__getattribute__", "PS4201", ["self", "name: str"]),
-    ("__get__", "PS4201", ["self", "obj: int", "owner: int"]),
-    ("__set__", "PS4201", ["self", "obj: int", "value: int"]),
     ("__delattr__", "PS4202", ["self", "name: str"]),
 ]
 

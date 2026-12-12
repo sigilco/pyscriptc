@@ -409,6 +409,18 @@ class MiscEmitMixin:
             self._expect(report, value["type"], want, target.attr)
             emit = self._setter_emit_owner(class_name, target.attr)
             return _expr_node(_function_call(f"cls.{emit}.{target.attr}.__set__", [obj, value], ret, span), span)
+        runtime = self._class_runtime_attr(class_name, target.attr)
+        if runtime is not None:
+            # A data descriptor answers the write before any instance home
+            # (CPython's type(obj).__set__ precedes the instance dict): the
+            # protocol call is the whole write, and the object is the one
+            # object the class body created.
+            owner, attr_type = runtime
+            dispatched = self._descriptor_write(
+                owner, target.attr, attr_type, obj, value_node, class_name, span, report
+            )
+            if dispatched is not None:
+                return dispatched
         field = next((item for item in info["fields"] if item["name"] == target.attr), None)
         if field is None:
             if info.get("method_kind", {}).get(target.attr) == "cached_property":

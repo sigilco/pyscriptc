@@ -399,6 +399,16 @@ ROWS: list[dict[str, Any]] = [
         "rather than a host-runnable probe: the output is a component, not a host binary",
     ),
     _row(
+        "D122",
+        "the descriptor protocol is the instance side; the class-level read is the checker's "
+        "type error in the exact-owner spelling, and the T | None obj shape is not yet dispatched",
+        None,
+        docs=f"{DOC}#122",
+        note="the instance-side dispatch is byte-compared by probes/differential/descriptor_get_set.py; "
+        "the class-level read refuses in the checker before it can diverge, so no host probe "
+        "spells the seam",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",

@@ -321,6 +321,151 @@ class ClassAttrsMixin:
         )
         return {"kind": "expr", "expr": call, "span": span}
 
+    def _descriptor_method(self, attr_type: dict[str, Any], dunder: str) -> tuple[str, str, Any] | None:
+        """The (value class, method owner, signature) of the `__get__`/`__set__`
+        the attribute object's own type defines, or None.
+
+        The protocol is the class's own: a scalar container or a class
+        without the dunder is not a descriptor, and the attribute keeps its
+        plain slot read. A method inherited by the value's class counts —
+        CPython looks the hook up on type(value) the same way.
+        """
+        if attr_type.get("kind") != "class":
+            return None
+        vcls = attr_type.get("name", "")
+        info = self.classes.get(vcls)
+        if info is None:
+            return None
+        sig = info.get("methods", {}).get(dunder)
+        if sig is None:
+            return None
+        return vcls, info.get("method_owner", {}).get(dunder, vcls), sig
+
+    def _descriptor_owner_arg(
+        self, vcls: str, dunder: str, sig: Any, owner_class: str, span: dict[str, Any], report: ast.AST
+    ) -> dict[str, Any]:
+        """The objtype argument of a descriptor protocol call.
+
+        The spelling is the `__set_name__` owner's (divergence 119): the
+        compile-time class id, raw for an int annotation and boxed into the
+        dynamic cell for an object one. Any other annotation has no honest
+        argument, so the access fences rather than skipping the protocol
+        the class body promises.
+        """
+        from pyscriptc.lower._classes import _const_int_node
+
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        type_param = params[2] if len(params) > 2 else None
+        type_kind = _type_kind(type_param.get("type", {})) if isinstance(type_param, dict) else ""
+        cls_id = _const_int_node(self._class_ids.of(owner_class), span)
+        if type_kind == "dynval":
+            return self._abi_call("builtins", "dyn_box", [cls_id], {"kind": "dynval"}, "ps_dyn_new_int", span)
+        if type_kind != "int":
+            self.fail(
+                report,
+                "PS1204",
+                f"{dunder} on {vcls} annotates objtype as {type_kind};"
+                " the only owner spelling is the class id (int or object)",
+            )
+        return cls_id
+
+    def _descriptor_obj_check(self, vcls: str, dunder: str, sig: Any, owner_class: str, report: ast.AST) -> None:
+        """Fence unless the obj parameter accepts the accessing instance.
+
+        The instance passes as itself, so the parameter must type as the
+        owner class or one of its ancestors — the exact-owner spelling the
+        closed world can check. An object annotation cannot receive a class
+        instance today (PS2002), so it fences here with the honest shape.
+        """
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        obj_param = params[1] if len(params) > 1 else None
+        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
+        if _type_kind(ptype) != "class":
+            self.fail(
+                report,
+                "PS1204",
+                f"{dunder} on {vcls} annotates obj as {_type_kind(ptype) or 'untyped'};"
+                f" the instance passes as itself, so annotate it {owner_class}",
+            )
+        pname = ptype.get("name", "")
+        if pname == owner_class:
+            return
+        info = self.classes.get(owner_class) or {}
+        if pname in (info.get("mro") or []):
+            return
+        self.fail(
+            report,
+            "PS1204",
+            f"{dunder} on {vcls} annotates obj as {pname}; the instance is {owner_class}",
+        )
+
+    def _descriptor_read(
+        self,
+        owner: str,
+        attr: str,
+        attr_type: dict[str, Any],
+        obj: dict[str, Any],
+        owner_class: str,
+        span: dict[str, Any],
+        report: ast.AST,
+    ) -> dict[str, Any] | None:
+        """The `__get__` dispatch of an instance read, or None when the
+        attribute object is not a descriptor.
+
+        CPython answers `obj.x` with `type(obj).x.__get__(obj, type(obj))`
+        when the class attribute defines the hook. The compiled spelling is
+        the static call it always is: the object is the one object the slot
+        holds (identity intact), the instance passes as itself, and the
+        owner spelling is the compile-time class id of the instance's own
+        class — subclass reads pass the subclass id, the way CPython passes
+        type(obj) rather than the definer.
+        """
+        found = self._descriptor_method(attr_type, "__get__")
+        if found is None:
+            return None
+        from pyscriptc.lower._classes import _function_call
+
+        vcls, method_owner, sig = found
+        self._descriptor_obj_check(vcls, "__get__", sig, owner_class, report)
+        cls_arg = self._descriptor_owner_arg(vcls, "__get__", sig, owner_class, span, report)
+        reread = self._class_attr_read(owner, attr, attr_type, span)
+        return _function_call(f"cls.{method_owner}.__get__", [reread, obj, cls_arg], sig[1], span)
+
+    def _descriptor_write(
+        self,
+        owner: str,
+        attr: str,
+        attr_type: dict[str, Any],
+        obj: dict[str, Any],
+        value_node: ast.expr,
+        owner_class: str,
+        span: dict[str, Any],
+        report: ast.AST,
+    ) -> dict[str, Any] | None:
+        """The `__set__` dispatch of an instance write, or None when the
+        attribute object does not define the hook.
+
+        `obj.x = v` answers `type(obj).x.__set__(obj, v)` in CPython. The
+        write's type is the method's own value parameter, checked at the
+        call site exactly like a property setter's.
+        """
+        found = self._descriptor_method(attr_type, "__set__")
+        if found is None:
+            return None
+        from pyscriptc.lower._classes import _function_call
+
+        vcls, method_owner, sig = found
+        self._descriptor_obj_check(vcls, "__set__", sig, owner_class, report)
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        if len(params) != 3:
+            self.fail(report, "PS1204", f"__set__ on {vcls} takes (obj, value)")
+        want = params[2]["type"]
+        value = self._expr(value_node, want)
+        self._expect(report, value["type"], want, attr)
+        reread = self._class_attr_read(owner, attr, attr_type, span)
+        call = _function_call(f"cls.{method_owner}.__set__", [reread, obj, value], sig[1], span)
+        return {"kind": "expr", "expr": call, "span": span}
+
     def _class_attr_store(self, key: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The statement that stores a class attribute into its slot."""
         from pyscriptc.lower import _text_ir

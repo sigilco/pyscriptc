@@ -105,7 +105,7 @@ Every row below was probed by compiling and running a snippet against master `0b
 | PS4201 attrs | `c.missing` with `__getattr__` | works | hook called with `'missing'` (D2, #434) |
 | PS4201 attrs | `c.a = 1` with `__setattr__` | works | hook called with `'a'`, 1 (D3, #436) |
 | PS4201 attrs | `c.a = 5` on a `@property` | checker | \|     ^^^ |
-| PS4201 attrs | `c.d` with `__get__` | fenced | `PS1003,PS1104` |
+| PS4201 attrs | `c.d` with `__get__` | works | instance reads and writes dispatch to the protocol statically (issue #1770); the class-level read is the checker's type error in the exact-owner spelling (divergence 122) |
 | PS4018 star import | `from math import *` | fenced | `PS2002` |
 | PS4018 star import | `from os.path import *` | fenced | `PS2002` |
 | PS4019 variadics | `def f(*args: int)` + `f(1,2,3)` | works | result `6` |
