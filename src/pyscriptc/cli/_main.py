@@ -389,7 +389,9 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="TRIPLE",
         help="cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; "
         "`wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it "
-        "into a WASI 0.2 component (needs `wasm-tools` on PATH; env PYSC_TARGET)",
+        "into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and "
+        "`wasm32-wasip3` link components directly through the pinned wasi-sdk, no "
+        "wrapper step (env PYSC_TARGET)",
     )
     compile_parser.add_argument(
         "--linker",

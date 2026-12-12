@@ -390,6 +390,15 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#120",
     ),
     _row(
+        "D121",
+        "wasm32-wasip2/3 link components directly through the pinned wasi-sdk; the wasm lanes "
+        "compile with the wasi-sdk clang rather than zig",
+        None,
+        docs=f"{DOC}#121",
+        note="the lane is exercised end to end by packaging/zig/wasm-smoke.sh on the wasm CI job "
+        "rather than a host-runnable probe: the output is a component, not a host binary",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",

@@ -22,6 +22,10 @@ It can be installed via:
 
 Tested clangs: Apple clang 21.0.0 (Xcode, macOS arm64) and Debian trixie `clang` 19 (the dev container). Not tested on anything older.
 
+### Wasm targets use the pinned wasi-sdk, not zig
+
+A `--target` naming wasm (`wasm32-wasi-musl`, `wasm32-wasi-p2`, `wasm32-wasip1/2/3`) compiles and links with the wasi-sdk the compiler fetch-pins itself (version, per-platform sha256 and cache layout in `src/pyscriptc/wasisdk.py`): zig only ever bundles a preview1 wasi-libc, so the sysroot had to come from wasi-sdk regardless, and once it is there zig contributes nothing to the lane (issue [#1765](https://github.com/sigilco/pyscriptc/issues/1765)). The pinned clang is LLVM 23 in wasi-sdk 34. `wasm32-wasip2` and `wasm32-wasip3` link components directly through the sdk's `wasm-component-ld` — no `wasm-tools` wrapper step; the legacy `wasm32-wasi-p2` spelling still wraps with wasm-tools. `PYSC_WASM_DRIVER=zig` keeps the legacy zig lane as an escape hatch during the transition. Nothing in this section changes for native targets: zig stays the sysroot-and-link driver there.
+
 ### Why LLVM 15
 
 The emitted IR uses opaque pointers (`ptr`, 98 call sites in `llvm.py`) and no typed `i8*` form. LLVM 15 made opaque pointers the default and 17 removed the typed ones, so 15 is the floor that parses the text. This is derived from the IR syntax, not from a run on an old clang. Treat 15 as an unverified floor and 19 as the verified one. `llvm.*.with.overflow` intrinsics and `_Thread_local` in the runtime are available well before that.

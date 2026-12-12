@@ -149,4 +149,24 @@ else
     echo "note: wasm-tools is not on PATH, the wasi-p2 lane is skipped" >&2
 fi
 
+# 6. direct components: wasm32-wasip2 and wasm32-wasip3 link through the
+# pinned wasi-sdk's wasm-component-ld — no wasm-tools wrapper step — and
+# run under wasmtime (0.3 needs >= 46; the lane here runs v50). Outputs
+# must byte-match the native build.
+for triple in wasm32-wasip2 wasm32-wasip3; do
+    uv run pyscriptc compile "$work/demo.py" --emit bin --skip-check \
+        --target "$triple" -o "$work/demo-direct" >/dev/null \
+        || fail "$triple compile failed for demo.py"
+    [ -s "$work/demo-direct.wasm" ] || fail "$triple compile produced no wasm"
+    magic="$(od -An -tx1 -N8 "$work/demo-direct.wasm" | tr -d ' \n')"
+    [ "${magic:0:16}" = "0061736d0d000100" ] \
+        || fail "$triple output is not a component (magic $magic)"
+    "$wasmtime" "$work/demo-direct.wasm" > "$work/direct.out" 2> "$work/direct.err" \
+        || fail "wasmtime failed to run the $triple component: $(cat "$work/direct.err")"
+    if ! diff -u "$work/native.out" "$work/direct.out"; then
+        fail "native and $triple output differ"
+    fi
+    echo "$triple OK (direct component run + parity)"
+done
+
 echo "WASM SMOKE OK ($(zig version))"

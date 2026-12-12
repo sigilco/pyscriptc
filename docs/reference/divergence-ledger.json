@@ -816,6 +816,17 @@
       "status": "divergent"
     },
     {
+      "id": "D121",
+      "seam": "wasm32-wasip2/3 link components directly through the pinned wasi-sdk; the wasm lanes compile with the wasi-sdk clang rather than zig",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#121",
+      "probe": null,
+      "note": "the lane is exercised end to end by packaging/zig/wasm-smoke.sh on the wasm CI job rather than a host-runnable probe: the output is a component, not a host binary",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
