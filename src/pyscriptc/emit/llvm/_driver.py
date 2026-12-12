@@ -305,7 +305,26 @@ def link_binary(
     if is_wasi_p2:
         target = (target or "").replace("wasi-p2", "wasi-musl")
     is_wasm = is_wasm and not is_wasi_p2
-    target_flags: list[str] = ["-target", target] if target is not None else []
+    # The wasm lane compiles with the pinned wasi-sdk clang (issue #1765):
+    # zig only bundles a preview1 wasi-libc, so the wasm targets need
+    # wasi-sdk's sysroot regardless, and once it is there zig contributes
+    # nothing to the lane. The clang configuration file inside the sdk tree
+    # points at the sysroot, so the compile and the link need only the
+    # target triple. `PYSC_WASM_DRIVER=zig` keeps the legacy lane as an
+    # escape hatch during the transition.
+    wasi_lane = (is_wasm or is_wasi_p2) and os.environ.get("PYSC_WASM_DRIVER", "wasi-sdk") != "zig"
+    if wasi_lane:
+        from pyscriptc import wasisdk
+
+        cc = wasisdk.clang()
+        # The modern triples pass straight through: `wasm32-wasip2/3` link
+        # through the sdk's wasm-component-ld into a component directly.
+        # The legacy zig-style names (wasm32-wasi, wasm32-wasi-musl) compile
+        # as the preview1 core module they always were.
+        modern = (target or "").startswith("wasm32-wasip")
+        target_flags = ["-target", target if modern else "wasm32-wasip1"]
+    else:
+        target_flags = ["-target", target] if target is not None else []
     # wasm32-wasi: try/except lowers to setjmp/longjmp, which wasi-libc builds
     # from wasm exception handling. The flags unlock the sjlj lowering and the
     # exception-handling target feature; the vendored rt_wasm.c below supplies
@@ -527,7 +546,7 @@ def link_binary(
 
     use_cache = rtcache.prepare()
     ll_obj = output.with_name(f"{output.name}.{llvm_path.stem}.o")
-    ll_kind: list[str] = ["-x", "ir"] if driver == "clang" else []
+    ll_kind: list[str] = ["-x", "ir"] if (driver == "clang" or wasi_lane) else []
     ll_argv = (
         cc.split()
         + ["-O2"]

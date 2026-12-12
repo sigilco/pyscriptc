@@ -14,10 +14,12 @@ getenv raises KeyError, which is the subset stand-in for None.
 #ifndef __wasi__
 /* WASI's signal.h errors out unless the emulation is requested; the kill
    helpers are POSIX-only and WASI refuses them at the emit, so the wasi
-   sysroot never sees the include. */
+   sysroot never sees the include. Upstream wasi-libc carries no pwd.h at
+   all (zig's patched copy does): a WASI host has no user database, so the
+   `~user` lookup below fails the same way an empty passwd table fails it. */
 #include <signal.h>
-#endif
 #include <pwd.h>
+#endif
 #endif
 #include <stdio.h>
 #include <stdlib.h>
@@ -640,6 +642,11 @@ void ps_path_expanduser(int64_t n, const char *s, PsBuf *out) {
         }
         ps_buf_copy(&home, env, (int64_t)strlen(env));
     } else {
+#ifdef __wasi__
+        /* No passwd database exists on a WASI host: every `~user` is the
+           unknown-user failure. */
+        ps_os_fail("expanduser found no home for the user");
+#else
         char *user = ps_cstr(rest_at - 1, s + 1);
         struct passwd *pw = getpwnam(user);
         free(user);
@@ -647,6 +654,7 @@ void ps_path_expanduser(int64_t n, const char *s, PsBuf *out) {
             ps_os_fail("expanduser found no home for the user");
         }
         ps_buf_copy(&home, pw->pw_dir, (int64_t)strlen(pw->pw_dir));
+#endif
     }
 #endif
     PsGrow g;
