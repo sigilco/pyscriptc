@@ -386,7 +386,7 @@ ROWS: list[dict[str, Any]] = [
         "D120",
         "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an "
         "ExceptionGroup; siblings are not cancelled and the joins after the failure are skipped",
-        "d120_taskgroup_raw_child_failure.py",
+        "d120_taskgroup_no_sibling_cancel.py",
         docs=f"{DOC}#120",
     ),
     _row(

@@ -915,11 +915,12 @@ print(asyncio.run(main()))
 
 
 def test_taskgroup_child_exception_propagates(tmp_path: Path) -> None:
-    """A child failure re-raises out of the join, first failure wins.
+    """A child failure joins into the ExceptionGroup CPython raises (v2).
 
-    CPython aggregates every child failure into an ExceptionGroup and
-    cancels the siblings; the v1 surface propagates the first child
-    exception raw and the remaining tasks run out (issue #1750).
+    The join collects every child failure instead of propagating the first
+    one raw: the caught group carries the failure in `.exceptions`, and the
+    str is the byte-exact "unhandled errors in a TaskGroup (N sub-exceptions)"
+    (issue #1750). The sibling cancel is the remaining divergence.
     """
     source = """\
 import asyncio
@@ -934,8 +935,10 @@ async def main() -> int:
     try:
         async with asyncio.TaskGroup() as tg:
             tg.create_task(bad())
-    except ValueError as e:
-        print("caught", str(e))
+    except ExceptionGroup as eg:
+        print("caught", str(eg))
+        for item in eg.exceptions:
+            print("item", str(item))
     print("after")
     return 0
 
@@ -964,7 +967,13 @@ print(asyncio.run(main()))
         text=True,
     )
     assert built.returncode == 0, built.stderr
-    assert built.stdout == "caught child boom\nafter\n0\n"
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert built.stdout == oracle.stdout
 
 
 @pytest.mark.parametrize(
