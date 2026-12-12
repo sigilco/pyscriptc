@@ -1,7 +1,7 @@
 """async generators: yields across suspension, exhaustion, exceptions, interleaving."""
 
 import asyncio
-from typing import AsyncGenerator, AsyncIterator, Optional
+from typing import AsyncGenerator, AsyncIterator
 
 
 async def gen(n: int, step: int) -> AsyncIterator[int]:
@@ -66,10 +66,10 @@ async def guarded_gen(n: int) -> AsyncIterator[int]:
             yield 40 + i
 
 
-async def echo() -> AsyncGenerator[int, Optional[str]]:
+async def echo() -> AsyncGenerator[int, str | None]:
     total: int = 0
     while True:
-        word: Optional[str] = yield total
+        word: str | None = yield total
         if word is None:
             break
         total = total + len(word)
