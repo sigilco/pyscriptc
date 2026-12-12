@@ -364,7 +364,7 @@ class StmtBMixin:
             elem = {"kind": "int"}
         elif kind == "list":
             elem = iterable["type"]["elem"]
-            if _type_kind(elem) not in _SCALAR | {"list", "dict", "dynval"} and not self._plain_class_elem(elem):
+            if _type_kind(elem) not in _SCALAR | {"list", "dict", "dynval", "exc"} and not self._plain_class_elem(elem):
                 self.fail(stmt, "PS2002", f"for over list[{_show(elem)}] is not lowered")
         else:
             self.fail(stmt.iter, "PS2002", "for iterates over a list or range")

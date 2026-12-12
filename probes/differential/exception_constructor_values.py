@@ -45,7 +45,20 @@ def main() -> int:
         print("identity", outer is e)
     print(type(e).__name__)
     print(str(KeyError("k")))
+    for err in errors:
+        print("iter", str(err))
+    holder = Holder("field-msg")
+    print(str(holder.err))
+    try:
+        raise holder.err
+    except ValueError as caught:
+        print("field-raise", str(caught))
     return 0
+
+
+class Holder:
+    def __init__(self, tag: str) -> None:
+        self.err = ValueError(tag)
 
 
 main()
