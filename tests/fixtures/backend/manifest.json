@@ -314,6 +314,19 @@
       "call": null
     },
     {
+      "name": "excmake",
+      "ir": "llvm/excmake.ir.json",
+      "ll": "llvm/excmake.ll",
+      "covers": [
+        "excmake"
+      ],
+      "surface": [
+        "excmake:builtin"
+      ],
+      "structural": null,
+      "call": null
+    },
+    {
       "name": "class_layout",
       "ir": "llvm/class_layout.ir.json",
       "ll": "llvm/class_layout.ll",

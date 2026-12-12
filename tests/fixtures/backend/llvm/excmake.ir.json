@@ -1,0 +1,68 @@
+{
+  "irVersion": 2,
+  "subset": "gates-v1",
+  "cpython": "3.14.10",
+  "sourceFile": "<golden>",
+  "entry": "excmake_value",
+  "functions": [
+    {
+      "name": "excmake_value",
+      "params": [],
+      "returnType": {
+        "kind": "none"
+      },
+      "locals": [
+        {
+          "name": "e",
+          "type": {
+            "kind": "exc"
+          }
+        }
+      ],
+      "body": [
+        {
+          "kind": "assign",
+          "span": {
+            "file": "<golden>",
+            "line": 1,
+            "col": 1,
+            "endLine": 1,
+            "endCol": 2
+          },
+          "target": "e",
+          "value": {
+            "kind": "excmake",
+            "exc": "ValueError",
+            "code": 51,
+            "message": {
+              "kind": "const",
+              "type": {
+                "kind": "str"
+              },
+              "span": {
+                "file": "<golden>",
+                "line": 1,
+                "col": 1,
+                "endLine": 1,
+                "endCol": 2
+              },
+              "value": "boom"
+            },
+            "type": {
+              "kind": "exc"
+            },
+            "span": {
+              "file": "<golden>",
+              "line": 1,
+              "col": 1,
+              "endLine": 1,
+              "endCol": 2
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "classes": [],
+  "fences": []
+}
