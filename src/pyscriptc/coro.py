@@ -2350,6 +2350,15 @@ class _Frame:
                     span,
                 )
             )
+        if self.plan.send.get("kind") != "none":
+            # `.ps_send` is the one field read before any write by design: a
+            # frame no `send()` ever touched must still answer the none
+            # representation at the yield expression, and calloc-zeroed
+            # memory is not one (the optional's none carries a constructed
+            # empty buffer). Initialize it to the send type's zero.
+            from pyscriptc.lower._core import _zero
+
+            body.append(_attr_set(target, SEND, _zero(self.plan.send, span), span))
         out_t = self.frame_t
         if self.plan.manager:
             # `@contextmanager`: wrap the frame in the context-manager object
