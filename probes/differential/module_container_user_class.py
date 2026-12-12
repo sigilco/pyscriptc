@@ -5,22 +5,27 @@ mutation through one read is visible in every other, and function bodies read
 and write the containers through the process-wide slots.
 """
 
+
 class Handler:
     def __init__(self, path: str) -> None:
         self.path = path
         self.hits = 0
 
+
 ROUTES: list[Handler] = []
 TABLE: dict[str, Handler] = {}
+
 
 def register(path: str) -> None:
     h = Handler(path)
     ROUTES.append(h)
     TABLE[path] = h
 
+
 def hit(path: str) -> None:
     if path in TABLE:
         TABLE[path].hits += 1
+
 
 def main() -> int:
     register("/a")
@@ -33,5 +38,6 @@ def main() -> int:
     print("routes", len(ROUTES), ROUTES[0].path, total)
     print("table", TABLE["/b"].path, ROUTES[0] is TABLE["/a"])
     return 0
+
 
 main()
