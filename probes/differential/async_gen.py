@@ -1,7 +1,7 @@
 """async generators: yields across suspension, exhaustion, exceptions, interleaving."""
 
 import asyncio
-from typing import AsyncIterator
+from typing import AsyncGenerator, AsyncIterator, Optional
 
 
 async def gen(n: int, step: int) -> AsyncIterator[int]:
@@ -66,6 +66,15 @@ async def guarded_gen(n: int) -> AsyncIterator[int]:
             yield 40 + i
 
 
+async def echo() -> AsyncGenerator[int, Optional[str]]:
+    total: int = 0
+    while True:
+        word: Optional[str] = yield total
+        if word is None:
+            break
+        total = total + len(word)
+
+
 async def main() -> int:
     a: int = await drain(1, 3, 10)
     b: int = await drain(2, 2, 100)
@@ -103,6 +112,15 @@ async def main() -> int:
     print("gfirst", await it4.__anext__())
     w: int = await g3.athrow(KeyError)
     print("guarded", w)
+    # asend: the pump delivers values into the yield expression
+    e = echo()
+    print("efirst", await e.__anext__())
+    print("eback", await e.asend("ab"))
+    try:
+        await e.asend(None)
+        print("eno-stop")
+    except StopAsyncIteration:
+        print("estopped")
     return 0
 
 
