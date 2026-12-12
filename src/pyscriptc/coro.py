@@ -1228,6 +1228,31 @@ class CoroMixin:
             )
             self.prelude.append(_expr_node(marker, span))
             return _name(result, task_t["elem"], span)
+        if (
+            isinstance(child, dict)
+            and child.get("kind") == "call"
+            and isinstance(child.get("callee"), dict)
+            and child["callee"].get("kind") == "builtin"
+            and child["callee"].get("name") == SLEEP_MARKER
+        ):
+            # `await asyncio.sleep(...)`: the marker expands as its own
+            # statement (the prelude placement), and the await's value is
+            # the result temp for the `result=` form — pinned into the local
+            # before the copy-out, so the suspension never touches it — or
+            # plain None, which is all CPython's sleep ever answers without
+            # it. This also covers the awaited-but-assigned shape, where the
+            # bare-statement marker detection never fires.
+            if child.get("sleep_result") is not None:
+                result_t = child["sleep_result"]
+                slot = self._temp("slr")
+                self.locals[slot] = result_t
+                # The key must land before `_expr_node` wraps the call: the
+                # wrap round-trips through the typed conversion, which copies.
+                child["sleep_slot"] = slot
+                self.prelude.append(_expr_node(child, span))
+                return _name(slot, result_t, span)
+            self.prelude.append(_expr_node(child, span))
+            return _const(None, dict(_NONE), span)
         return child
 
     def _coro_finish(self, module: dict[str, Any]) -> dict[str, Any]:
@@ -2598,7 +2623,7 @@ class _Frame:
             if operand_t:
                 ref["type"] = operand_t
             if _is_marker(stmt, SLEEP_MARKER):
-                return self._sleep(args, span)
+                return self._sleep(args, span, expr)
             if _is_marker(stmt, AWAIT_TASK_MARKER):
                 return self._await_task(ref, span)
             if _is_marker(stmt, WAIT_FOR_MARKER):
@@ -3356,12 +3381,17 @@ class _Frame:
         out.append(_assign(_await_result_name(slot), code, span))
         return out
 
-    def _sleep(self, args: list[Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+    def _sleep(self, args: list[Any], span: dict[str, Any], expr: Any = None) -> list[dict[str, Any]]:
         """Expand `__ps_sleep__(delay)` into arm-then-suspend.
 
         The timer table is keyed by frame; the loop re-queues this frame when
         the deadline passes and the resume enters at this point again (the
         state field below), falling straight through the armed call.
+
+        `__ps_sleep__(delay, value)` is the `result=` form: the value pins
+        into the await's result local before the copy-out, so it survives
+        the suspension untouched — CPython's sleep answers exactly the value
+        it was given, so the resume never needs the runtime for it.
         """
         self.points += 1
         point = self.points
@@ -3373,7 +3403,12 @@ class _Frame:
             span,
             "ps_loop_sleep",
         )
+        pin: list[dict[str, Any]] = []
+        slot = _call_str(expr, "sleep_slot") or None
+        if slot is not None and len(args) > 1:
+            pin = [_assign(slot, args[1], span)]
         leave = [
+            *pin,
             *self.copy_out(span),
             self.field_set(STATE, _const(point, _INT, span), span),
             _expr_node(arm, span),
@@ -3605,7 +3640,7 @@ def _restamp(out: Any, orig: Any) -> None:
         for item, orig_item in zip(out, orig, strict=True):
             _restamp(item, orig_item)
     elif isinstance(out, dict) and isinstance(orig, dict):
-        for key in ("suspend", "recv", "recvType", "codeExpr"):
+        for key in ("suspend", "recv", "recvType", "codeExpr", "sleep_slot", "sleep_result"):
             if key in orig and key not in out:
                 out[key] = orig[key]
         for key, value in out.items():
