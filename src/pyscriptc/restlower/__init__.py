@@ -197,6 +197,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("asyncio", "Event"): _prim_call,
     ("asyncio", "Semaphore"): _prim_call,
     ("asyncio", "Queue"): _prim_call,
+    ("asyncio", "TaskGroup"): _prim_call,
     ("secrets", "token_hex"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
     ("secrets", "token_bytes"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
     ("secrets", "randbelow"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),

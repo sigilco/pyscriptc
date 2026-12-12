@@ -644,6 +644,7 @@ class CallAttrMixin:
             "AsyncEvent",
             "AsyncSemaphore",
             "AsyncQueue",
+            "AsyncTaskGroup",
         }:
             return _prim_method(self, node, span, receiver)
         if kind == "class" and receiver["type"]["name"] == "AsyncProcess":
