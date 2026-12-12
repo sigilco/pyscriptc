@@ -225,3 +225,90 @@ def test_exception_typed_field_inferred_and_annotated(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "measure")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "measure")
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_user_exception_construct_raise_catch_identity(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "userexc.py",
+        "\n".join(
+            [
+                "class MyError(Exception):",
+                "    pass",
+                "",
+                "def measure() -> int:",
+                '    e = MyError("boom")',
+                "    try:",
+                "        raise e",
+                "    except MyError as x:",
+                '        print("identity", x is e)',
+                '        print("str", str(x))',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_user_exception_custom_init_fields_and_chain(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "userfields.py",
+        "\n".join(
+            [
+                "class FieldError(Exception):",
+                "    def __init__(self, tag: str) -> None:",
+                "        self.tag = tag",
+                '        super().__init__("fe:" + tag)',
+                "",
+                "def measure() -> int:",
+                '    f = FieldError("abc")',
+                "    try:",
+                "        raise f",
+                "    except FieldError as y:",
+                '        print("field", y.tag)',
+                '        print("chained", str(y))',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_user_exception_factory_return_and_containers(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "userfactory.py",
+        "\n".join(
+            [
+                "class MyError(Exception):",
+                "    pass",
+                "",
+                "def make() -> MyError:",
+                '    return MyError("factory")',
+                "",
+                "def measure() -> int:",
+                "    e = make()",
+                "    try:",
+                "        raise e",
+                "    except MyError as x:",
+                '        print("caught", str(x))',
+                "    errors: list[Exception] = [e]",
+                '    print("container", len(errors))',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "measure")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "measure")
