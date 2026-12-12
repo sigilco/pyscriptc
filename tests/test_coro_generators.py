@@ -1346,6 +1346,39 @@ def test_send_pump_matches_cpython(tmp_path: Path) -> None:
     assert got == expected
 
 
+SEND_CONSUMED_ONCE = """\
+from typing import Generator, Optional
+
+
+def echo() -> Generator[int, Optional[str], None]:
+    while True:
+        word: Optional[str] = yield 1
+        print("recv:", word)
+
+
+def main() -> None:
+    g: Generator[int, Optional[str], None] = echo()
+    next(g)
+    g.send("ab")
+    next(g)
+    next(g)
+
+
+main()
+"""
+
+
+def test_send_is_consumed_once(tmp_path: Path) -> None:
+    """Issue #1760: a sent value delivers to exactly one resumption.
+
+    `next()` is `send(None)`: the rounds after the `send("ab")` round read
+    the none representation, not the stale field.
+    """
+    got, expected = _run_both(tmp_path, "sendonce", SEND_CONSUMED_ONCE)
+    assert expected == "recv: ab\nrecv: None\nrecv: None\n"
+    assert got == expected
+
+
 def test_none_return_value_stays_out_of_the_frame(tmp_path: Path) -> None:
     """`return None` with a None return type: no field store, no PS0001.
 
