@@ -2540,6 +2540,18 @@ class _Frame:
                             span,
                         )
                     )
+                    if typ.get("kind") != "none":
+                        # The delivery is once (issue #1760): CPython's `next()`
+                        # is `send(None)`, so a round no `send()` wrote must read
+                        # the none representation, not the last sent value. The
+                        # field resets right after the read — the zero of the
+                        # send type is the constructor-empty optional for the
+                        # types real programs send (the annotation spells an
+                        # optional whenever `next()` rounds mix in), and the
+                        # frame's calloc-initial state everywhere else.
+                        from pyscriptc.lower._core import _zero
+
+                        arrive.append(self.field_set(SEND, _zero(typ, span), span))
                 # G2b (issue #438): a `throw`/`close` left an exception code
                 # on the frame. The resume re-enters at this suspension
                 # point and raises the code here, inside the `try` outline
