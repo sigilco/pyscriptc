@@ -817,6 +817,30 @@ print(asyncio.run(main()))
 """
 
 
+TASKGROUP_NESTED = """\
+import asyncio
+
+
+async def worker(n: int) -> int:
+    await asyncio.sleep(0.01)
+    print("worked", n)
+    return n
+
+
+async def main() -> int:
+    async with asyncio.TaskGroup() as outer:
+        outer.create_task(worker(1))
+        async with asyncio.TaskGroup() as inner:
+            inner.create_task(worker(2))
+        print("inner done")
+    print("outer done")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 def test_taskgroup_body_exception_propagates(tmp_path: Path) -> None:
     """A raise in the group body joins the children and propagates.
 
@@ -953,6 +977,7 @@ print(asyncio.run(main()))
         ("async_gen_asend", ASYNC_GEN_ASEND),
         ("taskgroup_basic", TASKGROUP_BASIC),
         ("taskgroup_results", TASKGROUP_RESULTS),
+        ("taskgroup_nested", TASKGROUP_NESTED),
         ("async_gen_aclose", ASYNC_GEN_ACLOSE),
     ],
 )
