@@ -1005,7 +1005,9 @@ jobs:
           version: ">=0.13.4"
           enable-cache: true
           python-version: "3.14"
-      - run: uv sync --frozen
+      # --no-dev: pyarrow (a dev dependency) ships no win_arm64 wheel, and the
+      # native compile lane needs only the compiler's own runtime deps.
+      - run: uv sync --frozen --no-dev
       - run: uv pip install ziglang
       - uses: actions/download-artifact@v4
         with:
