@@ -564,3 +564,80 @@ void ps_to_thread_result(void *box, int64_t size, void *out) {
     memcpy(out, call->result, (size_t)size);
     pthread_mutex_unlock(&call->lock);
 }
+
+/* --- TaskGroup ------------------------------------------------------------- */
+
+/* A task group: the tasks a `TaskGroup` tracks, in creation order. The
+   exit joins them in that order; `create_task` after the exit started
+   raises, the way CPython refuses a late add. */
+typedef struct PsTaskGroup {
+    void **tasks;
+    int64_t len;
+    int64_t cap;
+    int32_t closing;
+} PsTaskGroup;
+
+void *ps_tg_new(void) {
+    PsTaskGroup *group = calloc(1, sizeof(PsTaskGroup));
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "out of memory");
+    }
+    return group;
+}
+
+void ps_tg_add(void *box, void *task) {
+    PsTaskGroup *group = (PsTaskGroup *)box;
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "task group is not initialized");
+    }
+    if (group->closing) {
+        ps_raise_cstr(PS_RUNTIME, "TaskGroup is finished");
+    }
+    if (group->len == group->cap) {
+        int64_t cap = group->cap == 0 ? 4 : group->cap * 2;
+        void **grown = realloc(group->tasks, (size_t)cap * sizeof(void *));
+        if (grown == NULL) {
+            abort();
+        }
+        group->tasks = grown;
+        group->cap = cap;
+    }
+    group->tasks[group->len++] = task;
+}
+
+int64_t ps_tg_len(void *box) {
+    PsTaskGroup *group = (PsTaskGroup *)box;
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "task group is not initialized");
+    }
+    return group->len;
+}
+
+void *ps_tg_task(void *box, int64_t index) {
+    PsTaskGroup *group = (PsTaskGroup *)box;
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "task group is not initialized");
+    }
+    if (index < 0 || index >= group->len) {
+        ps_raise_cstr(PS_RUNTIME, "task group index out of range");
+    }
+    return group->tasks[index];
+}
+
+void ps_tg_assert_open(void *box) {
+    PsTaskGroup *group = (PsTaskGroup *)box;
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "task group is not initialized");
+    }
+    if (group->closing) {
+        ps_raise_cstr(PS_RUNTIME, "TaskGroup is finished");
+    }
+}
+
+void ps_tg_close(void *box) {
+    PsTaskGroup *group = (PsTaskGroup *)box;
+    if (group == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "task group is not initialized");
+    }
+    group->closing = 1;
+}

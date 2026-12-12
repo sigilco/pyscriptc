@@ -770,6 +770,138 @@ print(asyncio.run(main()))
 """
 
 
+TASKGROUP_BASIC = """\
+import asyncio
+
+
+async def worker(n: int) -> int:
+    await asyncio.sleep(0.01)
+    print("worked", n)
+    return n
+
+
+async def main() -> int:
+    async with asyncio.TaskGroup() as tg:
+        tg.create_task(worker(1))
+        tg.create_task(worker(2))
+        print("inside")
+    print("after")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+TASKGROUP_RESULTS = """\
+import asyncio
+
+
+async def worker(n: int) -> int:
+    await asyncio.sleep(0.01 * n)
+    print("worked", n)
+    return n * 10
+
+
+async def main() -> int:
+    async with asyncio.TaskGroup() as tg:
+        t1 = tg.create_task(worker(1))
+        t2 = tg.create_task(worker(3))
+        print("done states", t1.done(), t2.done())
+    print("after done", t1.done(), t2.done())
+    print("results", t1.result(), t2.result())
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_taskgroup_body_exception_propagates(tmp_path: Path) -> None:
+    """A raise in the group body joins the children and propagates.
+
+    CPython wraps the body exception in an ExceptionGroup, which the v1
+    surface does not carry yet (issue #1750): the compiled program raises
+    the body exception raw, so the output is pinned literally rather than
+    through the oracle.
+    """
+    source = """\
+import asyncio
+
+
+async def worker(n: int) -> int:
+    await asyncio.sleep(0.01)
+    print("worked", n)
+    return n
+
+
+async def main() -> int:
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(worker(1))
+            raise ValueError("body boom")
+    except ValueError as e:
+        print("caught", str(e))
+    print("after")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "tg_body.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "tg_body"), "--run"],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == "worked 1\ncaught body boom\nafter\n0\n"
+
+
+def test_taskgroup_child_exception_propagates(tmp_path: Path) -> None:
+    """A child failure re-raises out of the join, first failure wins.
+
+    CPython aggregates every child failure into an ExceptionGroup and
+    cancels the siblings; the v1 surface propagates the first child
+    exception raw and the remaining tasks run out (issue #1750).
+    """
+    source = """\
+import asyncio
+
+
+async def bad() -> int:
+    await asyncio.sleep(0.01)
+    raise ValueError("child boom")
+
+
+async def main() -> int:
+    try:
+        async with asyncio.TaskGroup() as tg:
+            tg.create_task(bad())
+    except ValueError as e:
+        print("caught", str(e))
+    print("after")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    path = tmp_path / "tg_child.py"
+    path.write_text(source, encoding="utf-8")
+    built = subprocess.run(
+        [sys.executable, "-m", "pyscriptc", "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "tg_child"), "--run"],
+        cwd=tmp_path,
+        env=ENV,
+        capture_output=True,
+        text=True,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == "caught child boom\nafter\n0\n"
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -795,6 +927,8 @@ print(asyncio.run(main()))
         ("async_gen_athrow", ASYNC_GEN_ATHROW),
         ("async_gen_athrow_done", ASYNC_GEN_ATHROW_DONE),
         ("async_gen_asend", ASYNC_GEN_ASEND),
+        ("taskgroup_basic", TASKGROUP_BASIC),
+        ("taskgroup_results", TASKGROUP_RESULTS),
         ("async_gen_aclose", ASYNC_GEN_ACLOSE),
     ],
 )

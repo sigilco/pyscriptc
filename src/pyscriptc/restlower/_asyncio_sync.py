@@ -33,6 +33,7 @@ from pyscriptc import _irnode as _ir
 from pyscriptc.coro import (
     PRIM_MARKER,
     RETURN_MARKER,
+    TASK_CLASS,
     THREAD_MARKER,
     FramePlan,
     _await_result_name,
@@ -91,13 +92,14 @@ def _prim_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
         "Event": (_class("AsyncEvent"), "ps_aevent_new"),
         "Semaphore": (_class("AsyncSemaphore"), "ps_asem_new"),
         "Queue": (_class("AsyncQueue"), "ps_aqueue_new"),
+        "TaskGroup": (_class("AsyncTaskGroup"), "ps_tg_new"),
     }
     spec = prims.get(attr)
     if spec is None:
         lo.fail(node, "PS2001", f"asyncio.{attr} is not in the lowered subset of asyncio")
         raise AssertionError("unreachable")
     typ, symbol = spec
-    if attr in {"Lock", "Event"}:
+    if attr in {"Lock", "Event", "TaskGroup"}:
         lo._reject_keywords(node)
         if node.args:
             lo.fail(node, "PS2003", f"asyncio.{attr} expects 0 argument(s)")
@@ -272,6 +274,57 @@ def _prim_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
             if node.args:
                 lo.fail(node, "PS2003", "Semaphore._value expects 0 argument(s)")
             return call(_t_leaf("int"), "ps_asem_value", [], "Semaphore._value")
+    if cls == "AsyncTaskGroup":
+        if attr == "create_task":
+            lo._reject_keywords(node)
+            if len(node.args) != 1:
+                lo.fail(node, "PS2003", "TaskGroup.create_task expects 1 argument(s)")
+            from pyscriptc.restlower._asyncio import _frame_of
+
+            frame, elem = _frame_of(lo, node.args[0], "TaskGroup.create_task")
+            # Validate before the task exists: CPython refuses the add
+            # without ever starting the coroutine.
+            guard = lo._abi_call(
+                "asyncio", "TaskGroup.create_task", [receiver], _t_leaf("none"), "ps_tg_assert_open", span
+            )
+            lo.prelude.append(_expr_stmt(guard, span))
+            # The same pin `asyncio.create_task` does: the task wraps one
+            # frame object, and the group tracks the task handle.
+            slot = lo._temp("tsk")
+            frame_t = _node_type(frame)
+            lo.locals[slot] = frame_t
+            lo.prelude.append(_asg(slot, frame, span))
+            pinned = _nm(slot, frame_t, span)
+            from pyscriptc.restlower._shared import _class_elem
+
+            task_t = _class_elem(TASK_CLASS, elem)
+            handle = lo._abi_call("asyncio", "TaskGroup.create_task", [pinned], task_t, "ps_task_new", span)
+            hslot = lo._temp("tgh")
+            lo.locals[hslot] = task_t
+            lo.prelude.append(_asg(hslot, handle, span))
+            add = lo._abi_call(
+                "asyncio", "TaskGroup.create_task", [receiver, _nm(hslot, task_t, span)], _t_leaf("none"), "ps_tg_add", span
+            )
+            lo.prelude.append(_expr_stmt(add, span))
+            return _nm(hslot, task_t, span)
+        if attr == "_close":
+            lo._reject_keywords(node)
+            if node.args:
+                lo.fail(node, "PS2003", "TaskGroup._close expects 0 argument(s)")
+            return call(_t_leaf("none"), "ps_tg_close", [], "TaskGroup._close")
+        if attr == "_len":
+            lo._reject_keywords(node)
+            if node.args:
+                lo.fail(node, "PS2003", "TaskGroup._len expects 0 argument(s)")
+            return call(_t_leaf("int"), "ps_tg_len", [], "TaskGroup._len")
+        if attr == "_task":
+            lo._reject_keywords(node)
+            if len(node.args) != 1:
+                lo.fail(node, "PS2003", "TaskGroup._task expects 1 argument(s)")
+            index = lo._expr(node.args[0])
+            from pyscriptc.restlower._shared import _class_elem
+
+            return call(_class_elem(TASK_CLASS, _t_leaf("none")), "ps_tg_task", [index], "TaskGroup._task")
     if cls == "AsyncQueue":
         if attr == "get":
             lo._reject_keywords(node)

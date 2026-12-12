@@ -1477,7 +1477,7 @@ QUEUE_CLASSES: frozenset[str] = frozenset({"Queue"})
 # The asyncio primitives are runtime pointers too, one shape each: Lock,
 # Event, Semaphore and Queue. The wait is cooperative, so the records hold a
 # waiter list of tasks rather than a pthread condvar.
-ASYNC_CLASSES: frozenset[str] = frozenset({"AsyncLock", "AsyncEvent", "AsyncSemaphore", "AsyncQueue"})
+ASYNC_CLASSES: frozenset[str] = frozenset({"AsyncLock", "AsyncEvent", "AsyncSemaphore", "AsyncQueue", "AsyncTaskGroup"})
 
 # The async subprocess record (#1224) is a runtime pointer too: the child
 # lives in the runtime, the class value is the record pointer.
@@ -1598,6 +1598,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("asyncio", "Event"): "AsyncEvent",
     ("asyncio", "Semaphore"): "AsyncSemaphore",
     ("asyncio", "Queue"): "AsyncQueue",
+    ("asyncio", "TaskGroup"): "AsyncTaskGroup",
     # The asyncio stream handles (issue #1281): the reader and the writer
     # CPython answers are two handles over one runtime record.
     ("asyncio", "StreamReader"): "StreamReader",

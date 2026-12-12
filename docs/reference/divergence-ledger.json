@@ -884,7 +884,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps — annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
+        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps \u2014 annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
       },
       "status": "fenced"
     },
@@ -1948,13 +1948,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
         "stderr": ""
       },
       "status": "identical"
@@ -1981,7 +1981,7 @@
     },
     {
       "id": "D106",
-      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced — C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
+      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced \u2014 C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
       "listed": true,
       "docs": "docs/reference/divergences.md#106",
       "probe": "probes/divergences/d106_property_class_access.py",
@@ -2029,13 +2029,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "café\nĬ\n",
+        "stdout": "caf\u00e9\n\u012c\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "café\nĬ\n",
+        "stdout": "caf\u00e9\n\u012c\n",
         "stderr": ""
       },
       "status": "identical"
@@ -2288,6 +2288,26 @@
         "stderr": ""
       },
       "status": "divergent"
+    },
+    {
+      "id": "D120",
+      "seam": "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an ExceptionGroup; siblings are not cancelled and the remaining joins are skipped",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#120",
+      "probe": null,
+      "cpython": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "ada 36\n",
+        "stderr": ""
+      },
+      "status": "unprobed"
     }
   ]
 }

@@ -1647,6 +1647,8 @@ class StmtBMixin:
         name = ctx_v["type"].get("name", "")
         if name in {"AsyncLock", "AsyncSemaphore"}:
             return self._async_with_prim(stmt, item, ctx_v, span)
+        if name == "AsyncTaskGroup":
+            return self._async_with_tg(stmt, item, ctx_v, span)
         if name in {"AsyncEvent", "AsyncQueue"}:
             self.fail(
                 stmt,
@@ -1756,6 +1758,133 @@ class StmtBMixin:
                 )
             )
         )
+        return out
+
+    def _async_with_tg(
+        self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """`async with TaskGroup() as tg:`: the structured-concurrency desugar.
+
+        `__aenter__` binds the group itself. `__aexit__` closes the group to
+        late `create_task` calls, then joins every tracked task in creation
+        order: the exit awaits each task, so the body only continues once
+        every child finished. The join runs on the success path at the end
+        of the try and on the raised path inside the exception handler —
+        suspension inside a finally with an exception in flight is not
+        correct in the frame machinery, so the handler carries the raised
+        exit the way `async with` on user classes does. A task that raised
+        re-raises out of its join await, so the first child failure
+        propagates; the ExceptionGroup aggregation and the sibling cancel
+        are the documented v1 divergence (issue #1750).
+        """
+        target = item.optional_vars
+        if target is not None and not isinstance(target, ast.Name):
+            self.fail(stmt, "PS2002", "async-with-as needs a name")
+        mgr = self._temp("awtg")
+        self.locals[mgr] = ctx_v["type"]
+
+        def at(n: ast.AST) -> ast.AST:
+            return ast.copy_location(n, stmt)
+
+        def mgr_ref() -> ast.Name:
+            return at(ast.Name(id=mgr, ctx=ast.Load()))
+
+        def method_expr(attr: str, args: list[ast.expr]) -> ast.Expr:
+            return at(
+                ast.Expr(
+                    value=at(
+                        ast.Call(
+                            func=at(ast.Attribute(value=mgr_ref(), attr=attr, ctx=ast.Load())),
+                            args=list(args),
+                            keywords=[],
+                        )
+                    )
+                )
+            )
+
+        def join_stmts() -> list[ast.stmt]:
+            """The join loop, freshly built: one tree per control-flow copy."""
+            return [
+                method_expr("_close", []),
+                at(
+                    ast.Assign(
+                        targets=[at(ast.Name(id="_tg_n", ctx=ast.Store()))],
+                        value=at(
+                            ast.Call(
+                                func=at(ast.Attribute(value=mgr_ref(), attr="_len", ctx=ast.Load())),
+                                args=[],
+                                keywords=[],
+                            )
+                        ),
+                    )
+                ),
+                at(ast.Assign(targets=[at(ast.Name(id="_tg_i", ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
+                at(
+                    ast.While(
+                        test=at(
+                            ast.Compare(
+                                left=at(ast.Name(id="_tg_i", ctx=ast.Load())),
+                                ops=[ast.Lt()],
+                                comparators=[at(ast.Name(id="_tg_n", ctx=ast.Load()))],
+                            )
+                        ),
+                        body=[
+                            at(
+                                ast.Expr(
+                                    value=at(
+                                        ast.Await(
+                                            value=at(
+                                                ast.Call(
+                                                    func=at(ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())),
+                                                    args=[at(ast.Name(id="_tg_i", ctx=ast.Load()))],
+                                                    keywords=[],
+                                                )
+                                            )
+                                        )
+                                    )
+                                )
+                            ),
+                            at(
+                                ast.AugAssign(
+                                    target=at(ast.Name(id="_tg_i", ctx=ast.Store())),
+                                    op=ast.Add(),
+                                    value=at(ast.Constant(value=1)),
+                                )
+                            ),
+                        ],
+                        orelse=[],
+                    )
+                ),
+            ]
+
+        body: list[ast.stmt] = []
+        if target is not None:
+            body.append(
+                at(
+                    ast.Assign(
+                        targets=[at(ast.Name(id=target.id, ctx=ast.Store()))],
+                        value=mgr_ref(),
+                    )
+                )
+            )
+        body.extend(list(stmt.body))
+        body.extend(join_stmts())
+
+        handler = ast.copy_location(
+            ast.ExceptHandler(
+                type=at(ast.Name(id="Exception", ctx=ast.Load())),
+                name=None,
+                body=[*join_stmts(), at(ast.Raise(exc=None, cause=None))],
+            ),
+            stmt,
+        )
+        combined = ast.copy_location(
+            ast.Try(body=body, handlers=[handler], orelse=[], finalbody=[]),
+            stmt,
+        )
+        ast.fix_missing_locations(combined)
+        out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span)]
+        out.extend(self._stmt(combined))
         return out
 
     def _async_with_cm(

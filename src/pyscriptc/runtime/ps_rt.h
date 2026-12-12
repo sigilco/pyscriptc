@@ -863,6 +863,12 @@ void ps_aqueue_taken(void *box, int64_t size, void *out);
 int64_t ps_aqueue_qsize(void *box);
 int32_t ps_aqueue_empty(void *box);
 int32_t ps_aqueue_full(void *box);
+void *ps_tg_new(void);
+void ps_tg_add(void *box, void *task);
+int64_t ps_tg_len(void *box);
+void *ps_tg_task(void *box, int64_t index);
+void ps_tg_assert_open(void *box);
+void ps_tg_close(void *box);
 /* `to_thread`: the record owns the result slot; the worker stores the
    callable's result into it and marks the record done. */
 void *ps_to_thread_new(int64_t size);
