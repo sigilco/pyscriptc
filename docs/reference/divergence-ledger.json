@@ -796,6 +796,26 @@
       "status": "divergent"
     },
     {
+      "id": "D120",
+      "seam": "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an ExceptionGroup; siblings are not cancelled and the joins after the failure are skipped",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#120",
+      "probe": "probes/divergences/d120_taskgroup_raw_child_failure.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "  + Exception Group Traceback (most recent call last):\n  |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 25, in <module>\n  |     asyncio.run(main())\n  |     ~~~~~~~~~~~^^^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/runners.py\", line 205, in run\n  |     return runner.run(main)\n  |            ~~~~~~~~~~^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/runners.py\", line 128, in run\n  |     return self._loop.run_until_complete(task)\n  |            ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/base_events.py\", line 720, in run_until_complete\n  |     return future.result()\n  |            ~~~~~~~~~~~~~^^\n  |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 18, in main\n  |     async with asyncio.TaskGroup() as tg:\n  |                ~~~~~~~~~~~~~~~~~^^\n  |   File \"<oracle>/lib/python3.14/asyncio/taskgroups.py\", line 72, in __aexit__\n  |     return await self._aexit(et, exc)\n  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^\n  |   File \"<oracle>/lib/python3.14/asyncio/taskgroups.py\", line 174, in _aexit\n  |     raise BaseExceptionGroup(\n  |     ...<2 lines>...\n  |     ) from None\n  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)\n  +-+---------------- 1 ----------------\n    | Traceback (most recent call last):\n    |   File \"probes/divergences/d120_taskgroup_raw_child_failure.py\", line 13, in bad\n    |     raise ValueError(\"child boom\")\n    | ValueError: child boom\n    +------------------------------------\n"
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "caught child boom\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
@@ -884,7 +904,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps \u2014 annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
+        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps — annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
       },
       "status": "fenced"
     },
@@ -1948,13 +1968,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'\uac00'\n'\u1100\u1161'\n\uac00\n0.25\n",
+        "stdout": "Mn\nCOMBINING ACUTE ACCENT\nLo\nHANGUL SYLLABLE GA\nLo\nCJK UNIFIED IDEOGRAPH-4E00\nSo\nGRINNING FACE\n'가'\n'가'\n가\n0.25\n",
         "stderr": ""
       },
       "status": "identical"
@@ -1981,7 +2001,7 @@
     },
     {
       "id": "D106",
-      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced \u2014 C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
+      "seam": "property setters (issue #439, D4a): c.a = v dispatches to the @<name>.setter, but the class-level surface stays fenced — C.a reads the property object in CPython and C.a = v writes the class attribute; the compiled subset has neither and fences with a named PS2002 per direction",
       "listed": true,
       "docs": "docs/reference/divergences.md#106",
       "probe": "probes/divergences/d106_property_class_access.py",
@@ -2029,13 +2049,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caf\u00e9\n\u012c\n",
+        "stdout": "café\nĬ\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caf\u00e9\n\u012c\n",
+        "stdout": "café\nĬ\n",
         "stderr": ""
       },
       "status": "identical"
@@ -2288,26 +2308,6 @@
         "stderr": ""
       },
       "status": "divergent"
-    },
-    {
-      "id": "D120",
-      "seam": "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an ExceptionGroup; siblings are not cancelled and the remaining joins are skipped",
-      "listed": true,
-      "docs": "docs/reference/divergences.md#120",
-      "probe": null,
-      "cpython": {
-        "stage": "run",
-        "exit": 1,
-        "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
-      },
-      "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "ada 36\n",
-        "stderr": ""
-      },
-      "status": "unprobed"
     }
   ]
 }
