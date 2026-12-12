@@ -11,6 +11,7 @@ closed set of calls. Unknown syntax and queued stdlib modules stay fences.
 from __future__ import annotations
 
 import ast
+from pyscriptc.lower._cache_expand import expand_cache_decorators
 import time
 from pathlib import Path
 from typing import Any, NoReturn
@@ -2422,6 +2423,10 @@ def lower_source(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     tree = ast.parse(source, filename=filename)
+    # The memoization synthesis: `@cache`/`@lru_cache` expand into the
+    # ordinary-python memoization the pipeline already lowers, ahead of
+    # every other concern (`_cache_expand` documents the shape).
+    expand_cache_decorators(tree)
     if timings is not None:
         timings["parse"] = round((time.perf_counter() - started) * 1000.0, 3)
     # boxed:begin

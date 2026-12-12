@@ -373,12 +373,30 @@ class Holder:
 @@
 h: Holder = Holder(1)
 y: int = h.cached''',
+  """import functools
+
+
+@functools.cache
+def fibbed(n: int) -> int:
+    if n < 2:
+        return n
+    return fibbed(n - 1) + fibbed(n - 2)
+@@
+y: int = fibbed(6)""",
+  """import functools
+
+
+@functools.lru_cache(maxsize=8)
+def square(n: int) -> int:
+    return n * n
+@@
+y: int = square(3)""",
 ]
 no = [
   ["reduce with a lambda", 'y: int = functools.reduce(lambda a, c: a + c, xs)', "PS2001"],
   ["reduce with an initializer", 'y: int = functools.reduce(operator.add, xs, 0)', "PS2002"],
   ["partial, wraps, lru_cache, cmp_to_key", 'y: int = functools.partial', "PS2002"],
-  ["cache, total_ordering", 'y: int = functools.cache', "PS2001"],
+  ["cache as a value, total_ordering", 'y: int = functools.cache', "PS2002"],
   [
     "cached_property getter whose return type has no slot form",
     '''from functools import cached_property
