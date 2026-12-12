@@ -380,14 +380,16 @@ class ClassAttrsMixin:
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         obj_param = params[1] if len(params) > 1 else None
         ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
-        if _type_kind(ptype) != "class":
+        optional = bool(ptype.get("optional"))
+        base = ptype.get("elem", {}) if optional else ptype
+        if _type_kind(base) != "class":
             self.fail(
                 report,
                 "PS1204",
                 f"{dunder} on {vcls} annotates obj as {_type_kind(ptype) or 'untyped'};"
-                f" the instance passes as itself, so annotate it {owner_class}",
+                f" the instance passes as itself, so annotate it {owner_class} or {owner_class} | None",
             )
-        pname = ptype.get("name", "")
+        pname = base.get("name", "")
         if pname == owner_class:
             return
         info = self.classes.get(owner_class) or {}
@@ -398,6 +400,31 @@ class ClassAttrsMixin:
             "PS1204",
             f"{dunder} on {vcls} annotates obj as {pname}; the instance is {owner_class}",
         )
+
+    def _descriptor_obj_arg(self, obj: dict[str, Any], sig: Any, span: dict[str, Any]) -> dict[str, Any]:
+        """The instance as the protocol method's obj parameter types it.
+
+        An exact-owner parameter takes the instance as itself; an
+        `Owner | None` one takes it boxed into the tagged optional, the
+        spelling the class-level read's empty cell shares.
+        """
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        obj_param = params[1] if len(params) > 1 else None
+        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
+        if ptype.get("optional") and not obj["type"].get("optional"):
+            return self._opt_box(obj, ptype, span)
+        return obj
+
+    def _descriptor_null_obj(self, sig: Any, span: dict[str, Any]) -> dict[str, Any] | None:
+        """The empty tagged optional of the obj parameter, when it types as
+        `Owner | None` — the class-level read's instance spelling. None when
+        the parameter does not accept None."""
+        params = sig[0] if isinstance(sig, (list, tuple)) else []
+        obj_param = params[1] if len(params) > 1 else None
+        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
+        if not ptype.get("optional"):
+            return None
+        return self._opt_box(None, ptype, span)
 
     def _descriptor_read(
         self,
@@ -429,7 +456,8 @@ class ClassAttrsMixin:
         self._descriptor_obj_check(vcls, "__get__", sig, owner_class, report)
         cls_arg = self._descriptor_owner_arg(vcls, "__get__", sig, owner_class, span, report)
         reread = self._class_attr_read(owner, attr, attr_type, span)
-        return _function_call(f"cls.{method_owner}.__get__", [reread, obj, cls_arg], sig[1], span)
+        obj_arg = self._descriptor_obj_arg(obj, sig, span)
+        return _function_call(f"cls.{method_owner}.__get__", [reread, obj_arg, cls_arg], sig[1], span)
 
     def _descriptor_write(
         self,
@@ -463,7 +491,8 @@ class ClassAttrsMixin:
         value = self._expr(value_node, want)
         self._expect(report, value["type"], want, attr)
         reread = self._class_attr_read(owner, attr, attr_type, span)
-        call = _function_call(f"cls.{method_owner}.__set__", [reread, obj, value], sig[1], span)
+        obj_arg = self._descriptor_obj_arg(obj, sig, span)
+        call = _function_call(f"cls.{method_owner}.__set__", [reread, obj_arg, value], sig[1], span)
         return {"kind": "expr", "expr": call, "span": span}
 
     def _class_attr_store(self, key: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

@@ -400,13 +400,13 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D122",
-        "the descriptor protocol is the instance side; the class-level read is the checker's "
-        "type error in the exact-owner spelling, and the T | None obj shape is not yet dispatched",
+        "the descriptor protocol dispatches on both access sides under the Owner | None spelling; "
+        "the exact-owner class-level read is the checker's type error before it can diverge",
         None,
         docs=f"{DOC}#122",
-        note="the instance-side dispatch is byte-compared by probes/differential/descriptor_get_set.py; "
-        "the class-level read refuses in the checker before it can diverge, so no host probe "
-        "spells the seam",
+        note="the both-sides dispatch is byte-compared by probes/differential/descriptor_get_set.py; "
+        "the exact-owner class-level read refuses in the checker before it can diverge, so no "
+        "host probe spells the seam",
     ),
     _row(
         "D45",

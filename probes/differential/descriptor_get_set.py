@@ -37,6 +37,25 @@ class BaseField(Field):
         self.stored = value
 
 
+class OptField:
+    """The `Owner | None` spelling: the class-level read dispatches too."""
+
+    def __init__(self) -> None:
+        self.stored: str = "empty"
+
+    def __get__(self, obj: OptModel | None, objtype: object) -> str:
+        if obj is None:
+            return "cls-" + self.stored
+        return "inst-" + self.stored
+
+    def __set__(self, obj: OptModel | None, value: str) -> None:
+        self.stored = value
+
+
+class OptModel:
+    id = OptField()
+
+
 class Base:
     code = BaseField()
 

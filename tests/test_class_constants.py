@@ -709,3 +709,40 @@ def test_descriptor_objtype_unspellable_fences() -> None:
         "    return 0\n"
     )
     assert any(fence["code"] == "PS1204" and "objtype" in fence["message"] for fence in fences), fences
+
+
+def test_descriptor_optional_obj_class_access_byte_matches(tmp_path: Path) -> None:
+    # The Owner | None spelling: the class-level read dispatches to
+    # __get__ with the empty optional, CPython's __get__(None, C).
+    source = (
+        "from __future__ import annotations\n"
+        "\n"
+        "class Field:\n"
+        "    def __init__(self) -> None:\n"
+        '        self.stored = "empty"\n'
+        "\n"
+        "    def __get__(self, obj: Model | None, objtype: object) -> str:\n"
+        "        if obj is None:\n"
+        '            return "cls-" + self.stored\n'
+        '        return "inst-" + self.stored\n'
+        "\n"
+        "    def __set__(self, obj: Model | None, value: str) -> None:\n"
+        "        self.stored = value\n"
+        "\n"
+        "\n"
+        "class Model:\n"
+        "    id = Field()\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    m = Model()\n"
+        "    print(m.id)\n"
+        '    m.id = "x"\n'
+        "    print(m.id)\n"
+        "    print(Model.id)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
