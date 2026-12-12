@@ -290,6 +290,7 @@ jobs:
       - multitarget
       - windows-parity-run
       - windows-native-compile
+      - windows-native-compile-arm64
       - wheel-smoke
       - sanitize-smoke
       - tsan-smoke
@@ -980,6 +981,31 @@ jobs:
       - run: uv sync --frozen
       # The ziglang wheel carries the zig.exe the native compile drives;
       # ensure_on_path puts its directory on PATH for the subprocesses.
+      - run: uv pip install ziglang
+      - uses: actions/download-artifact@v4
+        with:
+          name: winparity-battery
+          path: ${{ runner.temp }}\winparity
+      - name: Compile and run the battery natively
+        run: uv run python scripts/win_parity.py native "$env:RUNNER_TEMP\winparity"
+
+  # Same native compile+run proof on Windows arm64: the ziglang wheel ships a
+  # win_arm64 zig.exe, so the pip-installed compiler's native lane is identical
+  # in shape. No Nuitka onefile artifact for arm64 yet — this lane is the
+  # best-effort support evidence for the pip/uv install path.
+  windows-native-compile-arm64:
+    name: windows native compile (arm64)
+    runs-on: windows-11-arm
+    needs: windows-parity-build
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
       - run: uv pip install ziglang
       - uses: actions/download-artifact@v4
         with:

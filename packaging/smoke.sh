@@ -10,10 +10,11 @@
 # tree (no src/, no venv) can leak into the result. Needs clang on PATH and `uv` (for CPython 3.12).
 # Exit 0 on a match, 1 on any mismatch or failure.
 # Windows (git bash): default binary packaging/dist/pyscriptc-windows-x86_64.exe.
-# Experimental. explain and --help only, under env -i. No compile or run:
-# link_binary compiles every runtime/*.c into each emitted program and ps_mix.c
-# needs dlfcn.h/dlopen, which MinGW-w64 does not provide (dirent.h and unistd.h
-# are also POSIX-only). compile+run would need a src/pyscriptc change.
+# Full compile+run smoke, same as unix: the runtime's POSIX surface is ported
+# (ps_mix.c loads through LoadLibrary, io is CRT binary mode — #1667) and the
+# zig driver targets x86_64-windows-gnu natively (#1681). zig.exe must be on
+# PATH — the release workflow installs the ziglang wheel and prepends its
+# directory.
 set -euo pipefail
 
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -36,36 +37,34 @@ fargs="${4:-[20]}"
 
 fail() { echo "SMOKE FAIL: $*" >&2; exit 1; }
 [ -f "$bin" ] || fail "binary not found: $bin"
+pyscriptc_name=pyscriptc
+prog_out=prog.bin
 if [ "$os" = windows ]; then
-  work="$(mktemp -d)"
-  trap 'rm -rf "$work"' EXIT
-  mkdir "$work/run"
-  cp "$bin" "$work/run/pyscriptc.exe"
-  (cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./pyscriptc.exe explain PS2002 >/dev/null) \
-    || fail "binary did not start (explain PS2002 failed)"
-  (cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./pyscriptc.exe --help >/dev/null) \
-    || fail "binary did not answer --help"
-  echo "SMOKE OK (windows explain-only, $(basename "$bin"))"
-  exit 0
+  pyscriptc_name=pyscriptc.exe
+  prog_out=prog.exe
 fi
-[ -x "$bin" ] || fail "binary not found or not executable: $bin"
-command -v clang >/dev/null || fail "clang is not on PATH (see packaging/TOOLCHAIN.md)"
+if [ "$os" != windows ]; then
+  [ -x "$bin" ] || fail "binary not found or not executable: $bin"
+  command -v clang >/dev/null || fail "clang is not on PATH (see packaging/TOOLCHAIN.md)"
+else
+  command -v zig >/dev/null || fail "zig is not on PATH (the ziglang wheel supplies it — see packaging/TOOLCHAIN.md)"
+fi
 
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 mkdir "$work/run" "$work/ref"
-cp "$bin" "$work/run/pyscriptc"
+cp "$bin" "$work/run/$pyscriptc_name"
 cp "$src" "$work/run/prog.py"
 cp "$src" "$work/ref/prog.py"
 
 # 1. the binary starts and answers without a Python install
-(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./pyscriptc explain PS2002 >/dev/null) \
+(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name explain PS2002 >/dev/null) \
   || fail "binary did not start (explain PS2002 failed)"
 
 # 2. compile and run, preflight on. The -o target must be absolute: cli.py runs the
 # built program with `subprocess.run([str(binary)])`, and a bare name with no path
 # separator is resolved through PATH, never through the cwd.
-got="$(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./pyscriptc compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/prog.bin" 2>"$work/stderr.txt")" \
+got="$(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" 2>"$work/stderr.txt")" \
   || { cat "$work/stderr.txt" >&2; fail "compile or run failed (exit $?)"; }
 if [ -z "$got" ]; then
   echo "--- stderr from compile --run (empty stdout) ---" >&2
@@ -73,7 +72,7 @@ if [ -z "$got" ]; then
   ls -la "$work/run" >&2
   echo "--- rerun with --debug=all ---" >&2
   rc=0
-  (cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./pyscriptc compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/prog.bin" --debug=all) >&2 || rc=$?
+  (cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" --debug=all) >&2 || rc=$?
   echo "exit code: $rc" >&2
 fi
 
