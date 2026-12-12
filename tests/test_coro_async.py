@@ -638,6 +638,66 @@ print(asyncio.run(main()))
 """
 
 
+ASYNC_GEN_ASEND = """\
+import asyncio
+from typing import AsyncGenerator, Optional
+
+
+async def echo() -> AsyncGenerator[int, Optional[str]]:
+    total: int = 0
+    while True:
+        word: Optional[str] = yield total
+        if word is None:
+            break
+        total = total + len(word)
+
+
+async def edge() -> AsyncGenerator[int, Optional[str]]:
+    x: Optional[str] = yield 1
+    print("got", x)
+    y: Optional[str] = yield 2
+    print("got2", y)
+
+
+async def main() -> int:
+    g = echo()
+    print("first:", await g.__anext__())
+    print("back:", await g.asend("ab"))
+    print("back2:", await g.asend("cde"))
+    try:
+        await g.asend(None)
+        print("no-stop")
+    except StopAsyncIteration:
+        print("stopped")
+
+    e = edge()
+    await e.__anext__()
+    await e.__anext__()
+    try:
+        await e.__anext__()
+    except StopAsyncIteration:
+        pass
+    try:
+        await e.asend("x")
+        print("exhausted-no-stop")
+    except StopAsyncIteration:
+        print("exhausted-stopped")
+
+    s = edge()
+    print("s-first:", await s.__anext__())
+    await asyncio.sleep(0)
+    print("s-second:", await s.asend("hello"))
+
+    c = edge()
+    await c.__anext__()
+    print("c-send:", await c.asend("once"))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -662,6 +722,7 @@ print(asyncio.run(main()))
         ("async_gen_method", ASYNC_GEN_METHOD),
         ("async_gen_athrow", ASYNC_GEN_ATHROW),
         ("async_gen_athrow_done", ASYNC_GEN_ATHROW_DONE),
+        ("async_gen_asend", ASYNC_GEN_ASEND),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
