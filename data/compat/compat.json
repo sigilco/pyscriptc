@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-12",
-  "commit": "28b9ac01cf5af17ae9cc50cab352f6ae357cc977",
+  "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-12",
-    "commit": "28b9ac01cf5af17ae9cc50cab352f6ae357cc977",
+    "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1719,7 +1719,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 78
+          "count": 79
         },
         {
           "code": "PS2001",
@@ -2149,7 +2149,7 @@
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 96
+          "count": 93
         },
         {
           "family": "name-resolution",
@@ -2163,11 +2163,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 191
+          "count": 192
         },
         {
           "code": "PS1106",
-          "count": 96
+          "count": 93
         },
         {
           "code": "PS2001",
@@ -2807,7 +2807,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1642,
+      "count": 1644,
       "packages": 18
     },
     {
@@ -2825,7 +2825,7 @@
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 357,
+      "count": 353,
       "packages": 12
     },
     {
@@ -2837,7 +2837,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 120,
+      "count": 122,
       "packages": 12
     },
     {
@@ -3033,7 +3033,7 @@
     },
     {
       "date": "2026-12-12",
-      "commit": "28b9ac01cf5af17ae9cc50cab352f6ae357cc977",
+      "commit": "55b06ebb13175b86be64d6c9eade64692c8880ce",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
