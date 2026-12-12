@@ -110,7 +110,7 @@ _INT_BINOPS = frozenset({"+", "-", "*", "//", "%", "**", "<<", ">>", "|", "&", "
 #: division is `//`), and the int operands of a mixed operation lift
 #: through the same sitofp the lowering emits, so the fold computes in
 #: exact IEEE doubles either way.
-_FLOAT_BINOPS = frozenset({"+", "-", "*", "/", "**"})
+_FLOAT_BINOPS = frozenset({"+", "-", "*", "/", "//", "%", "**"})
 
 
 def _eval_int_binop(op: str, left: int, right: int) -> Any:
@@ -197,6 +197,14 @@ def _eval_float_binop(op: str, left: float, right: float) -> Any:
             if right == 0.0:
                 return MISSING
             return left / right
+        if op == "//":
+            if right == 0.0:
+                return MISSING
+            return left // right
+        if op == "%":
+            if right == 0.0:
+                return MISSING
+            return left % right
         if op == "**":
             if left == 0.0 and right < 0:
                 return MISSING
@@ -380,7 +388,7 @@ def evaluate(node: Any) -> Any:
     return MISSING
 
 
-def evaluate_ast(node: Any, names: Any = None) -> Any:
+def evaluate_ast(node: Any, resolve: Any = None) -> Any:
     """The constant value of an AST expression, or MISSING.
 
     The pre-lowering frontend over the same algebra (issue #1773): the
@@ -390,9 +398,10 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
     the algebra through this walker instead, so `1 + 2` means the same
     thing in every position of the compiler.
 
-    `names`, when given, resolves a bare `ast.Name` to its constant value
-    (or MISSING): the caller owns the scope, the evaluator owns the
-    algebra. Attribute access, calls and every other shape answer
+    `resolve`, when given, answers a bare `ast.Name` or an `ast.Attribute`
+    with its constant value (or MISSING): the caller owns the scope —
+    module constants, imported bindings, class attributes — and the
+    evaluator owns the algebra. Calls and every other shape answer
     MISSING — the positions keep their existing fences for them.
 
     The operator implementations are the IR walker's own: one semantics,
@@ -410,10 +419,10 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
                 return MISSING
             return value
         return MISSING
-    if isinstance(node, ast.Name) and names is not None:
-        return names(node.id)
+    if isinstance(node, (ast.Name, ast.Attribute)) and resolve is not None:
+        return resolve(node)
     if isinstance(node, ast.UnaryOp):
-        operand = evaluate_ast(node.operand, names)
+        operand = evaluate_ast(node.operand, resolve)
         if operand is MISSING:
             return MISSING
         if isinstance(node.op, ast.Not):
@@ -434,8 +443,8 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
             return result if _in_i64(result) else MISSING
         return MISSING
     if isinstance(node, ast.BinOp):
-        left = evaluate_ast(node.left, names)
-        right = evaluate_ast(node.right, names)
+        left = evaluate_ast(node.left, resolve)
+        right = evaluate_ast(node.right, resolve)
         if left is MISSING or right is MISSING:
             return MISSING
         if isinstance(left, int) and isinstance(right, int):
@@ -473,7 +482,7 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
         # runtime truthiness the evaluator cannot see.
         result: Any = MISSING
         for value_node in node.values:
-            result = evaluate_ast(value_node, names)
+            result = evaluate_ast(value_node, resolve)
             if result is MISSING:
                 return MISSING
             truthy = bool(result)
@@ -483,17 +492,17 @@ def evaluate_ast(node: Any, names: Any = None) -> Any:
                 return result
         return result
     if isinstance(node, ast.IfExp):
-        test = evaluate_ast(node.test, names)
+        test = evaluate_ast(node.test, resolve)
         if test is MISSING:
             return MISSING
         branch = node.body if test else node.orelse
-        return evaluate_ast(branch, names)
+        return evaluate_ast(branch, resolve)
     if isinstance(node, ast.Compare) and len(node.ops) == 1:
         op = _AST_COMPARE_SYMBOLS.get(type(node.ops[0]))
         if op is None or op not in _COMPARE_OPS:
             return MISSING
-        left = evaluate_ast(node.left, names)
-        right = evaluate_ast(node.comparators[0], names)
+        left = evaluate_ast(node.left, resolve)
+        right = evaluate_ast(node.comparators[0], resolve)
         if left is MISSING or right is MISSING:
             return MISSING
         try:

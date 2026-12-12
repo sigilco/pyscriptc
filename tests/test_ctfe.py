@@ -191,6 +191,15 @@ def test_evaluate_ast_names_delegate_to_the_caller_scope() -> None:
 
     from pyscriptc.ctfe import evaluate_ast
 
-    resolve = lambda name: 41 if name == "BASE" else MISSING  # noqa: E731
-    assert evaluate_ast(_ast.parse("BASE + 1", mode="eval").body, names=resolve) == 42
-    assert evaluate_ast(_ast.parse("OTHER + 1", mode="eval").body, names=resolve) is MISSING
+    def resolve(node):
+        import ast as _a
+
+        if isinstance(node, _a.Name):
+            return 41 if node.id == "BASE" else MISSING
+        if isinstance(node, _a.Attribute) and node.attr == "pi":
+            return 3
+        return MISSING
+
+    assert evaluate_ast(_ast.parse("BASE + 1", mode="eval").body, resolve=resolve) == 42
+    assert evaluate_ast(_ast.parse("OTHER + 1", mode="eval").body, resolve=resolve) is MISSING
+    assert evaluate_ast(_ast.parse("mod.pi * 2", mode="eval").body, resolve=resolve) == 6
