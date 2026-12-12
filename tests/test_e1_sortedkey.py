@@ -70,7 +70,8 @@ def probe(d: dict[str, int]) -> list[str]:
     assert any("k1" in name for name in names)
 
 
-def test_sorted_key_rejects_non_lambda() -> None:
+def test_sorted_key_callable_value_lowers() -> None:
+    """A key held in a variable (issue #1755) calls through the cell."""
     mod = lower_source(
         """
 def f(w: str) -> str:
@@ -80,9 +81,40 @@ def probe(xs: list[str]) -> list[str]:
     return sorted(xs, key=f)
 """
     )
+    assert mod["fences"] == []
+    probe = next(fn for fn in mod["functions"] if fn["name"] == "probe")
+    names = _names(probe["body"])
+    # One pinned keyfn plus the single key array the extraction loop fills.
+    assert any("keyfn" in name for name in names)
+    assert any("k0" in name for name in names)
+
+
+def test_sorted_key_rejects_non_callable_value() -> None:
+    mod = lower_source(
+        """
+def probe(xs: list[str]) -> list[str]:
+    bad: int = 3
+    return sorted(xs, key=bad)
+"""
+    )
     assert len(mod["fences"]) == 1
     assert mod["fences"][0]["code"] == "PS2003"
-    assert "sorted key= takes an inline lambda" in mod["fences"][0]["message"]
+    assert "single-argument callable" in mod["fences"][0]["message"]
+
+
+def test_sorted_key_rejects_tuple_returning_callable() -> None:
+    mod = lower_source(
+        """
+def pair(w: str) -> tuple[str, int]:
+    return (w, len(w))
+
+def probe(xs: list[str]) -> list[str]:
+    return sorted(xs, key=pair)
+"""
+    )
+    assert len(mod["fences"]) == 1
+    assert mod["fences"][0]["code"] == "PS2003"
+    assert "returns a scalar" in mod["fences"][0]["message"]
 
 
 def test_sorted_key_rejects_multi_param_lambda() -> None:
@@ -304,14 +336,37 @@ def f() -> int:
     assert got.stdout == oracle(path, "f")
 
 
-def test_sorted_key_lambda_still_required_for_callables() -> None:
-    mod = lower_source(
-        """
-def keyfn(x: int) -> int:
-    return x
-def probe(items: list[int]) -> list[int]:
-    return sorted(items, key=keyfn)
-"""
+def test_sorted_key_callable_value_byte_matches(tmp_path: Path) -> None:
+    """The query-builder shape: the key crosses a function boundary (issue #1755)."""
+    path = write_case(
+        tmp_path,
+        "sortedkey_callable.py",
+        "\n".join(
+            [
+                "from collections.abc import Callable",
+                "",
+                "",
+                "def order(rows: list[str], keyfn: Callable[[str], str]) -> list[str]:",
+                "    return sorted(rows, key=keyfn)",
+                "",
+                "",
+                "def probe() -> str:",
+                "    def first(s: str) -> str:",
+                "        return s[0]",
+                '    words: list[str] = ["bb", "aa", "dd", "cc", "ab", "ba"]',
+                "    a: list[str] = sorted(words, key=first)",
+                "    b: list[str] = order(words, first)",
+                "    c: list[str] = sorted(words, key=first, reverse=True)",
+                "    def second(s: str) -> str:",
+                "        return s[1]",
+                "    keyfn: Callable[[str], str] = second",
+                "    d: list[str] = sorted(words, key=keyfn)",
+                '    return a[0] + a[5] + "|" + b[0] + "|" + c[0] + "|" + d[0] + d[1]',
+                "",
+            ]
+        ),
     )
-    fences = [fence for fn in mod["functions"] for fence in fn.get("fences", [])]
-    assert "PS2003" in {fence["code"] for fence in mod["fences"] + fences}
+    out = str(tmp_path / "sortedkey_callable")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")

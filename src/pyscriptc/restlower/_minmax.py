@@ -246,16 +246,31 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                     key,
                 )
             )
+        keyvar: dict[str, Any] | None = None
         if not isinstance(lam, ast.Lambda):
-            lo.fail(lam, "PS2003", "sorted key= takes an inline lambda or a single-argument builtin")
-        args = lam.args
-        params = args.posonlyargs + args.args
-        variadic = args.vararg or args.kwarg or args.kwonlyargs or args.defaults or any(args.kw_defaults)
-        if len(params) != 1 or variadic:
-            lo.fail(lam, "PS2003", "a sorted key= lambda takes one positional parameter")
-        for sub in ast.walk(lam.body):
-            if isinstance(sub, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
-                lo.fail(lam, "PS2003", "a sorted key= lambda is a plain expression")
+            # A key held in a variable — or any callable expression, the
+            # fluent query-builder shape (issue #1755): the sort loop calls
+            # through the callable cell instead of inlining a lambda body.
+            # The key evaluates once before the extraction loop, the call
+            # composes with the element typing the loop already sets up,
+            # and the parameter check is the indirect call machinery's own.
+            keyed = lo._expr(lam)
+            kt = _node_type(keyed)
+            if _type_kind(kt) != "func" or len(kt.get("params", [])) != 1:
+                lo.fail(lam, "PS2003", "sorted key= takes an inline lambda or a single-argument callable")
+            if _type_kind(kt.get("return", {})) not in _SORT_ELEM:
+                lo.fail(lam, "PS2003", "a sorted key= callable returns a scalar")
+            keyvar = keyed
+        params: list[Any] = []
+        if keyvar is None:
+            args = lam.args
+            params = args.posonlyargs + args.args
+            variadic = args.vararg or args.kwarg or args.kwonlyargs or args.defaults or any(args.kw_defaults)
+            if len(params) != 1 or variadic:
+                lo.fail(lam, "PS2003", "a sorted key= lambda takes one positional parameter")
+            for sub in ast.walk(lam.body):
+                if isinstance(sub, (ast.Lambda, ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)):
+                    lo.fail(lam, "PS2003", "a sorted key= lambda is a plain expression")
 
         arg = lo._expr(node.args[0])
         kind = _node_type_kind(arg)
@@ -275,18 +290,27 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if _type_kind(elem) not in _SORT_ELEM:
             lo.fail(node.args[0], "PS2003", "sorted key= iterates int, float, str, or bytes elements")
 
-        w = params[0].arg
-        fields = lam.body.elts if isinstance(lam.body, ast.Tuple) else [lam.body]
-
-        saved_w = lo.locals.get(w)
-        lo.locals[w] = elem
-        probes = [lo._expr(field) for field in fields]
-        if saved_w is None:
-            del lo.locals[w]
+        if keyvar is not None:
+            # The callable's return type is the one key column; tuple-
+            # returning callables fence at the gate above, so the sort
+            # below reads a single key array exactly like a scalar lambda.
+            w = ""
+            fields = [None]
+            probes = [{"type": _node_type(keyvar)["return"], "kind": "const", "value": "", "span": span}]
+            probes[0]["type"] = _node_type(keyvar)["return"]
         else:
-            lo.locals[w] = saved_w
-        if any(_node_type_kind(p) not in _SORT_ELEM for p in probes):
-            lo.fail(lam, "PS2003", "a sorted key= lambda returns scalars or a tuple of scalars")
+            w = params[0].arg
+            fields = lam.body.elts if isinstance(lam.body, ast.Tuple) else [lam.body]
+
+            saved_w = lo.locals.get(w)
+            lo.locals[w] = elem
+            probes = [lo._expr(field) for field in fields]
+            if saved_w is None:
+                del lo.locals[w]
+            else:
+                lo.locals[w] = saved_w
+            if any(_node_type_kind(p) not in _SORT_ELEM for p in probes):
+                lo.fail(lam, "PS2003", "a sorted key= lambda returns scalars or a tuple of scalars")
 
         def temp(hint: str) -> str:
             return lo._temp(hint).replace(".", "_")
@@ -337,6 +361,16 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lw = temp("kw")
         lo.locals[lw] = elem
 
+        kv = ""
+        if keyvar is not None:
+            # The callable evaluates once, ahead of the extraction loop:
+            # a method receiver or a closure cell is the same object the
+            # caller passed, and the loop's per-element calls read the one
+            # pinned value.
+            kv = temp("keyfn")
+            lo.locals[kv] = _node_type(keyvar)
+            lo.prelude.append(_asg(kv, keyvar, span))
+
         def substitute(field: ast.expr) -> str:
             cloned = copy.deepcopy(field)
             for sub in ast.walk(cloned):
@@ -349,7 +383,10 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lines.append(f"{k} = []")
         lines.append(f"for {lw} in {e}:")
         for pos, k in enumerate(keys):
-            lines.append(f"    {k}.append({substitute(fields[pos])})")
+            if keyvar is not None:
+                lines.append(f"    {k}.append({kv}({lw}))")
+            else:
+                lines.append(f"    {k}.append({substitute(fields[pos])})")
         lines += [
             f"{n} = len({keys[0]})",
             f"{idx} = []",

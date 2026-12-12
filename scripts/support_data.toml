@@ -90,13 +90,11 @@ no = [["list(str)", 'y: list[str] = list(s)', "PS2002"]]
 
 [[builtin]]
 names = ["min", "max"]
-ok = ['y: int = max(xs)', 'y: int = min(n, 3)', 'y: int = max(xs, key=lambda v: -v)', 'y: int = max(xs, key=abs)']
-no = [["key= a user function", "def keyfn(v: int) -> int:\n    return v\ny: int = max(xs, key=keyfn)", "PS2003"]]
+ok = ['y: int = max(xs)', 'y: int = min(n, 3)', 'y: int = max(xs, key=lambda v: -v)', 'y: int = max(xs, key=abs)', "def keyfn(v: int) -> int:\n    return v\ny: int = max(xs, key=keyfn)"]
 
 [[builtin]]
 names = ["sorted"]
-ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)', 'y: list[str] = sorted(d)', 'y: list[int] = sorted(xs, key=abs)']
-no = [["key= a user function", "def keyfn(v: int) -> int:\n    return v\ny: list[int] = sorted(xs, key=keyfn)", "PS2003"]]
+ok = ['y: list[int] = sorted(xs, reverse=True)', 'y: list[int] = sorted(xs, key=lambda v: -v)', 'y: list[str] = sorted(d)', 'y: list[int] = sorted(xs, key=abs)', "def keyfn(v: int) -> int:\n    return v\ny: list[int] = sorted(xs, key=keyfn)"]
 
 [[builtin]]
 names = ["zip"]
