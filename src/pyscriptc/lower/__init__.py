@@ -11,7 +11,6 @@ closed set of calls. Unknown syntax and queued stdlib modules stay fences.
 from __future__ import annotations
 
 import ast
-from pyscriptc.lower._cache_expand import expand_cache_decorators
 import time
 from pathlib import Path
 from typing import Any, NoReturn
@@ -28,6 +27,7 @@ from pyscriptc.ffitypes import is_handle_type  # noqa: F401  # moved-verbatim im
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version, types_equal
 from pyscriptc.lower._annotations import _type
 from pyscriptc.lower._boxed_resolve import BoxedResolveMixin
+from pyscriptc.lower._cache_expand import expand_cache_decorators
 from pyscriptc.lower._calls import CallsMixin
 from pyscriptc.lower._classes import ClassesMixin
 from pyscriptc.lower._closures import ClosuresMixin
