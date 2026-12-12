@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-12",
-  "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
+  "commit": "73f289fa0258cb4184fe744f162f42485e122640",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,12 +18,12 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-12",
-    "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
+    "commit": "73f289fa0258cb4184fe744f162f42485e122640",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
-    "builtins_full": 6,
-    "builtins_partial": 11,
+    "builtins_full": 5,
+    "builtins_partial": 12,
     "builtins_none": 1,
     "stdlib_full": 1,
     "stdlib_partial": 72,
@@ -178,10 +178,14 @@
         "min",
         "max"
       ],
-      "status": "full",
+      "status": "partial",
       "count": 2,
-      "unsupported": [],
-      "fences": [],
+      "unsupported": [
+        "key= a user function"
+      ],
+      "fences": [
+        "PS2003"
+      ],
       "note": ""
     },
     {
@@ -191,10 +195,14 @@
       "names": [
         "sorted"
       ],
-      "status": "full",
+      "status": "partial",
       "count": 1,
-      "unsupported": [],
-      "fences": [],
+      "unsupported": [
+        "key= a user function"
+      ],
+      "fences": [
+        "PS2003"
+      ],
       "note": ""
     },
     {
@@ -320,16 +328,14 @@
         "KeyError",
         "RuntimeError",
         "TypeError",
-        "StopIteration"
+        "StopIteration",
+        "ExceptionGroup",
+        "BaseExceptionGroup"
       ],
-      "status": "partial",
-      "count": 7,
-      "unsupported": [
-        "ExceptionGroup"
-      ],
-      "fences": [
-        "PS2003"
-      ],
+      "status": "full",
+      "count": 9,
+      "unsupported": [],
+      "fences": [],
       "note": ""
     },
     {
@@ -3019,7 +3025,7 @@
     },
     {
       "date": "2026-12-12",
-      "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
+      "commit": "73f289fa0258cb4184fe744f162f42485e122640",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

@@ -394,6 +394,35 @@ void ps_exc_set_cause(PsExc *e, PsExc *cause) {
     }
 }
 
+/* ExceptionGroup: the payload is a copy of the sub-exception list, so a
+   later mutation of the constructor's list argument cannot reach into the
+   record (CPython stores a tuple). The copy is a flat array of PsExc* with
+   the count in the first slot. */
+PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *excs) {
+    int64_t n = excs != NULL ? excs->len : 0;
+    if (n == 0) {
+        /* CPython validates at construction: an empty group is a ValueError
+           before the record exists. */
+        {
+            const char *msg = "second argument (exceptions) must be a non-empty sequence";
+            ps_raise_msg(PS_VALUE, (int64_t)strlen(msg), msg);
+        }
+    }
+    PsExc *e = ps_exc_make(code, mn, mdata);
+    int64_t *slots = malloc((size_t)(n + 1) * sizeof(int64_t));
+    if (slots == NULL) {
+        abort();
+    }
+    slots[0] = n;
+    for (int64_t i = 0; i < n; i++) {
+        void *cell = NULL;
+        ps_seq_get(excs, i, &cell);
+        slots[i + 1] = (int64_t)cell;
+    }
+    e->payload = slots;
+    return e;
+}
+
 void ps_exc_set_payload(PsExc *e, void *payload) {
     if (e != NULL) {
         e->payload = payload;
@@ -424,6 +453,24 @@ void ps_exc_str(PsExc *e, PsBuf *out) {
     if (ps_exc_isa(e->code, PS_KEY) && e->message.len > 0 && (e->flags & PS_EXC_FLAG_PREQUOTED) == 0) {
         PsBuf quoted = ps_exc_quoted(&e->message);
         *out = quoted;
+        return;
+    }
+    if (ps_exc_isa(e->code, PS_BASEEXCEPTIONGROUP) && e->payload != NULL) {
+        /* str(eg) is "msg (N sub-exceptions)": the count of the payload,
+           singular for exactly one. */
+        int64_t *slots = (int64_t *)e->payload;
+        int64_t n = slots[0];
+        char num[24];
+        snprintf(num, sizeof(num), "%lld", (long long)n);
+        size_t need = (size_t)e->message.len + strlen(num) + 32;
+        char *buf = malloc(need);
+        if (buf == NULL) {
+            abort();
+        }
+        int len = snprintf(buf, need, "%s (%lld sub-exception%s)",
+                           e->message.data, (long long)n, n == 1 ? "" : "s");
+        out->data = buf;
+        out->len = (int64_t)len;
         return;
     }
     *out = e->message;
@@ -549,6 +596,16 @@ int32_t ps_exc_isa(int32_t raised, int32_t wanted) {
                 return 0;
             }
             code = ps_user_exc[index].parent;
+            continue;
+        }
+        if (code == PS_BASEEXCEPTIONGROUP && raised == PS_EXCEPTIONGROUP) {
+            /* ExceptionGroup is the one diamond in the builtin hierarchy:
+               CPython bases it on (BaseExceptionGroup, Exception), so its
+               MRO runs ExceptionGroup, BaseExceptionGroup, Exception,
+               BaseException. The single-parent table cannot spell the dag,
+               so the walk takes the MRO turn here: a pure BaseExceptionGroup
+               stays outside Exception, matching CPython. */
+            code = PS_EXCEPTION;
             continue;
         }
         code = ps_exc_parent[code];

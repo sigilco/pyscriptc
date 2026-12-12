@@ -353,6 +353,9 @@ def validate_expr(expr: Any, where: str) -> None:
         message = expr.get("message")
         if message is not None:
             validate_expr(message, f"{where}.message")
+        payload = expr.get("payload")
+        if payload is not None:
+            validate_expr(payload, f"{where}.payload")
     elif kind == "contains":
         validate_expr(expr.get("hay"), f"{where}.hay")
         validate_expr(expr.get("needle"), f"{where}.needle")

@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-12",
-  "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
+  "commit": "73f289fa0258cb4184fe744f162f42485e122640",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,8 +9,8 @@
   },
   "summary": {
     "builtins": {
-      "green": 30,
-      "yellow": 17,
+      "green": 36,
+      "yellow": 13,
       "red": 23
     },
     "stdlib": {
@@ -92,17 +92,21 @@
     },
     {
       "label": "`min`, `max`",
-      "status": "\ud83d\udfe2",
+      "status": "\ud83d\udfe1",
       "count": 2,
-      "missing": "",
-      "codes": []
+      "missing": "key= a user function",
+      "codes": [
+        "PS2003"
+      ]
     },
     {
       "label": "`sorted`",
-      "status": "\ud83d\udfe2",
+      "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "",
-      "codes": []
+      "missing": "key= a user function",
+      "codes": [
+        "PS2003"
+      ]
     },
     {
       "label": "`zip`",
@@ -166,12 +170,10 @@
     },
     {
       "label": "`BaseException` and subclasses",
-      "status": "\ud83d\udfe1",
-      "count": 7,
-      "missing": "ExceptionGroup",
-      "codes": [
-        "PS2003"
-      ]
+      "status": "\ud83d\udfe2",
+      "count": 9,
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
