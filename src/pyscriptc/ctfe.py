@@ -839,7 +839,7 @@ def execute_body(nodes: Any, env: ExecEnv) -> str:
             try:
                 container[index] = value
             except (IndexError, TypeError, KeyError):
-                raise ExecRefuse("setitem raises at runtime")
+                raise ExecRefuse("setitem raises at runtime") from None
             continue
         if kind == "expr":
             value = evaluate_in(node.get("expr"), env)
