@@ -5,8 +5,10 @@ constant replay that would inline the value at every read."""
 
 from __future__ import annotations
 
-from tests.test_runtime_divergences import compile_and_run
+from pathlib import Path
+
 from tests.test_gates import compile_run, oracle, write_case
+from tests.test_runtime_divergences import compile_and_run
 
 from pyscriptc.lower import lower_source
 
