@@ -928,9 +928,90 @@ class CoroMixin:
             return None
         return plan
 
+    def _aclose_desugar(self, stmt: ast.stmt) -> ast.stmt | None:
+        """`await gen.aclose()` as the bare statement: rewrite to the throw
+        desugar. aclose IS athrow(GeneratorExit) plus the swallow rules the
+        frame cannot express itself, because the exception an uncaught
+        GeneratorExit raises leaves the resume through the shared outline
+        machinery — interception there is what double-runs the generator's
+        `finally`. The caller side is where CPython's contract lives anyway:
+
+            try:
+                await gen.athrow(GeneratorExit)
+                raise RuntimeError("async generator ignored GeneratorExit")
+            except GeneratorExit:
+                pass
+            except StopAsyncIteration:
+                pass
+
+        Each oracle case lands exactly: an uncaught GeneratorExit propagates
+        out of the resume into the await and the first handler swallows it;
+        a catch-and-return finishes the frame, whose completion raises
+        StopAsyncIteration at the await and the second handler swallows it;
+        a catch-and-yield makes the await produce the value, so control
+        reaches the RuntimeError; a different exception matches neither
+        handler and propagates. An exhausted frame never takes the throw at
+        all — its resume finishes with StopAsyncIteration straight out of the
+        prologue — and a never-started one raises the code out of the
+        prologue edge, both swallowed.
+
+        Only the bare-statement form rewrites: anything else (the value is
+        None in CPython, so an assignment is pointless but legal) fences.
+        """
+        if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Await)):
+            return None
+        inner = stmt.value.value
+        if not (isinstance(inner, ast.Call) and isinstance(inner.func, ast.Attribute) and inner.func.attr == "aclose"):
+            return None
+        if inner.args or inner.keywords:
+            self.fail(inner, "PS2003", "aclose takes no arguments")
+        receiver = inner.func.value
+
+        def at(node: ast.AST) -> ast.AST:
+            return ast.copy_location(node, stmt)
+
+        # The receiver is referenced exactly once in the desugar, so it
+        # needs no temp binding: the athrow call is the only read.
+        throw_call = at(
+            ast.Expr(
+                value=at(
+                    ast.Await(
+                        value=at(
+                            ast.Call(
+                                func=at(ast.Attribute(value=receiver, attr="athrow", ctx=ast.Load())),
+                                args=[at(ast.Name(id="GeneratorExit", ctx=ast.Load()))],
+                                keywords=[],
+                            )
+                        )
+                    )
+                )
+            )
+        )
+        raise_rt = at(
+            ast.Raise(
+                exc=at(
+                    ast.Call(
+                        func=at(ast.Name(id="RuntimeError", ctx=ast.Load())),
+                        args=[at(ast.Constant(value="async generator ignored GeneratorExit"))],
+                        keywords=[],
+                    )
+                )
+            )
+        )
+        swallow_ge = at(ast.ExceptHandler(type=at(ast.Name(id="GeneratorExit", ctx=ast.Load())), body=[at(ast.Pass())]))
+        swallow_sai = at(ast.ExceptHandler(type=at(ast.Name(id="StopAsyncIteration", ctx=ast.Load())), body=[at(ast.Pass())]))
+        try_stmt = at(ast.Try(body=[throw_call, raise_rt], handlers=[swallow_ge, swallow_sai], orelse=[], finalbody=[]))
+        # The bind runs as its own statement first; the caller splices both
+        # through the normal walker by wrapping them in a synthetic block.
+        ast.fix_missing_locations(try_stmt)
+        return try_stmt
+
     def _stmt_core(self, stmt: ast.stmt) -> list[dict[str, Any]]:
         plan = self._coro_current()
         if plan is not None:
+            aclose = self._aclose_desugar(stmt)
+            if aclose is not None:
+                return self._stmt(aclose)
             if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Yield):
                 return self._coro_yield(stmt, stmt.value, plan)
             if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.YieldFrom):
