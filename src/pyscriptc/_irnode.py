@@ -832,8 +832,14 @@ def dict_type(key: T, value: T) -> IrNode:
     )
 
 
-def excmake(exc: str, span: Span, code: int, message: IrNode | None = None, type: T | None = None) -> IrNode:
-    """The `raise E from cause` cause record, or a constructor-as-value."""
+def excmake(
+    exc: str, span: Span, code: int, message: IrNode | None = None, type: T | None = None, items: IrNode | None = None
+) -> IrNode:
+    """The `raise E from cause` cause record, or a constructor-as-value.
+
+    `items` is the sub-exception list of an ExceptionGroup construction;
+    every other shape passes None.
+    """
     return IrNode(
         kind="excmake",
         span=span,
@@ -865,6 +871,7 @@ def excmake(exc: str, span: Span, code: int, message: IrNode | None = None, type
         message=message,
         cause=None,
         target_node=None,
+        payload=items,
         exc=exc,
         code=code,
     )

@@ -760,7 +760,11 @@ class StmtBMixin:
             if isinstance(stmt.exc, ast.Call) and isinstance(stmt.exc.func, ast.Name):
                 fid = stmt.exc.func.id
                 finfo = self.classes.get(self.class_aliases.get(fid, fid))
-                direct = (
+                # A group construction never takes the direct path: the
+                # two-argument shape only exists as a constructor value,
+                # and the reraise machinery carries the payload whole.
+                group = fid in {"ExceptionGroup", "BaseExceptionGroup"}
+                direct = not group and (
                     fid in EXCEPTIONS
                     or fid in RESERVED_EXCEPTIONS
                     or (finfo is not None and bool(finfo.get("exception")))

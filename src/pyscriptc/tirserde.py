@@ -369,7 +369,7 @@ _NODE_KEYS: dict[str, list[str]] = {
     "contains": ["kind", "hay", "needle", "negated", "type", "span"],
     "const": ["kind", "value", "type", "span"],
     "dict": ["kind", "pairs", "type", "span"],
-    "excmake": ["kind", "exc", "code", "message", "type", "span"],
+    "excmake": ["kind", "exc", "code", "message", "payload", "type", "span"],
     "expr": ["kind", "expr", "span"],
     "function": ["kind", "name"],
     "if": ["kind", "cond", "then", "else", "span"],
@@ -437,6 +437,8 @@ def node_to_dict(value: Any) -> Any:
             if value.code != -1:
                 out["code"] = value.code
             out["message"] = None if value.message is None else node_to_dict(value.message)
+            if value.payload is not None:
+                out["payload"] = node_to_dict(value.payload)
             if value.type is not None:
                 out["type"] = _type_dict(value.type)
             if value.span is not None:
@@ -519,6 +521,8 @@ def _callee_or_record(value: Any) -> Any:
         if value.code != -1:
             out["code"] = value.code
         out["message"] = None if value.message is None else node_to_dict(value.message)
+        if value.payload is not None:
+            out["payload"] = node_to_dict(value.payload)
         if value.type is not None:
             out["type"] = _type_dict(value.type)
         if value.span is not None:
@@ -695,7 +699,14 @@ def dict_to_node(d: Any) -> Any:
     if kind == "value":
         return value_callee(dict_to_node(d["target"]))
     if kind == "excmake":
-        return excmake(d["exc"], span, d.get("code", -1), dict_to_node(d.get("message")), dict_to_type(d.get("type")))
+        return excmake(
+            d["exc"],
+            span,
+            d.get("code", -1),
+            dict_to_node(d.get("message")),
+            dict_to_type(d.get("type")),
+            dict_to_node(d.get("payload")),
+        )
     if kind == "method":
         return method_callee(d["receiver"], d["name"], d.get("tuple", ""))
     if kind == "module":
