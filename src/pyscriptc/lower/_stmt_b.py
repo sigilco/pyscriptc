@@ -1834,13 +1834,84 @@ class StmtBMixin:
 
         idx_name = self._temp("tgi")
         cnt_name = self._temp("tgn")
+        errs_name = self._temp("tgerrs")
+        # The except binding of the collect: a temp name, never a literal
+        # user-collidable one — the desugared handler shares the function's
+        # namespace and CPython's delete-after-except rule does not exist
+        # in the lowered form.
+        exc_bind = self._temp("tgexc").replace(".", "_")
         self.locals[idx_name] = {"kind": "int"}
         self.locals[cnt_name] = {"kind": "int"}
+        self.locals[errs_name] = {"kind": "list", "elem": {"kind": "exc"}}
 
-        def join_stmts() -> list[ast.stmt]:
-            """The join loop, freshly built: one tree per control-flow copy."""
-            return [
+        def join_stmts(raise_group: bool) -> list[ast.stmt]:
+            """The join loop, freshly built: one tree per control-flow copy.
+
+            Child failures collect into the errors list rather than
+            propagating out of the first join await: the success path then
+            raises them as one ExceptionGroup, CPython's shape (issue #1750
+            v2). The exception path collects too — a child failure must not
+            replace the in-flight body exception — but raises nothing: the
+            body exception wins, and CPython's own composition there depends
+            on cancel scheduling the subset does not reproduce yet.
+            """
+            await_await = at(
+                ast.Expr(
+                    value=at(
+                        ast.Await(
+                            value=at(
+                                ast.Call(
+                                    func=at(ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())),
+                                    args=[at(ast.Name(id=idx_name, ctx=ast.Load()))],
+                                    keywords=[],
+                                )
+                            )
+                        )
+                    )
+                )
+            )
+            collect = at(
+                ast.Try(
+                    body=[await_await],
+                    handlers=[
+                        at(
+                            ast.ExceptHandler(
+                                type=at(ast.Name(id="Exception", ctx=ast.Load())),
+                                name=exc_bind,
+                                body=[
+                                    at(
+                                        ast.Expr(
+                                            value=at(
+                                                ast.Call(
+                                                    func=at(
+                                                        ast.Attribute(
+                                                            value=at(ast.Name(id=errs_name, ctx=ast.Load())),
+                                                            attr="append",
+                                                            ctx=ast.Load(),
+                                                        )
+                                                    ),
+                                                    args=[at(ast.Name(id=exc_bind, ctx=ast.Load()))],
+                                                    keywords=[],
+                                                )
+                                            )
+                                        )
+                                    )
+                                ],
+                            )
+                        )
+                    ],
+                    orelse=[],
+                    finalbody=[],
+                )
+            )
+            stmts: list[ast.stmt] = [
                 method_expr("_close", []),
+                at(
+                    ast.Assign(
+                        targets=[at(ast.Name(id=errs_name, ctx=ast.Store()))],
+                        value=at(ast.List(elts=[], ctx=ast.Load())),
+                    )
+                ),
                 at(
                     ast.Assign(
                         targets=[at(ast.Name(id=cnt_name, ctx=ast.Store()))],
@@ -1864,23 +1935,7 @@ class StmtBMixin:
                             )
                         ),
                         body=[
-                            at(
-                                ast.Expr(
-                                    value=at(
-                                        ast.Await(
-                                            value=at(
-                                                ast.Call(
-                                                    func=at(
-                                                        ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())
-                                                    ),
-                                                    args=[at(ast.Name(id=idx_name, ctx=ast.Load()))],
-                                                    keywords=[],
-                                                )
-                                            )
-                                        )
-                                    )
-                                )
-                            ),
+                            collect,
                             at(
                                 ast.AugAssign(
                                     target=at(ast.Name(id=idx_name, ctx=ast.Store())),
@@ -1893,6 +1948,45 @@ class StmtBMixin:
                     )
                 ),
             ]
+            if raise_group:
+                stmts.append(
+                    at(
+                        ast.If(
+                            test=at(
+                                ast.Compare(
+                                    left=at(
+                                        ast.Call(
+                                            func=at(ast.Name(id="len", ctx=ast.Load())),
+                                            args=[at(ast.Name(id=errs_name, ctx=ast.Load()))],
+                                            keywords=[],
+                                        )
+                                    ),
+                                    ops=[ast.Gt()],
+                                    comparators=[at(ast.Constant(value=0))],
+                                )
+                            ),
+                            body=[
+                                at(
+                                    ast.Raise(
+                                        exc=at(
+                                            ast.Call(
+                                                func=at(ast.Name(id="ExceptionGroup", ctx=ast.Load())),
+                                                args=[
+                                                    at(ast.Constant(value="unhandled errors in a TaskGroup")),
+                                                    at(ast.Name(id=errs_name, ctx=ast.Load())),
+                                                ],
+                                                keywords=[],
+                                            )
+                                        ),
+                                        cause=None,
+                                    )
+                                )
+                            ],
+                            orelse=[],
+                        )
+                    )
+                )
+            return stmts
 
         body: list[ast.stmt] = []
         if target is not None:
@@ -1905,13 +1999,13 @@ class StmtBMixin:
                 )
             )
         body.extend(list(stmt.body))
-        body.extend(join_stmts())
+        body.extend(join_stmts(raise_group=True))
 
         handler = ast.copy_location(
             ast.ExceptHandler(
                 type=at(ast.Name(id="Exception", ctx=ast.Load())),
                 name=None,
-                body=[*join_stmts(), at(ast.Raise(exc=None, cause=None))],
+                body=[*join_stmts(raise_group=False), at(ast.Raise(exc=None, cause=None))],
             ),
             stmt,
         )
