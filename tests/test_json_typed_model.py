@@ -924,3 +924,130 @@ o: Order = json.loads('{"items": []}')
 """
     err = compile_error(tmp_path, "json_model_listoptfence", source)
     assert "PS" in err
+
+
+def test_root_list_of_models_parses_elementwise(tmp_path):
+    """The root `list[Model]` parse: every array element is its own
+    document object — fresh struct, defaults applied — and the answer is
+    the list of models the annotation spells (the FastAPI
+    `response_model=list[X]` shape)."""
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+    age: int
+    score: float = 0.0
+
+users: list[User] = json.loads('[{"name": "a", "age": 1}, {"name": "b", "age": 2, "score": 4.5}]')
+for u in users:
+    print(u.name, u.age, u.score)
+empty: list[User] = json.loads('[]')
+print(len(empty))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist", source)
+    assert rc == 0, stderr
+    assert stdout == b"a 1 0.0\nb 2 4.5\n0\n"
+
+
+def test_root_list_of_models_round_trips_through_dumps(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+    age: int
+
+users: list[User] = json.loads('[{"name": "a", "age": 1}]')
+print(json.dumps(users))
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_dump", source)
+    assert rc == 0, stderr
+    assert stdout == b'[{"name": "a", "age": 1}]\n'
+
+
+def test_root_list_element_constraints_apply(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+def Field(**kwargs: object) -> object:
+    return kwargs
+
+@dataclass
+class User:
+    name: str
+    age: Annotated[int, Field(ge=0, le=150)]
+
+try:
+    users: list[User] = json.loads('[{"name": "a", "age": 1}, {"name": "b", "age": 200}]')
+    print("no raise")
+except ValueError as e:
+    print("raises", e)
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_constr", source)
+    assert rc == 0, stderr
+    assert stdout == b"raises JSON field 'age' violates the le constraint\n"
+
+
+def test_root_list_missing_required_field_raises(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+    age: int
+
+try:
+    users: list[User] = json.loads('[{"name": "a", "age": 1}, {"age": 2}]')
+    print("no raise")
+except ValueError:
+    print("raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_missing", source)
+    assert rc == 0, stderr
+    assert stdout == b"raises\n"
+
+
+def test_root_list_non_array_input_raises(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+
+try:
+    users: list[User] = json.loads('{"name": "a"}')
+    print("no raise")
+except ValueError:
+    print("raises")
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_notarray", source)
+    assert rc == 0, stderr
+    assert stdout == b"raises\n"
+
+
+def test_root_list_bytes_input_parses(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class User:
+    name: str
+
+users: list[User] = json.loads(b'[{"name": "a"}]')
+print(users[0].name)
+"""
+    stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_bytes", source)
+    assert rc == 0, stderr
+    assert stdout == b"a\n"

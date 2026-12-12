@@ -655,11 +655,11 @@ static void ps_parse_scalar(PsJson *j, int kind, char *out) {
    keeps its default, and a missing required field fails the parse. */
 static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nfields, char *obj);
 
-void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
-    PsJson j = {p, n, 0, NULL};
-    PsJson *jp = &j;
-    char *obj = ps_alloc(size);
-    memset(obj, 0, (size_t)size);
+/* The defaults pass of a fresh model struct (issue #1666): shared by the
+   single-object parse and the list-of-models one — every element of a
+   root array is its own document object, so every element applies its
+   field defaults before the first key. */
+static void ps_json_model_defaults(char *obj, const PsJsonField *fields, int32_t nfields) {
     for (int32_t f = 0; f < nfields; f++) {
         if (!fields[f].hasdef) {
             continue;
@@ -693,6 +693,14 @@ void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t 
             memcpy(obj + fields[f].off, &fields[f].defbits, fields[f].kind == PS_JSON_BOOL ? 1 : 8);
         }
     }
+}
+
+void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
+    PsJson j = {p, n, 0, NULL};
+    PsJson *jp = &j;
+    char *obj = ps_alloc(size);
+    memset(obj, 0, (size_t)size);
+    ps_json_model_defaults(obj, fields, nfields);
     ps_parse_model_obj(jp, fields, nfields, obj);
     ps_skip(jp);
     if (j.i != j.n) {
@@ -932,6 +940,61 @@ void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, in
     PsBuf decoded;
     ps_utf8_decode(n, p, &decoded);
     ps_json_loads_model(n, p, fields, nfields, size, out);
+}
+
+/* The root list-of-models parse: `json.loads` under a `list[Model]`
+   annotation. Every array element is its own document object — fresh
+   struct, defaults applied, the object walk — and the seq entry is the
+   struct pointer, the same layout the list-of-model field arm writes.
+   The FastAPI `response_model=list[X]` shape round-trips through this
+   entry and its dumps twin. */
+void ps_json_loads_model_list(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out) {
+    PsJson j = {p, n, 0, NULL};
+    PsJson *jp = &j;
+    PsSeq *seq = ps_seq_new(8, 0);
+    ps_skip(jp);
+    if (jp->i >= jp->n || jp->p[jp->i] != '[') {
+        ps_json_fail_at(jp, "JSON value does not match the annotation", jp->i);
+    }
+    jp->i++;
+    ps_skip(jp);
+    if (jp->i < jp->n && jp->p[jp->i] == ']') {
+        jp->i++;
+    } else {
+        for (;;) {
+            char *sub = ps_alloc(size);
+            memset(sub, 0, (size_t)size);
+            ps_json_model_defaults(sub, fields, nfields);
+            ps_parse_model_obj(jp, fields, nfields, sub);
+            ps_seq_push(seq, &sub);
+            ps_skip(jp);
+            if (jp->i >= jp->n || (jp->p[jp->i] != ',' && jp->p[jp->i] != ']')) {
+                ps_json_fail_at(jp, "Expecting ',' delimiter", jp->i);
+            }
+            if (jp->p[jp->i] == ']') {
+                jp->i++;
+                break;
+            }
+            int64_t ecomma = jp->i;
+            jp->i++;
+            ps_skip(jp);
+            if (jp->i < jp->n && jp->p[jp->i] == ']') {
+                ps_json_fail_at(jp, "Illegal trailing comma before end of array", ecomma);
+            }
+        }
+    }
+    ps_skip(jp);
+    if (j.i != j.n) {
+        ps_json_fail_at(jp, "Extra data", j.i);
+    }
+    memcpy(out, &seq, 8);
+}
+
+void ps_json_loads_model_list_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size,
+                                    void *out) {
+    PsBuf decoded;
+    ps_utf8_decode(n, p, &decoded);
+    ps_json_loads_model_list(n, p, fields, nfields, size, out);
 }
 
 void ps_json_loads(int64_t n, char *p, const PsType *types, int32_t root, void *out) {
@@ -1466,6 +1529,33 @@ void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsB
     PsGrow g;
     ps_grow_init(&g);
     ps_dump_model_obj(model, obj, &g, flags);
+    ps_grow_finish(&g, out);
+}
+
+/* The root list-of-models dump: `[obj, ...]` off the seq of struct
+   pointers, every element through the same table writer the field arm
+   uses. The separators follow the compact flag exactly like the object
+   writer's own list fields. */
+void ps_json_dumps_model_list(const PsJsonModel *model, char *seqptr, int32_t flags, PsBuf *out) {
+    PsGrow g;
+    ps_grow_init(&g);
+    int32_t compact = flags & PS_JSON_COMPACT;
+    PsSeq *seq = (PsSeq *)seqptr;
+    ps_grow_byte(&g, '[');
+    int64_t len = seq ? ps_seq_len(seq) : 0;
+    for (int64_t i = 0; i < len; i++) {
+        if (i > 0) {
+            if (compact) {
+                ps_grow_byte(&g, ',');
+            } else {
+                ps_grow_add(&g, ", ", 2);
+            }
+        }
+        char *child = NULL;
+        ps_seq_get(seq, i, &child);
+        ps_dump_model_obj(model, child, &g, flags);
+    }
+    ps_grow_byte(&g, ']');
     ps_grow_finish(&g, out);
 }
 

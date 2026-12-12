@@ -407,7 +407,9 @@ def test_self_census_ballpark() -> None:
     # The class-attribute wave (#1769), the optimistic module scan
     # (#1771) and the ctfe evaluator (#1773) measure 113,001, so the
     # ceiling moves to 114k.
-    assert 11_000 <= census["lines"] <= 114_000
+    # The ctfe phase-2 executor (#1793) plus the root list-of-models
+    # typed json parse measure 114,139, so the ceiling moves to 115k.
+    assert 11_000 <= census["lines"] <= 115_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

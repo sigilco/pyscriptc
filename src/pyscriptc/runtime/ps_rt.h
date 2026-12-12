@@ -348,6 +348,10 @@ void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsB
    byte size, `out` receives the object pointer. Extra keys are skipped
    with a generic value walk; a missing required field fails the parse. */
 void ps_json_loads_model(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out);
+void ps_json_loads_model_list(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out);
+void ps_json_loads_model_list_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size,
+                                    void *out);
+void ps_json_dumps_model_list(const PsJsonModel *model, char *seqptr, int32_t flags, PsBuf *out);
 void ps_json_loads_model_bytes(int64_t n, char *p, const PsJsonField *fields, int32_t nfields, int64_t size, void *out);
 
 /* The JSON codec over a dynamic value (issue #1267): the parser assigns the
