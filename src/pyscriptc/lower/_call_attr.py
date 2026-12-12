@@ -439,6 +439,10 @@ class CallAttrMixin:
                 if node.func.attr == "throw":
                     return self._gen_throw(node, span, receiver)
                 return self._gen_close(node, span, receiver)
+        if receiver["type"].get("kind") == "class" and node.func.attr == "athrow":
+            frame = self.classes.get(str(receiver["type"].get("name")))
+            if frame is not None and frame.get("coro") == "async_generator":
+                return self._agen_athrow(node, span, receiver)
         if receiver["type"]["kind"] == "list" and receiver["type"].get("set"):
             return self._set_method(node, span, receiver)
         if receiver["type"]["kind"] == "list":
@@ -1245,6 +1249,46 @@ class CallAttrMixin:
             f"cls.{frame_t['name']}.throw",
             [receiver, _const_int(code, span)],
             elem,
+            span,
+        )
+
+    def _agen_athrow(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`agen.athrow(E)`: the frame answers itself with the code pending.
+
+        Unlike the sync throw, nothing resumes here: the method only stores
+        E's code on the frame and returns it, and the consumer's `await`
+        drives the resume — the injection at the live suspension point
+        raises the code inside the generator's own `try` outline, so a
+        handler that catches it and yields again makes the await produce
+        that value, exactly CPython's semantics. A throw delivered to a
+        never-started or finished frame raises out of the resume without
+        entering the body (the prologue edge check).
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", "keyword arguments are not lowered")
+        if len(node.args) != 1 or not isinstance(node.args[0], ast.Name):
+            self.fail(node, "PS2002", "athrow takes one exception class")
+        name = node.args[0].id
+        if (
+            name not in EXCEPTIONS
+            and name not in RESERVED_EXCEPTIONS
+            and not self.classes.get(name, {}).get("exception")
+        ):
+            resolved = self.class_aliases.get(name, name)
+            if not self.classes.get(resolved, {}).get("exception"):
+                self.fail(node.args[0], "PS2002", "athrow takes a lowered exception class")
+            name = resolved
+        if name in EXCEPTIONS:
+            code = EXCEPTIONS[name]
+        elif name in RESERVED_EXCEPTIONS:
+            code = RESERVED_EXCEPTIONS[name]
+        else:
+            code = int(self.classes[name]["exc_code"])
+        frame_t = receiver["type"]
+        return _function_call_node(
+            f"cls.{frame_t['name']}.athrow",
+            [receiver, _const_int(code, span)],
+            frame_t,
             span,
         )
 

@@ -565,6 +565,79 @@ print(asyncio.run(main()))
 """
 
 
+ASYNC_GEN_ATHROW = """\\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        yield i
+
+
+async def guarded(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        try:
+            yield i
+        except ValueError:
+            yield 100 + i
+
+
+async def main() -> int:
+    g = gen(5)
+    it = g.__aiter__()
+    print("first", await it.__anext__())
+    try:
+        await g.athrow(ValueError)
+        print("no-raise")
+    except ValueError:
+        print("thrown-propagated")
+
+    h = guarded(3)
+    hit = h.__aiter__()
+    print("g-first", await hit.__anext__())
+    v: int = await h.athrow(ValueError)
+    print("guarded-yield", v)
+
+    f = gen(2)
+    try:
+        await f.athrow(KeyError)
+        print("fresh-no-raise")
+    except KeyError:
+        print("fresh-thrown")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ASYNC_GEN_ATHROW_DONE = """\\
+import asyncio
+from typing import AsyncIterator
+
+
+async def gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        yield i
+
+
+async def main() -> int:
+    e = gen(1)
+    eit = e.__aiter__()
+    print("e-first", await eit.__anext__())
+    try:
+        await eit.__anext__()
+    except StopAsyncIteration:
+        print("exhausted")
+    await e.athrow(IndexError)
+    print("done-silent")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -587,6 +660,8 @@ print(asyncio.run(main()))
         ("async_gen_raise", ASYNC_GEN_RAISE),
         ("async_gen_for", ASYNC_GEN_FOR),
         ("async_gen_method", ASYNC_GEN_METHOD),
+        ("async_gen_athrow", ASYNC_GEN_ATHROW),
+        ("async_gen_athrow_done", ASYNC_GEN_ATHROW_DONE),
     ],
 )
 def test_coroutine_matches_cpython(tmp_path: Path, name: str, source: str) -> None:

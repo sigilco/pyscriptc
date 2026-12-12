@@ -13,6 +13,8 @@
       "coro.drain_for.resume": "native",
       "drain_method": "native",
       "coro.drain_method.resume": "native",
+      "guarded_gen": "native",
+      "coro.guarded_gen.resume": "native",
       "main": "native",
       "coro.main.resume": "native",
       "coro.Source.gen.resume": "native"
@@ -35,6 +37,8 @@
       "coro.drain_for.resume": "native",
       "drain_method": "native",
       "coro.drain_method.resume": "native",
+      "guarded_gen": "native",
+      "coro.guarded_gen.resume": "native",
       "main": "native",
       "coro.main.resume": "native",
       "coro.Source.gen.resume": "native"

@@ -58,6 +58,14 @@ async def drain_method(tag: int, n: int) -> int:
     return total
 
 
+async def guarded_gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        try:
+            yield i
+        except KeyError:
+            yield 40 + i
+
+
 async def main() -> int:
     a: int = await drain(1, 3, 10)
     b: int = await drain(2, 2, 100)
@@ -81,6 +89,20 @@ async def main() -> int:
         print("never", z)
     except StopAsyncIteration:
         print("empty")
+    # athrow: unguarded propagates, guarded yields, fresh raises without the body
+    g2 = gen(3, 1)
+    it3 = g2.__aiter__()
+    print("afirst", await it3.__anext__())
+    try:
+        await g2.athrow(ValueError)
+        print("ano-raise")
+    except ValueError:
+        print("athrown")
+    g3 = guarded_gen(2)
+    it4 = g3.__aiter__()
+    print("gfirst", await it4.__anext__())
+    w: int = await g3.athrow(KeyError)
+    print("guarded", w)
     return 0
 
 
