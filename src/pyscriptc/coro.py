@@ -331,7 +331,7 @@ def _shape_error(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> tuple[ast.AST, s
                     return stmt, "return inside try or with in a resumable is not lowered yet"
             if isinstance(stmt, ast.Expr) and isinstance(stmt.value, (ast.Yield, ast.YieldFrom)):
                 inner = [stmt.value.value] if stmt.value.value is not None else []
-            elif isinstance(stmt, (ast.Assign, ast.AnnAssign)) and isinstance(stmt.value, ast.Yield) and not coroutine:
+            elif isinstance(stmt, (ast.Assign, ast.AnnAssign)) and isinstance(stmt.value, ast.Yield):
                 # `x = yield v` / `x: T = yield v`: send support. Only the
                 # plain single-name form; anything else stays fenced below.
                 target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
@@ -433,8 +433,7 @@ class CoroMixin:
         coroutine = isinstance(fn, ast.AsyncFunctionDef)
         async_gen = coroutine and is_generator(fn)
         if async_gen:
-            elem = self._coro_async_gen_elem(fn)
-            send = dict(_NONE)
+            elem, send = self._coro_async_gen_elem(fn)
             ret = dict(_NONE)
         elif coroutine:
             elem = self._coro_result(fn)
@@ -461,6 +460,11 @@ class CoroMixin:
                 "resume": (self_t, _INT),
                 "__aiter__": (self_t, frame_t),
                 "__anext__": (self_t, frame_t),
+                **(
+                    {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
+                    if send.get("kind") != "none"
+                    else {}
+                ),
             }
         elif coroutine:
             methods = {"resume": (self_t, _INT)}
@@ -539,9 +543,9 @@ class CoroMixin:
         return self._annotation(fn.returns)
 
     def _coro_async_gen_elem(self, fn: ast.AsyncFunctionDef) -> dict[str, Any]:
-        """The yield element of an async generator: `AsyncIterator[T]`,
-        `AsyncIterable[T]` or `AsyncGenerator[T, S]` all yield T. Send is not
-        lowered (asend is outside the subset), so a non-None send type fences."""
+        """The yield element and send type of an async generator:
+        `AsyncIterator[T]`/`AsyncIterable[T]` yield T and send None;
+        `AsyncGenerator[T, S]` yields T and sends S."""
         ann = fn.returns
         if ann is None or not isinstance(ann, ast.Subscript):
             self.fail(
@@ -558,18 +562,15 @@ class CoroMixin:
                 "the async generator annotation must be AsyncIterator[T], AsyncIterable[T] or AsyncGenerator[T, S]",
             )
         args = list(ann.slice.elts) if isinstance(ann.slice, ast.Tuple) else [ann.slice]
+        send: dict[str, Any] = dict(_NONE)
         if form == "AsyncGenerator":
             if len(args) != 2:
                 self.fail(ann, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
             if not (isinstance(args[1], ast.Constant) and args[1].value is None):
-                self.fail(
-                    ann,
-                    "PS2002",
-                    "asend is not lowered yet, so the send type must stay None: annotate AsyncGenerator[T, None]",
-                )
+                send = self._annotation(args[1])
         elif len(args) != 1:
             self.fail(ann, "PS1001", f"{form}[T] takes one type")
-        return self._annotation(args[0])
+        return self._annotation(args[0]), send
 
     def _coro_elem(self, fn: ast.FunctionDef) -> dict[str, Any]:
         return self._coro_types(fn)[0]
@@ -635,8 +636,7 @@ class CoroMixin:
             return None
         async_gen = coroutine and is_generator(fn)
         if async_gen:
-            elem = self._coro_async_gen_elem(fn)
-            send = dict(_NONE)
+            elem, send = self._coro_async_gen_elem(fn)
             ret = dict(_NONE)
         elif coroutine:
             elem = self._coro_result(fn)
@@ -664,6 +664,11 @@ class CoroMixin:
                 "resume": (self_t, _INT),
                 "__aiter__": (self_t, frame_t),
                 "__anext__": (self_t, frame_t),
+                **(
+                    {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
+                    if send.get("kind") != "none"
+                    else {}
+                ),
             }
         elif coroutine:
             method_sigs: dict[str, Any] = {"resume": (self_t, _INT)}
@@ -933,7 +938,7 @@ class CoroMixin:
             if (
                 isinstance(stmt, (ast.Assign, ast.AnnAssign))
                 and isinstance(stmt.value, ast.Yield)
-                and plan.kind == "generator"
+                and plan.kind in {"generator", "async_generator"}
             ):
                 # `x = yield v` / `x: T = yield v`: the sent value arrives in
                 # a frame local the marker names; the assignment reads it
@@ -2041,7 +2046,29 @@ class _AsyncGeneratorKind(_Kind):
             ],
             "span": span,
         }
-        return [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m, athrow_m]
+        out = [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m, athrow_m]
+        if frame.plan.send.get("kind") != "none":
+            # `asend(v)`: store the value into `.ps_send` and answer the frame
+            # itself — the awaitable, same shape as `__anext__`. The consumer's
+            # await drives the resume, and the live yield point reads the value
+            # into the yield expression. An exhausted frame answers the round
+            # through the prologue's finish (StopAsyncIteration), matching
+            # CPython; a value sent before the first drive is a misuse CPython
+            # answers with TypeError, which this subset does not reproduce.
+            send_t = frame.plan.send
+            asend_m = {
+                "name": "asend",
+                "params": [{"name": SELF, "type": frame.frame_t}, {"name": ".ps_value", "type": send_t}],
+                "returnType": frame.frame_t,
+                "locals": [{"name": SELF, "type": frame.frame_t}, {"name": ".ps_value", "type": send_t}],
+                "body": [
+                    frame.field_set(SEND, _name(".ps_value", send_t, span), span),
+                    _return_node(this, span),
+                ],
+                "span": span,
+            }
+            out.append(asend_m)
+        return out
 
     def prologue_entry(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
         # A re-poll of a frame whose last drive ended at a yield answers
