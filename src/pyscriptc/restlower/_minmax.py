@@ -296,8 +296,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # below reads a single key array exactly like a scalar lambda.
             w = ""
             fields = [None]
-            probes = [{"type": _node_type(keyvar)["return"], "kind": "const", "value": "", "span": span}]
-            probes[0]["type"] = _node_type(keyvar)["return"]
+            probes = [_const_text("", _type_kind(_node_type(keyvar)["return"]), span)]
         else:
             w = params[0].arg
             fields = lam.body.elts if isinstance(lam.body, ast.Tuple) else [lam.body]
