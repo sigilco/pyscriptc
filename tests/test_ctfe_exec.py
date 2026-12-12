@@ -10,7 +10,7 @@ runaway loops answer MISSING — never a wrong compile-time value.
 
 from __future__ import annotations
 
-from pyscriptc.ctfe import execute_function, MISSING
+from pyscriptc.ctfe import MISSING, execute_function
 from pyscriptc.lower import lower_source
 
 
@@ -160,10 +160,7 @@ def _lower_functions(source: str) -> dict:
     from pyscriptc.lower import lower_source
 
     out = lower_source(source, "probe.py")
-    return {
-        f["name"]: ([p["name"] for p in f.get("params", [])], f["body"])
-        for f in out.get("functions", [])
-    }
+    return {f["name"]: ([p["name"] for p in f.get("params", [])], f["body"]) for f in out.get("functions", [])}
 
 
 def test_global_registration_mutation_lands_in_the_shared_table():
