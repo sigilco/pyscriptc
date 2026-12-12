@@ -42,6 +42,7 @@ F_IDENTITY = 4
 F_RERAISE = 8
 F_BARE = 16
 F_FROZEN = 32
+F_STAR = 64
 
 # type-dict flags. The marker bits spell the extra keys a type dict can
 # carry (handle/island on a class, counter/defaultdict/ordered on a dict);

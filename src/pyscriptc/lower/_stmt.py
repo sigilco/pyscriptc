@@ -94,7 +94,7 @@ def _stmt_jumps_this_loop(stmt: ast.stmt, jump: type[ast.stmt]) -> bool:
         nested = list(stmt.orelse)
     elif isinstance(stmt, ast.If):
         nested = [*stmt.body, *stmt.orelse]
-    elif isinstance(stmt, ast.Try):
+    elif isinstance(stmt, (ast.Try, ast.TryStar)):
         nested = [*stmt.body, *stmt.orelse, *stmt.finalbody]
         for handler in stmt.handlers:
             nested.extend(handler.body)
@@ -598,7 +598,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             return [self._raise(stmt, span)]
         if isinstance(stmt, ast.Pass):
             return [{"kind": "pass", "span": span}]
-        if isinstance(stmt, ast.Try):
+        if isinstance(stmt, (ast.Try, ast.TryStar)):
             return [self._try(stmt, span)]
         if isinstance(stmt, ast.With):
             return self._with(stmt, span)

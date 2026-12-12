@@ -1142,6 +1142,11 @@ class StmtBMixin:
                     self.dead_names.add(bind)  # CPython emits `del e` at handler end
 
             flags = _ir.F_BARE if handler.type is None else 0
+            if isinstance(stmt, ast.TryStar):
+                # except* (PEP 654): the handler matches inside groups; the
+                # emitter splits the propagated exception instead of testing
+                # the whole record by code.
+                flags |= _ir.F_STAR
             # The try statement's own handlers always spell "codes" (empty
             # when the exception carries none); the with-family handlers
             # below omit the key entirely.

@@ -178,7 +178,7 @@ def _walk_assigns(body: list[ast.stmt]) -> list[ast.stmt]:
             stack = [*stack, *stmt.body, *stmt.orelse]
         elif isinstance(stmt, (ast.With, ast.AsyncWith)):
             stack = [*stack, *stmt.body]
-        elif isinstance(stmt, ast.Try):
+        elif isinstance(stmt, (ast.Try, ast.TryStar)):
             stack = [*stack, *stmt.body, *stmt.orelse, *stmt.finalbody]
     return out
 

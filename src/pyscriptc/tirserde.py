@@ -27,6 +27,7 @@ from pyscriptc._irnode import (
     F_NEGATED,
     F_RERAISE,
     F_SET,
+    F_STAR,
     F_TMARK_COUNTER,
     F_TMARK_DEFAULTDICT,
     F_TMARK_HANDLE,
@@ -335,6 +336,8 @@ def _handler_dict(handler: Any) -> Any:
         out["codes"] = handler.codes
     if handler.flags & F_BARE:
         out["bare"] = True
+    if handler.flags & F_STAR:
+        out["star"] = True
     if handler.excslot != "":
         out["excslot"] = handler.excslot
     if handler.bind != "":
@@ -634,7 +637,7 @@ def dict_to_node(d: Any) -> Any:
         # The record shapes: handler / env item / pair / stub / thread,
         # keyed by the fields only that record carries.
         if "exc" in d and "body" in d:
-            flags = F_BARE if d.get("bare") else 0
+            flags = (F_BARE if d.get("bare") else 0) | (F_STAR if d.get("star") else 0)
             return Handler(
                 d["exc"], d.get("codes"), _node_list(d["body"]), d.get("excslot", ""), d.get("bind", ""), flags
             )
