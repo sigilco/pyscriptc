@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-12",
-  "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
+  "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,12 +18,12 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-12",
-    "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
+    "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
-    "builtins_full": 4,
-    "builtins_partial": 13,
+    "builtins_full": 6,
+    "builtins_partial": 11,
     "builtins_none": 1,
     "stdlib_full": 1,
     "stdlib_partial": 72,
@@ -178,14 +178,10 @@
         "min",
         "max"
       ],
-      "status": "partial",
+      "status": "full",
       "count": 2,
-      "unsupported": [
-        "key= a user function"
-      ],
-      "fences": [
-        "PS2003"
-      ],
+      "unsupported": [],
+      "fences": [],
       "note": ""
     },
     {
@@ -195,14 +191,10 @@
       "names": [
         "sorted"
       ],
-      "status": "partial",
+      "status": "full",
       "count": 1,
-      "unsupported": [
-        "key= a user function"
-      ],
-      "fences": [
-        "PS2003"
-      ],
+      "unsupported": [],
+      "fences": [],
       "note": ""
     },
     {
@@ -3027,7 +3019,7 @@
     },
     {
       "date": "2026-12-12",
-      "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
+      "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

@@ -10,6 +10,8 @@ spells byte-match CPython, including a pre-existing local of the
 parameter's name, which the lambda never clobbers in either runtime.
 """
 
+from collections.abc import Callable
+
 
 def by_length() -> int:
     xs: list[str] = ["ccc", "a", "bb"]
@@ -54,3 +56,44 @@ def builtin_keys() -> int:
 
 
 builtin_keys()
+
+
+def variable_keys() -> int:
+    """A key held in a variable calls through the cell (issue #1755)."""
+
+    def first(s: str) -> str:
+        return s[0]
+
+    words: list[str] = ["bb", "aa", "dd", "cc", "ab", "ba"]
+    for w in sorted(words, key=first):
+        print(w)
+    for w in sorted(words, key=first, reverse=True):
+        print(w)
+
+    def neg(x: int) -> int:
+        return -x
+
+    for n in sorted([3, 1, 2], key=neg):
+        print(n)
+    return 0
+
+
+variable_keys()
+
+
+def boundary_key(rows: list[str], keyfn: Callable[[str], str]) -> list[str]:
+    return sorted(rows, key=keyfn)
+
+
+def query_builder_shape() -> int:
+    """The key crosses a function boundary, the fluent order_by shape."""
+
+    def lower_first(s: str) -> str:
+        return s.lower()
+
+    for w in boundary_key(["Pear", "apple", "Avocado"], lower_first):
+        print(w)
+    return 0
+
+
+query_builder_shape()

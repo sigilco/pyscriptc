@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-12",
-  "commit": "c98063a72c4be69d436231d105fe531c0df4d54c",
+  "commit": "3280f1dcc6cafe91be47a235981dd21fb131a78a",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,8 +9,8 @@
   },
   "summary": {
     "builtins": {
-      "green": 27,
-      "yellow": 20,
+      "green": 30,
+      "yellow": 17,
       "red": 23
     },
     "stdlib": {
@@ -92,21 +92,17 @@
     },
     {
       "label": "`min`, `max`",
-      "status": "\ud83d\udfe1",
+      "status": "\ud83d\udfe2",
       "count": 2,
-      "missing": "key= a user function",
-      "codes": [
-        "PS2003"
-      ]
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`sorted`",
-      "status": "\ud83d\udfe1",
+      "status": "\ud83d\udfe2",
       "count": 1,
-      "missing": "key= a user function",
-      "codes": [
-        "PS2003"
-      ]
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`zip`",
