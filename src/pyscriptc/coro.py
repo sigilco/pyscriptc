@@ -2010,7 +2010,38 @@ class _AsyncGeneratorKind(_Kind):
             "body": [_return_node(this, span)],
             "span": span,
         }
-        return [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m]
+        # `athrow(code)`: store the exception code and answer the frame
+        # itself — the awaitable. The consumer's `await gen.athrow(E)` drives
+        # the resume exactly like an `__anext__` round, except the resume
+        # raises the code at the live suspension point (the injection every
+        # yield point emits) instead of advancing past it. The result type
+        # matches `__anext__` for the same reason CPython's does: a handler
+        # that catches and yields again makes the await produce that value.
+        athrow_m = {
+            "name": "athrow",
+            "params": [{"name": SELF, "type": frame.frame_t}, {"name": ".ps_code", "type": _INT}],
+            "returnType": frame.frame_t,
+            "locals": [{"name": SELF, "type": frame.frame_t}, {"name": ".ps_code", "type": _INT}],
+            "body": [
+                # A throw delivered to an exhausted frame never enters a
+                # body: CPython completes the await without raising. The
+                # round-completion flag reproduces exactly that — the
+                # prologue answers the round without driving, the await
+                # reads the frame's (stale) result slot, and nothing
+                # propagates. The value is meaningless on an edge that is
+                # already a bug in user code; the completion semantics are
+                # what callers observe.
+                _if(
+                    _compare("==", frame.field_get(STATE, _INT, span), _const(DONE, _INT, span), span),
+                    [frame.field_set(YREADY, _const(1, _INT, span), span)],
+                    [frame.field_set(THROW, _name(".ps_code", _INT, span), span)],
+                    span,
+                ),
+                _return_node(this, span),
+            ],
+            "span": span,
+        }
+        return [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m, athrow_m]
 
     def prologue_entry(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
         # A re-poll of a frame whose last drive ended at a yield answers
@@ -2125,6 +2156,48 @@ class _Frame:
         ]
 
     # build
+    def _prologue_throw_edge(self, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """The throw injection for the two states no suspension point owns.
+
+        An `athrow` delivered to a frame that never started (state PENDING)
+        cannot raise inside the body — there is no live suspension point to
+        re-enter. CPython raises the thrown exception without running the
+        body; the async deferral moves that to the resume, so the prologue
+        raises the code before the done-finish check and before `copy_in`.
+        Positive states are the live suspension points, which inject their
+        own check inside the `try` outline — the edge check must not fire
+        there, or the generator's own handler would never see the code.
+        Only async generators take this path: the sync kinds resolve the
+        edge inside the `throw`/`close` method, so their frames never carry
+        a pending throw in a non-positive state.
+
+        A throw never reaches this prologue on an exhausted frame: the
+        `athrow` method answers those rounds through the completion flag
+        instead of storing the code.
+        """
+        if self.plan.kind != "async_generator":
+            return []
+        code = self.temp("throwedge", _INT)
+        state = self.field_get(STATE, _INT, span)
+        raise_node = _raise_node("Exception", span)
+        raise_node["codeExpr"] = _name(code, _INT, span)
+        return [
+            _assign(code, self.field_get(THROW, _INT, span), span),
+            _if(
+                _compare("!=", _name(code, _INT, span), _const(0, _INT, span), span),
+                [
+                    _if(
+                        _compare("==", state, _const(0, _INT, span), span),
+                        [self.field_set(THROW, _const(0, _INT, span), span), raise_node],
+                        [],
+                        span,
+                    )
+                ],
+                [],
+                span,
+            ),
+        ]
+
     def _throw_at_point(self, span: dict[str, Any]) -> dict[str, Any]:
         """The conditional raise one suspension point performs on its resume.
 
@@ -2158,8 +2231,9 @@ class _Frame:
         body = self._block(self.fn["body"])
         prologue = [
             _assign(RESUME, self.field_get(STATE, _INT, span), span),
-            _if(_compare("==", self.rs(span), _const(DONE, _INT, span), span), self.kind.finish(self, span), [], span),
+            *self._prologue_throw_edge(span),
             *self.kind.prologue_entry(self, span),
+            _if(_compare("==", self.rs(span), _const(DONE, _INT, span), span), self.kind.finish(self, span), [], span),
             self.field_set(STATE, _const(DONE, _INT, span), span),
             *self.copy_in(span),
         ]
