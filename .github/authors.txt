@@ -1,0 +1,7 @@
+# Identities allowed to author or commit on master (lowercase emails, one per line).
+# Owner decision 2026-12-11: the human owner is the sole author and committer.
+# Agents and bots are never listed here. GitHub's web committer is allowed in the script.
+26749475+espetro@users.noreply.github.com
+espetro@users.noreply.github.com
+oss@illo.fyi
+espetro@pm.me
