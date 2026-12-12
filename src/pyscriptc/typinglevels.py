@@ -480,6 +480,7 @@ _HANDLE_ALIASES: dict[tuple[str, str], str] = {
     ("queue", "LifoQueue"): "Queue",
     ("queue", "SimpleQueue"): "Queue",
     ("asyncio", "Queue"): "AsyncQueue",
+    ("asyncio", "TaskGroup"): "AsyncTaskGroup",
     ("asyncio", "Task"): "Task",
     ("asyncio", "Lock"): "AsyncLock",
     ("asyncio", "Event"): "AsyncEvent",

@@ -850,7 +850,7 @@ class AnnotationMixin:
                 return "defaultdict"
             if binding.module == "queue" and binding.attr in {"Queue", "LifoQueue", "SimpleQueue"}:
                 return "Queue"
-            if binding.module == "asyncio" and binding.attr in {"Lock", "Event", "Semaphore"}:
+            if binding.module == "asyncio" and binding.attr in {"Lock", "Event", "Semaphore", "TaskGroup"}:
                 return alias_name(binding.module, binding.attr)
             if binding.module == "asyncio" and binding.attr == "Queue":
                 return "AsyncQueue"
@@ -873,7 +873,7 @@ class AnnotationMixin:
                 return "Popen"
             if resolved[1] == "asyncio" and resolved[2] == "Task":
                 return "Task"
-            if resolved[1] == "asyncio" and resolved[2] in {"Lock", "Event", "Semaphore"}:
+            if resolved[1] == "asyncio" and resolved[2] in {"Lock", "Event", "Semaphore", "TaskGroup"}:
                 return alias_name(resolved[1], resolved[2])
             if resolved[1] == "asyncio" and resolved[2] == "Queue":
                 return "AsyncQueue"

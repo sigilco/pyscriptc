@@ -383,6 +383,13 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#119",
     ),
     _row(
+        "D120",
+        "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an "
+        "ExceptionGroup; siblings are not cancelled and the joins after the failure are skipped",
+        "d120_taskgroup_raw_child_failure.py",
+        docs=f"{DOC}#120",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",

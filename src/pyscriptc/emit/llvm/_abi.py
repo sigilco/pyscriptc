@@ -820,6 +820,7 @@ class AbiMixin(EmitterBase):
                     "AsyncEvent",
                     "AsyncSemaphore",
                     "AsyncQueue",
+                    "AsyncTaskGroup",
                     "ThreadCall",
                     # The ndarray carrier (issue #496): the value is the
                     # pointer to the runtime's record, not a class layout.
@@ -960,6 +961,9 @@ class AbiMixin(EmitterBase):
                 "ps_event_new",
                 "ps_sem_new",
                 "ps_task_new",
+                # The task group's accessor hands back a task record pointer
+                # the runtime owns, same ownership as the constructor.
+                "ps_tg_task",
                 "ps_alock_new",
                 "ps_aevent_new",
                 "ps_asem_new",
