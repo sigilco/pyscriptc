@@ -220,10 +220,12 @@ class ExprsMixin(EmitterBase):
             # path with its identity and message intact.
             self.needed.add("exc")
             code = node.code if node.code is not None and node.code >= 0 else EXCEPTIONS[node.exc]
-            if node.payload is not None:
+            if node.exc in {"ExceptionGroup", "BaseExceptionGroup"} and node.payload is not None:
                 # An ExceptionGroup: the payload is the sub-exception list,
                 # which the runtime copies into the record so a later
                 # mutation of the constructor's argument cannot reach in.
+                # (The same field carries a user exception class constructor's
+                # instance record, discriminated by the exc name.)
                 self._abi_decl("ps_exc_make_group", "ptr", ["i32", "i64", "ptr", "ptr"])
                 mlen, mptr = "0", "null"
                 if node.message is not None:

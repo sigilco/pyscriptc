@@ -847,7 +847,6 @@ def excmake(
     `payload` is the instance record of a user exception class constructor.
     The two never ride the same node; both land in the one `payload` field.
     """
-(feat(lower): user exception class constructors as values (issue #1750))
     return IrNode(
         kind="excmake",
         span=span,
