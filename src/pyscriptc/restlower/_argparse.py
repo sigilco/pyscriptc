@@ -34,6 +34,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import _assign, _attr, _name
 from pyscriptc.reflection import kwargs_call_note
@@ -122,24 +123,50 @@ def _is_list_nargs(code: str) -> bool:
     return code in {"*", "+", "R"} or code.isdigit()
 
 
-def _folded_constant(lo: Any, node: ast.expr) -> ast.expr:
-    """A module constant name read as the literal it folds to, else the node itself."""
-    if not isinstance(node, ast.Name):
-        return node
-    found = lo.constants.get(node.id)
-    if found is None or found.get("kind") != "const":
-        return node
+def _const_scalar(found: dict[str, Any]) -> Any:
+    """The Python scalar a module constant entry encodes, or MISSING."""
     kind = _node_type_kind(found)
     value = found.get("value")
     if kind == "str" and isinstance(value, str):
-        return ast.Constant(value=value)
+        return value
     if kind == "bool":
-        return ast.Constant(value=value in {True, "1", "True", "true"})
+        return value in {True, "1", "True", "true"}
     if kind == "int":
-        return ast.Constant(value=int(value))
+        return int(value)
     if kind == "float":
-        return ast.Constant(value=float(value))
-    return node
+        return float(value)
+    return MISSING
+
+
+def _folded_constant(lo: Any, node: ast.expr) -> ast.expr:
+    """A constant expression read as the literal it folds to, else the node itself.
+
+    Bare names resolve through the module constants exactly as they always
+    have; operator expressions over them share the compile-time evaluator's
+    algebra (issue #1773), so `default=BASE + 1` folds under the same
+    semantics the other fold positions use. Anything the evaluator refuses
+    keeps the node — and the position's existing fence.
+    """
+    if isinstance(node, ast.Name):
+        found = lo.constants.get(node.id)
+        if found is None or found.get("kind") != "const":
+            return node
+        value = _const_scalar(found)
+        if value is MISSING:
+            return node
+        return ast.Constant(value=value)
+
+    def resolve(scope_node: ast.expr) -> Any:
+        if isinstance(scope_node, ast.Name):
+            found = lo.constants.get(scope_node.id)
+            if found is not None and found.get("kind") == "const":
+                return _const_scalar(found)
+        return MISSING
+
+    value = evaluate_ast(node, resolve=resolve)
+    if value is MISSING or not isinstance(value, (bool, int, float, str)):
+        return node
+    return ast.Constant(value=value)
 
 
 def _is_path_class(lo: Any, node: ast.expr) -> bool:

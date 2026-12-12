@@ -1099,16 +1099,19 @@ class AnnotationMixin:
         return None
 
     def _meta_const(self, node: ast.expr) -> Any:
-        """The closed constant value of a metadata argument, or _META_OPAQUE."""
-        if isinstance(node, ast.Constant):
-            if isinstance(node.value, (int, float, str, bool, bytes)) or node.value is None:
-                return node.value
+        """The closed constant value of a metadata argument, or _META_OPAQUE.
+
+        The algebra is the compile-time evaluator's (issue #1773): literals
+        pass through exactly as they always have, and operator expressions
+        over them — `Field(ge=2**10)`, `Field(lt=1024 * 1024)` — fold under
+        the same semantics the other fold positions use. Metadata carries no
+        scope resolution: a name stays opaque, as before.
+        """
+        value = evaluate_ast(node)
+        if value is MISSING:
             return _META_OPAQUE
-        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
-            inner = self._meta_const(node.operand)
-            if isinstance(inner, (int, float)) and not isinstance(inner, bool):
-                return -inner
-            return _META_OPAQUE
+        if isinstance(value, (int, float, str, bool, bytes)) or value is None:
+            return value
         return _META_OPAQUE
 
     def _synthetic_classes(self, seen: set[str], deferred_only: bool = False) -> list[dict[str, Any]]:

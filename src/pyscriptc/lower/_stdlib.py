@@ -29,6 +29,7 @@ from pyscriptc.boxed import (  # boxed:begin
     island_handle_type,
 )  # boxed:end
 from pyscriptc.coro import enabled
+from pyscriptc.ctfe import MISSING, evaluate_ast
 
 # boxed:end
 from pyscriptc.errors import span_of
@@ -40,7 +41,6 @@ from pyscriptc.lower._core import (
     Fence,
     _assign,
     _const_bool,
-    _const_bytes,
     _const_float,
     _const_int,
     _const_none,
@@ -1978,6 +1978,25 @@ class StdlibDispatchMixin(StdlibBindMixin):
             )
         return value, frozen, True
 
+    def _module_scope_scalar(self, node: ast.expr) -> Any:
+        """The scalar a module-scope Name or Attribute resolves to, or MISSING.
+
+        The compile-time evaluator's scope callback (issue #1773): the
+        operand positions of a constant expression read the same constants
+        the assignment position reads — through the module fold's own
+        resolution, so there is exactly one scope implementation. Container
+        constants are not scalars: they answer MISSING and the expression
+        keeps the ordinary path.
+        """
+
+        folded = self._module_fold(node)
+        if folded is None:
+            return MISSING
+        value = _raw_const(folded)
+        if value is _MISSING:
+            return MISSING
+        return value
+
     def _module_fold(self, node: ast.expr) -> dict[str, Any] | None:
         """Fold a module-scope expression over constants into a typed constant value.
 
@@ -2035,112 +2054,17 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     result = value
                     break
             return result
-        if isinstance(node, ast.UnaryOp):
-            operand = self._module_fold(node.operand)
-            val = _raw_const(operand)
-            if val is not _MISSING:
-                span = span_of(node, self.filename)
-                if isinstance(node.op, ast.USub) and isinstance(val, (int, float)) and not isinstance(val, bool):
-                    return _make_const(-val, span)
-                if isinstance(node.op, ast.UAdd) and isinstance(val, (int, float)) and not isinstance(val, bool):
-                    return _make_const(+val, span)
-                if isinstance(node.op, ast.Invert) and isinstance(val, int) and not isinstance(val, bool):
-                    return _make_const(~val, span)
-                if isinstance(node.op, ast.Not):
-                    truthy = _const_truthy(operand)
-                    if truthy is not None:
-                        return _const_bool(not truthy, span)
-            return None
-        if isinstance(node, ast.BinOp):
-            left = self._module_fold(node.left)
-            right = self._module_fold(node.right)
-            lv = _raw_const(left)
-            rv = _raw_const(right)
-            if lv is not _MISSING and rv is not _MISSING:
-                span = span_of(node, self.filename)
-                is_lbool = isinstance(lv, bool)
-                is_rbool = isinstance(rv, bool)
-                if isinstance(node.op, (ast.BitAnd, ast.BitOr, ast.BitXor)) and is_lbool and is_rbool:
-                    if isinstance(node.op, ast.BitAnd):
-                        return _const_bool(lv & rv, span)
-                    if isinstance(node.op, ast.BitOr):
-                        return _const_bool(lv | rv, span)
-                    if isinstance(node.op, ast.BitXor):
-                        return _const_bool(lv ^ rv, span)
-                if not is_lbool and not is_rbool:
-                    if isinstance(node.op, ast.Add):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)):
-                            return _make_const(lv + rv, span)
-                        if isinstance(lv, str) and isinstance(rv, str):
-                            return _const_str(lv + rv, span)
-                        if isinstance(lv, bytes) and isinstance(rv, bytes):
-                            return _const_bytes(lv + rv, span)
-                    elif isinstance(node.op, ast.Sub):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)):
-                            return _make_const(lv - rv, span)
-                    elif isinstance(node.op, ast.Mult):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)):
-                            return _make_const(lv * rv, span)
-                        if isinstance(lv, str) and isinstance(rv, int) and rv >= 0:
-                            return _const_str(lv * rv, span)
-                        if isinstance(lv, int) and isinstance(rv, str) and lv >= 0:
-                            return _const_str(rv * lv, span)
-                        if isinstance(lv, bytes) and isinstance(rv, int) and rv >= 0:
-                            return _const_bytes(lv * rv, span)
-                        if isinstance(lv, int) and isinstance(rv, bytes) and lv >= 0:
-                            return _const_bytes(rv * lv, span)
-                    elif isinstance(node.op, ast.Div):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)) and rv != 0:
-                            return _const_float(float(lv) / float(rv), span)
-                    elif isinstance(node.op, ast.FloorDiv):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)) and rv != 0:
-                            return _make_const(lv // rv, span)
-                    elif isinstance(node.op, ast.Mod):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)) and rv != 0:
-                            return _make_const(lv % rv, span)
-                    elif isinstance(node.op, ast.Pow):
-                        if isinstance(lv, (int, float)) and isinstance(rv, (int, float)):
-                            try:
-                                res = lv**rv
-                                if isinstance(lv, int) and isinstance(rv, int) and rv >= 0:
-                                    return _const_int(res, span)
-                                return _const_float(float(res), span)
-                            except (OverflowError, ValueError):
-                                pass
-                    elif isinstance(node.op, (ast.BitAnd, ast.BitOr, ast.BitXor, ast.LShift, ast.RShift)):
-                        if isinstance(lv, int) and isinstance(rv, int):
-                            if isinstance(node.op, ast.BitAnd):
-                                return _const_int(lv & rv, span)
-                            if isinstance(node.op, ast.BitOr):
-                                return _const_int(lv | rv, span)
-                            if isinstance(node.op, ast.BitXor):
-                                return _const_int(lv ^ rv, span)
-                            if isinstance(node.op, ast.LShift) and rv >= 0:
-                                return _const_int(lv << rv, span)
-                            if isinstance(node.op, ast.RShift) and rv >= 0:
-                                return _const_int(lv >> rv, span)
-            return None
-        if isinstance(node, ast.Compare) and len(node.ops) == 1 and len(node.comparators) == 1:
-            left = self._module_fold(node.left)
-            right = self._module_fold(node.comparators[0])
-            lv = _raw_const(left)
-            rv = _raw_const(right)
-            if lv is not _MISSING and rv is not _MISSING:
-                span = span_of(node, self.filename)
-                op = node.ops[0]
-                if isinstance(op, ast.Eq):
-                    return _const_bool(lv == rv, span)
-                if isinstance(op, ast.NotEq):
-                    return _const_bool(lv != rv, span)
-                if isinstance(op, ast.Lt) and type(lv) is type(rv):
-                    return _const_bool(lv < rv, span)
-                if isinstance(op, ast.LtE) and type(lv) is type(rv):
-                    return _const_bool(lv <= rv, span)
-                if isinstance(op, ast.Gt) and type(lv) is type(rv):
-                    return _const_bool(lv > rv, span)
-                if isinstance(op, ast.GtE) and type(lv) is type(rv):
-                    return _const_bool(lv >= rv, span)
-            return None
+        if isinstance(node, (ast.UnaryOp, ast.BinOp, ast.Compare)):
+            # The scalar algebra delegates to the shared compile-time
+            # evaluator (issue #1773): operands resolve through the same
+            # module constants the assignment position reads, and the
+            # operator semantics — the i64 fidelity, the division-by-zero
+            # refusals, the bool-bitwise spelling — are the evaluator's
+            # own, shared with every other fold position in the compiler.
+            value = evaluate_ast(node, resolve=self._module_scope_scalar)
+            if value is MISSING:
+                return None
+            return _make_const(value, span_of(node, self.filename))
         if isinstance(node, ast.Tuple) and len(node.elts) >= 2:
             elems = [self._module_fold(elt) for elt in node.elts]
             if all(e is not None and e.get("kind") == "const" for e in elems):
