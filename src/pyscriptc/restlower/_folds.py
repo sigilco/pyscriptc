@@ -13,15 +13,14 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.ctfe import MISSING, evaluate
 from pyscriptc.restlower._shared import (
     _const_int,
     _const_text,
     _flag,
     _node_elems,
     _node_kind,
-    _node_op,
     _node_type,
-    _node_type_kind,
     _node_value,
 )
 
@@ -36,40 +35,20 @@ def _has_surrogate(value: str) -> bool:
 def _static_scalar(expr: dict[str, Any]) -> Any:
     """The Python value of a folded scalar const, or _STATIC_MISSING.
 
-    Covers the shapes the emitter treats as constants: scalar const nodes
-    and unary +/- wrapped around a numeric const. Collection literals stay
-    missing — `_static_builtin_fold` handles them only where the element
-    values do not matter (`len`).
+    The extraction delegates to the shared compile-time evaluator
+    (`pyscriptc.ctfe`, issue #1773): scalar const nodes, unary +/-/`not`
+    and the constant arithmetic/comparison algebra all answer through the
+    one implementation, so a fold added for one position answers in every
+    position. Collection literals stay missing — `_static_builtin_fold`
+    handles them only where the element values do not matter (`len`).
     """
 
-    if _node_kind(expr) == "unary" and _node_op(expr) in {"-", "+"} and isinstance(expr.get("operand"), dict):
-        inner = _static_scalar(expr["operand"])
-        if isinstance(inner, bool) or not isinstance(inner, (int, float)):
-            return _STATIC_MISSING
-        return -inner if _node_op(expr) == "-" else inner
-    if _node_kind(expr) != "const":
+    if _node_kind(expr) in {"list", "dict"}:
         return _STATIC_MISSING
-    kind = _node_type_kind(expr)
-    value = _node_value(expr)
-    if kind == "int" and isinstance(value, str):
-        body = value[1:] if value.startswith("-") else value
-        if body and body.isdigit():
-            return int(value)
+    value = evaluate(expr)
+    if value is MISSING:
         return _STATIC_MISSING
-    if kind == "float" and isinstance(value, str):
-        try:
-            return float(value)
-        except ValueError:
-            return _STATIC_MISSING
-    if kind == "str" and isinstance(value, str):
-        return value
-    if kind == "bytes" and isinstance(value, str):
-        return value.encode("latin1")
-    if kind == "bool":
-        return bool(value)
-    if kind == "none":
-        return None
-    return _STATIC_MISSING
+    return value
 
 
 def _static_const(value: Any, span: dict[str, Any]) -> dict[str, Any] | None:
