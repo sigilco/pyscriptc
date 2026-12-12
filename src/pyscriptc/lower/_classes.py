@@ -3366,6 +3366,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if _type_kind(obj["type"]) == "exc":
             if name == "args":
                 return self._abi_call("builtins", "exc.args", [obj], _list_type(_leaf_type("str")), "ps_exc_args", span)
+            if name == "exceptions":
+                # A group's sub-exceptions: the runtime copies the payload
+                # slots back into a fresh list of the same records, so the
+                # items keep their identity and the list is the caller's own.
+                # A non-group receiver raises AttributeError at runtime, the
+                # same answer CPython gives.
+                exc_list = {"kind": "list", "elem": {"kind": "exc"}}
+                return self._abi_call("builtins", "exc.exceptions", [obj], exc_list, "ps_exc_group_items", span)
             bound = obj["type"].get("name")
             if bound:
                 # `except C as e` over a user exception class (issue #448):
