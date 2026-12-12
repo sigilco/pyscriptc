@@ -1000,8 +1000,10 @@ class CoroMixin:
                 )
             )
         )
-        swallow_ge = at(ast.ExceptHandler(type=at(ast.Name(id="GeneratorExit", ctx=ast.Load())), body=[at(ast.Pass())]))
-        swallow_sai = at(ast.ExceptHandler(type=at(ast.Name(id="StopAsyncIteration", ctx=ast.Load())), body=[at(ast.Pass())]))
+        ge_name = at(ast.Name(id="GeneratorExit", ctx=ast.Load()))
+        sai_name = at(ast.Name(id="StopAsyncIteration", ctx=ast.Load()))
+        swallow_ge = at(ast.ExceptHandler(type=ge_name, body=[at(ast.Pass())]))
+        swallow_sai = at(ast.ExceptHandler(type=sai_name, body=[at(ast.Pass())]))
         try_stmt = at(ast.Try(body=[throw_call, raise_rt], handlers=[swallow_ge, swallow_sai], orelse=[], finalbody=[]))
         # The bind runs as its own statement first; the caller splices both
         # through the normal walker by wrapping them in a synthetic block.
