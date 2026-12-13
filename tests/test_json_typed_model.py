@@ -1126,7 +1126,7 @@ def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
         "\n"
         "@dataclass\n"
         "class Envelope:\n"
-        "    method: str = \"\"\n"
+        '    method: str = ""\n'
         "    id: Optional[int] = None\n"
         "\n"
         'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
@@ -1146,11 +1146,11 @@ def test_str_field_with_default_fills_when_absent(tmp_path: Path) -> None:
         "\n"
         "@dataclass\n"
         "class Envelope:\n"
-        "    method: str = \"\"\n"
+        '    method: str = ""\n'
         "    id: Optional[int] = None\n"
         "\n"
-        'env: Envelope = json.loads(\'{"id": 2}\')\n'
-        "print(env.method == \"\", env.id)\n",
+        "env: Envelope = json.loads('{\"id\": 2}')\n"
+        'print(env.method == "", env.id)\n',
     )
     assert got[0] == b"True 2\n"
 
@@ -1165,11 +1165,11 @@ def test_nonempty_str_default_populates_and_fills(tmp_path: Path) -> None:
         "\n"
         "@dataclass\n"
         "class Cfg:\n"
-        "    mode: str = \"auto\"\n"
+        '    mode: str = "auto"\n'
         "    level: int = 0\n"
         "\n"
         'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
-        'b: Cfg = json.loads(\'{"level": 1}\')\n'
+        "b: Cfg = json.loads('{\"level\": 1}')\n"
         "print(a.mode, a.level)\n"
         "print(b.mode, b.level)\n",
     )
