@@ -10,7 +10,6 @@ from typing import Any
 from pyscriptc._irnode import F_TOPT
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
-    _field_name,
     _field_type,
     _items,
     _llvm_bytes,
@@ -428,6 +427,21 @@ class StdlibMixin(EmitterBase):
                 out.append((short.lower(), entry["args"][0]))
         return out
 
+    def _json_wire_name(self, field: dict[str, Any]) -> str:
+        """The wire key of one model field (issue #1838): the `Field(alias=)`
+        spelling renames the key both directions — the parse table matches
+        the alias and the model writer writes it, since both walk the same
+        table. The python-side attribute keeps the field name either way."""
+        for entry in field.get("annotated") or []:
+            if not isinstance(entry, dict) or entry.get("form") != "call":
+                continue
+            if str(entry.get("name") or "").rsplit(".", 1)[-1] != "Field":
+                continue
+            alias = entry.get("kwargs", {}).get("alias")
+            if isinstance(alias, str) and alias:
+                return alias
+        return str(field.get("name") or "")
+
     def _json_constraint_value(self, ekind: str, slot: str) -> str:
         if ekind == "int":
             return self._load("i64", slot)
@@ -781,7 +795,6 @@ class StdlibMixin(EmitterBase):
         self.json_n += 1
         entries: list[str] = []
         for index, field in enumerate(fields):
-            fname = _field_name(field)
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
             isopt = 1 if fkind == "class" and ftype.get("optional") else 0
@@ -802,14 +815,7 @@ class StdlibMixin(EmitterBase):
                 kind |= 0x40
             if isunion:
                 kind |= 0x80
-            data = fname.encode("utf-8")
-            # The field-name length is captured here: the str-default
-            # branch below rebinds `data` to the default's bytes, and the
-            # entry must keep the key's length — a wrong length means the
-            # runtime's memcmp dispatch never matches the field, so a
-            # defaulted str field silently never populated (the single-
-            # field probes passed only when the lengths coincided).
-            fname_len = len(data)
+            data = self._json_wire_name(field).encode("utf-8")
             nsym = f"@ps.json.fname.{n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
             off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
@@ -869,7 +875,7 @@ class StdlibMixin(EmitterBase):
                     defbits = f"ptrtoint (ptr {ssym} to i64)"
                     hasdef = 4
             entries.append(
-                f"%ps.json.field {{ ptr {nsym}, i64 {fname_len}, i32 {kind}, i32 {off}, "
+                f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
                 f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"
             )
         table = f"@ps.json.fields.{n}"
