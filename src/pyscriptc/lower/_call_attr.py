@@ -963,6 +963,13 @@ class CallAttrMixin:
         assert isinstance(node.func, ast.Attribute)
         class_name = receiver["type"]["name"]
         method = node.func.attr
+        if self.classes.get(class_name, {}).get("aiter") and method in {"__aiter__", "__anext__"}:
+            # The async iterator protocol on the synthetic cross-unit type:
+            # both methods are the identity — the frame is its own iterator
+            # and its own awaitable, exactly as on the concrete frame class.
+            if node.args or node.keywords:
+                self.fail(node, "PS2003", f"{method} takes no arguments")
+            return receiver
         if class_name not in self.classes:
             self.fail(node, "PS2002", f"{class_name} did not lower")
         info = self.classes[class_name]

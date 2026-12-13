@@ -577,6 +577,16 @@ class StmtBMixin:
         position of the await, which the guard transform re-enters."""
         iterable = self._expr(stmt.iter)
         it_t = iterable["type"]
+        if self.classes.get(str(it_t.get("name", "")), {}).get("aiter"):
+            # A frame held through the `AsyncIterator[T]` protocol type:
+            # `__aiter__` is the identity and the frame is its own awaitable,
+            # so the loop awaits the iterator temp directly — the same drain
+            # shape the dunder path builds, minus the method resolution the
+            # synthetic type does not carry.
+            itn = self._temp("ait")
+            self.locals[itn] = it_t
+            step_pre, step = self._awaited_name(itn, stmt)
+            return self._async_for_loop(stmt, iterable, itn, it_t, step_pre, step, span)
         aiter_definer = self._definer(it_t["name"], "__aiter__")
         if aiter_definer is None:
             self.fail(stmt, "PS2002", f"async for over {it_t['name']} needs an __aiter__ method")
@@ -599,6 +609,20 @@ class StmtBMixin:
         itn = self._temp("ait")
         self.locals[itn] = iter_t
         step_pre, step = self._awaited_dunder(itn, "__anext__", [], stmt)
+        return self._async_for_loop(stmt, aiter_call, itn, iter_t, step_pre, step, span)
+
+    def _async_for_loop(
+        self,
+        stmt: ast.AsyncFor,
+        iter_assign: dict[str, Any],
+        itn: str,
+        iter_t: dict[str, Any],
+        step_pre: list[dict[str, Any]],
+        step: dict[str, Any],
+        span: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """The shared drain: bind the iterator temp, then loop awaiting the
+        step inside the try until StopAsyncIteration ends it."""
         elem = step["type"]
         target = stmt.target.id
         fresh = self._bind_loop_target(target, elem, stmt.target)
@@ -608,7 +632,7 @@ class StmtBMixin:
         self.break_flag = flag
         body = self._skip_on_break(self._loop_body(stmt), span)
         self.break_flag = saved_break
-        out = [_assign(itn, aiter_call, span), _assign(flag, _const_bool(False, span), span)]
+        out = [_assign(itn, iter_assign, span), _assign(flag, _const_bool(False, span), span)]
         if fresh:
             out.append(_assign(target, _zero(elem, span), span))
         out.append(
@@ -1700,6 +1724,22 @@ class StmtBMixin:
             "async with is lowered for user classes with async __aenter__/__aexit__ only",
         )
         raise AssertionError("unreachable")
+
+    def _awaited_name(self, mgr: str, stmt: ast.stmt) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """`await <name>` composed through the coroutine machinery, with the
+        suspension prelude collected at the exact control-flow position the
+        way `_awaited_dunder` does — the frame is its own awaitable, so no
+        method call intervenes."""
+        await_node = ast.copy_location(
+            ast.Await(value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt)), stmt
+        )
+        ast.fix_missing_locations(await_node)
+        saved = self.prelude
+        self.prelude = []
+        value = self._expr(await_node)
+        pre = self.prelude
+        self.prelude = saved
+        return pre, value
 
     def _awaited_dunder(
         self, mgr: str, attr: str, args: list[tuple[str, dict[str, Any]]], stmt: ast.stmt

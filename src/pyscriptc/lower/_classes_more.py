@@ -570,6 +570,18 @@ class ClassesMoreMixin:
         got_name = got.get("name")
         if not isinstance(want_name, str) or not isinstance(got_name, str):
             return False
+        if self.classes.get(want_name, {}).get("aiter") and want.get("elem") is not None:
+            # The async protocol type accepts an async generator frame whose
+            # yield element matches: the frame IS the value crossing the
+            # boundary, and its pinned prefix is exactly the layout the
+            # synthetic class declares, so the consumer reads the result and
+            # the consume flag through the annotation's type. The frame's
+            # element is its `.ps_result` field type.
+            frame = self.classes.get(got_name)
+            if frame is None or frame.get("coro") != "async_generator":
+                return False
+            elem = frame.get("coro_elem")
+            return elem is not None and types_equal(elem, want["elem"])
         if self.classes.get(want_name, {}).get("iterator") and want.get("elem") is not None:
             if not got_name.startswith("gen."):
                 return False

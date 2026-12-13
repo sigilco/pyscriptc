@@ -1130,9 +1130,27 @@ class CoroMixin:
         if kind != "class" or not str(value["type"].get("name", "")).startswith("coro."):
             self.fail(node, "PS2002", "await takes a coroutine call, not another value")
         plan = self._coro_plan_for_frame(value["type"]["name"])
-        if plan is None:
-            self.fail(node, "PS2002", "await takes a coroutine call, not another value")
-        return plan.elem
+        if plan is not None:
+            return plan.elem
+        aiter = self._aiter_protocol_elem(value["type"])
+        if aiter is not None:
+            return aiter
+        self.fail(node, "PS2002", "await takes a coroutine call, not another value")
+
+    def _aiter_protocol_elem(self, typ: dict[str, Any]) -> dict[str, Any] | None:
+        """The yield element of a synthetic `AsyncIterator[T]` protocol type.
+
+        A frame held through the annotation has no plan in this unit — the
+        plan belongs to the generator's own site — but the protocol type
+        carries the element the consumer may read, and the pinned frame
+        prefix makes the read sound for whichever frame crosses the boundary.
+        """
+        if typ.get("kind") != "class":
+            return None
+        info = self.classes.get(str(typ.get("name", "")))
+        if info is None or not info.get("aiter"):
+            return None
+        return info.get("elem")
 
     def _coro_plan_for_frame(self, frame: str) -> FramePlan | None:
         """The plan for a frame class: the local plan table first, then the
@@ -1187,21 +1205,22 @@ class CoroMixin:
         child_t = child["type"]
         if child_t.get("kind") == "class" and str(child_t.get("name", "")).startswith("coro."):
             child_plan = self._coro_plan_for_frame(child_t["name"])
-            if child_plan is None:
+            child_elem = child_plan.elem if child_plan is not None else self._aiter_protocol_elem(child_t)
+            if child_elem is None:
                 self.fail(node, "PS2002", "await takes a compiled coroutine call")
             # The child frame lives in a local: the parent's copy-out at the
             # suspension keeps it alive across the resume.
             slot = self._temp("aw")
             self.locals[slot] = child_t
             result = _await_result_name(slot)
-            self.locals[result] = child_plan.elem
+            self.locals[result] = child_elem
             self.prelude.append(_assign(slot, child, span))
             marker = _call_node(
                 {"kind": "builtin", "name": AWAIT_MARKER}, [_name(slot, child_t, span)], dict(_NONE), span
             )
             self.prelude.append(_expr_node(marker, span))
             # The awaited value: the child's result field once it completes.
-            return _name(result, child_plan.elem, span)
+            return _name(result, child_elem, span)
         if child_t.get("kind") == "class" and child_t.get("name") == TASK_CLASS:
             # `await task`: the awaited value is a task handle, not a frame.
             # The task keeps the result, so the await reads it out of the
@@ -2424,6 +2443,20 @@ class _Frame:
             # ps_loop.c reads the resume cell at a fixed offset.
             fields.append({"name": TASK, "type": _RESUME_FUNC})
         fields.append({"name": RESULT, "type": self.plan.elem})
+        if self.plan.kind == "async_generator":
+            # G2b's throw slot and the consume flag pin to fields 3 and 4 on
+            # every async generator frame: a consumer holding the frame through
+            # an `AsyncIterator[T]` parameter (the synthetic protocol type,
+            # whose declared layout is exactly this prefix) reads the result
+            # and clears the round flag at fixed offsets without knowing the
+            # frame's site. SEND and EXC trail behind them because their
+            # presence varies per frame. The consume protocol itself: a yield
+            # answers COMPLETE for the round with the flag set, the prologue
+            # short-circuits re-polls of the completed round, and the
+            # consumer's await continuation clears the flag when it reads the
+            # result, so the next round's first poll drives on.
+            fields.append({"name": THROW, "type": _INT})
+            fields.append({"name": YREADY, "type": _INT})
         if self.plan.kind == "generator" and self.plan.ret.get("kind") != "none":
             # The value a `return v` in the generator carries (CPython's
             # StopIteration.value). Only frames whose annotation spells a
@@ -2438,21 +2471,11 @@ class _Frame:
             # can suspend inside a handler carry the field, so layouts that
             # never suspend inside a try stay byte-identical.
             fields.append({"name": EXC, "type": dict(_EXC)})
-        if self.plan.kind in {"generator", "async_generator"}:
+        if self.plan.kind == "generator":
             # G2b: the exception code a `throw`/`close` injects at the next
             # resume. Coroutine frames do not carry it, so their layout stays
-            # byte-identical. The async generator carries it because the
-            # generic yield-resume path emits the throw check (throw/close on
-            # async generators are a later slice).
+            # byte-identical.
             fields.append({"name": THROW, "type": _INT})
-        if self.plan.kind == "async_generator":
-            # The consume protocol: a yield answers COMPLETE for the round
-            # with the flag set, and the prologue short-circuits re-polls of
-            # the completed round — the wake re-poll after a mid-round
-            # suspension must not advance the body past the yield. The
-            # consumer's await continuation clears the flag when it reads
-            # the result, so the next round's first poll drives on.
-            fields.append({"name": YREADY, "type": _INT})
         fields.extend(self.locals)
         frame = {
             "name": self.plan.frame,
@@ -2978,7 +3001,10 @@ class _Frame:
             span,
             "ps_await_poll",
         )
-        read = _attr_expr(_name(slot, child_t, span), RESULT, self._await_result_type(child_frame), span)
+        result_t = self._await_result_type_of(child_t)
+        if result_t is None:
+            raise CoroError(f"await of an unknown coroutine frame {child_frame}", self.span)
+        read = _attr_expr(_name(slot, child_t, span), RESULT, result_t, span)
         pending = [
             _assign(done, _compare("==", _name(status, _INT, span), _const(COMPLETE, _INT, span), span), span),
             # A hybrid frame's yield answers ROUND: the round produced its
@@ -3049,12 +3075,20 @@ class _Frame:
             *pending,
         ]
         result_set = [_assign(result, read, span)] if result is not None else []
+        consume = False
         for plan in self.plans.values():
             if plan.frame == child_frame and plan.kind == "async_generator":
-                # Consume the round: the value is read, so the ready flag
-                # clears and the next `__anext__` drive advances the body
-                # instead of short-circuiting in the prologue.
-                result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
+                consume = True
+        if child_frame.startswith("coro.aiter."):
+            # A frame held through the `AsyncIterator[T]` protocol type: no
+            # plan in this unit names it, but the pinned prefix puts the
+            # round flag at the same offset the synthetic class declares.
+            consume = True
+        if consume:
+            # Consume the round: the value is read, so the ready flag
+            # clears and the next `__anext__` drive advances the body
+            # instead of short-circuiting in the prologue.
+            result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
         return [
             _if(self.fresh(span), leave, arrive, span),
             *result_set,
@@ -3065,6 +3099,21 @@ class _Frame:
             if plan.frame == child_frame:
                 return plan.elem
         raise CoroError(f"await of an unknown coroutine frame {child_frame}", self.span)
+
+    def _await_result_type_of(self, child_t: dict[str, Any]) -> dict[str, Any] | None:
+        """The result type for a child type, or None when nothing proves it.
+
+        The synthetic `AsyncIterator[T]` protocol type carries the element on
+        the type itself: the frame behind it is pinned to the same prefix, so
+        the element the annotation names is exactly what the result field
+        holds."""
+        try:
+            return self._await_result_type(str(child_t.get("name", "")))
+        except CoroError:
+            pass
+        if str(child_t.get("name", "")).startswith("coro.aiter."):
+            return child_t.get("elem")
+        return None
 
     def _await_task(self, ref: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
         """Expand `__ps_await_task__(task)` into the task-await suspension.

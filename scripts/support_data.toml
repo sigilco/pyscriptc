@@ -565,6 +565,20 @@ ok = [
 
 @@
     asyncio.wait_for(work(), 1)''',
+    '''from typing import AsyncIterator
+
+async def gen(n: int) -> AsyncIterator[int]:
+    for i in range(n):
+        yield i
+
+async def drain(it: AsyncIterator[int]) -> int:
+    total = 0
+    async for v in it:
+        total += v
+    return total
+
+@@
+    asyncio.run(drain(gen(2)))''',
 ]
 no = [["bare Queue annotation (element type needed)", 'y: asyncio.Queue = asyncio.Queue()', "PS1001"], ["get_event_loop", 'asyncio.get_event_loop()', "PS2001"], ["sleep outside a coroutine", 'asyncio.sleep(x)', "PS2002"]]
 
