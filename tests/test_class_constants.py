@@ -863,3 +863,92 @@ def test_runtime_rebind_after_a_constant_reads_the_constant(tmp_path: Path) -> N
     got = compile_run(tmp_path, case, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_if_inlines_the_taken_branch(tmp_path: Path) -> None:
+    source = (
+        "class Model:\n"
+        "    a = 10\n"
+        "    if a > 5:\n"
+        "        b = a + 1\n"
+        "    else:\n"
+        "        b = 0\n"
+        "    z = b + 1\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.b, Model.z)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_if_false_takes_the_else_branch(tmp_path: Path) -> None:
+    source = (
+        "class Model:\n"
+        '    if "":\n'
+        "        c = 1\n"
+        "    else:\n"
+        "        c = 2\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.c)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_if_nested_splices_in_source_order(tmp_path: Path) -> None:
+    source = (
+        "class Model:\n"
+        "    b = 11\n"
+        "    c = 2\n"
+        "    if b == 11:\n"
+        "        if c == 2:\n"
+        "            d = 7\n"
+        "        else:\n"
+        "            d = 8\n"
+        "    else:\n"
+        "        d = 9\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.d)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_if_over_runtime_slot_reads(tmp_path: Path) -> None:
+    source = (
+        "import os\n"
+        "\n"
+        "class Model:\n"
+        "    a = len(os.getcwd())\n"
+        "    if True:\n"
+        "        b = a + 1\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.b)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_a_non_constant_if_keeps_the_fence() -> None:
+    fences = _fences("import os\nclass C:\n    if len(os.getcwd()) > 3:\n        x = 1\n")
+    assert any(fence["code"] == "PS1204" and "If in a class body" in fence["message"] for fence in fences), fences

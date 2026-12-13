@@ -32,6 +32,7 @@ from pyscriptc.lower._core import (
     _const_bool,
     _const_int,
     _const_str,
+    _const_truthy,
     _has_typevar,
     _mk_span,
     _mk_type,
@@ -882,10 +883,29 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         runtime_bound: set[str] = set()
         self._fold_overlay = class_constants
         self._fold_shadow = runtime_bound
-        for stmt in node.body:
+        # The scan consumes a mutable copy of the body so a constant-folded
+        # `if` splices its taken branch right after the statement being
+        # scanned: the loop's indexing picks the spliced statements up next,
+        # which keeps every binding decision in exact source order.
+        body_scan = list(node.body)
+        scan_index = 0
+        for stmt in body_scan:
+            scan_index += 1
             if _is_docstring(stmt) or isinstance(stmt, ast.Pass):
                 continue
             try:
+                if isinstance(stmt, ast.If):
+                    # A constant-foldable condition resolves at scan time:
+                    # the taken branch inlines and the other one is dead.
+                    # The overlay observes the bindings the body made before
+                    # the `if`, so the fold matches what the class namespace
+                    # would compute at runtime for a genuinely constant test.
+                    # A test the fold cannot prove keeps the honest fence.
+                    truthy = _const_truthy(self._module_fold(stmt.test))
+                    if truthy is not None:
+                        taken = stmt.body if truthy else stmt.orelse
+                        body_scan[scan_index:scan_index] = list(taken)
+                        continue
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
                     if stmt.value is not None and deco != "dataclass":
                         if self._is_field_call(stmt.value):
@@ -1139,13 +1159,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # runtime attribute before.
                         runtime_bound.discard(stmt.targets[0].id)
                         continue
-                    if (
-                        stmt.targets[0].id not in inherited_types
-                        and (
-                            stmt.targets[0].id not in seen
-                            or stmt.targets[0].id in runtime_bound
-                            or stmt.targets[0].id in class_constants
-                        )
+                    if stmt.targets[0].id not in inherited_types and (
+                        stmt.targets[0].id not in seen
+                        or stmt.targets[0].id in runtime_bound
+                        or stmt.targets[0].id in class_constants
                     ):
                         # A runtime class attribute: the value lowers after the
                         # signature pass, and reads go through the slot. The
