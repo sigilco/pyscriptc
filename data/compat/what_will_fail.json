@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "e080de56101fcdfb528ed2ea159ded166072801e",
+  "commit": "fa4a5461528ea4f6763eedd8519aef078436502b",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
@@ -13,7 +13,6 @@
       "PS1001",
       "PS1003",
       "PS1103",
-      "PS1104",
       "PS1106",
       "PS1202",
       "PS2001",
@@ -152,12 +151,6 @@
         },
         {
           "module": "typing",
-          "construct": "`typing.Any`",
-          "code": "PS1104",
-          "diagnostic": "Any is not a lowered type in the IR"
-        },
-        {
-          "module": "typing",
           "construct": "unlowered type annotation",
           "code": "PS1001",
           "diagnostic": "a lambda needs a Callable[[args], ret] annotation"
@@ -228,6 +221,12 @@
           "construct": "`DateTime.strftime`",
           "code": "PS2001",
           "diagnostic": "DateTime.strftime is not a method"
+        },
+        {
+          "module": "pathlib",
+          "construct": "Path.open",
+          "code": "PS2001",
+          "diagnostic": "Path.open is not a method"
         }
       ]
     },
