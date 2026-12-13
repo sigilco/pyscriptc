@@ -277,6 +277,27 @@ class StmtBMixin:
             if resolved is not None:
                 iterable = resolved
                 kind = _node_type_kind(iterable)
+        if kind == "class" and self.classes.get(iterable["type"]["name"], {}).get("tuple"):
+            # `for x in t` over a fixed-shape tuple: the shape is known at
+            # compile time, so the loop iterates the materialized field list
+            # `[t._0, t._1, ...]`. The tuple value binds once through the
+            # prelude, so an impure iterable expression evaluates exactly
+            # once like CPython's iterator protocol would. A heterogeneous
+            # shape has no single element type to name the loop variable,
+            # so it keeps the honest fence.
+            tinfo = self.classes[iterable["type"]["name"]]
+            tfields = tinfo["fields"]
+            if not tfields:
+                self.fail(stmt.iter, "PS2002", "for over an empty tuple shape has no element type")
+            first_t = tfields[0]["type"]
+            if any(not types_equal(field["type"], first_t) for field in tfields):
+                self.fail(stmt.iter, "PS2002", "for over a tuple needs a homogeneous shape")
+            tup = self._temp("tup")
+            self.locals[tup] = iterable["type"]
+            self.prelude.append(_assign(tup, iterable, span))
+            elems = [_attr(_name(tup, iterable["type"], span), field["name"], field["type"], span) for field in tfields]
+            iterable = {"kind": "list", "elems": elems, "type": {"kind": "list", "elem": first_t}, "span": span}
+            kind = "list"
         if kind == "dict":
             key_t = iterable["type"]["key"]
             if _type_kind(key_t) not in {"int", "str"}:
