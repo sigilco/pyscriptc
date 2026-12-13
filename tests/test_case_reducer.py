@@ -42,17 +42,19 @@ def main() -> int:
 # crash lowering with `KeyError: 'params'`, which the crash-mode tests below
 # stood on; they inject the error now instead. A module-level stack takes
 # the advisory erase now (divergence 54, issue #732), so the fixture sits on
-# a nested def: a behavior-synthesizing stdlib member keeps its fence.
+# a spelling the memoization synthesis refuses: the single-argument lru_cache
+# lowers as compiler-synthesized memoization, while the multi-argument shape
+# keeps its PS2006 fence until tuple-keyed dicts complete.
 FENCED_DECORATOR = """import functools
 
 
 @functools.lru_cache(maxsize=8)
-def beta(y: int) -> int:
-    return y
+def beta(y: int, z: int) -> int:
+    return y + z
 
 
 def main() -> int:
-    return beta(2)
+    return beta(2, 3)
 """
 
 
