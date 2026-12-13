@@ -280,6 +280,15 @@ void *ps_loop_current_task(void) {
     return ps_current_task;
 }
 
+/* The gather operand rows keyed by the awaiting frame (issue #1812);
+   the primitives live beside wait_for below. */
+typedef struct {
+    void *frame;
+    void *task;
+} PsGather;
+static PsGather ps_gathers[256];
+static int64_t ps_gather_len = 0;
+
 void ps_loop_reset(void) {
     ps_ready_head = ps_ready_tail = NULL;
     ps_timer_len = 0;
@@ -289,6 +298,7 @@ void ps_loop_reset(void) {
     ps_deadline_seq = 0;
     ps_fail_len = 0;
     ps_cancel_len = 0;
+    ps_gather_len = 0;
     ps_fd_wait_len = 0;
     ps_poller_reset();
     for (int64_t i = 0; i < ps_task_len; i++) {
@@ -302,6 +312,13 @@ void ps_loop_reset(void) {
 }
 
 static void ps_ready_push(PsTask *task) {
+    if (task->queued) {
+        /* A task is on the ready queue once or not at all: a second push
+           would link the tail back onto itself and the drain would loop on
+           the cycle forever. The gather parks one frame on several tasks,
+           and two completions in one drain wake it twice (issue #1812). */
+        return;
+    }
     task->next = NULL;
     task->queued = 1;
     if (ps_ready_tail == NULL) {
@@ -468,6 +485,14 @@ static PsTask *ps_task_for_frame(void *frame) {
 
 /* Park a frame on a task: the frame resumes when the task completes. */
 static void ps_task_add_waiter(PsTask *task, void *frame) {
+    for (int64_t i = 0; i < task->waiter_len; i++) {
+        if (task->waiters[i] == frame) {
+            /* A frame parked on one task twice — the gather re-park is the
+               shape — is one wait, not two: the wake re-queues the frame
+               once, and a duplicate row would queue it twice. */
+            return;
+        }
+    }
     if (task->waiter_len == task->waiter_cap) {
         int64_t cap = task->waiter_cap == 0 ? 4 : task->waiter_cap * 2;
         void **grown = realloc(task->waiters, (size_t)cap * sizeof(void *));
@@ -1133,26 +1158,6 @@ void ps_loop_run_root(void *frame) {
     ps_root_frame = NULL;
 }
 
-/* `asyncio.gather(c1, ...)`: reset the loop, queue every frame, run until
-all are done. */
-void ps_loop_run_gather(int64_t n, void **frames) {
-    ps_loop_reset();
-    for (int64_t i = 0; i < n; i++) {
-        ps_ready_task(frames[i]);
-    }
-    ps_loop_drive(1);
-}
-
-/* The gather lowering drives the loop itself: reset, one ready call per
-coroutine, then run. */
-void ps_loop_ready(void *frame) {
-    ps_ready_task(frame);
-}
-
-void ps_loop_run(void) {
-    ps_loop_drive(1);
-}
-
 /* --- the task lifetime ------------------------------------------------- */
 
 void *ps_task_new(void *frame) {
@@ -1300,7 +1305,6 @@ int64_t ps_task_cancel(void *task) {
        at it again: re-queue it right away. The step resumes the frame,
        which either absorbs the throw or ends cancelled. */
     if (!t->queued) {
-        t->queued = 1;
         ps_ready_push(t);
     }
     return 1;
@@ -1362,6 +1366,90 @@ void ps_task_result(void *task, int64_t size, void *out) {
     }
     PsTask *t = (PsTask *)task;
     memcpy(out, (char *)t->frame + 16, (size_t)size);
+}
+
+/* --- gather (issue #1812) ------------------------------------------------- */
+
+/* `asyncio.gather(c1, ...)` composes instead of driving: every coroutine is
+   a task on the shared loop, and the awaiting frame parks on all of them
+   the way `await task` parks on one. The rows keyed by the frame are the
+   gather's operand list; they live from the arm to the outcome read, and
+   a frame has at most one gather in flight, so the frame key is the whole
+   key. */
+
+void ps_gather_arm(void *frame, void *task) {
+    if (ps_gather_len >= 256) {
+        abort();
+    }
+    ps_gathers[ps_gather_len].frame = frame;
+    ps_gathers[ps_gather_len].task = task;
+    ps_gather_len++;
+}
+
+/* Scan the frame's operands: 2 when a child failed, 3 when a child ended
+   cancelled, 1 when every child completed, 0 when something is still
+   running. The failure answers before the completion scan because CPython's
+   gather propagates the first exception as soon as it lands — the other
+   children keep running, and the awaiter reads the outcome now. On the 0
+   the frame is parked on every child still running, so the first completion
+   wakes it. */
+int64_t ps_gather_park(void *frame) {
+    int32_t running = 0;
+    for (int64_t i = 0; i < ps_gather_len; i++) {
+        if (ps_gathers[i].frame != frame) {
+            continue;
+        }
+        PsTask *t = (PsTask *)ps_gathers[i].task;
+        if (t == NULL || !t->done) {
+            running = 1;
+            continue;
+        }
+        if (t->exc != NULL) {
+            return 2;
+        }
+        if (t->cancelled) {
+            return 3;
+        }
+    }
+    if (!running) {
+        return 1;
+    }
+    for (int64_t i = 0; i < ps_gather_len; i++) {
+        if (ps_gathers[i].frame != frame) {
+            continue;
+        }
+        PsTask *t = (PsTask *)ps_gathers[i].task;
+        if (t != NULL && !t->done) {
+            ps_task_add_waiter(t, frame);
+        }
+    }
+    return 0;
+}
+
+/* Re-raise the first failure among the frame's operands, in the awaiting
+   frame — the same shape `ps_task_failure` gives `await task`. */
+void ps_gather_failure(void *frame) {
+    for (int64_t i = 0; i < ps_gather_len; i++) {
+        if (ps_gathers[i].frame != frame) {
+            continue;
+        }
+        PsTask *t = (PsTask *)ps_gathers[i].task;
+        if (t != NULL && t->exc != NULL) {
+            ps_raise_exc(t->exc);
+        }
+    }
+}
+
+/* The outcome consumed the operand list: a later gather in the same frame
+   arms its own rows. */
+void ps_gather_drop(void *frame) {
+    int64_t out = 0;
+    for (int64_t i = 0; i < ps_gather_len; i++) {
+        if (ps_gathers[i].frame != frame) {
+            ps_gathers[out++] = ps_gathers[i];
+        }
+    }
+    ps_gather_len = out;
 }
 
 /* --- wait_for (stage D2) -------------------------------------------------- */
