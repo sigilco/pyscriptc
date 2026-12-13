@@ -457,7 +457,7 @@ class ProtocolsMixin:
     # ------------------------------------------------------------------
 
     def _exit_carrier_types(self, fn: ast.FunctionDef, args: list[ast.arg]) -> list[dict[str, Any] | None] | None:
-        """The carrier types an `__exit__` signature's parameters erase to.
+        """The carrier types an `__exit__`/`__aexit__` signature's parameters erase to.
 
         The `with` family passes three values to `__exit__`: the
         exception's class name (a string), the exception itself and a
@@ -470,7 +470,7 @@ class ProtocolsMixin:
         parameters are not in the recognized spellings), which keeps the
         ordinary annotation path.
         """
-        if fn.name != "__exit__":
+        if fn.name not in {"__exit__", "__aexit__"}:
             return None
         if len(args) != 3:
             return None
@@ -480,10 +480,17 @@ class ProtocolsMixin:
                 return None
             erased = _exit_annotation(arg.annotation)
             if erased is None:
-                return None
+                # Not a recognized carrier spelling: the parameter keeps the
+                # ordinary annotation path, so a mixture of the typeshed
+                # spellings and the legacy Optional[str] ones still erases
+                # the ones it can.
+                out.append(None)
+                continue
             slot = erased["carrier"]
             elem: dict[str, Any] = {"kind": "exc"} if slot == "exc_value" else {"kind": "str"}
             out.append(self._opt_type(elem, fn) if erased["optional"] else elem)
+        if all(entry is None for entry in out):
+            return None
         return out
 
 
