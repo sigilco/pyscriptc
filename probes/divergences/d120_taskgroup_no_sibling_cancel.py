@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# Divergence D120: the TaskGroup cancels the siblings of a failed child when
-# the join discovers the failure, not when the failing child finishes. This
-# probe creates the slow sibling first: the join is still awaiting it when
-# the fast child fails, so the sibling runs out where CPython aborts it.
-# Created the other way around the cancel lands in time and the output
-# byte-matches (the aggregation itself is exact either way: the
-# ExceptionGroup's message, count and items, issue #1750).
+# Divergence D120: a cancelled task stops at its next step without the
+# CancelledError raising inside its frame, so an `except CancelledError`
+# in the cancelled sibling does not run where CPython delivers the
+# exception at the suspension point. The cancel itself is exact: the
+# sibling never runs past its next suspension in either shape (the
+# discovery window closed with cancel-at-completion, issue #1750), and
+# the group's message, count and items byte-match.
 import asyncio
 
 
@@ -14,8 +14,12 @@ async def bad() -> int:
 
 
 async def slow() -> int:
-    await asyncio.sleep(0.2)
-    print("slow finished")
+    try:
+        await asyncio.sleep(0.2)
+        print("slow finished")
+    except asyncio.CancelledError:
+        print("slow cancelled")
+        raise
     return 1
 
 
