@@ -12,7 +12,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.coro import SLEEP_MARKER, TASK_CLASS, WAIT_FOR_MARKER, enabled
+from pyscriptc.coro import GATHER_MARKER, SLEEP_MARKER, TASK_CLASS, WAIT_FOR_MARKER, enabled
 from pyscriptc.ir import types_equal
 from pyscriptc.restlower._shared import (
     _as_float,
@@ -221,8 +221,22 @@ def _task_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
 def _asyncio_gather(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None, attr: str = ""
 ) -> dict[str, Any]:
+    """`await asyncio.gather(c1, ...)`: the children run as tasks on the
+    shared loop and the awaiting frame parks on all of them (issue #1812).
+
+    The gather never drives the loop itself: the frames are ordinary tasks
+    the running loop already owns, so a task created before the gather keeps
+    its handle across it, and the awaiter is a real suspension — cancel
+    delivery, deadlines and timeouts compose through it exactly the way
+    they compose through `await task`.
+    """
     if not node.args:
         lo.fail(node, "PS2003", "asyncio.gather expects at least 1 argument(s)")
+    if lo._coro_current() is None:
+        # CPython's gather outside a running loop raises RuntimeError on the
+        # spot; the compositional lowering needs a frame to park, so the
+        # module-level shape fences rather than diverging.
+        lo.fail(node, "PS2002", "asyncio.gather is only lowered inside a coroutine")
     # `return_exceptions=True` changes what CPython's gather answers (the
     # exceptions land in the list instead of propagating), so accepting the
     # keyword and dropping it would answer a list of results where CPython
@@ -235,7 +249,7 @@ def _asyncio_gather(
                 lo.fail(keyword.value, "PS2003", "asyncio.gather return_exceptions is not lowered")
             node.keywords = [kw for kw in node.keywords if kw.arg != "return_exceptions"]
     lo._reject_keywords(node)
-    frames: list[dict[str, Any]] = []
+    tasks: list[dict[str, Any]] = []
     elem: dict[str, Any] | None = None
     for arg in node.args:
         frame, frame_elem = _frame_of(lo, arg, "asyncio.gather")
@@ -243,20 +257,23 @@ def _asyncio_gather(
             elem = frame_elem
         elif not types_equal(elem, frame_elem):
             lo.fail(arg, "PS2002", "asyncio.gather takes coroutines of one result type")
-        # Pin each frame so the ready calls and the result reads name one
-        # coroutine per argument, not fresh allocations of the same call.
-        slot = lo._temp("gth")
+        # Pin the frame so the task wraps one coroutine object, and pin the
+        # task so the arm calls and the result reads name the same child.
+        frame_slot = lo._temp("gfr")
         frame_t = _node_type(frame)
-        lo.locals[slot] = frame_t
-        lo.prelude.append(_asg(slot, frame, span))
-        frames.append(_nm(slot, frame_t, span))
-    # No reset here: gather may run inside an outer loop (a gather within a
-    # coroutine), and resetting would drop the outer tasks' wait rows. The
-    # shared loop drives the new frames alongside whatever is already there.
-    for frame in frames:
-        _run_stmt(lo, span, "ps_loop_ready", [frame])
-    _run_stmt(lo, span, "ps_loop_run", [])
+        lo.locals[frame_slot] = frame_t
+        lo.prelude.append(_asg(frame_slot, frame, span))
+        task_t = _class_elem(TASK_CLASS, frame_elem)
+        task_slot = lo._temp("gtk")
+        lo.locals[task_slot] = task_t
+        task = lo._abi_call("asyncio", "create_task", [_nm(frame_slot, frame_t, span)], task_t, "ps_task_new", span)
+        lo.prelude.append(_asg(task_slot, task, span))
+        tasks.append(_nm(task_slot, task_t, span))
     assert elem is not None
-    # CPython's gather answers a list of the results in argument order
-    # (issue #1278), and the checker reads the same list.
-    return _list_lit([_field(frame, ".ps_result", elem, span) for frame in frames], elem, span)
+    # The marker carries the operand tasks; the coro pass expands it into
+    # the park-and-scan suspension. The awaited value is the list of the
+    # per-child result temps the continuation assigns (issue #1278 keeps
+    # the argument order), and the checker reads the same list.
+    call = _call_builtin(GATHER_MARKER, tasks, {"kind": "list", "elem": elem}, span)
+    call["gather"] = True
+    return call

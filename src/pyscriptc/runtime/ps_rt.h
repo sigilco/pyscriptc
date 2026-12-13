@@ -804,8 +804,6 @@ double ps_float_from_str(int64_t n, const char *p);
 
 /* ps_loop.c: the run-to-completion loop behind asyncio.run/sleep/gather. */
 void ps_loop_reset(void);
-void ps_loop_ready(void *frame);
-void ps_loop_run(void);
 void ps_loop_run_root(void *frame);
 void ps_loop_sleep(void *frame, double delay);
 void ps_loop_wait(void *child, void *parent);
@@ -851,6 +849,10 @@ int64_t ps_task_wait_for(void *task, double delay, void *frame);
    fired first (the caller raises TimeoutError, the task was cancelled).
    Clears the frame's rows either way. */
 int64_t ps_task_wait_outcome(void *task, void *frame);
+void ps_gather_arm(void *frame, void *task);
+int64_t ps_gather_park(void *frame);
+void ps_gather_failure(void *frame);
+void ps_gather_drop(void *frame);
 
 /* asyncio.timeout (#1813): the boxed deadline parameter, armed at the
    context entry over the running task; the cancel delivers into the
