@@ -1596,6 +1596,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         # assign keeps master's path: it lowers inside the
                         # entry with its readers in source order (E1).
                         and self.global_slots.get(stmt.target.id, {}).get("call")
+                        and not self.global_slots.get(stmt.target.id, {}).get("entry_init")
                     )
                 ) and not self._deferring:
                     # A Callable-annotated module name may bind a function
@@ -1721,7 +1722,11 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 # reads the name (the #502 case). The scan marked that slot;
                 # an entry-only call assign keeps master's path: it lowers
                 # inside the entry with its readers in source order (E1).
-                call_slot = is_call and self.global_slots.get(target, {}).get("call")
+                call_slot = (
+                    is_call
+                    and self.global_slots.get(target, {}).get("call")
+                    and not self.global_slots.get(target, {}).get("entry_init")
+                )
                 if (
                     not self._deferring
                     and not is_pattern_call2

@@ -218,6 +218,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
             if stmt.target.id in self.fn_nonlocals:
                 self.fail(stmt, "PS2002", f"nonlocal {stmt.target.id} cannot be annotated")
+            if stmt.value is not None and self.function == self.entry_fn_name and stmt.target.id in self.global_slots:
+                # The entry-sequenced module call assign (#1715): the slot
+                # the body readers consult is written here, at the textual
+                # position, exactly like the unannotated shape.
+                return self._assign_global(stmt, stmt.target.id, span)
             typ = self._annotation(stmt.annotation)
             if isinstance(stmt.value, ast.Name) and (const := self._module_const_container(stmt.value)) is not None:
                 name, ctyp = const
