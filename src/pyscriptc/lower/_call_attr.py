@@ -21,6 +21,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import t_leaf
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS, method_spec
+from pyscriptc.coro import SEND
 from pyscriptc.ir import type_key, types_equal
 from pyscriptc.lower._annotations import _type_slug
 from pyscriptc.lower._core import (
@@ -969,6 +970,24 @@ class CallAttrMixin:
             # and its own awaitable, exactly as on the concrete frame class.
             if node.args or node.keywords:
                 self.fail(node, "PS2003", f"{method} takes no arguments")
+            return receiver
+        if self.classes.get(class_name, {}).get("agen") and method == "asend":
+            # The send half of the synthetic cross-unit type: one pinned
+            # field write plus the identity answer, exactly the body the
+            # concrete frame class emits — the slot sits at the index the
+            # synthetic layout declares, which the acceptance proof showed
+            # is the frame's own layout. The value crosses in the
+            # annotation's send type; the proof showed the frame's live
+            # yield reads the same type.
+            send_t = self.classes[class_name].get("send", {})
+            if len(node.args) != 1 or node.keywords:
+                self.fail(node, "PS2003", "asend takes one positional value")
+            value = self._expr(node.args[0])
+            if not types_equal(value["type"], send_t):
+                self.fail(node, "PS1003", f"asend takes {_show(send_t)}")
+            self.prelude.append(
+                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), SEND, dict_to_node(value), _mk_span(span)))
+            )
             return receiver
         if class_name not in self.classes:
             self.fail(node, "PS2002", f"{class_name} did not lower")

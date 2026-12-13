@@ -3079,10 +3079,10 @@ class _Frame:
         for plan in self.plans.values():
             if plan.frame == child_frame and plan.kind == "async_generator":
                 consume = True
-        if child_frame.startswith("coro.aiter."):
-            # A frame held through the `AsyncIterator[T]` protocol type: no
-            # plan in this unit names it, but the pinned prefix puts the
-            # round flag at the same offset the synthetic class declares.
+        if child_frame.startswith(("coro.aiter.", "coro.agen.")):
+            # A frame held through the synthetic protocol type: no plan in
+            # this unit names it, but the pinned prefix puts the round flag
+            # at the same offset the synthetic class declares.
             consume = True
         if consume:
             # Consume the round: the value is read, so the ready flag
@@ -3111,7 +3111,7 @@ class _Frame:
             return self._await_result_type(str(child_t.get("name", "")))
         except CoroError:
             pass
-        if str(child_t.get("name", "")).startswith("coro.aiter."):
+        if str(child_t.get("name", "")).startswith(("coro.aiter.", "coro.agen.")):
             return child_t.get("elem")
         return None
 
