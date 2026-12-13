@@ -185,7 +185,12 @@ def test_aliased_str_field_with_default_populates_from_the_wire(tmp_path: Path) 
         tmp_path,
         "aliased_default.py",
         ALIAS_DEFAULT
-        % 'c: Cfg = json.loads(\'{"runMode": "hi", "count": 3}\')\nprint(c.mode, c.count)\nc2: Cfg = json.loads(\'{"count": 1}\')\nprint(c2.mode, c2.count)\n',
+        % (
+            'c: Cfg = json.loads(\'{"runMode": "hi", "count": 3}\')\n'
+            "print(c.mode, c.count)\n"
+            'c2: Cfg = json.loads(\'{"count": 1}\')\n'
+            "print(c2.mode, c2.count)\n"
+        ),
     )
     assert got[0] == b"hi 3\na-much-longer-default 1\n"
     assert got[2] == 0
