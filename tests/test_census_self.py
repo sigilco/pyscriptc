@@ -413,7 +413,8 @@ def test_self_census_ballpark() -> None:
     # ps_loop.c/ps_async.c and the sibling-cancel walk measure 115,041, and
     # the entry-sequenced module slots (#1715) ride inside it, so the
     # ceiling moves to 116k.
-    assert 11_000 <= census["lines"] <= 116_000
+    # field aliases (#1838): measures 116,015, so the ceiling moves to 117k.
+    assert 11_000 <= census["lines"] <= 117_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

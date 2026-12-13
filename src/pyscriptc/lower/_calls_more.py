@@ -568,6 +568,17 @@ class CallsMoreMixin:
             self.fail(node, "PS2002", f"{what} model {name} has no fields to parse into")
         if len(fields) > 255:
             self.fail(node, "PS2002", f"{what} model {name} has more than 255 fields")
+        wire_names: dict[str, str] = {}
+        for field in fields:
+            wire = _json_wire_key(field)
+            owner = wire_names.get(wire)
+            if owner is not None and owner != str(field["name"]):
+                self.fail(
+                    node,
+                    "PS2002",
+                    f"{what} model {name} keys {owner} and {field['name']} share the wire name '{wire}' (issue #1838)",
+                )
+            wire_names[wire] = str(field["name"])
         for field in fields:
             ftype = field["type"]
             fkind = _type_kind(ftype)
@@ -665,7 +676,7 @@ class CallsMoreMixin:
                     )
                 short = str(entry.get("name") or "").rsplit(".", 1)[-1]
                 if short == "Field":
-                    known = {"ge", "gt", "le", "lt", "min_length", "max_length", "pattern"}
+                    known = {"ge", "gt", "le", "lt", "min_length", "max_length", "pattern", "alias"}
                     for key in entry.get("kwargs", {}):
                         if key not in known:
                             self.fail(
@@ -675,6 +686,14 @@ class CallsMoreMixin:
                                 "which is not lowered; the constraint slice covers ge/gt/le/lt, the "
                                 "length bounds and pattern (issue #1666)",
                             )
+                    alias = entry.get("kwargs", {}).get("alias")
+                    if alias is not None and not (isinstance(alias, str) and alias):
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} carries an alias that is not a non-empty "
+                            "str constant (issue #1838)",
+                        )
                 elif short in {"Ge", "Gt", "Le", "Lt"}:
                     for carg in entry.get("args") or []:
                         if isinstance(carg, dict):
@@ -879,6 +898,22 @@ class CallsMoreMixin:
             _t_list(_t_leaf(elem)),
             span,
         )
+
+
+def _json_wire_key(field: dict[str, Any]) -> str:
+    """The wire key one model field parses and writes (issue #1838): the
+    `Field(alias=)` spelling renames the key both directions; without it
+    the key is the field name."""
+
+    for entry in field.get("annotated") or []:
+        if not isinstance(entry, dict) or entry.get("form") != "call":
+            continue
+        if str(entry.get("name") or "").rsplit(".", 1)[-1] != "Field":
+            continue
+        alias = entry.get("kwargs", {}).get("alias")
+        if isinstance(alias, str) and alias:
+            return alias
+    return str(field["name"])
 
 
 def _type_name(typ: dict[str, Any]) -> str:
