@@ -258,9 +258,51 @@ def _request_record(
     )
 
 
+def _emit_sse_open(
+    lo: Any,
+    node: ast.Call,
+    span: dict[str, Any],
+    url: ast.expr,
+    data: ast.expr | None,
+    headers: ast.expr | None,
+    method: ast.expr | None,
+) -> dict[str, Any]:
+    """sse_open(url, data=None, headers=None, method=None) -> SseStream.
+
+    Compile-native extension over the urllib transport (issue #1835): the
+    same spellings as urlopen minus the timeout — a stream has no transfer
+    deadline — answering the incremental reader instead of the buffered
+    response. The header block rendering is the urlopen one's, so a caller
+    passes `{"Accept": "text/event-stream"}` the way it already would.
+    """
+    url_arg = lo._expr(url)
+    if _node_type_kind(url_arg) != "str":
+        lo.fail(node, "PS1003", "sse_open url is " + _show(_node_type(url_arg)) + ", expected str")
+    body = _bytes_arg(lo, data, "sse_open data") if data is not None else None
+    header_block = _headers_arg(lo, headers, "sse_open headers") if headers is not None else None
+    method_arg = _method_arg(lo, method, "sse_open method") if method is not None else None
+    if method_arg is None:
+        method_arg = _const_text("POST" if body is not None else "GET", "str", _node_span(url_arg))
+    empty_bytes = _const_text("", "bytes", span)
+    empty_str = _const_text("", "str", span)
+    # ps_sse_open(url, method, headers, body) — the runtime's own order.
+    args = [
+        url_arg,
+        method_arg,
+        header_block or empty_str,
+        body or empty_bytes,
+    ]
+    return lo._abi_call("urllib.request", "sse_open", args, _class("SseStream"), "ps_sse_open", span)
+
+
 def _urllib_request_call(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
 ) -> dict[str, Any]:
+    if attr == "sse_open":
+        fields = _split_args(lo, node, "sse_open", ("headers", "method"))
+        if fields["timeout"] is not None:
+            lo.fail(node, "PS2003", "sse_open keyword timeout is not lowered (a stream has no transfer deadline)")
+        return _emit_sse_open(lo, node, span, fields["url"], fields["data"], fields["headers"], fields["method"])
     if attr == "urlopen":
         fields = _split_args(lo, node, "urlopen", ("headers",))
         if fields["headers"] is not None:

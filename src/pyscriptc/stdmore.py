@@ -1263,7 +1263,7 @@ MODULE_CLASSES: dict[str, tuple[str, ...]] = {
     "csv": ("CsvWriter", "CsvDictWriter"),
     "argparse": ("ArgParser", "Namespace", "SubParsers"),
     "logging": ("Logger",),
-    "urllib.request": ("HttpRequest", "HttpResponse"),
+    "urllib.request": ("HttpRequest", "HttpResponse", "SseStream"),
     "urllib.error": ("HTTPError", "URLError"),
     "queue": ("Queue", "Empty", "Full"),
     "asyncio": ("CancelledError", "AsyncProcess", "StreamReader", "StreamWriter", "Server"),
@@ -1415,6 +1415,10 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
         ("headers", _S),
         ("body", _BY),
     ],
+    # The SSE stream (issue #1835) is a runtime-owned pointer record: the
+    # worker thread, the line buffer and the curl handle live behind it,
+    # so the record itself carries no visible fields.
+    "SseStream": [],
     # HTTPError keeps the response the server sent: the body stays readable
     # through read(), the status is the .code CPython puts on the error.
     "HTTPError": [
@@ -1523,6 +1527,7 @@ PTR_CLASSES: frozenset[str] = (
         "Deque",
         "HttpRequest",
         "HttpResponse",
+        "SseStream",
         "SelectorKey",
         "TextIO",
         "ThreadCall",
@@ -1702,6 +1707,12 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "getcode": sig([], _I, "ps_http_getcode"),
         "info": sig([], _S, "ps_http_info"),
         "read": sig([], _BY, "ps_http_read"),
+    },
+    "SseStream": {
+        # readline mirrors CPython's file spelling: the newline is kept,
+        # so a blank keepalive answers "\n" and only EOF answers empty.
+        "readline": sig([], _S, "ps_sse_read_line"),
+        "close": sig([], _N, "ps_sse_close"),
     },
     "HttpRequest": {},
     # The http.server handler surface (issue #1270, slice 2). The methods
@@ -2390,7 +2401,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "queue" and member in {"Queue", "LifoQueue", "SimpleQueue", "Empty", "Full"}:
         return True
-    if module == "urllib.request" and member in {"urlopen", "Request"}:
+    if module == "urllib.request" and member in {"urlopen", "Request", "sse_open"}:
         return True
     if module == "selectors" and member in {"DefaultSelector", "SelectorKey"}:
         return True

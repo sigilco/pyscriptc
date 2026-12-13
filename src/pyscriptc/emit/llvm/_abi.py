@@ -874,6 +874,10 @@ class AbiMixin(EmitterBase):
                     # The logger record (issue #1334): the runtime owns the
                     # name, so the value is the record pointer.
                     "Logger",
+                    # The SSE stream (issue #1835): the worker thread, the
+                    # line buffer and the curl handle live in the runtime
+                    # record, so the value is its pointer.
+                    "SseStream",
                 }
                 or symbol.startswith("ps_ffi_")
                 # boxed:begin

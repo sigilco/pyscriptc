@@ -3,7 +3,7 @@
 # the response exposes status/headers/body with getcode/info/read shims, and
 # Request carries the request fields. Everything else in urllib.request
 # stays fenced at the call site.
-__all__ = ["Request", "urlopen", "HTTPResponse", "HttpRequest", "HttpResponse"]
+__all__ = ["Request", "urlopen", "sse_open", "HTTPResponse", "HttpRequest", "HttpResponse", "SseStream"]
 
 
 class HttpRequest:
@@ -43,3 +43,19 @@ HTTPResponse = HttpResponse
 def urlopen(
     url: str | HttpRequest, data: bytes | None = None, timeout: float = 0.0
 ) -> HttpResponse: ...
+
+
+# The compile-native event-stream reader (issue #1835): same spellings as
+# urlopen minus the timeout, answering the incremental stream. readline
+# mirrors the file spelling — newline kept, empty at EOF.
+class SseStream:
+    def readline(self) -> str: ...
+    def close(self) -> None: ...
+
+
+def sse_open(
+    url: str,
+    data: bytes | None = None,
+    headers: dict[str, str] | None = None,
+    method: str | None = None,
+) -> SseStream: ...

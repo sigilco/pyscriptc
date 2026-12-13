@@ -97,6 +97,10 @@ _THREAD_SYMBOLS = (
 # runtime units exactly when the link line gains libcurl, so a program that
 # does not link libcurl never references a curl symbol.
 PS_HTTP_CURL_SYMBOL = "@ps_http_request("
+# The SSE client's incremental reads ride the same libcurl transport
+# (issue #1835): a program spelling one links curl exactly like the
+# buffered client does.
+PS_SSE_SYMBOL = "@ps_sse_open("
 PS_CURL_DYNAMIC_ENV = "PSC_CURL_DYNAMIC"
 PS_HAVE_CURL_DEFINE = "PSC_HAVE_CURL"
 # The zlib define of the archive runtime (issue #1241): the driver compiles
@@ -106,7 +110,7 @@ PS_HAVE_ZLIB_DEFINE = "PSC_HAVE_ZLIB"
 
 def _http_client_reachable(text: str) -> bool:
     """The emitted IR calls the HTTP client."""
-    return PS_HTTP_CURL_SYMBOL in text
+    return PS_HTTP_CURL_SYMBOL in text or PS_SSE_SYMBOL in text
 
 
 # The archive open symbols (#1241): the compressed members of a `.tar.gz`
