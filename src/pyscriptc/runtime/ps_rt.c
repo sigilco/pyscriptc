@@ -423,6 +423,119 @@ PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *exc
     return e;
 }
 
+/* except* splitting (PEP 654): the matched part of an exception under a
+   type filter, with the unmatched remainder written back. A group recurses
+   item by item and both sides rebuild as filtered copies of the original
+   group records, so the nesting shape is preserved on both sides; the copy
+   keeps the original message but its class is recomputed from the contents,
+   exactly the way CPython rederives ExceptionGroup vs BaseExceptionGroup
+   (a copy holding only Exception-derived items is an ExceptionGroup).
+   A non-group input matches whole or not at all; the matched bare exception
+   is wrapped in a fresh one-item group with an empty message, the shape
+   CPython binds under except*. */
+static int32_t ps_exc_star_group_code(PsExc **items, int64_t n) {
+    int32_t base = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (!ps_exc_isa(items[i]->code, PS_EXCEPTION)) {
+            base = 1;
+        }
+    }
+    return base != 0 ? PS_BASEEXCEPTIONGROUP : PS_EXCEPTIONGROUP;
+}
+
+static PsExc *ps_exc_group_copy(PsExc *orig, PsExc **items, int64_t n) {
+    int32_t code = ps_exc_star_group_code(items, n);
+    PsExc *copy = ps_exc_make(code, orig->message.len, orig->message.data);
+    int64_t *slots = malloc((size_t)(n + 1) * sizeof(int64_t));
+    if (slots == NULL) {
+        abort();
+    }
+    slots[0] = n;
+    for (int64_t i = 0; i < n; i++) {
+        slots[i + 1] = (int64_t)items[i];
+    }
+    copy->payload = slots;
+    return copy;
+}
+
+static int ps_exc_star_match_any(int32_t code, const int32_t *codes, int64_t ncodes) {
+    for (int64_t i = 0; i < ncodes; i++) {
+        if (ps_exc_isa(code, codes[i])) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static PsExc *ps_exc_star_split_rec(PsExc *e, const int32_t *codes, int64_t ncodes, PsExc **remainder) {
+    if (!ps_exc_isa(e->code, PS_BASEEXCEPTIONGROUP)) {
+        if (ps_exc_star_match_any(e->code, codes, ncodes)) {
+            *remainder = NULL;
+            return e;
+        }
+        *remainder = e;
+        return NULL;
+    }
+    int64_t *slots = (int64_t *)e->payload;
+    int64_t n = slots != NULL ? slots[0] : 0;
+    PsExc **mitems = malloc((size_t)(n > 0 ? n : 1) * sizeof(PsExc *));
+    PsExc **ritems = malloc((size_t)(n > 0 ? n : 1) * sizeof(PsExc *));
+    if (mitems == NULL || ritems == NULL) {
+        abort();
+    }
+    int64_t nm = 0;
+    int64_t nr = 0;
+    for (int64_t i = 0; i < n; i++) {
+        PsExc *child_rem = NULL;
+        PsExc *child_match = ps_exc_star_split_rec((PsExc *)slots[i + 1], codes, ncodes, &child_rem);
+        if (child_match != NULL) {
+            mitems[nm++] = child_match;
+        }
+        if (child_rem != NULL) {
+            ritems[nr++] = child_rem;
+        }
+    }
+    PsExc *matched = NULL;
+    if (nm > 0) {
+        matched = ps_exc_group_copy(e, mitems, nm);
+    }
+    *remainder = NULL;
+    if (nr > 0) {
+        *remainder = ps_exc_group_copy(e, ritems, nr);
+    }
+    free(mitems);
+    free(ritems);
+    return matched;
+}
+
+void ps_exc_star_split(PsExc *e, const int32_t *codes, int64_t ncodes, PsExc **matched, PsExc **remainder) {
+    *matched = NULL;
+    *remainder = NULL;
+    if (e == NULL) {
+        return;
+    }
+    PsExc *rem = NULL;
+    PsExc *m = ps_exc_star_split_rec(e, codes, ncodes, &rem);
+    if (m != NULL && !ps_exc_isa(m->code, PS_BASEEXCEPTIONGROUP)) {
+        /* A bare exception matched whole: the binding wraps it in a fresh
+           one-item group with an empty message, its class recomputed the
+           same way a split copy is. */
+        PsExc *wrap_items[1] = {m};
+        int32_t wcode = ps_exc_star_group_code(wrap_items, 1);
+        PsExc *wrap = ps_exc_make(wcode, 0, NULL);
+        int64_t *slots = malloc(2 * sizeof(int64_t));
+        if (slots == NULL) {
+            abort();
+        }
+        slots[0] = 1;
+        slots[1] = (int64_t)m;
+        wrap->payload = slots;
+        m = wrap;
+    }
+    *matched = m;
+    *remainder = rem;
+}
+
 /* `.exceptions` on a group reads the copied payload back as a fresh list
    of the same records: mutation of the list cannot reach the record, but
    the items themselves are the identical objects CPython's tuple holds.

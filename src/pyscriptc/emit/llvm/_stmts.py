@@ -276,34 +276,39 @@ class StmtsMixin(EmitterBase):
         self.block(hand_l)
         merge_l = self.fresh("try.merge")
         ret_l = self.fresh("try.ret")
-        ecode = self._call_ret("i32", "ps_exc_code", [])
-        for index, handler in enumerate(_items(stmt, "handlers")):
-            take_l = self.fresh(f"try.h{index}")
-            miss_l = self.fresh("try.miss")
-            cond = self._exc_match(ecode, dict_to_dict(handler))
-            self.line(f"br i1 {cond}, label %{take_l}, label %{miss_l}")
-            self.terminated = True
-            self.block(take_l)
-            slot = _opt_excslot(handler)
-            if slot is not None:
-                if slot not in self.slots:
-                    # A slot the outline never packed: the compile must
-                    # answer with a diagnostic, not a KeyError traceback
-                    # (#530). The used-name walk packs every handler
-                    # excslot, so this is a last resort.
-                    raise IRError(f"except handler slot {slot} is not packed")
-                # `except E as e` binding (or a bare-raise temp slot).
-                self._abi_decl("ps_exc_current", "ptr", [])
-                current = self._call_ret("ptr", "ps_exc_current", [])
-                self.line(f"store ptr {current}, ptr {self.slots[slot][0]}")
-            self.emit_body(_items(handler, "body"))
-            if not self.terminated:
-                self.line(f"br label %{merge_l}")
+        handlers_all = _items(stmt, "handlers")
+        star = any(isinstance(h, dict) and h.get("star") for h in handlers_all)
+        if star:
+            self._emit_star_handlers(stmt, handlers_all, merge_l)
+        if not star:
+            ecode = self._call_ret("i32", "ps_exc_code", [])
+            for index, handler in enumerate(handlers_all):
+                take_l = self.fresh(f"try.h{index}")
+                miss_l = self.fresh("try.miss")
+                cond = self._exc_match(ecode, dict_to_dict(handler))
+                self.line(f"br i1 {cond}, label %{take_l}, label %{miss_l}")
                 self.terminated = True
-            self.block(miss_l)
-        self.line("call void @ps_reraise() noreturn")
-        self.line("unreachable")
-        self.terminated = True
+                self.block(take_l)
+                slot = _opt_excslot(handler)
+                if slot is not None:
+                    if slot not in self.slots:
+                        # A slot the outline never packed: the compile must
+                        # answer with a diagnostic, not a KeyError traceback
+                        # (#530). The used-name walk packs every handler
+                        # excslot, so this is a last resort.
+                        raise IRError(f"except handler slot {slot} is not packed")
+                    # `except E as e` binding (or a bare-raise temp slot).
+                    self._abi_decl("ps_exc_current", "ptr", [])
+                    current = self._call_ret("ptr", "ps_exc_current", [])
+                    self.line(f"store ptr {current}, ptr {self.slots[slot][0]}")
+                self.emit_body(_items(handler, "body"))
+                if not self.terminated:
+                    self.line(f"br label %{merge_l}")
+                    self.terminated = True
+                self.block(miss_l)
+            self.line("call void @ps_reraise() noreturn")
+            self.line("unreachable")
+            self.terminated = True
         self.block(cont_l)
         flow = self._load("i32", self.flow_ptr)
         leave = self.tmp()
@@ -356,6 +361,94 @@ class StmtsMixin(EmitterBase):
         self.block(ret_l)
         self._emit_propagated_return()
         self.block(merge_l)
+
+    def _emit_star_handlers(self, stmt: dict[str, Any], handlers: list[dict[str, Any]], merge_l: str) -> None:
+        """except* dispatch (PEP 654): each handler in turn splits the
+        propagating exception into the part its type matches — a filtered
+        group copy the body binds — and the remainder the next handler
+        sees. Whatever no handler claimed re-raises as the remainder."""
+        self._abi_decl("ps_exc_current", "ptr", [])
+        self._abi_decl("ps_exc_star_split", "void", ["ptr", "ptr", "i64", "ptr", "ptr"])
+        self._abi_decl("ps_raise_exc", "void", ["ptr"])
+        cur_slot = self.tmp()
+        m_slot = self.tmp()
+        r_slot = self.tmp()
+        self.line(f"{cur_slot} = alloca ptr")
+        self.line(f"{m_slot} = alloca ptr")
+        self.line(f"{r_slot} = alloca ptr")
+        cur0 = self._call_ret("ptr", "ps_exc_current", [])
+        self.line(f"store ptr {cur0}, ptr {cur_slot}")
+        count = len(handlers)
+        chk_labels = [self.fresh(f"star.chk{index}") for index in range(count + 1)]
+        for index, handler in enumerate(handlers):
+            chk_l = chk_labels[index]
+            split_l = self.fresh(f"star.split{index}")
+            take_l = self.fresh(f"star.take{index}")
+            next_l = chk_labels[index + 1]
+            self.line(f"br label %{chk_l}")
+            self.terminated = True
+            self.block(chk_l)
+            # The current remainder rides the memory slot, not the pending
+            # one: a handler body may raise over it.
+            curv = self.tmp()
+            self.line(f"{curv} = load ptr, ptr {cur_slot}")
+            isn = self.tmp()
+            self.line(f"{isn} = icmp eq ptr {curv}, null")
+            self.line(f"br i1 {isn}, label %{merge_l}, label %{split_l}")
+            self.terminated = True
+            self.block(split_l)
+            codes: list[int] = []
+            names = handler.get("exc", []) if isinstance(handler, dict) else []
+            for nm in names:
+                wanted = EXCEPTIONS.get(nm)
+                if wanted is None:
+                    wanted = RESERVED_EXCEPTIONS.get(nm)
+                if wanted is not None:
+                    codes.append(wanted)
+            for number in handler.get("codes", []) if isinstance(handler, dict) else []:
+                if number >= USER_EXC_BASE and number not in codes:
+                    codes.append(number)
+            gv = f"@.star.codes.{self.star_n}"
+            self.star_n += 1
+            pieces = ", ".join(f"i32 {c}" for c in codes)
+            self.globals.append(f"{gv} = private constant [{len(codes)} x i32] [{pieces}]")
+            self.line(
+                f"call void @ps_exc_star_split(ptr {curv}, ptr {gv}, i64 {len(codes)}, ptr {m_slot}, ptr {r_slot})"
+            )
+            mv = self.tmp()
+            self.line(f"{mv} = load ptr, ptr {m_slot}")
+            rv = self.tmp()
+            self.line(f"{rv} = load ptr, ptr {r_slot}")
+            self.line(f"store ptr {rv}, ptr {cur_slot}")
+            hasm = self.tmp()
+            self.line(f"{hasm} = icmp ne ptr {mv}, null")
+            self.line(f"br i1 {hasm}, label %{take_l}, label %{next_l}")
+            self.terminated = True
+            self.block(take_l)
+            slot = _opt_excslot(handler)
+            if slot is not None:
+                if slot not in self.slots:
+                    raise IRError(f"except handler slot {slot} is not packed")
+                self.line(f"store ptr {mv}, ptr {self.slots[slot][0]}")
+            self.emit_body(_items(handler, "body"))
+            if not self.terminated:
+                self.line(f"br label %{next_l}")
+                self.terminated = True
+        final_l = chk_labels[count]
+        prop_l = self.fresh("star.prop")
+        self.line(f"br label %{final_l}")
+        self.terminated = True
+        self.block(final_l)
+        curv = self.tmp()
+        self.line(f"{curv} = load ptr, ptr {cur_slot}")
+        isn = self.tmp()
+        self.line(f"{isn} = icmp eq ptr {curv}, null")
+        self.line(f"br i1 {isn}, label %{merge_l}, label %{prop_l}")
+        self.terminated = True
+        self.block(prop_l)
+        self.line(f"call void @ps_raise_exc(ptr {curv}) noreturn")
+        self.line("unreachable")
+        self.terminated = True
 
     def _emit_outline(self, body: list[dict[str, Any]]) -> tuple[str, list[str]]:
         """Emit the try body as its own function.

@@ -83,11 +83,6 @@ MUST_FENCE: list[tuple[str, str, tuple[str, ...]]] = [
         "            return 0\n",
         ("PS2002",),
     ),
-    (
-        "try-star",
-        "def f() -> int:\n    try:\n        return 1\n    except* ValueError:\n        return 2\n",
-        ("PS2002",),
-    ),
     ("type-alias-stmt", "type X = int\n\ndef f() -> int:\n    return 1\n", ("PS2002",)),
     ("class-metaclass", "class A(metaclass=type):\n    pass\n", ("PS1203",)),
     ("nested-class", "class A:\n    class B:\n        pass\n", ("PS1204",)),

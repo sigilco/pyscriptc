@@ -84,6 +84,7 @@ class CoreMixin(EmitterBase):
         self.try_depth = 0
         self.outline_depth = 0
         self.outline_n = 0
+        self.star_n = 0
         self.outline_lines: list[str] = []
         self.slot_order: list[str] = []
         self.slot_types: dict[str, dict[str, Any]] = {}
