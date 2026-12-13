@@ -1,0 +1,177 @@
+"""The pure-Python half of the compile-native model layer.
+
+One `pyscriptc` package ships both sides of the superset spellings: under
+CPython these implementations run as ordinary Python — validation is real,
+not a no-op — and the compiler recognizes the identical calls and lowers
+them natively. The same file, the same semantics, both worlds.
+
+The spellings:
+
+- `typed_loads(Model, text)` parses a JSON document into the dataclass
+  shape: unknown wire keys are skipped at any depth, a missing required
+  field raises ValueError, defaults fill when the key is absent, explicit
+  null parses into an optional as None, and validators weave after the
+  parse — the typed-parse contract the compiled side pins byte-for-byte.
+- `Field(alias=...)` inside `Annotated` metadata renames the wire key
+  both directions; the parse is alias-only, pydantic's default.
+- `AfterValidator(fn)` inside `Annotated` metadata runs `fn` on the
+  parsed value; the return replaces it, a raise propagates.
+"""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import typing
+from dataclasses import MISSING
+from typing import Any
+
+
+class Field:
+    """Wire-shape metadata for a model field, spelled inside Annotated.
+
+    A pure marker under CPython — the dataclass never sees it — and the
+    metadata `typed_loads` reads for the wire key rename. Only `alias` is
+    a spelled argument today; the constraint slice (ge/gt/le/lt, length
+    bounds, pattern) is compile-side issue #1666.
+    """
+
+    def __init__(self, alias: str | None = None, **kwargs: Any) -> None:
+        if kwargs:
+            unknown = next(iter(kwargs))
+            raise TypeError(f"Field() got an unsupported keyword argument {unknown!r}")
+        self.alias = alias
+
+
+class AfterValidator:
+    """A validator spelled inside Annotated metadata: run after the parse.
+
+    Wraps the bare function; the metadata carries the instance, and both
+    the pure-Python hydrate and the compiled parse weave the call.
+    """
+
+    def __init__(self, fn: Any) -> None:
+        self.fn = fn
+
+
+def _wire_meta(hint: Any) -> tuple[Any, str | None, list[Any]]:
+    """Split an Annotated hint into (bare type, alias, validators)."""
+    alias = None
+    validators: list[Any] = []
+    bare = hint
+    if typing.get_origin(hint) is not None and hasattr(hint, "__metadata__"):
+        # Annotated[...] — the origin of an Annotated form is the bare type,
+        # and __metadata__ carries the extras in spelling order.
+        bare = hint.__origin__
+        for entry in hint.__metadata__:
+            if isinstance(entry, Field) and entry.alias is not None:
+                alias = entry.alias
+            elif isinstance(entry, AfterValidator):
+                validators.append(entry.fn)
+    return bare, alias, validators
+
+
+def _is_optional(bare: Any) -> tuple[bool, Any]:
+    """(True, inner) when the type is `X | None` with exactly one other arm."""
+    if typing.get_origin(bare) is typing.Union or (hasattr(typing, "UnionType") and isinstance(bare, getattr(typing, "UnionType", type(None)))):
+        arms = [arm for arm in typing.get_args(bare)]
+        nones = [arm for arm in arms if arm is type(None)]
+        rest = [arm for arm in arms if arm is not type(None)]
+        if nones and len(rest) == 1:
+            return True, rest[0]
+    return False, bare
+
+
+def _hydrate_value(value: Any, bare: Any, what: str) -> Any:
+    """Parse one wire value into the annotated type, the typed-parse rules."""
+    optional, inner = _is_optional(bare)
+    if value is None:
+        if optional:
+            return None
+        raise ValueError(f"{what}: null does not parse into a required field")
+    if optional:
+        bare = inner
+
+    origin = typing.get_origin(bare)
+    if bare is bool:
+        if type(value) is not bool:
+            raise ValueError(f"{what}: expected true or false")
+        return value
+    if bare is int:
+        # bool is an int subclass in CPython; the wire type is exact.
+        if type(value) is not int:
+            raise ValueError(f"{what}: expected an integer")
+        return value
+    if bare is float:
+        if type(value) not in (int, float) or type(value) is bool:
+            raise ValueError(f"{what}: expected a number")
+        return float(value)
+    if bare is str:
+        if type(value) is not str:
+            raise ValueError(f"{what}: expected a string")
+        return value
+    if origin is list:
+        if type(value) is not list:
+            raise ValueError(f"{what}: expected a list")
+        (elem_type,) = typing.get_args(bare) or (Any,)
+        return [_hydrate_value(item, elem_type, what) for item in value]
+    if dataclasses.is_dataclass(bare) and isinstance(bare, type):
+        if type(value) is not dict:
+            raise ValueError(f"{what}: expected an object")
+        return _hydrate_model(bare, value)
+    if origin is typing.Union:
+        # The union arms try in spelling order; the first arm the document
+        # parses into answers. Discriminated tagging is the compiled side's
+        # fast path over the same outcome.
+        for arm in typing.get_args(bare):
+            if arm is type(None):
+                continue
+            try:
+                return _hydrate_value(value, arm, what)
+            except ValueError:
+                continue
+        raise ValueError(f"{what}: the document parses into no union arm")
+    # An unannotated or Any field passes the wire value through untouched.
+    return value
+
+
+def _hydrate_model(model: type, document: dict[str, Any]) -> Any:
+    hints = typing.get_type_hints(model, include_extras=True)
+    kwargs: dict[str, Any] = {}
+    for f in dataclasses.fields(model):
+        hint = hints.get(f.name, Any)
+        bare, alias, validators = _wire_meta(hint)
+        key = alias if alias is not None else f.name
+        if key not in document:
+            if f.default is not MISSING:
+                kwargs[f.name] = f.default
+                continue
+            if f.default_factory is not MISSING:  # type: ignore[comparison-overlap]
+                kwargs[f.name] = f.default_factory()  # type: ignore[misc]
+                continue
+            # An absent optional fills as None — the explicit-null shape
+            # and the absent key answer the same value.
+            optional, _ = _is_optional(bare)
+            if optional:
+                kwargs[f.name] = None
+                continue
+            raise ValueError(f"{model.__name__}.{f.name}: required field missing from the document")
+        value = _hydrate_value(document[key], bare, f"{model.__name__}.{f.name}")
+        for fn in validators:
+            value = fn(value)
+        kwargs[f.name] = value
+    return model(**kwargs)
+
+
+def typed_loads(model: type, text: str | bytes) -> Any:
+    """Parse a JSON document into the dataclass shape, the typed-parse rules.
+
+    Unknown wire keys are skipped at any depth; a missing required field,
+    a mistyped value, a non-object document and malformed JSON all raise
+    ValueError, the json error family. Validators spelled in Annotated
+    metadata run after their field parses.
+    """
+    document = json.loads(text)
+    if type(document) is not dict:
+        raise ValueError(f"{model.__name__}: the document is not an object")
+    return _hydrate_model(model, document)
