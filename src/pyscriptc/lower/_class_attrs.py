@@ -33,6 +33,7 @@ from typing import Any
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _assign, _mk_type
+from pyscriptc.lower._expr import _setitem_node
 from pyscriptc.stdmore import PTR_CLASSES
 
 # The prefix of a synthesized class-attribute initializer. The name is
@@ -215,6 +216,29 @@ class ClassAttrsMixin:
                 span = span_of(stmt, self.filename)
                 value_node = stmt.value
                 if value_node is None:
+                    continue
+                if isinstance(stmt, ast.Assign) and isinstance(stmt.targets[0], ast.Subscript):
+                    # A mutation of a table the body bound earlier: the
+                    # container loads through its slot (a read of the newest
+                    # binding, exactly like the class-local reads), the index
+                    # and the value lower in this scope, and the store writes
+                    # through the reference — the attribute keeps naming the
+                    # one mutated object, so no store-back.
+                    target = stmt.targets[0]
+                    try:
+                        ctype = types.get(attr)
+                        if ctype is None:
+                            self.fail(stmt, "PS1204", f"a class body mutation of an unbound name {attr}")
+                        container = self._class_attr_read(node.name, attr, ctype, span)
+                        index = self._expr(target.slice, None)
+                        value = self._expr(value_node, None)
+                    except Fence as exc:
+                        fences.append(exc)
+                        self.caught.append(exc)
+                        continue
+                    body.extend(self.prelude)
+                    self.prelude = []
+                    body.append(_setitem_node(container, index, value, span))
                     continue
                 want = self._class_attr_value_type(stmt)
                 try:

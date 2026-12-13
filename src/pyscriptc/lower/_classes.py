@@ -260,6 +260,26 @@ def _record_kind(record: dict[str, Any]) -> str:
     return kind
 
 
+def _substitute_name(node: ast.stmt, name: str, replacement: ast.expr) -> ast.stmt:
+    """One body copy of a compile-time-unrolled loop with the loop variable's
+    reads replaced by the iteration's constant (issue #1774).
+
+    The binding statements themselves are exempt — a Store context is the
+    loop variable being written, not read, and the body copy that rebinds
+    the variable keeps its own target. Bodies carrying a nested definition
+    never reach here (the scan fences them): a def could shadow or capture
+    the name, where substitution would silently change the meaning.
+    """
+
+    class _Substitute(ast.NodeTransformer):
+        def visit_Name(self, inner: ast.Name) -> ast.AST:
+            if inner.id == name and isinstance(inner.ctx, ast.Load):
+                return copy.deepcopy(replacement)
+            return inner
+
+    return _Substitute().visit(node)
+
+
 #: The default markers the class body pass produces. A marker is not an
 #: IR node: the construction site that omits the argument replays it, so
 #: its kind tag stays a plain dict read (issue #444).
@@ -928,6 +948,53 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         node.body[scan_index:scan_index] = list(taken)
                         folded_ifs.append(stmt)
                         continue
+                if isinstance(stmt, ast.For):
+                    # A compile-time loop over a constant iterable unrolls:
+                    # per element the scan splices the loop-variable binding
+                    # and a copy of the body right after this statement, so
+                    # the same walk processes every unrolled statement in
+                    # exact source order (issue #1774). The binding is an
+                    # ordinary class-namespace assignment — constant elements
+                    # fold it into the overlay, so a body computing over the
+                    # loop variable evaluates the same way the runtime class
+                    # body would, and the leaked final binding matches
+                    # CPython's namespace by construction. The shapes the
+                    # rewrite cannot prove keep the honest fence: a
+                    # non-literal iterable, a tuple target, and break or
+                    # continue (their compile-time truth is the loop's own
+                    # control flow, which the splice cannot represent).
+                    elems = None
+                    if isinstance(stmt.iter, (ast.Tuple, ast.List)) and all(
+                        isinstance(elt, ast.Constant) for elt in stmt.iter.elts
+                    ):
+                        elems = list(stmt.iter.elts)
+                    has_jump = any(
+                        isinstance(inner, (ast.Break, ast.Continue)) for part in stmt.body for inner in ast.walk(part)
+                    )
+                    has_def = any(
+                        isinstance(inner, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda))
+                        for part in stmt.body
+                        for inner in ast.walk(part)
+                    )
+                    if (
+                        elems is not None
+                        and isinstance(stmt.target, ast.Name)
+                        and not has_jump
+                        and not stmt.orelse
+                        and not has_def
+                    ):
+                        splice: list[ast.stmt] = []
+                        for elt in elems:
+                            bind = ast.Assign(
+                                targets=[ast.Name(id=stmt.target.id, ctx=ast.Store())],
+                                value=copy.deepcopy(elt),
+                            )
+                            splice.append(bind)
+                            for part in stmt.body:
+                                splice.append(_substitute_name(copy.deepcopy(part), stmt.target.id, elt))
+                        node.body[scan_index:scan_index] = splice
+                        folded_ifs.append(stmt)
+                        continue
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
                     if stmt.value is not None and deco != "dataclass":
                         if self._is_field_call(stmt.value):
@@ -1197,6 +1264,26 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         seen.add(stmt.targets[0].id)
                         runtime_bound.add(stmt.targets[0].id)
                         class_constants.pop(stmt.targets[0].id, None)
+                        continue
+                if (
+                    isinstance(stmt, ast.Assign)
+                    and len(stmt.targets) == 1
+                    and isinstance(stmt.targets[0], ast.Subscript)
+                ):
+                    target = stmt.targets[0]
+                    if isinstance(target.value, ast.Name) and (
+                        target.value.id in runtime_bound
+                        or (target.value.id in seen and target.value.id not in class_constants)
+                    ):
+                        # A mutation of a table the body already bound as a
+                        # runtime attribute (issue #1774): the container is a
+                        # reference type, so the store mutates the one object
+                        # the class attribute names — the initializer runs it
+                        # in source order with the assignments, exactly the
+                        # namespace semantics the runtime class body would
+                        # have. The loop keeps the statement kind-specific
+                        # handling in the initializer lowering.
+                        runtime_attrs.append((target.value.id, stmt))
                         continue
                 self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
             except Fence as exc:
