@@ -542,9 +542,9 @@ class CallsMoreMixin:
                     f"{what} union arms share the discriminator value {value!r} (issue #1677)",
                 )
             tags.add(value)
-            self._json_model_gate(node, aname, what, seen)
+            self._json_model_gate(node, aname, what, seen, nested=True)
 
-    def _json_model_gate(self, node: ast.AST, name: str, what: str, seen: set[str]) -> None:
+    def _json_model_gate(self, node: ast.AST, name: str, what: str, seen: set[str], nested: bool = False) -> None:
         if name in seen:
             # A model graph with a cycle cannot appear in finite input any
             # deeper than the input itself, but the recursive validation
@@ -588,7 +588,7 @@ class CallsMoreMixin:
                             f"{what} model field {field['name']} is an optional nested model "
                             "with a non-None default (issue #1666)",
                         )
-                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
+                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen, nested=True)
                     continue
                 fkind = _type_kind(ftype["elem"])
             elif fkind == "class" and (self.classes.get(ftype.get("name") or "") or {}).get("union"):
@@ -614,7 +614,7 @@ class CallsMoreMixin:
                         "PS2002",
                         f"{what} model field {field['name']} is a nested model with a default (issue #1666)",
                     )
-                self._json_model_gate(node, str(ftype.get("name") or ""), what, seen)
+                self._json_model_gate(node, str(ftype.get("name") or ""), what, seen, nested=True)
                 continue
             elif fkind == "list":
                 # The list-of-scalar arm (issue #1666 slice 3): the array
@@ -633,7 +633,7 @@ class CallsMoreMixin:
                             "PS2002",
                             f"{what} model field {field['name']} is a list of an optional model (issue #1666)",
                         )
-                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen)
+                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen, nested=True)
                     fkind = "str"  # pass the scalar gate below
                 elif ek not in {"str", "int", "float"}:
                     self.fail(
@@ -676,7 +676,43 @@ class CallsMoreMixin:
                                 "length bounds and pattern (issue #1666)",
                             )
                 elif short in {"Ge", "Gt", "Le", "Lt"}:
-                    pass
+                    for carg in entry.get("args") or []:
+                        if isinstance(carg, dict):
+                            self.fail(
+                                node,
+                                "PS2002",
+                                f"{what} model field {field['name']} carries a {short} constraint over a name "
+                                "reference; the bound is a constant (issue #1666)",
+                            )
+                elif short == "AfterValidator":
+                    # The custom-validator slice (issue #1838): one positional
+                    # argument, a bare function name the weave resolves at the
+                    # parse site. Dotted references fence for now; chaining is
+                    # the later slice. Slice 1 weaves the root model only: a
+                    # nested model never gets its own parse statement, so its
+                    # validators fence rather than skipping silently.
+                    if nested:
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} carries an AfterValidator on a nested model; "
+                            "the weave covers the root model (issue #1838)",
+                        )
+                    vargs = entry.get("args") or []
+                    if len(vargs) != 1 or not isinstance(vargs[0], dict) or "$ref" not in vargs[0]:
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} carries an AfterValidator whose argument "
+                            "is not one bare function name (issue #1838)",
+                        )
+                    if "." in str(vargs[0]["$ref"]):
+                        self.fail(
+                            node,
+                            "PS2002",
+                            f"{what} model field {field['name']} carries an AfterValidator over a dotted "
+                            "reference; the validator is a bare module function (issue #1838)",
+                        )
                 else:
                     self.fail(
                         node,
@@ -704,6 +740,52 @@ class CallsMoreMixin:
                         "PS2002",
                         f"{what} model field {field['name']} has a non-constant default (issue #1666)",
                     )
+
+    def _json_validator_weave(self, target: str, value: dict[str, Any], stmt: ast.stmt) -> list[dict[str, Any]]:
+        """The post-parse validator weave of a typed-parse assignment (issue #1838).
+
+        When the value is the json.loads/load typed parse of a model whose
+        fields carry `AfterValidator` entries, the parse is followed by one
+        `target.field = fn(target.field)` statement per validated field, in
+        field order. The synthesized statements lower through the ordinary
+        statement path, so the validator's type checking, the call's own
+        lowering and the slot's memory semantics are the language's own.
+        """
+        if value.get("kind") != "call":
+            return []
+        callee = value.get("callee") or {}
+        if (
+            callee.get("kind") != "module"
+            or callee.get("module") not in {"json", "orjson"}
+            or callee.get("name") not in {"loads", "load"}
+        ):
+            return []
+        vtype = value.get("type") or {}
+        if vtype.get("kind") != "class":
+            return []
+        record = self.classes.get(str(vtype.get("name") or ""))
+        if record is None:
+            return []
+        pairs: list[tuple[str, str]] = []
+        for field in record.get("fields", []):
+            for entry in field.get("annotated") or []:
+                if not isinstance(entry, dict) or entry.get("form") != "call":
+                    continue
+                if str(entry.get("name") or "").rsplit(".", 1)[-1] != "AfterValidator":
+                    continue
+                vargs = entry.get("args") or []
+                if len(vargs) == 1 and isinstance(vargs[0], dict) and "$ref" in vargs[0]:
+                    pairs.append((str(field["name"]), str(vargs[0]["$ref"])))
+        out: list[dict[str, Any]] = []
+        for fname, fnname in pairs:
+            tree = ast.parse(f"{target}.{fname} = {fnname}({target}.{fname})", mode="exec").body[0]
+            for child in ast.walk(tree):
+                child.lineno = getattr(stmt, "lineno", 1)
+                child.end_lineno = getattr(stmt, "end_lineno", child.lineno)
+                child.col_offset = getattr(stmt, "col_offset", 0)
+                child.end_col_offset = getattr(stmt, "end_col_offset", child.col_offset)
+            out.extend(self._stmt(tree))
+        return out
 
     def _struct_call(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         if len(node.args) < 1:

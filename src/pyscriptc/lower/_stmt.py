@@ -298,7 +298,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             self._note_frozen(stmt.target.id, stmt.value)
             self._note_httpsrv_handler(stmt.target.id, value)
             self._note_server_callback(stmt.target.id, value)
-            return [*dropped, _assign(stmt.target.id, value, span)]
+            weave = self._json_validator_weave(stmt.target.id, value, stmt)
+            return [*dropped, _assign(stmt.target.id, value, span), *weave]
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Attribute):
             # `self.f: T = v` declares the field and stores like an
             # assignment; a bare `self.f: T` is annotation-only, no store.
