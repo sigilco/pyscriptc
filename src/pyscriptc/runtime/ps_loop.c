@@ -175,6 +175,12 @@ struct PsTask {
     void **waiters;
     int64_t waiter_len;
     int64_t waiter_cap;
+    /* The task groups this task belongs to (ps_tg_add links them). The
+       failure of a member cancels every sibling at completion — CPython's
+       abort scheduling — rather than when the join discovers it. */
+    void **groups;
+    int64_t group_len;
+    int64_t group_cap;
 };
 
 /* A wait_for deadline: when it fires before the task completes, the task is
@@ -273,6 +279,7 @@ void ps_loop_reset(void) {
     for (int64_t i = 0; i < ps_task_len; i++) {
         free(ps_tasks[i]->waiters);
         free(ps_tasks[i]->result);
+        free(ps_tasks[i]->groups);
         free(ps_tasks[i]);
     }
     ps_task_len = 0;
@@ -458,6 +465,40 @@ static void ps_task_add_waiter(PsTask *task, void *frame) {
     task->waiters[task->waiter_len++] = frame;
 }
 
+/* Link a task into a task group (ps_tg_add calls this): the membership the
+   completion hook cancels siblings through. */
+void ps_loop_task_join_group(void *task, void *group) {
+    PsTask *t = (PsTask *)task;
+    if (t->group_len == t->group_cap) {
+        int64_t cap = t->group_cap == 0 ? 2 : t->group_cap * 2;
+        void **grown = realloc(t->groups, (size_t)cap * sizeof(void *));
+        if (grown == NULL) {
+            abort();
+        }
+        t->groups = grown;
+        t->group_cap = cap;
+    }
+    t->groups[t->group_len++] = group;
+}
+
+/* The completion half of the TaskGroup abort contract: a member that fails
+   cancels every sibling right away, so a slow sibling never runs past its
+   next suspension where the join-ordering discovery would let it finish.
+   Cancelling a finished sibling is a no-op, and a sibling that failed first
+   keeps its own failure — the join collects it either way. */
+static void ps_tg_cancel_siblings(PsTask *failed) {
+    for (int64_t g = 0; g < failed->group_len; g++) {
+        void *box = failed->groups[g];
+        int64_t len = ps_tg_len(box);
+        for (int64_t i = 0; i < len; i++) {
+            void *member = ps_tg_task(box, i);
+            if (member != (void *)failed) {
+                ps_task_cancel(member);
+            }
+        }
+    }
+}
+
 /* Park a failure the loop caught: the child raised, so its awaiter must see
    the exception at its own await point. One row per child frame. */
 static void ps_fail_store(void *child, PsExc *exc);
@@ -519,6 +560,7 @@ static int64_t ps_task_step(PsTask *task) {
         }
         task->waiter_len = 0;
         if (status == 2) {
+            ps_tg_cancel_siblings(task);
             if (task->handle) {
                 /* A task handle keeps its own failure: whoever awaits the
                    task (or reads its result) is the one who sees it, so the

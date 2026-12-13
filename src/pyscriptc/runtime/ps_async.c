@@ -603,6 +603,7 @@ void ps_tg_add(void *box, void *task) {
         group->cap = cap;
     }
     group->tasks[group->len++] = task;
+    ps_loop_task_join_group(task, box);
 }
 
 int64_t ps_tg_len(void *box) {
