@@ -20,9 +20,6 @@ from __future__ import annotations
 
 import ast
 
-from pyscriptc.errors import span_of
-from pyscriptc.lower._core import Fence
-
 COMPAT_MODULE = "pyscriptc"
 COMPAT_MEMBERS = {"typed_loads", "typed_dumps", "Field", "AfterValidator"}
 
