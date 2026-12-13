@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-12",
-  "commit": "bc16fae8188d8e95613befa6aad6f50d635a7f59",
+  "generated": "2026-12-13",
+  "commit": "7a90a9b3fae82c3106e35801064f4465e1d3d50c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-12",
-    "commit": "bc16fae8188d8e95613befa6aad6f50d635a7f59",
+    "date": "2026-12-13",
+    "commit": "7a90a9b3fae82c3106e35801064f4465e1d3d50c",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1837,7 +1837,7 @@
         },
         {
           "family": "construct-other",
-          "count": 63
+          "count": 66
         },
         {
           "family": "field-lookup",
@@ -1847,7 +1847,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 306
+          "count": 309
         },
         {
           "code": "PS2001",
@@ -2469,7 +2469,7 @@
         },
         {
           "family": "unlowered-type-name",
-          "count": 61
+          "count": 62
         },
         {
           "family": "construct-other",
@@ -2483,7 +2483,7 @@
         },
         {
           "code": "PS1106",
-          "count": 61
+          "count": 62
         },
         {
           "code": "PS2001",
@@ -2797,7 +2797,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1661,
+      "count": 1664,
       "packages": 18
     },
     {
@@ -2815,13 +2815,13 @@
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 320,
+      "count": 321,
       "packages": 12
     },
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 138,
+      "count": 134,
       "packages": 11
     },
     {
@@ -3026,12 +3026,12 @@
     },
     {
       "date": "2026-12-13",
-      "commit": "f203b9f8cc45dbdfe58cfe51f93fd4ee95f100a8",
+      "commit": "7a90a9b3fae82c3106e35801064f4465e1d3d50c",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3309
+      "fences": 3326
     }
   ]
 }
