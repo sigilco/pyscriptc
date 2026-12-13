@@ -33,7 +33,7 @@ The explicit typed-parse spelling. The model type is an ordinary first argument 
 - `Annotated[x, AfterValidator(fn)]` weaves `fn` over the parsed field value, in field order — the validator transforms or raises. Validators travel with the parse itself, so the value is the same whether it lands in a variable, feeds a call or stands as a bare expression.
 - Nested models, lists of models, unions and `Any` follow the typed-parse generator's ordinary rules.
 
-The compiler fences honestly on what the lowering cannot see: a computed type token (`typed_loads([User][0], text)`), a non-class model, a non-str/bytes document. Under CPython the import is ordinary and the hydrate is pure Python; compiled, the import statement drops at desugar and the call lowers through the json codec's machinery — the wire semantics are one contract by construction. A bare `import pyscriptc` or an unknown member fences naming the from-import spelling, because the module itself is never compiled.
+The compiler fences honestly on what the lowering cannot see: a computed type token (`typed_loads([User][0], text)`), a non-class model, a non-str/bytes document. Under CPython the import is ordinary and the hydrate is pure Python; compiled, the import statement drops at desugar and the call lowers through the json codec's machinery — the wire semantics are one contract by construction. Only the compat spellings intercept: anything else the import carries passes through to the ordinary module machinery untouched, so the compiler compiling its own tree is unaffected and a user program reads the same island-lane verdict any unknown import does.
 
 ## `typed_dumps(model)`
 

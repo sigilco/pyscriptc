@@ -146,7 +146,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _call_name(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         assert isinstance(node.func, ast.Name)
         name = node.func.id
-        intrinsic = getattr(self, "typed_loads_names", {}).get(name) if isinstance(getattr(self, "typed_loads_names", {}), dict) else None
+        compat_names = getattr(self, "typed_loads_names", {})
+        intrinsic = compat_names.get(name) if isinstance(compat_names, dict) else None
         if intrinsic == "typed_loads":
             return self._typed_loads_call(node, span)
         if intrinsic == "typed_dumps":
@@ -389,9 +390,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 return self._user_exc_construct(node, resolved, info, span)
             return self._construct(node, span, resolved)
         ftype = self.locals.get(name, self.captures.get(name))
-        if ftype is not None and _type_kind(ftype) == "class" and "__call__" in self.classes.get(
-            ftype.get("name", ""), {}
-        ).get("methods", {}):
+        if (
+            ftype is not None
+            and _type_kind(ftype) == "class"
+            and "__call__" in self.classes.get(ftype.get("name", ""), {}).get("methods", {})
+        ):
             # An instance of a class with __call__ is itself callable:
             # `obj(...)` is the method call `obj.__call__(...)` (CPython's
             # type lookup), the filelock proxy shape.

@@ -65,7 +65,7 @@ def rewrite(source: str) -> tuple[str, list[str]]:
     sites = migration_sites(source)
     notes: list[str] = []
     # Apply back-to-front so the offsets stay valid.
-    for start_line, start_col, end_line, end_col, target, model in sorted(sites, reverse=True):
+    for start_line, start_col, end_line, _end_col, target, model in sorted(sites, reverse=True):
         segment_lines = lines[start_line - 1 : end_line]
         segment = "".join(segment_lines)
         # Rebuild the statement: drop the annotation, wrap the value.

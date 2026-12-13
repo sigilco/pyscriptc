@@ -9,6 +9,8 @@ natively — the same file behaves the same in both worlds.
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _metadata_version
 
+from pyscriptc._runtime_model import AfterValidator, Field, typed_dumps, typed_loads
+
 
 def _resolve_version() -> str:
     """Release version of this pyscriptc.
@@ -31,7 +33,5 @@ def _resolve_version() -> str:
 
 
 __version__ = _resolve_version()
-
-from pyscriptc._runtime_model import AfterValidator, Field, typed_dumps, typed_loads
 
 __all__ = ["AfterValidator", "Field", "typed_dumps", "typed_loads"]
