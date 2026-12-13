@@ -159,3 +159,33 @@ class Outer:
         "print(o.inner.val, o.tag)\nprint(json.dumps(o))\n",
     )
     assert got[0] == b'7 t\n{"inner": {"v": 7}, "tag": "t"}\n'
+
+
+ALIAS_DEFAULT = """
+import json
+from dataclasses import dataclass
+from typing import Annotated
+
+@dataclass
+class Cfg:
+    mode: Annotated[str, Field(alias="runMode")] = "a-much-longer-default"
+    count: int = 0
+
+%s
+"""
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_aliased_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
+    """The wire-name length must survive the default branch rebinding the
+    bytes variable at table emission — the key `runMode` and the default
+    differ in length, so a table keyed on the default's length never
+    matches and the field silently stays at its default."""
+    got = compile_and_run(
+        tmp_path,
+        "aliased_default.py",
+        ALIAS_DEFAULT
+        % 'c: Cfg = json.loads(\'{"runMode": "hi", "count": 3}\')\nprint(c.mode, c.count)\nc2: Cfg = json.loads(\'{"count": 1}\')\nprint(c2.mode, c2.count)\n',
+    )
+    assert got[0] == b"hi 3\na-much-longer-default 1\n"
+    assert got[2] == 0
