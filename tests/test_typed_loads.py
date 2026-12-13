@@ -47,7 +47,7 @@ MODEL = """
 import json
 from dataclasses import dataclass, field
 from typing import Optional
-from pyscriptc import typed_loads
+from pyscriptc import typed_dumps, typed_loads
 
 
 @dataclass
@@ -191,3 +191,46 @@ def test_computed_type_token_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "f")
     assert got.returncode != 0
     assert "bare class name" in got.stderr
+
+
+def test_dumps_writes_the_wire_shape(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_dumps.py",
+        "def f() -> int:\n    u = User(name='quim', age=3)\n    print(typed_dumps(u))\n    return 0\n",
+    )
+
+
+def test_dumps_nested_models_recurse(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_dumps_nested.py",
+        "def f() -> int:\n"
+        "    w = Wrapper(user=User(name='q', age=1), seq=2)\n"
+        "    print(typed_dumps(w))\n"
+        "    return 0\n",
+    )
+
+
+def test_round_trip_byte_exact(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_roundtrip.py",
+        "def f() -> int:\n"
+        "    u = User(name='quim', age=3, nick='q')\n"
+        "    wire = typed_dumps(u)\n"
+        "    back = typed_loads(User, wire)\n"
+        '    print("same:", back.name == u.name and back.age == u.age and back.nick == u.nick)\n'
+        "    return 0\n",
+    )
+
+
+def test_dumps_non_model_fences(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tl_dumps_scalar.py",
+        MODEL % "def f() -> int:\n    print(typed_dumps(42))\n    return 0\n",
+    )
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode != 0
+    assert "expected a model instance" in got.stderr

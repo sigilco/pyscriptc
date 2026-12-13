@@ -32,6 +32,6 @@ def _resolve_version() -> str:
 
 __version__ = _resolve_version()
 
-from pyscriptc._runtime_model import AfterValidator, Field, typed_loads
+from pyscriptc._runtime_model import AfterValidator, Field, typed_dumps, typed_loads
 
-__all__ = ["AfterValidator", "Field", "typed_loads"]
+__all__ = ["AfterValidator", "Field", "typed_dumps", "typed_loads"]
