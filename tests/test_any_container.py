@@ -115,7 +115,10 @@ def test_unproven_read_fences_ps1107(tmp_path: Path) -> None:
     assert "PS1107" in got.stderr
 
 
-def test_bare_any_still_fences_ps1104(tmp_path: Path) -> None:
+def test_bare_any_erases_to_the_dynamic_value(tmp_path: Path) -> None:
+    # Issue #1820: bare `Any` erases to the tagged dynamic value the way
+    # `object` does — the pass-through shapes compile end to end, and the
+    # operations fence exactly where they fence for `object`.
     source = "\n".join(
         [
             "from typing import Any",
@@ -130,15 +133,39 @@ def test_bare_any_still_fences_ps1104(tmp_path: Path) -> None:
     )
     path = write_case(tmp_path, "any_bare.py", source)
     got = compile_run(tmp_path, path, "main")
-    assert "PS1104" in got.stderr
+    assert "PS1104" not in got.stderr
+    assert got.returncode == 0, got.stderr
+    assert got.stdout.strip() == "0"
+
+
+def test_bare_any_pass_through_byte_exact(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "from typing import Any",
+            "",
+            "def echo(x: Any) -> Any:",
+            "    return x",
+            "",
+            "def main() -> int:",
+            "    v: Any = echo(41)",
+            "    if isinstance(v, int):",
+            "        print(v + 1)",
+            "    return 0",
+            "",
+        ]
+    )
+    path = write_case(tmp_path, "any_passthrough.py", source)
+    got = compile_run(tmp_path, path, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "main"), got.stdout
 
 
 def test_object_erases_to_the_dynamic_value(tmp_path: Path) -> None:
     """Issue #1226: `object` erases to the tagged dynamic value.
 
     The value is a runtime cell, so a parameter takes it and passes it on.
-    `Any` keeps the PS1104 fence: the unresolved slot is a promise the read
-    site must prove, not a shape.
+    `Any` erases the same way since issue #1820; inside containers its read
+    sites keep proving the type through the unresolved slot.
     """
     source = "\n".join(
         [

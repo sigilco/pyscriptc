@@ -68,10 +68,12 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # test expression now lowers before either branch body, so one fence
     # cascade in the vendored tree no longer double-counts a body fence that
     # only the test's failure used to trigger.
+    # 60 after the bare-Any erasure (#1820): the vendored tree's two bare
+    # `Any` annotation fences erase onto the tagged dynamic value.
     # Shrinking means a backlog lowering cleared fences here; update the pin
     # when that happens. `compile` prints at most 3 root fences and counts the rest.
     assert proc.stderr.count("PS") == 3
-    assert "(and 62 more fences)" in proc.stderr
+    assert "(and 60 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh

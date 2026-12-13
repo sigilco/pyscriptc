@@ -56,7 +56,7 @@ def add(a: int, b: int) -> int:
 print("module body output is not part of the call")
 """
 
-FENCED = "from typing import Any\n\n\ndef f(x: Any) -> int:\n    return 1\n"
+FENCED = "from typing import TypeVar\n\n\ndef f(x: TypeVar) -> int:\n    return 1\n"
 
 
 @pytest.fixture(autouse=True)

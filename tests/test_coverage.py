@@ -17,7 +17,7 @@ from pyscriptc.lower import lower_source
 
 SOURCE = "\n".join(
     [
-        "from typing import Any, Awaitable, Optional, Union",
+        "from typing import Any, Awaitable, Optional, TypeVar, Union",
         "",
         "def ok(x: int) -> int:",
         "    return x",
@@ -31,7 +31,7 @@ SOURCE = "\n".join(
         "def alias(x: Awaitable[int]) -> int:",
         "    return 1",
         "",
-        "def dyn(x: Any) -> int:",
+        "def dyn(x: TypeVar) -> int:",
         "    return 1",
         "",
         "def fwd(x: 'Later') -> int:",
@@ -60,13 +60,13 @@ def fence_codes(source: str) -> dict[str, str]:
     [
         ("int | str | None", "PS1102"),
         ("Awaitable[int]", "PS1103"),
-        ("Any", "PS1104"),
+        ("TypeVar", "PS1104"),
         ("'Later'", "PS1105"),
         ("Unknown", "PS1106"),
     ],
 )
 def test_annotation_fences_have_specific_codes(annotation: str, code: str) -> None:
-    source = f"from typing import Any, Awaitable, Optional, Union\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
+    source = f"from typing import Awaitable, TypeVar\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
     assert fence_codes(source) == {"f": code}
 
 
@@ -110,10 +110,12 @@ def test_type_alias_binds_the_name_it_spells() -> None:
 
 def test_object_erases_to_the_dynamic_value() -> None:
     # Issue #1226: `object` names a shape, and the tagged dynamic value is
-    # that shape's only representation. It erases instead of fencing;
-    # `Any` keeps the PS1104 fence (the unresolved slot).
+    # that shape's only representation. It erases instead of fencing; bare
+    # `Any` follows it (issue #1820), so the PS1104 fence probe moves to
+    # the rest of the dynamic family.
     assert fence_codes("def f(x: object) -> int:\n    return 1\n") == {}
-    assert fence_codes("def f(x: Any) -> int:\n    return 1\n") == {"f": "PS1104"}
+    assert fence_codes("def f(x: Any) -> int:\n    return 1\n") == {}
+    assert fence_codes("from typing import TypeVar\n\ndef f(x: TypeVar) -> int:\n    return 1\n") == {"f": "PS1104"}
     module = lower_source("def f(d: dict[str, object]) -> int:\n    return 1\n", "case.py")
     assert module["fences"] == []
 

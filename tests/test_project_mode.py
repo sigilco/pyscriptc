@@ -153,7 +153,7 @@ def test_a_fenced_tree_refuses_with_the_fence(tmp_path: Path) -> None:
         "mylib",
         {
             "src/mylib/__init__.py": "",
-            "src/mylib/hello.py": "from typing import Any\n\n\ndef main(x: Any) -> int:\n    return 1\n",
+            "src/mylib/hello.py": "from typing import TypeVar\n\n\ndef main(x: TypeVar) -> int:\n    return 1\n",
         },
         SIMPLE_PYPROJECT,
     )
