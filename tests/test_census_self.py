@@ -407,7 +407,7 @@ def test_self_census_ballpark() -> None:
     # The class-attribute wave (#1769), the optimistic module scan
     # (#1771) and the ctfe evaluator (#1773) measure 113,001, so the
     # ceiling moves to 114k.
-    # The ctfe phase-2 executor (#1793) plus the except* split machinery
+    # The ctfe phase-2 executor (#1793) plus the current feature waves
     # measure over 114k, so the ceiling moves to 115k.
     assert 11_000 <= census["lines"] <= 115_000
     # Relocated program data files (#665): the staged-data plumbing in

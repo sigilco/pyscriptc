@@ -157,6 +157,10 @@ select = ["E", "F", "I", "UP", "B"]
 # evaluates the annotation, so the unquoted name is a NameError there.
 "probes/differential/operator_dunders.py" = ["UP037"]
 "probes/differential/reflected_operators.py" = ["UP037"]
+# The union-alias probe exercises the legacy spellings on purpose: they are
+# the constructs under test — `Union[...]` against the `|` spelling, and the
+# `str, Enum` mixin against StrEnum.
+"probes/differential/union_aliases.py" = ["UP007", "UP042"]
 # typing.AsyncIterator is the spelling the sync-generator probes already use;
 # the compiler resolves both import sources through the erased-import table.
 "probes/differential/async_gen.py" = ["UP035"]

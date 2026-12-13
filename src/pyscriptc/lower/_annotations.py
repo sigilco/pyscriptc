@@ -531,13 +531,20 @@ class AnnotationMixin:
         `None`-armed floor keeps PS1102: an optional of a multi-arm union
         still has no representation.
         """
-        arms = self._union_arms(node)
-        # Every arm must annotate before the tagged sum can form, but an
-        # arm the subset cannot resolve (a subscripted stdlib shell, say)
-        # is not a fence: the union keeps the erasure the first arm spelled
-        # before #1677, so real-world signatures like `str | os.PathLike[str]`
-        # compile exactly as they did. The caught-fence list restores too:
-        # a failed arm probe must not poison the enclosing compile.
+        return self._union_tagged_or_erased(self._union_arms(node), node)
+
+    def _union_tagged_or_erased(self, arms: list[ast.expr], node: ast.AST) -> dict[str, Any]:
+        """The tagged sum when every arm is a lowered class, the first arm otherwise.
+
+        Shared by the `A | B` spelling and the `Union[A, B]` one: both mean
+        the same type, so both spellings answer it. Every arm must annotate
+        before the tagged sum can form, but an arm the subset cannot
+        resolve (a subscripted stdlib shell, say) is not a fence: the union
+        keeps the erasure the first arm spelled before #1677, so real-world
+        signatures like `str | os.PathLike[str]` compile exactly as they
+        did. The caught-fence list restores too: a failed arm probe must
+        not poison the enclosing compile.
+        """
         caught_len = len(self.caught)
         try:
             types = [self._annotation(arm) for arm in arms]
@@ -996,9 +1003,10 @@ class AnnotationMixin:
                         return self._opt_type(self._annotation(parts[1 - i]), node)
             if any(isinstance(part, ast.Constant) and part.value is None for part in parts):
                 self.fail(node, "PS1102", "an optional of a multi-arm union is not in the IR")
-            # A multi-arm union without a `None` arm erases to its first arm
-            # (issue #413), the same way the `A | B` spelling does.
-            return self._erased_union(parts, node)
+            # A multi-arm union without a `None` arm means exactly what the
+            # `A | B` spelling means: the tagged sum when every arm is a
+            # lowered class, the first arm's erasure otherwise.
+            return self._union_tagged_or_erased(parts, node)
         self.fail(node, "PS1103", f"{alias} is not a lowered type in the IR")
 
     def _typing_alias(self, node: ast.AST) -> str | None:

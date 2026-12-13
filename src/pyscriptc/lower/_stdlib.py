@@ -1461,6 +1461,38 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return aliased
         return None
 
+    def _implicit_type_alias_shape(self, node: ast.expr) -> bool:
+        """True when a bare module assign's value spells a type, not a value.
+
+        The shapes: `Union[...]` / `Optional[...]` subscripts through the
+        typing spellings, and the `A | B` arms where every leaf is one of
+        the module's own classes, a builtin type, or an alias already
+        bound. Anything else keeps the ordinary value path — a subscripted
+        value read (`x = xs[0]`) never resolves through a typing alias
+        head, so the two namespaces do not blur.
+        """
+        if isinstance(node, ast.Subscript):
+            return self._typing_alias(node.value) in {"Union", "Optional"}
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            leaves = self._union_arms(node)
+            return bool(leaves) and all(self._type_leaf_shape(leaf) for leaf in leaves)
+        return False
+
+    def _type_leaf_shape(self, node: ast.expr) -> bool:
+        if isinstance(node, ast.Name):
+            if self._module_class_name(node.id) is not None:
+                return True
+            if node.id in {"int", "float", "bool", "str", "bytes"}:
+                return True
+            if node.id in self.type_alias_types:
+                return True
+            return self._typing_alias(node) is not None
+        if isinstance(node, ast.Attribute):
+            return self._resolve_module(node) is not None
+        if isinstance(node, ast.BinOp) and isinstance(node.op, ast.BitOr):
+            return all(self._type_leaf_shape(leaf) for leaf in self._union_arms(node))
+        return False
+
     def _optimistic_module_annotation(self, node: ast.expr) -> dict[str, Any] | None:
         """The pass-ordering-tolerant annotation resolution (issues #1670, #1754).
 
@@ -1641,6 +1673,14 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 return
             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
                 target = stmt.targets[0].id
+                if self._implicit_type_alias_shape(stmt.value):
+                    # PEP 613's implicit alias: `Pet = Union[Cat, Dog]` and
+                    # `Pet = Cat | Dog` bind in the annotation namespace
+                    # exactly like the explicit `: TypeAlias` spelling. The
+                    # value is never a runtime object in the subset, so the
+                    # alias is the only honest reading.
+                    self._declare_type_alias(target, stmt.value, stmt)
+                    return
                 nt_call = self._namedtuple_call(stmt.value)
                 if nt_call is not None:
                     self._namedtuple_decl(target, nt_call, stmt)

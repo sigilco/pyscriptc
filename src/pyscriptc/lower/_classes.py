@@ -747,11 +747,21 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # erase happens only in that spelling: an `int` base on its own
         # keeps the `this class base is not lowered` fence.
         int_bases = {id(b) for b in node.bases if isinstance(b, ast.Name) and b.id == "int"}
+        str_bases = {id(b) for b in node.bases if isinstance(b, ast.Name) and b.id == "str"}
         enum_mixin = False
-        if int_bases:
-            others = [b for b in node.bases if id(b) not in int_bases]
-            enum_mixin = any(self._enum_base_name(other) is not None for other in others)
-            if enum_mixin:
+        str_mixin = False
+        mixin_bases = int_bases | str_bases
+        if mixin_bases:
+            others = [b for b in node.bases if id(b) not in mixin_bases]
+            if any(self._enum_base_name(other) is not None for other in others):
+                # `class C(int, Enum)` is CPython's documented IntEnum
+                # spelling and `class C(str, Enum)` the StrEnum one: the
+                # scalar base erases and the enum base drives the enum
+                # collection. The erase happens only in the mixin spelling:
+                # a scalar base on its own keeps the `this class base is
+                # not lowered` fence.
+                enum_mixin = bool(int_bases)
+                str_mixin = not enum_mixin and bool(str_bases)
                 node.bases = others
         for base_node in node.bases:
             if self._is_builtin_object(base_node):
@@ -789,6 +799,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # integer one and the members answer as ints.
         if base is not None and _base_kind(base) == "enum" and enum_mixin:
             base = _enum_base("IntEnum")
+        if base is not None and _base_kind(base) == "enum" and str_mixin:
+            base = _enum_base("StrEnum")
         if deco == "dataclass" and base is not None:
             # The dataclass base (issue #452): CPython lets a dataclass
             # extend a dataclass, and the child's fields follow the base's.
