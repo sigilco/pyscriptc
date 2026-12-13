@@ -231,7 +231,7 @@ class ModuleDriverMixin:
                     self.generic_fns[fn.name] = fn
                 self.module_fns[fn.name] = fn
         self._pin_call_site_params(functions, fences)
-        if self.deferred_module:
+        if self.deferred_module or any(slot.get("entry_init") for slot in self.global_slots.values()):
             self._bind_deferred_module(fences)
         # The class-body assignments with a runtime value (issue #732): the
         # values lower here, after the signature pass, so a value may call a

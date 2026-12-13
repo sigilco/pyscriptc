@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-13",
-  "commit": "5dc896513c19f9fac7b7b3ebd2a15a2f0b3c6d49",
+  "commit": "332ec0a435e18bdbfe813636a7d5b323723e63ac",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -944,7 +944,7 @@
       "version": "3.5.2",
       "status": "\ud83d\udfe1",
       "ratio": "51/148",
-      "blocking": "name-resolution (37), construct-other (32), type-mismatch (16)",
+      "blocking": "name-resolution (38), construct-other (32), type-mismatch (16)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -968,7 +968,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "230/641",
-      "blocking": "name-resolution (146), construct-other (64), field-lookup (48)",
+      "blocking": "name-resolution (135), construct-other (66), field-lookup (58)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1040,7 +1040,7 @@
       "version": "4.13.0",
       "status": "\ud83d\udfe1",
       "ratio": "131/388",
-      "blocking": "construct-other (43), name-resolution (40), optional-types (34)",
+      "blocking": "construct-other (44), name-resolution (40), optional-types (34)",
       "codes": "PS2002, PS1102, PS2001"
     },
     {
@@ -1048,7 +1048,7 @@
       "version": "2026.5",
       "status": "\ud83d\udfe1",
       "ratio": "31/102",
-      "blocking": "param-inference (15), return-inference (2), construct-other (2)",
+      "blocking": "param-inference (15), unlowered-call (3), return-inference (2)",
       "codes": "PS2002, PS1001, PS2001"
     },
     {
@@ -1056,7 +1056,7 @@
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
       "ratio": "120/319",
-      "blocking": "unlowered-type-name (42), name-resolution (31), construct-other (17)",
+      "blocking": "unlowered-type-name (42), name-resolution (30), construct-other (18)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

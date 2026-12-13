@@ -347,3 +347,69 @@ def test_annotated_bool_call_fences_honestly(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--emit", "bin", "-o", out)
     assert got.returncode != 0
     assert "global b of bool is not lowered" in got.stderr or "global b of bool is not lowered" in got.stdout
+
+
+def test_instance_assign_interleaved_with_script_statements(tmp_path: Path) -> None:
+    """#1715: a module-level class-instance assign after the first script
+    statement binds the global slot too, and the constructor runs at the
+    assignment's textual position - not hoisted to module init.
+    """
+    differential(
+        tmp_path,
+        "interleaved.py",
+        (
+            "class Tracer:\n"
+            "    def __init__(self, tag: str) -> None:\n"
+            '        print("init", tag)\n'
+            "        self.tag: str = tag\n"
+            "\n"
+            "\n"
+            'print("before")\n'
+            'first = Tracer("one")\n'
+            'print("middle")\n'
+            'second = Tracer("two")\n'
+            'print("after")\n'
+            "\n"
+            "\n"
+            "def read() -> None:\n"
+            "    print(first.tag, second.tag)\n"
+            "\n"
+            "\n"
+            "read()\n"
+        ),
+    )
+
+
+def test_instance_assign_mutated_across_calls(tmp_path: Path) -> None:
+    """#1715: the one-object identity holds - a mutation through one reader
+    is visible to every other reader.
+    """
+    differential(
+        tmp_path,
+        "mutated.py",
+        (
+            "class Counter:\n"
+            "    def __init__(self) -> None:\n"
+            "        self.count: int = 0\n"
+            "\n"
+            "    def add(self) -> None:\n"
+            "        self.count = self.count + 1\n"
+            "\n"
+            "\n"
+            'print("boot")\n'
+            "counter = Counter()\n"
+            "\n"
+            "\n"
+            "def bump() -> None:\n"
+            "    counter.add()\n"
+            "\n"
+            "\n"
+            "def show() -> None:\n"
+            "    print(counter.count)\n"
+            "\n"
+            "\n"
+            "bump()\n"
+            "bump()\n"
+            "show()\n"
+        ),
+    )

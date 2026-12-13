@@ -1866,6 +1866,39 @@ class Lowerer(
         key = _text_ir(slot.get("foreign_key") or self._slot_key(name), "str", span)
         return self._abi_call("builtins", "global_is_set", [key], {"kind": "bool"}, "ps_global_is_set", span)
 
+    def _bind_entry_init_slot(self, name: str, stmt: ast.stmt) -> None:
+        """Type and activate the slot of an entry-sequenced module call
+        assign (#1715), without emitting the constructor.
+
+        The constructor must run at the assignment's textual position
+        relative to the script's other statements, so nothing hoists into
+        `global_inits`: the entry lowering evaluates the call there and
+        writes the slot through `_global_set`. What a body reader needs
+        earlier is only the type — the signature pass has signed the
+        callee by now, so the constructor call types exactly the way the
+        hoisted path's does.
+        """
+        value = stmt.value
+        assert isinstance(value, ast.Call)
+        expect = None
+        if isinstance(stmt, ast.AnnAssign) and stmt.annotation is not None:
+            expect = self._annotation(stmt.annotation)
+        typed = self._expr(value, expect)
+        if self.prelude:
+            # Prelude temps have no home at module scope; the entry lowering
+            # owns them, but the slot type must still pin here, so a prelude
+            # shape keeps the ordinary fence instead of typing twice.
+            self.prelude = []
+            self.fail(stmt, "PS2002", "a module assignment with temporary values is not lowered")
+        if expect is not None:
+            self._expect(stmt, typed["type"], expect, name)
+        slot = self.global_slots[name]
+        existing = slot.get("type")
+        if existing is not None and not types_equal(existing, typed["type"]):
+            self.fail(stmt, "PS2002", f"global {name} is already bound")
+        slot["type"] = typed["type"]
+        self._activate_slot(name, stmt)
+
     def _bind_deferred_module(self, fences: list[Fence]) -> None:
         """Module assigns and decorated defs whose value may be a callable,
         bound after the signature pass. A callable value becomes an active
@@ -1877,6 +1910,19 @@ class Lowerer(
         self.prelude = []
         self.function = "__module__"
         try:
+            entry_inits = [
+                (name, slot)
+                for name, slot in self.global_slots.items()
+                if slot.get("entry_init") and slot.get("entry_stmt") is not None
+            ]
+            for name, slot in entry_inits:
+                stmt = slot["entry_stmt"]
+                try:
+                    self._bind_entry_init_slot(name, stmt)
+                except Fence as exc:
+                    fences.append(exc)
+                fences.extend(self.caught)
+                self.caught = []
             for stmt in self.deferred_module:
                 try:
                     self._bind_callable_global(stmt, fences)
@@ -2127,13 +2173,18 @@ class Lowerer(
             target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
             if not isinstance(target, ast.Name) or not isinstance(stmt.value, ast.Call):
                 continue
+            entry_init = False
             if (script_line is not None and stmt.lineno >= script_line) or id(stmt) in self._guard_stmts:
                 # The assignment lowers inside the entry like any script
                 # statement: a `__main__` guard's body is script text of the
                 # main module even when no other script statement exists,
                 # and any statement at or after the first script one keeps
-                # source order inside the entry. No module slot exists.
-                continue
+                # source order inside the entry. A body read still needs the
+                # one object for the process (#1715): the slot registers
+                # with the entry-init marker, the deferred pass types and
+                # activates it without hoisting the constructor, and the
+                # entry lowering writes the slot at the textual position.
+                entry_init = True
             if not self._call_assign_has_body_read(target.id, statements):
                 # Entry-only readers: the assign lowers inside the entry
                 # (E1) and every read sees it in source order. Deferring it
@@ -2154,9 +2205,16 @@ class Lowerer(
                 # filled by the deferred pass, so the `global`-slot branch
                 # (which only accepts a str or int constant) must not
                 # claim it.
-                self.global_slots[name] = {"type": None, "active": False, "call": True}
+                slot = self.global_slots[name] = {"type": None, "active": False, "call": True}
             elif not slot.get("type"):
                 slot["call"] = True
+            if entry_init:
+                # The entry-init marker carries the statement so the
+                # deferred pass can type and activate the slot without the
+                # constructor hoist: the entry lowering writes the slot at
+                # the textual position instead (#1715).
+                slot["entry_init"] = True
+                slot["entry_stmt"] = stmt
 
     def _call_assign_has_body_read(self, name: str, statements: list[ast.stmt]) -> bool:
         """True when a function or class body reads `name` (loaded, not stored).
