@@ -17,9 +17,9 @@ from pyscriptc.reduce import CommandPredicate, CrashPredicate, FencePredicate, r
 ROOT = Path(__file__).resolve().parents[1]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
 
-# An `Any`-typed parameter fences with PS1104 on use; dropping it stops the fence.
+# A `Protocol`-typed parameter fences with PS1104 on use; dropping it stops the fence.
 FENCED = """import math
-from typing import Any
+from typing import Protocol
 
 
 def helper(x: int) -> int:
@@ -30,7 +30,7 @@ def unused(y: int) -> int:
     return y + 1
 
 
-def broken(z: Any) -> int:
+def broken(z: Protocol) -> int:
     return 1
 
 

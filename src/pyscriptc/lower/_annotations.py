@@ -400,11 +400,15 @@ class AnnotationMixin:
             # It erases to `dynval` instead of fencing. `Any` keeps the
             # unresolved slot below: a promise the read site must prove.
             return _type({"kind": "dynval"})
-        if isinstance(node, ast.Name) and (node.id == "Any" or node.id in _DYNAMIC_ANNOTATIONS):
-            # Issue #781: bare `Any` and every other dynamic or structural
-            # name still fences with PS1104. Only a container annotation
-            # (dict[K, Any], list[Any]) resolves through the `any` element,
-            # because there the shape is known. `object` resolves above.
+        if isinstance(node, ast.Name) and node.id == "Any":
+            # Issue #1820: bare `Any` erases to `dynval` like `object`; the
+            # other dynamic and structural names keep the fence.
+            return _type({"kind": "dynval"})
+        if isinstance(node, ast.Name) and node.id in _DYNAMIC_ANNOTATIONS:
+            # Issue #781: the dynamic or structural names fence with PS1104.
+            # Only a container annotation (dict[K, Any], list[Any]) resolves
+            # through the `any` element, because there the shape is known.
+            # `object` and bare `Any` resolve above.
             self.fail(node, "PS1104", f"{node.id} is a dynamic or structural type and is not lowered")
         if isinstance(node, ast.Name) and node.id in _BARE_CONTAINER_NAMES:
             return self._bare_container_annotation(node)
@@ -918,6 +922,12 @@ class AnnotationMixin:
             handle = _IO_HANDLES.get(alias)
             if handle is not None:
                 return _type({"kind": "class", "name": handle})
+            if alias == "Any":
+                # Bare `Any` erases to the tagged dynamic value the way
+                # `object` does (issue #1820): the pass-through uses compile
+                # end to end, and the operations fence exactly where they
+                # fence for `object` — nothing that compiled before stops.
+                return _type({"kind": "dynval"})
             code = "PS1104" if alias in _DYNAMIC_ANNOTATIONS else "PS1103"
             self.fail(node, code, f"{alias} is not a lowered type in the IR")
         if not isinstance(node, ast.Subscript):
