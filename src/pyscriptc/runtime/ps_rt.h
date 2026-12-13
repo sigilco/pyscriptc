@@ -827,6 +827,7 @@ void *ps_task_current(void);
 void ps_task_set_current(void *task);
 int64_t ps_task_done(void *task);
 int64_t ps_task_cancel(void *task);
+void ps_loop_task_join_group(void *task, void *group);
 int64_t ps_task_cancelled(void *task);
 /* `await task`: park the frame until the task completes. 1 when the task is
    already done, so the caller does not park; 2 when the task failed, so the

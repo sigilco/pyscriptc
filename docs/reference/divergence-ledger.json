@@ -804,13 +804,13 @@
       "cpython": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caught unhandled errors in a TaskGroup (1 sub-exception)\n",
+        "stdout": "slow cancelled\ncaught unhandled errors in a TaskGroup (1 sub-exception)\n",
         "stderr": ""
       },
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "slow finished\ncaught unhandled errors in a TaskGroup (1 sub-exception)\n",
+        "stdout": "caught unhandled errors in a TaskGroup (1 sub-exception)\n",
         "stderr": ""
       },
       "status": "divergent"
