@@ -578,7 +578,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d35_setattr.py:6:8: PS2002: call to P is not lowered\n  p: P = P()\n         ^\nprobes/divergences/d35_setattr.py:7:1: PS2002: module assignment is not lowered\n  p.x = 1\n  ^\n"
+        "stderr": "probes/divergences/d35_setattr.py:6:1: PS2002: a module assignment must be a constant\n  p: P = P()\n  ^\nprobes/divergences/d35_setattr.py:7:1: PS2002: module assignment is not lowered\n  p.x = 1\n  ^\n"
       },
       "status": "fenced"
     },
