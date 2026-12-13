@@ -1338,8 +1338,18 @@ int64_t ps_task_wait_for(void *task, double delay, void *frame) {
    the deadline fired first — the task was cancelled and the caller raises
    TimeoutError. Either way the frame's rows are dropped, so a later wait in
    the same frame starts clean. */
-int64_t ps_task_wait_outcome(void *frame) {
+int64_t ps_task_wait_outcome(void *task, void *frame) {
     int32_t fired = ps_deadline_fired(frame);
     ps_deadline_drop(frame);
+    if (fired && task != NULL) {
+        /* The task absorbed the cancellation the deadline sent and
+           completed normally: the timeout does not raise — the awaiter
+           reads the result, CPython's wait_for over a task that swallows
+           the cancel. */
+        PsTask *t = (PsTask *)task;
+        if (t->done && t->cancelled == 0 && t->exc == NULL) {
+            return 0;
+        }
+    }
     return fired;
 }

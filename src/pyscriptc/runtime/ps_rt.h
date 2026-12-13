@@ -850,7 +850,7 @@ int64_t ps_task_wait_for(void *task, double delay, void *frame);
 /* The wait_for outcome after a resume: 0 the task completed, 1 the deadline
    fired first (the caller raises TimeoutError, the task was cancelled).
    Clears the frame's rows either way. */
-int64_t ps_task_wait_outcome(void *frame);
+int64_t ps_task_wait_outcome(void *task, void *frame);
 
 /* ps_async.c: the asyncio primitives (Lock, Event, Semaphore, Queue) and
    `to_thread`. The wait is cooperative: the primitive parks the running

@@ -3252,7 +3252,7 @@ class _Frame:
         )
         outcome = _call_node(
             {"kind": "module", "module": "asyncio", "name": "task_wait_outcome"},
-            [self.self_name(span)],
+            [_name(slot, task_t, span), self.self_name(span)],
             _INT,
             span,
             "ps_task_wait_outcome",
