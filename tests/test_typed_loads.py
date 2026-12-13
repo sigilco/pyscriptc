@@ -72,15 +72,17 @@ class Wrapper:
 """
 
 
-def run_case(tmp_path: Path, name: str, body: str) -> tuple[subprocess.CompletedProcess[str], str, Path]:
-    path = write_case(tmp_path, name, MODEL % body)
+def run_case(
+    tmp_path: Path, name: str, body: str, model: str = MODEL
+) -> tuple[subprocess.CompletedProcess[str], str, Path]:
+    path = write_case(tmp_path, name, model % body)
     got = compile_run(tmp_path, path, "f")
     want = oracle(path, "f")
     return got, want, path
 
 
-def check(tmp_path: Path, name: str, body: str) -> None:
-    got, want, path = run_case(tmp_path, name, body)
+def check(tmp_path: Path, name: str, body: str, model: str = MODEL) -> None:
+    got, want, path = run_case(tmp_path, name, body, model)
     assert got.returncode == 0, got.stderr
     assert got.stdout == want, f"compiled {got.stdout!r} != oracle {want!r}"
 
@@ -234,3 +236,64 @@ def test_dumps_non_model_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "f")
     assert got.returncode != 0
     assert "expected a model instance" in got.stderr
+
+
+ALIASED = """import json
+from dataclasses import dataclass
+from typing import Annotated, Optional
+from pyscriptc import AfterValidator, Field, typed_loads
+
+def positive(v: int) -> int:
+    if v <= 0:
+        raise ValueError("not positive")
+    return v
+
+@dataclass
+class Account:
+    user_age: Annotated[int, Field(alias="userAge"), AfterValidator(positive)]
+    name: str = "anon"
+
+%s
+"""
+
+
+def test_alias_and_validator_weave_through_typed_loads(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_alias_validator.py",
+        "def f() -> int:\n"
+        "    a = typed_loads(Account, '{\"userAge\": 3}')\n"
+        "    print(a.user_age, a.name)\n"
+        "    return 0\n",
+        model=ALIASED,
+    )
+
+
+def test_validator_raises_in_both_worlds(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_validator_raise.py",
+        "def f() -> int:\n"
+        "    try:\n"
+        "        typed_loads(Account, '{\"userAge\": -2}')\n"
+        '        print("no raise")\n'
+        "    except ValueError:\n"
+        '        print("raised")\n'
+        "    return 0\n",
+        model=ALIASED,
+    )
+
+
+def test_alias_only_wire_key(tmp_path: Path) -> None:
+    check(
+        tmp_path,
+        "tl_alias_only.py",
+        "def f() -> int:\n"
+        "    try:\n"
+        "        typed_loads(Account, '{\"user_age\": 3}')\n"
+        '        print("no raise")\n'
+        "    except ValueError:\n"
+        '        print("field name is not the wire key")\n'
+        "    return 0\n",
+        model=ALIASED,
+    )

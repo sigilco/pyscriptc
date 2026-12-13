@@ -426,7 +426,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     self._expect(stmt, value["type"], accumulated, target)
                     dropped = self._rebind_handle(target, accumulated, stmt.value, span)
                     self._note_frozen(target, stmt.value)
-                    return [*dropped, _assign(target, value, span)]
+                    weave = self._json_validator_weave(target, value, stmt)
+                    return [*dropped, _assign(target, value, span), *weave]
                 inferred = self._infer_type_known(stmt.value) or self._infer_type_of(stmt.value)
                 if inferred is None and self._bridge_type(stmt.value) is not None:
                     # Checker bridge: an unannotated assignment the
@@ -449,7 +450,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     self._note_frozen(target, stmt.value)
                     self._note_httpsrv_handler(target, value)
                     self._note_server_callback(target, value)
-                    return [*dropped, _assign(target, value, span)]
+                    weave = self._json_validator_weave(target, value, stmt)
+                    return [*dropped, _assign(target, value, span), *weave]
                 self._infer_fence(stmt, target)
             value = self._expr(stmt.value, self.locals[target])
             self._expect(stmt, value["type"], self.locals[target], target)
@@ -459,7 +461,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             self._note_frozen(target, stmt.value)
             self._note_httpsrv_handler(target, value)
             self._note_server_callback(target, value)
-            return [*dropped, _assign(target, value, span)]
+            weave = self._json_validator_weave(target, value, stmt)
+            return [*dropped, _assign(target, value, span), *weave]
         if isinstance(stmt, ast.AugAssign):
             return self._aug_assign(stmt, span)
         if isinstance(stmt, ast.If):
