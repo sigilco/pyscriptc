@@ -330,3 +330,48 @@ def test_a_failing_task_re_raises_in_the_awaiter() -> None:
     text = json.dumps(module)
     assert "ps_task_failure" in text
     validate_module(module)
+
+
+# --- a list of tasks (issue #1791) ------------------------------------------
+
+# Iterating a `list[asyncio.Task[int]]` and awaiting inside the loop is the
+# natural fan-out spelling. `Task` is a synthetic annotation type — the module
+# never defines `%cls.Task` — so the for-loop pre-bind must not construct a
+# zero instance of it: the loop step binds before any read.
+TASKLIST = """\
+import asyncio
+
+
+async def work(n: int) -> int:
+    await asyncio.sleep(0.01)
+    return n * 2
+
+
+async def main() -> int:
+    tasks: list[asyncio.Task[int]] = []
+    for i in range(3):
+        tasks.append(asyncio.create_task(work(i)))
+    total = 0
+    for t in tasks:
+        total += await t
+    print("total", total)
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_iterating_a_list_of_tasks_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "tasklist", TASKLIST)
+    assert expected
+    assert got == expected
+
+
+def test_iterating_a_list_of_tasks_has_no_zero_prebind() -> None:
+    """The synthetic `Task` type never gets a phantom zero construction."""
+    module = lower_source(TASKLIST, "tasklist.py")
+    assert module["fences"] == []
+    validate_module(module)
+    text = json.dumps(module)
+    assert "ps_task_new" in text
