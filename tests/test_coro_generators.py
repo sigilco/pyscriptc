@@ -1699,3 +1699,55 @@ def test_differential_g3b_probe_matches_cpython(tmp_path: Path) -> None:
     got = compile_and_run(tmp_path, "gen_g3b", source)
     want = oracle_run(tmp_path, "gen_g3b", source)
     assert got == want
+
+
+# A bare `x = yield v` first-binding (issue #1800): the target's frame local
+# registers on the unannotated form exactly like the annotated one.
+BARE_SEND = """\
+from typing import Generator
+
+
+def echo() -> Generator[int, int, None]:
+    got = yield 1
+    got2 = yield got
+    yield got2
+
+
+def go() -> str:
+    g: Generator[int, int, None] = echo()
+    out: str = ""
+    out += str(next(g))
+    out += " " + str(g.send(21))
+    out += " " + str(g.send(7))
+    out += " " + str(next(g, -1))
+    return out
+
+
+print(go())
+"""
+
+ASYNC_BARE_SEND = """\
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    got = yield 1
+    yield got + 1
+
+
+async def main() -> int:
+    g = gen()
+    print(await g.__anext__())
+    print(await g.asend(10))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+@pytest.mark.parametrize(("name", "source"), [("bare_send", BARE_SEND), ("async_bare_send", ASYNC_BARE_SEND)])
+def test_unannotated_send_target_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
+    got, expected = _run_both(tmp_path, name, source)
+    assert got == expected
