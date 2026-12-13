@@ -486,8 +486,9 @@ def evaluate_ast(node: Any, resolve: Any = None) -> Any:
     `resolve`, when given, answers a bare `ast.Name` or an `ast.Attribute`
     with its constant value (or MISSING): the caller owns the scope —
     module constants, imported bindings, class attributes — and the
-    evaluator owns the algebra. Calls and every other shape answer
-    MISSING — the positions keep their existing fences for them.
+    evaluator owns the algebra. `len` of a compile-time-sized value is the one call the
+    algebra answers — a fact of the value itself; every other call and shape
+    answers MISSING, and the positions keep their existing fences for them.
 
     The operator implementations are the IR walker's own: one semantics,
     two frontends.
@@ -610,6 +611,22 @@ def evaluate_ast(node: Any, resolve: Any = None) -> Any:
         except TypeError:
             return MISSING
         return MISSING
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "len":
+        # len of a compile-time-sized value: the only call the algebra
+        # answers, because the length of a str/bytes constant is a fact of
+        # the value itself — no function body enters the evaluation. Every
+        # other call keeps the refusal: purity is a whole-program question
+        # the expression algebra does not ask (the executor does).
+        if node.keywords or len(node.args) != 1:
+            return MISSING
+        arg = evaluate_ast(node.args[0], resolve)
+        if arg is MISSING:
+            return MISSING
+        if isinstance(arg, bool) or not isinstance(arg, (str, bytes)):
+            # len of a scalar is a runtime TypeError — refusing keeps the
+            # runtime shape, which raises exactly where CPython would.
+            return MISSING
+        return len(arg)
     return MISSING
 
 
