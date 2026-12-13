@@ -1095,8 +1095,12 @@ class AnnotationMixin:
                     return {"form": "opaque"}
                 folded = self._meta_const(arg)
                 if folded is _META_OPAQUE:
-                    return {"form": "opaque"}
-                args.append(folded)
+                    dotted_arg = self._meta_dotted(arg)
+                    if dotted_arg is None:
+                        return {"form": "opaque"}
+                    args.append({"$ref": dotted_arg})
+                else:
+                    args.append(folded)
             for keyword in node.keywords:
                 if keyword.arg is None:
                     return {"form": "opaque"}
