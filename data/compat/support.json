@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-13",
-  "commit": "2cb8e66a9449e26db777d0bb1d183431e9adce20",
+  "commit": "155d139e904e32b234e1a0418ad16ed943c9c7e1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -346,7 +346,7 @@
       "label": "`functools`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name",
+      "missing": "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache as a value, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name",
       "codes": [
         "PS2001",
         "PS2002"
@@ -968,7 +968,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "230/641",
-      "blocking": "name-resolution (146), construct-other (60), field-lookup (48)",
+      "blocking": "name-resolution (146), construct-other (61), field-lookup (48)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {

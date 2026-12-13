@@ -27,6 +27,7 @@ from pyscriptc.ffitypes import is_handle_type  # noqa: F401  # moved-verbatim im
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version, types_equal
 from pyscriptc.lower._annotations import _type
 from pyscriptc.lower._boxed_resolve import BoxedResolveMixin
+from pyscriptc.lower._cache_expand import expand_cache_decorators
 from pyscriptc.lower._calls import CallsMixin
 from pyscriptc.lower._classes import ClassesMixin
 from pyscriptc.lower._closures import ClosuresMixin
@@ -2422,6 +2423,10 @@ def lower_source(
 ) -> dict[str, Any]:
     started = time.perf_counter()
     tree = ast.parse(source, filename=filename)
+    # The memoization synthesis: `@cache`/`@lru_cache` expand into the
+    # ordinary-python memoization the pipeline already lowers, ahead of
+    # every other concern (`_cache_expand` documents the shape).
+    expand_cache_decorators(tree)
     if timings is not None:
         timings["parse"] = round((time.perf_counter() - started) * 1000.0, 3)
     # boxed:begin
