@@ -394,3 +394,68 @@ print(asyncio.gather(work()))
 """,
     )
     assert "PS2002" in stderr
+
+
+GATHER_CANCEL_CASCADE = """\
+import asyncio
+
+
+async def slow(n: int) -> int:
+    x = n
+    try:
+        await asyncio.sleep(10)
+    except asyncio.CancelledError:
+        print("child", n, "cancelled")
+        x = -n
+    return x
+
+
+async def runner() -> None:
+    try:
+        await asyncio.gather(slow(1), slow(2))
+    except asyncio.CancelledError:
+        print("gather awaiter cancelled")
+        raise
+
+
+async def main() -> None:
+    t = asyncio.create_task(runner())
+    await asyncio.sleep(0.05)
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        print("main sees cancel")
+
+
+asyncio.run(main())
+"""
+
+
+@needs_zig
+def test_cancelling_the_gather_awaiter_cascades_to_the_children(tmp_path: Path) -> None:
+    """CPython's gather contract: the outer cancel cancels every operand
+    first, and the awaiter's own throw delivers after."""
+    path = write_case(tmp_path, "gather_cascade.py", GATHER_CANCEL_CASCADE)
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "gather_cascade"),
+            "--run",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+        timeout=30,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == ("child 1 cancelled\nchild 2 cancelled\ngather awaiter cancelled\nmain sees cancel\n")

@@ -1245,6 +1245,19 @@ int64_t ps_task_cancel(void *task) {
             innermost = down;
         }
         ps_cancel_store(innermost);
+        /* A frame parked in a gather has its operands in the rows: the
+           cancellation of the awaiter cascades to every child, CPython's
+           gather contract — the children are cancelled first, and the
+           awaiter's own throw delivers at its next step. The recursion
+           terminates because the rows are per-frame: a child's own gather
+           is keyed by the child's frame, and the cascade reaches it when
+           the child's cancel lands. An operand already done reads the
+           cancel as a no-op, exactly CPython's late-cancel race. */
+        for (int64_t i = 0; i < ps_gather_len; i++) {
+            if (ps_gathers[i].frame == innermost && ps_gathers[i].task != NULL) {
+                ps_task_cancel(ps_gathers[i].task);
+            }
+        }
         /* The early wake orphans the park rows of the frame the throw
            lands in: the timer it slept on, the deadline it ran under, the
            descriptor it read. They must not fire later — a sleep(10) row
