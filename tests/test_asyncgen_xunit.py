@@ -398,3 +398,78 @@ print(asyncio.run(main()))
 def test_cross_unit_athrow_matches_cpython(tmp_path: Path) -> None:
     got, expected = _run_both(tmp_path, "xathrow", ATHROW)
     assert got == expected
+
+
+# Cross-unit aclose: the desugar is receiver-type-agnostic, so its throw arm
+# lands on the synthetic type's pinned throw slot and the swallow rules —
+# StopAsyncIteration for a catch-and-return, the RuntimeError for a
+# catch-and-yield — compose unchanged.
+ACLOSE = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except GeneratorExit:
+        pass
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    first = await g.__anext__()
+    await g.aclose()
+    return first
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ACLOSE_IGNORED = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except GeneratorExit:
+        yield 99
+
+
+async def drive(g: AsyncGenerator[int, int]) -> str:
+    first = await g.__anext__()
+    result = "no-error"
+    try:
+        await g.aclose()
+    except RuntimeError as e:
+        result = "caught " + str(e)
+    return result
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_cross_unit_aclose_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xaclose", ACLOSE)
+    assert got == expected
+
+
+def test_cross_unit_aclose_ignored_generator_exit_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xaclose_ignored", ACLOSE_IGNORED)
+    assert got == expected

@@ -1002,6 +1002,18 @@ class CallAttrMixin:
                 node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span)))
             )
             return receiver
+        if self.classes.get(class_name, {}).get("agen") and method == "_ps_aclose":
+            # The aclose desugar's throw arm on the synthetic type: the same
+            # unconditional GeneratorExit store the concrete frame's method
+            # performs — the swallow rules live in the desugar itself, which
+            # is receiver-type-agnostic, so the whole contract crosses.
+            if node.args or node.keywords:
+                self.fail(node, "PS2003", "aclose takes no arguments")
+            close_code = dict_to_node(_const_int(EXCEPTIONS["GeneratorExit"], span))
+            self.prelude.append(
+                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, close_code, _mk_span(span)))
+            )
+            return receiver
         if self.classes.get(class_name, {}).get("agen") and method == "asend":
             # The send half of the synthetic cross-unit type: one pinned
             # field write plus the identity answer, exactly the body the
