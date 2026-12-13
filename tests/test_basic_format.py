@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 
 import pytest
-from tests.test_gates import compile_run, run_cli, write_case
+from tests.test_gates import compile_run, oracle, run_cli, write_case
 
 _PROBE = """
 import logging
@@ -57,3 +57,37 @@ def test_other_logging_names_stay_fenced(tmp_path: Path) -> None:
         )
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert text in got.stderr, f"{name}\n{got.stderr}"
+
+
+def test_logger_level_methods_take_format_args(tmp_path: Path) -> None:
+    source = (
+        "import logging\n"
+        "\n"
+        "def probe() -> int:\n"
+        '    log = logging.getLogger("x")\n'
+        '    log.warning("val %s and %d", 42, 7)\n'
+        '    log.error("e")\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "probe"), got.stdout
+    # CPython's last-resort handler writes the bare formatted message to
+    # stderr; the compiled runtime matches it byte for byte.
+    assert got.stderr == "val 42 and 7\ne\n", got.stderr
+
+
+def test_logger_format_args_under_the_emitting_level_byte_exact(tmp_path: Path) -> None:
+    source = (
+        "import logging\n"
+        "\n"
+        "def probe() -> int:\n"
+        '    log = logging.getLogger("x")\n'
+        '    log.warning("%s and %s", "a", "b")\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "probe"), got.stdout

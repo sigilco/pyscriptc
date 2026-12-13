@@ -705,6 +705,28 @@ class CallAttrMixin:
             return _archive_method(self, node, span, receiver)
         if kind == "class" and receiver["type"]["name"] == "EmailMessage":
             return _email_method(self, node, span, receiver)
+        if (
+            kind == "class"
+            and receiver["type"]["name"] == "Logger"
+            and node.func.attr in {"debug", "info", "warning", "error", "critical", "exception"}
+            and len(node.args) > 1
+        ):
+            # CPython's level methods take `msg, *args` and %-format lazily,
+            # only when the record emits. The compile formats eagerly at the
+            # call site — `msg % (args...)` through the ordinary string-mod
+            # lowering — which is output-identical in every emitted record;
+            # the divergence is only visible when the formatting itself
+            # raises or side-effects under a disabled level.
+            fmt = ast.BinOp(
+                left=node.args[0],
+                op=ast.Mod(),
+                right=ast.Tuple(elts=list(node.args[1:]), ctx=ast.Load()),
+            )
+            for sub in ast.walk(fmt):
+                sub.lineno, sub.col_offset = node.lineno, node.col_offset
+                sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
+            node = copy.copy(node)
+            node.args = [fmt]
         if kind == "class" and synth_method(receiver["type"]["name"], node.func.attr) is not None:
             return self._synth_call(node, span, receiver)
         if kind == "dict" and node.func.attr == "keys":
@@ -998,9 +1020,7 @@ class CallAttrMixin:
             else:
                 code = int(self.classes[throw_name]["exc_code"])
             thrown = dict_to_node(_const_int(code, span))
-            self.prelude.append(
-                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span)))
-            )
+            self.prelude.append(node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span))))
             return receiver
         if self.classes.get(class_name, {}).get("agen") and method == "_ps_aclose":
             # The aclose desugar's throw arm on the synthetic type: the same
