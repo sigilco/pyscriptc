@@ -361,3 +361,40 @@ def test_cross_unit_asend_send_mismatch_fences() -> None:
 def test_cross_unit_asend_none_send_frame_fences() -> None:
     module = lower_source(NONE_SEND_FRAME, "ns.py")
     assert any(f["code"] == "PS1003" for f in module["fences"])
+
+
+# Cross-unit athrow: the injection lands in the pinned throw slot and the
+# consumer's await drives the resume that raises it inside the generator's
+# own try — a handler that catches and yields again answers the await.
+ATHROW = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except ValueError:
+        yield 99
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    first = await g.__anext__()
+    thrown = await g.athrow(ValueError)
+    return first + thrown
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_cross_unit_athrow_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xathrow", ATHROW)
+    assert got == expected
