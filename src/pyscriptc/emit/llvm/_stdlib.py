@@ -816,6 +816,12 @@ class StdlibMixin(EmitterBase):
             if isunion:
                 kind |= 0x80
             data = self._json_wire_name(field).encode("utf-8")
+            # The wire-name length is captured here: the str-default
+            # branch below rebinds `data` to the default's bytes, and the
+            # entry must keep the key's length — a wrong length means the
+            # runtime's memcmp dispatch never matches the field, so a
+            # defaulted str field silently never populated.
+            wire_len = len(data)
             nsym = f"@ps.json.fname.{n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
             off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
@@ -875,7 +881,7 @@ class StdlibMixin(EmitterBase):
                     defbits = f"ptrtoint (ptr {ssym} to i64)"
                     hasdef = 4
             entries.append(
-                f"%ps.json.field {{ ptr {nsym}, i64 {len(data)}, i32 {kind}, i32 {off}, "
+                f"%ps.json.field {{ ptr {nsym}, i64 {wire_len}, i32 {kind}, i32 {off}, "
                 f"i64 {defbits}, i32 {hasdef}, i32 {isopt} }}"
             )
         table = f"@ps.json.fields.{n}"
