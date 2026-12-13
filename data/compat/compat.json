@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-13",
-  "commit": "2cb8e66a9449e26db777d0bb1d183431e9adce20",
+  "commit": "155d139e904e32b234e1a0418ad16ed943c9c7e1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-13",
-    "commit": "2cb8e66a9449e26db777d0bb1d183431e9adce20",
+    "commit": "155d139e904e32b234e1a0418ad16ed943c9c7e1",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3311
+    "fences": 3309
   },
   "builtins": [
     {
@@ -676,7 +676,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name"
+        "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache as a value, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name"
       ],
       "fences": [
         "PS2001",
@@ -1837,7 +1837,7 @@
         },
         {
           "family": "construct-other",
-          "count": 60
+          "count": 61
         },
         {
           "family": "field-lookup",
@@ -2225,7 +2225,7 @@
         "blocked": 139
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 209,
+      "fences": 207,
       "definitions": 388,
       "fenced_definitions": 131,
       "top_families": [
@@ -2253,7 +2253,7 @@
         },
         {
           "code": "PS2001",
-          "count": 21
+          "count": 19
         }
       ],
       "pypi": "https://pypi.org/project/platformdirs/"
@@ -2803,7 +2803,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 388,
+      "count": 386,
       "packages": 17
     },
     {
@@ -3026,12 +3026,12 @@
     },
     {
       "date": "2026-12-13",
-      "commit": "2cb8e66a9449e26db777d0bb1d183431e9adce20",
+      "commit": "155d139e904e32b234e1a0418ad16ed943c9c7e1",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3311
+      "fences": 3309
     }
   ]
 }
