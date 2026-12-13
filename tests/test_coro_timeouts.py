@@ -428,6 +428,36 @@ async def main() -> None:
 asyncio.run(main())
 """
 
+# The canonical composition: a timeout around a whole task group. The
+# deadline cancels the joining task, not any child — the join's absorb
+# passes it through, and the conversion fires (issue #1813).
+TIMEOUT_OVER_GROUP = """\
+import asyncio
+
+
+async def slow() -> None:
+    await asyncio.sleep(10.0)
+
+
+async def fast() -> None:
+    await asyncio.sleep(0.01)
+
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(0.05):
+            async with asyncio.TaskGroup() as tg:
+                tg.create_task(slow())
+                tg.create_task(fast())
+    except TimeoutError:
+        print("timeout over the group")
+    except ExceptionGroup as eg:
+        print("group:", len(eg.exceptions))
+
+
+asyncio.run(main())
+"""
+
 # `timeout_at` with an absolute deadline.
 TIMEOUT_AT = """\
 import asyncio
@@ -465,6 +495,7 @@ asyncio.run(main())
         ("timeout_nested", TIMEOUT_NESTED),
         ("timeout_outer_cancel", TIMEOUT_OUTER_CANCEL),
         ("timeout_at", TIMEOUT_AT),
+        ("timeout_over_group", TIMEOUT_OVER_GROUP),
     ],
 )
 def test_wait_for_matches_cpython(tmp_path: Path, name: str, source: str) -> None:

@@ -2003,7 +2003,60 @@ class StmtBMixin:
                             ast.ExceptHandler(
                                 type=at(ast.Name(id="CancelledError", ctx=ast.Load())),
                                 name=None,
-                                body=[at(ast.Pass())],
+                                # The absorb is for the group's own cancels
+                                # only: a cancellation arriving here because
+                                # the child under the await was itself
+                                # cancelled is the sibling-cancel outcome and
+                                # never a sub-exception. A cancellation of the
+                                # JOINING task — an outer cancel, a timeout —
+                                # leaves the child uncancelled, and the bare
+                                # raise passes it on the way CPython's uncancel
+                                # counting routes it (#1813 composition).
+                                body=[
+                                    at(
+                                        ast.If(
+                                            test=at(
+                                                ast.UnaryOp(
+                                                    op=ast.Not(),
+                                                    operand=at(
+                                                        ast.Call(
+                                                            func=at(
+                                                                ast.Attribute(
+                                                                    value=at(
+                                                                        ast.Call(
+                                                                            func=at(
+                                                                                ast.Attribute(
+                                                                                    value=mgr_ref(),
+                                                                                    attr="_task",
+                                                                                    ctx=ast.Load(),
+                                                                                )
+                                                                            ),
+                                                                            args=[
+                                                                                at(
+                                                                                    ast.Name(
+                                                                                        id=idx_name,
+                                                                                        ctx=ast.Load(),
+                                                                                    )
+                                                                                )
+                                                                            ],
+                                                                            keywords=[],
+                                                                        )
+                                                                    ),
+                                                                    attr="cancelled",
+                                                                    ctx=ast.Load(),
+                                                                )
+                                                            ),
+                                                            args=[],
+                                                            keywords=[],
+                                                        )
+                                                    ),
+                                                )
+                                            ),
+                                            body=[at(ast.Raise())],
+                                            orelse=[],
+                                        )
+                                    )
+                                ],
                             )
                         ),
                         at(
