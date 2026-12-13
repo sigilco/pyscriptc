@@ -22,10 +22,10 @@ from pyscriptc.restlower._shared import (
     _class_elem,
     _expr_stmt,
     _field,
-    _list_lit,
     _nm,
     _node_type,
     _t_leaf,
+    _t_list,
     _type_kind,
     _type_name,
 )
@@ -274,6 +274,6 @@ def _asyncio_gather(
     # the park-and-scan suspension. The awaited value is the list of the
     # per-child result temps the continuation assigns (issue #1278 keeps
     # the argument order), and the checker reads the same list.
-    call = _call_builtin(GATHER_MARKER, tasks, {"kind": "list", "elem": elem}, span)
+    call = _call_builtin(GATHER_MARKER, tasks, _t_list(elem), span)
     call["gather"] = True
     return call
