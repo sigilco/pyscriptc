@@ -9,9 +9,11 @@ the names are intrinsic — and the call lowers through the same typed-parse
 machinery the json codec already uses.
 
 The spelling is the from-import, the same rule `pyscriptc.service` sets:
-`from pyscriptc import typed_loads`. A bare `import pyscriptc` binds the
-compiler package itself, which compiled code cannot spell through, so it
-fences naming the from-import form.
+`from pyscriptc import typed_loads`. Anything else the import carries —
+a bare `import pyscriptc`, a submodule, a typo — passes through to the
+ordinary module machinery untouched, so the compiler compiling its own
+tree is unaffected and user programs read the same island-lane verdict
+they always did.
 """
 
 from __future__ import annotations
@@ -32,33 +34,28 @@ def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt
     `Field` and `AfterValidator` bind nothing the lowering reads — the
     Annotated-metadata scan recognizes them by name already — but their
     import drops the same way, since the program carries it for CPython.
-    Any other member of the compiler package is not a compat spelling and
-    fences: compiled code cannot import the compiler.
+    Only the compat spellings intercept: any other member stays on the
+    import, which the ordinary module machinery then answers — the
+    compiler compiling its own tree imports the real submodules, and a
+    user program fencing there reads the same unknown-module verdict it
+    always did.
     """
     names: dict[str, str] = {}
     drop: list[ast.stmt] = []
     for stmt in tree.body:
-        if isinstance(stmt, ast.ImportFrom) and stmt.module == COMPAT_MODULE and not stmt.level:
-            for alias in stmt.names:
-                if alias.name not in COMPAT_MEMBERS:
-                    raise Fence(
-                        "PS2002",
-                        f"pyscriptc.{alias.name} is not a compat spelling; the compile-native layer is "
-                        "typed_loads, typed_dumps, Field and AfterValidator",
-                        span_of(stmt, ""),
-                        None,
-                    )
+        if not (isinstance(stmt, ast.ImportFrom) and stmt.module == COMPAT_MODULE and not stmt.level):
+            continue
+        keep = []
+        for alias in stmt.names:
+            if alias.name in COMPAT_MEMBERS:
                 if alias.name in {"typed_loads", "typed_dumps"}:
                     names[alias.asname or alias.name] = alias.name
+            else:
+                keep.append(alias)
+        if not keep:
             drop.append(stmt)
-        elif isinstance(stmt, ast.Import) and any(a.name == COMPAT_MODULE for a in stmt.names):
-            raise Fence(
-                "PS2002",
-                "the compile-native layer spells `from pyscriptc import typed_loads` — a bare "
-                "`import pyscriptc` binds the compiler package, which compiled code cannot spell through",
-                span_of(stmt, ""),
-                None,
-            )
+        elif len(keep) != len(stmt.names):
+            stmt.names = keep
     return names, drop
 
 

@@ -9,7 +9,7 @@ behave the same in both worlds.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Annotated, Optional
+from typing import Annotated
 
 import pytest
 
@@ -32,7 +32,7 @@ class Nested:
 class User:
     name: Annotated[str, AfterValidator(lambda s: s.upper())]
     age: Annotated[int, Field(alias="userAge"), AfterValidator(positive)]
-    nick: Optional[str] = None
+    nick: str | None = None
     nested: Nested = field(default_factory=Nested)
 
 

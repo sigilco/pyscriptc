@@ -13,7 +13,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 import tests.test_gates as gates
 from tests.test_gates import ROOT, compile_run, write_case
 
@@ -162,26 +161,29 @@ def test_non_object_raises(tmp_path: Path) -> None:
     )
 
 
-def test_bare_import_pyscriptc_fences(tmp_path: Path) -> None:
+def test_bare_import_passes_through_to_the_ordinary_lane(tmp_path: Path) -> None:
+    # A bare `import pyscriptc` is not a compat spelling: the interception
+    # leaves it untouched and the ordinary module machinery answers — the
+    # same island-lane verdict any unknown import reads.
     path = write_case(
         tmp_path,
         "tl_bare.py",
         "import pyscriptc\n\n\ndef f() -> int:\n    return 0\n",
     )
     got = compile_run(tmp_path, path, "f")
-    assert got.returncode != 0
-    assert "from pyscriptc import typed_loads" in got.stderr
+    assert "not in the closed import table" in got.stderr
 
 
-def test_unknown_member_fences(tmp_path: Path) -> None:
+def test_unknown_member_passes_through_to_the_ordinary_lane(tmp_path: Path) -> None:
+    # `from pyscriptc import compile` names no compat spelling: the member
+    # stays on the import and the ordinary machinery answers it.
     path = write_case(
         tmp_path,
         "tl_unknown.py",
         "from pyscriptc import compile\n\n\ndef f() -> int:\n    return 0\n",
     )
     got = compile_run(tmp_path, path, "f")
-    assert got.returncode != 0
-    assert "not a compat spelling" in got.stderr
+    assert "not in the closed import table" in got.stderr
 
 
 def test_computed_type_token_fences(tmp_path: Path) -> None:

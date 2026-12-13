@@ -27,9 +27,9 @@ from pyscriptc.lower._core import (
     _assign,
     _const_none,
     _const_str,
-    _name,
     _mk_span,
     _mk_type,
+    _name,
     _node_type,
     _node_type_kind,
     _show,
@@ -342,11 +342,11 @@ class CallsMoreMixin:
             self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
         parse = _mod_call("json", "loads", [text], expect, span)
         record = self.classes.get(str(expect.get("name") or ""))
-        validated = any(
-            isinstance(entry, dict) and str(entry.get("name") or "").rsplit(".", 1)[-1] == "AfterValidator"
-            for field in (record or {}).get("fields", [])
-            for entry in field.get("annotated") or []
-        )
+        validated = False
+        for field in (record or {}).get("fields", []):
+            for entry in field.get("annotated") or []:
+                if isinstance(entry, dict) and str(entry.get("name") or "").rsplit(".", 1)[-1] == "AfterValidator":
+                    validated = True
         if not validated:
             return parse
         temp = self._temp("tlmodel")
