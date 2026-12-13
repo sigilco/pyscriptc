@@ -32,6 +32,9 @@ import ast
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate_ast
+from pyscriptc.lower._core import _attr
+from pyscriptc.lower._core import _show as _show_type
+from pyscriptc.lower._expr import _class_call
 
 #: The container factories the marker names directly: the construction
 #: site builds the empty container of the field's type, so no callable
@@ -196,3 +199,64 @@ def marker_type(marker: dict[str, Any]) -> dict[str, Any]:
 
     typ: dict[str, Any] = marker["type"]
     return typ
+
+
+def _dataclass_replace(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
+) -> dict[str, Any]:
+    """`dataclasses.replace(obj, **changes)` (issue #1819): a copy of the
+    instance with the named fields swapped.
+
+    The class is statically known, so the call lowers to the constructor
+    spelled positionally in init order: each parameter answers the keyword
+    of the same name when the change set carries it and the field read off
+    the original otherwise. CPython raises TypeError for a name that is not
+    a field and ValueError for an init=False one, so both spellings fence
+    honestly here rather than compile a wrong answer; the same goes for a
+    receiver that is not a closed dataclass. Positional arguments beyond
+    the instance and double-starred changes keep the generic fences.
+    """
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "dataclasses.replace takes the instance and keyword changes")
+    obj = lo._expr(node.args[0])
+    otype = obj["type"]
+    if otype["kind"] != "class":
+        lo.fail(node, "PS2002", "dataclasses.replace needs a dataclass instance")
+    name = str(otype["name"])
+    info = lo.classes.get(name)
+    if info is None or info.get("generated_init") != "dataclass":
+        lo.fail(node, "PS2002", f"dataclasses.replace needs a dataclass instance, not {_show_type(otype)}")
+    init = info["methods"].get("__init__")
+    if init is None:
+        lo.fail(node, "PS2002", f"dataclasses.replace needs a dataclass instance, not {_show_type(otype)}")
+    params = [param for param in init[0] if param["name"] != "self"]
+    init_names = {param["name"] for param in params}
+    field_types: dict[str, Any] = {}
+    for field in info.get("fields") or []:
+        field_types[field["name"]] = field["type"]
+    changes: dict[str, ast.expr] = {}
+    for kw in node.keywords:
+        if kw.arg is None:
+            lo.fail(kw, "PS2003", "**changes are not lowered; spell the field names")
+        if kw.arg not in field_types:
+            # CPython raises TypeError for a name the dataclass does not
+            # carry; the compile cannot spell that raise, so it fences.
+            lo.fail(kw, "PS2002", f"{name} has no field {kw.arg}")
+        if kw.arg not in init_names:
+            # CPython raises ValueError when the change names an init=False
+            # field; the compile fences for the same reason.
+            lo.fail(kw, "PS2002", f"{name}.{kw.arg} is not an init field")
+        if kw.arg in changes:
+            lo.fail(kw, "PS2002", f"replace names {kw.arg} twice")
+        changes[kw.arg] = kw.value
+    args: list[dict[str, Any]] = []
+    for param in params:
+        pname = param["name"]
+        if pname in changes:
+            args.append(lo._expr(changes[pname]))
+            continue
+        ftype = field_types.get(pname)
+        if ftype is None:
+            lo.fail(node, "PS2002", f"{name}.{pname} is not an init field")
+        args.append(_attr(obj, pname, ftype, span))
+    return _class_call(name, args, dict(otype), span)
