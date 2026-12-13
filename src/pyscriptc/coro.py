@@ -2405,7 +2405,11 @@ class _Frame:
             _assign(hit, call, span),
             _if(
                 _compare("!=", _name(hit, _INT, span), _const(0, _INT, span), span),
-                [node_to_dict(_ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None))],
+                [
+                    node_to_dict(
+                        _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
+                    )
+                ],
                 [],
                 span,
             ),
