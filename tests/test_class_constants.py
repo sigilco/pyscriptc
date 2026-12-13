@@ -952,3 +952,43 @@ def test_constant_if_over_runtime_slot_reads(tmp_path: Path) -> None:
 def test_a_non_constant_if_keeps_the_fence() -> None:
     fences = _fences("import os\nclass C:\n    if len(os.getcwd()) > 3:\n        x = 1\n")
     assert any(fence["code"] == "PS1204" and "If in a class body" in fence["message"] for fence in fences), fences
+
+
+def test_type_checking_guard_inlines_the_else_branch(tmp_path: Path) -> None:
+    source = (
+        "from typing import TYPE_CHECKING\n"
+        "\n"
+        "class Model:\n"
+        "    if TYPE_CHECKING:\n"
+        "        b = 999\n"
+        "    else:\n"
+        "        b = 2\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.b)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_if_defines_a_method(tmp_path: Path) -> None:
+    source = (
+        "class Model:\n"
+        "    if 1 + 1 == 2:\n"
+        "        def fast(self) -> int:\n"
+        "            return 42\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    m: Model = Model()\n"
+        "    print(m.fast())\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout

@@ -51,6 +51,7 @@ from pyscriptc.errors import IRError
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.log import emit_event
 from pyscriptc.lower import Lowerer
+from pyscriptc.lower._core import _negated_type_checking_guard, _type_checking_guard
 from pyscriptc.roots import RootSet, roots_for_directory
 from pyscriptc.stdlib_queue import dependency_lanes, ffi_modules, staged_resources
 from pyscriptc.stdmore import PTR_CLASSES
@@ -1578,18 +1579,6 @@ def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
 
     walk(tree.body)
     return found
-
-
-def _type_checking_guard(test: ast.expr) -> bool:
-    """True for the conventional false-at-runtime `TYPE_CHECKING` guard."""
-
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
-
-
-def _negated_type_checking_guard(test: ast.expr) -> bool:
-    return isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and _type_checking_guard(test.operand)
 
 
 def _base_of(module: str, is_package: bool, level: int) -> list[str] | None:
