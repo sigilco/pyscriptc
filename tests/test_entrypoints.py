@@ -106,9 +106,10 @@ def test_counts_match_spec_tables():
     # guard, so it is the sixth script. The serve() reference services
     # (#1676) are the 32nd and 33rd examples; their module-level `serve`
     # call is a bare entry call, so the detector classifies both as
-    # scripts, the seventh and eighth.
-    assert len(examples) == 33
-    assert sum(1 for r in examples if r["is_script"]) == 8
+    # scripts, the seventh and eighth. The JSON-RPC calculator (#1836) is
+    # the 34th example; its `__main__` guard makes it the ninth script.
+    assert len(examples) == 34
+    assert sum(1 for r in examples if r["is_script"]) == 9
     assert len(scripts) == 20
     assert sum(1 for r in scripts if r["is_script"]) == 20
 
