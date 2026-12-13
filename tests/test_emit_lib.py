@@ -385,6 +385,7 @@ def test_excluded_symbols_cover_both_excluded_files() -> None:
         "ps_httpresp_send_header",
         "ps_httpresp_end_headers",
         "ps_httpresp_wfile_write",
+        "ps_httpresp_wfile_flush",
         "ps_httpresp_wfile",
         "ps_httpresp_status",
         "ps_httpreq_method",
