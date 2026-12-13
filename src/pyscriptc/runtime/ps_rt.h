@@ -817,6 +817,10 @@ void ps_loop_wait_fd(int fd);
    1 done, 2 failed (the child raised; ps_await_raise re-raises it in the
    awaiting parent, whose own try sees it). */
 int64_t ps_await_poll(void *child, void *parent);
+/* The cancellation delivery read: nonzero once when a cancel is pending for
+   the frame (ps_task_cancel stored it), zero otherwise. The coroutine's
+   suspension continuations call it at re-entry and raise CancelledError. */
+int64_t ps_cancel_take(void *frame);
 void ps_await_raise(void *child);
 
 /* ps_loop.c: the task lifetime behind asyncio.create_task. A task wraps a
@@ -846,7 +850,7 @@ int64_t ps_task_wait_for(void *task, double delay, void *frame);
 /* The wait_for outcome after a resume: 0 the task completed, 1 the deadline
    fired first (the caller raises TimeoutError, the task was cancelled).
    Clears the frame's rows either way. */
-int64_t ps_task_wait_outcome(void *frame);
+int64_t ps_task_wait_outcome(void *task, void *frame);
 
 /* ps_async.c: the asyncio primitives (Lock, Event, Semaphore, Queue) and
    `to_thread`. The wait is cooperative: the primitive parks the running

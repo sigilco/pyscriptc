@@ -2381,6 +2381,40 @@ class _Frame:
             ),
         ]
 
+    def _cancel_at_point(self, span: dict[str, Any]) -> list[dict[str, Any]]:
+        """The cancellation delivery one suspension continuation performs.
+
+        `task.cancel()` on a running task stores the frame with the loop
+        (ps_cancel_store); when the task steps again the resume re-enters at
+        this continuation, and the read here fires once: CancelledError
+        raises inside the frame, at the suspension point, exactly where
+        CPython's throw into the coroutine lands — so a `try` around the
+        await sees it and `finally` cleanup runs. The check leads the
+        continuation: the delivery replaces the wakeup, so the child is not
+        re-polled and the timer not re-armed ahead of it.
+        """
+        hit = self.temp("cxl", _INT)
+        call = _call_node(
+            {"kind": "module", "module": "asyncio", "name": "cancel_take"},
+            [self.self_name(span)],
+            _INT,
+            span,
+            "ps_cancel_take",
+        )
+        return [
+            _assign(hit, call, span),
+            _if(
+                _compare("!=", _name(hit, _INT, span), _const(0, _INT, span), span),
+                [
+                    node_to_dict(
+                        _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
+                    )
+                ],
+                [],
+                span,
+            ),
+        ]
+
     def _throw_at_point(self, span: dict[str, Any]) -> dict[str, Any]:
         """The conditional raise one suspension point performs on its resume.
 
@@ -3071,6 +3105,7 @@ class _Frame:
         ]
         arrive = [
             _assign(RESUME, _const(0, _INT, span), span),
+            *self._cancel_at_point(span),
             _assign(status, poll, span),
             *pending,
         ]
@@ -3170,6 +3205,7 @@ class _Frame:
         ]
         arrive = [
             _assign(RESUME, _const(0, _INT, span), span),
+            *self._cancel_at_point(span),
             *self._task_park(park, raise_here, failed, status, span),
         ]
         # A cancelled task raises CancelledError in the awaiting frame
@@ -3216,7 +3252,7 @@ class _Frame:
         )
         outcome = _call_node(
             {"kind": "module", "module": "asyncio", "name": "task_wait_outcome"},
-            [self.self_name(span)],
+            [_name(slot, task_t, span), self.self_name(span)],
             _INT,
             span,
             "ps_task_wait_outcome",
@@ -3243,6 +3279,7 @@ class _Frame:
         # (raise TimeoutError) or the task completed (read the result).
         arrive = [
             _assign(RESUME, _const(0, _INT, span), span),
+            *self._cancel_at_point(span),
             _if(
                 _compare("==", outcome, _const(1, _INT, span), span),
                 [node_to_dict(_ir.raise_stmt("TimeoutError", _mk_span(span), -1, None))],
@@ -3310,7 +3347,7 @@ class _Frame:
                 span,
             ),
         ]
-        arrive = [_assign(RESUME, _const(0, _INT, span), span)]
+        arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
         if op in {"queue_get", "stream_read", "server_accept"}:
             # A put wakes the parked getter, but the element stays in the
             # queue: the getter takes it on the resume. A take that finds
@@ -3322,6 +3359,7 @@ class _Frame:
             # parks again until the request is satisfiable.
             arrive = [
                 _assign(RESUME, _const(0, _INT, span), span),
+                *self._cancel_at_point(span),
                 _if(
                     _compare("==", park, _const(0, _INT, span), span),
                     self.kind.park(self, _const(0, _INT, span), span),
@@ -3383,7 +3421,7 @@ class _Frame:
                 span,
             ),
         ]
-        arrive = [_assign(RESUME, _const(0, _INT, span), span)]
+        arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
         out: list[dict[str, Any]] = [_if(self.fresh(span), leave, arrive, span)]
         if elem.get("kind") != "none":
             read = _call_node(
@@ -3425,7 +3463,7 @@ class _Frame:
                 span,
             ),
         ]
-        arrive = [_assign(RESUME, _const(0, _INT, span), span)]
+        arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
         out: list[dict[str, Any]] = [_if(self.fresh(span), leave, arrive, span)]
         # The exit code of the reaped child: the wait's result.
         code = _call_node(
@@ -3471,7 +3509,7 @@ class _Frame:
             _expr_node(arm, span),
             *self.kind.park(self, _const(0, _INT, span), span),
         ]
-        arrive = [_assign(RESUME, _const(0, _INT, span), span)]
+        arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
         return [_if(self.fresh(span), leave, arrive, span)]
 
     def _plain(self, stmt: Any) -> dict[str, Any]:

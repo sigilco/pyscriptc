@@ -797,7 +797,7 @@
     },
     {
       "id": "D120",
-      "seam": "asyncio.TaskGroup propagates the first child failure raw instead of aggregating into an ExceptionGroup; siblings are not cancelled and the joins after the failure are skipped",
+      "seam": "cancellation is byte-exact through the in-frame delivery; the residual seam is the uncancel bookkeeping (a fence, not a silent answer)",
       "listed": true,
       "docs": "docs/reference/divergences.md#120",
       "probe": "probes/divergences/d120_taskgroup_no_sibling_cancel.py",
@@ -810,10 +810,10 @@
       "pyscriptc": {
         "stage": "run",
         "exit": 0,
-        "stdout": "caught unhandled errors in a TaskGroup (1 sub-exception)\n",
+        "stdout": "slow cancelled\ncaught unhandled errors in a TaskGroup (1 sub-exception)\n",
         "stderr": ""
       },
-      "status": "divergent"
+      "status": "identical"
     },
     {
       "id": "D121",
