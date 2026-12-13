@@ -54,6 +54,7 @@ F_TMARK_ISLAND = 8
 F_TMARK_COUNTER = 16
 F_TMARK_DEFAULTDICT = 32
 F_TMARK_ORDERED = 64
+F_TMARK_VARTUPLE = 128
 
 # const payload tags. The dict IR stores the JSON value directly (True,
 # None, a decimal str for int, a repr str for float); the typed node
@@ -265,9 +266,14 @@ def t_class(
     return T(kind="class", elem=elem, key=None, value=None, params=None, ret=None, name=name, label=label, flags=flags)
 
 
-def t_list(elem: T, set_: bool = False) -> T:
-    """A `list` type dict; `set_` spells the set-backed list bit."""
+def t_list(elem: T, set_: bool = False, vartuple: bool = False) -> T:
+    """A `list` type dict; `set_` spells the set-backed list bit and
+    `vartuple` the variable-length homogeneous tuple bit (a `.parts`
+    result): the sequence behavior is the list's, only the repr spells
+    the tuple parens."""
     flags = F_TSET if set_ else 0
+    if vartuple:
+        flags |= F_TMARK_VARTUPLE
     return T(kind="list", elem=elem, key=None, value=None, params=None, ret=None, flags=flags)
 
 

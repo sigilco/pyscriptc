@@ -188,7 +188,12 @@ static void repr_map_braces(PsGrow *g, PsMap *m, int64_t vkind, int ascii_only) 
    kind. Elements render by kind; a nested container element is a pointer
    the lowering never tags here, so the element kinds stay scalar. */
 static void repr_seq_into(PsGrow *g, PsSeq *s, int64_t ekind, int ascii_only) {
-    ps_grow_byte(g, '[');
+    /* The 0x100 bit above the element kind marks the variable-length
+       homogeneous tuple (a `.parts` result): the spelling is CPython's
+       tuple parens with the one-element trailing comma. */
+    int vartuple = (ekind & 0x100) != 0;
+    ekind &= 0xff;
+    ps_grow_byte(g, vartuple ? '(' : '[');
     for (int64_t i = 0; i < s->len; i++) {
         if (i > 0) {
             grow_text(g, ", ");
@@ -215,7 +220,10 @@ static void repr_seq_into(PsGrow *g, PsSeq *s, int64_t ekind, int ascii_only) {
             }
         }
     }
-    ps_grow_byte(g, ']');
+    if (vartuple && s->len == 1) {
+        grow_text(g, ",");
+    }
+    ps_grow_byte(g, vartuple ? ')' : ']');
 }
 
 static void repr_map_into(PsGrow *g, const PsArg *a, int ascii_only) {
@@ -1074,12 +1082,19 @@ static void repr_dict_cell(PsGrow *g, PsMap *m, const char *sp, int64_t sn) {
 }
 
 static void repr_seq_spec(PsGrow *g, PsSeq *s, const char *sp, int64_t sn, int64_t is_set) {
-    if (is_set != 0 && s->len == 0) {
+    char open;
+    char close;
+    if (is_set == 1 && s->len == 0) {
         /* CPython spells the empty set `set()`, never `{}` (that is a dict). */
         grow_text(g, "set()");
         return;
     }
-    ps_grow_byte(g, is_set != 0 ? '{' : '[');
+    /* is_set 2 spells the variable-length homogeneous tuple (a `.parts`
+       result): parens like CPython's tuple, and the one-element shape
+       carries the trailing comma. */
+    open = is_set == 2 ? '(' : (is_set != 0 ? '{' : '[');
+    close = is_set == 2 ? ')' : (is_set != 0 ? '}' : ']');
+    ps_grow_byte(g, open);
     for (int64_t i = 0; i < s->len; i++) {
         char *cell;
         if (i > 0) {
@@ -1088,7 +1103,10 @@ static void repr_seq_spec(PsGrow *g, PsSeq *s, const char *sp, int64_t sn, int64
         cell = (char *)s->data + (size_t)i * (size_t)s->elem;
         repr_spec_cell(g, cell, sp, sn);
     }
-    ps_grow_byte(g, is_set != 0 ? '}' : ']');
+    if (is_set == 2 && s->len == 1) {
+        grow_text(g, ",");
+    }
+    ps_grow_byte(g, close);
 }
 
 static void repr_map_spec(PsGrow *g, PsMap *m, const char *sp, int64_t sn) {
@@ -1156,10 +1174,11 @@ static void repr_spec_cell(PsGrow *g, const char *cell, const char *sp, int64_t 
             return;
         }
         case 'l':
-        case 't': {
+        case 't':
+        case 'p': {
             PsSeq *sub;
             memcpy(&sub, cell, sizeof sub);
-            repr_seq_spec(g, sub, sp + 1, sn - 1, c == 't');
+            repr_seq_spec(g, sub, sp + 1, sn - 1, c == 't' ? 1 : (c == 'p' ? 2 : 0));
             return;
         }
         case 'd':
@@ -1223,6 +1242,7 @@ static void repr_spec_cell(PsGrow *g, const char *cell, const char *sp, int64_t 
                     case 'f':
                     case 'l':
                     case 't':
+                    case 'p':
                     case 'd':
                     case 'o':
                     case 'D':

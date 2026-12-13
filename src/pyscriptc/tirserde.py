@@ -33,6 +33,7 @@ from pyscriptc._irnode import (
     F_TMARK_HANDLE,
     F_TMARK_ISLAND,
     F_TMARK_ORDERED,
+    F_TMARK_VARTUPLE,
     F_TOPT,
     F_TSET,
     P_BOOL,
@@ -268,6 +269,8 @@ def _type_dict(typ: T) -> dict[str, Any]:
             out["elem"] = _type_dict(typ.elem)
         if typ.flags & F_TSET:
             out["set"] = True
+        if typ.flags & F_TMARK_VARTUPLE:
+            out["vartuple"] = True
         return out
     if typ.kind == "buffer":
         if typ.elem is not None:
@@ -590,7 +593,7 @@ def dict_to_type(d: Any) -> Any:
             bool(d.get("island")),
         )
     if kind == "list":
-        return t_list(dict_to_type(d.get("elem")), bool(d.get("set")))
+        return t_list(dict_to_type(d.get("elem")), bool(d.get("set")), bool(d.get("vartuple")))
     if kind == "buffer":
         return t_buffer(dict_to_type(d.get("elem")))
     if kind == "dict":

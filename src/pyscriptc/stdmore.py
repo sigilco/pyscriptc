@@ -25,6 +25,7 @@ _S: T = t_leaf("str")
 _BY: T = t_leaf("bytes")
 _N: T = t_leaf("none")
 _LS: T = t_list(_S)
+_LS_VARTUPLE: T = t_list(_S, vartuple=True)
 _LLS: T = t_list(_LS)
 _DATE: T = t_class("Date")
 _DT: T = t_class("DateTime")
@@ -1736,7 +1737,7 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
     "stem": (_S, "ps_path_stem"),
     "parent": (_PATH, "ps_path_parent"),
     "anchor": (_S, "ps_path_anchor"),
-    "parts": (_LS, "ps_path_parts"),
+    "parts": (_LS_VARTUPLE, "ps_path_parts"),
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {

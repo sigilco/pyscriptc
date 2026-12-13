@@ -38,6 +38,7 @@ from dataclasses import dataclass
 # carries them as one int word because the lowered subset refuses bool
 # fields.
 T_SET = 1
+T_VARTUPLE = 2
 
 
 @dataclass(frozen=True)
@@ -70,9 +71,14 @@ def t_class(name: str) -> T:
     return T("class", None, None, None, [], None, name=name)
 
 
-def t_list(elem: T, set_: bool = False) -> T:
-    """A list row, or a set row when `set_` is set (the flag word carries it)."""
-    return T("list", elem, None, None, [], None, flags=T_SET if set_ else 0)
+def t_list(elem: T, set_: bool = False, vartuple: bool = False) -> T:
+    """A list row, or a set row when `set_` is set (the flag word carries it).
+    `vartuple` spells the variable-length homogeneous tuple bit: the sequence
+    behavior is the list's, only the repr spells the tuple parens."""
+    flags = T_SET if set_ else 0
+    if vartuple:
+        flags |= T_VARTUPLE
+    return T("list", elem, None, None, [], None, flags=flags)
 
 
 def t_buffer(elem: T) -> T:
@@ -143,6 +149,8 @@ def type_to_dict(typ: T) -> dict[str, object]:
         row: dict[str, object] = {"kind": "list", "elem": type_to_dict(typ.elem)}
         if typ.flags & T_SET:
             row["set"] = True
+        if typ.flags & T_VARTUPLE:
+            row["vartuple"] = True
         return row
     if typ.kind == "buffer":
         return {"kind": "buffer", "elem": type_to_dict(typ.elem)}
@@ -198,6 +206,7 @@ __all__ = [
     "Sig",
     "T",
     "T_SET",
+    "T_VARTUPLE",
     "optional",
     "sig",
     "sig_for",
