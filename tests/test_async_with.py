@@ -254,6 +254,49 @@ def test_async_with_matches_cpython(tmp_path: Path, name: str, source: str) -> N
     assert got == expected
 
 
+def test_async_with_typeshed_spelling(tmp_path: Path) -> None:
+    """The typeshed `__aexit__` annotations erase onto the carrier slots
+    (issue #1803): `type[BaseException] | None` fills the class-name slot
+    and `BaseException | None` the exception slot, mixed freely with the
+    legacy `str | None` traceback spelling.
+    """
+    source = """\
+import asyncio
+
+
+class Res:
+    async def __aenter__(self) -> int:
+        print("enter")
+        return 1
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc_value: BaseException | None,
+        tb: str | None,
+    ) -> bool:
+        print("exit", exc_value)
+        return False
+
+
+async def main() -> int:
+    async with Res() as x:
+        print("body", x)
+    try:
+        async with Res():
+            raise ValueError("boom")
+    except ValueError:
+        print("propagated")
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+    got, expected = _run_both(tmp_path, "aw_typeshed", source)
+    assert expected
+    assert got == expected
+
+
 def test_async_with_lock_composes(tmp_path: Path) -> None:
     source = """\
 import asyncio
