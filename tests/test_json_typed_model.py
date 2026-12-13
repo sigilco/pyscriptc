@@ -1108,3 +1108,69 @@ print("alive")
     out, err, rc = compile_and_run(tmp_path, "scripted.py", source)
     assert rc == 0
     assert out == b"alive\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
+    # The regression pin: the str-default branch rebound the field-name
+    # bytes variable, so the field-table entry carried the default's
+    # length instead of the key's and the runtime's memcmp dispatch never
+    # matched — a defaulted str field silently never populated. The
+    # single-field probes only passed when the lengths coincided.
+    got = run_case(
+        tmp_path,
+        "strdef.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n"
+        "\n"
+        "@dataclass\n"
+        "class Envelope:\n"
+        "    method: str = \"\"\n"
+        "    id: Optional[int] = None\n"
+        "\n"
+        'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
+        "print(env.method, env.id)\n",
+    )
+    assert got[0] == b"add 1\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_str_field_with_default_fills_when_absent(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "strdefabsent.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n"
+        "\n"
+        "@dataclass\n"
+        "class Envelope:\n"
+        "    method: str = \"\"\n"
+        "    id: Optional[int] = None\n"
+        "\n"
+        'env: Envelope = json.loads(\'{"id": 2}\')\n'
+        "print(env.method == \"\", env.id)\n",
+    )
+    assert got[0] == b"True 2\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_nonempty_str_default_populates_and_fills(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "strdefnonempty.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "\n"
+        "@dataclass\n"
+        "class Cfg:\n"
+        "    mode: str = \"auto\"\n"
+        "    level: int = 0\n"
+        "\n"
+        'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
+        'b: Cfg = json.loads(\'{"level": 1}\')\n'
+        "print(a.mode, a.level)\n"
+        "print(b.mode, b.level)\n",
+    )
+    assert got[0] == b"manual 3\nauto 1\n"
