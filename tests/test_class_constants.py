@@ -807,3 +807,62 @@ def test_forward_class_local_read_keeps_the_fence() -> None:
         "case.py",
     )
     assert any("reads the class-local name c" in fence["message"] for fence in module["fences"])
+
+
+def test_runtime_attr_rebind_appends_in_source_order(tmp_path: Path) -> None:
+    source = (
+        "import os\n"
+        "\n"
+        "class Model:\n"
+        "    a = len(os.getcwd())\n"
+        "    a = a + 1\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.a)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_constant_rebind_after_a_runtime_attr_wins_the_reads(tmp_path: Path) -> None:
+    source = (
+        "import os\n"
+        "\n"
+        "class Model:\n"
+        "    x = len(os.getcwd())\n"
+        "    x = 5\n"
+        "    y = x + 100\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.y, Model.x)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_runtime_rebind_after_a_constant_reads_the_constant(tmp_path: Path) -> None:
+    source = (
+        "import os\n"
+        "\n"
+        "class Model:\n"
+        "    x = 1\n"
+        "    x = len(os.getcwd())\n"
+        "    y = x + 100\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.y)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
