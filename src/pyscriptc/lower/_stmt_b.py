@@ -407,8 +407,12 @@ class StmtBMixin:
         ]
         prefix = []
         # A record class has no zero instance to pre-bind; the loop step binds it before any read.
-        record = (
-            _type_kind(elem) == "class" and elem["name"] in self.classes and not self.classes[elem["name"]].get("tuple")
+        # Neither does a class the module never defines — `asyncio.Task` is a synthetic
+        # annotation type with no constructor: the zero spelling `_zero` would build (a phantom
+        # `%cls.Task` allocation) does not exist. Only the synthetic tuple classes carry a
+        # constructor the zero uses.
+        record = _type_kind(elem) == "class" and (
+            elem["name"] not in self.classes or not self.classes[elem["name"]].get("tuple")
         )
         if fresh and not record:
             prefix.append(_assign(target, _zero(elem, span), span))
