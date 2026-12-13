@@ -73,7 +73,9 @@ def _wire_meta(hint: Any) -> tuple[Any, str | None, list[Any]]:
 
 def _is_optional(bare: Any) -> tuple[bool, Any]:
     """(True, inner) when the type is `X | None` with exactly one other arm."""
-    if typing.get_origin(bare) is typing.Union or (hasattr(typing, "UnionType") and isinstance(bare, getattr(typing, "UnionType", type(None)))):
+    if typing.get_origin(bare) is typing.Union or (
+        hasattr(typing, "UnionType") and isinstance(bare, getattr(typing, "UnionType", type(None)))
+    ):
         arms = [arm for arm in typing.get_args(bare)]
         nones = [arm for arm in arms if arm is type(None)]
         rest = [arm for arm in arms if arm is not type(None)]
