@@ -203,3 +203,59 @@ def test_evaluate_ast_names_delegate_to_the_caller_scope() -> None:
     assert evaluate_ast(_ast.parse("BASE + 1", mode="eval").body, resolve=resolve) == 42
     assert evaluate_ast(_ast.parse("OTHER + 1", mode="eval").body, resolve=resolve) is MISSING
     assert evaluate_ast(_ast.parse("mod.pi * 2", mode="eval").body, resolve=resolve) == 6
+
+
+def _span():
+    return {"file": "<test>", "line": 1, "col": 1, "endLine": 1, "endCol": 2}
+
+
+def test_materialize_scalars_round_trip() -> None:
+    from pyscriptc.ctfe import const_value, materialize
+
+    for value in (42, -7, 0, 2**63 - 1, 1.5, -0.25, "abc", b"xy", True, False, None):
+        node = materialize(value, _span())
+        assert node is not MISSING, value
+        assert node["kind"] == "const"
+        assert const_value(node) == value, value
+
+
+def test_materialize_lists_become_display_nodes() -> None:
+    from pyscriptc.ctfe import const_value, materialize
+
+    node = materialize([1, 2, 3], _span())
+    assert node["kind"] == "list"
+    assert [const_value(elem) for elem in node["elems"]] == [1, 2, 3]
+    assert node["type"]["kind"] == "list"
+
+
+def test_materialize_dicts_become_pair_nodes() -> None:
+    from pyscriptc.ctfe import const_value, materialize
+
+    node = materialize({"a": 1, "b": 2}, _span())
+    assert node["kind"] == "dict"
+    assert [const_value(pair["key"]) for pair in node["pairs"]] == ["a", "b"]
+    assert [const_value(pair["value"]) for pair in node["pairs"]] == [1, 2]
+
+
+def test_materialize_nests_containers() -> None:
+    from pyscriptc.ctfe import const_value, materialize
+
+    node = materialize({"xs": [1, 2]}, _span())
+    inner = node["pairs"][0]["value"]
+    assert inner["kind"] == "list"
+    assert [const_value(elem) for elem in inner["elems"]] == [1, 2]
+
+
+def test_materialize_refusals() -> None:
+    from pyscriptc.ctfe import materialize
+
+    # Empty containers carry no element type to spell; mixed containers are
+    # not the subset's homogeneous shape; tuples and sets have no spelling
+    # yet; non-Latin-1 text fences exactly like the literal path.
+    assert materialize([], _span()) is MISSING
+    assert materialize({}, _span()) is MISSING
+    assert materialize([1, "a"], _span()) is MISSING
+    assert materialize((1, 2), _span()) is MISSING
+    assert materialize({1, 2}, _span()) is MISSING
+    assert materialize("\u203d", _span()) is MISSING
+    assert materialize([[], [1]], _span()) is MISSING

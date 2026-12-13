@@ -276,6 +276,91 @@ def const_payload(value: Any) -> tuple[str, str] | None:
     return None
 
 
+def materialize(value: Any, span: dict[str, Any]) -> Any:
+    """The dict-IR node spelling a compile-time value as a literal, or MISSING.
+
+    The inverse of `const_value` extended to containers: scalars become
+    const nodes in the encoding the literals use, containers become nested
+    display nodes whose leaves are consts. The conversion knows nothing
+    about who computed the value — a materialized table splices wherever a
+    hand-written literal would stand, and nothing downstream knows the
+    difference.
+
+    Containers must be homogeneous and non-empty: the subset types a list
+    by its elements, and an empty display carries no element type to spell
+    (the consumer that knows the annotation can still splice — that is the
+    consumer's own type ascription, not the conversion's). Tuples, sets
+    and mixed containers have no spelling yet and answer MISSING.
+    """
+
+    payload = const_payload(value)
+    if payload is not None:
+        from pyscriptc import _irnode as _ir
+        from pyscriptc.tirserde import node_to_dict
+
+        kind, text = payload
+        ptag = {
+            "str": _ir.P_STR,
+            "int": _ir.P_INT,
+            "float": _ir.P_FLOAT,
+            "bool": _ir.P_BOOL,
+            "bytes": _ir.P_BYTES,
+            "none": _ir.P_NONE,
+        }[kind]
+        return node_to_dict(_ir.const_node(ptag, text, _ir.t_leaf(kind), _mk_span_of(span)))
+    if isinstance(value, list):
+        if not value:
+            return MISSING
+        elems = [materialize(item, span) for item in value]
+        if any(elem is MISSING for elem in elems):
+            return MISSING
+        first_t = elems[0].get("type")
+        if any(elem.get("type") != first_t for elem in elems):
+            return MISSING
+        from pyscriptc import _irnode as _ir
+        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+
+        return node_to_dict(
+            _ir.list_lit(
+                [dict_to_node(elem) for elem in elems],
+                _ir.t_list(dict_to_type(first_t)),
+                _mk_span_of(span),
+            )
+        )
+    if isinstance(value, dict):
+        if not value:
+            return MISSING
+        pairs = []
+        for key, item in value.items():
+            key_node = materialize(key, span)
+            item_node = materialize(item, span)
+            if key_node is MISSING or item_node is MISSING:
+                return MISSING
+            pairs.append((key_node, item_node))
+        key_t = pairs[0][0].get("type")
+        val_t = pairs[0][1].get("type")
+        if any(k.get("type") != key_t or v.get("type") != val_t for k, v in pairs):
+            return MISSING
+        from pyscriptc import _irnode as _ir
+        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+
+        return node_to_dict(
+            _ir.dict_lit(
+                [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
+                _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
+                _mk_span_of(span),
+            )
+        )
+    return MISSING
+
+
+def _mk_span_of(span: dict[str, Any]) -> Any:
+    """The typed span the node constructors take, from the dict spelling."""
+    from pyscriptc.tirserde import dict_to_span
+
+    return dict_to_span(span)
+
+
 #: The comparison operators over scalars. `is`/`is not` fold only on the
 #: singletons (None) and small-cached values — CPython's identity semantics
 #: for general objects are implementation-defined, so the fold refuses
@@ -895,9 +980,7 @@ class ExecRefuse(Exception):
     pass
 
 
-def execute_function(
-    name: str, args: list[Any], functions: Any, globals_table: dict[str, Any] | None = None
-) -> Any:
+def execute_function(name: str, args: list[Any], functions: Any, globals_table: dict[str, Any] | None = None) -> Any:
     """The public shape: invoke a pure user function at compile time.
 
     `functions` maps names to (params, body) pairs in the dict IR. The
