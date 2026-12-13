@@ -303,6 +303,38 @@ class CallsMoreMixin:
         if not types_equal(got, want):
             self.fail(node, "PS1003", f"{what} argument is {_show(got)}, expected {_show(want)}")
 
+    def _typed_loads_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`typed_loads(Model, text)` — the explicit typed-parse spelling.
+
+        The compile-native layer's honest shape: the model type is an
+        ordinary first argument the compiler resolves statically, not an
+        annotation binding CPython semantics cannot see. Under CPython the
+        same call runs the pure-Python hydrate in the pyscriptc package;
+        the compiler lowers it through the same machinery the json codec's
+        typed parse uses, so the wire semantics are one contract.
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", "typed_loads takes positional arguments only")
+        if len(node.args) != 2:
+            self.fail(node, "PS2003", "typed_loads expects 2 argument(s): the model class and the document")
+        model_arg = node.args[0]
+        if not isinstance(model_arg, ast.Name):
+            self.fail(node, "PS2002", "typed_loads model is a bare class name; a computed type token is not lowered")
+        expect = self._annotation(model_arg)
+        if _type_kind(expect) != "class":
+            self.fail(
+                node,
+                "PS1003",
+                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class",
+            )
+        expect = self._json_codec_type(expect)
+        self._json_type(node, expect, "typed_loads", root=True)
+        text = self._expr(node.args[1])
+        kind = _node_type_kind(text)
+        if kind not in {"str", "bytes"}:
+            self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
+        return _mod_call("json", "loads", [text], expect, span)
+
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.loads expects 1 argument(s)")
