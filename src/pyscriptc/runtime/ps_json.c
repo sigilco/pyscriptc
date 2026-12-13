@@ -811,6 +811,7 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                     const PsJsonModel *umodel = u->arms[arm].model;
                     char *sub = ps_alloc(umodel->size);
                     memset(sub, 0, (size_t)umodel->size);
+                    ps_json_model_defaults(sub, umodel->fields, umodel->nfields);
                     ps_parse_model_obj(jp, umodel->fields, umodel->nfields, sub);
                     char *ucell = ps_alloc(16);
                     int64_t tag = arm;
@@ -832,6 +833,7 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                         } else {
                             char *sub = ps_alloc(child->size);
                             memset(sub, 0, (size_t)child->size);
+                            ps_json_model_defaults(sub, child->fields, child->nfields);
                             ps_parse_model_obj(jp, child->fields, child->nfields, sub);
                             memcpy(cell + 8, &sub, 8);
                             cell[0] = 1;
@@ -840,6 +842,7 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                     } else {
                         char *sub = ps_alloc(child->size);
                         memset(sub, 0, (size_t)child->size);
+                        ps_json_model_defaults(sub, child->fields, child->nfields);
                         ps_parse_model_obj(jp, child->fields, child->nfields, sub);
                         memcpy(slot, &sub, 8);
                     }
@@ -869,6 +872,7 @@ static void ps_parse_model_obj(PsJson *jp, const PsJsonField *fields, int32_t nf
                             if (ismodel) {
                                 char *sub = ps_alloc(lchild->size);
                                 memset(sub, 0, (size_t)lchild->size);
+                                ps_json_model_defaults(sub, lchild->fields, lchild->nfields);
                                 ps_parse_model_obj(jp, lchild->fields, lchild->nfields, sub);
                                 memcpy(eslot, &sub, 8);
                             } else {
