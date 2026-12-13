@@ -164,6 +164,7 @@ select = ["E", "F", "I", "UP", "B"]
 # typing.AsyncIterator is the spelling the sync-generator probes already use;
 # the compiler resolves both import sources through the erased-import table.
 "probes/differential/async_gen.py" = ["UP035"]
+"probes/differential/asyncgen_xunit.py" = ["UP035"]
 # The functools-cache probe exercises the `lru_cache(maxsize=None)` spelling
 # on purpose: the expansion must read every documented spelling, not only
 # the modern `@cache` shorthand the lint prefers.

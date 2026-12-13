@@ -16,6 +16,7 @@ from typing import Any, NoReturn
 from pyscriptc import _irnode as _ir
 from pyscriptc.boxed import island_class_type
 from pyscriptc.builtins import EXCEPTIONS
+from pyscriptc.coro import _RESUME_FUNC, RESULT, STATE, TASK, THROW, YREADY
 from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ffitypes import handle_type
 from pyscriptc.ir import type_key
@@ -970,6 +971,17 @@ class AnnotationMixin:
             return self._iter_type(self._annotation(node.slice), node)
         if alias == "Generator":
             return self._generator_annotation(node)
+        if alias in {"AsyncIterator", "AsyncIterable"}:
+            return self._aiter_type(self._annotation(node.slice), node)
+        if alias == "AsyncGenerator":
+            # `AsyncGenerator[T, S]` in a parameter or local position: the
+            # same protocol type the AsyncIterator spelling lowers to — the
+            # send half rides on the frame and the consumer-side protocol
+            # never reads it, so the argument is the yield element alone.
+            elts = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
+            if len(elts) != 2:
+                self.fail(node, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
+            return self._aiter_type(self._annotation(elts[0]), node)
         if alias in _UNWRAP_FORMS:
             inner = node.slice
             if alias == "Annotated":
@@ -1251,6 +1263,44 @@ class AnnotationMixin:
             self.declared.add(name)
         elif not existing.get("iterator"):
             self.fail(node, "PS2002", f"{name} clashes with an iterator type")
+        return _type({"kind": "class", "name": name, "elem": elem})
+
+    def _aiter_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
+        """`AsyncIterator[T]`/`AsyncIterable[T]`/`AsyncGenerator[T, S]` outside an
+        async generator's own return annotation: the synthetic protocol type an
+        async generator frame binds across a unit boundary.
+
+        Unlike the sync `Iterator[T]` cursor there is no materialized record —
+        an async generator exists for lazy asynchronous production, so the
+        value crossing the boundary is the frame itself. The synthetic class
+        declares exactly the prefix every async generator frame pins (state,
+        task, result, throw, yready — fields 0 through 4), so a consumer's
+        field reads compute the right offsets through the ordinary machinery,
+        and the await expansion drives the frame generically through the
+        runtime poll. The class is never constructed: it exists so the type
+        and the layout have a name. Acceptance of a real frame where this
+        type is expected is `_accepts_protocol`'s aiter arm."""
+        name = f"coro.aiter.{_type_slug(elem)}"
+        existing = self.classes.get(name)
+        if existing is None:
+            if name in self.declared:
+                self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
+            self.classes[name] = {
+                "fields": [
+                    {"name": STATE, "type": {"kind": "int"}},
+                    {"name": TASK, "type": dict(_RESUME_FUNC)},
+                    {"name": RESULT, "type": elem},
+                    {"name": THROW, "type": {"kind": "int"}},
+                    {"name": YREADY, "type": {"kind": "int"}},
+                ],
+                "methods": {},
+                "synthetic": True,
+                "aiter": True,
+                "elem": elem,
+            }
+            self.declared.add(name)
+        elif not existing.get("aiter"):
+            self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
         return _type({"kind": "class", "name": name, "elem": elem})
 
     def _tuple_expr(
