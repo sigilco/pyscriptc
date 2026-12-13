@@ -251,3 +251,225 @@ def test_the_protocol_type_has_no_fence() -> None:
 def test_a_yield_mismatch_fences() -> None:
     module = lower_source(MISMATCH, "xunit_mismatch.py")
     assert any(fence["code"] == "PS1003" for fence in module["fences"])
+
+
+# Cross-unit asend: the consumer writes the sent value through the pinned
+# send slot of the `AsyncGenerator[Y, S]` synthetic and the frame's live
+# yield reads it — the send half of the protocol crossing the boundary.
+ASEND = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    got: int = yield 1
+    yield got + 1
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    first = await g.__anext__()
+    second = await g.asend(10)
+    return first + second
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+# The send type is part of the contract: an `AsyncGenerator[int, str]`
+# parameter refuses the `AsyncGenerator[int, int]` frame.
+SEND_MISMATCH = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    got: int = yield 1
+    yield got + 1
+
+
+async def drive(g: AsyncGenerator[int, str]) -> int:
+    second = await g.asend("x")
+    return second
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+# A none-send generator frame refuses the non-none send parameter: the frame
+# has no send slot at all, so nothing the consumer writes could be read.
+NONE_SEND_FRAME = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator, AsyncIterator
+
+
+async def gen() -> AsyncIterator[int]:
+    yield 1
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    second = await g.asend(10)
+    return second
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_cross_unit_asend_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xasend", ASEND)
+    assert got == expected
+
+
+def test_cross_unit_asend_ir_writes_the_pinned_slot() -> None:
+    module = lower_source(ASEND, "asend.py")
+    assert module["fences"] == []
+    validate_module(module)
+    agen = next(cls for cls in module["classes"] if cls["name"].startswith("coro.agen."))
+    assert [f["name"] for f in agen["fields"]] == [
+        ".ps_state",
+        ".ps_task",
+        ".ps_result",
+        ".ps_throw",
+        ".ps_yready",
+        ".ps_send",
+    ]
+
+
+def test_cross_unit_asend_send_mismatch_fences() -> None:
+    module = lower_source(SEND_MISMATCH, "sm.py")
+    assert any(f["code"] == "PS1003" for f in module["fences"])
+
+
+def test_cross_unit_asend_none_send_frame_fences() -> None:
+    module = lower_source(NONE_SEND_FRAME, "ns.py")
+    assert any(f["code"] == "PS1003" for f in module["fences"])
+
+
+# Cross-unit athrow: the injection lands in the pinned throw slot and the
+# consumer's await drives the resume that raises it inside the generator's
+# own try — a handler that catches and yields again answers the await.
+ATHROW = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except ValueError:
+        yield 99
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    first = await g.__anext__()
+    thrown = await g.athrow(ValueError)
+    return first + thrown
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_cross_unit_athrow_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xathrow", ATHROW)
+    assert got == expected
+
+
+# Cross-unit aclose: the desugar is receiver-type-agnostic, so its throw arm
+# lands on the synthetic type's pinned throw slot and the swallow rules —
+# StopAsyncIteration for a catch-and-return, the RuntimeError for a
+# catch-and-yield — compose unchanged.
+ACLOSE = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except GeneratorExit:
+        pass
+
+
+async def drive(g: AsyncGenerator[int, int]) -> int:
+    first = await g.__anext__()
+    await g.aclose()
+    return first
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+ACLOSE_IGNORED = """from __future__ import annotations
+
+import asyncio
+from typing import AsyncGenerator
+
+
+async def gen() -> AsyncGenerator[int, int]:
+    try:
+        yield 1
+        yield 2
+    except GeneratorExit:
+        yield 99
+
+
+async def drive(g: AsyncGenerator[int, int]) -> str:
+    first = await g.__anext__()
+    result = "no-error"
+    try:
+        await g.aclose()
+    except RuntimeError as e:
+        result = "caught " + str(e)
+    return result
+
+
+async def main() -> int:
+    print(await drive(gen()))
+    return 0
+
+
+print(asyncio.run(main()))
+"""
+
+
+def test_cross_unit_aclose_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xaclose", ACLOSE)
+    assert got == expected
+
+
+def test_cross_unit_aclose_ignored_generator_exit_matches_cpython(tmp_path: Path) -> None:
+    got, expected = _run_both(tmp_path, "xaclose_ignored", ACLOSE_IGNORED)
+    assert got == expected

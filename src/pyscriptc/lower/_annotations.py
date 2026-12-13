@@ -16,7 +16,7 @@ from typing import Any, NoReturn
 from pyscriptc import _irnode as _ir
 from pyscriptc.boxed import island_class_type
 from pyscriptc.builtins import EXCEPTIONS
-from pyscriptc.coro import _RESUME_FUNC, RESULT, STATE, TASK, THROW, YREADY
+from pyscriptc.coro import _RESUME_FUNC, RESULT, SEND, STATE, TASK, THROW, YREADY
 from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ffitypes import handle_type
 from pyscriptc.ir import type_key
@@ -974,14 +974,18 @@ class AnnotationMixin:
         if alias in {"AsyncIterator", "AsyncIterable"}:
             return self._aiter_type(self._annotation(node.slice), node)
         if alias == "AsyncGenerator":
-            # `AsyncGenerator[T, S]` in a parameter or local position: the
-            # same protocol type the AsyncIterator spelling lowers to — the
-            # send half rides on the frame and the consumer-side protocol
-            # never reads it, so the argument is the yield element alone.
+            # `AsyncGenerator[T, S]` in a parameter or local position: with a
+            # non-none send type the consumer may `asend`, so the synthetic
+            # carries the send field in its declared prefix (`_agen_type`);
+            # a none send type never crosses a value, so the spelling lowers
+            # to the plain iterator protocol type exactly like AsyncIterator.
             elts = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
             if len(elts) != 2:
                 self.fail(node, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
-            return self._aiter_type(self._annotation(elts[0]), node)
+            send_t = self._annotation(elts[1])
+            if send_t.get("kind") == "none":
+                return self._aiter_type(self._annotation(elts[0]), node)
+            return self._agen_type(self._annotation(elts[0]), send_t, node)
         if alias in _UNWRAP_FORMS:
             inner = node.slice
             if alias == "Annotated":
@@ -1302,6 +1306,44 @@ class AnnotationMixin:
         elif not existing.get("aiter"):
             self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
         return _type({"kind": "class", "name": name, "elem": elem})
+
+    def _agen_type(self, elem: dict[str, Any], send: dict[str, Any], node: ast.AST) -> dict[str, Any]:
+        """`AsyncGenerator[Y, S]` with a non-none send type: the synthetic type
+        whose declared prefix adds the send slot at field 5.
+
+        Every async generator frame whose send type is non-none carries SEND
+        at exactly that index — the pinned five-field prefix is invariant and
+        the send slot appends ahead of the frame's own locals — so a consumer
+        typing the parameter as `AsyncGenerator[Y, S]` writes the sent value
+        at a fixed offset through the ordinary field machinery. Acceptance
+        (`_accepts_protocol`'s agen arm) proves the frame's send type is the
+        annotation's, so the write the consumer compiles is the write the
+        frame's yield reads."""
+        name = f"coro.agen.{_type_slug(elem)}.{_type_slug(send)}"
+        existing = self.classes.get(name)
+        if existing is None:
+            if name in self.declared:
+                self.fail(node, "PS2002", f"{name} clashes with an async generator type")
+            self.classes[name] = {
+                "fields": [
+                    {"name": STATE, "type": {"kind": "int"}},
+                    {"name": TASK, "type": dict(_RESUME_FUNC)},
+                    {"name": RESULT, "type": elem},
+                    {"name": THROW, "type": {"kind": "int"}},
+                    {"name": YREADY, "type": {"kind": "int"}},
+                    {"name": SEND, "type": send},
+                ],
+                "methods": {},
+                "synthetic": True,
+                "aiter": True,
+                "agen": True,
+                "elem": elem,
+                "send": send,
+            }
+            self.declared.add(name)
+        elif not existing.get("agen"):
+            self.fail(node, "PS2002", f"{name} clashes with an async generator type")
+        return _type({"kind": "class", "name": name, "elem": elem, "send": send})
 
     def _tuple_expr(
         self, node: ast.Tuple, span: dict[str, Any], expect: dict[str, Any] | None = None

@@ -581,7 +581,21 @@ class ClassesMoreMixin:
             if frame is None or frame.get("coro") != "async_generator":
                 return False
             elem = frame.get("coro_elem")
-            return elem is not None and types_equal(elem, want["elem"])
+            if elem is None or not types_equal(elem, want["elem"]):
+                return False
+            if self.classes[want_name].get("agen"):
+                # The `AsyncGenerator[Y, S]` synthetic: the consumer may write
+                # the send slot at the pinned index, so the frame's send type
+                # must be exactly the annotation's — anything looser and the
+                # write would corrupt the slot the live yield reads. The
+                # frame's `asend` method parameter carries its send type.
+                asend = frame.get("methods", {}).get("asend")
+                if asend is None:
+                    return False
+                frame_send = asend[0][-1]["type"]
+                want_send = self.classes[want_name].get("send")
+                return want_send is not None and types_equal(frame_send, want_send)
+            return True
         if self.classes.get(want_name, {}).get("iterator") and want.get("elem") is not None:
             if not got_name.startswith("gen."):
                 return False

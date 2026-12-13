@@ -21,6 +21,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import t_leaf
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS, method_spec
+from pyscriptc.coro import SEND, THROW
 from pyscriptc.ir import type_key, types_equal
 from pyscriptc.lower._annotations import _type_slug
 from pyscriptc.lower._core import (
@@ -969,6 +970,67 @@ class CallAttrMixin:
             # and its own awaitable, exactly as on the concrete frame class.
             if node.args or node.keywords:
                 self.fail(node, "PS2003", f"{method} takes no arguments")
+            return receiver
+        if self.classes.get(class_name, {}).get("agen") and method == "athrow":
+            # The throw slot pins at field 3 on every async generator frame,
+            # so the cross-unit injection is the same write the concrete
+            # frame's method performs: the code lands on the frame and the
+            # consumer's await drives the resume that raises it inside the
+            # generator's own try outline.
+            if node.keywords:
+                self.fail(node, "PS2003", "keyword arguments are not lowered")
+            if len(node.args) != 1 or not isinstance(node.args[0], ast.Name):
+                self.fail(node, "PS2002", "athrow takes one exception class")
+            throw_name = node.args[0].id
+            if (
+                throw_name not in EXCEPTIONS
+                and throw_name not in RESERVED_EXCEPTIONS
+                and not self.classes.get(throw_name, {}).get("exception")
+            ):
+                resolved = self.class_aliases.get(throw_name, throw_name)
+                if not self.classes.get(resolved, {}).get("exception"):
+                    self.fail(node.args[0], "PS2002", "athrow takes a lowered exception class")
+                throw_name = resolved
+            if throw_name in EXCEPTIONS:
+                code = EXCEPTIONS[throw_name]
+            elif throw_name in RESERVED_EXCEPTIONS:
+                code = RESERVED_EXCEPTIONS[throw_name]
+            else:
+                code = int(self.classes[throw_name]["exc_code"])
+            thrown = dict_to_node(_const_int(code, span))
+            self.prelude.append(
+                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span)))
+            )
+            return receiver
+        if self.classes.get(class_name, {}).get("agen") and method == "_ps_aclose":
+            # The aclose desugar's throw arm on the synthetic type: the same
+            # unconditional GeneratorExit store the concrete frame's method
+            # performs — the swallow rules live in the desugar itself, which
+            # is receiver-type-agnostic, so the whole contract crosses.
+            if node.args or node.keywords:
+                self.fail(node, "PS2003", "aclose takes no arguments")
+            close_code = dict_to_node(_const_int(EXCEPTIONS["GeneratorExit"], span))
+            self.prelude.append(
+                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, close_code, _mk_span(span)))
+            )
+            return receiver
+        if self.classes.get(class_name, {}).get("agen") and method == "asend":
+            # The send half of the synthetic cross-unit type: one pinned
+            # field write plus the identity answer, exactly the body the
+            # concrete frame class emits — the slot sits at the index the
+            # synthetic layout declares, which the acceptance proof showed
+            # is the frame's own layout. The value crosses in the
+            # annotation's send type; the proof showed the frame's live
+            # yield reads the same type.
+            send_t = self.classes[class_name].get("send", {})
+            if len(node.args) != 1 or node.keywords:
+                self.fail(node, "PS2003", "asend takes one positional value")
+            value = self._expr(node.args[0])
+            if not types_equal(value["type"], send_t):
+                self.fail(node, "PS1003", f"asend takes {_show(send_t)}")
+            self.prelude.append(
+                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), SEND, dict_to_node(value), _mk_span(span)))
+            )
             return receiver
         if class_name not in self.classes:
             self.fail(node, "PS2002", f"{class_name} did not lower")
