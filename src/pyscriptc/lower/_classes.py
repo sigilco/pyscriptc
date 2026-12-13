@@ -871,6 +871,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # layout, so the value survives the first read per instance.
         cached_props: list[str] = []
         cached_names: set[str] = set()
+        # The class namespace shadows the module scope inside the body
+        # (issue #1824): the fold resolves the body's own constants first,
+        # and a name the body bound as a runtime attribute refuses the fold
+        # outright instead of falling through to a same-named module
+        # constant — the value then lowers against the runtime slot, where
+        # the read sequencing is honest. Both tables mutate as the scan
+        # walks the body, so the fold observes the bindings in source order
+        # exactly like the class namespace does.
+        runtime_bound: set[str] = set()
+        self._fold_overlay = class_constants
+        self._fold_shadow = runtime_bound
         for stmt in node.body:
             if _is_docstring(stmt) or isinstance(stmt, ast.Pass):
                 continue
@@ -1123,17 +1134,36 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     const = self._module_fold(stmt.value)
                     if const is not None and const.get("kind") == "const":
                         class_constants[stmt.targets[0].id] = const
+                        # The constant rebind is the newest binding: reads
+                        # after it fold again, even when the name was a
+                        # runtime attribute before.
+                        runtime_bound.discard(stmt.targets[0].id)
                         continue
-                    if stmt.targets[0].id not in seen and stmt.targets[0].id not in inherited_types:
+                    if (
+                        stmt.targets[0].id not in inherited_types
+                        and (
+                            stmt.targets[0].id not in seen
+                            or stmt.targets[0].id in runtime_bound
+                            or stmt.targets[0].id in class_constants
+                        )
+                    ):
                         # A runtime class attribute: the value lowers after the
                         # signature pass, and reads go through the slot. The
-                        # type is proven when the value lowers.
+                        # type is proven when the value lowers. A rebind of a
+                        # name the body already bound as a value (constant or
+                        # runtime) appends its store in source order: the
+                        # initializer runs the body's statements in order, so
+                        # the slot observes exactly what the namespace held.
                         runtime_attrs.append((stmt.targets[0].id, stmt))
                         seen.add(stmt.targets[0].id)
+                        runtime_bound.add(stmt.targets[0].id)
+                        class_constants.pop(stmt.targets[0].id, None)
                         continue
                 self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
             except Fence as exc:
                 self.caught.append(exc)
+        self._fold_overlay = None
+        self._fold_shadow = None
         method_sigs: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
         kinds: dict[str, str] = {}
         owners: dict[str, str] = {}

@@ -2092,6 +2092,21 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if isinstance(node, ast.Constant):
             return _make_const(node.value, span_of(node, self.filename))
         if isinstance(node, ast.Name):
+            overlay = getattr(self, "_fold_overlay", None)
+            if overlay is not None and node.id in overlay:
+                # A class body's own constants resolve ahead of the module
+                # scope: the class namespace shadows it inside the body
+                # (issue #1824).
+                found = overlay[node.id]
+                if found.get("kind") == "const":
+                    return {**found, "span": span_of(node, self.filename)}
+            shadow = getattr(self, "_fold_shadow", None)
+            if shadow is not None and node.id in shadow:
+                # A class-local the body bound as a runtime attribute has no
+                # constant answer, and the module scope must not substitute
+                # one of its own same-named constants: the fold refuses and
+                # the value lowers against the slot instead.
+                return None
             if node.id in self.constants:
                 found = self.constants[node.id]
                 span = span_of(node, self.filename)
