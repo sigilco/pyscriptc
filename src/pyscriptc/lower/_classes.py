@@ -871,6 +871,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # layout, so the value survives the first read per instance.
         cached_props: list[str] = []
         cached_names: set[str] = set()
+        # The class namespace shadows the module scope inside the body
+        # (issue #1824): the fold resolves the body's own constants first,
+        # and a name the body bound as a runtime attribute refuses the fold
+        # outright instead of falling through to a same-named module
+        # constant — the value then lowers against the runtime slot, where
+        # the read sequencing is honest. Both tables mutate as the scan
+        # walks the body, so the fold observes the bindings in source order
+        # exactly like the class namespace does.
+        self._fold_overlay = class_constants
+        self._fold_shadow = seen
         for stmt in node.body:
             if _is_docstring(stmt) or isinstance(stmt, ast.Pass):
                 continue
@@ -1134,6 +1144,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
             except Fence as exc:
                 self.caught.append(exc)
+        self._fold_overlay = None
+        self._fold_shadow = None
         method_sigs: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
         kinds: dict[str, str] = {}
         owners: dict[str, str] = {}

@@ -32,7 +32,7 @@ import ast
 from typing import Any
 
 from pyscriptc.errors import span_of
-from pyscriptc.lower._core import Fence, _mk_type
+from pyscriptc.lower._core import Fence, _assign, _mk_type
 from pyscriptc.stdmore import PTR_CLASSES
 
 # The prefix of a synthesized class-attribute initializer. The name is
@@ -219,9 +219,23 @@ class ClassAttrsMixin:
                 want = self._class_attr_value_type(stmt)
                 try:
                     local = self._class_body_names(node)
-                    for used in sorted(_names_in(value_node)):
-                        if used in local:
+                    reads = sorted(_names_in(value_node))
+                    derived = [used for used in reads if used in local and used in types]
+                    for used in reads:
+                        if used in local and used not in types:
                             self.fail(stmt, "PS1204", f"a class body value reads the class-local name {used}")
+                    # A read of a class-local the body already bound resolves
+                    # through the slot the earlier store wrote: the
+                    # initializer runs the body's statements in order, so the
+                    # load observes exactly the value the namespace held at
+                    # this point. The binding stays in the scope — the
+                    # initializer's locals declare it — and every later use
+                    # re-loads the slot, so a reassignment of the attr in
+                    # between reads the newer value.
+                    for used in derived:
+                        load = self._class_attr_read(node.name, used, types[used], span)
+                        body.append(_assign(used, load, span))
+                        self.locals[used] = types[used]
                     value = self._expr(value_node, want)
                     if want is not None:
                         self._expect(stmt, value["type"], want, attr)

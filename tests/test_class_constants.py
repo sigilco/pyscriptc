@@ -746,3 +746,64 @@ def test_descriptor_optional_obj_class_access_byte_matches(tmp_path: Path) -> No
     got = compile_run(tmp_path, case, "main")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_runtime_attr_reads_an_earlier_class_local(tmp_path: Path) -> None:
+    # A runtime-valued class attribute reads a class-local the body already
+    # bound: the value resolves through the slot the earlier store wrote, in
+    # the initializer's own sequential order — the namespace semantics the
+    # class body has in CPython.
+    source = (
+        "import os\n"
+        "\n"
+        "class Model:\n"
+        "    a = len(os.getcwd())\n"
+        "    b = a + 2\n"
+        "    c = b * 3\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.c)\n"
+        "    print(Model.b)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_runtime_attr_read_shadows_the_module_global(tmp_path: Path) -> None:
+    # The class namespace wins inside the class body even when a module
+    # global of the same name exists: the read binds the class-local slot.
+    source = (
+        "import os\n"
+        "\n"
+        'x = len("xxxxxxx")\n'
+        "\n"
+        "class Model:\n"
+        "    x = len(os.getcwd())\n"
+        "    y = x + 100\n"
+        "\n"
+        "\n"
+        "def main() -> int:\n"
+        "    print(Model.y)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "main")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "main"), got.stdout
+
+
+def test_forward_class_local_read_keeps_the_fence() -> None:
+    # A read of a class-local the body binds only later stays a fence: the
+    # slot holds nothing at that point (CPython raises NameError there).
+    module = lower_source(
+        "class Model:\n"
+        '    a = len("ab")\n'
+        "    b = c + 1\n"
+        '    c = len("xy")\n',
+        "case.py",
+    )
+    assert any("reads the class-local name c" in fence["message"] for fence in module["fences"])
