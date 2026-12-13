@@ -384,6 +384,24 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 return self._user_exc_construct(node, resolved, info, span)
             return self._construct(node, span, resolved)
         ftype = self.locals.get(name, self.captures.get(name))
+        if ftype is not None and _type_kind(ftype) == "class" and "__call__" in self.classes.get(
+            ftype.get("name", ""), {}
+        ).get("methods", {}):
+            # An instance of a class with __call__ is itself callable:
+            # `obj(...)` is the method call `obj.__call__(...)` (CPython's
+            # type lookup), the filelock proxy shape.
+            rewritten = ast.Call(
+                func=ast.Attribute(
+                    value=ast.Name(id=name, ctx=ast.Load()),
+                    attr="__call__",
+                    ctx=ast.Load(),
+                ),
+                args=node.args,
+                keywords=node.keywords,
+            )
+            ast.copy_location(rewritten, node)
+            receiver = self._expr(node.func)
+            return self._method_call(rewritten, span, receiver)
         if ftype is not None and _type_kind(ftype) == "func":
             args = self._fill_args(node, self._callable_params(ftype), name)
             return node_to_dict(
