@@ -1895,7 +1895,7 @@ class StmtBMixin:
         self.locals[cnt_name] = {"kind": "int"}
         self.locals[errs_name] = {"kind": "list", "elem": {"kind": "exc"}}
 
-        def join_stmts(raise_group: bool) -> list[ast.stmt]:
+        def join_stmts(raise_group: bool, pre_cancel: bool = False) -> list[ast.stmt]:
             """The join loop, freshly built: one tree per control-flow copy.
 
             Child failures collect into the errors list rather than
@@ -2022,6 +2022,62 @@ class StmtBMixin:
                     finalbody=[],
                 )
             )
+            cancel_all: list[ast.stmt] = []
+            if pre_cancel:
+                # CPython's raised-path exit cancels every child before the
+                # join: a child that has not failed yet never gets to, so
+                # its failure never enters the group. A failure that
+                # already landed survives — cancel on a finished task is a
+                # no-op.
+                cancel_all = [
+                    at(ast.Assign(targets=[at(ast.Name(id=cxl_name, ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
+                    at(
+                        ast.While(
+                            test=at(
+                                ast.Compare(
+                                    left=at(ast.Name(id=cxl_name, ctx=ast.Load())),
+                                    ops=[ast.Lt()],
+                                    comparators=[at(ast.Name(id=cnt_name, ctx=ast.Load()))],
+                                )
+                            ),
+                            body=[
+                                at(
+                                    ast.Expr(
+                                        value=at(
+                                            ast.Call(
+                                                func=at(
+                                                    ast.Attribute(
+                                                        value=at(
+                                                            ast.Call(
+                                                                func=at(
+                                                                    ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())
+                                                                ),
+                                                                args=[at(ast.Name(id=cxl_name, ctx=ast.Load()))],
+                                                                keywords=[],
+                                                            )
+                                                        ),
+                                                        attr="cancel",
+                                                        ctx=ast.Load(),
+                                                    )
+                                                ),
+                                                args=[],
+                                                keywords=[],
+                                            )
+                                        )
+                                    )
+                                ),
+                                at(
+                                    ast.AugAssign(
+                                        target=at(ast.Name(id=cxl_name, ctx=ast.Store())),
+                                        op=ast.Add(),
+                                        value=at(ast.Constant(value=1)),
+                                    )
+                                ),
+                            ],
+                            orelse=[],
+                        )
+                    ),
+                ]
             stmts: list[ast.stmt] = [
                 method_expr("_close", []),
                 at(
@@ -2042,6 +2098,7 @@ class StmtBMixin:
                         ),
                     )
                 ),
+                *cancel_all,
                 at(ast.Assign(targets=[at(ast.Name(id=idx_name, ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
                 at(
                     ast.While(
@@ -2117,13 +2174,51 @@ class StmtBMixin:
                 )
             )
         body.extend(list(stmt.body))
-        body.extend(join_stmts(raise_group=True))
+        # The success-path join runs AFTER the try, not inside it: inside,
+        # the group it raises would re-enter the composition handler as if
+        # it were a body exception and nest. CPython's own split is the
+        # same — the join is `__aexit__`'s, outside the body's exception
+        # surface.
+        success_join = join_stmts(raise_group=True)
 
+        # CPython's composition: the in-flight body exception joins the
+        # collected child failures in the one ExceptionGroup the exit
+        # raises — it never propagates raw. The binding appends after the
+        # join's collection, the position CPython's own `errors` append
+        # gives it. A bare CancelledError body bypasses the `Exception`
+        # handler entirely — group-initiated cancellation is not an error.
+        body_exc_bind = self._temp("tgbexc").replace(".", "_")
+        append_body = at(
+            ast.Expr(
+                value=at(
+                    ast.Call(
+                        func=at(ast.Attribute(value=at(ast.Name(id=errs_name, ctx=ast.Load())), attr="append", ctx=ast.Load())),
+                        args=[at(ast.Name(id=body_exc_bind, ctx=ast.Load()))],
+                        keywords=[],
+                    )
+                )
+            )
+        )
+        raise_composed = at(
+            ast.Raise(
+                exc=at(
+                    ast.Call(
+                        func=at(ast.Name(id="ExceptionGroup", ctx=ast.Load())),
+                        args=[
+                            at(ast.Constant(value="unhandled errors in a TaskGroup")),
+                            at(ast.Name(id=errs_name, ctx=ast.Load())),
+                        ],
+                        keywords=[],
+                    )
+                ),
+                cause=None,
+            )
+        )
         handler = ast.copy_location(
             ast.ExceptHandler(
                 type=at(ast.Name(id="Exception", ctx=ast.Load())),
-                name=None,
-                body=[*join_stmts(raise_group=False), at(ast.Raise(exc=None, cause=None))],
+                name=body_exc_bind,
+                body=[*join_stmts(raise_group=False, pre_cancel=True), append_body, raise_composed],
             ),
             stmt,
         )
@@ -2134,6 +2229,8 @@ class StmtBMixin:
         ast.fix_missing_locations(combined)
         out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span)]
         out.extend(self._stmt(combined))
+        for join_stmt in success_join:
+            out.extend(self._stmt(join_stmt))
         return out
 
     def _async_with_cm(
