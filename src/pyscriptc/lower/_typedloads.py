@@ -22,12 +22,12 @@ from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence
 
 COMPAT_MODULE = "pyscriptc"
-COMPAT_MEMBERS = {"typed_loads", "Field", "AfterValidator"}
+COMPAT_MEMBERS = {"typed_loads", "typed_dumps", "Field", "AfterValidator"}
 
 
-def scan_compat_imports(tree: ast.Module) -> tuple[set[str], list[ast.stmt]]:
-    """The local names `typed_loads` is bound under, plus the import
-    statements to drop.
+def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt]]:
+    """The local names the compat spellings are bound under — local name to
+    intrinsic name — plus the import statements to drop.
 
     `Field` and `AfterValidator` bind nothing the lowering reads — the
     Annotated-metadata scan recognizes them by name already — but their
@@ -35,7 +35,7 @@ def scan_compat_imports(tree: ast.Module) -> tuple[set[str], list[ast.stmt]]:
     Any other member of the compiler package is not a compat spelling and
     fences: compiled code cannot import the compiler.
     """
-    names: set[str] = set()
+    names: dict[str, str] = {}
     drop: list[ast.stmt] = []
     for stmt in tree.body:
         if isinstance(stmt, ast.ImportFrom) and stmt.module == COMPAT_MODULE and not stmt.level:
@@ -44,12 +44,12 @@ def scan_compat_imports(tree: ast.Module) -> tuple[set[str], list[ast.stmt]]:
                     raise Fence(
                         "PS2002",
                         f"pyscriptc.{alias.name} is not a compat spelling; the compile-native layer is "
-                        "typed_loads, Field and AfterValidator",
+                        "typed_loads, typed_dumps, Field and AfterValidator",
                         span_of(stmt, ""),
                         None,
                     )
-                if alias.name == "typed_loads":
-                    names.add(alias.asname or alias.name)
+                if alias.name in {"typed_loads", "typed_dumps"}:
+                    names[alias.asname or alias.name] = alias.name
             drop.append(stmt)
         elif isinstance(stmt, ast.Import) and any(a.name == COMPAT_MODULE for a in stmt.names):
             raise Fence(

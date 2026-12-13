@@ -335,6 +335,24 @@ class CallsMoreMixin:
             self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
         return _mod_call("json", "loads", [text], expect, span)
 
+    def _typed_dumps_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`typed_dumps(model)` — the explicit model-writer spelling.
+
+        json.dumps of a dataclass instance is a TypeError under CPython, so
+        the compile-native writer spells explicitly; the same call runs the
+        pure-Python serializer in the pyscriptc package interpreted, and
+        both answer byte-identical text off the one table.
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", "typed_dumps takes positional arguments only")
+        if len(node.args) != 1:
+            self.fail(node, "PS2003", "typed_dumps expects 1 argument(s): the model instance")
+        arg = self._expr(node.args[0])
+        if _node_type_kind(arg) != "class":
+            self.fail(node, "PS1003", "typed_dumps argument is " + _show(arg["type"]) + ", expected a model instance")
+        self._json_type(node, arg["type"], "typed_dumps", root=True)
+        return _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
+
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.loads expects 1 argument(s)")

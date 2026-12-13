@@ -165,6 +165,38 @@ def _hydrate_model(model: type, document: dict[str, Any]) -> Any:
     return model(**kwargs)
 
 
+def _wire_value(value: Any) -> Any:
+    """The wire shape of one model value: nested models and lists recurse."""
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _wire_model(value)
+    if type(value) is list:
+        return [_wire_value(item) for item in value]
+    return value
+
+
+def _wire_model(instance: Any) -> dict[str, Any]:
+    """The wire document of a model instance: field order, aliases applied."""
+    hints = typing.get_type_hints(type(instance), include_extras=True)
+    out: dict[str, Any] = {}
+    for f in dataclasses.fields(instance):
+        hint = hints.get(f.name, Any)
+        _bare, alias, _validators = _wire_meta(hint)
+        key = alias if alias is not None else f.name
+        out[key] = _wire_value(getattr(instance, f.name))
+    return out
+
+
+def typed_dumps(instance: Any, **kwargs: Any) -> str:
+    """Serialize the model instance to its wire document.
+
+    The same table both directions: aliases rename the keys, nested models
+    and lists of models recurse, and the text is CPython's json.dumps of
+    the document — separators and all — so the compiled writer and the
+    pure-Python one answer byte-identical text.
+    """
+    return json.dumps(_wire_model(instance), **kwargs)
+
+
 def typed_loads(model: type, text: str | bytes) -> Any:
     """Parse a JSON document into the dataclass shape, the typed-parse rules.
 
