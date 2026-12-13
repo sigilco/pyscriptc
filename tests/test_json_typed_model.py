@@ -1118,33 +1118,6 @@ def test_model_list_field_factory_default_fills_when_absent(tmp_path: Path) -> N
     required and the parse raised on valid input)."""
     got = run_case(
         tmp_path,
-<<<<<<< HEAD
-        "strdef.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "from typing import Optional\n"
-        "\n"
-        "@dataclass\n"
-        "class Envelope:\n"
-        '    method: str = ""\n'
-        "    id: Optional[int] = None\n"
-        "\n"
-        'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
-        "print(env.method, env.id)\n",
-||||||| parent of 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
-        "strdef.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "from typing import Optional\n"
-        "\n"
-        "@dataclass\n"
-        "class Envelope:\n"
-        "    method: str = \"\"\n"
-        "    id: Optional[int] = None\n"
-        "\n"
-        'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
-        "print(env.method, env.id)\n",
-=======
         "listmodel_factory_default",
         """
 from dataclasses import field
@@ -1165,7 +1138,6 @@ def main() -> int:
     print(len(b.items), b.items[0].id)
     return 0
 """,
->>>>>>> 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
     )
     assert got[0] == b"0\n1 3\n0\n", got
 
@@ -1179,33 +1151,6 @@ def test_nested_model_field_defaults_apply_inside_the_child(tmp_path: Path) -> N
     later len() dereferenced."""
     got = run_case(
         tmp_path,
-<<<<<<< HEAD
-        "strdefabsent.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "from typing import Optional\n"
-        "\n"
-        "@dataclass\n"
-        "class Envelope:\n"
-        '    method: str = ""\n'
-        "    id: Optional[int] = None\n"
-        "\n"
-        "env: Envelope = json.loads('{\"id\": 2}')\n"
-        'print(env.method == "", env.id)\n',
-||||||| parent of 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
-        "strdefabsent.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "from typing import Optional\n"
-        "\n"
-        "@dataclass\n"
-        "class Envelope:\n"
-        "    method: str = \"\"\n"
-        "    id: Optional[int] = None\n"
-        "\n"
-        'env: Envelope = json.loads(\'{"id": 2}\')\n'
-        "print(env.method == \"\", env.id)\n",
-=======
         "nested_defaults",
         """
 from dataclasses import field
@@ -1226,7 +1171,6 @@ def main() -> int:
     print(len(a.message.tags), a.message.score)
     return 0
 """,
->>>>>>> 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
     )
     assert got[0] == b"0 7\n0\n", got
 
@@ -1237,35 +1181,6 @@ def test_list_of_model_elements_apply_their_defaults(tmp_path: Path) -> None:
     third child parse site with the same gap."""
     got = run_case(
         tmp_path,
-<<<<<<< HEAD
-        "strdefnonempty.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "\n"
-        "@dataclass\n"
-        "class Cfg:\n"
-        '    mode: str = "auto"\n'
-        "    level: int = 0\n"
-        "\n"
-        'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
-        "b: Cfg = json.loads('{\"level\": 1}')\n"
-        "print(a.mode, a.level)\n"
-        "print(b.mode, b.level)\n",
-||||||| parent of 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
-        "strdefnonempty.py",
-        "import json\n"
-        "from dataclasses import dataclass\n"
-        "\n"
-        "@dataclass\n"
-        "class Cfg:\n"
-        "    mode: str = \"auto\"\n"
-        "    level: int = 0\n"
-        "\n"
-        'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
-        'b: Cfg = json.loads(\'{"level": 1}\')\n'
-        "print(a.mode, a.level)\n"
-        "print(b.mode, b.level)\n",
-=======
         "list_element_defaults",
         """
 from dataclasses import field
@@ -1284,7 +1199,6 @@ def main() -> int:
     print(a.items[0].note, a.items[1].note)
     return 0
 """,
->>>>>>> 88664b24 (fix(json): nested-model field defaults + list-of-model factory defaults in typed-parse)
     )
     assert got[0] == b"none hi\n0\n", got
 
@@ -1326,3 +1240,69 @@ def main() -> int:
 """,
     )
     assert got[0] == b"9\nTrue\n0\n", got
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
+    # The regression pin: the str-default branch rebound the field-name
+    # bytes variable, so the field-table entry carried the default's
+    # length instead of the key's and the runtime's memcmp dispatch never
+    # matched — a defaulted str field silently never populated. The
+    # single-field probes only passed when the lengths coincided.
+    got = run_case(
+        tmp_path,
+        "strdef.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n"
+        "\n"
+        "@dataclass\n"
+        "class Envelope:\n"
+        '    method: str = ""\n'
+        "    id: Optional[int] = None\n"
+        "\n"
+        'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
+        "print(env.method, env.id)\n",
+    )
+    assert got[0] == b"add 1\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_str_field_with_default_fills_when_absent(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "strdefabsent.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "from typing import Optional\n"
+        "\n"
+        "@dataclass\n"
+        "class Envelope:\n"
+        '    method: str = ""\n'
+        "    id: Optional[int] = None\n"
+        "\n"
+        "env: Envelope = json.loads('{\"id\": 2}')\n"
+        'print(env.method == "", env.id)\n',
+    )
+    assert got[0] == b"True 2\n"
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_nonempty_str_default_populates_and_fills(tmp_path: Path) -> None:
+    got = run_case(
+        tmp_path,
+        "strdefnonempty.py",
+        "import json\n"
+        "from dataclasses import dataclass\n"
+        "\n"
+        "@dataclass\n"
+        "class Cfg:\n"
+        '    mode: str = "auto"\n'
+        "    level: int = 0\n"
+        "\n"
+        'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
+        "b: Cfg = json.loads('{\"level\": 1}')\n"
+        "print(a.mode, a.level)\n"
+        "print(b.mode, b.level)\n",
+    )
+    assert got[0] == b"manual 3\nauto 1\n"

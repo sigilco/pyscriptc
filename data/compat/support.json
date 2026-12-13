@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-13",
-  "commit": "6d791e34ca767d49a85e8c9525572603dd909b73",
+  "commit": "09b53c958e89ea46bdd0c0f6044b3e7707b215e3",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -983,7 +983,7 @@
       "name": "idna",
       "version": "3.20",
       "status": "\ud83d\udd34",
-      "ratio": "33/56",
+      "ratio": "32/56",
       "blocking": "unlowered-call (31), name-resolution (17), type-mismatch (15)",
       "codes": "PS2002, PS1003, PS2001"
     },
@@ -1007,8 +1007,8 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "\ud83d\udfe1",
-      "ratio": "46/171",
-      "blocking": "unlowered-type-name (18), name-resolution (13), dynamic-annotation (4)",
+      "ratio": "42/171",
+      "blocking": "unlowered-type-name (18), name-resolution (13), construct-other (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1023,16 +1023,16 @@
       "name": "packaging",
       "version": "26.3",
       "status": "\ud83d\udfe1",
-      "ratio": "256/558",
-      "blocking": "unlowered-type-name (88), name-resolution (69), construct-other (58)",
+      "ratio": "251/558",
+      "blocking": "unlowered-type-name (89), name-resolution (71), construct-other (62)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
       "name": "pathspec",
       "version": "1.1.1",
       "status": "\ud83d\udd34",
-      "ratio": "69/132",
-      "blocking": "name-resolution (28), unlowered-type-name (15), construct-other (13)",
+      "ratio": "74/132",
+      "blocking": "name-resolution (32), unlowered-type-name (17), construct-other (17)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1055,8 +1055,8 @@
       "name": "requests",
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
-      "ratio": "120/319",
-      "blocking": "unlowered-type-name (42), name-resolution (30), construct-other (18)",
+      "ratio": "105/319",
+      "blocking": "unlowered-type-name (45), name-resolution (33), construct-other (25)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1088,7 +1088,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "207/617",
-      "blocking": "name-resolution (77), unlowered-type-name (62), construct-other (53)",
+      "blocking": "name-resolution (79), unlowered-type-name (62), construct-other (55)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
