@@ -800,10 +800,7 @@ def test_forward_class_local_read_keeps_the_fence() -> None:
     # A read of a class-local the body binds only later stays a fence: the
     # slot holds nothing at that point (CPython raises NameError there).
     module = lower_source(
-        "class Model:\n"
-        '    a = len("ab")\n'
-        "    b = c + 1\n"
-        '    c = len("xy")\n',
+        'class Model:\n    a = len("ab")\n    b = c + 1\n    c = len("xy")\n',
         "case.py",
     )
     assert any("reads the class-local name c" in fence["message"] for fence in module["fences"])
