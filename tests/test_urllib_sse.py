@@ -216,3 +216,81 @@ def test_close_midstream_does_not_hang(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "f", repr([hanging]))
     assert got.returncode == 0, got.stderr
     assert got.stdout == "data: first:closed\n"
+
+
+SSE_SERVER = """\
+import socket
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+    def do_GET(self) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.end_headers()
+        self.wfile.write(b"data: one\\n\\n")
+        self.wfile.flush()
+        self.wfile.write(b"data: two\\n\\n")
+        self.wfile.flush()
+
+
+def client(port: int) -> None:
+    conn: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    conn.connect(("127.0.0.1", port))
+    conn.sendall(b"GET /events HTTP/1.0\\r\\nHost: probe\\r\\n\\r\\n")
+    data: bytes = b""
+    while True:
+        chunk: bytes = conn.recv(4096)
+        if not chunk:
+            break
+        data += chunk
+    print("http11", data.startswith(b"HTTP/1.1 200"))
+    print("chunked", b"Transfer-Encoding: chunked" in data)
+    print("frame1", b"b\\r\\ndata: one\\n\\n\\r\\n" in data)
+    print("frame2", b"b\\r\\ndata: two\\n\\n\\r\\n" in data)
+    print("terminal", data.endswith(b"0\\r\\n\\r\\n"))
+    conn.close()
+
+
+def run() -> int:
+    srv: HTTPServer = HTTPServer(("127.0.0.1", 0), Handler)
+    worker: threading.Thread = threading.Thread(target=client, args=(srv.server_port,))
+    worker.start()
+    srv.handle_request()
+    worker.join()
+    srv.server_close()
+    return 0
+"""
+
+
+def test_server_streams_chunked_on_flush(tmp_path: Path) -> None:
+    path = _case(tmp_path, "sse_server.py", SSE_SERVER)
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "http11 True\nchunked True\nframe1 True\nframe2 True\nterminal True\n0\n"
+
+
+def test_server_buffered_responses_stay_oneshot(tmp_path: Path) -> None:
+    # A handler that never flushes keeps the one-shot assembly: no chunked
+    # framing, no HTTP/1.1 — the flush opt-in is the only thing that
+    # switches the wire shape.
+    body = SSE_SERVER.replace("        self.wfile.flush()\n", "")
+    body = body.replace(
+        'print("http11", data.startswith(b"HTTP/1.1 200"))', 'print("http10", data.startswith(b"HTTP/1.0 200"))'
+    )
+    body = body.replace(
+        'print("frame1", b"b\\r\\ndata: one\\n\\n\\r\\n" in data)',
+        'print("plain", b"data: one\\n\\ndata: two\\n\\n" in data)',
+    )
+    body = body.replace('    print("frame2", b"b\\r\\ndata: two\\n\\n\\r\\n" in data)\n', "")
+    body = body.replace(
+        'print("terminal", data.endswith(b"0\\r\\n\\r\\n"))', 'print("noterm", not data.endswith(b"0\\r\\n\\r\\n"))'
+    )
+    path = _case(tmp_path, "sse_buffered.py", body)
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "http10 True\nchunked False\nplain True\nnoterm True\n0\n"

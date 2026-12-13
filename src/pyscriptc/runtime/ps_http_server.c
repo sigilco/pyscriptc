@@ -84,6 +84,12 @@ typedef struct PsHttpResp {
     char *body;
     int64_t body_len;
     int64_t body_cap;
+    /* The streaming half (issue #1835): the connection fd the record is
+       bound to at construction, and the flag the first wfile.flush()
+       sets — from then on writes go to the wire as chunked-transfer
+       frames instead of buffering for the one-shot assembly. */
+    int fd;
+    int streaming;
 } PsHttpResp;
 
 typedef struct PsHttpServer {
@@ -253,13 +259,20 @@ static void ps_resp_of(void *box, PsHttpResp **out) {
     *out = (PsHttpResp *)box;
 }
 
-/* A fresh response record: no status yet, no headers, no body. */
-void *ps_httpresp_new(void) {
+/* A fresh response record: no status yet, no headers, no body. The
+   request box rides along so the record knows the connection fd — the
+   streaming writes need it before the finish call pairs the two
+   records again. */
+void *ps_httpresp_new(void *req_box) {
+    PsHttpReq *req;
+    ps_req_of(req_box, &req);
     PsHttpResp *resp = calloc(1, sizeof(PsHttpResp));
     if (resp == NULL) {
         abort();
     }
     resp->status = 0;
+    resp->fd = req->fd;
+    resp->streaming = 0;
     return resp;
 }
 
@@ -349,10 +362,39 @@ void ps_httpresp_end_headers(void *box) {
     resp->headers[resp->headers_len] = '\0';
 }
 
-/* wfile.write(body): the response body bytes. */
+/* Write bytes to the connection, retrying short writes the way the
+   finish assembly does. */
+static void ps_resp_put(int fd, const char *data, size_t len) {
+    size_t done = 0;
+    while (done < len) {
+        ssize_t put = write(fd, data + done, len - done);
+        if (put <= 0) {
+            if (put < 0 && errno == EINTR) {
+                continue;
+            }
+            break;
+        }
+        done += (size_t)put;
+    }
+}
+
+/* wfile.write(body): the response body bytes. In streaming mode the
+   bytes frame as one chunked-transfer piece straight onto the wire;
+   otherwise they buffer for the one-shot assembly. */
 void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     PsHttpResp *resp;
     ps_resp_of(box, &resp);
+    if (resp->streaming) {
+        if (n <= 0) {
+            return;
+        }
+        char size_line[24];
+        int size_len = snprintf(size_line, sizeof size_line, "%lx\r\n", (unsigned long)n);
+        ps_resp_put(resp->fd, size_line, (size_t)size_len);
+        ps_resp_put(resp->fd, data, (size_t)n);
+        ps_resp_put(resp->fd, "\r\n", 2);
+        return;
+    }
     int64_t cap = resp->body_len + n + 1;
     if (cap > resp->body_cap) {
         char *grown = realloc(resp->body, (size_t)cap);
@@ -367,6 +409,64 @@ void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     }
     resp->body_len += n;
     resp->body[resp->body_len] = '\0';
+}
+
+/* wfile.flush(): commit the response head and switch to streaming. The
+   first flush writes the status line, the Date and Server headers, the
+   handler's header block with a Transfer-Encoding: chunked row injected
+   ahead of the closing blank line (HTTP/1.1 — chunked is not a 1.0
+   shape), and any already-buffered body bytes as the first chunk. From
+   then on wfile.write frames straight onto the wire, so the SSE loop's
+   write-flush pair reaches the client when it runs (issue #1835).
+   A second flush is a no-op: the write-through leaves nothing buffered. */
+void ps_httpresp_wfile_flush(void *box) {
+    PsHttpResp *resp;
+    ps_resp_of(box, &resp);
+    if (resp->streaming) {
+        return;
+    }
+    resp->streaming = 1;
+    if (resp->status <= 0) {
+        resp->status = 501;
+    }
+    char head[128];
+    int wrote = snprintf(head, sizeof head, "HTTP/1.1 %ld %s\r\n", (long)resp->status,
+                         ps_http_reason(resp->status));
+    if (wrote > 0) {
+        ps_resp_put(resp->fd, head, (size_t)wrote);
+    }
+    char stamp[64];
+    time_t now = time(NULL);
+    struct tm tm;
+    gmtime_r(&now, &tm);
+    int stamp_len = strftime(stamp, sizeof stamp, "Date: %a, %d %b %Y %H:%M:%S GMT\r\n", &tm);
+    if (stamp_len > 0) {
+        ps_resp_put(resp->fd, stamp, (size_t)stamp_len);
+    }
+    const char *server = "Server: BaseHTTP/1.0\r\n";
+    ps_resp_put(resp->fd, server, strlen(server));
+    /* The handler's header rows end at the closing blank line: inject
+       the chunked row ahead of it. end_headers appends exactly one
+       "\r\n" terminator, so stripping the last two bytes leaves the
+       rows; a headerless block is empty and the rows are nothing. */
+    int64_t rows_len = resp->headers_len;
+    if (rows_len >= 2 && resp->headers[rows_len - 2] == '\r' && resp->headers[rows_len - 1] == '\n') {
+        rows_len -= 2;
+    }
+    if (rows_len > 0) {
+        ps_resp_put(resp->fd, resp->headers, (size_t)rows_len);
+    }
+    const char *te = "Transfer-Encoding: chunked\r\n\r\n";
+    ps_resp_put(resp->fd, te, strlen(te));
+    if (resp->body_len > 0) {
+        char size_line[24];
+        int size_len = snprintf(size_line, sizeof size_line, "%lx\r\n", (unsigned long)resp->body_len);
+        ps_resp_put(resp->fd, size_line, (size_t)size_len);
+        ps_resp_put(resp->fd, resp->body, (size_t)resp->body_len);
+        ps_resp_put(resp->fd, "\r\n", 2);
+        resp->body_len = 0;
+        resp->body[0] = '\0';
+    }
 }
 
 /* The response status, the way the handler reads it back. */
@@ -713,6 +813,19 @@ void ps_httpsrv_finish(void *box, void *resp_box) {
     PsHttpResp *resp;
     ps_resp_of(resp_box, &resp);
     int fd = req->fd;
+    if (resp->streaming) {
+        /* The streamed response closes with the terminal chunk; the head
+           and the frames are already on the wire (issue #1835). */
+        ps_resp_put(fd, "0\r\n\r\n", 5);
+        close(fd);
+        free(req->headers);
+        free(req->body);
+        free(req);
+        free(resp->headers);
+        free(resp->body);
+        free(resp);
+        return;
+    }
     /* The status line. CPython's default when the handler never sent one
        is the 501 for an unsupported method; the dispatch keeps the status
        at 0 for exactly that shape and the reason phrase lands as such. */
@@ -850,7 +963,8 @@ int64_t ps_httpsrv_stopped(void *box) {
     return 0;
 }
 
-void *ps_httpresp_new(void) {
+void *ps_httpresp_new(void *req_box) {
+    (void)req_box;
     ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
     return NULL;
 }
@@ -879,6 +993,10 @@ void ps_httpresp_wfile_write(void *box, int64_t n, const char *data) {
     (void)box;
     (void)n;
     (void)data;
+    ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
+}
+void ps_httpresp_wfile_flush(void *box) {
+    (void)box;
     ps_raise_cstr(PS_RUNTIME, "http.server needs the BSD socket API, which this target has no story for");
 }
 

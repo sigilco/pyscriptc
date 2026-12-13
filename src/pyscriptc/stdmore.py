@@ -1722,7 +1722,13 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
     # body streams' own methods. CPython's rfile is a BufferedReader and
     # wfile a BufferedWriter; the closed surface takes read(n) and write.
     "HttpServerReader": {"read": sig([_I], _BY, "ps_httpreq_rfile_read")},
-    "HttpServerWriter": {"write": sig([_BY], _I, "ps_httpresp_wfile_write")},
+    "HttpServerWriter": {
+        "write": sig([_BY], _I, "ps_httpresp_wfile_write"),
+        # Compile-native extension (issue #1835): the first flush commits
+        # the response head and switches the connection to chunked
+        # streaming — the SSE server spelling.
+        "flush": sig([], _N, "ps_httpresp_wfile_flush"),
+    },
     "HttpServerHeaders": {"get": sig([_S], _S, "ps_httpreq_header")},
     "HttpServerResponse": {},
     # The archive handles: the member names, one member's bytes, the
