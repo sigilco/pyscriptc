@@ -202,10 +202,10 @@ def test_r36_typing_name_still_fences(tmp_path: Path) -> None:
         "r36_any.py",
         "\n".join(
             [
-                "from typing import Any",
+                "from typing import TypeVar",
                 "",
                 "def main() -> int:",
-                "    x: Any",
+                "    x: TypeVar",
                 "    x = 1",
                 "    return 0",
                 "",

@@ -66,7 +66,7 @@ def fence_codes(source: str) -> dict[str, str]:
     ],
 )
 def test_annotation_fences_have_specific_codes(annotation: str, code: str) -> None:
-    source = f"from typing import Any, Awaitable, Optional, TypeVar, Union\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
+    source = f"from typing import Awaitable, TypeVar\n\ndef f(x: {annotation}) -> int:\n    return 1\n"
     assert fence_codes(source) == {"f": code}
 
 

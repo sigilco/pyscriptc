@@ -3,8 +3,11 @@
 The projection the selfnative report made (clearing PS1104 moves native
 definitions 23% to 59%) is pinned here so the probe's classification
 logic cannot drift silently: the fence-shape table, the blocked-only
-counting, and the must-fence gate that keeps bare `Any` fenced all have
-a receipt. Measurement only, no lowering changes.
+counting, and the remaining must-fence gate all have a receipt. Since the
+bare-Any erasure (#1820) the bare shape compiles, so the gate probes the
+rest of the dynamic family through TypeVar and the blocked-only pool in
+the compiler tree is empty — the pins now prove the erasure holds.
+Measurement only, no lowering changes.
 """
 
 from __future__ import annotations
@@ -37,38 +40,35 @@ def test_ps1104_probe_classifies_the_shapes(tmp_path: Path) -> None:
 def test_ps1104_probe_on_a_small_file_counts_the_only_fences(tmp_path: Path) -> None:
     """A file whose definitions fence only on PS1104 reports them as such.
 
-    The case uses bare `Any`, not `dict[str, Any]`: master's PS1104 option B
-    (#837) resolves the dict/list `Any` value reads through the checker
-    bridge, so the container shapes no longer fence. Bare `Any` is the
-    remaining PS1104 shape (the must_fence gate below pins it).
+    The case probes through bare `TypeVar`: bare `Any` erased to the
+    tagged dynamic value in #1820, so the dynamic family's remaining
+    members carry the fence.
     """
 
     case = tmp_path / "case.py"
     case.write_text(
-        "from typing import Any\n\n\ndef count(fence: Any) -> int:\n    return len(fence)\n",
+        "from typing import TypeVar\n\n\ndef count(fence: TypeVar) -> int:\n    return len(fence)\n",
         encoding="utf-8",
     )
     got = _run(str(case), "--json")
     assert got.returncode == 0, got.stderr
     result = json.loads(got.stdout)
     assert result["ps1104Fences"] == 1
-    assert result["byShape"] == {"bare Any": 1}
+    assert result["byShape"] == {"other": 1}
     assert result["definitionsBlockedOnlyByPS1104"] == 1
     # The definition moves into the projected pool: native + 1.
     assert result["projectedNativeIfCleared"] == result["native"] + 1
 
 
 def test_ps1104_probe_a_definition_with_a_second_root_stays_out(tmp_path: Path) -> None:
-    """A definition whose fences carry a second code stays out of the
-    projected pool: clearing PS1104 alone would not lower it.
+    """The erasure retired the blocked-only pool in the compiler tree.
 
-    The compiler tree has ten such definitions. The selfnative report
-    counted 683 of 688 as blocked only by PS1104; after master's PS1104
-    option B (#837) resolved the dict[..., Any] and list[..., Any] reads,
-    the probe measures 329 of 339 on this tree, so the bound sits well
-    under the snapshot. The probe's counting reads every fence index of a
-    definition, not just its root cause, so the count is the
-    definition-level one.
+    Before #1820 the probe measured 329 of 339 self-host definitions
+    blocked only by PS1104 — nearly all of them on bare `Any`. With the
+    bare shape erased the pool is empty: no definition in the compiler
+    tree fences PS1104 at all, alone or beside a second root. The pin is
+    the proof the erasure holds — a regression that re-fences bare `Any`
+    moves both counts off zero.
     """
 
     from pyscriptc.coverage import build_report
@@ -85,19 +85,27 @@ def test_ps1104_probe_a_definition_with_a_second_root_stays_out(tmp_path: Path) 
                 only += 1
             else:
                 double += 1
-    assert only > 300, only
-    assert double >= 1, double
+    assert only == 0, only
+    assert double == 0, double
 
 
-def test_bare_any_still_fences_ps1104(tmp_path: Path) -> None:
-    """The must-fence gate: bare `Any` stays a fence (the frozen probe
-    code.PS1104 needs a recorded decision before this can move)."""
+def test_dynamic_family_still_fences_ps1104(tmp_path: Path) -> None:
+    """The must-fence gate, post-erasure: bare `Any` compiles clean (the
+    #1820 erasure) while the rest of the dynamic family keeps PS1104."""
 
     from pyscriptc.coverage import build_report
 
-    case = tmp_path / "bare.py"
-    case.write_text(
+    bare = tmp_path / "bare.py"
+    bare.write_text(
         "from typing import Any\n\n\ndef f(x: Any) -> int:\n    return 1\n",
+        encoding="utf-8",
+    )
+    report = build_report(bare)
+    assert all(fence["code"] != "PS1104" for fence in report.get("fences", []))
+
+    case = tmp_path / "typevar.py"
+    case.write_text(
+        "from typing import TypeVar\n\n\ndef f(x: TypeVar) -> int:\n    return 1\n",
         encoding="utf-8",
     )
     report = build_report(case)
