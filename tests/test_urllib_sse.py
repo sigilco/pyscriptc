@@ -1,15 +1,16 @@
-"""urllib.request.sse_open: the incremental event-stream reader (issue #1835).
+"""Server-sent events as userland parsing over urlopen (issue #1835).
 
-`sse_open` is a compile-native extension over the urllib transport: the
-spellings are urlopen's minus the timeout, and the answer is the SseStream
-record whose `readline()` pulls lines as they arrive instead of buffering
-the whole transfer. `readline` mirrors CPython's file spelling — the
-newline is kept, so a blank keepalive line answers "\\n" and only EOF
-answers empty — and `close()` stops the transfer thread.
+The compile-native transport answers a lazy file-like response the way
+CPython does: `readline()` pulls lines as they arrive off the wire instead
+of buffering the whole transfer, so SSE is the userland parse it is in
+CPython — no client construct needed. `readline` mirrors CPython's file
+spelling exactly — the newline is kept, so a blank keepalive line answers
+b"\n" and only EOF answers empty — and `close()` stops the transfer.
 
-The tests bind a loopback listener that writes SSE frames with small
-sleeps, so a buffered client would answer everything at once while the
-stream reader observes the lines in order.
+The test programs are valid CPython: the same file runs interpreted
+against the same listener. The tests bind a loopback listener that writes
+SSE frames, so a buffered client would answer everything at once while
+the streaming reader observes the lines in order.
 """
 
 from __future__ import annotations
@@ -64,13 +65,13 @@ def test_reads_the_events_line_by_line(tmp_path: Path) -> None:
                 "import urllib.request",
                 "",
                 "def f(url: str) -> int:",
-                "    stream = urllib.request.sse_open(url)",
+                "    stream = urllib.request.urlopen(url)",
                 "    events: int = 0",
                 "    while True:",
-                "        line: str = stream.readline()",
-                "        if line == '':",
+                "        line: bytes = stream.readline()",
+                "        if line == b'':",
                 "            break",
-                "        if line.startswith('data: '):",
+                "        if line.startswith(b'data: '):",
                 "            events += 1",
                 "    stream.close()",
                 "    return events",
@@ -93,16 +94,16 @@ def test_blank_lines_are_not_eof(tmp_path: Path) -> None:
                 "import urllib.request",
                 "",
                 "def f(url: str) -> str:",
-                "    stream = urllib.request.sse_open(url)",
+                "    stream = urllib.request.urlopen(url)",
                 "    out: str = ''",
                 "    while True:",
-                "        line: str = stream.readline()",
-                "        if line == '':",
+                "        line: bytes = stream.readline()",
+                "        if line == b'':",
                 "            break",
-                "        if line == '\\n':",
+                "        if line == b'\\n':",
                 "            out += '|'",
                 "        else:",
-                "            out += line.strip() + ';'",
+                "            out += line.strip().decode() + ';'",
                 "    stream.close()",
                 "    return out",
                 "",
@@ -149,12 +150,13 @@ def test_post_body_and_headers_reach_the_server(tmp_path: Path) -> None:
                 "import urllib.request",
                 "",
                 "def f(url: str) -> str:",
-                "    stream = urllib.request.sse_open(",
+                "    req = urllib.request.Request(",
                 "        url, data=b'{\"model\":1}', headers={'Accept': 'text/event-stream'}",
                 "    )",
-                "    line: str = stream.readline()",
+                "    stream = urllib.request.urlopen(req)",
+                "    line: bytes = stream.readline()",
                 "    stream.close()",
-                "    return line.strip()",
+                "    return line.strip().decode()",
                 "",
             ]
         ),
@@ -205,10 +207,10 @@ def test_close_midstream_does_not_hang(tmp_path: Path) -> None:
                 "import urllib.request",
                 "",
                 "def f(url: str) -> str:",
-                "    stream = urllib.request.sse_open(url)",
-                "    line: str = stream.readline()",
+                "    stream = urllib.request.urlopen(url)",
+                "    line: bytes = stream.readline()",
                 "    stream.close()",
-                "    return line.strip() + ':closed'",
+                "    return line.strip().decode() + ':closed'",
                 "",
             ]
         ),

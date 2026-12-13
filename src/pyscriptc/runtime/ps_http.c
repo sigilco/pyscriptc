@@ -727,6 +727,20 @@ static void ps_http_redirect_method(int status, const char *method, const char *
     *keep_body = 1;
 }
 
+/* The streaming transport (ps_httpstream.c): the libcurl-backed half of
+   urlopen. The response record keeps the flat status/headers slots — they
+   are committed when the response head arrives, before urlopen returns —
+   and the body slot carries the stream handle: len -1 marks the streaming
+   shape, data the opaque pointer. Reads consume through the handle. */
+extern int ps_httpstream_curl(void);
+extern void *ps_httpstream_open(int64_t, const char *, int64_t, const char *, int64_t, const char *, int64_t, const char *, double);
+extern void *ps_httpstream_wrap(int64_t, int64_t, const char *, int64_t, const char *);
+extern int64_t ps_httpstream_status(void *);
+extern void ps_httpstream_headers(void *, PsBuf *);
+extern void ps_httpstream_read_all(void *, PsBuf *);
+extern void ps_httpstream_read_line(void *, PsBuf *);
+extern void ps_httpstream_close(void *);
+
 PsHttpResp *ps_http_request(
     int64_t url_len,
     const char *url_ptr,
@@ -743,6 +757,36 @@ PsHttpResp *ps_http_request(
     char *method = ps_http_dup(method_len, method_ptr);
     char *headers = headers_len > 0 ? ps_http_dup(headers_len, headers_ptr) : NULL;
     char *body = body_len > 0 ? ps_http_dup(body_len, body_ptr) : NULL;
+    if (ps_httpstream_curl()) {
+        /* libcurl is the production semantic authority for both schemes,
+           and the response is the streaming shape: the transfer runs on
+           the worker, open blocks for the response head, and the body
+           arrives incrementally the way CPython's file-like answer
+           behaves. Redirects are curl's own (FOLLOWLOCATION), so the
+           plaintext hop loop below never enters. */
+        void *stream = ps_httpstream_open(url_len, url_ptr, method_len, method_ptr, headers_len, headers_ptr, body_len, body_ptr, timeout);
+        free(url);
+        free(method);
+        free(headers);
+        free(body);
+        out->status = ps_httpstream_status(stream);
+        ps_httpstream_headers(stream, &out->headers);
+        out->body.data = (char *)stream;
+        out->body.len = -1;
+        if (out->status >= 400) {
+            int32_t code = ps_exc_code_by_name("HTTPError");
+            if (code == 0) {
+                code = PS_OSERROR;
+            }
+            int status_copy = (int)out->status;
+            ps_httpstream_close(stream);
+            char msg[128];
+            snprintf(msg, sizeof msg, "HTTP Error %d", status_copy);
+            ps_raise_cstr(code, msg);
+        }
+        return out;
+    }
+
     PsHttpDeadline dl;
     ps_http_deadline_start(&dl, timeout);
 
@@ -797,12 +841,22 @@ PsHttpResp *ps_http_request(
     free(headers);
     free(body);
 
+    /* The plaintext fallback's round trips are one-shot — the degraded
+       transport never streams — but the record takes the same streaming
+       shape so reads consume uniformly: the complete body is buffered
+       into a finished stream. */
+    {
+        void *memstream = ps_httpstream_wrap(out->status, out->headers.len, out->headers.data, out->body.len, out->body.data);
+        free(out->body.data);
+        out->body.data = (char *)memstream;
+        out->body.len = -1;
+    }
+
     if (status >= 400) {
         /* HTTPError semantics: the class the module registered (when the
            script imported urllib.error) matches `except HTTPError` through
            the OSError chain; a script without the import still catches the
-           same raise as OSError. The response record keeps the body, so it
-           stays readable like CPython's HTTPError fp. */
+           same raise as OSError. */
         int32_t code = ps_exc_code_by_name("HTTPError");
         if (code == 0) {
             code = PS_OSERROR;
@@ -852,7 +906,29 @@ int64_t ps_http_getcode(PsHttpResp *resp) { return resp->status; }
 
 void ps_http_info(PsHttpResp *resp, PsBuf *out) { ps_buf_copy(out, resp->headers.data, resp->headers.len); }
 
-void ps_http_read(PsHttpResp *resp, PsBuf *out) { ps_buf_copy(out, resp->body.data, resp->body.len); }
+/* read() drains everything remaining — consuming, the way CPython's
+   file-like response reads. The buffered fallback shape drains its
+   finished stream the same way, so both transports share semantics. */
+void ps_http_read(PsHttpResp *resp, PsBuf *out) {
+    ps_httpstream_read_all((void *)resp->body.data, out);
+}
+
+/* readline(): the next `\n`-terminated line with the newline kept —
+   empty only at EOF, exactly the file spelling. Incremental on the
+   streaming transport: the caller sees lines as they arrive off the
+   wire, which is what makes server-sent events a userland parse. */
+void ps_http_readline(PsHttpResp *resp, PsBuf *out) {
+    ps_httpstream_read_line((void *)resp->body.data, out);
+}
+
+/* close() aborts the transfer when one is still in flight and frees the
+   stream state. */
+void ps_http_close(PsHttpResp *resp) {
+    if (resp->body.len == -1 && resp->body.data != NULL) {
+        ps_httpstream_close((void *)resp->body.data);
+        resp->body.data = NULL;
+    }
+}
 
 #else /* __wasi__ || _WIN32 */
 

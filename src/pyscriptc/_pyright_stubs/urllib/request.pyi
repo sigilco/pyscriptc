@@ -1,9 +1,9 @@
 # Vendored surface for the lowered urllib.request subset (issues #60, #225,
 # #226). Typeshed's urlopen returns `Any`; the subset pins the record shape:
-# the response exposes status/headers/body with getcode/info/read shims, and
+# the response exposes status/headers with the file-like read spellings, and
 # Request carries the request fields. Everything else in urllib.request
 # stays fenced at the call site.
-__all__ = ["Request", "urlopen", "sse_open", "HTTPResponse", "HttpRequest", "HttpResponse", "SseStream"]
+__all__ = ["Request", "urlopen", "HTTPResponse", "HttpRequest", "HttpResponse"]
 
 
 class HttpRequest:
@@ -27,14 +27,19 @@ class Request(HttpRequest):
     pass
 
 
+# The response is the lazy file-like CPython spells: read() drains
+# everything remaining, readline() answers the next line as it arrives off
+# the wire with the newline kept, close() releases the connection. There
+# is no `.body` attribute because CPython's response has none either.
 class HttpResponse:
     status: int
     headers: str
-    body: bytes
 
     def getcode(self) -> int: ...
     def info(self) -> str: ...
     def read(self) -> bytes: ...
+    def readline(self) -> bytes: ...
+    def close(self) -> None: ...
 
 
 HTTPResponse = HttpResponse
@@ -43,19 +48,3 @@ HTTPResponse = HttpResponse
 def urlopen(
     url: str | HttpRequest, data: bytes | None = None, timeout: float = 0.0
 ) -> HttpResponse: ...
-
-
-# The compile-native event-stream reader (issue #1835): same spellings as
-# urlopen minus the timeout, answering the incremental stream. readline
-# mirrors the file spelling — newline kept, empty at EOF.
-class SseStream:
-    def readline(self) -> str: ...
-    def close(self) -> None: ...
-
-
-def sse_open(
-    url: str,
-    data: bytes | None = None,
-    headers: dict[str, str] | None = None,
-    method: str | None = None,
-) -> SseStream: ...

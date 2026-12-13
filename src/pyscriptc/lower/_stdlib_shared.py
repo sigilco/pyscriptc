@@ -76,7 +76,7 @@ def _synth_module(class_name: str) -> str:
         return "csv"
     if class_name == "CsvDictWriter":
         return "csv"
-    if class_name in {"HttpRequest", "HttpResponse", "SseStream"}:
+    if class_name in {"HttpRequest", "HttpResponse"}:
         return "urllib.request"
     if class_name == "TarFile":
         return "tarfile"
