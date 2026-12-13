@@ -2030,7 +2030,12 @@ class StmtBMixin:
                 # already landed survives — cancel on a finished task is a
                 # no-op.
                 cancel_all = [
-                    at(ast.Assign(targets=[at(ast.Name(id=cxl_name, ctx=ast.Store()))], value=at(ast.Constant(value=0)))),
+                    at(
+                        ast.Assign(
+                            targets=[at(ast.Name(id=cxl_name, ctx=ast.Store()))],
+                            value=at(ast.Constant(value=0)),
+                        )
+                    ),
                     at(
                         ast.While(
                             test=at(
@@ -2050,7 +2055,9 @@ class StmtBMixin:
                                                         value=at(
                                                             ast.Call(
                                                                 func=at(
-                                                                    ast.Attribute(value=mgr_ref(), attr="_task", ctx=ast.Load())
+                                                                    ast.Attribute(
+                                                                        value=mgr_ref(), attr="_task", ctx=ast.Load()
+                                                                    )
                                                                 ),
                                                                 args=[at(ast.Name(id=cxl_name, ctx=ast.Load()))],
                                                                 keywords=[],
@@ -2192,7 +2199,13 @@ class StmtBMixin:
             ast.Expr(
                 value=at(
                     ast.Call(
-                        func=at(ast.Attribute(value=at(ast.Name(id=errs_name, ctx=ast.Load())), attr="append", ctx=ast.Load())),
+                        func=at(
+                            ast.Attribute(
+                                value=at(ast.Name(id=errs_name, ctx=ast.Load())),
+                                attr="append",
+                                ctx=ast.Load(),
+                            )
+                        ),
                         args=[at(ast.Name(id=body_exc_bind, ctx=ast.Load()))],
                         keywords=[],
                     )
