@@ -1,4 +1,5 @@
 """Fan out over a list of tasks: iterate and await each in turn (issue #1791)."""
+
 from __future__ import annotations
 
 import asyncio
