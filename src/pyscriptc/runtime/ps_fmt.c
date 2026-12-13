@@ -188,7 +188,12 @@ static void repr_map_braces(PsGrow *g, PsMap *m, int64_t vkind, int ascii_only) 
    kind. Elements render by kind; a nested container element is a pointer
    the lowering never tags here, so the element kinds stay scalar. */
 static void repr_seq_into(PsGrow *g, PsSeq *s, int64_t ekind, int ascii_only) {
-    ps_grow_byte(g, '[');
+    /* The 0x100 bit above the element kind marks the variable-length
+       homogeneous tuple (a `.parts` result): the spelling is CPython's
+       tuple parens with the one-element trailing comma. */
+    int vartuple = (ekind & 0x100) != 0;
+    ekind &= 0xff;
+    ps_grow_byte(g, vartuple ? '(' : '[');
     for (int64_t i = 0; i < s->len; i++) {
         if (i > 0) {
             grow_text(g, ", ");
@@ -215,7 +220,10 @@ static void repr_seq_into(PsGrow *g, PsSeq *s, int64_t ekind, int ascii_only) {
             }
         }
     }
-    ps_grow_byte(g, ']');
+    if (vartuple && s->len == 1) {
+        grow_text(g, ",");
+    }
+    ps_grow_byte(g, vartuple ? ')' : ']');
 }
 
 static void repr_map_into(PsGrow *g, const PsArg *a, int ascii_only) {

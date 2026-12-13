@@ -51,3 +51,19 @@ def test_parts_sequence_behavior_unchanged(tmp_path: Path) -> None:
     got = compile_run(tmp_path, case, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(case, "probe"), got.stdout
+
+
+def test_parts_str_and_fstring_byte_exact(tmp_path: Path) -> None:
+    source = (
+        "from pathlib import Path\n"
+        "\n"
+        "def probe() -> int:\n"
+        '    print(str(Path("/m/n").parts))\n'
+        '    parts = Path("/p/q").parts\n'
+        '    print(f"got {parts}")\n'
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "probe"), got.stdout

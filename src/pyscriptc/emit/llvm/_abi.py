@@ -127,6 +127,12 @@ class AbiMixin(EmitterBase):
             elem_type: dict[str, Any] = _elem_of(typ)
             elem_kind: str = self._t_kind(elem_type)
             ekind: int = {"int": 1, "float": 2, "str": 3, "bytes": 6}.get(elem_kind, 3)
+            if _flag_of(typ, "vartuple"):
+                # The variable-length homogeneous tuple mark rides the bit
+                # above the element kind, the way the dict marks ride theirs:
+                # `repr_seq_into` spells the tuple parens for it (ps_fmt.c
+                # masks the bit back off for the element reads).
+                ekind |= 0x100
             slot = self.tmp()
             self.line(f"{slot} = getelementptr %ps.arg, ptr {base}, i32 0, i32 2")
             self.line(f"store i64 {ekind}, ptr {slot}")
