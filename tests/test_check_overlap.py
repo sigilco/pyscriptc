@@ -23,7 +23,7 @@ needs_clang = pytest.mark.skipif(shutil.which("clang") is None, reason="clang re
 
 OK = "def probe() -> int:\n    return 1\n"
 BAD = "import os\n\ndef probe() -> int:\n    v: int = os.getenv('PYSC_X')\n    return v\n"
-FENCED = "from typing import Any\n\n\ndef f(x: Any) -> int:\n    return 1\n"
+FENCED = "from typing import TypeVar\n\n\ndef f(x: TypeVar) -> int:\n    return 1\n"
 
 
 @needs_pyrefly

@@ -31,7 +31,7 @@ def test_separator_without_run_is_rejected(tmp_path: Path) -> None:
     assert "--run" in got.stderr
 
 
-FENCED = "from typing import Any\n\n\ndef f(x: Any) -> int:\n    return 1\n"
+FENCED = "from typing import TypeVar\n\n\ndef f(x: TypeVar) -> int:\n    return 1\n"
 CLEAN = "def f(x: int) -> int:\n    return x\n"
 
 

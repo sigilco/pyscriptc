@@ -100,7 +100,7 @@ def test_compile_runs_and_matches_cpython(tmp_path: Path) -> None:
 
 @needs_clang
 def test_config_fail_on_applies_to_coverage(tmp_path: Path) -> None:
-    fenced = "from typing import Any\n\n\ndef main() -> int:\n    x: Any = 1\n    print(x)\n    return 0\n"
+    fenced = "from typing import TypeVar\n\n\ndef main() -> int:\n    x: TypeVar = 1\n    print(x)\n    return 0\n"
     _project(tmp_path, "[tool.pyscriptc]\nfail-on = 'any'\n", script=fenced)
     path = tmp_path / "app.py"
     assert run_cli("coverage", str(path)).returncode == 1
