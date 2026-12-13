@@ -21,6 +21,7 @@ from pyscriptc.restlower._asyncio import (
     _asyncio_gather,
     _asyncio_run,
     _asyncio_sleep,
+    _asyncio_timeout,
     _asyncio_wait_for,
 )
 from pyscriptc.restlower._asyncio_proc import (
@@ -189,6 +190,8 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("asyncio", "gather"): _asyncio_gather,
     ("asyncio", "create_task"): _asyncio_create_task,
     ("asyncio", "wait_for"): _asyncio_wait_for,
+    ("asyncio", "timeout"): _asyncio_timeout,
+    ("asyncio", "timeout_at"): _asyncio_timeout,
     ("asyncio", "open_connection"): _open_connection,
     ("asyncio", "start_server"): _start_server,
     ("asyncio", "to_thread"): _to_thread,

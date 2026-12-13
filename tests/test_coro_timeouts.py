@@ -346,6 +346,136 @@ asyncio.run(main())
 """
 
 
+# `asyncio.timeout` over a slow body: the deadline's cancellation delivers
+# into the body and the context converts it to TimeoutError (issue #1813).
+TIMEOUT_CTX = """\
+import asyncio
+
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(0.05):
+            await asyncio.sleep(10.0)
+    except TimeoutError:
+        print("timed out")
+
+
+asyncio.run(main())
+"""
+
+# The body inside the timeout completes within the deadline.
+TIMEOUT_FAST = """\
+import asyncio
+
+
+async def main() -> None:
+    async with asyncio.timeout(1.0):
+        await asyncio.sleep(0.01)
+        print("completed in time")
+
+
+asyncio.run(main())
+"""
+
+# Nested timeouts: the inner fires, the outer survives.
+TIMEOUT_NESTED = """\
+import asyncio
+
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(1.0):
+            try:
+                async with asyncio.timeout(0.05):
+                    await asyncio.sleep(10.0)
+            except TimeoutError:
+                print("inner timed out")
+        print("outer survives")
+    except TimeoutError:
+        print("outer timed out")
+
+
+asyncio.run(main())
+"""
+
+# An outer cancel inside the body is not the timeout's own: it propagates
+# as CancelledError, never converting.
+TIMEOUT_OUTER_CANCEL = """\
+import asyncio
+
+
+async def worker() -> None:
+    try:
+        async with asyncio.timeout(5.0):
+            await asyncio.sleep(10.0)
+    except TimeoutError:
+        print("wrongly converted")
+    except asyncio.CancelledError:
+        print("outer cancel propagates")
+        raise
+
+
+async def main() -> None:
+    t = asyncio.create_task(worker())
+    await asyncio.sleep(0.05)
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        print("task cancelled")
+
+
+asyncio.run(main())
+"""
+
+# The canonical composition: a timeout around a whole task group. The
+# deadline cancels the joining task, not any child — the join's absorb
+# passes it through, and the conversion fires (issue #1813).
+TIMEOUT_OVER_GROUP = """\
+import asyncio
+
+
+async def slow() -> None:
+    await asyncio.sleep(10.0)
+
+
+async def fast() -> None:
+    await asyncio.sleep(0.01)
+
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout(0.05):
+            async with asyncio.TaskGroup() as tg:
+                tg.create_task(slow())
+                tg.create_task(fast())
+    except TimeoutError:
+        print("timeout over the group")
+    except ExceptionGroup as eg:
+        print("group:", len(eg.exceptions))
+
+
+asyncio.run(main())
+"""
+
+# `timeout_at` with an absolute deadline.
+TIMEOUT_AT = """\
+import asyncio
+import time
+
+
+async def main() -> None:
+    try:
+        async with asyncio.timeout_at(time.monotonic() + 0.05):
+            await asyncio.sleep(10.0)
+    except TimeoutError:
+        print("timeout_at fired")
+
+
+asyncio.run(main())
+"""
+
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -360,6 +490,12 @@ asyncio.run(main())
         ("await_cancelled", AWAIT_CANCELLED),
         ("delivery", DELIVERY),
         ("swallow", SWALLOW),
+        ("timeout_ctx", TIMEOUT_CTX),
+        ("timeout_fast", TIMEOUT_FAST),
+        ("timeout_nested", TIMEOUT_NESTED),
+        ("timeout_outer_cancel", TIMEOUT_OUTER_CANCEL),
+        ("timeout_at", TIMEOUT_AT),
+        ("timeout_over_group", TIMEOUT_OVER_GROUP),
     ],
 )
 def test_wait_for_matches_cpython(tmp_path: Path, name: str, source: str) -> None:

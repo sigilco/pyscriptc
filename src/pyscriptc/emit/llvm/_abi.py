@@ -981,6 +981,10 @@ class AbiMixin(EmitterBase):
                 # The asyncio stream record (issue #1281): the runtime owns
                 # the socket and both buffers, the value is its pointer.
                 "ps_stream_open",
+                # The timeout object (issue #1813): the boxed deadline the
+                # runtime owns, the value is its pointer.
+                "ps_timeout_new",
+                "ps_timeout_new_at",
             }:
                 # The runtime owns the record: the value is the record pointer.
                 self._abi_decl(symbol, "ptr", types)
