@@ -18,6 +18,7 @@ from pyscriptc.restlower._shared import (
     _as_float,
     _asg,
     _call_builtin,
+    _class,
     _class_elem,
     _expr_stmt,
     _field,
@@ -118,6 +119,21 @@ def _asyncio_wait_for(
     call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], task_t["elem"], span)
     call["wait_for"] = True
     return call
+
+
+def _asyncio_timeout(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None, attr: str = "timeout"
+) -> dict[str, Any]:
+    """`asyncio.timeout(delay)` / `asyncio.timeout_at(when)` (issue #1813):
+    the boxed deadline parameter. The object is inert until the context
+    entry arms it — CPython's shape, where the constructor only records
+    the deadline. The async-with dispatch lowers the body around it."""
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", f"asyncio.{attr} expects 1 argument(s)")
+    lo._reject_keywords(node)
+    delay = _as_float(lo, node, lo._expr(node.args[0]), span, f"asyncio.{attr}")
+    symbol = "ps_timeout_new_at" if attr == "timeout_at" else "ps_timeout_new"
+    return lo._abi_call("asyncio", attr, [delay], _class("AsyncTimeout"), symbol, span)
 
 
 def _asyncio_run(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None, attr: str = "") -> dict[str, Any]:

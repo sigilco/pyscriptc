@@ -1712,6 +1712,8 @@ class StmtBMixin:
             return self._async_with_prim(stmt, item, ctx_v, span)
         if name == "AsyncTaskGroup":
             return self._async_with_tg(stmt, item, ctx_v, span)
+        if name == "AsyncTimeout":
+            return self._async_with_timeout(stmt, item, ctx_v, span)
         if name in {"AsyncEvent", "AsyncQueue"}:
             self.fail(
                 stmt,
@@ -1730,9 +1732,7 @@ class StmtBMixin:
         suspension prelude collected at the exact control-flow position the
         way `_awaited_dunder` does — the frame is its own awaitable, so no
         method call intervenes."""
-        await_node = ast.copy_location(
-            ast.Await(value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt)), stmt
-        )
+        await_node = ast.copy_location(ast.Await(value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt)), stmt)
         ast.fix_missing_locations(await_node)
         saved = self.prelude
         self.prelude = []
@@ -1834,6 +1834,80 @@ class StmtBMixin:
                     [],
                     _mk_span_of(span),
                     finalbody=dict_to_list(rel),
+                )
+            )
+        )
+        return out
+
+    def _async_with_timeout(
+        self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """`async with asyncio.timeout(d):` — the deadline conversion desugar
+        (issue #1813).
+
+        The enter arms a deadline row keyed by the running task with the
+        object as the row key; when it fires the cancellation delivers into
+        the body's next suspension through the ordinary in-frame machinery.
+        The exit conversion reads the row: the timeout's own cancel becomes
+        TimeoutError, anything else re-raises untouched. Enter and leave are
+        both synchronous — CPython arms the deadline in `__aenter__` without
+        a suspension, and the disarm is a table drop.
+        """
+        target = item.optional_vars
+        if target is not None and not isinstance(target, ast.Name):
+            self.fail(stmt, "PS2002", "async-with-as needs a name")
+        mgr = self._temp("awtm")
+        self.locals[mgr] = ctx_v["type"]
+
+        def mgr_n() -> dict[str, Any]:
+            return _name(mgr, ctx_v["type"], span)
+
+        enter = self._abi_call("asyncio", "timeout.__aenter__", [mgr_n()], {"kind": "none"}, "ps_timeout_enter", span)
+        fired = self._abi_call("asyncio", "timeout.fired", [mgr_n()], {"kind": "int"}, "ps_timeout_fired", span)
+        leave = self._abi_call("asyncio", "timeout.__aexit__", [mgr_n()], {"kind": "none"}, "ps_timeout_leave", span)
+
+        body: list[dict[str, Any]] = []
+        if target is not None:
+            self.locals.setdefault(target.id, ctx_v["type"])
+            body.append(_assign(target.id, mgr_n(), span))
+        body.extend(self._body(list(stmt.body)))
+
+        # `except CancelledError:` the fired row decides — the timeout's own
+        # cancellation converts to TimeoutError, and anything else (an outer
+        # cancel, a spontaneous raise) propagates as it arrived.
+        slot = self._temp("awtexc")
+        self.locals[slot] = {"kind": "exc"}
+        conversion = _if_stmt(
+            _compare("!=", fired, _const_int(0, span), span),
+            [_raise_node("TimeoutError", span)],
+            span,
+        )
+        handler_body = [
+            conversion,
+            _raise_node("Exception", span, reraise=True, excslot=slot),
+        ]
+        inner = node_to_dict(
+            _ir.try_stmt(
+                dict_to_list(body),
+                [
+                    _ir.Handler(
+                        ["CancelledError"],
+                        [RESERVED_EXCEPTIONS["CancelledError"]],
+                        dict_to_list(handler_body),
+                        excslot=slot,
+                    )
+                ],
+                _mk_span_of(span),
+            )
+        )
+        out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span), _expr_wrap(enter, span)]
+        out.append(
+            node_to_dict(
+                _ir.try_stmt(
+                    [dict_to_node(inner)],
+                    [],
+                    _mk_span_of(span),
+                    finalbody=[dict_to_node(_expr_wrap(leave, span))],
                 )
             )
         )
@@ -2013,10 +2087,10 @@ class StmtBMixin:
                                                 )
                                             )
                                         )
-                                    )
+                                    ),
                                 ],
                             )
-                        )
+                        ),
                     ],
                     orelse=[],
                     finalbody=[],

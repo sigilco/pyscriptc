@@ -852,6 +852,15 @@ int64_t ps_task_wait_for(void *task, double delay, void *frame);
    Clears the frame's rows either way. */
 int64_t ps_task_wait_outcome(void *task, void *frame);
 
+/* asyncio.timeout (#1813): the boxed deadline parameter, armed at the
+   context entry over the running task; the cancel delivers into the
+   body's next suspension and the context converts it at the exit. */
+void *ps_timeout_new(double delay);
+void *ps_timeout_new_at(double when);
+void ps_timeout_enter(void *box);
+int64_t ps_timeout_fired(void *box);
+void ps_timeout_leave(void *box);
+
 /* ps_async.c: the asyncio primitives (Lock, Event, Semaphore, Queue) and
    `to_thread`. The wait is cooperative: the primitive parks the running
    task and the loop re-queues it when the primitive releases the waiter. */

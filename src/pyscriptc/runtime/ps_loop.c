@@ -863,6 +863,55 @@ static int32_t ps_deadlines_pending(void) {
     return ps_deadline_len > 0 ? 1 : 0;
 }
 
+/* --- asyncio.timeout (issue #1813) -------------------------------------- */
+
+/* The object is the boxed deadline parameter: relative for `timeout`,
+   absolute for `timeout_at`, armed at the context entry (CPython arms in
+   `__aenter__`, never at construction). The deadline row reuses the
+   wait_for table with the object as the row key — the key is opaque
+   there, and the firing path already cancels the task exactly the way the
+   timeout body needs: the delivery lands at the body's next suspension,
+   in whatever frame of the task the body is suspended in. */
+typedef struct {
+    double when;
+    int32_t absolute;
+} PsTimeout;
+
+void *ps_timeout_new(double delay) {
+    PsTimeout *box = calloc(1, sizeof(PsTimeout));
+    if (box == NULL) {
+        abort();
+    }
+    box->when = delay;
+    box->absolute = 0;
+    return box;
+}
+
+void *ps_timeout_new_at(double when) {
+    PsTimeout *box = ps_timeout_new(when);
+    box->absolute = 1;
+    return box;
+}
+
+void ps_timeout_enter(void *box) {
+    if (box == NULL || ps_current_task == NULL) {
+        return;
+    }
+    PsTimeout *tm = (PsTimeout *)box;
+    double delay = tm->absolute != 0 ? tm->when - ps_now() : tm->when;
+    ps_deadline_arm(ps_current_task, box, delay);
+}
+
+/* 1 when the row fired: the cancellation propagating in the body is the
+   timeout's own, and the context converts it to TimeoutError. */
+int64_t ps_timeout_fired(void *box) {
+    return ps_deadline_fired(box);
+}
+
+void ps_timeout_leave(void *box) {
+    ps_deadline_drop(box);
+}
+
 /* Move due timers' frames back onto the ready queue, earliest deadline first
 (sleeping past several deadlines fires them in deadline order, like CPython's
 timer heap). */
