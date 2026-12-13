@@ -859,12 +859,12 @@ print(asyncio.run(main()))
 
 
 def test_taskgroup_body_exception_propagates(tmp_path: Path) -> None:
-    """A raise in the group body joins the children and propagates.
+    """A raise in the group body joins the children and composes (issue #1750).
 
-    CPython wraps the body exception in an ExceptionGroup, which the v1
-    surface does not carry yet (issue #1750): the compiled program raises
-    the body exception raw, so the output is pinned literally rather than
-    through the oracle.
+    CPython wraps the body exception in the ExceptionGroup the exit raises —
+    it never propagates raw. The children are cancelled before the join, so
+    a worker that has not failed yet never gets to: the group carries the
+    body exception alone, and the output byte-matches the oracle.
     """
     source = """\
 import asyncio
@@ -881,8 +881,10 @@ async def main() -> int:
         async with asyncio.TaskGroup() as tg:
             tg.create_task(worker(1))
             raise ValueError("body boom")
-    except ValueError as e:
-        print("caught", str(e))
+    except ExceptionGroup as eg:
+        print("caught", str(eg))
+        for item in eg.exceptions:
+            print("item", str(item))
     print("after")
     return 0
 
@@ -911,7 +913,13 @@ print(asyncio.run(main()))
         text=True,
     )
     assert built.returncode == 0, built.stderr
-    assert built.stdout == "worked 1\ncaught body boom\nafter\n0\n"
+    oracle = subprocess.run(
+        [sys.executable, str(path)],
+        capture_output=True,
+        text=True,
+    )
+    assert oracle.returncode == 0, oracle.stderr
+    assert built.stdout == oracle.stdout
 
 
 def test_taskgroup_child_exception_propagates(tmp_path: Path) -> None:
