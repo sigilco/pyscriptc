@@ -116,18 +116,47 @@ jobs:
 
       # ccache is content addressed (preprocessed source plus flags), so a restored
       # cache can only miss, never return a stale object. Nuitka picks ccache up from PATH.
-      # The step normally completes in seconds; on macOS it shells out to
-      # `brew install ccache`, and a brew/ghcr flake hangs it for hours
-      # otherwise (issue #1721). A hang here can only ever be the install,
-      # never real cache work, so failing fast is always the right answer.
-      - name: ccache
+      # ccache is absent from the macOS runner images, and installing it through brew
+      # (what the ccache actions do) hangs for hours on a brew/ghcr flake
+      # (issue #1721). The project ships official release binaries — the darwin
+      # one is universal, covering both mac lanes — so the install is a pinned,
+      # sha256-verified download that completes in seconds or fails fast.
+      - name: Install ccache
         if: runner.os != 'Windows'
-        uses: hendrikmuhs/ccache-action@v1.2
-        timeout-minutes: 5
+        timeout-minutes: 2
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            asset=ccache-4.14.4-darwin.tar.gz
+            sha=de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
+          elif [ "$RUNNER_ARCH" = "ARM64" ]; then
+            asset=ccache-4.14.4-linux-aarch64-glibc.tar.gz
+            sha=03e7145f444b74be668ab85b71810ab8b561fb48f12aa2e7703b090d2f3aed00
+          else
+            asset=ccache-4.14.4-linux-x86_64-glibc.tar.gz
+            sha=239cfd2344a3de92629c7a517fea55f6d81f72bfcfae16075e6415628a57202a
+          fi
+          curl -fsSL "https://github.com/ccache/ccache/releases/download/v4.14.4/$asset" -o "$RUNNER_TEMP/ccache.tar.gz"
+          if [ "$RUNNER_OS" = "macOS" ]; then
+            echo "$sha  $RUNNER_TEMP/ccache.tar.gz" | shasum -a 256 -c -
+          else
+            echo "$sha  $RUNNER_TEMP/ccache.tar.gz" | sha256sum -c -
+          fi
+          mkdir -p "$RUNNER_TEMP/ccache-bin"
+          tar -xzf "$RUNNER_TEMP/ccache.tar.gz" -C "$RUNNER_TEMP/ccache-bin" --strip-components=1
+          echo "$RUNNER_TEMP/ccache-bin" >> "$GITHUB_PATH"
+          ccache --version | head -1
+
+      - name: ccache data cache
+        if: runner.os != 'Windows'
+        uses: actions/cache@v5
         with:
+          path: |
+            ~/.cache/ccache
+            ~/Library/Caches/ccache
           key: nuitka-${{ matrix.target }}-${{ hashFiles('uv.lock', 'packaging/build.sh') }}
           restore-keys: nuitka-${{ matrix.target }}-
-          max-size: 1G
 
       # Nuitka downloads (MinGW64, depends.exe) on Windows; versioned by Nuitka itself.
       - name: Nuitka download cache
@@ -163,6 +192,8 @@ jobs:
         env:
           # Nuitka stamps the OS it was built on; the runner is macOS 26, the floor stays macOS 14.
           MACOSX_DEPLOYMENT_TARGET: "14.0"
+          # Same 1G cap the ccache action used to configure, so the cache blob stays bounded.
+          CCACHE_MAXSIZE: "1G"
         run: |
           uv sync --group packaging
           packaging/build.sh
