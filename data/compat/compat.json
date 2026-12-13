@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-13",
-  "commit": "050b0f2e636153eb71b78d5f22dad5a879baf1d5",
+  "commit": "96b8a1d1a6f39f23304027435fdcfaceab726163",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-13",
-    "commit": "050b0f2e636153eb71b78d5f22dad5a879baf1d5",
+    "commit": "96b8a1d1a6f39f23304027435fdcfaceab726163",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3325
+    "fences": 3321
   },
   "builtins": [
     {
@@ -1689,7 +1689,7 @@
         "blocked": 54
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 190,
+      "fences": 188,
       "definitions": 148,
       "fenced_definitions": 51,
       "top_families": [
@@ -1781,7 +1781,7 @@
         "blocked": 50
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 101,
+      "fences": 99,
       "definitions": 75,
       "fenced_definitions": 44,
       "top_families": [
@@ -2833,7 +2833,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 72,
+      "count": 67,
       "packages": 12
     },
     {
@@ -2851,8 +2851,8 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 28,
-      "packages": 9
+      "count": 29,
+      "packages": 10
     },
     {
       "code": "PS1201",
@@ -3026,12 +3026,12 @@
     },
     {
       "date": "2026-12-13",
-      "commit": "050b0f2e636153eb71b78d5f22dad5a879baf1d5",
+      "commit": "96b8a1d1a6f39f23304027435fdcfaceab726163",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3325
+      "fences": 3321
     }
   ]
 }
