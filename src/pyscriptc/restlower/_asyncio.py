@@ -132,6 +132,12 @@ def _asyncio_run(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = No
     lo.prelude.append(_asg(slot, frame, span))
     pinned = _nm(slot, frame_t, span)
     _run_stmt(lo, span, "ps_loop_run_root", [pinned])
+    # A failure in the root frame is the run's outcome: the loop parks it
+    # against the frame instead of reporting it unhandled, and this raise
+    # re-throws it here — inside the caller's own try, exactly where
+    # CPython's `asyncio.run` propagates it. A clean run parks nothing, so
+    # the call falls through.
+    _run_stmt(lo, span, "ps_await_raise", [pinned])
     return _field(pinned, ".ps_result", elem, span)
 
 

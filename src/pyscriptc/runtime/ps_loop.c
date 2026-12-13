@@ -259,6 +259,11 @@ static int64_t ps_task_cap;
    something that is not a plain child frame (a task handle, a lock) needs
    the loop to know which task to park, so the frame records it. */
 static void *ps_current_task;
+/* The frame `asyncio.run` is driving right now. A failure in it is not
+   unhandled the way a detached task's is: the run re-raises it in the
+   calling frame after the loop drains, CPython's propagation across the
+   run boundary. */
+static void *ps_root_frame;
 
 /* The task that is running right now. The cooperative primitives in
 ps_async.c park the running task, so they need to name it. */
@@ -567,6 +572,10 @@ static int64_t ps_task_step(PsTask *task) {
                    exception waits in the record. */
                 task->exc = caught;
                 task->exc_code = caught != NULL ? caught->code : 0;
+            } else if (task->frame == ps_root_frame) {
+                /* The root frame's failure is the run's result: park it, and
+                   the caller re-raises it where `asyncio.run` returns. */
+                ps_fail_store(task->frame, caught);
             } else if (awaiters == 0) {
                 /* Nothing awaits this frame, so the exception has no place to
                    go: report it and leave, like an exception that reaches the
@@ -999,8 +1008,10 @@ void ps_loop_sleep(void *frame, double delay) {
 to completion. */
 void ps_loop_run_root(void *frame) {
     ps_loop_reset();
+    ps_root_frame = frame;
     ps_ready_task(frame);
     ps_loop_drive(1);
+    ps_root_frame = NULL;
 }
 
 /* `asyncio.gather(c1, ...)`: reset the loop, queue every frame, run until
