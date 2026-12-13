@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-13",
-  "commit": "93b90654fd9b5e301b9cedb1ea7bf45c2e0e8292",
+  "commit": "01544e396c19af5a38e44a893c0a0d4491188ba6",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-13",
-    "commit": "93b90654fd9b5e301b9cedb1ea7bf45c2e0e8292",
+    "commit": "01544e396c19af5a38e44a893c0a0d4491188ba6",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -3026,7 +3026,7 @@
     },
     {
       "date": "2026-12-13",
-      "commit": "93b90654fd9b5e301b9cedb1ea7bf45c2e0e8292",
+      "commit": "01544e396c19af5a38e44a893c0a0d4491188ba6",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
