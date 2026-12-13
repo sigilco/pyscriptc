@@ -260,3 +260,37 @@ def test_dunder_fences(tmp_path: Path) -> None:
         got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert text in got.stderr, f"{name}\n{got.stderr}"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_dunder_call_instance(tmp_path: Path) -> None:
+    """An instance of a class with __call__ is itself callable: `obj(...)`
+    is the method call `obj.__call__(...)`, inherited included (the
+    filelock proxy shape).
+    """
+    path = write_case(
+        tmp_path,
+        "ic.py",
+        "\n".join(
+            [
+                "class Adder:",
+                "    base: int",
+                "    def __init__(self, base: int) -> None:",
+                "        self.base = base",
+                "    def __call__(self, x: int, y: int) -> int:",
+                "        return self.base + x + y",
+                "class Multiplier(Adder):",
+                "    pass",
+                "def probe() -> int:",
+                "    add: Adder = Adder(10)",
+                "    print(add(1, 2))",
+                "    mult: Multiplier = Multiplier(100)",
+                "    print(mult(3, 4))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
