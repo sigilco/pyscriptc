@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-13",
-  "commit": "e05fc2ba70153500a4da9c70b532cc78d0a42bb9",
+  "commit": "4037b9a30d45f5769159cae4e50796bb59d9c309",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-13",
-    "commit": "e05fc2ba70153500a4da9c70b532cc78d0a42bb9",
+    "commit": "4037b9a30d45f5769159cae4e50796bb59d9c309",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1837,7 +1837,7 @@
         },
         {
           "family": "construct-other",
-          "count": 64
+          "count": 61
         },
         {
           "family": "field-lookup",
@@ -1847,7 +1847,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 316
+          "count": 313
         },
         {
           "code": "PS2001",
@@ -2469,7 +2469,7 @@
         },
         {
           "family": "unlowered-type-name",
-          "count": 62
+          "count": 61
         },
         {
           "family": "construct-other",
@@ -2483,7 +2483,7 @@
         },
         {
           "code": "PS1106",
-          "count": 62
+          "count": 61
         },
         {
           "code": "PS2001",
@@ -2797,7 +2797,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1663,
+      "count": 1660,
       "packages": 18
     },
     {
@@ -2815,13 +2815,13 @@
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 320,
+      "count": 319,
       "packages": 12
     },
     {
       "code": "PS1103",
       "title": "generic alias annotation",
-      "count": 129,
+      "count": 133,
       "packages": 11
     },
     {
@@ -3026,7 +3026,7 @@
     },
     {
       "date": "2026-12-13",
-      "commit": "e05fc2ba70153500a4da9c70b532cc78d0a42bb9",
+      "commit": "4037b9a30d45f5769159cae4e50796bb59d9c309",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

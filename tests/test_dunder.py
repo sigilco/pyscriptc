@@ -294,4 +294,3 @@ def test_dunder_call_instance(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
-
