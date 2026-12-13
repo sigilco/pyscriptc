@@ -118,3 +118,69 @@ def test_tuple_literal_values_match_cpython(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+def test_typed_tuple_name_iterates_byte_exact(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tname.py",
+        "\n".join(
+            [
+                "def probe() -> int:",
+                "    t: tuple[int, int, int] = (10, 20, 30)",
+                "    total: int = 0",
+                "    for x in t:",
+                "        print(x)",
+                "        total = total + x",
+                "    print(total)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    out = str(tmp_path / "tname")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_typed_tuple_break_and_continue_byte_exact(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tbc.py",
+        "\n".join(
+            [
+                "def probe() -> int:",
+                '    ts: tuple[str, str] = ("a", "b")',
+                "    for s in ts:",
+                '        if s == "a":',
+                "            continue",
+                "        print(s)",
+                "    for s in ts:",
+                '        if s == "b":',
+                "            break",
+                "        print(s)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    out = str(tmp_path / "tbc")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_heterogeneous_tuple_name_keeps_the_fence() -> None:
+    mod = lower_source(
+        """
+def probe() -> int:
+    t: tuple[str, int] = ("a", 1)
+    for x in t:
+        print(x)
+    return 0
+"""
+    )
+    assert any(fence["code"] == "PS2002" and "homogeneous" in fence["message"] for fence in mod["fences"]), mod[
+        "fences"
+    ]
