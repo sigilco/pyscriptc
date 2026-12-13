@@ -1040,6 +1040,14 @@ class CoroMixin:
                 if isinstance(stmt, ast.AnnAssign):
                     typ = self._annotation(stmt.annotation)
                     self.locals[target.id] = typ
+                elif target.id not in self.locals:
+                    # A bare first-binding `x = yield v` registers its local
+                    # the way the annotated form does: the value arriving is
+                    # the send, so the target pins the send type (or its own
+                    # None read when the generator never sends). Without the
+                    # registration the emitter dies on the missing slot
+                    # (issue #1800).
+                    self.locals[target.id] = typ
                 if plan.send.get("kind") != "none":
                     # The recv temp holds the send type (`Generator[T, S, R]`
                     # sends S), so the target's own type has to accept it. A
