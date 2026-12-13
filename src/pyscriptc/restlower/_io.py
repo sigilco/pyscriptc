@@ -114,7 +114,7 @@ def _container_repr(lo: Any, arg: dict[str, Any], span: dict[str, Any]) -> dict[
         if elem_spec is None:
             return None
         spec_arg = _const_text(elem_spec, "str", span)
-        is_set = _const_int(1 if _flag(typ, "set") else 0, span)
+        is_set = _const_int(2 if _flag(typ, "vartuple") else (1 if _flag(typ, "set") else 0), span)
         return lo._abi_call("builtins", "seq_repr", [arg, spec_arg, is_set], _t_leaf("str"), "ps_seq_repr", span)
     return None
 

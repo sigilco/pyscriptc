@@ -33,7 +33,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyscriptc._irnode import F_TMARK_DEFAULTDICT, F_TMARK_ORDERED, F_TSET, T
+from pyscriptc._irnode import F_TMARK_DEFAULTDICT, F_TMARK_ORDERED, F_TMARK_VARTUPLE, F_TSET, T
 from pyscriptc.tirserde import dict_to_type
 
 _SCALAR = {"int": "i", "float": "f", "str": "s", "bool": "b", "bytes": "y"}
@@ -90,6 +90,8 @@ def _spec(t: T, classes: dict[str, Any] | None) -> str | None:
         inner = _spec(t.elem, classes)
         if inner is None:
             return None
+        if t.flags & F_TMARK_VARTUPLE:
+            return "p" + inner
         return ("t" if t.flags & F_TSET else "l") + inner
     if kind == "dict":
         if t.key is None or t.value is None:
