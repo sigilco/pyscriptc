@@ -186,16 +186,6 @@ jobs:
           echo "release bar failed; fix the failing checks or re-run with bypass_reason (see the job summary)" >&2
           exit 1
 
-      - name: Refuse undrafted placeholders
-        if: ${{ inputs.stage == 'prepare' && !inputs.dry_run }}
-        run: |
-          set -euo pipefail
-          if grep -E '<!-- (theme:|write 2 to 5 bullets)' /tmp/cut-release/entry.md; then
-            echo "entry.md still contains draft placeholders. Edit the entry (Highlights, theme paragraph) before the real run:" >&2
-            echo "run a dry run, copy /tmp/cut-release/entry.md, or edit the entry in the release PR before merge." >&2
-            exit 1
-          fi
-
       - name: Open the release PR
         if: ${{ inputs.stage == 'prepare' && !inputs.dry_run }}
         env:
@@ -257,6 +247,8 @@ jobs:
             echo "Merge with squash or rebase while master is still at the base commit. If master moved, dispatch a rehearsal of the new tip (\`gh workflow run release.yml -f ref=<full SHA>\`) before tagging, or the publish gate will refuse."
             echo
             if [ "$BAR_PASSED" != "true" ]; then echo "Bar bypassed: $BYPASS_REASON"; echo; fi
+            echo "Edit the changelog entry in this PR before merging (replace the theme/Highlights placeholders); the tag stage refuses placeholder text."
+            echo
             echo "After merge, run cut-release with stage=tag."
           } > /tmp/pr-body.md
           args=(--base master --head "$branch" --title "chore(release): v$VERSION" --body-file /tmp/pr-body.md)
@@ -299,6 +291,30 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Refuse undrafted placeholders
+        if: ${{ inputs.stage == 'tag' }}
+        env:
+          VERSION: ${{ steps.merged.outputs.version }}
+        run: |
+          set -euo pipefail
+          section="$(python3 - "$VERSION" <<'PY'
+          import re, sys
+          text = open("CHANGELOG.md").read()
+          version = sys.argv[1]
+          match = re.search(rf"^## \[{re.escape(version)}\][^\n]*\n(.*?)(?=^## \[|\Z)", text, re.M | re.S)
+          print(match.group(1) if match else "", end="")
+          PY
+          )"
+          if [ -z "$section" ]; then
+            echo "CHANGELOG.md has no section for $VERSION; the release PR did not merge its entry" >&2
+            exit 1
+          fi
+          if grep -E '<!-- (theme:|write 2 to 5 bullets)' <<< "$section"; then
+            echo "the merged CHANGELOG.md entry for $VERSION still contains draft placeholders." >&2
+            echo "Edit the entry in the release PR before merging: replace the theme paragraph and the Highlights bullets." >&2
+            exit 1
+          fi
 
       - name: Require a rehearsal of the release commit
         if: ${{ inputs.stage == 'tag' }}
