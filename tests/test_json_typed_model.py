@@ -1051,3 +1051,60 @@ print(users[0].name)
     stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_bytes", source)
     assert rc == 0, stderr
     assert stdout == b"a\n"
+
+
+def test_unread_module_binding_fences_the_constant_verdict_not_the_scan_order(tmp_path):
+    # Issue #1670: a typed-parse binding that is the module's only
+    # non-definition text cannot lower (assignments alone do not make a
+    # script), but the fence must be the honest constant verdict — before the
+    # fix the scan fired the typed-parse gate against the not-yet-collected
+    # class table and lied that the class is not lowered.
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Rec:
+    name: str
+
+r: Rec = json.loads('{"name": "abc"}')
+"""
+    err = compile_error(tmp_path, "unread.py", source)
+    assert "PS2002" in err and "must be a constant" in err
+    assert "does not lower" not in err
+
+
+def test_unread_module_root_list_binding_fences_the_same(tmp_path):
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Rec:
+    name: str
+
+r: list[Rec] = json.loads('[{"name": "abc"}]')
+"""
+    err = compile_error(tmp_path, "unreadlist.py", source)
+    assert "PS2002" in err and "must be a constant" in err
+    assert "does not lower" not in err
+
+
+def test_module_binding_with_script_text_still_parses(tmp_path):
+    # The positive control for the scan-order fix: with any real script
+    # statement the module is a script, the binding relowers inside the entry
+    # against the collected class table, and the parse runs at module init.
+    source = """
+import json
+from dataclasses import dataclass
+
+@dataclass
+class Rec:
+    name: str
+
+r: Rec = json.loads('{"name": "abc"}')
+print("alive")
+"""
+    out, err, rc = compile_and_run(tmp_path, "scripted.py", source)
+    assert rc == 0
+    assert out == b"alive\n"

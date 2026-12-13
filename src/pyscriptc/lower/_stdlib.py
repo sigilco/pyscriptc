@@ -1445,6 +1445,33 @@ class StdlibDispatchMixin(StdlibBindMixin):
             )
         return False
 
+    def _pending_module_class_leaf(self, typ: dict[str, Any]) -> bool:
+        """A class leaf of `typ` the collect pass has not registered yet (issue #1670).
+
+        The binding scan runs before the class collection, so a leaf naming
+        one of the module's own classes is visible in the class nodes but
+        absent from the class table. Imported classes register at the import
+        binding, so they never count as pending.
+        """
+        pending = {node.name for node in getattr(self, "module_class_nodes", [])}
+        if not pending:
+            return False
+        seen: list[dict[str, Any]] = [typ]
+        while seen:
+            cur = seen.pop()
+            if cur.get("kind") == "class":
+                name = str(cur.get("name") or "")
+                if name in pending and name not in self.classes:
+                    return True
+            for key in ("elem", "key", "value"):
+                inner = cur.get(key)
+                if isinstance(inner, dict):
+                    seen.append(inner)
+            for inner in cur.get("arms") or []:
+                if isinstance(inner, dict):
+                    seen.append(inner)
+        return False
+
     def _module_class_name(self, name: str) -> str | None:
         """The class `name` names at module scope, or None.
 
@@ -1620,6 +1647,18 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         f"{stmt.target.id} = {name} copies the module-scope constant {name}: a copy-on-alias "
                         f"is not representable — {_one_identity_note(name, typ2)}",
                     )
+                if isinstance(stmt.value, ast.Call) and self._pending_module_class_leaf(typ):
+                    # Issue #1670: the value lowers against a class the
+                    # collect pass has not registered yet, so the lowering —
+                    # the typed-parse gate is the case that reports it —
+                    # would answer the wrong-layer lie that the class is not
+                    # lowered. The binding can never be a module constant
+                    # either way (a call's result is runtime work), so the
+                    # constant fence is the honest verdict here exactly the
+                    # way it is for the constructor spelling; a scriptish
+                    # module retracts it and the statement relowers inside
+                    # the entry, where the class table is whole.
+                    self.fail(stmt, "PS2002", "a module assignment must be a constant")
                 value = self._module_fold(stmt.value)
                 if value is None:
                     # An optional target keeps its raw constant: each read
