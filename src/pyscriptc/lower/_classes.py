@@ -32,15 +32,18 @@ from pyscriptc.lower._core import (
     _const_bool,
     _const_int,
     _const_str,
+    _const_truthy,
     _has_typevar,
     _mk_span,
     _mk_type,
     _name,
+    _negated_type_checking_guard,
     _node_type,
     _node_type_kind,
     _plain_const_kind,
     _show,
     _sig_typevars,
+    _type_checking_guard,
 )
 from pyscriptc.lower._expr import _builtin_call, _name_node
 from pyscriptc.lower._expr_compare import _assign_node, _compare_node, _if_node, _unary_node
@@ -882,10 +885,49 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         runtime_bound: set[str] = set()
         self._fold_overlay = class_constants
         self._fold_shadow = runtime_bound
+        # The scan mutates the body itself as it walks: a constant-folded
+        # `if` splices its taken branch right after the statement being
+        # scanned, so the loop's indexing picks the spliced statements up
+        # next and every binding decision stays in exact source order. The
+        # mutation also reaches the passes that iterate the body after the
+        # scan (the method emission walk), so a method a conditional branch
+        # defines registers and emits. The folded `if` statements themselves
+        # are dead residue the scan strips when it finishes.
+        scan_index = 0
+        folded_ifs: list[ast.If] = []
         for stmt in node.body:
+            scan_index += 1
             if _is_docstring(stmt) or isinstance(stmt, ast.Pass):
                 continue
             try:
+                if isinstance(stmt, ast.If):
+                    # A constant-foldable condition resolves at scan time:
+                    # the taken branch inlines and the other one is dead.
+                    # The overlay observes the bindings the body made before
+                    # the `if`, so the fold matches what the class namespace
+                    # would compute at runtime for a genuinely constant test.
+                    # A test the fold cannot prove keeps the honest fence,
+                    # except the conventional TYPE_CHECKING guard: the name
+                    # is false at runtime by construction, so the guard's
+                    # body is dead and the else branch (or nothing) inlines.
+                    # The convention only applies when the body itself never
+                    # bound the name — a class-local of the same spelling
+                    # decides through the fold like any other test.
+                    truthy = _const_truthy(self._module_fold(stmt.test))
+                    if (
+                        truthy is None
+                        and "TYPE_CHECKING" not in class_constants
+                        and "TYPE_CHECKING" not in runtime_bound
+                    ):
+                        if _type_checking_guard(stmt.test):
+                            truthy = False
+                        elif _negated_type_checking_guard(stmt.test):
+                            truthy = True
+                    if truthy is not None:
+                        taken = stmt.body if truthy else stmt.orelse
+                        node.body[scan_index:scan_index] = list(taken)
+                        folded_ifs.append(stmt)
+                        continue
                 if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Name):
                     if stmt.value is not None and deco != "dataclass":
                         if self._is_field_call(stmt.value):
@@ -1139,13 +1181,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # runtime attribute before.
                         runtime_bound.discard(stmt.targets[0].id)
                         continue
-                    if (
-                        stmt.targets[0].id not in inherited_types
-                        and (
-                            stmt.targets[0].id not in seen
-                            or stmt.targets[0].id in runtime_bound
-                            or stmt.targets[0].id in class_constants
-                        )
+                    if stmt.targets[0].id not in inherited_types and (
+                        stmt.targets[0].id not in seen
+                        or stmt.targets[0].id in runtime_bound
+                        or stmt.targets[0].id in class_constants
                     ):
                         # A runtime class attribute: the value lowers after the
                         # signature pass, and reads go through the slot. The
@@ -1162,6 +1201,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
             except Fence as exc:
                 self.caught.append(exc)
+        if folded_ifs:
+            node.body[:] = [entry for entry in node.body if entry not in folded_ifs]
         self._fold_overlay = None
         self._fold_shadow = None
         method_sigs: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}

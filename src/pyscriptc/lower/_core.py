@@ -986,3 +986,15 @@ def _any_contains(typ: dict[str, Any]) -> bool:
         if inner is not None and _any_contains(inner):
             return True
     return any(isinstance(param, dict) and _any_contains(param) for param in _list_field(typ, "params"))
+
+
+def _type_checking_guard(test: ast.expr) -> bool:
+    """True for the conventional false-at-runtime `TYPE_CHECKING` guard."""
+
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _negated_type_checking_guard(test: ast.expr) -> bool:
+    return isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not) and _type_checking_guard(test.operand)
