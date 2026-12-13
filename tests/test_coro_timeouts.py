@@ -294,6 +294,57 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
     return built.stdout, expected
 
 
+# The deadline's cancellation throws into the task's own handler (the
+# in-frame delivery): the handler runs, the re-raise ends the task
+# cancelled, and the awaiter still reads the timeout.
+DELIVERY = """\
+import asyncio
+
+
+async def slow() -> None:
+    try:
+        await asyncio.sleep(10.0)
+    except asyncio.CancelledError:
+        print("slow sees cancel")
+        raise
+
+
+async def main() -> None:
+    try:
+        await asyncio.wait_for(slow(), 0.05)
+    except TimeoutError:
+        print("timed out")
+
+
+asyncio.run(main())
+"""
+
+# The task absorbs the deadline's cancellation and completes normally:
+# wait_for returns instead of raising, CPython's swallow shape.
+SWALLOW = """\
+import asyncio
+
+
+async def stubborn() -> str:
+    out = "ran out"
+    try:
+        await asyncio.sleep(10.0)
+    except asyncio.CancelledError:
+        out = "swallowed"
+    return out
+
+
+async def main() -> None:
+    try:
+        v: str = await asyncio.wait_for(stubborn(), 0.05)
+        print("returned", v)
+    except TimeoutError:
+        print("timed out")
+
+
+asyncio.run(main())
+"""
+
 @pytest.mark.parametrize(
     ("name", "source"),
     [
@@ -306,6 +357,8 @@ def _run_both(tmp_path: Path, name: str, source: str) -> tuple[str, str]:
         ("cancel_lifecycle", CANCEL_LIFECYCLE),
         ("cancel_before_run", CANCEL_BEFORE_RUN),
         ("await_cancelled", AWAIT_CANCELLED),
+        ("delivery", DELIVERY),
+        ("swallow", SWALLOW),
     ],
 )
 def test_wait_for_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
