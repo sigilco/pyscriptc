@@ -265,3 +265,197 @@ def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
     assert oracle.returncode == built.returncode
     assert oracle.stdout == built.stdout
     assert oracle.stderr == built.stderr
+
+
+GATHER_COMPOSITIONAL = """\
+import asyncio
+
+
+async def slow() -> int:
+    x = 9
+    try:
+        await asyncio.sleep(10)
+    except asyncio.CancelledError:
+        print("slow sees cancel in gather")
+        x = -1
+    return x
+
+
+async def quick() -> int:
+    await asyncio.sleep(0.01)
+    return 7
+
+
+async def main() -> None:
+    t = asyncio.create_task(slow())
+    r = await asyncio.gather(quick())
+    print("gather done", r)
+    t.cancel()
+    v = await t
+    print("task answered", v)
+
+
+asyncio.run(main())
+"""
+
+
+@needs_zig
+def test_a_task_created_before_the_gather_survives_it(tmp_path: Path) -> None:
+    """Issue #1812: the gather composes instead of resetting the loop, so the
+    pre-created task's handle stays live across it and the cancel delivers."""
+    path = write_case(tmp_path, "gather_comp.py", GATHER_COMPOSITIONAL)
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "gather_comp"),
+            "--run",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+        timeout=30,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == "gather done [7]\nslow sees cancel in gather\ntask answered -1\n"
+
+
+GATHER_STAGGERED = """\
+import asyncio
+
+
+async def val(n: int) -> int:
+    await asyncio.sleep(0.001 * n)
+    return n * 10
+
+
+async def main() -> None:
+    print("order:", await asyncio.gather(val(3), val(1), val(2)))
+
+
+asyncio.run(main())
+"""
+
+
+@needs_zig
+def test_the_gather_reparks_across_a_staggered_completion(tmp_path: Path) -> None:
+    """Children completing at different times wake the awaiter once per
+    completion: the scan re-parks until every child is done, then reads the
+    results in argument order."""
+    path = write_case(tmp_path, "gather_stag.py", GATHER_STAGGERED)
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "gather_stag"),
+            "--run",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+        timeout=30,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == "order: [30, 10, 20]\n"
+
+
+def test_the_module_level_gather_fences(tmp_path: Path) -> None:
+    """CPython raises RuntimeError without a running loop; the compositional
+    lowering needs a frame to park, so the shape fences instead of answering
+    where CPython raises."""
+    stderr = _fence(
+        tmp_path,
+        "gather_top",
+        """\
+import asyncio
+
+
+async def work() -> int:
+    return 1
+
+
+print(asyncio.gather(work()))
+""",
+    )
+    assert "PS2002" in stderr
+
+
+GATHER_CANCEL_CASCADE = """\
+import asyncio
+
+
+async def slow(n: int) -> int:
+    x = n
+    try:
+        await asyncio.sleep(10)
+    except asyncio.CancelledError:
+        print("child", n, "cancelled")
+        x = -n
+    return x
+
+
+async def runner() -> None:
+    try:
+        await asyncio.gather(slow(1), slow(2))
+    except asyncio.CancelledError:
+        print("gather awaiter cancelled")
+        raise
+
+
+async def main() -> None:
+    t = asyncio.create_task(runner())
+    await asyncio.sleep(0.05)
+    t.cancel()
+    try:
+        await t
+    except asyncio.CancelledError:
+        print("main sees cancel")
+
+
+asyncio.run(main())
+"""
+
+
+@needs_zig
+def test_cancelling_the_gather_awaiter_cascades_to_the_children(tmp_path: Path) -> None:
+    """CPython's gather contract: the outer cancel cancels every operand
+    first, and the awaiter's own throw delivers after."""
+    path = write_case(tmp_path, "gather_cascade.py", GATHER_CANCEL_CASCADE)
+    built = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(tmp_path / "gather_cascade"),
+            "--run",
+        ],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        env={**__import__("os").environ, "PYTHONPATH": str(ROOT / "src")},
+        timeout=30,
+    )
+    assert built.returncode == 0, built.stderr
+    assert built.stdout == ("child 1 cancelled\nchild 2 cancelled\ngather awaiter cancelled\nmain sees cancel\n")

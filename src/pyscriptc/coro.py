@@ -91,6 +91,9 @@ AWAIT_TASK_MARKER = "__ps_await_task__"
 # `await asyncio.wait_for(coro, delay)`: the coro runs as a task under a
 # deadline; on expiry the awaiting frame raises TimeoutError.
 WAIT_FOR_MARKER = "__ps_wait_for__"
+# `await asyncio.gather(c1, ...)`: the operands are tasks the awaiting
+# frame parks on; the scan expansion reads every argument (issue #1812).
+GATHER_MARKER = "__ps_gather__"
 # `await lock.acquire()`, `await event.wait()`, `await queue.get()`: the
 # primitive parks the running task when it cannot serve the call right
 # away, and the loop re-queues that task when the primitive releases it.
@@ -1235,6 +1238,30 @@ class CoroMixin:
             )
             self.prelude.append(_expr_node(marker, span))
             return _name(result, child_t["elem"], span)
+        if child.get("gather"):
+            # `await asyncio.gather(c1, ...)`: the restlower already made a
+            # task per coroutine. Re-pin them into the frame's own locals so
+            # the copy-out keeps every operand across the suspension, then
+            # expand the park-and-scan marker. The awaited value is the
+            # list of the per-child results in argument order (issue #1812).
+            list_t = child["type"]
+            slots: list[tuple[str, dict[str, Any]]] = []
+            for task in child["args"]:
+                task_t = task["type"]
+                slot = self._temp("awg")
+                self.locals[slot] = task_t
+                self.prelude.append(_assign(slot, task, span))
+                slots.append((slot, task_t))
+            result = _await_result_name(slots[0][0])
+            self.locals[result] = list_t
+            marker = _call_node(
+                {"kind": "builtin", "name": GATHER_MARKER},
+                [_name(slot, task_t, span) for slot, task_t in slots],
+                dict(_NONE),
+                span,
+            )
+            self.prelude.append(_expr_node(marker, span))
+            return _name(result, list_t, span)
         if child.get("wait_for"):
             # `await asyncio.wait_for(coro, delay)`: the call already made the
             # task; the await is the deadline suspension. The marker call
@@ -2693,6 +2720,8 @@ class _Frame:
                 return self._await_task(ref, span)
             if _is_marker(stmt, WAIT_FOR_MARKER):
                 return self._wait_for(ref, args, span)
+            if _is_marker(stmt, GATHER_MARKER):
+                return self._gather(args, span)
             if _is_marker(stmt, PRIM_MARKER):
                 return self._await_prim(
                     ref,
@@ -3293,6 +3322,137 @@ class _Frame:
             *result_set,
         ]
 
+    def _gather(self, args: list[Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+        """Expand `__ps_gather__(task1, ...)` into the compositional park.
+
+        Every operand is a task on the shared loop. Both entries arm the
+        frame's rows afresh — the re-arm is idempotent, so a frame cancelled
+        out of the gather never leaks stale rows into a later one. The scan
+        answers 2 on a child failure (the first exception propagates the way
+        CPython's gather propagates it, ahead of the other completions), 3
+        on a child cancellation, 1 when every child completed, and 0 while
+        something still runs — the 0 parks the frame on every unfinished
+        child, so the first completion wakes it and the scan runs again.
+        """
+        self.points += 1
+        point = self.points
+        operands: list[tuple[str, dict[str, Any]]] = []
+        for operand in args:
+            if isinstance(operand, IrNode):
+                operands.append((operand.id, node_to_dict(operand.type)))
+            elif isinstance(operand, dict):
+                operands.append((operand.get("id") or "", operand.get("type")))
+        assert operands
+        elem = operands[0][1]["elem"]
+        result = _await_result_name(operands[0][0])
+        status = self.temp("gths", _INT)
+
+        def arm_calls() -> list[dict[str, Any]]:
+            out = [
+                _expr_node(
+                    _call_node(
+                        {"kind": "module", "module": "asyncio", "name": "gather_drop"},
+                        [self.self_name(span)],
+                        _NONE,
+                        span,
+                        "ps_gather_drop",
+                    ),
+                    span,
+                )
+            ]
+            for slot, task_t in operands:
+                out.append(
+                    _expr_node(
+                        _call_node(
+                            {"kind": "module", "module": "asyncio", "name": "gather_arm"},
+                            [self.self_name(span), _name(slot, task_t, span)],
+                            _NONE,
+                            span,
+                            "ps_gather_arm",
+                        ),
+                        span,
+                    )
+                )
+            return out
+
+        scan = _call_node(
+            {"kind": "module", "module": "asyncio", "name": "gather_park"},
+            [self.self_name(span)],
+            _INT,
+            span,
+            "ps_gather_park",
+        )
+        failure = _expr_node(
+            _call_node(
+                {"kind": "module", "module": "asyncio", "name": "gather_failure"},
+                [self.self_name(span)],
+                _NONE,
+                span,
+                "ps_gather_failure",
+            ),
+            span,
+        )
+        scan_park = [
+            *arm_calls(),
+            # The prologue writes the terminal state up front on every
+            # resume, so the point id must be re-written on every pass that
+            # can park — a re-park out of the arrive path is what a
+            # staggered completion does, and without this the next wake
+            # would read DONE and finish the frame mid-await.
+            self.field_set(STATE, _const(point, _INT, span), span),
+            _assign(status, scan, span),
+            _if(_compare("==", _name(status, _INT, span), _const(FAILED, _INT, span), span), [failure], [], span),
+            _if(
+                _compare("==", _name(status, _INT, span), _const(CANCELLED, _INT, span), span),
+                [
+                    node_to_dict(
+                        _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
+                    )
+                ],
+                [],
+                span,
+            ),
+            _if(
+                _compare("==", _name(status, _INT, span), _const(0, _INT, span), span),
+                self.kind.park(self, _const(0, _INT, span), span),
+                [],
+                span,
+            ),
+        ]
+        leave = [
+            *self.copy_out(span),
+            self.field_set(STATE, _const(point, _INT, span), span),
+            *scan_park,
+        ]
+        arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span), *scan_park]
+        # Every child completed: the answer is the list of the results in
+        # argument order, each read out of its task the way `await task`
+        # reads one.
+        if elem.get("kind") == "none":
+            reads = [_const(None, dict(_NONE), span) for _slot, _t in operands]
+        else:
+            reads = [
+                _call_node(
+                    {"kind": "module", "module": "asyncio", "name": "task_result"},
+                    [_name(slot, task_t, span)],
+                    elem,
+                    span,
+                    "ps_task_result",
+                )
+                for slot, task_t in operands
+            ]
+        display = node_to_dict(
+            _ir.list_lit(
+                [dict_to_node(read) if isinstance(read, dict) else read for read in reads],
+                _ir.t_list(dict_to_type(elem)),
+                _mk_span(span),
+            )
+        )
+        return [
+            _if(self.fresh(span), leave, arrive, span),
+            _assign(result, display, span),
+        ]
+
     def _task_park(
         self, park: dict[str, Any], raise_here: dict[str, Any], failed: str, status: str, span: dict[str, Any]
     ) -> list[dict[str, Any]]:
@@ -3576,6 +3736,7 @@ def _suspends(stmt: Any, marker: str) -> bool:
             or _is_marker(stmt, SLEEP_MARKER)
             or _is_marker(stmt, AWAIT_TASK_MARKER)
             or _is_marker(stmt, WAIT_FOR_MARKER)
+            or _is_marker(stmt, GATHER_MARKER)
             or _is_marker(stmt, PRIM_MARKER)
             or _is_marker(stmt, THREAD_MARKER)
             or _is_marker(stmt, PROC_MARKER)
