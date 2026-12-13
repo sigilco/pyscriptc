@@ -226,6 +226,15 @@ typedef struct PsFail {
 static PsFail *ps_fails;
 static int64_t ps_fail_len;
 static int64_t ps_fail_cap;
+/* The frames with a cancellation pending delivery. ps_task_cancel stores
+   the frame here when the task already ran; the next resume reads it back
+   through ps_cancel_take at the suspension point and raises CancelledError
+   inside the frame — CPython's throw into the coroutine — so the frame's
+   own `except CancelledError`/`finally` runs. The delivery is once: the
+   read consumes the row. */
+static void **ps_cancels;
+static int64_t ps_cancel_len;
+static int64_t ps_cancel_cap;
 
 /* An fd the loop waits on: a coroutine parks its task on a descriptor and
    the loop wakes it when the descriptor is readable. The rows live between
@@ -274,6 +283,7 @@ void ps_loop_reset(void) {
     ps_deadline_len = 0;
     ps_deadline_seq = 0;
     ps_fail_len = 0;
+    ps_cancel_len = 0;
     ps_fd_wait_len = 0;
     ps_poller_reset();
     for (int64_t i = 0; i < ps_task_len; i++) {
@@ -503,6 +513,40 @@ static void ps_tg_cancel_siblings(PsTask *failed) {
    the exception at its own await point. One row per child frame. */
 static void ps_fail_store(void *child, PsExc *exc);
 
+static void ps_cancel_store(void *frame) {
+    for (int64_t i = 0; i < ps_cancel_len; i++) {
+        if (ps_cancels[i] == frame) {
+            return;
+        }
+    }
+    if (ps_cancel_len == ps_cancel_cap) {
+        int64_t cap = ps_cancel_cap == 0 ? 8 : ps_cancel_cap * 2;
+        void **grown = realloc(ps_cancels, (size_t)cap * sizeof(void *));
+        if (grown == NULL) {
+            abort();
+        }
+        ps_cancels = grown;
+        ps_cancel_cap = cap;
+    }
+    ps_cancels[ps_cancel_len++] = frame;
+}
+
+/* The generated suspension continuations call this at re-entry: nonzero
+   once when a cancel is pending for the frame, zero otherwise. The read
+   consumes the row, so the delivery fires at exactly one resume. */
+int64_t ps_cancel_take(void *frame) {
+    for (int64_t i = 0; i < ps_cancel_len; i++) {
+        if (ps_cancels[i] == frame) {
+            ps_cancel_len--;
+            for (int64_t j = i; j < ps_cancel_len; j++) {
+                ps_cancels[j] = ps_cancels[j + 1];
+            }
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* Run one ready task once. 1 when the task finished, 0 while pending. A
 finished child releases its waiter: the parent re-polls and proceeds.
 
@@ -516,11 +560,15 @@ A failure with no awaiter is unhandled: nothing will ever re-raise it, so
 the loop reports it and exits, the way an exception that reaches the top of
 the program does. */
 static int64_t ps_task_step(PsTask *task) {
-    if (task->cancelled) {
-        /* A cancelled task stops at its next step: the coroutine does not
-           continue, and the waiters wake up to see the cancellation. */
+    if (task->cancelled && !task->ran) {
+        /* Cancelled before the first run: the coroutine never entered, so
+           there is no suspension point to throw into — CPython never starts
+           the body either. The task stops and the waiters see the
+           cancellation. The pending delivery row drops with it: the frame
+           never resumes, so nothing would consume it. */
         task->done = 1;
         task->cancelled = 2;
+        ps_cancel_take(task->frame);
         for (int64_t i = 0; i < task->waiter_len; i++) {
             ps_ready_task(task->waiters[i]);
         }
@@ -535,6 +583,13 @@ static int64_t ps_task_step(PsTask *task) {
     }
     ps_rt_note(task->frame, status == 0 ? 1 : 0);
     ps_rt_complete_means_terminal(task->frame, status);
+    if (status == 1 && task->cancelled == 1) {
+        /* The coroutine caught the CancelledError and ran to a normal
+           return: the task completes with the result, not the cancellation
+           (the uncancel-count refinement of 3.11+ stays a documented seam —
+           a swallowed cancel reads as a plain completion here). */
+        task->cancelled = 0;
+    }
     if (status == 1 || status == 2 || status == 4) {
         /* Status 4 (ROUND) is the async generator's round completion: the
            drive is complete exactly like a coroutine's completion — the
@@ -559,7 +614,22 @@ static int64_t ps_task_step(PsTask *task) {
             ps_ready_task(task->waiters[i]);
         }
         task->waiter_len = 0;
-        if (status == 2) {
+        if (status == 2 && caught != NULL && caught->code == PS_CANCELLED) {
+            /* A CancelledError propagating out of the coroutine — thrown in
+               by the cancel delivery or raised spontaneously, CPython makes
+               no distinction — ends the task cancelled, not failed: the
+               exception is not a failure to park, the waiters read the
+               cancellation outcome, and the cancellation is not a failure
+               the task group aborts on. */
+            task->cancelled = 2;
+            /* The caught record drops: the catch consumed the pending
+               state already, and the waiters raise their own CancelledError
+               from the outcome instead of re-raising this one. */
+        } else if (status == 2) {
+            /* The coroutine failed with a real exception. If it had first
+               absorbed a cancellation, the failure is what the task ends
+               with — the cancel does not survive the swallow. */
+            task->cancelled = 0;
             ps_tg_cancel_siblings(task);
             if (task->handle) {
                 /* A task handle keeps its own failure: whoever awaits the
@@ -1084,9 +1154,86 @@ int64_t ps_task_cancel(void *task) {
         return 0;
     }
     t->cancelled = 1;
-    /* The task stops at its next step, so the loop has to look at it again:
-       re-queue it right away. The step then finishes it and wakes its
-       waiters, which see the cancellation. */
+    if (t->ran) {
+        /* The coroutine is inside its body, parked at some suspension
+           point: the cancellation throws into it there — into the
+           INNERMOST frame of the await chain, the way CPython's throw
+           lands where the coroutine is actually suspended. Walking the
+           wait rows from the task's frame down: while the frame awaits a
+           child the throw belongs to the child, and the exception then
+           propagates back up the chain through the ordinary failure
+           channel, so every frame's own `except CancelledError`/`finally`
+           runs. A cancel before the first run never enters the body, so
+           nothing is stored. */
+        void *innermost = t->frame;
+        for (int64_t hops = 0; hops < 64; hops++) {
+            void *down = NULL;
+            for (int64_t i = 0; i < ps_wait_len; i++) {
+                if (ps_waits[i].parent == innermost) {
+                    down = ps_waits[i].child;
+                    break;
+                }
+            }
+            if (down == NULL) {
+                break;
+            }
+            innermost = down;
+        }
+        ps_cancel_store(innermost);
+        /* The early wake orphans the park rows of the frame the throw
+           lands in: the timer it slept on, the deadline it ran under, the
+           descriptor it read. They must not fire later — a sleep(10) row
+           would hold the loop open long after the cancelled frame ended
+           (CPython exits the moment the loop drains). The chain's own wait
+           rows stay: the propagation needs them to wake each parent as the
+           failure travels up. If the frame catches the throw and runs on,
+           its continuations re-park themselves on the next suspension, so
+           nothing the frame still needs is lost. */
+        int64_t kept = 0;
+        for (int64_t i = 0; i < ps_timer_len; i++) {
+            if (ps_timers[i].frame != innermost) {
+                ps_timers[kept++] = ps_timers[i];
+            }
+        }
+        ps_timer_len = kept;
+        kept = 0;
+        for (int64_t i = 0; i < ps_deadline_len; i++) {
+            if (ps_deadlines[i].task != t) {
+                ps_deadlines[kept++] = ps_deadlines[i];
+            }
+        }
+        ps_deadline_len = kept;
+        for (int64_t i = 0; i < ps_fd_wait_len; i++) {
+            if (ps_fd_waits[i].task == t) {
+                ps_fd_waits[i].task = NULL;
+                ps_fd_waits[i].ready = 0;
+            }
+        }
+        /* The frame may also sit in another task's waiter list (it was
+           awaiting that task's handle). The throw abandons the await, so
+           the registration is stale: when the other task completes later
+           its wake would re-drive this frame at whatever suspension it
+           reached since — the same corruption an orphaned timer row
+           causes. Sweep every task's waiter list for it. */
+        for (int64_t i = 0; i < ps_task_len; i++) {
+            PsTask *other = ps_tasks[i];
+            int64_t wkept = 0;
+            for (int64_t j = 0; j < other->waiter_len; j++) {
+                if (other->waiters[j] != t->frame) {
+                    other->waiters[wkept++] = other->waiters[j];
+                }
+            }
+            other->waiter_len = wkept;
+        }
+        /* The chain above the innermost frame does not wake by itself: the
+           rows park the parents until their child completes, and the
+           completion is what carries the exception up. The task still
+           re-queues below — its step re-polls, finds the child unresolved
+           and parks again unless the throw already reached it. */
+    }
+    /* The delivery lands at the task's next step, so the loop has to look
+       at it again: re-queue it right away. The step resumes the frame,
+       which either absorbs the throw or ends cancelled. */
     if (!t->queued) {
         t->queued = 1;
         ps_ready_push(t);
@@ -1114,12 +1261,14 @@ int64_t ps_task_await(void *task, void *frame) {
         return 1;
     }
     PsTask *t = (PsTask *)task;
-    if (t->cancelled) {
-        /* Cancelled before it ran, or at a step: the awaiter sees
-           CancelledError, the coroutine body never continues. */
-        return 3;
-    }
     if (t->done) {
+        /* The outcome reads the final state: a delivered cancellation
+           answers 3, a failure 2, a plain completion 1 — a pending cancel
+           (cancelled == 1) is not done yet, so the awaiter parks and reads
+           the outcome when the delivery resolves. */
+        if (t->cancelled) {
+            return 3;
+        }
         return t->exc != NULL ? 2 : 1;
     }
     ps_task_add_waiter(t, frame);

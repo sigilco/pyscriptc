@@ -817,6 +817,10 @@ void ps_loop_wait_fd(int fd);
    1 done, 2 failed (the child raised; ps_await_raise re-raises it in the
    awaiting parent, whose own try sees it). */
 int64_t ps_await_poll(void *child, void *parent);
+/* The cancellation delivery read: nonzero once when a cancel is pending for
+   the frame (ps_task_cancel stored it), zero otherwise. The coroutine's
+   suspension continuations call it at re-entry and raise CancelledError. */
+int64_t ps_cancel_take(void *frame);
 void ps_await_raise(void *child);
 
 /* ps_loop.c: the task lifetime behind asyncio.create_task. A task wraps a

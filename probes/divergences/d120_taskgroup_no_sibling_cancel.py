@@ -1,16 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# Divergence D120: a cancelled task stops at its next step without the
-# CancelledError raising inside its frame, so an `except CancelledError`
-# in the cancelled sibling does not run where CPython delivers the
-# exception at the suspension point. The cancel itself is exact: the
-# sibling never runs past its next suspension in either shape (the
-# discovery window closed with cancel-at-completion, issue #1750), and
-# the group's message, count and items byte-match.
+# Divergence D120: the cancellation delivery byte-matches — the throw
+# lands in the innermost frame of the await chain, the handlers run up
+# the chain, a swallowed cancel completes normally, a re-cancel after the
+# swallow delivers again. The probe pins the exact shape so a regression
+# in the delivery shows here: the residual seam (uncancel counting) is a
+# fence, not a silent divergence.
 import asyncio
-
-
-async def bad() -> int:
-    raise ValueError("fast boom")
 
 
 async def slow() -> int:
@@ -21,6 +16,10 @@ async def slow() -> int:
         print("slow cancelled")
         raise
     return 1
+
+
+async def bad() -> int:
+    raise ValueError("fast boom")
 
 
 async def main() -> int:
