@@ -2666,105 +2666,78 @@ def lower_file(
     return merged, text
 
 
-def render_fences(module: dict[str, Any], source: str) -> str:
+def _partition_cascade(
+    fences: list[dict[str, Any]], read_source: Any
+) -> list[tuple[dict[str, Any], list[dict[str, Any]], set[str]]]:
+    """Partition fences into roots and the consequences that follow from them
+    (issue #1866). A fence attaches to an earlier root when the names it
+    resolves through intersect the names the root stopped. The matching is
+    file-scoped: a consequence only attaches to a root raised in the same
+    file, since a same-named binding in another module is a different name
+    resolution entirely. `read_source` maps a span file (or None) to its
+    text, so both the single-compile render path and the coverage pass share
+    the one partition."""
     import re
 
-    raw_fences: list[dict[str, Any]] = module["fences"] if "fences" in module else []
-    if not raw_fences:
-        return ""
+    # The name lookups index each file in one walk: a fence cascade over a
+    # large tree otherwise pays a full ast.walk per fence per lookup, which
+    # is quadratic in the coverage pass that partitions thousands of fences
+    # across hundreds of modules.
+    index_cache: dict[str, Any] = {}
 
-    # Deduplicate fences while preserving lowering order.
-    seen: set[str] = set()
-    fences: list[dict[str, Any]] = []
-    for f in raw_fences:
-        span: dict[str, Any] = f["span"] if "span" in f else {}
-        if not span:
-            span = {}
-        key: str = str(
-            (
-                f["code"] if "code" in f else None,
-                span["file"] if "file" in span else None,
-                span["line"] if "line" in span else None,
-                span["col"] if "col" in span else None,
-                f["message"] if "message" in f else None,
-            )
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        fences.append(f)
-
-    def _source_for(f: dict[str, Any]) -> str:
-        span: dict[str, Any] = f["span"] if "span" in f else {}
-        path: str | None = span["file"] if "file" in span else None
-        src_file: str = module["sourceFile"] if "sourceFile" in module else ""
-        if path is not None and path != "" and path != src_file:
-            try:
-                return open(path, encoding="utf-8").read()
-            except OSError:
-                return source
-        return source
-
-    if len(fences) <= 1:
-        fence: dict[str, Any] = fences[0] if fences else raw_fences[0]
-        return format_diagnostic(fence, _source_for(fence))
-
-    tree_cache: dict[str, Any] = {}
-
-    def _get_tree(file_path: str | None) -> Any:
+    def _get_index(file_path: str | None) -> Any:
         key: str = file_path or ""
-        if key not in tree_cache:
-            src = _source_for({"span": {"file": key}})
+        if key not in index_cache:
             try:
-                tree_cache[key] = ast.parse(src)
+                tree = ast.parse(read_source(file_path))
             except Exception:
-                tree_cache[key] = None
-        return tree_cache[key]
-
-    def _assign_targets(tree: Any, line: int) -> set[str]:
-        if tree is None:
-            return set()
-        targets: set[str] = set()
-        for node in ast.walk(tree):
-            if getattr(node, "lineno", None) == line:
-                if isinstance(node, ast.Assign):
-                    for t in node.targets:
-                        for sub in ast.walk(t):
+                tree = None
+            targets_by_line: dict[int, set[str]] = {}
+            rhs_by_line: dict[int, set[str]] = {}
+            defs_by_line: dict[int, str] = {}
+            if tree is not None:
+                for node in ast.walk(tree):
+                    line = getattr(node, "lineno", None)
+                    if line is None:
+                        continue
+                    if isinstance(node, ast.Assign):
+                        targets = targets_by_line.setdefault(line, set())
+                        for t in node.targets:
+                            for sub in ast.walk(t):
+                                if isinstance(sub, ast.Name):
+                                    targets.add(sub.id)
+                    elif isinstance(node, ast.AnnAssign):
+                        targets = targets_by_line.setdefault(line, set())
+                        for sub in ast.walk(node.target):
                             if isinstance(sub, ast.Name):
                                 targets.add(sub.id)
-                elif isinstance(node, ast.AnnAssign):
-                    for sub in ast.walk(node.target):
-                        if isinstance(sub, ast.Name):
-                            targets.add(sub.id)
-        return targets
+                    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
+                        rhs = rhs_by_line.setdefault(line, set())
+                        for sub in ast.walk(node.value):
+                            if isinstance(sub, ast.Name):
+                                rhs.add(sub.id)
+                    if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        defs_by_line[line] = node.name
+            index_cache[key] = (targets_by_line, rhs_by_line, defs_by_line)
+        return index_cache[key]
 
-    def _assign_rhs_names(tree: Any, line: int) -> set[str]:
-        if tree is None:
-            return set()
-        names: set[str] = set()
-        for node in ast.walk(tree):
-            if getattr(node, "lineno", None) == line:
-                if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value:
-                    for sub in ast.walk(node.value):
-                        if isinstance(sub, ast.Name):
-                            names.add(sub.id)
-        return names
+    def _assign_targets(file_path: str | None, line: int) -> set[str]:
+        targets_by_line, _rhs, _defs = _get_index(file_path)
+        return targets_by_line.get(line, set())
 
-    def _def_at(tree: Any, line: int) -> str | None:
-        if tree is None:
-            return None
-        for node in ast.walk(tree):
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                if node.lineno == line:
-                    return node.name
-        return None
+    def _assign_rhs_names(file_path: str | None, line: int) -> set[str]:
+        _targets, rhs_by_line, _defs = _get_index(file_path)
+        return rhs_by_line.get(line, set())
+
+    def _def_at(file_path: str | None, line: int) -> str | None:
+        _targets, _rhs, defs_by_line = _get_index(file_path)
+        return defs_by_line.get(line)
 
     def _stopped_names(fence: dict[str, Any]) -> set[str]:
         msg: str = fence["message"] if "message" in fence else ""
         span: dict[str, Any] = fence["span"] if "span" in fence else {}
         line: int = span["line"] if "line" in span else 0
         file_path: str | None = span["file"] if "file" in span else None
-        tree = _get_tree(file_path)
 
         names: set[str] = set()
         m = re.search(r"^([a-zA-Z_]\w*)\s+needs an annotation before use", msg)
@@ -2777,8 +2750,8 @@ def render_fences(module: dict[str, Any], source: str) -> str:
         if m:
             names.add(str(m.group(1)))
 
-        names |= _assign_targets(tree, line)
-        def_name = _def_at(tree, line)
+        names |= _assign_targets(file_path, line)
+        def_name = _def_at(file_path, line)
         if def_name:
             names.add(def_name)
         return names
@@ -2814,9 +2787,12 @@ def render_fences(module: dict[str, Any], source: str) -> str:
         span: dict[str, Any] = fence["span"] if "span" in fence else {}
         line: int = span["line"] if "line" in span else 0
         file_path: str | None = span["file"] if "file" in span else None
-        tree = _get_tree(file_path)
-        res |= _assign_rhs_names(tree, line)
+        res |= _assign_rhs_names(file_path, line)
         return res
+
+    def _file_of(fence: dict[str, Any]) -> str | None:
+        span: dict[str, Any] = fence["span"] if "span" in fence else {}
+        return span["file"] if "file" in span else None
 
     root_fences: list[tuple[dict[str, Any], list[dict[str, Any]], set[str]]] = []
 
@@ -2827,6 +2803,8 @@ def render_fences(module: dict[str, Any], source: str) -> str:
         if target_names:
             for item in root_fences:
                 _rf, _cons, s_names = item
+                if _file_of(_rf) != _file_of(fence):
+                    continue
                 if target_names & s_names:
                     matched_root = item
                     break
@@ -2838,13 +2816,61 @@ def render_fences(module: dict[str, Any], source: str) -> str:
             span: dict[str, Any] = fence["span"] if "span" in fence else {}
             line: int = span["line"] if "line" in span else 0
             file_path: str | None = span["file"] if "file" in span else None
-            tree = _get_tree(file_path)
-            stopped |= _assign_targets(tree, line)
+            stopped |= _assign_targets(file_path, line)
             stopped |= _stopped_names(fence)
         else:
             s_names = _stopped_names(fence)
-            consequences: list[dict[str, Any]] = []
-            root_fences.append((fence, consequences, s_names))
+            consequences_list: list[dict[str, Any]] = []
+            root_fences.append((fence, consequences_list, s_names))
+
+    return root_fences
+
+
+def render_fences(module: dict[str, Any], source: str) -> str:
+    raw_fences: list[dict[str, Any]] = module["fences"] if "fences" in module else []
+    if not raw_fences:
+        return ""
+
+    # Deduplicate fences while preserving lowering order.
+    seen: set[str] = set()
+    fences: list[dict[str, Any]] = []
+    for f in raw_fences:
+        span0: dict[str, Any] = f["span"] if "span" in f else {}
+        if not span0:
+            span0 = {}
+        key: str = str(
+            (
+                f["code"] if "code" in f else None,
+                span0["file"] if "file" in span0 else None,
+                span0["line"] if "line" in span0 else None,
+                span0["col"] if "col" in span0 else None,
+                f["message"] if "message" in f else None,
+            )
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        fences.append(f)
+
+    def _source_for(f: dict[str, Any]) -> str:
+        span: dict[str, Any] = f["span"] if "span" in f else {}
+        path: str | None = span["file"] if "file" in span else None
+        src_file: str = module["sourceFile"] if "sourceFile" in module else ""
+        if path is not None and path != "" and path != src_file:
+            try:
+                return open(path, encoding="utf-8").read()
+            except OSError:
+                return source
+        return source
+
+    if len(fences) <= 1:
+        fence: dict[str, Any] = fences[0] if fences else raw_fences[0]
+        return format_diagnostic(fence, _source_for(fence))
+
+    def _read_source(file_path: str | None) -> str:
+        return _source_for({"span": {"file": file_path or ""}})
+
+    root_fences = _partition_cascade(fences, _read_source)
 
     parts: list[str] = []
     printed_roots = root_fences[:3]

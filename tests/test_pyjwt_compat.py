@@ -74,10 +74,14 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # pattern at runtime, so no binding path can carry it and the compile
     # already failed on the use-site symptoms; the count grows by the one
     # honest root the cascade was missing.
+    # 62 after the cascade matching went file-scoped (#1866 piece b): one
+    # vendored-tree fence used to attach to a same-named root in another
+    # file, which is a different name resolution entirely; it now correctly
+    # stands as its own root.
     # Shrinking means a backlog lowering cleared fences here; update the pin
     # when that happens. `compile` prints at most 3 root fences and counts the rest.
     assert proc.stderr.count("PS") == 3
-    assert "(and 61 more fences)" in proc.stderr
+    assert "(and 62 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh

@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-14",
-  "commit": "b8b0b079959aa26c36c9693e822d8ed36a209ad8",
+  "commit": "48739deb0bc9077d3515ed53a6a1936be166ab12",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-14",
-    "commit": "b8b0b079959aa26c36c9693e822d8ed36a209ad8",
+    "commit": "48739deb0bc9077d3515ed53a6a1936be166ab12",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1694,12 +1694,12 @@
       "fenced_definitions": 51,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 38
-        },
-        {
           "family": "construct-other",
           "count": 32
+        },
+        {
+          "family": "name-resolution",
+          "count": 21
         },
         {
           "family": "type-mismatch",
@@ -1748,8 +1748,8 @@
           "count": 13
         },
         {
-          "family": "name-resolution",
-          "count": 8
+          "family": "return-inference",
+          "count": 7
         }
       ],
       "codes": [
@@ -1787,15 +1787,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 25
+          "count": 24
         },
         {
-          "family": "unlowered-call",
-          "count": 21
+          "family": "unlowered-type-name",
+          "count": 8
         },
         {
-          "family": "name-resolution",
-          "count": 17
+          "family": "stdlib:os",
+          "count": 4
         }
       ],
       "codes": [
@@ -1832,16 +1832,16 @@
       "fenced_definitions": 230,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 135
-        },
-        {
           "family": "construct-other",
-          "count": 76
+          "count": 70
         },
         {
           "family": "field-lookup",
-          "count": 58
+          "count": 55
+        },
+        {
+          "family": "unlowered-type-name",
+          "count": 40
         }
       ],
       "codes": [
@@ -1878,12 +1878,12 @@
       "fenced_definitions": 70,
       "top_families": [
         {
-          "family": "unlowered-type-name",
-          "count": 20
-        },
-        {
           "family": "reflection",
           "count": 17
+        },
+        {
+          "family": "unlowered-type-name",
+          "count": 16
         },
         {
           "family": "generic-alias",
@@ -1925,15 +1925,15 @@
       "top_families": [
         {
           "family": "unlowered-call",
-          "count": 31
-        },
-        {
-          "family": "name-resolution",
-          "count": 17
+          "count": 24
         },
         {
           "family": "type-mismatch",
-          "count": 15
+          "count": 14
+        },
+        {
+          "family": "construct-other",
+          "count": 6
         }
       ],
       "codes": [
@@ -2050,12 +2050,12 @@
           "count": 18
         },
         {
-          "family": "name-resolution",
-          "count": 13
-        },
-        {
           "family": "construct-other",
           "count": 5
+        },
+        {
+          "family": "name-resolution",
+          "count": 3
         }
       ],
       "codes": [
@@ -2092,15 +2092,15 @@
       "fenced_definitions": 6,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 8
-        },
-        {
           "family": "unlowered-call",
           "count": 3
         },
         {
           "family": "construct-other",
+          "count": 2
+        },
+        {
+          "family": "unlowered-type-name",
           "count": 2
         }
       ],
@@ -2139,15 +2139,15 @@
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 89
-        },
-        {
-          "family": "name-resolution",
-          "count": 71
+          "count": 84
         },
         {
           "family": "construct-other",
-          "count": 62
+          "count": 60
+        },
+        {
+          "family": "generic-alias",
+          "count": 55
         }
       ],
       "codes": [
@@ -2184,16 +2184,16 @@
       "fenced_definitions": 74,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 32
-        },
-        {
           "family": "construct-other",
-          "count": 18
+          "count": 17
         },
         {
           "family": "unlowered-type-name",
           "count": 17
+        },
+        {
+          "family": "field-lookup",
+          "count": 8
         }
       ],
       "codes": [
@@ -2231,15 +2231,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 44
-        },
-        {
-          "family": "name-resolution",
-          "count": 40
+          "count": 42
         },
         {
           "family": "optional-types",
           "count": 34
+        },
+        {
+          "family": "type-mismatch",
+          "count": 18
         }
       ],
       "codes": [
@@ -2284,8 +2284,8 @@
           "count": 8
         },
         {
-          "family": "unlowered-call",
-          "count": 4
+          "family": "return-inference",
+          "count": 2
         }
       ],
       "codes": [
@@ -2326,12 +2326,12 @@
           "count": 45
         },
         {
-          "family": "name-resolution",
-          "count": 34
+          "family": "construct-other",
+          "count": 24
         },
         {
-          "family": "construct-other",
-          "count": 27
+          "family": "unlowered-call",
+          "count": 12
         }
       ],
       "codes": [
@@ -2368,11 +2368,11 @@
       "fenced_definitions": 19,
       "top_families": [
         {
-          "family": "module-value",
-          "count": 19
+          "family": "param-inference",
+          "count": 12
         },
         {
-          "family": "param-inference",
+          "family": "module-value",
           "count": 12
         },
         {
@@ -2464,16 +2464,16 @@
       "fenced_definitions": 207,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 79
+          "family": "unlowered-type-name",
+          "count": 62
         },
         {
           "family": "construct-other",
-          "count": 65
+          "count": 60
         },
         {
-          "family": "unlowered-type-name",
-          "count": 62
+          "family": "dynamic-annotation",
+          "count": 22
         }
       ],
       "codes": [
@@ -2519,7 +2519,7 @@
         },
         {
           "family": "module-value",
-          "count": 3
+          "count": 2
         }
       ],
       "codes": [
@@ -2899,143 +2899,8 @@
   ],
   "history": [
     {
-      "date": "2026-11-24",
-      "commit": "6d792850b39156af177a337243a30a4fcf2c4bd0",
-      "weighted_pass": 0.0,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3842
-    },
-    {
-      "date": "2026-11-25",
-      "commit": "de03a7f7793f688f8695fc94cfc1147d8a5f2d1b",
-      "weighted_pass": 0.0,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3807
-    },
-    {
-      "date": "2026-11-26",
-      "commit": "c57d43a854ed56f50b32047f76f689327c684269",
-      "weighted_pass": 0.0,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3807
-    },
-    {
-      "date": "2026-11-27",
-      "commit": "d26d9ca20b239c3e56b6c317b06531defd8dd762",
-      "weighted_pass": 0.0,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3779
-    },
-    {
-      "date": "2026-11-28",
-      "commit": "0d21f06d9f54a5c7007baf2694445fd214e950e9",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3779
-    },
-    {
-      "date": "2026-11-29",
-      "commit": "e0522f7c6061c4bef33efeb29a33c06752d1a2dd",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3779
-    },
-    {
-      "date": "2026-12-02",
-      "commit": "dca960f34b7f533ff8b48869f6836dadc4899141",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3779
-    },
-    {
-      "date": "2026-12-06",
-      "commit": "1e17c0f1c5b461644f55cd8b7211a5fbd73ed186",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3793
-    },
-    {
-      "date": "2026-12-07",
-      "commit": "6680e508166081a8e2c3f6d737587154fd0b4357",
-      "weighted_pass": 0.0,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3778
-    },
-    {
-      "date": "2026-12-08",
-      "commit": "d207c802a3b011f650178e3f3157732981430782",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3769
-    },
-    {
-      "date": "2026-12-09",
-      "commit": "741bd883d7b65580cc410c28ffe7f53e862ea4aa",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3360
-    },
-    {
-      "date": "2026-12-10",
-      "commit": "5fb77e2f15ef4b77b5f8210ef417c11f53f5e12e",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3337
-    },
-    {
-      "date": "2026-12-11",
-      "commit": "0356f2809153d2e692eab57afa577ef7a5c5d96d",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3332
-    },
-    {
-      "date": "2026-12-12",
-      "commit": "514165fe7be10b30b0b556c5b77cde16be7b60fe",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3309
-    },
-    {
-      "date": "2026-12-13",
-      "commit": "b938ba072d5d43bd087f31e00b55f4ecf8b03a09",
-      "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
-      "packages_none": 8,
-      "fences": 3312
-    },
-    {
       "date": "2026-12-14",
-      "commit": "b8b0b079959aa26c36c9693e822d8ed36a209ad8",
+      "commit": "48739deb0bc9077d3515ed53a6a1936be166ab12",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
