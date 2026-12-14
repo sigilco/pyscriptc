@@ -4,9 +4,29 @@
    1004 enter, 1005 esc, -1 eof. The alternate screen and the line-diff
    rendering stay Python-side: they are plain stdout writes. */
 
+/* termios and the TIOCGWINSZ ioctl are POSIX-only. Windows and wasm32-wasi
+   compile the same units into every program, so the seam degrades to stubs
+   there: raw mode is a no-op, the size answers the 80x24 default and key
+   reads answer eof. The honest POSIX behavior is unchanged. */
+#if defined(_WIN32) || defined(__wasi__) || defined(__EMSCRIPTEN__)
+#define PS_TUI_STUB 1
+#endif
+
+#ifndef PS_TUI_STUB
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#endif
+
+#ifdef PS_TUI_STUB
+
+void ps_tui_enter_raw(void) {}
+void ps_tui_exit_raw(void) {}
+long ps_tui_width(void) { return 80; }
+long ps_tui_height(void) { return 24; }
+long ps_tui_read_key(void) { return -1; }
+
+#else
 
 static struct termios ps_tui_saved;
 static int ps_tui_have_saved = 0;
@@ -57,3 +77,4 @@ long ps_tui_read_key(void) {
     }
     return 1005;
 }
+#endif
