@@ -26,47 +26,6 @@ const COPIES: Array<[sourceDir: string, outDir: string]> = [
 // committed one the compat page's data directory carries.
 const RECEIPTS_DATA = "receipts.json";
 
-for (const [sourceDir, outDir] of COPIES) {
-  const source = join(repoRoot, sourceDir);
-  const out = join(publicDir, outDir);
-  const filter = sourceDir === "docs/assets" ? imageOnly : jsonOnly;
-  let files: string[];
-  try {
-    files = readdirSync(source).filter(filter);
-  } catch (error) {
-    throw new Error(
-      `sync-data: cannot read ${sourceDir}: ${error instanceof Error ? error.message : String(error)}`,
-    );
-  }
-  if (files.length === 0) {
-    throw new Error(`sync-data: no matching files in ${sourceDir}`);
-  }
-  mkdirSync(out, { recursive: true });
-  for (const name of files) {
-    copyFileSync(join(source, name), join(out, name));
-  }
-  console.log(`sync-data: ${sourceDir} -> public/${outDir} (${files.length} files)`);
-}
-
-function jsonOnly(name: string): boolean {
-  return name.endsWith(".json");
-}
-
-function imageOnly(name: string): boolean {
-  return /\.(png|ico|svg|webp)$/.test(name);
-}
-
-// The receipts data, copied next to the receipts page so the page's raw
-// data link resolves. The file is optional: a tree without a receipt run
-// yet still builds, and the page reads the committed data/compat copy.
-const receiptsSource = join(repoRoot, "data", "compat", RECEIPTS_DATA);
-if (existsSync(receiptsSource)) {
-  const receiptsOut = join(publicDir, "receipts", "data");
-  mkdirSync(receiptsOut, { recursive: true });
-  copyFileSync(receiptsSource, join(receiptsOut, RECEIPTS_DATA));
-  console.log(`sync-data: data/compat/${RECEIPTS_DATA} -> public/receipts/data`);
-}
-
 // --- Shard assembly -------------------------------------------------------
 // The committed form of the compat documents is a shard tree per document
 // (data/compat/<name>/<section>/<row>.json plus _meta.json); the monoliths
@@ -200,3 +159,45 @@ for (const [name, assemble] of Object.entries(ASSEMBLERS)) {
   writeFileSync(monolith, JSON.stringify(doc, null, 2) + "\n", "utf8");
   console.log(`sync-data: assembled data/compat/${name}.json from shards`);
 }
+
+for (const [sourceDir, outDir] of COPIES) {
+  const source = join(repoRoot, sourceDir);
+  const out = join(publicDir, outDir);
+  const filter = sourceDir === "docs/assets" ? imageOnly : jsonOnly;
+  let files: string[];
+  try {
+    files = readdirSync(source).filter(filter);
+  } catch (error) {
+    throw new Error(
+      `sync-data: cannot read ${sourceDir}: ${error instanceof Error ? error.message : String(error)}`,
+    );
+  }
+  if (files.length === 0) {
+    throw new Error(`sync-data: no matching files in ${sourceDir}`);
+  }
+  mkdirSync(out, { recursive: true });
+  for (const name of files) {
+    copyFileSync(join(source, name), join(out, name));
+  }
+  console.log(`sync-data: ${sourceDir} -> public/${outDir} (${files.length} files)`);
+}
+
+function jsonOnly(name: string): boolean {
+  return name.endsWith(".json");
+}
+
+function imageOnly(name: string): boolean {
+  return /\.(png|ico|svg|webp)$/.test(name);
+}
+
+// The receipts data, copied next to the receipts page so the page's raw
+// data link resolves. The file is optional: a tree without a receipt run
+// yet still builds, and the page reads the committed data/compat copy.
+const receiptsSource = join(repoRoot, "data", "compat", RECEIPTS_DATA);
+if (existsSync(receiptsSource)) {
+  const receiptsOut = join(publicDir, "receipts", "data");
+  mkdirSync(receiptsOut, { recursive: true });
+  copyFileSync(receiptsSource, join(receiptsOut, RECEIPTS_DATA));
+  console.log(`sync-data: data/compat/${RECEIPTS_DATA} -> public/receipts/data`);
+}
+

@@ -416,7 +416,7 @@ def build(
     score = _load_score(score_path)
     language = _language_rows(score)
     ladder = _ladder_rows(ladder_path)
-    previous = _load_previous(previous_path)
+    previous = _load_previous(previous_path, shards_fallback=True)
     pinned = _load_previous(pin) if pin else None
     commit = pinned["commit"] if pinned else _commit()
     generated = pinned["generated"] if pinned else _generated(date)
@@ -585,12 +585,14 @@ def _relative(path: Path | None) -> str:
         return path.as_posix()
 
 
-def _load_previous(path: Path | None) -> dict[str, Any] | None:
+def _load_previous(path: Path | None, shards_fallback: bool = False) -> dict[str, Any] | None:
     if path is not None and path.exists():
         try:
             return json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError:
             return None
+    if not shards_fallback:
+        return None
     # The committed form is the shard tree; the monolith is a local artifact
     # that a fresh checkout does not carry. Assemble the previous document
     # from the shards so the history and the weighted score carry forward.

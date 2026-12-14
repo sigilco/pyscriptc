@@ -221,9 +221,16 @@ def split_compat(doc: dict[str, Any]) -> tuple[dict[str, Any], dict[str, list[tu
 def assemble_compat(
     meta: dict[str, Any], sections: dict[str, list[dict[str, Any]]], stamps: dict[str, str]
 ) -> dict[str, Any]:
+    history_rows = sorted(
+        (row for row in sections.get("history", []) if isinstance(row, dict)), key=lambda row: str(row.get("date", ""))
+    )
+    # The generated stamp is the last measurement's date by construction —
+    # the writer appends a history point the day it measures — so assembly
+    # derives it from the newest history row when no stamp is in hand.
+    generated = stamps.get("generated", "") or (str(history_rows[-1].get("date", "")) if history_rows else "")
     doc: dict[str, Any] = {
         "schema": meta["schema"],
-        "generated": stamps.get("generated", ""),
+        "generated": generated,
         "commit": stamps.get("commit", ""),
         "sources": meta["sources"],
         "channel": meta.get("channel", {}),
@@ -234,7 +241,7 @@ def assemble_compat(
     doc["ladder"] = meta.get("ladder", {})
     island = dict(meta.get("island", {}))
     if not island.get("date"):
-        island["date"] = stamps.get("generated", "")
+        island["date"] = generated
     if not island.get("commit"):
         island["commit"] = stamps.get("commit", "")
     doc["island"] = island
@@ -252,9 +259,7 @@ def assemble_compat(
     )
     summary["weighted_pass"] = meta.get("weighted_pass", 0.0)
     doc["summary"] = summary
-    history = sections.get("history", [])
-    history = sorted((row for row in history if isinstance(row, dict)), key=lambda row: str(row.get("date", "")))
-    doc["history"] = history
+    doc["history"] = history_rows
     return doc
 
 
