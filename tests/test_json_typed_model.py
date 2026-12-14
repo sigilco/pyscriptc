@@ -27,6 +27,7 @@ ENV = None
 
 MODEL = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -49,7 +50,7 @@ def test_flat_model_parse(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "flat.py",
-        'u: User = json.loads(\'{"name": "ada", "age": 36, "score": 9.5, "active": false}\')\n'
+        'u = typed_loads(User, \'{"name": "ada", "age": 36, "score": 9.5, "active": false}\')\n'
         "print(u.name, u.age, u.score, u.active)\n",
     )
     assert got[0] == b"ada 36 9.5 False\n"
@@ -61,7 +62,7 @@ def test_defaults_apply_for_absent_fields(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "defaults.py",
-        'u: User = json.loads(\'{"name": "bob", "age": 1}\')\nprint(u.name, u.age, u.score, u.active)\n',
+        'u = typed_loads(User, \'{"name": "bob", "age": 1}\')\nprint(u.name, u.age, u.score, u.active)\n',
     )
     assert got[0] == b"bob 1 0.0 True\n"
 
@@ -71,7 +72,7 @@ def test_keys_may_arrive_in_any_order(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "order.py",
-        'u: User = json.loads(\'{"active": false, "score": 1.5, "age": 2, "name": "zo"}\')\n'
+        'u = typed_loads(User, \'{"active": false, "score": 1.5, "age": 2, "name": "zo"}\')\n'
         "print(u.name, u.age, u.score, u.active)\n",
     )
     assert got[0] == b"zo 2 1.5 False\n"
@@ -82,7 +83,7 @@ def test_extra_keys_are_skipped_at_any_depth(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "extra.py",
-        'u: User = json.loads(\'{"name": "ada", "age": 36, "x": [1, {"y": "q\\\\"q"}], "d": {"a": {"b": []}}}\')\n'
+        'u = typed_loads(User, \'{"name": "ada", "age": 36, "x": [1, {"y": "q\\\\"q"}], "d": {"a": {"b": []}}}\')\n'
         "print(u.name, u.age)\n",
     )
     assert got[0] == b"ada 36\n"
@@ -94,7 +95,7 @@ def test_missing_required_field_raises(tmp_path: Path) -> None:
         tmp_path,
         "missing.py",
         "try:\n"
-        '    u: User = json.loads(\'{"name": "ada"}\')\n'
+        '    u = typed_loads(User, \'{"name": "ada"}\')\n'
         '    print("no raise", u.age)\n'
         "except ValueError:\n"
         '    print("missing raises")\n',
@@ -108,7 +109,7 @@ def test_wrong_value_type_raises(tmp_path: Path) -> None:
         tmp_path,
         "wrongtype.py",
         "try:\n"
-        '    u: User = json.loads(\'{"name": "ada", "age": "old"}\')\n'
+        '    u = typed_loads(User, \'{"name": "ada", "age": "old"}\')\n'
         '    print("no raise")\n'
         "except ValueError:\n"
         '    print("mistyped raises")\n',
@@ -122,7 +123,7 @@ def test_non_object_raises(tmp_path: Path) -> None:
         tmp_path,
         "nonobj.py",
         "try:\n"
-        '    u: User = json.loads("[1, 2]")\n'
+        '    u = typed_loads(User, "[1, 2]")\n'
         '    print("no raise")\n'
         "except ValueError:\n"
         '    print("non-object raises")\n',
@@ -136,7 +137,7 @@ def test_malformed_json_raises(tmp_path: Path) -> None:
         tmp_path,
         "malformed.py",
         "try:\n"
-        '    u: User = json.loads(\'{"name": "ada",\')\n'
+        '    u = typed_loads(User, \'{"name": "ada",\')\n'
         '    print("no raise")\n'
         "except ValueError:\n"
         '    print("malformed raises")\n',
@@ -148,13 +149,14 @@ def test_malformed_json_raises(tmp_path: Path) -> None:
 def test_empty_object_with_all_defaults(tmp_path: Path) -> None:
     body = (
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n\n"
         "@dataclass\n"
         "class Opts:\n"
         "    level: int = 3\n"
         "    ratio: float = 1.5\n"
         "    on: bool = True\n\n"
-        'o: Opts = json.loads("{}")\n'
+        'o = typed_loads(Opts, "{}")\n'
         "print(o.level, o.ratio, o.on)\n"
     )
     got = compile_and_run(tmp_path, "empty.py", body)
@@ -166,7 +168,7 @@ def test_whitespace_forms_parse(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "ws.py",
-        'u: User = json.loads(\'{  "name" :\\n\\t"ada" ,  "age" : 36 }\')\nprint(u.name, u.age)\n',
+        'u = typed_loads(User, \'{  "name" :\\n\\t"ada" ,  "age" : 36 }\')\nprint(u.name, u.age)\n',
     )
     assert got[0] == b"ada 36\n"
 
@@ -176,13 +178,14 @@ def test_unicode_string_values_parse(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "uni.py",
-        'u: User = json.loads(\'{"name": "ad\\\\u00e0\\\\u4e16", "age": 1}\')\nprint(u.name, u.age)\n',
+        'u = typed_loads(User, \'{"name": "ad\\\\u00e0\\\\u4e16", "age": 1}\')\nprint(u.name, u.age)\n',
     )
     assert got[0] == "\u0061d\u00e0\u4e16 1\n".encode()
 
 
 OPTMODEL = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Optional
 
@@ -207,7 +210,7 @@ def test_optional_scalars_parse_values(tmp_path: Path) -> None:
     got = run_opt(
         tmp_path,
         "optvals.py",
-        'a: Cfg = json.loads(\'{"name": "ada", "nick": "countess", "level": 3, "ratio": 1.5, "on": true}\')\n'
+        'a = typed_loads(Cfg, \'{"name": "ada", "nick": "countess", "level": 3, "ratio": 1.5, "on": true}\')\n'
         "if a.nick is not None and a.level is not None and a.ratio is not None and a.on is not None:\n"
         "    print(a.nick, a.level, a.ratio, a.on)\n",
     )
@@ -219,7 +222,7 @@ def test_optional_null_is_none(tmp_path: Path) -> None:
     got = run_opt(
         tmp_path,
         "optnull.py",
-        'b: Cfg = json.loads(\'{"name": "bob", "nick": null, "level": null}\')\n'
+        'b = typed_loads(Cfg, \'{"name": "bob", "nick": null, "level": null}\')\n'
         "print(b.nick is None, b.level is None, b.ratio is None, b.on is None)\n",
     )
     assert got[0] == b"True True True True\n"
@@ -230,7 +233,7 @@ def test_optional_absent_applies_the_none_default(tmp_path: Path) -> None:
     got = run_opt(
         tmp_path,
         "optabsent.py",
-        'c: Cfg = json.loads(\'{"name": "cy"}\')\nprint(c.nick is None, c.level is None)\n',
+        'c = typed_loads(Cfg, \'{"name": "cy"}\')\nprint(c.nick is None, c.level is None)\n',
     )
     assert got[0] == b"True True\n"
 
@@ -240,7 +243,7 @@ def test_optional_zero_value_is_not_none(tmp_path: Path) -> None:
     got = run_opt(
         tmp_path,
         "optzero.py",
-        'd: Cfg = json.loads(\'{"name": "di", "level": 0, "ratio": 0.0, "on": false}\')\n'
+        'd = typed_loads(Cfg, \'{"name": "di", "level": 0, "ratio": 0.0, "on": false}\')\n'
         "print(d.level is None, d.ratio is None, d.on is None)\n",
     )
     assert got[0] == b"False False False\n"
@@ -250,6 +253,7 @@ def test_optional_zero_value_is_not_none(tmp_path: Path) -> None:
 def test_optional_required_without_default_still_raises(tmp_path: Path) -> None:
     body = (
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n"
         "from typing import Optional\n\n"
         "@dataclass\n"
@@ -257,7 +261,7 @@ def test_optional_required_without_default_still_raises(tmp_path: Path) -> None:
         "    name: str\n"
         "    nick: Optional[str]\n\n"
         "try:\n"
-        '    r: Req = json.loads(\'{"name": "ada"}\')\n'
+        '    r = typed_loads(Req, \'{"name": "ada"}\')\n'
         '    print("no raise")\n'
         "except ValueError:\n"
         '    print("missing optional-required raises")\n'
@@ -284,12 +288,13 @@ def compile_error(tmp_path: Path, name: str, body: str) -> str:
 def test_bool_list_field_is_fenced(tmp_path: Path) -> None:
     body = (
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n\n"
         "@dataclass\n"
         "class Bag:\n"
         "    name: str\n"
         "    flags: list[bool]\n\n"
-        'b: Bag = json.loads(\'{"name": "a", "flags": []}\')\n'
+        'b = typed_loads(Bag, \'{"name": "a", "flags": []}\')\n'
         "print(b.name)\n"
     )
     err = compile_error(tmp_path, "boollistfield.py", body)
@@ -298,6 +303,7 @@ def test_bool_list_field_is_fenced(tmp_path: Path) -> None:
 
 LISTMODEL = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass, field
 
 @dataclass
@@ -312,6 +318,7 @@ class Bag:
 
 NESTEDMODEL = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -332,7 +339,7 @@ class User:
 
 def test_list_fields_parse_into_seqs(tmp_path):
     body = (
-        'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [\\"x\\", \\"y\\"], '
+        'b = typed_loads(Bag, \'{\\"name\\": \\"a\\", \\"tags\\": [\\"x\\", \\"y\\"], '
         '\\"ids\\": [1, 2], \\"scores\\": [1.5]}\')\n'
         "print(b.tags, b.ids, b.scores)\n"
     )
@@ -342,7 +349,7 @@ def test_list_fields_parse_into_seqs(tmp_path):
 
 
 def test_list_field_factory_default(tmp_path):
-    body = 'b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": []}\')\nprint(b.ids, b.scores)\n'
+    body = 'b = typed_loads(Bag, \'{\\"name\\": \\"a\\", \\"tags\\": []}\')\nprint(b.ids, b.scores)\n'
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listdef", LISTMODEL % body)
     assert rc == 0, stderr
     assert stdout == b"[] []\n"
@@ -351,7 +358,7 @@ def test_list_field_factory_default(tmp_path):
 def test_required_list_field_missing_raises(tmp_path):
     body = (
         "try:\n"
-        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\"}\')\n'
+        '    b = typed_loads(Bag, \'{\\"name\\": \\"a\\"}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
         "    print('missing raises')\n"
@@ -364,7 +371,7 @@ def test_required_list_field_missing_raises(tmp_path):
 def test_list_element_type_mismatch_raises(tmp_path):
     body = (
         "try:\n"
-        '    b: Bag = json.loads(\'{\\"name\\": \\"a\\", \\"tags\\": [1]}\')\n'
+        '    b = typed_loads(Bag, \'{\\"name\\": \\"a\\", \\"tags\\": [1]}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
         "    print('mistyped element raises')\n"
@@ -376,7 +383,7 @@ def test_list_element_type_mismatch_raises(tmp_path):
 
 def test_nested_model_parses_recursively(tmp_path):
     body = (
-        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, '
+        'u = typed_loads(User, \'{\\"name\\": \\"ada\\", \\"age\\": 36, '
         '\\"address\\": {\\"street\\": \\"1 Main\\", \\"city\\": \\"London\\", \\"zipcode\\": \\"123\\"}}\')\n'
         "print(u.name, u.address.street, u.address.city)\n"
     )
@@ -388,7 +395,7 @@ def test_nested_model_parses_recursively(tmp_path):
 def test_nested_model_missing_field_raises(tmp_path):
     body = (
         "try:\n"
-        '    u: User = json.loads(\'{\\"name\\": \\"a\\", \\"age\\": 1, '
+        '    u = typed_loads(User, \'{\\"name\\": \\"a\\", \\"age\\": 1, '
         '\\"address\\": {\\"street\\": \\"x\\", \\"city\\": \\"y\\"}}\')\n'
         "    print('no raise')\n"
         "except ValueError:\n"
@@ -401,7 +408,7 @@ def test_nested_model_missing_field_raises(tmp_path):
 
 def test_nested_model_skips_extra_keys_at_depth(tmp_path):
     body = (
-        'u: User = json.loads(\'{\\"name\\": \\"ada\\", \\"age\\": 36, \\"address\\": '
+        'u = typed_loads(User, \'{\\"name\\": \\"ada\\", \\"age\\": 36, \\"address\\": '
         '{\\"street\\": \\"s\\", \\"city\\": \\"c\\", \\"zipcode\\": \\"z\\", '
         '\\"junk\\": [1, {\\"deep\\": true}]}}\')\n'
         "print(u.address.zipcode)\n"
@@ -414,6 +421,7 @@ def test_nested_model_skips_extra_keys_at_depth(tmp_path):
 def test_constraint_ge_raises_on_violation(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -425,15 +433,15 @@ class User:
     age: Annotated[int, Field(ge=0, le=150)]
     name: str
 
-u: User = json.loads('{"age": 36, "name": "a"}')
+u = typed_loads(User, '{"age": 36, "name": "a"}')
 print(u.age)
 try:
-    bad: User = json.loads('{"age": -1, "name": "a"}')
+    bad = typed_loads(User, '{"age": -1, "name": "a"}')
     print("no raise")
 except ValueError:
     print("ge raises")
 try:
-    bad2: User = json.loads('{"age": 200, "name": "a"}')
+    bad2 = typed_loads(User, '{"age": 200, "name": "a"}')
     print("no raise2")
 except ValueError:
     print("le raises")
@@ -446,6 +454,7 @@ except ValueError:
 def test_constraint_min_length_on_str(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -456,10 +465,10 @@ def Field(min_length: int = 0) -> int:
 class Rec:
     name: Annotated[str, Field(min_length=1)]
 
-r: Rec = json.loads('{"name": "x"}')
+r = typed_loads(Rec, '{"name": "x"}')
 print(r.name)
 try:
-    bad: Rec = json.loads('{"name": ""}')
+    bad = typed_loads(Rec, '{"name": ""}')
     print("no raise")
 except ValueError:
     print("minlen raises")
@@ -472,6 +481,7 @@ except ValueError:
 def test_constraint_float_bounds(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -482,10 +492,10 @@ def Field(ge: float = 0.0, lt: float = 0.0) -> int:
 class M:
     score: Annotated[float, Field(ge=0.0, lt=10.0)]
 
-m: M = json.loads('{"score": 9.5}')
+m = typed_loads(M, '{"score": 9.5}')
 print(m.score)
 try:
-    bad: M = json.loads('{"score": 10.0}')
+    bad = typed_loads(M, '{"score": 10.0}')
     print("no raise")
 except ValueError:
     print("lt raises")
@@ -498,6 +508,7 @@ except ValueError:
 def test_constraint_on_nested_model_field(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -512,10 +523,10 @@ class Inner:
 class Outer:
     inner: Inner
 
-o: Outer = json.loads('{"inner": {"x": 5}}')
+o = typed_loads(Outer, '{"inner": {"x": 5}}')
 print(o.inner.x)
 try:
-    bad: Outer = json.loads('{"inner": {"x": 0}}')
+    bad = typed_loads(Outer, '{"inner": {"x": 0}}')
     print("no raise")
 except ValueError:
     print("nested constraint raises")
@@ -528,6 +539,7 @@ except ValueError:
 def test_constraint_optional_field_checks_only_present(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated, Optional
 
@@ -539,12 +551,12 @@ class Rec:
     name: str
     level: Annotated[Optional[int], Field(ge=1)] = None
 
-a: Rec = json.loads('{"name": "x"}')
+a = typed_loads(Rec, '{"name": "x"}')
 print(a.level is None)
-b: Rec = json.loads('{"name": "x", "level": 3}')
+b = typed_loads(Rec, '{"name": "x", "level": 3}')
 print(b.level)
 try:
-    bad: Rec = json.loads('{"name": "x", "level": 0}')
+    bad = typed_loads(Rec, '{"name": "x", "level": 0}')
     print("no raise")
 except ValueError:
     print("opt constraint raises")
@@ -557,6 +569,7 @@ except ValueError:
 def test_unknown_field_constraint_fences(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -567,7 +580,7 @@ def Field(multiple_of: int = 0) -> int:
 class Rec:
     name: Annotated[str, Field(multiple_of=2)]
 
-r: Rec = json.loads('{"name": "abc"}')
+r = typed_loads(Rec, '{"name": "abc"}')
 print(r.name)
 """
     err = compile_error(tmp_path, "cfence.py", source)
@@ -577,6 +590,7 @@ print(r.name)
 def test_literal_field_membership(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Literal
 
@@ -585,12 +599,12 @@ class Rec:
     role: Literal["admin", "user"]
     name: str
 
-r: Rec = json.loads('{"role": "admin", "name": "x"}')
+r = typed_loads(Rec, '{"role": "admin", "name": "x"}')
 print(r.role)
-r2: Rec = json.loads('{"role": "user", "name": "y"}')
+r2 = typed_loads(Rec, '{"role": "user", "name": "y"}')
 print(r2.role)
 try:
-    bad: Rec = json.loads('{"role": "superadmin", "name": "z"}')
+    bad = typed_loads(Rec, '{"role": "superadmin", "name": "z"}')
     print("no raise")
 except ValueError:
     print("literal raises")
@@ -603,6 +617,7 @@ except ValueError:
 def test_literal_int_field(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Literal
 
@@ -611,10 +626,10 @@ class Rec:
     level: Literal[1, 2, 3]
     name: str
 
-r: Rec = json.loads('{"level": 2, "name": "x"}')
+r = typed_loads(Rec, '{"level": 2, "name": "x"}')
 print(r.level)
 try:
-    bad: Rec = json.loads('{"level": 9, "name": "x"}')
+    bad = typed_loads(Rec, '{"level": 9, "name": "x"}')
     print("no raise")
 except ValueError:
     print("int literal raises")
@@ -627,6 +642,7 @@ except ValueError:
 def test_literal_in_annotated_composition(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
@@ -637,10 +653,10 @@ def Field(min_length: int = 0) -> int:
 class Rec:
     role: Annotated[Literal["a", "b"], Field(min_length=1)]
 
-r: Rec = json.loads('{"role": "a"}')
+r = typed_loads(Rec, '{"role": "a"}')
 print(r.role)
 try:
-    bad: Rec = json.loads('{"role": "c"}')
+    bad = typed_loads(Rec, '{"role": "c"}')
     print("no raise")
 except ValueError:
     print("annotated literal raises")
@@ -653,6 +669,7 @@ except ValueError:
 def test_constraint_pattern_hit_and_miss(tmp_path):
     source = r"""
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -663,10 +680,10 @@ def Field(pattern: str = "") -> int:
 class User:
     email: Annotated[str, Field(pattern=r"^[\w.]+@[\w.]+$")]
 
-u: User = json.loads('{"email": "a@b.com"}')
+u = typed_loads(User, '{"email": "a@b.com"}')
 print(u.email)
 try:
-    bad: User = json.loads('{"email": "not-an-email"}')
+    bad = typed_loads(User, '{"email": "not-an-email"}')
     print("no raise")
 except ValueError:
     print("pattern raises")
@@ -681,6 +698,7 @@ def test_constraint_pattern_search_semantics(tmp_path):
     # pattern hits anywhere in the value.
     source = r"""
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -691,10 +709,10 @@ def Field(pattern: str = "") -> int:
 class Rec:
     code: Annotated[str, Field(pattern=r"[0-9]+")]
 
-r: Rec = json.loads('{"code": "ab12cd"}')
+r = typed_loads(Rec, '{"code": "ab12cd"}')
 print(r.code)
 try:
-    bad: Rec = json.loads('{"code": "abcd"}')
+    bad = typed_loads(Rec, '{"code": "abcd"}')
     print("no raise")
 except ValueError:
     print("pattern raises")
@@ -707,6 +725,7 @@ except ValueError:
 def test_constraint_pattern_on_optional_field(tmp_path):
     source = r"""
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -717,12 +736,12 @@ def Field(pattern: str = "") -> int:
 class Rec:
     tag: Annotated[str | None, Field(pattern=r"^[a-z]+$")] = None
 
-r: Rec = json.loads('{"tag": "abc"}')
+r = typed_loads(Rec, '{"tag": "abc"}')
 print(r.tag)
-absent: Rec = json.loads('{}')
+absent = typed_loads(Rec, '{}')
 print(absent.tag)
 try:
-    bad: Rec = json.loads('{"tag": "ABC"}')
+    bad = typed_loads(Rec, '{"tag": "ABC"}')
     print("no raise")
 except ValueError:
     print("pattern raises")
@@ -735,6 +754,7 @@ except ValueError:
 def test_str_default_applies_when_absent(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -742,9 +762,9 @@ class User:
     role: str = "user"
     age: int = 0
 
-u: User = json.loads('{"age": 3}')
+u = typed_loads(User, '{"age": 3}')
 print(u.role, u.age)
-u2: User = json.loads('{"role": "admin", "age": 5}')
+u2 = typed_loads(User, '{"role": "admin", "age": 5}')
 print(u2.role, u2.age)
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_strdef", source)
@@ -755,6 +775,7 @@ print(u2.role, u2.age)
 def test_optional_nested_model(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -767,15 +788,15 @@ class User:
     name: str
     pet: Pet | None = None
 
-u: User = json.loads('{"name": "x", "pet": {"kind": "cat", "age": 2}}')
+u = typed_loads(User, '{"name": "x", "pet": {"kind": "cat", "age": 2}}')
 if u.pet is not None:
     print(u.pet.kind, u.pet.age)
-u2: User = json.loads('{"name": "y"}')
+u2 = typed_loads(User, '{"name": "y"}')
 print(u2.pet)
-u3: User = json.loads('{"name": "z", "pet": null}')
+u3 = typed_loads(User, '{"name": "z", "pet": null}')
 print(u3.pet)
-print(json.dumps(u))
-print(json.dumps(u2))
+print(typed_dumps(u))
+print(typed_dumps(u2))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_optnest", source)
     assert rc == 0, stderr
@@ -787,6 +808,7 @@ print(json.dumps(u2))
 def test_optional_nested_constraints_fire(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -802,12 +824,12 @@ class User:
     name: str
     pet: Pet | None = None
 
-u: User = json.loads('{"name": "x", "pet": {"age": 2}}')
+u = typed_loads(User, '{"name": "x", "pet": {"age": 2}}')
 print("ok")
-u2: User = json.loads('{"name": "y"}')
+u2 = typed_loads(User, '{"name": "y"}')
 print("absent ok")
 try:
-    bad: User = json.loads('{"name": "z", "pet": {"age": -1}}')
+    bad = typed_loads(User, '{"name": "z", "pet": {"age": -1}}')
     print("no raise")
 except ValueError:
     print("nested constraint raises")
@@ -820,6 +842,7 @@ except ValueError:
 def test_optional_nested_nonnone_default_fences(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -830,7 +853,7 @@ class Pet:
 class User:
     pet: Pet | None = Pet(age=1)
 
-u: User = json.loads("{}")
+u = typed_loads(User, "{}")
 print(u.pet)
 """
     err = compile_error(tmp_path, "optnestdef.py", source)
@@ -840,6 +863,7 @@ print(u.pet)
 def test_list_of_model_roundtrip(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -852,7 +876,7 @@ class Order:
     id: str
     items: list[Item]
 
-o: Order = json.loads('{"id": "A1", "items": [{"name": "x", "qty": 2}, {"name": "y", "qty": 3}]}')
+o = typed_loads(Order, '{"id": "A1", "items": [{"name": "x", "qty": 2}, {"name": "y", "qty": 3}]}')
 print(o.items[0].name)
 print(o.items[1].qty)
 print(len(o.items))
@@ -865,6 +889,7 @@ print(len(o.items))
 def test_list_of_model_empty(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -875,7 +900,7 @@ class Item:
 class Order:
     items: list[Item]
 
-o: Order = json.loads('{"items": []}')
+o = typed_loads(Order, '{"items": []}')
 print(len(o.items))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_model_listempty", source)
@@ -886,6 +911,7 @@ print(len(o.items))
 def test_list_of_model_type_error_raises(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -897,7 +923,7 @@ class Order:
     items: list[Item]
 
 try:
-    o: Order = json.loads('{"items": [{"qty": "no"}]}')
+    o = typed_loads(Order, '{"items": [{"qty": "no"}]}')
     print("no raise")
 except ValueError:
     print("raises")
@@ -910,6 +936,7 @@ except ValueError:
 def test_list_of_optional_model_fences(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -920,7 +947,7 @@ class Item:
 class Order:
     items: list[Item | None]
 
-o: Order = json.loads('{"items": []}')
+o = typed_loads(Order, '{"items": []}')
 """
     err = compile_error(tmp_path, "json_model_listoptfence", source)
     assert "PS" in err
@@ -933,6 +960,7 @@ def test_root_list_of_models_parses_elementwise(tmp_path):
     `response_model=list[X]` shape)."""
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -941,10 +969,10 @@ class User:
     age: int
     score: float = 0.0
 
-users: list[User] = json.loads('[{"name": "a", "age": 1}, {"name": "b", "age": 2, "score": 4.5}]')
+users = typed_loads(list[User], '[{"name": "a", "age": 1}, {"name": "b", "age": 2, "score": 4.5}]')
 for u in users:
     print(u.name, u.age, u.score)
-empty: list[User] = json.loads('[]')
+empty = typed_loads(list[User], '[]')
 print(len(empty))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist", source)
@@ -955,6 +983,7 @@ print(len(empty))
 def test_root_list_of_models_round_trips_through_dumps(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -962,8 +991,8 @@ class User:
     name: str
     age: int
 
-users: list[User] = json.loads('[{"name": "a", "age": 1}]')
-print(json.dumps(users))
+users = typed_loads(list[User], '[{"name": "a", "age": 1}]')
+print(typed_dumps(users))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_dump", source)
     assert rc == 0, stderr
@@ -973,6 +1002,7 @@ print(json.dumps(users))
 def test_root_list_element_constraints_apply(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -985,7 +1015,7 @@ class User:
     age: Annotated[int, Field(ge=0, le=150)]
 
 try:
-    users: list[User] = json.loads('[{"name": "a", "age": 1}, {"name": "b", "age": 200}]')
+    users = typed_loads(list[User], '[{"name": "a", "age": 1}, {"name": "b", "age": 200}]')
     print("no raise")
 except ValueError as e:
     print("raises", e)
@@ -998,6 +1028,7 @@ except ValueError as e:
 def test_root_list_missing_required_field_raises(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -1006,7 +1037,7 @@ class User:
     age: int
 
 try:
-    users: list[User] = json.loads('[{"name": "a", "age": 1}, {"age": 2}]')
+    users = typed_loads(list[User], '[{"name": "a", "age": 1}, {"age": 2}]')
     print("no raise")
 except ValueError:
     print("raises")
@@ -1019,6 +1050,7 @@ except ValueError:
 def test_root_list_non_array_input_raises(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -1026,7 +1058,7 @@ class User:
     name: str
 
 try:
-    users: list[User] = json.loads('{"name": "a"}')
+    users = typed_loads(list[User], '{"name": "a"}')
     print("no raise")
 except ValueError:
     print("raises")
@@ -1039,13 +1071,14 @@ except ValueError:
 def test_root_list_bytes_input_parses(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class User:
     name: str
 
-users: list[User] = json.loads(b'[{"name": "a"}]')
+users = typed_loads(list[User], b'[{"name": "a"}]')
 print(users[0].name)
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_rootlist_bytes", source)
@@ -1061,13 +1094,14 @@ def test_unread_module_binding_fences_the_constant_verdict_not_the_scan_order(tm
     # class table and lied that the class is not lowered.
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class Rec:
     name: str
 
-r: Rec = json.loads('{"name": "abc"}')
+r = typed_loads(Rec, '{"name": "abc"}')
 """
     err = compile_error(tmp_path, "unread.py", source)
     assert "PS2002" in err and "must be a constant" in err
@@ -1077,13 +1111,14 @@ r: Rec = json.loads('{"name": "abc"}')
 def test_unread_module_root_list_binding_fences_the_same(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class Rec:
     name: str
 
-r: list[Rec] = json.loads('[{"name": "abc"}]')
+r = typed_loads(list[Rec], '[{"name": "abc"}]')
 """
     err = compile_error(tmp_path, "unreadlist.py", source)
     assert "PS2002" in err and "must be a constant" in err
@@ -1096,13 +1131,14 @@ def test_module_binding_with_script_text_still_parses(tmp_path):
     # against the collected class table, and the parse runs at module init.
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class Rec:
     name: str
 
-r: Rec = json.loads('{"name": "abc"}')
+r = typed_loads(Rec, '{"name": "abc"}')
 print("alive")
 """
     out, err, rc = compile_and_run(tmp_path, "scripted.py", source)
@@ -1132,9 +1168,9 @@ class Box:
     items: list[Item] = field(default_factory=list)
 
 def main() -> int:
-    a: Box = json.loads('{"name": "x"}')
+    a = typed_loads(Box, '{"name": "x"}')
     print(len(a.items))
-    b: Box = json.loads('{"name": "y", "items": [{"id": 3}]}')
+    b = typed_loads(Box, '{"name": "y", "items": [{"id": 3}]}')
     print(len(b.items), b.items[0].id)
     return 0
 """,
@@ -1167,7 +1203,7 @@ class Outer:
     message: Inner
 
 def main() -> int:
-    a: Outer = json.loads('{"index": 0, "message": {"role": "x"}}')
+    a = typed_loads(Outer, '{"index": 0, "message": {"role": "x"}}')
     print(len(a.message.tags), a.message.score)
     return 0
 """,
@@ -1195,7 +1231,7 @@ class Box:
     items: list[Item] = field(default_factory=list)
 
 def main() -> int:
-    a: Box = json.loads('{"items": [{"id": 1}, {"id": 2, "note": "hi"}]}')
+    a = typed_loads(Box, '{"items": [{"id": 1}, {"id": 2, "note": "hi"}]}')
     print(a.items[0].note, a.items[1].note)
     return 0
 """,
@@ -1228,11 +1264,11 @@ class Owner:
     pet: Cat | Dog
 
 def main() -> int:
-    a: Owner = json.loads('{"pet": {"kind": "cat"}}')
+    a = typed_loads(Owner, '{"pet": {"kind": "cat"}}')
     pet = a.pet
     if isinstance(pet, Cat):
         print(pet.lives)
-    b: Owner = json.loads('{"pet": {"kind": "dog"}}')
+    b = typed_loads(Owner, '{"pet": {"kind": "dog"}}')
     pet2 = b.pet
     if isinstance(pet2, Dog):
         print(pet2.good)
@@ -1253,6 +1289,7 @@ def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
         tmp_path,
         "strdef.py",
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n"
         "from typing import Optional\n"
         "\n"
@@ -1261,7 +1298,7 @@ def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
         '    method: str = ""\n'
         "    id: Optional[int] = None\n"
         "\n"
-        'env: Envelope = json.loads(\'{"method": "add", "id": 1}\')\n'
+        'env = typed_loads(Envelope, \'{"method": "add", "id": 1}\')\n'
         "print(env.method, env.id)\n",
     )
     assert got[0] == b"add 1\n"
@@ -1273,6 +1310,7 @@ def test_str_field_with_default_fills_when_absent(tmp_path: Path) -> None:
         tmp_path,
         "strdefabsent.py",
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n"
         "from typing import Optional\n"
         "\n"
@@ -1281,7 +1319,7 @@ def test_str_field_with_default_fills_when_absent(tmp_path: Path) -> None:
         '    method: str = ""\n'
         "    id: Optional[int] = None\n"
         "\n"
-        "env: Envelope = json.loads('{\"id\": 2}')\n"
+        "env = typed_loads(Envelope, '{\"id\": 2}')\n"
         'print(env.method == "", env.id)\n',
     )
     assert got[0] == b"True 2\n"
@@ -1293,6 +1331,7 @@ def test_nonempty_str_default_populates_and_fills(tmp_path: Path) -> None:
         tmp_path,
         "strdefnonempty.py",
         "import json\n"
+        "from pyscriptc import typed_loads, typed_dumps\n"
         "from dataclasses import dataclass\n"
         "\n"
         "@dataclass\n"
@@ -1300,8 +1339,8 @@ def test_nonempty_str_default_populates_and_fills(tmp_path: Path) -> None:
         '    mode: str = "auto"\n'
         "    level: int = 0\n"
         "\n"
-        'a: Cfg = json.loads(\'{"mode": "manual", "level": 3}\')\n'
-        "b: Cfg = json.loads('{\"level\": 1}')\n"
+        'a = typed_loads(Cfg, \'{"mode": "manual", "level": 3}\')\n'
+        "b = typed_loads(Cfg, '{\"level\": 1}')\n"
         "print(a.mode, a.level)\n"
         "print(b.mode, b.level)\n",
     )

@@ -676,6 +676,17 @@ def _local_roots(source: Path) -> list[Path]:
     return roots
 
 
+def _compat_only_import(statement: str) -> bool:
+    """The statement is a from-import of `pyscriptc` carrying only the compat
+    spellings (typed_loads, typed_dumps, Field, AfterValidator)."""
+    match = re.match(r"^from pyscriptc import (.+)$", statement)
+    if not match:
+        return False
+    members = [part.strip().split(" as ")[0].strip() for part in match.group(1).split(",")]
+    compat = {"typed_loads", "typed_dumps", "Field", "AfterValidator"}
+    return bool(members) and all(member in compat for member in members)
+
+
 def imports_external_modules(source: Path) -> bool:
     """True when the program, followed through its local modules, imports one it does not ship.
 
@@ -701,6 +712,11 @@ def imports_external_modules(source: Path) -> bool:
                 continue
             top = name.split(".", 1)[0]
             if not top or top in sys.stdlib_module_names:
+                continue
+            if top == "pyscriptc" and _compat_only_import(site["statement"]):
+                # The compat spellings are intrinsic to the compiler — the
+                # import the program carries for CPython's sake drops in the
+                # lowering, so it is no dependency.
                 continue
             from pyscriptc.stdlib_queue import PACK_MODULES
 

@@ -15,6 +15,7 @@ from tests.test_runtime_divergences import compile_and_run
 
 FLAT = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass, field
 
 @dataclass
@@ -40,9 +41,9 @@ def test_dump_flat_model(tmp_path: Path) -> None:
         FLAT
         % """
 u = User(pet=Pet(kind="cat", age=2), name="x", age=3, score=1.5, active=True, tags=["a", "b"])
-print(json.dumps(u))
+print(typed_dumps(u))
 u2 = User(pet=Pet(kind="dog", age=1), name="y", age=4)
-print(json.dumps(u2))
+print(typed_dumps(u2))
 """
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_flat", source)
@@ -56,6 +57,7 @@ print(json.dumps(u2))
 def test_dump_optional_none_and_value(tmp_path: Path) -> None:
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -63,8 +65,8 @@ class Rec:
     nick: str | None = None
     age: int = 0
 
-print(json.dumps(Rec()))
-print(json.dumps(Rec(nick="x", age=2)))
+print(typed_dumps(Rec()))
+print(typed_dumps(Rec(nick="x", age=2)))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_opt", source)
     assert rc == 0, stderr
@@ -74,13 +76,14 @@ print(json.dumps(Rec(nick="x", age=2)))
 def test_dump_unicode_escapes_ascii(tmp_path: Path) -> None:
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class Rec:
     name: str
 
-print(json.dumps(Rec(name="héllo")))
+print(typed_dumps(Rec(name="héllo")))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_uni", source)
     assert rc == 0, stderr
@@ -90,6 +93,7 @@ print(json.dumps(Rec(name="héllo")))
 def test_dump_roundtrip(tmp_path: Path) -> None:
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass, field
 
 @dataclass
@@ -100,10 +104,10 @@ class User:
     tags: list[str] = field(default_factory=list)
 
 raw = '{"name": "x", "age": 3, "nick": null, "tags": ["a"]}'
-u: User = json.loads(raw)
-out = json.dumps(u)
+u = typed_loads(User, raw)
+out = typed_dumps(u)
 print(out)
-u2: User = json.loads(out)
+u2 = typed_loads(User, out)
 print(u2.name, u2.age, u2.nick, len(u2.tags))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_rt", source)
@@ -114,21 +118,23 @@ print(u2.name, u2.age, u2.nick, len(u2.tags))
 def test_dump_options_on_model_fence(tmp_path: Path) -> None:
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
 class Rec:
     age: int
 
-print(json.dumps(Rec(age=1), indent=2))
+print(typed_dumps(Rec(age=1), indent=2))
 """
     err = compile_error(tmp_path, "dumfence.py", source)
-    assert "PS2002" in err
+    assert "PS2003" in err
 
 
 def test_dump_list_of_model(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -142,7 +148,7 @@ class ChatReq:
     messages: list[Msg]
 
 r = ChatReq(model="m", messages=[Msg(role="user", content="hi")])
-print(json.dumps(r))
+print(typed_dumps(r))
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_dump_listmodel", source)
     assert rc == 0, stderr
@@ -152,6 +158,7 @@ print(json.dumps(r))
 def test_roundtrip_list_of_model(tmp_path):
     source = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 
 @dataclass
@@ -165,7 +172,7 @@ class ChatReq:
     messages: list[Msg]
 
 r = ChatReq(model="m", messages=[Msg(role="user", content="hi")])
-back: ChatReq = json.loads(json.dumps(r))
+back = typed_loads(ChatReq, typed_dumps(r))
 print(back.messages[0].content)
 """
     stdout, stderr, rc = compile_and_run(tmp_path, "json_rt_listmodel", source)

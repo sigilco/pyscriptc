@@ -1541,6 +1541,20 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     seen.append(inner)
         return False
 
+    def _call_refs_pending_module_class(self, expr: ast.AST) -> bool:
+        """A bare Name anywhere in the expression spelling one of the module's
+        own classes the collect pass has not registered yet (issue #1670, the
+        explicit typed_loads spelling's mirror): the scan runs before the
+        class collection, so resolving the reference now would answer the
+        wrong-layer lie that the class is not lowered."""
+        pending = {node.name for node in getattr(self, "module_class_nodes", [])}
+        if not pending:
+            return False
+        for node in ast.walk(expr):
+            if isinstance(node, ast.Name) and node.id in pending and node.id not in self.classes:
+                return True
+        return False
+
     def _module_class_name(self, name: str) -> str | None:
         """The class `name` names at module scope, or None.
 
@@ -1910,6 +1924,16 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         if is_path:
                             self._module_frozen_paths[target] = frozen
                         return
+                if (
+                    value is None
+                    and isinstance(stmt.value, ast.Call)
+                    and self._call_refs_pending_module_class(stmt.value)
+                ):
+                    # Issue #1670's mirror for the explicit spellings: a call
+                    # result is never a module constant, so the constant fence
+                    # is the honest verdict; lowering it now would resolve the
+                    # class reference against the not-yet-collected table.
+                    self.fail(stmt, "PS2002", "a module assignment must be a constant")
                 if value is None:
                     value = self._expr(stmt.value)
                 # boxed:begin

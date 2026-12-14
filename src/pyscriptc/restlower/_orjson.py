@@ -46,6 +46,7 @@ def _dumps(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         else:
             lo.fail(node, "PS2003", f"orjson.dumps keyword {keyword.arg} is not lowered")
     value = lo._expr(node.args[0])
+    lo._json_plain_write_gate(node, _node_type(value), "orjson.dumps")
     lo._json_type(node, _node_type(value), "orjson.dumps", root=True)
     expr = _mod_call("orjson", "dumps", [value], _t_leaf("bytes"), span)
     expr.update({"json_flags": flags})
@@ -70,10 +71,7 @@ def _loads(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "orjson.loads expects 1 argument(s)")
     lo._reject_keywords(node)
-    if expect is None:
-        expect = _t_leaf("dynval")
-    else:
-        expect = lo._json_codec_type(expect)
+    expect = lo._json_plain_expect(node, expect, "orjson.loads")
     lo._json_type(node, expect, "orjson.loads", root=True)
     arg = lo._expr(node.args[0])
     if _node_type_kind(arg) not in {"str", "bytes"}:

@@ -20,6 +20,7 @@ ZIG = shutil.which("zig") is not None
 
 MODEL = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -49,7 +50,7 @@ def test_validator_transforms_the_field(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "transform.py",
-        'u: User = json.loads(\'{"name": "ada", "age": 36}\')\nprint(u.name, u.age)\n',
+        'u = typed_loads(User, \'{"name": "ada", "age": 36}\')\nprint(u.name, u.age)\n',
     )
     assert got[0] == b"ADA 36\n"
     assert got[2] == 0
@@ -60,7 +61,7 @@ def test_validator_raise_propagates(tmp_path: Path) -> None:
     got = run_case(
         tmp_path,
         "raise.py",
-        'u: User = json.loads(\'{"name": "bob", "age": -3}\')\nprint("reached")\n',
+        'u = typed_loads(User, \'{"name": "bob", "age": -3}\')\nprint("reached")\n',
     )
     assert b"must be positive" in got[1]
     assert b"reached" not in got[0]
@@ -72,7 +73,7 @@ def test_validator_caught_by_user_code(tmp_path: Path) -> None:
         tmp_path,
         "caught.py",
         "try:\n"
-        '    u: User = json.loads(\'{"name": "bob", "age": 0}\')\n'
+        '    u = typed_loads(User, \'{"name": "bob", "age": 0}\')\n'
         '    print("reached")\n'
         "except ValueError:\n"
         '    print("caught")\n',
@@ -98,6 +99,7 @@ def test_field_order_is_the_weave_order(tmp_path: Path) -> None:
     field's validator is the one that fires."""
     model = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -119,7 +121,7 @@ class M:
     got = compile_and_run(
         tmp_path,
         "order.py",
-        model % 'm: M = json.loads(\'{"a": "x", "b": 1}\')\nprint("reached")\n',
+        model % 'm = typed_loads(M, \'{"a": "x", "b": 1}\')\nprint("reached")\n',
     )
     assert b"str-field-first" in got[1]
     assert b"int-field-second" not in got[1]
@@ -129,6 +131,7 @@ class M:
 def test_orjson_loads_weaves_the_same(tmp_path: Path) -> None:
     model = """
 import orjson
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -144,7 +147,7 @@ class User:
     got = compile_and_run(
         tmp_path,
         "orjsoncase.py",
-        model % 'u: User = orjson.loads(b\'{"name": "ada"}\')\nprint(u.name)\n',
+        model % 'u = typed_loads(User, b\'{"name": "ada"}\')\nprint(u.name)\n',
     )
     assert got[0] == b"ADA\n"
 
@@ -153,6 +156,7 @@ class User:
 def test_nested_model_validator_fences(tmp_path: Path) -> None:
     model = """
 import json
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -176,7 +180,7 @@ class Outer:
     from tests.test_gates import ROOT
 
     path = tmp_path / "case.py"
-    path.write_text(model % 'o: Outer = json.loads(\'{"inner": {"val": 1}}\')\nprint(o.inner.val)\n', encoding="utf-8")
+    path.write_text(model % 'o = typed_loads(Outer, \'{"inner": {"val": 1}}\')\nprint(o.inner.val)\n', encoding="utf-8")
     env = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
     proc = subprocess.run(
         [sys.executable, "-m", "pyscriptc", "compile", str(path), "--emit", "bin", "-o", str(tmp_path / "case.bin")],
