@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-14",
-  "commit": "f1416a80f4174768cac7000f4fae0d3c4baee20f",
+  "commit": "2d7c3ac143ebb6f1fde637d5949bad700aa8dc45",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-14",
-    "commit": "f1416a80f4174768cac7000f4fae0d3c4baee20f",
+    "commit": "2d7c3ac143ebb6f1fde637d5949bad700aa8dc45",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -974,7 +974,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)"
+        "basicConfig(level=...), format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)"
       ],
       "fences": [
         "PS2001",
@@ -3035,7 +3035,7 @@
     },
     {
       "date": "2026-12-14",
-      "commit": "f1416a80f4174768cac7000f4fae0d3c4baee20f",
+      "commit": "2d7c3ac143ebb6f1fde637d5949bad700aa8dc45",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
