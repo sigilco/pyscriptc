@@ -427,11 +427,17 @@ class CallsMoreMixin:
     def _json_plain_write_gate(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
         """The write side of the revert: `json.dumps(model)` is a TypeError
         under CPython, so a model instance reaching the plain codec fences
-        with the typed_dumps migration spelled out."""
+        with the typed_dumps migration spelled out. The advice is honest only
+        when the class is a dataclass-shaped model; a plain class keeps the
+        ordinary fence, since typed_dumps would not lower it either."""
         root = typ
         if _type_kind(root) == "list" and not root.get("optional"):
             root = root.get("elem") or {}
         if _type_kind(root) == "class" and str(root.get("name") or "") not in {"TextIO", "BytesIO"}:
+            name = str(root.get("name") or "")
+            info = self.classes.get(name) or {}
+            if info.get("generated_init") != "dataclass":
+                self.fail(node, "PS2001", f"{what} does not lower {name}")
             self.fail(
                 node,
                 "PS2002",
