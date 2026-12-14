@@ -60,3 +60,11 @@ def test_cascade_meta_recipe_lives_in_ps2002():
     assert text is not None
     assert "not a local or parameter" in text
     assert "do not edit the read site" in text
+
+
+def test_ps2001_names_the_blocked_surface_and_the_negative_recipe():
+    text = explain("PS2001")
+    assert text is not None
+    assert "sys.stdin" in text
+    assert "open(str(p))" in text
+    assert "file=sys.stderr" in text

@@ -242,7 +242,10 @@ _ENTRIES = (
         "An attribute that reads runtime metadata (inspect.signature, __annotations__) is "
         "runtime reflection and routes the definition to embedded CPython.",
         "Use an attribute of the module the compiler takes. For reflection, use the typed idiom "
-        "the message names, or compile with --fallback=cpython.",
+        "the message names, or compile with --fallback=cpython. "
+        "Honestly blocked today: sys.stdin iteration and reads, and most of the pathlib surface "
+        "(Path.open, glob, with_suffix, with_name) - a path built simply can still go through open(str(p)). "
+        "print(..., file=sys.stderr) compiles; do not rewrite those.",
     ),
     Diagnostic(
         "PS2002",
