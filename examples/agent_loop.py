@@ -19,7 +19,8 @@ import json
 import sys
 import urllib.request
 from dataclasses import dataclass, field
-from pyscriptc import typed_loads, typed_dumps
+
+from pyscriptc import typed_dumps, typed_loads
 
 # ---------------------------------------------------------------------------
 # The wire models - the OpenAI-style chat-completions shape, typed end to end.

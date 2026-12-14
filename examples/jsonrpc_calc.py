@@ -10,7 +10,8 @@ coded error instead of dying.
 import json
 import sys
 from dataclasses import dataclass
-from pyscriptc import typed_loads, typed_dumps
+
+from pyscriptc import typed_dumps, typed_loads
 
 # ----- the JSON-RPC 2.0 protocol layer (issue #1836) -----
 # Envelope types and encode helpers: pure typed-parse plus string

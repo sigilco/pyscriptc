@@ -1,10 +1,9 @@
-import json
 import os
 import urllib.request
 from dataclasses import dataclass
 
-from pyscriptc.service import App, serve
 from pyscriptc import typed_loads
+from pyscriptc.service import App, serve
 
 
 @dataclass
