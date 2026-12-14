@@ -103,7 +103,7 @@ static void ps_log_asctime(void) {
     char buf[32];
     clock_gettime(CLOCK_REALTIME, &ts);
     time_t sec = ts.tv_sec;
-    localtime_r(&sec, &tmv);
+    ps_localtime_r(&sec, &tmv);
     strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S", &tmv);
     ps_stderr_write((int64_t)strlen(buf), buf);
     char ms[8];
