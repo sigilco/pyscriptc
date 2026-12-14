@@ -369,7 +369,9 @@ def _factory_shape(fn: ast.FunctionDef) -> tuple[ast.FunctionDef, list[str]] | N
     body = [
         stmt
         for stmt in fn.body
-        if not (isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str))
+        if not (
+            isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)
+        )
     ]
     if len(body) != 2:
         return None
