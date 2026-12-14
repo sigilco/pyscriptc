@@ -8,9 +8,11 @@ The loop is the pydantic-ai value shape designed compile-native:
   retry feeding the validation error back to the model
 - transport over urllib + libcurl TLS
 
-Against a live provider, `main()` reads the base URL and key from argv; the
-test harness points it at a compile-native mock server speaking the exact
-wire shape.
+Against a live provider, `main()` reads the base URL, key and model from
+argv; the test harness points it at a mock server speaking the exact wire
+shape. The wire shaping, schema-bearing retry feedback and markdown-fence
+extraction are what a live provider actually requires — the receipt on
+issue #1837 walks the rounds.
 """
 
 import json
@@ -104,12 +106,47 @@ class WeatherReport:
 # ---------------------------------------------------------------------------
 
 
+def dump_tool_call(call: ToolCall) -> str:
+    return (
+        '{"id":'
+        + json.dumps(call.id)
+        + ',"type":"function","function":{"name":'
+        + json.dumps(call.function.name)
+        + ',"arguments":'
+        + json.dumps(call.function.arguments)
+        + "}}"
+    )
+
+
+def dump_message(msg: Message) -> str:
+    # Providers are strict about the wire shape: an empty tool_calls array on
+    # an assistant message is a 400, and absent fields must be absent rather
+    # than null. The user owns the wire shape — the conditional composition
+    # here is the compile-native answer to the SDK's serializer.
+    out = '{"role":' + json.dumps(msg.role)
+    if msg.content is not None:
+        out += ',"content":' + json.dumps(msg.content)
+    elif msg.role == "assistant":
+        out += ',"content":null'
+    if len(msg.tool_calls) > 0:
+        parts: list[str] = []
+        for call in msg.tool_calls:
+            parts.append(dump_tool_call(call))
+        out += ',"tool_calls":[' + ",".join(parts) + "]"
+    if msg.tool_call_id is not None:
+        out += ',"tool_call_id":' + json.dumps(msg.tool_call_id)
+    return out + "}"
+
+
 def post_chat(base: str, key: str, req: ChatRequest) -> ChatResponse:
-    body = json.dumps(req)
+    parts = []
+    for msg in req.messages:
+        parts.append(dump_message(msg))
+    body = '{"model":' + json.dumps(req.model) + ',"messages":[' + ",".join(parts) + "]"
     # The tools array is a constant string the provider expects verbatim; it
     # merges into the serialized request by composition, exactly like the
     # JSON-RPC envelope helpers.
-    body = body[:-1] + ',"tools":' + TOOLS_SCHEMA + "}"
+    body = body[:-1] + '],"tools":' + TOOLS_SCHEMA + "}"
     http_req = urllib.request.Request(
         base + "/v1/chat/completions",
         data=body.encode("utf-8"),
@@ -129,13 +166,28 @@ def run_tool(call: ToolCall) -> str:
     return '{"error": "unknown tool"}'
 
 
-def agent_loop(base: str, key: str, question: str) -> WeatherReport:
+def strip_markdown_fence(text: str) -> str:
+    # Real models wrap JSON in ```json fences even when told not to; the
+    # extraction layer real frameworks carry. Strip one leading fence block.
+    stripped = text.strip()
+    if not stripped.startswith("```"):
+        return stripped
+    first_newline = stripped.find("\n")
+    if first_newline == -1:
+        return stripped
+    body = stripped[first_newline + 1 :]
+    if body.endswith("```"):
+        body = body[:-3]
+    return body.strip()
+
+
+def agent_loop(base: str, key: str, question: str, model: str) -> WeatherReport:
     messages: list[Message] = []
     messages.append(Message(role="user", content=question))
     attempts = 0
     while attempts < 6:
         attempts += 1
-        resp = post_chat(base, key, ChatRequest(model="mock-model", messages=messages))
+        resp = post_chat(base, key, ChatRequest(model=model, messages=messages))
         msg = resp.choices[0].message
         messages.append(msg)
         if len(msg.tool_calls) > 0:
@@ -145,7 +197,7 @@ def agent_loop(base: str, key: str, question: str) -> WeatherReport:
             continue
         if msg.content is not None:
             try:
-                report: WeatherReport = json.loads(msg.content)
+                report: WeatherReport = json.loads(strip_markdown_fence(msg.content))
                 return report
             except Exception as exc:
                 messages.append(
@@ -153,7 +205,7 @@ def agent_loop(base: str, key: str, question: str) -> WeatherReport:
                         role="user",
                         content="Your answer did not validate as WeatherReport JSON: "
                         + str(exc)
-                        + ". Answer with only the JSON object.",
+                        + '. Answer with only the JSON object: {"city": str, "temp_c": int, "summary": str}.',
                     )
                 )
                 continue
@@ -163,7 +215,8 @@ def agent_loop(base: str, key: str, question: str) -> WeatherReport:
 def main() -> int:
     base = sys.argv[1] if len(sys.argv) > 1 else "http://127.0.0.1:8400"
     key = sys.argv[2] if len(sys.argv) > 2 else "mock-key"
-    report = agent_loop(base, key, "What is the weather in Lisbon?")
+    model = sys.argv[3] if len(sys.argv) > 3 else "mock-model"
+    report = agent_loop(base, key, "What is the weather in Lisbon?", model)
     print("city:", report.city)
     print("temp_c:", report.temp_c)
     print("summary:", report.summary)
