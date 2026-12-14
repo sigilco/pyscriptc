@@ -56,6 +56,7 @@ from pyscriptc.lower._core import (
     module_needs_slot,
 )
 from pyscriptc.lower._coro_adapter import coro_module  # noqa: F401  # moved-verbatim import
+from pyscriptc.lower._decfold import fold_class_decorators
 from pyscriptc.lower._entry import EntryMixin
 from pyscriptc.lower._expr import ExprMixin
 from pyscriptc.lower._infer import TypeInferMixin
@@ -2486,6 +2487,10 @@ def lower_source(
     # ordinary-python memoization the pipeline already lowers, ahead of
     # every other concern (`_cache_expand` documents the shape).
     expand_cache_decorators(tree)
+    # The statically-applied class-decorator fold: compile-time execution
+    # of registration decorators, ahead of the lowering so the mutations
+    # splice as ordinary module-init statements (issue #1774).
+    fold_class_decorators(tree)
     if timings is not None:
         timings["parse"] = round((time.perf_counter() - started) * 1000.0, 3)
     # boxed:begin
