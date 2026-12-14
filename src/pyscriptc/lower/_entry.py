@@ -113,7 +113,57 @@ class EntryMixin:
                 if isinstance(stmt.target, ast.Name) and stmt.target.id not in self.declared:
                     entry_stmts.append(stmt)
             entry_stmts.sort(key=lambda stmt: stmt.lineno)
+            # The binding-site fence for the shapes the slot machinery cannot
+            # carry (issue #1866): a name the script binds inside the entry
+            # is invisible to function bodies and to the deferred pass. When
+            # either reads it, the use site fences "not a local or parameter"
+            # steps removed from the cause, and the cascade has no root to
+            # attach the symptom to — the honest fence belongs at the
+            # binding. Call-shaped assigns the slot table carries are the
+            # scan's transitivity case and never reach here.
+            for stmt in entry_stmts:
+                if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    continue
+                target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+                if not isinstance(target, ast.Name):
+                    continue
+                name = target.id
+                if name in self.constants:
+                    continue
+                slot = self.global_slots.get(name)
+                if slot is not None and slot.get("call"):
+                    continue
+                if self._entry_invisible_read(name, live):
+                    try:
+                        self.fail(
+                            stmt,
+                            "PS2002",
+                            f"{name} binds inside the script body, where function bodies and module slots cannot read it: "
+                            "restructure the read into the script body or a function, or bind the name through a compile-time constant",
+                        )
+                    except Fence as exc:
+                        fences.append(exc)
         return entry_stmts
+
+    def _entry_invisible_read(self, name: str, live: list[ast.stmt]) -> bool:
+        """True when a function body or a slot-bound assign reads `name` —
+        the two evaluation contexts where an entry-local binding does not
+        exist. Body reads respect shadowing the way the slot scan does."""
+        if self._call_assign_has_body_read(name, live):
+            return True
+        for stmt in live:
+            if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                continue
+            target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+            if not isinstance(target, ast.Name) or stmt.value is None:
+                continue
+            slot = self.global_slots.get(target.id)
+            if slot is None or not slot.get("call"):
+                continue
+            for node in ast.walk(stmt.value):
+                if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Load):
+                    return True
+        return False
 
     def _diverted_literals(self, live: list[ast.stmt]) -> set[str]:
         """Names bound at module scope whose entry reassigns or mutates them.

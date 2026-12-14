@@ -1,0 +1,22 @@
+{
+  "target": "/home/ubuntu/.worktrees/pyscriptc-cascade/benchmarks/real_scripts/scripts/black_width_table.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}
