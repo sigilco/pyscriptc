@@ -165,6 +165,70 @@ def test_pty_down_key_and_printable_passthrough(tmp_path: Path) -> None:
     assert b"final count: -1" in final
 
 
+POLL_DEMO = """
+import sys
+import tui
+
+K_UP: int = 1000
+
+
+def main() -> None:
+    ticks: int = 0
+    ups: int = 0
+    running: bool = True
+    tui.enter_raw()
+    while running and ticks < 400:
+        key: int = tui.poll_key(10)
+        if key == 0:
+            ticks += 1
+        elif key == 113:
+            running = False
+        elif key == K_UP:
+            ups += 1
+    tui.exit_raw()
+    print("ticks:", ticks, "ups:", ups)
+
+
+main()
+"""
+
+
+def test_poll_key_times_out_and_interrupts(tmp_path: Path) -> None:
+    """poll_key(10) answers 0 on timeout so the animation loop advances,
+    and a key arriving inside the window interrupts the frame."""
+    source = write_case(tmp_path, "polldemo.py", POLL_DEMO)
+    binary = tmp_path / "polldemo"
+    proc = run_cli("compile", str(source), "-o", str(binary), "--emit", "bin", "--skip-check")
+    assert proc.returncode == 0, proc.stderr
+    binary.chmod(0o755)
+    master, slave = pty.openpty()
+    import fcntl
+    import struct
+    import termios
+
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    proc2 = subprocess.Popen([str(binary)], stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+    os.close(slave)
+    # no input: the loop must be advancing on timeouts, not blocking
+    time.sleep(0.4)
+    os.write(master, b"\x1b[A")
+    time.sleep(0.2)
+    os.write(master, b"q")
+    time.sleep(0.3)
+    out = _drain(master)
+    try:
+        proc2.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc2.kill()
+        raise AssertionError("the poll loop never saw the quit key")
+    os.close(master)
+    text = out.decode("utf-8", "replace")
+    assert "ups: 1" in text, text
+    # 400ms at 10ms per frame is at most 40ish ticks; zero ticks means the
+    # timeout path never fired and the loop blocked instead
+    assert "ticks: 0" not in text, text
+
+
 def test_unknown_tui_attribute_fences(tmp_path: Path) -> None:
     source = write_case(tmp_path, "badtui.py", "import tui\nprint(tui.fullscreen())\n")
     proc = run_cli("compile", str(source), "--emit", "ir", "-o", os.devnull, "--skip-check")

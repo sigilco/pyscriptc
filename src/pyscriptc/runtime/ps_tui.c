@@ -16,6 +16,7 @@
 #include <termios.h>
 #include <unistd.h>
 #include <sys/ioctl.h>
+#include <poll.h>
 #endif
 
 #ifdef PS_TUI_STUB
@@ -25,6 +26,7 @@ void ps_tui_exit_raw(void) {}
 long ps_tui_width(void) { return 80; }
 long ps_tui_height(void) { return 24; }
 long ps_tui_read_key(void) { return -1; }
+long ps_tui_poll_key(long ms) { (void)ms; return 0; }
 
 #else
 
@@ -58,10 +60,7 @@ long ps_tui_height(void) {
     return 24;
 }
 
-long ps_tui_read_key(void) {
-    unsigned char c;
-    long n = (long)read(0, &c, 1);
-    if (n <= 0) return -1;
+static long ps_tui_key_of(unsigned char c) {
     if (c != 0x1b) {
         if (c == '\r' || c == '\n') return 1004;
         return c;
@@ -76,5 +75,27 @@ long ps_tui_read_key(void) {
         if (seq[1] == 'D') return 1003;
     }
     return 1005;
+}
+
+long ps_tui_read_key(void) {
+    unsigned char c;
+    long n = (long)read(0, &c, 1);
+    if (n <= 0) return -1;
+    return ps_tui_key_of(c);
+}
+
+/* poll_key(ms): the animation-loop read — 0 on timeout, the keycode when
+   input interrupts within the frame. */
+long ps_tui_poll_key(long ms) {
+    struct pollfd pfd;
+    pfd.fd = 0;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int ready = poll(&pfd, 1, (int)ms);
+    if (ready <= 0) return 0;
+    unsigned char c;
+    long n = (long)read(0, &c, 1);
+    if (n <= 0) return -1;
+    return ps_tui_key_of(c);
 }
 #endif
