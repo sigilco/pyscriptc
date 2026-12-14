@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "13e48709812229726b1c581c5b21a54356b57cb5",
+  "commit": "b938ba072d5d43bd087f31e00b55f4ecf8b03a09",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -319,7 +319,7 @@
       "label": "`datetime`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "timezone and tzinfo, utcnow, datetime.strftime",
+      "missing": "timezone and tzinfo, utcnow",
       "codes": [
         "PS2001"
       ]
@@ -508,7 +508,7 @@
       "label": "`logging`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
+      "missing": "basicConfig(level=...), format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
       "codes": [
         "PS2001",
         "PS2003"
