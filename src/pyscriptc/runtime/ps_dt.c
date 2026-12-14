@@ -688,6 +688,19 @@ void ps_dt_strftime(PsDateTime *d, int64_t fmtn, const char *fmt, PsBuf *out) {
     ps_strftime_walk(fmtn, fmt, &f, out);
 }
 
+void ps_tod_strftime(PsTod *t, int64_t fmtn, const char *fmt, PsBuf *out) {
+    /* time.strftime formats against the 1900-01-01 date, like CPython. */
+    PsStrftimeFields f;
+    f.year = 1900;
+    f.month = 1;
+    f.day = 1;
+    f.hour = t->hour;
+    f.minute = t->minute;
+    f.second = t->second;
+    f.microsecond = t->microsecond;
+    ps_strftime_walk(fmtn, fmt, &f, out);
+}
+
 void ps_date_strftime(PsDate *d, int64_t fmtn, const char *fmt, PsBuf *out) {
     PsStrftimeFields f;
     f.year = d->year;
