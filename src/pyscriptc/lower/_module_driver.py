@@ -582,6 +582,15 @@ class ModuleDriverMixin:
             if island or top_level_island or self.island_classes:
                 module_plane = self._boxed_island_source(tree, island, top_level_island, island_globals)
         # boxed:end
+        if self.module_init:
+            # CPython runs every imported module's body, even an empty one:
+            # the synthesized init exists for every program module, so the
+            # export table can promise it and an injected init call always
+            # resolves (issue #1890). A module with real statements already
+            # carries its init in `lowered`; only the empty shape is added.
+            init_name = self._ir_name("__init__")
+            if not any(record["name"] == init_name for record in lowered):
+                lowered.append(self._module_init_entry([]))
         self.function = None
         names = [item["name"] for item in lowered]
         module = {
