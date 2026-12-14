@@ -1,9 +1,9 @@
 {
   "modules": [
     {
-      "definitions": 3,
-      "fenced": 3,
-      "fences": 7,
+      "definitions": 1,
+      "fenced": 1,
+      "fences": 5,
       "file": "__init__.py",
       "island": 0,
       "module": "pyscriptc.__init__",
@@ -1412,14 +1412,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 42,
-    "definitions": 2564,
+    "definitions": 2562,
     "emptyModules": 1,
-    "fencedDefinitions": 1600,
-    "fences": 3474,
+    "fencedDefinitions": 1598,
+    "fences": 3472,
     "islandDefinitions": 4,
     "mixedModules": 78,
     "modules": 128,
-    "nativeDefinitionShare": 0.3744,
+    "nativeDefinitionShare": 0.3747,
     "nativeDefinitions": 960,
     "nativeReadyModules": 7
   },
