@@ -1,9 +1,9 @@
 {
   "modules": [
     {
-      "definitions": 1,
-      "fenced": 1,
-      "fences": 5,
+      "definitions": 3,
+      "fenced": 3,
+      "fences": 7,
       "file": "__init__.py",
       "island": 0,
       "module": "pyscriptc.__init__",
@@ -476,7 +476,7 @@
     {
       "definitions": 93,
       "fenced": 64,
-      "fences": 90,
+      "fences": 88,
       "file": "lower/__init__.py",
       "island": 0,
       "module": "pyscriptc.lower",
@@ -615,17 +615,6 @@
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
-    },
-    {
-      "definitions": 18,
-      "fenced": 11,
-      "fences": 18,
-      "file": "lower/_decfold.py",
-      "island": 0,
-      "module": "pyscriptc.lower._decfold",
-      "native": 7,
-      "plane": "mixed",
-      "status": "partly"
     },
     {
       "definitions": 22,
@@ -1412,15 +1401,15 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 42,
-    "definitions": 2562,
+    "definitions": 2546,
     "emptyModules": 1,
-    "fencedDefinitions": 1598,
-    "fences": 3472,
+    "fencedDefinitions": 1589,
+    "fences": 3454,
     "islandDefinitions": 4,
-    "mixedModules": 78,
-    "modules": 128,
-    "nativeDefinitionShare": 0.3747,
-    "nativeDefinitions": 960,
+    "mixedModules": 77,
+    "modules": 127,
+    "nativeDefinitionShare": 0.3743,
+    "nativeDefinitions": 953,
     "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"
