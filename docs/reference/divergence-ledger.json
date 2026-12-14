@@ -765,7 +765,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 18, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
       },
       "pyscriptc": {
         "stage": "compile",
@@ -2321,7 +2321,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
+        "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 18, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
       },
       "pyscriptc": {
         "stage": "compile",

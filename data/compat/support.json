@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "d79734dbfc5148e13b68cf13c4fcde8efa60852a",
+  "commit": "cc5a17cc41e6296fec62a20fda3733459fa8d969",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -968,7 +968,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "230/641",
-      "blocking": "name-resolution (135), construct-other (76), field-lookup (58)",
+      "blocking": "name-resolution (135), construct-other (66), field-lookup (58)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1008,7 +1008,7 @@
       "version": "2.15.1",
       "status": "\ud83d\udfe1",
       "ratio": "42/171",
-      "blocking": "unlowered-type-name (18), name-resolution (13), construct-other (5)",
+      "blocking": "unlowered-type-name (18), name-resolution (13), construct-other (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1032,7 +1032,7 @@
       "version": "1.1.1",
       "status": "\ud83d\udd34",
       "ratio": "74/132",
-      "blocking": "name-resolution (32), construct-other (18), unlowered-type-name (17)",
+      "blocking": "name-resolution (32), unlowered-type-name (17), construct-other (17)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1048,7 +1048,7 @@
       "version": "2026.5",
       "status": "\ud83d\udfe1",
       "ratio": "31/102",
-      "blocking": "param-inference (15), construct-other (8), unlowered-call (4)",
+      "blocking": "param-inference (15), unlowered-call (3), return-inference (2)",
       "codes": "PS2002, PS1001, PS2001"
     },
     {
@@ -1056,7 +1056,7 @@
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
       "ratio": "105/319",
-      "blocking": "unlowered-type-name (45), name-resolution (34), construct-other (27)",
+      "blocking": "unlowered-type-name (45), name-resolution (33), construct-other (25)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1088,7 +1088,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "207/617",
-      "blocking": "name-resolution (79), construct-other (65), unlowered-type-name (62)",
+      "blocking": "name-resolution (79), unlowered-type-name (62), construct-other (55)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
