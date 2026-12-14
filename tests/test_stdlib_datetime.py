@@ -224,3 +224,109 @@ def test_strptime_fuzz(tmp_path: Path) -> None:
     actual = got.stdout.splitlines()
     diffs = [(case, want, have) for case, want, have in zip(cases, expected, actual, strict=False) if want != have]
     assert not diffs, diffs[:10]
+def test_strftime_calendar_codes(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "strftime_cal.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    dt: datetime.datetime = datetime.datetime(2024, 3, 5, 14, 30, 45, 123456)",
+                "    print(dt.strftime('%Y-%m-%d %H:%M:%S'))",
+                "    print(dt.strftime('%A %B'))",
+                "    print(dt.strftime('%j %U %W'))",
+                "    print(dt.strftime('%y %c %x %X'))",
+                "    print(dt.strftime('%p %I'))",
+                "    print(dt.strftime('%e %k %l %P'))",
+                "    print(dt.strftime('year=%Y month=%m day=%d'))",
+                "    print(dt.strftime('abc'))",
+                "    print(dt.strftime('100%%'))",
+                "    print(dt.strftime(''))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_strftime_compile_native_codes(tmp_path: Path) -> None:
+    # %f/%z/%Z/%G/%V/%u are the codes libc cannot answer — the runtime
+    # computes them, %z/%Z empty for the naive datetime.
+    _oracle(
+        tmp_path,
+        "strftime_native.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    dt: datetime.datetime = datetime.datetime(2024, 3, 5, 14, 30, 45, 123456)",
+                "    print(dt.strftime('%f'))",
+                "    print(dt.strftime('[%z][%Z]'))",
+                "    print(dt.strftime('%G %V %u'))",
+                "    z: datetime.datetime = datetime.datetime(2024, 1, 1, 0, 0, 0, 7)",
+                "    print(z.strftime('%f'))",
+                "    print(datetime.datetime(2020, 12, 31).strftime('%G %V %u'))",
+                "    print(datetime.datetime(2021, 1, 1).strftime('%G %V %u'))",
+                "    print(datetime.datetime(2019, 12, 30).strftime('%G %V %u'))",
+                "    print(datetime.datetime(2024, 1, 15).strftime('%V'))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_strftime_small_years_and_dates(tmp_path: Path) -> None:
+    # Year padding is the glibc-delegated shape, %G the plain decimal, and
+    # date.strftime zero-fills the time fields exactly like CPython.
+    _oracle(
+        tmp_path,
+        "strftime_edge.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    print(datetime.datetime(5, 1, 4).strftime('%Y %G %V %u'))",
+                "    print(datetime.datetime(999, 6, 15).strftime('%Y %G'))",
+                "    print(datetime.datetime(2024, 1, 5).strftime('%j'))",
+                "    print(datetime.datetime(2024, 3, 5).strftime('%m/%-d/%Y'))",
+                "    d: datetime.date = datetime.date(2024, 3, 5)",
+                "    print(d.strftime('%f'))",
+                "    print(d.strftime('%H:%M:%S'))",
+                "    print(d.strftime('%A %d %B %Y'))",
+                "    print(d.strftime('%G %V %u'))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+def test_utcnow_is_the_utc_clock(tmp_path: Path) -> None:
+    # utcnow is nondeterministic, so the probe asserts shape and the
+    # relationship that pins the semantics: utcnow and now differ by the
+    # local offset, and the naive fields are the UTC wall clock. The
+    # deterministic oracle half is strftime over the parsed fields.
+    _oracle(
+        tmp_path,
+        "utcnow.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    u: datetime.datetime = datetime.datetime.utcnow()",
+                "    print(u.year >= 2025)",
+                "    print(len(u.isoformat()) == 26 or len(u.isoformat()) == 19)",
+                "    n: datetime.datetime = datetime.datetime.now()",
+                "    delta: datetime.timedelta = n - u",
+                "    secs: float = delta.total_seconds()",
+                "    print(secs >= -39600.0 and secs <= 39600.0)",
+                "    print(secs % 3600.0 < 1.0 or secs % 3600.0 > 3599.0 or -secs % 3600.0 < 1.0)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

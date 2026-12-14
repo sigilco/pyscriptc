@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "21051d23cecd21af5e499ff7784bdf6739c81094",
+  "commit": "b938ba072d5d43bd087f31e00b55f4ecf8b03a09",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 37,
+    "total_fences": 36,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -215,12 +215,6 @@
           "construct": "unpacking needs a tuple or list value",
           "code": "PS2002",
           "diagnostic": "unpacking needs a tuple or list value"
-        },
-        {
-          "module": "datetime",
-          "construct": "`DateTime.strftime`",
-          "code": "PS2001",
-          "diagnostic": "DateTime.strftime is not a method"
         },
         {
           "module": "pathlib",

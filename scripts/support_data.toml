@@ -340,8 +340,8 @@ no = [["non-literal format", 'y: bytes = struct.pack(s, n)', "PS2001"], ["native
 
 [[stdlib]]
 names = ["datetime"]
-ok = ['y: str = datetime.date(2020, 1, 2).isoformat()', 'y: str = datetime.datetime.now().isoformat()', 'y: float = datetime.timedelta(days=1).total_seconds()', 'y: str = datetime.datetime.fromisoformat(s).isoformat()', 'y: str = datetime.datetime.strptime(s, "%Y").isoformat()']
-no = [["timezone and tzinfo", 'y: str = datetime.timezone.utc', "PS2001"], ["utcnow", 'y: str = datetime.datetime.utcnow().isoformat()', "PS2001"], ["datetime.strftime", 'y: str = datetime.datetime(2020, 1, 2).strftime("%Y")', "PS2001"]]
+ok = ['y: str = datetime.date(2020, 1, 2).isoformat()', 'y: str = datetime.datetime.now().isoformat()', 'y: float = datetime.timedelta(days=1).total_seconds()', 'y: str = datetime.datetime.fromisoformat(s).isoformat()', 'y: str = datetime.datetime.strptime(s, "%Y").isoformat()', 'y: str = datetime.datetime(2020, 1, 2).strftime("%Y")', 'y: str = datetime.datetime.utcnow().isoformat()', "y: str = datetime.date(2020, 1, 2).strftime('%A %d %B %Y')"]
+no = [["timezone and tzinfo", 'y: str = datetime.timezone.utc', "PS2001"]]
 
 [[stdlib]]
 names = ["time"]
