@@ -3,7 +3,7 @@
     {
       "definitions": 1,
       "fenced": 1,
-      "fences": 4,
+      "fences": 5,
       "file": "__init__.py",
       "island": 0,
       "module": "pyscriptc.__init__",
@@ -32,6 +32,17 @@
       "native": 48,
       "plane": "native-ready",
       "status": "fully"
+    },
+    {
+      "definitions": 12,
+      "fenced": 6,
+      "fences": 21,
+      "file": "_runtime_model.py",
+      "island": 2,
+      "module": "pyscriptc._runtime_model",
+      "native": 4,
+      "plane": "mixed",
+      "status": "partly"
     },
     {
       "definitions": 28,
@@ -529,9 +540,9 @@
       "status": "partly"
     },
     {
-      "definitions": 38,
-      "fenced": 34,
-      "fences": 37,
+      "definitions": 40,
+      "fenced": 36,
+      "fences": 39,
       "file": "lower/_calls_more.py",
       "island": 0,
       "module": "pyscriptc.lower._calls_more",
@@ -727,9 +738,9 @@
       "status": "partly"
     },
     {
-      "definitions": 59,
-      "fenced": 45,
-      "fences": 49,
+      "definitions": 61,
+      "fenced": 47,
+      "fences": 51,
       "file": "lower/_stdlib.py",
       "island": 0,
       "module": "pyscriptc.lower._stdlib",
@@ -791,6 +802,17 @@
       "native": 14,
       "plane": "mixed",
       "status": "partly"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "lower/_typedloads.py",
+      "island": 0,
+      "module": "pyscriptc.lower._typedloads",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
     },
     {
       "definitions": 7,
@@ -1389,16 +1411,16 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 41,
-    "definitions": 2544,
+    "compatibilityModules": 42,
+    "definitions": 2562,
     "emptyModules": 1,
-    "fencedDefinitions": 1586,
-    "fences": 3444,
-    "islandDefinitions": 2,
-    "mixedModules": 77,
-    "modules": 126,
-    "nativeDefinitionShare": 0.3758,
-    "nativeDefinitions": 956,
+    "fencedDefinitions": 1598,
+    "fences": 3472,
+    "islandDefinitions": 4,
+    "mixedModules": 78,
+    "modules": 128,
+    "nativeDefinitionShare": 0.3747,
+    "nativeDefinitions": 960,
     "nativeReadyModules": 7
   },
   "target": "src/pyscriptc"
