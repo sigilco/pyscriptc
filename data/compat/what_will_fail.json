@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "cc5a17cc41e6296fec62a20fda3733459fa8d969",
+  "commit": "28316bcfb8650bd95f5eaa103c90489038c5d5db",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 36,
+    "total_fences": 38,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -164,6 +164,12 @@
       "fences": [
         {
           "module": "builtins",
+          "construct": "BENCHMARKS binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
+          "code": "PS2002",
+          "diagnostic": "BENCHMARKS binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
+        },
+        {
+          "module": "builtins",
           "construct": "Popen.communicate",
           "code": "PS2001",
           "diagnostic": "Popen.communicate is not lowered; the incremental reads replace it (issue #1345)"
@@ -209,6 +215,12 @@
           "construct": "non-constant module assignment",
           "code": "PS2002",
           "diagnostic": "a module assignment must be a constant"
+        },
+        {
+          "module": "builtins",
+          "construct": "outputfile binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
+          "code": "PS2002",
+          "diagnostic": "outputfile binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
         },
         {
           "module": "builtins",
