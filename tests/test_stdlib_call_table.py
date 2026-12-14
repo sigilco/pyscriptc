@@ -498,6 +498,7 @@ PROBES: list[Probe] = [
         "log_probe.info('dt')",
         "print(True)",
     ),
+    _p("logging", "basicConfig", "host", "print(logging.basicConfig() is None)"),
     _p("logging", "debug", "host", "print(logging.debug('dt') is None)"),
     _p("logging", "info", "host", "print(logging.info('dt') is None)"),
     _p("logging", "warning", "host", "print(logging.warning('dt') is None)"),
@@ -634,8 +635,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 202
-    assert len(PROBES) == 202
+    assert len(inventory) == 203
+    assert len(PROBES) == 203
 
 
 def _group_source(group: str) -> str:
