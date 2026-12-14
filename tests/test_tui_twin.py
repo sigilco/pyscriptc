@@ -64,9 +64,9 @@ def test_twin_importable_surface() -> None:
     try:
         import tui
 
-        for name in ("enter_raw", "exit_raw", "width", "height", "read_key"):
+        for name in ("enter_raw", "exit_raw", "width", "height", "read_key", "poll_key"):
             assert callable(getattr(tui, name)), name
-        assert sorted(tui.__all__) == ["enter_raw", "exit_raw", "height", "read_key", "width"]
+        assert sorted(tui.__all__) == ["enter_raw", "exit_raw", "height", "poll_key", "read_key", "width"]
     finally:
         sys.path.remove(str(ROOT / "src"))
 
@@ -80,6 +80,53 @@ def test_twin_size_defaults_off_tty() -> None:
     )
     assert probe.returncode == 0, probe.stderr
     assert probe.stdout.strip() == "80 24"
+
+
+def test_twin_poll_key_timeout_and_interrupt(tmp_path: Path) -> None:
+    probe = write_case(
+        tmp_path,
+        "pollprobe.py",
+        """
+import sys
+import tui
+
+tui.enter_raw()
+first: int = tui.poll_key(30)
+second: int = tui.poll_key(800)
+tui.exit_raw()
+print("first:", first, "second:", second)
+""",
+    )
+    import pty
+    import time as _time
+
+    master, slave = pty.openpty()
+    proc = subprocess.Popen(
+        [sys.executable, str(probe)],
+        stdin=slave,
+        stdout=slave,
+        stderr=slave,
+        close_fds=True,
+        env={**os.environ, "PYTHONPATH": str(ROOT / "src")},
+    )
+    os.close(slave)
+    _time.sleep(0.4)
+    os.write(master, b"x")
+    try:
+        proc.wait(timeout=4)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise AssertionError("twin poll probe hung") from None
+    out = b""
+    while True:
+        try:
+            out += os.read(master, 4096)
+        except OSError:
+            break
+    os.close(master)
+    text = out.decode("utf-8", "replace")
+    assert "first: 0" in text, text
+    assert "second: 120" in text, text
 
 
 def test_twin_pty_session_arrow_keys(tmp_path: Path) -> None:

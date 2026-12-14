@@ -7,7 +7,7 @@ spellings and lowers them to the runtime intrinsics in `runtime/ps_tui.c`.
 One contract, both worlds.
 
 Key reads answer small int keycodes: printable ascii as itself; 1000 up,
-1001 down, 1002 right, 1003 left; 1004 enter, 1005 esc, -1 eof. The
+1001 down, 1002 right, 1003 left; 1004 enter, 1005 esc, -1 eof;\npoll_key(ms) answers 0 on timeout. The
 alternate screen, the line padding and the line-diff renderer are plain
 stdout writes and stay user-side.
 """
@@ -41,10 +41,7 @@ if os.name == "posix":
             return -1
         return data[0]
 
-    def read_key() -> int:
-        c = _read_byte()
-        if c < 0:
-            return -1
+    def _key_of(c: int) -> int:
         if c != 0x1B:
             if c in (13, 10):
                 return 1004
@@ -66,6 +63,24 @@ if os.name == "posix":
                 return 1003
         return 1005
 
+    def read_key() -> int:
+        c = _read_byte()
+        if c < 0:
+            return -1
+        return _key_of(c)
+
+    def poll_key(ms: int) -> int:
+        """The animation-loop read: 0 on timeout, the keycode on input."""
+        import select
+
+        ready, _, _ = select.select([0], [], [], ms / 1000.0)
+        if not ready:
+            return 0
+        c = _read_byte()
+        if c < 0:
+            return -1
+        return _key_of(c)
+
 else:
     # The Windows half degrades exactly the way the compiled stub does:
     # raw mode is a no-op, the size answers the default, key reads eof.
@@ -77,6 +92,9 @@ else:
 
     def read_key() -> int:
         return -1
+
+    def poll_key(ms: int) -> int:
+        return 0
 
 
 def width() -> int:
@@ -93,4 +111,4 @@ def height() -> int:
         return 24
 
 
-__all__ = ["enter_raw", "exit_raw", "width", "height", "read_key"]
+__all__ = ["enter_raw", "exit_raw", "width", "height", "read_key", "poll_key"]
