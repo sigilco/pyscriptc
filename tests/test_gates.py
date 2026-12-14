@@ -66,6 +66,7 @@ QUEUE = (
     "argparse",
     "tomllib",
     "dotenv",
+    "tui",
     "yaml",
     "urllib.request",
     "urllib.error",
