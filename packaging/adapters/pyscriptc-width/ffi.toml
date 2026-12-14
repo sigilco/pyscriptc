@@ -1,0 +1,47 @@
+# pyscriptc-width: terminal cell widths from the unicode-width crate,
+# embedded through the wasm2c pipeline (issue #1881).
+#
+# The vendored widthdep.c is wasm2c output over the Rust crate compiled
+# to wasm32-unknown-unknown — a build-time-only transpile, so the adapter
+# ships no wasm runtime beyond the wasm-rt support files in vendor/.
+# The embedded sandbox costs nothing measurable at service granularity
+# (the spike measured the kernel at native speed) and the crate needs no
+# WASI imports, so no host-side shims exist.
+#
+#   width_str(text) -> int    the UAX #11 cell width of the string;
+#                             control characters count zero
+#   width_char(cp) -> int     the width of one scalar value by codepoint
+#
+# The rebuild recipe (build-time only, never at consumer compile time):
+#   cargo build --release --target wasm32-unknown-unknown   # in the crate
+#   wasm2c target/.../widthdep.wasm -o widthdep.c
+#   cp widthdep.c widthdep.h vendor/
+
+[manifest]
+module = "wcwidth"
+ps_abi = 1
+format = 1
+
+[[source]]
+path = "ps_ffi_width.c"
+
+[[source]]
+path = "vendor/widthdep.c"
+
+[[source]]
+path = "vendor/wasm-rt-impl.c"
+
+[[source]]
+path = "vendor/wasm-rt-mem-impl.c"
+
+[[fn]]
+name = "width_str"
+py = "(text: str) -> int"
+c_symbol = "ps_width_str"
+abi = "ps_width_str"
+
+[[fn]]
+name = "width_char"
+py = "(cp: int) -> int"
+c_symbol = "ps_width_char"
+abi = "ps_width_char"
