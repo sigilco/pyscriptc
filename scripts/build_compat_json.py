@@ -37,7 +37,7 @@ sys.path.insert(0, str(ROOT))
 
 from benchmarks.compat2.census import DEFAULT_SRC  # noqa: E402
 from scripts.compat_schema import HISTORY_LIMIT, ISLAND_STATUSES, SCHEMA_VERSION, validate  # noqa: E402
-from scripts.gen_support_table import evaluate  # noqa: E402
+from scripts.gen_support_table import evaluate_many, fanout  # noqa: E402
 
 from pyscriptc.coverage import build_report  # noqa: E402
 from pyscriptc.diagnostics import DIAGNOSTICS  # noqa: E402
@@ -133,11 +133,10 @@ def _generated(date: str | None) -> str:
     return _git("show", "-s", "--format=%cd", "--date=format:%Y-%m-%d", "HEAD")
 
 
-def _support_rows(data: dict[str, Any], kind: str, errors: list[str]) -> list[dict[str, Any]]:
-    """Rows for the builtins or the stdlib section."""
+def _support_rows(data: dict[str, Any], kind: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Rows for the builtins or the stdlib section, from precomputed evaluations."""
     rows: list[dict[str, Any]] = []
-    for entry in data[kind]:
-        result = evaluate(entry, kind, errors)
+    for entry, result in zip(data[kind], results, strict=True):
         names = list(entry["names"])
         label = result["label"]
         missing = result["missing"]
@@ -273,6 +272,10 @@ def _island_verdict(receipt: dict[str, Any] | None) -> str:
     return ISLAND_RUNS if receipt.get("runs") else ISLAND_BLOCKED
 
 
+def _report_tree(tree):
+    return build_report(tree)
+
+
 def _package_rows(receipts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per pinned package, measured with `pyscriptc coverage`.
 
@@ -284,10 +287,8 @@ def _package_rows(receipts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     code_counts: Counter[str] = Counter()
     code_packages: Counter[str] = Counter()
-    for tree in sorted(DEFAULT_SRC.iterdir()):
-        if not tree.is_dir():
-            continue
-        report = build_report(tree)
+    trees = [tree for tree in sorted(DEFAULT_SRC.iterdir()) if tree.is_dir()]
+    for tree, report in zip(trees, fanout(_report_tree, trees), strict=True):
         summary = report["summary"]
         roots = Counter(f["family"] for f in report["fences"] if not f["derived"])
         codes = Counter(f["code"] for f in report["fences"])
@@ -406,8 +407,13 @@ def build(
         ladder_path = DEFAULT_LADDER
     data = tomllib.loads(DATA.read_text(encoding="utf-8"))
     errors: list[str] = []
-    builtins = _support_rows(data, "builtin", errors)
-    stdlib = _support_rows(data, "stdlib", errors)
+    tasks = [(e, "builtin") for e in data["builtin"]] + [(e, "stdlib") for e in data["stdlib"]]
+    outcomes = evaluate_many(tasks)
+    split = len(data["builtin"])
+    for _, entry_errors in outcomes:
+        errors.extend(entry_errors)
+    builtins = _support_rows(data, "builtin", [row for row, _ in outcomes[:split]])
+    stdlib = _support_rows(data, "stdlib", [row for row, _ in outcomes[split:]])
     if errors:
         raise ValueError("support probe errors:\n" + "\n".join(errors))
     receipts = _island_receipts()

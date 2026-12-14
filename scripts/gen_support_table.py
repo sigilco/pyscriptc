@@ -153,15 +153,32 @@ def summary(label: str, rows: list[dict[str, Any]]) -> str:
     return f"{label}: {c[GREEN]} {GREEN} · {c[YELLOW]} {YELLOW} · {c[RED]} {RED}"
 
 
+def fanout(fn: Any, items: list[Any]) -> list[Any]:
+    """Map fn over items in input order, in a process pool when worth it.
+
+    The item work here is independent lowering/coverage runs of tens to
+    hundreds of milliseconds — pure functions of their input — so they fan
+    out over the cores; the order stays the input order either way.
+    """
+    if len(items) > 4 and (os.cpu_count() or 1) > 1:
+        from multiprocessing import Pool
+
+        with Pool(min(8, os.cpu_count() or 1)) as pool:
+            return pool.map(fn, items)
+    return [fn(item) for item in items]
+
+
+def _report_tree(tree: Path) -> dict[str, Any]:
+    return build_report(tree)
+
+
 def library_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
     pins = json.loads((ROOT / "benchmarks" / "compat" / "top100" / "pins.json").read_text())["packages"]
     versions = {p["import_name"]: (name, p["version"]) for name, p in pins.items()}
     notes: dict[str, str] = data.get("library_notes", {})
     rows = []
-    for tree in sorted(DEFAULT_SRC.iterdir()):
-        if not tree.is_dir():
-            continue
-        report = build_report(tree)
+    trees = [tree for tree in sorted(DEFAULT_SRC.iterdir()) if tree.is_dir()]
+    for tree, report in zip(trees, fanout(_report_tree, trees), strict=True):
         summ = report["summary"]
         roots = Counter(f["family"] for f in report["fences"] if not f["derived"])
         codes = Counter(f["code"] for f in report["fences"])
@@ -187,6 +204,23 @@ def library_rows(data: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _evaluate_one(task: tuple[dict[str, Any], str]) -> tuple[dict[str, Any], list[str]]:
+    entry, kind = task
+    errors: list[str] = []
+    return evaluate(entry, kind, errors), errors
+
+
+def evaluate_many(tasks: list[tuple[dict[str, Any], str]]) -> list[tuple[dict[str, Any], list[str]]]:
+    """Evaluate (entry, kind) pairs in input order, in a process pool.
+
+    Each entry's probes are independent lowering runs of a few hundred
+    milliseconds; across the table they are the whole cost of the build.
+    probe() is a pure function of its snippet, so the entries fan out over
+    the cores — the row order stays the input order either way.
+    """
+    return fanout(_evaluate_one, tasks)
+
+
 def build(date: str | None = None, pin: Path | None = None) -> tuple[dict[str, str], list[str]]:
     """Build data/compat/support.json.
 
@@ -195,9 +229,19 @@ def build(date: str | None = None, pin: Path | None = None) -> tuple[dict[str, s
     """
     data = tomllib.loads(DATA.read_text(encoding="utf-8"))
     errors: list[str] = []
-    builtins = [evaluate(e, "builtin", errors) for e in data["builtin"]]
-    stdlib = [evaluate(e, "stdlib", errors) for e in data["stdlib"]]
-    operators = [evaluate(e, "operator", errors) for e in data.get("operator", [])]
+    tasks: list[tuple[dict[str, Any], str]] = (
+        [(e, "builtin") for e in data["builtin"]]
+        + [(e, "stdlib") for e in data["stdlib"]]
+        + [(e, "operator") for e in data.get("operator", [])]
+    )
+    outcomes = evaluate_many(tasks)
+    count = len(data["builtin"])
+    mid = count + len(data["stdlib"])
+    builtins = [row for row, _ in outcomes[:count]]
+    stdlib = [row for row, _ in outcomes[count:mid]]
+    operators = [row for row, _ in outcomes[mid:]]
+    for _, entry_errors in outcomes:
+        errors.extend(entry_errors)
     listed = {n for e in data["stdlib"] for n in e["names"]}
     for module in QUEUE:
         if module not in listed:
