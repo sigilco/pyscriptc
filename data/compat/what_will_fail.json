@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "09b53c958e89ea46bdd0c0f6044b3e7707b215e3",
+  "commit": "f007324eb19af840e7011f44a3f40f8ea75a8543",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
