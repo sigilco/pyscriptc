@@ -416,7 +416,9 @@ def test_self_census_ballpark() -> None:
     # field aliases (#1838) measure 116,015, the streaming urlopen redirect
     # (#1835) rides inside that, and compile-time class-body loops (#1774)
     # measure 116,079, so the ceiling moves to 117k.
-    assert 11_000 <= census["lines"] <= 117_000
+    # The statically-applied decorator fold (#1774) measures 117,108 over
+    # the logging configuration wave, so the ceiling moves to 118k.
+    assert 11_000 <= census["lines"] <= 118_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
