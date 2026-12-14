@@ -63,11 +63,19 @@ _LAZY = {
 __all__ = sorted(_LAZY)
 
 
+# The version cache lives in a module-level private the reload machinery
+# rebinds, never in `__version__` itself: a reloaded module must resolve
+# afresh (the release stamp can arrive between import and reload), while a
+# cached `__version__` global would survive the reload and answer stale.
+_version_cache: str | None = None
+
+
 def __getattr__(name: str):
     if name == "__version__":
-        value = _resolve_version()
-        globals()[name] = value
-        return value
+        global _version_cache
+        if _version_cache is None:
+            _version_cache = _resolve_version()
+        return _version_cache
     module_name = _LAZY.get(name)
     if module_name is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
