@@ -14,12 +14,14 @@ def test_report_is_stable_across_runs() -> None:
     assert first == second
     report = json.loads(first)
     # The ndarray demo (#496) is the 30th example and has no `__main__`
-    # guard, so it counts as a module, not a script.
-    assert report["scan"]["examples"]["files"] == 34
-    assert report["scan"]["examples"]["scripts"] == 9
+    # guard, so it counts as a module, not a script. The agent loop
+    # receipt (#1837) is the 35th; its bare `main()` entry makes it the
+    # tenth script.
+    assert report["scan"]["examples"]["files"] == 35
+    assert report["scan"]["examples"]["scripts"] == 10
     assert report["scan"]["examples"]["modules"] == 25
     assert report["scan"]["corpus_scripts"]["files"] == 20
-    assert report["scan"]["total_files"] == 54
+    assert report["scan"]["total_files"] == 55
     assert report["versions"] == ["3.10", "3.11", "3.12", "3.13", "3.14"]
 
 
