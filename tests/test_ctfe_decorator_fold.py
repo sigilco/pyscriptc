@@ -467,3 +467,86 @@ def test_a_helper_reading_a_table_refuses(tmp_path: Path) -> None:
     # The read is a use outside the write-only shape: the compile-time
     # table state cannot know runtime mutations preceding the class.
     assert _erases(tmp_path, HELPER_READS_TABLE) == "0\n0\n"
+
+
+FACTORY = """
+REGISTRY: dict[str, str] = {}
+
+def register(key):
+    def decorator(cls):
+        REGISTRY[key] = cls.__name__
+        return cls
+    return decorator
+
+@register("ping")
+class Ping:
+    pass
+
+@register("pong")
+class Pong:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["ping"], REGISTRY["pong"], len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_decorator_factory_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, FACTORY)
+
+
+FACTORY_HELPERS = """
+REGISTRY: dict[str, str] = {}
+
+def _write(key: str, value: str) -> None:
+    REGISTRY[key] = value
+
+def register(prefix):
+    def decorator(cls):
+        _write(prefix, cls.__qualname__)
+        return cls
+    return decorator
+
+@register("svc")
+class Service:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["svc"])
+    return 0
+"""
+
+
+def test_a_factory_inner_calling_helpers_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, FACTORY_HELPERS)
+
+
+FACTORY_NONCONST = """
+REGISTRY: dict[str, str] = {}
+
+KEY = "ping"
+
+def register(key: str) -> object:
+    def decorator(cls: object) -> object:
+        REGISTRY[key] = "v"
+        return cls
+    return decorator
+
+@register(KEY)
+class Ping:
+    pass
+
+def probe() -> int:
+    print(len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_factory_with_a_nonconstant_argument_fences_like_master(tmp_path: Path) -> None:
+    # KEY is a module global read at the call site: the substitution only
+    # answers literal constants, so the fold refuses. A call-shaped
+    # decorator never compiled in the subset at all (the erasure only
+    # covers bare names), so the refusal is exactly the pre-fold fence.
+    _stdout, _stderr, rc = _run(tmp_path, FACTORY_NONCONST)
+    assert rc != 0
