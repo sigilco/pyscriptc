@@ -25,7 +25,6 @@ def _fence(code: str, message: str, file: str, line: int) -> dict:
 _SOURCE_A = "import os\n\ndata = open('x')\n\n\ndef use_it() -> None:\n    print(data)\n"
 
 
-
 def _read_source_a(_file: object) -> str:
     return _SOURCE_A
 
