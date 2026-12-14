@@ -34,6 +34,12 @@
       "status": "fully"
     },
     {
+      "file": "_runtime_model.py",
+      "module": "pyscriptc._runtime_model",
+      "plane": "compatibility",
+      "status": "unassessed"
+    },
+    {
       "definitions": 28,
       "fenced": 24,
       "fences": 48,
@@ -782,6 +788,12 @@
       "status": "partly"
     },
     {
+      "file": "lower/_typedloads.py",
+      "module": "pyscriptc.lower._typedloads",
+      "plane": "compatibility",
+      "status": "unassessed"
+    },
+    {
       "definitions": 7,
       "fenced": 6,
       "fences": 143,
@@ -1378,17 +1390,17 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 42,
+    "compatibilityModules": 44,
     "definitions": 2493,
     "emptyModules": 1,
     "fencedDefinitions": 1492,
     "fences": 2517,
     "islandDefinitions": 0,
     "mixedModules": 75,
-    "modules": 125,
+    "modules": 127,
     "nativeDefinitionShare": 0.4015,
     "nativeDefinitions": 1001,
     "nativeReadyModules": 7
   },
-  "target": "src/pyscriptc"
+  "target": "wasm32-wasi-musl"
 }

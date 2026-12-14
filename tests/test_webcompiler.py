@@ -170,7 +170,7 @@ def test_target_resource_loads_from_zipimport(tmp_path: Path, monkeypatch) -> No
     source_root = Path(__file__).resolve().parents[1] / "src" / "pyscriptc"
     archive = tmp_path / "pyscriptc-resource.zip"
     with zipfile.ZipFile(archive, "w") as zf:
-        for name in ("__init__.py", "target.py", "target.json"):
+        for name in ("__init__.py", "target.py", "target.json", "_runtime_model.py"):
             zf.write(source_root / name, f"pyscriptc/{name}")
     monkeypatch.syspath_prepend(str(archive))
     for name in list(sys.modules):
