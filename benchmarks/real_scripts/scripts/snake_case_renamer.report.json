@@ -1,0 +1,30 @@
+{
+  "target": "/home/ubuntu/.worktrees/pyscriptc-cascade/benchmarks/real_scripts/scripts/snake_case_renamer.py",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "generate_unique_name": "native",
+      "rename_files_and_folders": "native",
+      "main": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "generate_unique_name": "native",
+      "rename_files_and_folders": "native",
+      "main": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

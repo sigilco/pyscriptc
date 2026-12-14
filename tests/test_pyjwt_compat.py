@@ -70,10 +70,14 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # only the test's failure used to trigger.
     # 60 after the bare-Any erasure (#1820): the vendored tree's two bare
     # `Any` annotation fences erase onto the tagged dynamic value.
+    # 61 after the binding-site fence (#1866): `_PEM_MARKER_RE` joins its
+    # pattern at runtime, so no binding path can carry it and the compile
+    # already failed on the use-site symptoms; the count grows by the one
+    # honest root the cascade was missing.
     # Shrinking means a backlog lowering cleared fences here; update the pin
     # when that happens. `compile` prints at most 3 root fences and counts the rest.
     assert proc.stderr.count("PS") == 3
-    assert "(and 60 more fences)" in proc.stderr
+    assert "(and 61 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh

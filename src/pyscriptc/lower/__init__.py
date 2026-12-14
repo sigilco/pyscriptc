@@ -1912,22 +1912,26 @@ class Lowerer(
         self.prelude = []
         self.function = "__module__"
         try:
-            entry_inits = [
-                (name, slot)
-                for name, slot in self.global_slots.items()
-                if slot.get("entry_init") and slot.get("entry_stmt") is not None
-            ]
-            for name, slot in entry_inits:
-                stmt = slot["entry_stmt"]
-                try:
-                    self._bind_entry_init_slot(name, stmt)
-                except Fence as exc:
-                    fences.append(exc)
-                fences.extend(self.caught)
-                self.caught = []
+            # Slot typing and deferred binds interleave in source order: a
+            # slot's value may read another module slot (the scan's
+            # dependency propagation, issue #1866), so the bind that types
+            # the dependency must run before the dependent's typing reads
+            # it. Independent slots are order-insensitive either way.
+            work: list[tuple[int, str, Any]] = []
+            for name, slot in self.global_slots.items():
+                if slot.get("entry_init") and slot.get("entry_stmt") is not None:
+                    stmt = slot["entry_stmt"]
+                    work.append((stmt.lineno, "entry_init", (name, stmt)))
             for stmt in self.deferred_module:
+                work.append((stmt.lineno, "deferred", stmt))
+            work.sort(key=lambda item: item[0])
+            for _lineno, kind, payload in work:
                 try:
-                    self._bind_callable_global(stmt, fences)
+                    if kind == "entry_init":
+                        name, stmt = payload
+                        self._bind_entry_init_slot(name, stmt)
+                    else:
+                        self._bind_callable_global(payload, fences)
                 except Fence as exc:
                     fences.append(exc)
                 fences.extend(self.caught)
@@ -2169,6 +2173,35 @@ class Lowerer(
         every other reader in source order, no slot and no deferral.
         """
         script_line = self._script_line
+
+        def _mark(stmt: ast.stmt, entry_init: bool) -> None:
+            target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+            name = target.id
+            slot = self.global_slots.get(name)
+            if slot is None:
+                # The `call` marker tells the ordinary binding path that
+                # this slot belongs to a module call assign: the slot is
+                # filled by the deferred pass, so the `global`-slot branch
+                # (which only accepts a str or int constant) must not
+                # claim it.
+                slot = self.global_slots[name] = {"type": None, "active": False, "call": True}
+            elif not slot.get("type"):
+                slot["call"] = True
+            if entry_init:
+                # The entry-init marker carries the statement so the
+                # deferred pass can type and activate the slot without the
+                # constructor hoist: the entry lowering writes the slot at
+                # the textual position instead (#1715).
+                slot["entry_init"] = True
+                slot["entry_stmt"] = stmt
+
+        call_assigns: dict[str, ast.stmt] = {}
+        for stmt in statements:
+            if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                continue
+            target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+            if isinstance(target, ast.Name) and isinstance(stmt.value, ast.Call):
+                call_assigns.setdefault(target.id, stmt)
         for stmt in statements:
             if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
                 continue
@@ -2199,24 +2232,48 @@ class Lowerer(
                 # runtime slot: the Pattern has no runtime state, and the
                 # constant path already carries it.
                 continue
-            name = target.id
-            slot = self.global_slots.get(name)
-            if slot is None:
-                # The `call` marker tells the ordinary binding path that
-                # this slot belongs to a module call assign: the slot is
-                # filled by the deferred pass, so the `global`-slot branch
-                # (which only accepts a str or int constant) must not
-                # claim it.
-                slot = self.global_slots[name] = {"type": None, "active": False, "call": True}
-            elif not slot.get("type"):
-                slot["call"] = True
-            if entry_init:
-                # The entry-init marker carries the statement so the
-                # deferred pass can type and activate the slot without the
-                # constructor hoist: the entry lowering writes the slot at
-                # the textual position instead (#1715).
-                slot["entry_init"] = True
-                slot["entry_stmt"] = stmt
+            _mark(stmt, entry_init)
+
+        # Dependency transitivity (issue #1866): a slot-bound assign's value
+        # evaluates in the deferred pass, where the entry's locals do not
+        # exist. Every module-level call assign its right-hand side reads
+        # must take the slot path as well, or the dependency never binds
+        # anywhere the read can resolve - silently, no fence at its own
+        # binding site - and the first visible fence is the use-site symptom
+        # "X is not a local or parameter". `parser = argparse.ArgumentParser()`
+        # read by the slot-bound `args = parser.parse_args()` is the
+        # mass-market shape. The propagation iterates to a fixed point so
+        # chains (`c` reads `b`, `b` reads `a`) mark every link.
+        changed = True
+        while changed:
+            changed = False
+            for stmt in statements:
+                if not isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                    continue
+                target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+                if not isinstance(target, ast.Name):
+                    continue
+                slot = self.global_slots.get(target.id)
+                if slot is None or not slot.get("call") or stmt.value is None:
+                    continue
+                for node in ast.walk(stmt.value):
+                    if not (isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)):
+                        continue
+                    if node.id == target.id:
+                        continue
+                    dep = call_assigns.get(node.id)
+                    if dep is None or not isinstance(dep.value, ast.Call):
+                        continue
+                    if _is_re_compile_pattern(dep.value):
+                        continue
+                    dep_slot = self.global_slots.get(node.id)
+                    if dep_slot is not None and dep_slot.get("call"):
+                        continue
+                    dep_entry_init = (script_line is not None and dep.lineno >= script_line) or id(
+                        dep
+                    ) in self._guard_stmts
+                    _mark(dep, dep_entry_init)
+                    changed = True
 
     def _call_assign_has_body_read(self, name: str, statements: list[ast.stmt]) -> bool:
         """True when a function or class body reads `name` (loaded, not stored).
