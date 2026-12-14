@@ -681,6 +681,29 @@ EXEC_FUEL = 20000
 EXEC_DEPTH = 64
 
 
+class ClassToken:
+    """A compile-time token standing for a class object in the executor's
+    value domain (issue #1774, the decorator fold's enabling slice).
+
+    Classes aren't values in the subset, so no spelled expression evaluates
+    to one: tokens enter exactly one way — a consumer invoking a statically
+    applied class decorator synthesizes the token for the class being
+    created. The executor only handles tokens, never creates them. The
+    token is pure compile-time datum: it never crosses into emitted code
+    (materialize has no spelling for it, structurally), and equality is
+    object identity, matching CPython's class-object semantics.
+    """
+
+    __slots__ = ("name", "qualname", "record")
+
+    def __init__(self, name: str, qualname: str | None = None, record: Any = None) -> None:
+        self.name = name
+        self.qualname = qualname if qualname is not None else name
+        # The class's static record, for consumers that need more than the
+        # name strings. Never read by the executor itself.
+        self.record = record
+
+
 class ExecEnv:
     """One invocation's mutable store: the locals of the frame, the table
     of evaluatable functions, and the shared fuel/depth budget state."""
@@ -774,6 +797,20 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
             # A miss raises at runtime and the program may catch it — no
             # error folding, so the execution refuses whole.
             return MISSING
+    if kind == "attr":
+        owner = evaluate_in(node.get("value"), env)
+        if owner is MISSING:
+            return MISSING
+        if isinstance(owner, ClassToken):
+            # The registration-key shapes the decorator fold needs first.
+            attr = node.get("name", "")
+            if attr == "__name__":
+                return owner.name
+            if attr == "__qualname__":
+                return owner.qualname
+        # Instance attribute reads have no compile-time meaning yet: the
+        # executor's values are plain containers, not objects.
+        return MISSING
     if kind == "call":
         return _eval_call(node, env)
     return MISSING
@@ -867,6 +904,21 @@ def _eval_in_closed(node: Any, env: ExecEnv) -> Any:
     return MISSING
 
 
+def _mentions_token(value: Any, depth: int = 0) -> bool:
+    """Whether a token hides anywhere inside a compile-time value — the
+    str() guard, since the host repr of a token is not a runtime spelling."""
+
+    if depth > 16:
+        return True
+    if isinstance(value, ClassToken):
+        return True
+    if isinstance(value, (list, tuple)):
+        return any(_mentions_token(item, depth + 1) for item in value)
+    if isinstance(value, dict):
+        return any(_mentions_token(k, depth + 1) or _mentions_token(v, depth + 1) for k, v in value.items())
+    return False
+
+
 def _eval_call(node: Any, env: ExecEnv) -> Any:
     callee = node.get("callee", {})
     args = []
@@ -892,7 +944,7 @@ def _eval_call(node: Any, env: ExecEnv) -> Any:
                 return MISSING
         if name == "len" and len(args) == 1 and isinstance(args[0], (str, bytes, list, tuple, dict)):
             return len(args[0])
-        if name == "str" and len(args) == 1:
+        if name == "str" and len(args) == 1 and not _mentions_token(args[0]):
             return str(args[0])
         if name == "int" and len(args) == 1 and isinstance(args[0], (int, bool)):
             return int(args[0])
