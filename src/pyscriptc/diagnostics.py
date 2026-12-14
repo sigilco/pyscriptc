@@ -11,6 +11,14 @@ class Diagnostic:
     title: str
     why: str
     fix: str
+    # Recipe depth (issue #1863): `kind` classifies the rewrite the entry
+    # carries - "respell" for a byte-exact rewrite of user code outside the
+    # subset, "workaround" for a byte-exact alternative spelling around a
+    # compiler gap, "blocked" when no recipe exists and the honest move is to
+    # stop. `before`/`after` carry the validated rewrite pair.
+    kind: str = ""
+    before: str = ""
+    after: str = ""
 
 
 _ENTRIES = (
@@ -70,14 +78,23 @@ _ENTRIES = (
         ),
         (
             "Annotate the name with int, float, bool, str, bytes, list[T], dict[K, V], "
-            "tuple[...], or a class the compiler takes."
+            "tuple[...], or a class the compiler takes. File objects annotate as "
+            "typing.TextIO; class instances as their class. Never object or Any - those do not lower."
         ),
+        kind="respell",
+        before="def process(stream, state):\n    ...",
+        after="def process(stream: TextIO, state: State):\n    ...",
     ),
     Diagnostic(
         "PS1003",
         "type mismatch",
         "An operation received a type the compiler does not accept for it.",
-        "Convert the operand explicitly, for example int(flag) before math calls.",
+        "Convert the operand explicitly, for example int(flag) before math calls. "
+        "For dict entries mixing int and float literals, unify the literals to one numeric type - "
+        "1 and 1.0 multiply identically; when the int-ness matters (int division, %), convert at the use site instead.",
+        kind="respell",
+        before='table = {"Bytes": 1, "Kilobytes": 1 / 1024}',
+        after='table = {"Bytes": 1.0, "Kilobytes": 1 / 1024}',
     ),
     Diagnostic(
         "PS1004",
@@ -232,13 +249,23 @@ _ENTRIES = (
         "construct not supported",
         "A statement, expression, import, or definition has no compiled form. Dynamic forms such "
         "as an annotation read at run time are runtime reflection and cannot be compiled natively.",
-        "Rewrite it with the typed idiom the message names, or compile with --fallback=cpython.",
+        "Rewrite it with the typed idiom the message names, or compile with --fallback=cpython. "
+        "When the message reads `X is not a local or parameter`, do not edit the read site: find where X "
+        "is assigned. If the assignment carries its own fence, fix that first - the read-site fences are "
+        "symptoms and clear when the root clears. If the assignment compiles clean, X is bound in a form "
+        "the subset cannot see (tuple unpacking, with...as, a for target) - rewrite it in the annotated simple form.",
     ),
     Diagnostic(
         "PS2003",
         "call arguments not supported",
         "A call has keyword arguments, or the wrong number of arguments, for the form the compiler takes.",
-        "Pass positional arguments in the arity the compiler takes.",
+        "Pass positional arguments in the arity the compiler takes. "
+        "For input(prompt), print the prompt first - byte-exact, since input writes the prompt with no newline. "
+        "For argparse keyword shapes (store_true, nargs), a manual sys.argv loop compiles today; keep the same "
+        "usage and error strings and sys.exit codes for byte-exactness.",
+        kind="workaround",
+        before='name = input("what? ")',
+        after='print("what? ", end="")\nname = input()',
     ),
     Diagnostic(
         "PS2004",
@@ -660,4 +687,25 @@ def explain(code: str) -> str | None:
     entry = DIAGNOSTICS.get(code.upper())
     if entry is None:
         return None
-    return f"{entry.code}: {entry.title}\n\nWhy: {entry.why}\n\nFix: {entry.fix}"
+    text = f"{entry.code}: {entry.title}\n\nWhy: {entry.why}\n\nFix: {entry.fix}"
+    if entry.before:
+        label = {"respell": "Respell", "workaround": "Workaround", "blocked": "Blocked"}.get(entry.kind, "Rewrite")
+        before = "\n".join("    " + line for line in entry.before.splitlines())
+        after = "\n".join("    " + line for line in entry.after.splitlines())
+        text += f"\n\n{label} - before:\n{before}\nAfter:\n{after}"
+    return text
+
+
+def explain_json(code: str) -> dict[str, str] | None:
+    entry = DIAGNOSTICS.get(code.upper())
+    if entry is None:
+        return None
+    return {
+        "code": entry.code,
+        "title": entry.title,
+        "why": entry.why,
+        "fix": entry.fix,
+        "kind": entry.kind,
+        "before": entry.before,
+        "after": entry.after,
+    }

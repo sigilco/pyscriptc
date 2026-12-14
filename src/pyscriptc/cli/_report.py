@@ -497,7 +497,12 @@ def explain_cmd(args: argparse.Namespace) -> int:
         print(f"unknown diagnostic code: {args.code}", file=sys.stderr)
         _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="unknown-code"))
         return 2
-    print(text)
+    if getattr(args, "json", False):
+        import json as _json
+
+        print(_json.dumps(_cli().explain_json(args.code), indent=2))
+    else:
+        print(text)
     _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="ok"))
     return 0
 
