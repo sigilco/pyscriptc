@@ -923,6 +923,14 @@ class Lowerer(
             names = getattr(self, "typed_loads_names", None) or {}
             names.update(generated)
             self.typed_loads_names = names
+        # The db veneer desugars before the compat imports drop: the rewrite
+        # reads the same binding table and extends it for the synthesized
+        # helpers' typed_loads spelling (issue #1872).
+        from pyscriptc.lower._dbquery import rewrite_db_queries
+
+        db_names = getattr(self, "typed_loads_names", None) or {}
+        tree, _added_json = rewrite_db_queries(tree, db_names)
+        self.typed_loads_names = db_names
         return rewrite_compat_imports(tree)
 
     def _ir_name(self, name: str) -> str:

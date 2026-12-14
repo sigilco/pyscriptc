@@ -10,6 +10,15 @@ import importlib as _importlib
 from typing import TYPE_CHECKING as _TYPE_CHECKING
 
 if _TYPE_CHECKING:
+    from pyscriptc._runtime_db import (
+        db_execute as db_execute,
+    )
+    from pyscriptc._runtime_db import (
+        db_query as db_query,
+    )
+    from pyscriptc._runtime_db import (
+        db_query_one as db_query_one,
+    )
     from pyscriptc._runtime_model import (
         AfterValidator as AfterValidator,
     )
@@ -56,6 +65,9 @@ def _resolve_version() -> str:
 _LAZY = {
     "AfterValidator": "pyscriptc._runtime_model",
     "Field": "pyscriptc._runtime_model",
+    "db_execute": "pyscriptc._runtime_db",
+    "db_query": "pyscriptc._runtime_db",
+    "db_query_one": "pyscriptc._runtime_db",
     "typed_dumps": "pyscriptc._runtime_model",
     "typed_loads": "pyscriptc._runtime_model",
 }
