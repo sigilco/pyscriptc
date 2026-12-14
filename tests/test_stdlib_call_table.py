@@ -186,6 +186,7 @@ PROBES: list[Probe] = [
     _p("datetime", "date.fromordinal", "datetime", "print(datetime.date.fromordinal(737000).isoformat())"),
     _p("datetime", "date.fromtimestamp", "datetime", "print(datetime.date.fromtimestamp(0.0).isoformat())"),
     _p("datetime", "datetime.now", "datetime", "print(datetime.datetime.now().year > 2020)"),
+    _p("datetime", "datetime.utcnow", "datetime", "print(datetime.datetime.utcnow().year > 2020)"),
     _p(
         "datetime",
         "datetime.fromisoformat",
