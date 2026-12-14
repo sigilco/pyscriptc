@@ -202,6 +202,14 @@ no = [
 ]
 
 [[stdlib]]
+names = ["tui"]
+ok = ['w: int = tui.width()', 'h: int = tui.height()', 'k: int = tui.read_key()', 'tui.enter_raw()', 'tui.exit_raw()']
+no = [
+    ["arguments on the intrinsics", 'w: int = tui.width(1)', "PS2003"],
+    ["other tui members", 'tui.fullscreen()', "PS2001"],
+]
+
+[[stdlib]]
 names = ["yaml"]
 imports = ["yaml"]
 ok = ['y: dict[str, int] = yaml.safe_load(s)']
