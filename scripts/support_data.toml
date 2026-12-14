@@ -553,8 +553,8 @@ q.put(True)''', "PS2002"],
 
 [[stdlib]]
 names = ["logging"]
-ok = ['logging.info(s)', 'logging.error(s)', 'y: int = logging.INFO', 'logging.getLogger(s).info(s)']
-no = [["basicConfig(level=...)", 'logging.basicConfig(level=logging.INFO)', "PS2003"], ["format args (`logging.info(fmt, a)`)", 'logging.info("a %s", s)', "PS2003"], ["exception, handlers (StreamHandler)", 'logging.exception(s)', "PS2001"]]
+ok = ['logging.info(s)', 'logging.error(s)', 'y: int = logging.INFO', 'logging.getLogger(s).info(s)', 'logging.basicConfig(level=logging.INFO)', "logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')"]
+no = [["format args (`logging.info(fmt, a)`)", 'logging.info("a %s", s)', "PS2003"], ["exception, handlers (StreamHandler)", 'logging.exception(s)', "PS2001"]]
 
 [[stdlib]]
 names = ["asyncio"]

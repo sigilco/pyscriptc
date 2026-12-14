@@ -155,9 +155,185 @@ def probe() -> int:
     assert mod["fences"] == []
 
 
+def test_basic_config_level_and_format_match_cpython(tmp_path: Path) -> None:
+    native, oracle = _run_both(
+        tmp_path,
+        "logcfg.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.basicConfig(level=logging.DEBUG, format='%(levelname)s %(name)s: %(message)s')",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.debug('dbg')",
+            "    log.info('inf')",
+            "    log.warning('careful')",
+            "    log.error('bad')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+    )
+    assert native == oracle
+    assert native.splitlines() == [
+        "DEBUG app: dbg",
+        "INFO app: inf",
+        "WARNING app: careful",
+        "ERROR app: bad",
+    ]
+
+
+def test_basic_config_level_only_uses_basic_format(tmp_path: Path) -> None:
+    native, oracle = _run_both(
+        tmp_path,
+        "logcfglevel.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.basicConfig(level=logging.ERROR)",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.warning('quiet')",
+            "    log.error('loud')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+    )
+    assert native == oracle
+    assert native.splitlines() == ["ERROR:app:loud"]
+
+
+def test_basic_config_percent_escape_matches_cpython(tmp_path: Path) -> None:
+    native, oracle = _run_both(
+        tmp_path,
+        "logpctpct.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.basicConfig(format='100%% %(levelname)s %(message)s')",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.error('pct')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+    )
+    assert native == oracle
+    assert native.splitlines() == ["100% ERROR pct"]
+
+
+def test_basic_config_second_call_is_a_noop(tmp_path: Path) -> None:
+    native, oracle = _run_both(
+        tmp_path,
+        "logcfgtwice.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.basicConfig(level=logging.ERROR)",
+            "    logging.basicConfig(level=logging.DEBUG)",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.info('still quiet')",
+            "    log.error('still loud')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+    )
+    assert native == oracle
+    assert native.splitlines() == ["ERROR:app:still loud"]
+
+
+def test_basic_config_reaches_the_module_level_island(tmp_path: Path) -> None:
+    native, oracle = _run_both(
+        tmp_path,
+        "logcfgmod.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.basicConfig(level=logging.INFO, format='%(levelname)s %(message)s')",
+            "    logging.info('module-info')",
+            "    logging.warning('module-warn')",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.info('logger-info')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+        extra=["--allow-host-libpython"],
+    )
+    assert native == oracle
+    assert native.splitlines() == ["INFO module-info", "WARNING module-warn", "INFO logger-info"]
+
+
+def test_module_level_call_implies_configuration(tmp_path: Path) -> None:
+    # CPython's module-level convenience call runs an implicit basicConfig:
+    # the root logger gains a BASIC_FORMAT handler, so the native logger that
+    # records afterwards prints through the same format in both worlds.
+    native, oracle = _run_both(
+        tmp_path,
+        "logimplicit.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    logging.error('mod-first')",
+            "    log: logging.Logger = logging.getLogger('app')",
+            "    log.error('native-second')",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+        extra=["--allow-host-libpython"],
+    )
+    assert native == oracle
+    assert native.splitlines() == ["ERROR:root:mod-first", "ERROR:app:native-second"]
+
+
+def test_basic_config_fences(tmp_path: Path) -> None:
+    cases = [
+        ("cfgpos.py", "logging.basicConfig(logging.DEBUG)", "logging.basicConfig is keyword-only"),
+        ("cfgfile.py", "logging.basicConfig(filename='x.log')", "logging.basicConfig lowers level and format only"),
+        ("cfgvar.py", "logging.basicConfig(format=fmt)", "logging.basicConfig format is a str constant"),
+        (
+            "cfgkey.py",
+            "logging.basicConfig(format='%(filename)s %(message)s')",
+            "logging format key filename is not lowered",
+        ),
+    ]
+    for name, expr, text in cases:
+        source = f"import logging\ndef probe() -> int:\n    fmt: str = '%(message)s'\n    {expr}\n    return 1\n"
+        path = write_case(tmp_path, name, source)
+        got = run_cli(
+            "compile",
+            str(path),
+            "--skip-check",
+            "--emit",
+            "llvm",
+            "-o",
+            str(tmp_path / f"{name}.ll"),
+        )
+        assert got.returncode != 0, name
+        assert text in got.stderr, (name, got.stderr)
+
+
 def test_other_logging_names_stay_fenced(tmp_path: Path) -> None:
     cases = [
-        ("config.py", "logging.basicConfig", "logging.basicConfig is not in the lowered subset of logging"),
         ("handler.py", "logging.Handler", "logging.Handler is not in the lowered subset of logging"),
         ("level.py", "log.setLevel(10)", "Logger.setLevel is not a method"),
     ]

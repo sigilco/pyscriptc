@@ -825,12 +825,69 @@ void ps_island_cleandoc(int64_t n, const char *s, PsBuf *out) {
     ps_island_done();
 }
 
+extern int ps_log_config_state(int64_t *level, const char **fmt, int64_t *fmtlen);
+
+/* basicConfig recorded in the native runtime applies to the island's root
+   logger the first time a module-level record crosses, so the two worlds
+   read one configuration. The island's own basicConfig carries CPython's
+   exact semantics, including the no-op once handlers exist. */
+static int ps_island_log_configured = 0;
+
+static void ps_island_log_apply_config(void) {
+    int64_t level;
+    int64_t fmtlen;
+    const char *fmt;
+    PyObject *mod;
+    PyObject *fn;
+    PyObject *args;
+    PyObject *kwargs;
+    if (ps_island_log_configured) {
+        return;
+    }
+    if (!ps_log_config_state(&level, &fmt, &fmtlen)) {
+        /* No explicit basicConfig: the island's convenience call runs the
+           implicit one itself, so mark the native side to match. An explicit
+           basicConfig after this point is a no-op in both worlds, the same
+           rule CPython's handlers-already-exist check gives. */
+        extern void ps_log_implicit_config(void);
+        ps_log_implicit_config();
+        ps_island_log_configured = 1;
+        return;
+    }
+    ps_island_log_configured = 1;
+    mod = ps_import("logging");
+    fn = PyObject_GetAttrString(mod, "basicConfig");
+    Py_DECREF(mod);
+    if (fn == NULL) {
+        ps_island_fail();
+    }
+    args = PyTuple_New(0);
+    kwargs = PyDict_New();
+    PyObject *levelnum = PyLong_FromLongLong(level);
+    PyDict_SetItemString(kwargs, "level", levelnum);
+    Py_DECREF(levelnum);
+    if (fmt != NULL) {
+        PyObject *fmtstr = PyUnicode_FromStringAndSize(fmt, (Py_ssize_t)fmtlen);
+        PyDict_SetItemString(kwargs, "format", fmtstr);
+        Py_DECREF(fmtstr);
+    }
+    PyObject *result = PyObject_Call(fn, args, kwargs);
+    Py_DECREF(fn);
+    Py_DECREF(args);
+    Py_DECREF(kwargs);
+    if (result == NULL) {
+        ps_island_fail();
+    }
+    Py_DECREF(result);
+}
+
 static void ps_island_log(const char *level, int64_t n, const char *s) {
     PyObject *mod;
     PyObject *fn;
     PyObject *text;
     PyObject *result;
     ps_island_ensure();
+    ps_island_log_apply_config();
     mod = ps_import("logging");
     fn = PyObject_GetAttrString(mod, level);
     Py_DECREF(mod);
