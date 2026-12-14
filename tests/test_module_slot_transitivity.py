@@ -114,10 +114,5 @@ def test_entry_only_assign_without_slot_dependents_stays_in_the_entry(tmp_path: 
     differential(
         tmp_path,
         "entryonly.py",
-        (
-            ENGINE
-            + "\nengine = Engine()\n"
-            + "power = engine.level()\n"
-            + "print(power)\n"
-        ),
+        (ENGINE + "\nengine = Engine()\n" + "power = engine.level()\n" + "print(power)\n"),
     )
