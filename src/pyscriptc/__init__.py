@@ -1,7 +1,15 @@
-"""Spike compiler: CPython ast to a Python typed IR to LLVM."""
+"""Spike compiler: CPython ast to a Python typed IR to LLVM.
+
+The package doubles as the pure-Python half of the compile-native model
+layer: `typed_loads`, `Field` and `AfterValidator` run as ordinary Python
+here, and the compiler recognizes the identical spellings and lowers them
+natively — the same file behaves the same in both worlds.
+"""
 
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import version as _metadata_version
+
+from pyscriptc._runtime_model import AfterValidator, Field, typed_dumps, typed_loads
 
 
 def _resolve_version() -> str:
@@ -25,3 +33,5 @@ def _resolve_version() -> str:
 
 
 __version__ = _resolve_version()
+
+__all__ = ["AfterValidator", "Field", "typed_dumps", "typed_loads"]

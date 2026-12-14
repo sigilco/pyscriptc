@@ -911,8 +911,9 @@ class Lowerer(
         """
         _erase_bare_final(tree)
         from pyscriptc.lower._service import rewrite_serve
+        from pyscriptc.lower._typedloads import rewrite_compat_imports
 
-        return rewrite_serve(tree, self.filename)
+        return rewrite_compat_imports(rewrite_serve(tree, self.filename))
 
     def _ir_name(self, name: str) -> str:
         if self.module_name:

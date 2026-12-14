@@ -24,10 +24,12 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import (
+    _assign,
     _const_none,
     _const_str,
     _mk_span,
     _mk_type,
+    _name,
     _node_type,
     _node_type_kind,
     _show,
@@ -302,6 +304,75 @@ class CallsMoreMixin:
             return
         if not types_equal(got, want):
             self.fail(node, "PS1003", f"{what} argument is {_show(got)}, expected {_show(want)}")
+
+    def _typed_loads_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`typed_loads(Model, text)` — the explicit typed-parse spelling.
+
+        The compile-native layer's honest shape: the model type is an
+        ordinary first argument the compiler resolves statically, not an
+        annotation binding CPython semantics cannot see. Under CPython the
+        same call runs the pure-Python hydrate in the pyscriptc package;
+        the compiler lowers it through the same machinery the json codec's
+        typed parse uses, so the wire semantics are one contract.
+
+        Validators travel with the parse, not the assignment: the value is
+        the same whether it lands in a variable, feeds a call or stands as
+        a bare expression, so a validated model parses into a prelude temp
+        and the `AfterValidator` weave runs before the temp answers as the
+        expression value.
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", "typed_loads takes positional arguments only")
+        if len(node.args) != 2:
+            self.fail(node, "PS2003", "typed_loads expects 2 argument(s): the model class and the document")
+        model_arg = node.args[0]
+        if not isinstance(model_arg, ast.Name):
+            self.fail(node, "PS2002", "typed_loads model is a bare class name; a computed type token is not lowered")
+        expect = self._annotation(model_arg)
+        if _type_kind(expect) != "class":
+            self.fail(
+                node,
+                "PS1003",
+                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class",
+            )
+        expect = self._json_codec_type(expect)
+        self._json_type(node, expect, "typed_loads", root=True)
+        text = self._expr(node.args[1])
+        if _node_type_kind(text) not in {"str", "bytes"}:
+            self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
+        parse = _mod_call("json", "loads", [text], expect, span)
+        record = self.classes.get(str(expect.get("name") or ""))
+        validated = False
+        for field in (record or {}).get("fields", []):
+            for entry in field.get("annotated") or []:
+                if isinstance(entry, dict) and str(entry.get("name") or "").rsplit(".", 1)[-1] == "AfterValidator":
+                    validated = True
+        if not validated:
+            return parse
+        temp = self._temp("tlmodel")
+        self.locals[temp] = expect
+        self.prelude.append(_assign(temp, parse, span))
+        for woven in self._json_validator_weave(temp, parse, node):
+            self.prelude.append(woven)
+        return _name(temp, expect, span)
+
+    def _typed_dumps_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`typed_dumps(model)` — the explicit model-writer spelling.
+
+        json.dumps of a dataclass instance is a TypeError under CPython, so
+        the compile-native writer spells explicitly; the same call runs the
+        pure-Python serializer in the pyscriptc package interpreted, and
+        both answer byte-identical text off the one table.
+        """
+        if node.keywords:
+            self.fail(node, "PS2003", "typed_dumps takes positional arguments only")
+        if len(node.args) != 1:
+            self.fail(node, "PS2003", "typed_dumps expects 1 argument(s): the model instance")
+        arg = self._expr(node.args[0])
+        if _node_type_kind(arg) != "class":
+            self.fail(node, "PS1003", "typed_dumps argument is " + _show(arg["type"]) + ", expected a model instance")
+        self._json_type(node, arg["type"], "typed_dumps", root=True)
+        return _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
 
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if len(node.args) != 1:
@@ -797,7 +868,28 @@ class CallsMoreMixin:
                     pairs.append((str(field["name"]), str(vargs[0]["$ref"])))
         out: list[dict[str, Any]] = []
         for fname, fnname in pairs:
-            tree = ast.parse(f"{target}.{fname} = {fnname}({target}.{fname})", mode="exec").body[0]
+            # Built as nodes, not parsed text: the target may be a compiler
+            # temp whose name is not a valid Python identifier.
+            tree = ast.Assign(
+                targets=[
+                    ast.Attribute(
+                        value=ast.Name(id=target, ctx=ast.Load()),
+                        attr=fname,
+                        ctx=ast.Store(),
+                    )
+                ],
+                value=ast.Call(
+                    func=ast.Name(id=fnname, ctx=ast.Load()),
+                    args=[
+                        ast.Attribute(
+                            value=ast.Name(id=target, ctx=ast.Load()),
+                            attr=fname,
+                            ctx=ast.Load(),
+                        )
+                    ],
+                    keywords=[],
+                ),
+            )
             for child in ast.walk(tree):
                 child.lineno = getattr(stmt, "lineno", 1)
                 child.end_lineno = getattr(stmt, "end_lineno", child.lineno)
