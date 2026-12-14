@@ -186,6 +186,7 @@ PROBES: list[Probe] = [
     _p("datetime", "date.fromordinal", "datetime", "print(datetime.date.fromordinal(737000).isoformat())"),
     _p("datetime", "date.fromtimestamp", "datetime", "print(datetime.date.fromtimestamp(0.0).isoformat())"),
     _p("datetime", "datetime.now", "datetime", "print(datetime.datetime.now().year > 2020)"),
+    _p("datetime", "datetime.utcnow", "datetime", "print(datetime.datetime.utcnow().year > 2020)"),
     _p(
         "datetime",
         "datetime.fromisoformat",
@@ -635,8 +636,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 203
-    assert len(PROBES) == 203
+    assert len(inventory) == 204
+    assert len(PROBES) == 204
 
 
 def _group_source(group: str) -> str:

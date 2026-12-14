@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "13e48709812229726b1c581c5b21a54356b57cb5",
+  "commit": "0515cc81c58e5d6a5e048d1b196b1054ccf59c4f",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -319,7 +319,7 @@
       "label": "`datetime`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "timezone and tzinfo, utcnow, datetime.strftime",
+      "missing": "timezone and tzinfo",
       "codes": [
         "PS2001"
       ]

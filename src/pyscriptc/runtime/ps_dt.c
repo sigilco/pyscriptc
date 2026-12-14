@@ -8,6 +8,8 @@ microseconds, normalized the way CPython normalizes them.
 #include "ps_rt.h"
 
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 typedef struct {
@@ -278,6 +280,11 @@ void ps_dt_now(PsDateTime *out) {
     ps_dt_now_fill(out);
 }
 
+void ps_dt_utcnow(PsDateTime *out) {
+    extern void ps_dt_utcnow_fill(PsDateTime *out);
+    ps_dt_utcnow_fill(out);
+}
+
 void ps_dt_fromtimestamp(double ts, PsDateTime *out) {
     extern void ps_dt_fromtimestamp_fill(double ts, PsDateTime *out);
     ps_dt_fromtimestamp_fill(ts, out);
@@ -473,3 +480,235 @@ void ps_delta_add(PsDelta *a, PsDelta *b, int32_t sign, PsDelta *out) {
 }
 
 double ps_delta_total(PsDelta *d) { return (double)ps_delta_us(d) / 1000000.0; }
+
+/* strftime — the CPython _wrap_strftime shape: the format walks directive
+   by directive, the calendar codes delegate to libc strftime with a struct
+   tm carrying correct tm_yday/tm_wday (glibc derives %U/%W/%A/%a/%c from
+   them), and the six codes libc cannot answer — %f, %z, %Z, %G, %V, %u —
+   compute here. Naive datetimes answer empty for %z/%Z, matching CPython.
+   date.strftime is the same walk with the time fields zeroed — CPython
+   zero-fills them identically. */
+
+typedef struct {
+    int64_t year;
+    int64_t month;
+    int64_t day;
+    int64_t hour;
+    int64_t minute;
+    int64_t second;
+    int64_t microsecond;
+} PsStrftimeFields;
+
+static void ps_iso_cal(int64_t ordinal, int64_t *iso_year, int64_t *iso_week) {
+    /* ISO 8601: week 1 holds the year's first Thursday; equivalently the
+       week whose Monday is nearest to January 4th. */
+    int64_t y, jan4, jan4_wd, week1;
+    int64_t yy, mm, dd;
+    ps_ord_ymd(ordinal, &yy, &mm, &dd);
+    y = yy;
+    jan4 = ps_ymd_ord(y, 1, 4);
+    jan4_wd = ((jan4 - 1) % 7) + 1;
+    week1 = jan4 - (jan4_wd - 1);
+    if (ordinal < week1) {
+        y -= 1;
+        jan4 = ps_ymd_ord(y, 1, 4);
+        jan4_wd = ((jan4 - 1) % 7) + 1;
+        week1 = jan4 - (jan4_wd - 1);
+    } else {
+        int64_t next_jan4 = ps_ymd_ord(y + 1, 1, 4);
+        int64_t next_wd = ((next_jan4 - 1) % 7) + 1;
+        int64_t next_week1 = next_jan4 - (next_wd - 1);
+        if (ordinal >= next_week1) {
+            y += 1;
+            week1 = next_week1;
+        }
+    }
+    *iso_year = y;
+    *iso_week = (ordinal - week1) / 7 + 1;
+}
+
+static void ps_strftime_acc(char **buf, int64_t *len, int64_t *cap, const char *piece, int64_t n) {
+    if (*len + n + 1 > *cap) {
+        int64_t ncap = (*cap) * 2 + n + 64;
+        char *nb = malloc((size_t)ncap);
+        if (nb == NULL) {
+            abort();
+        }
+        memcpy(nb, *buf, (size_t)*len);
+        free(*buf);
+        *buf = nb;
+        *cap = ncap;
+    }
+    memcpy(*buf + *len, piece, (size_t)n);
+    *len += n;
+}
+
+static void ps_strftime_walk(int64_t fmtn, const char *fmt, PsStrftimeFields *f, PsBuf *out) {
+    struct tm tm;
+    int64_t ordinal = ps_ymd_ord(f->year, f->month, f->day);
+    int64_t isowd = ((ordinal - 1) % 7) + 1;
+    int64_t cap = 128, len = 0, i = 0;
+    char *buf = malloc((size_t)cap);
+    if (buf == NULL) {
+        abort();
+    }
+    memset(&tm, 0, sizeof tm);
+    tm.tm_year = (int)(f->year - 1900);
+    tm.tm_mon = (int)(f->month - 1);
+    tm.tm_mday = (int)f->day;
+    tm.tm_hour = (int)f->hour;
+    tm.tm_min = (int)f->minute;
+    tm.tm_sec = (int)f->second;
+    tm.tm_yday = (int)(ordinal - ps_ymd_ord(f->year, 1, 1));
+    tm.tm_wday = (int)(isowd % 7);
+    tm.tm_isdst = -1;
+    while (i < fmtn) {
+        if (fmt[i] != '%') {
+            int64_t start = i;
+            while (i < fmtn && fmt[i] != '%') {
+                i += 1;
+            }
+            ps_strftime_acc(&buf, &len, &cap, fmt + start, i - start);
+            continue;
+        }
+        /* One directive: %, optional -/0/_ flags or E/O modifiers, then the
+           conversion character. A trailing bare % passes to libc, which
+           reproduces the oracle's platform behavior exactly. */
+        int64_t start = i;
+        char conv = '\0';
+        i += 1;
+        while (i < fmtn && (fmt[i] == '-' || fmt[i] == '0' || fmt[i] == '_' || fmt[i] == 'E' || fmt[i] == 'O')) {
+            i += 1;
+        }
+        if (i < fmtn) {
+            conv = fmt[i];
+            i += 1;
+        }
+        int64_t dlen = i - start;
+        if (conv == 'f' && dlen == 2) {
+            char digits[7];
+            ps_pad(digits, 6, f->microsecond);
+            digits[6] = '\0';
+            ps_strftime_acc(&buf, &len, &cap, digits, 6);
+            continue;
+        }
+        if ((conv == 'z' || conv == 'Z') && dlen == 2) {
+            /* Naive: empty, matching CPython. Aware offsets arrive with
+               the timezone substrate. */
+            continue;
+        }
+        if (conv == 'Y' && dlen == 2) {
+            /* Python 3.13+ zero-pads the bare %Y to four digits regardless
+               of the platform strftime — flagged spellings still delegate. */
+            char digits[8];
+            int64_t n = 0;
+            int64_t v = f->year;
+            char rev[12];
+            int64_t rn = 0;
+            while (v > 0) {
+                rev[rn] = (char)('0' + v % 10);
+                rn += 1;
+                v /= 10;
+            }
+            while (rn < 4) {
+                rev[rn] = '0';
+                rn += 1;
+            }
+            while (rn > 0) {
+                rn -= 1;
+                digits[n] = rev[rn];
+                n += 1;
+            }
+            ps_strftime_acc(&buf, &len, &cap, digits, n);
+            continue;
+        }
+        if (dlen == 2 && (conv == 'G' || conv == 'V' || conv == 'u')) {
+            int64_t iso_year, iso_week;
+            char digits[8];
+            int64_t n;
+            ps_iso_cal(ordinal, &iso_year, &iso_week);
+            if (conv == 'G') {
+                /* The ISO year zero-pads to four digits exactly like %Y —
+                   oracle-verified on 3.14. */
+                int64_t v = iso_year;
+                char rev[12];
+                int64_t rn = 0;
+                n = 0;
+                while (v > 0) {
+                    rev[rn] = (char)('0' + v % 10);
+                    rn += 1;
+                    v /= 10;
+                }
+                while (rn < 4) {
+                    rev[rn] = '0';
+                    rn += 1;
+                }
+                while (rn > 0) {
+                    rn -= 1;
+                    digits[n] = rev[rn];
+                    n += 1;
+                }
+            } else if (conv == 'V') {
+                ps_pad(digits, 2, iso_week);
+                n = 2;
+            } else {
+                digits[0] = (char)('0' + isowd);
+                n = 1;
+            }
+            ps_strftime_acc(&buf, &len, &cap, digits, n);
+            continue;
+        }
+        {
+            char piece[256];
+            char directive[8];
+            size_t wrote;
+            if (dlen > 6) {
+                free(buf);
+                ps_raise_cstr(PS_VALUE, "strftime directive is too long");
+            }
+            memcpy(directive, fmt + start, (size_t)dlen);
+            directive[dlen] = '\0';
+            wrote = strftime(piece, sizeof piece, directive, &tm);
+            ps_strftime_acc(&buf, &len, &cap, piece, (int64_t)wrote);
+        }
+    }
+    ps_buf_copy(out, buf, len);
+    free(buf);
+}
+
+void ps_dt_strftime(PsDateTime *d, int64_t fmtn, const char *fmt, PsBuf *out) {
+    PsStrftimeFields f;
+    f.year = d->year;
+    f.month = d->month;
+    f.day = d->day;
+    f.hour = d->hour;
+    f.minute = d->minute;
+    f.second = d->second;
+    f.microsecond = d->microsecond;
+    ps_strftime_walk(fmtn, fmt, &f, out);
+}
+
+void ps_tod_strftime(PsTod *t, int64_t fmtn, const char *fmt, PsBuf *out) {
+    /* time.strftime formats against the 1900-01-01 date, like CPython. */
+    PsStrftimeFields f;
+    f.year = 1900;
+    f.month = 1;
+    f.day = 1;
+    f.hour = t->hour;
+    f.minute = t->minute;
+    f.second = t->second;
+    f.microsecond = t->microsecond;
+    ps_strftime_walk(fmtn, fmt, &f, out);
+}
+
+void ps_date_strftime(PsDate *d, int64_t fmtn, const char *fmt, PsBuf *out) {
+    PsStrftimeFields f;
+    f.year = d->year;
+    f.month = d->month;
+    f.day = d->day;
+    f.hour = 0;
+    f.minute = 0;
+    f.second = 0;
+    f.microsecond = 0;
+    ps_strftime_walk(fmtn, fmt, &f, out);
+}

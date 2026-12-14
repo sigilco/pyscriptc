@@ -202,6 +202,34 @@ void ps_date_today_fill(PsDate *out) {
     out->day = st.tm_mday;
 }
 
+void ps_dt_utcnow_fill(PsDateTime *out) {
+    /* utcnow is the UTC clock as a naive datetime — ps_gm in place of
+       ps_local, the fields otherwise identical to now. */
+    double now = ps_time_time();
+    double whole = floor(now);
+    double frac = now - whole;
+    PsStructTime st;
+    int64_t us;
+    if (frac < 0) {
+        frac = 0;
+    }
+    us = (int64_t)(frac * 1000000.0);
+    if (us < 0) {
+        us = 0;
+    }
+    if (us > 999999) {
+        us = 999999;
+    }
+    ps_gm(whole, &st);
+    out->year = st.tm_year;
+    out->month = st.tm_mon;
+    out->day = st.tm_mday;
+    out->hour = st.tm_hour;
+    out->minute = st.tm_min;
+    out->second = st.tm_sec;
+    out->microsecond = us;
+}
+
 void ps_dt_now_fill(PsDateTime *out) {
     double now = ps_time_time();
     double whole = floor(now);
