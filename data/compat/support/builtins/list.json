@@ -1,0 +1,9 @@
+{
+  "label": "`list`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "list(str)",
+  "codes": [
+    "PS2002"
+  ]
+}

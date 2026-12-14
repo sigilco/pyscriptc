@@ -1,0 +1,30 @@
+{
+  "name": "trove-classifiers",
+  "import_name": "trove_classifiers",
+  "version": "2026.9.21.13",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 0,
+    "native": 0,
+    "island": 0,
+    "blocked": 0
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 1,
+  "definitions": 0,
+  "fenced_definitions": 0,
+  "top_families": [
+    {
+      "family": "module-assign",
+      "count": 1
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 1
+    }
+  ],
+  "pypi": "https://pypi.org/project/trove-classifiers/"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "stdlib.queue",
+  "kind": "stdlib",
+  "label": "`queue`",
+  "names": [
+    "queue"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "PriorityQueue, a queue without an element annotation, an unknown queue method, a bool element type"
+  ],
+  "fences": [
+    "PS1001",
+    "PS1106",
+    "PS2001",
+    "PS2002"
+  ],
+  "note": ""
+}

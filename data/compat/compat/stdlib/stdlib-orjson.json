@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.orjson",
+  "kind": "stdlib",
+  "label": "`orjson`",
+  "names": [
+    "orjson"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "default callable, other OPT_ flags, other orjson members (Fragment, JSONDecodeError)"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

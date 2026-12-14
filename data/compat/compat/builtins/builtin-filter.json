@@ -1,0 +1,13 @@
+{
+  "id": "builtin.filter",
+  "kind": "builtin",
+  "label": "`filter`",
+  "names": [
+    "filter"
+  ],
+  "status": "full",
+  "count": 1,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

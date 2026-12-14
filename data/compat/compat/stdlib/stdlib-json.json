@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.json",
+  "kind": "stdlib",
+  "label": "`json`",
+  "names": [
+    "json"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "JSONDecodeError() construction"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

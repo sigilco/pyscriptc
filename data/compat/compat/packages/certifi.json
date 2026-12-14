@@ -1,0 +1,20 @@
+{
+  "name": "certifi",
+  "import_name": "certifi",
+  "version": "2026.7.22",
+  "status": "full",
+  "island": "runs",
+  "plane": {
+    "definitions": 5,
+    "native": 5,
+    "island": 0,
+    "blocked": 0
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 0,
+  "definitions": 5,
+  "fenced_definitions": 0,
+  "top_families": [],
+  "codes": [],
+  "pypi": "https://pypi.org/project/certifi/"
+}

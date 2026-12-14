@@ -1,0 +1,13 @@
+{
+  "id": "builtin.zip",
+  "kind": "builtin",
+  "label": "`zip`",
+  "names": [
+    "zip"
+  ],
+  "status": "full",
+  "count": 1,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

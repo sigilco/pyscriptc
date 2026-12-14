@@ -1,0 +1,46 @@
+{
+  "name": "charset-normalizer",
+  "import_name": "charset_normalizer",
+  "version": "3.5.2",
+  "status": "partial",
+  "island": "unmeasured",
+  "plane": {
+    "definitions": 148,
+    "native": 94,
+    "island": 0,
+    "blocked": 54
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 188,
+  "definitions": 148,
+  "fenced_definitions": 51,
+  "top_families": [
+    {
+      "family": "construct-other",
+      "count": 32
+    },
+    {
+      "family": "name-resolution",
+      "count": 21
+    },
+    {
+      "family": "type-mismatch",
+      "count": 16
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 80
+    },
+    {
+      "code": "PS2001",
+      "count": 36
+    },
+    {
+      "code": "PS1003",
+      "count": 16
+    }
+  ],
+  "pypi": "https://pypi.org/project/charset-normalizer/"
+}

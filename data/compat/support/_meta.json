@@ -1,0 +1,8 @@
+{
+  "schema": "1",
+  "sources": {
+    "support_data": "scripts/support_data.toml",
+    "pins": "benchmarks/compat/top100/pins.json",
+    "coverage": "pyscriptc coverage over benchmarks/compat/top100/src"
+  }
+}

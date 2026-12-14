@@ -1,0 +1,9 @@
+{
+  "label": "`shutil`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "make_archive, disk_usage, chown",
+  "codes": [
+    "PS2001"
+  ]
+}

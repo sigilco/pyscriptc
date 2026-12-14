@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.argparse",
+  "kind": "stdlib",
+  "label": "`argparse`",
+  "names": [
+    "argparse"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "choices=, mutually exclusive groups"
+  ],
+  "fences": [
+    "PS2003"
+  ],
+  "note": ""
+}

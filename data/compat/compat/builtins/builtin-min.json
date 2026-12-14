@@ -1,0 +1,14 @@
+{
+  "id": "builtin.min",
+  "kind": "builtin",
+  "label": "`min`, `max`",
+  "names": [
+    "min",
+    "max"
+  ],
+  "status": "full",
+  "count": 2,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

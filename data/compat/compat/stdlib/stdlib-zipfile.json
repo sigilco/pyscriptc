@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.zipfile",
+  "kind": "stdlib",
+  "label": "`zipfile`",
+  "names": [
+    "zipfile"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ZipFile"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

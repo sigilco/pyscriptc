@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.urllib-parse",
+  "kind": "stdlib",
+  "label": "`urllib.parse`",
+  "names": [
+    "urllib.parse"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "urlparse, urljoin, urlunsplit, parse_qsl"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

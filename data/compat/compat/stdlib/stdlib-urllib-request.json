@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.urllib-request",
+  "kind": "stdlib",
+  "label": "`urllib.request`, `urllib.error`",
+  "names": [
+    "urllib.request",
+    "urllib.error"
+  ],
+  "status": "partial",
+  "count": 2,
+  "unsupported": [
+    "urlopen header keyword, other urllib.request members (build_opener, install_opener, urlretrieve), HTTPError attribute reads"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

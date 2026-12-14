@@ -1,0 +1,10 @@
+{
+  "label": "`asyncio.subprocess`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "a non-PIPE stdout value, stdin=, proc.stdin",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

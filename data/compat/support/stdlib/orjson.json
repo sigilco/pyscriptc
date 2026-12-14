@@ -1,0 +1,10 @@
+{
+  "label": "`orjson`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "default callable, other OPT_ flags, other orjson members (Fragment, JSONDecodeError)",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

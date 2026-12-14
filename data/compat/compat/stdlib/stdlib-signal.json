@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.signal",
+  "kind": "stdlib",
+  "label": "`signal`",
+  "names": [
+    "signal"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "getsignal, alarm, the Signals enum, raise_signal"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

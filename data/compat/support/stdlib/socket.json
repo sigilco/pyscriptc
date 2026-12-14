@@ -1,0 +1,9 @@
+{
+  "label": "`socket`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown",
+  "codes": [
+    "PS2001"
+  ]
+}

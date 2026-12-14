@@ -1,0 +1,8 @@
+{
+  "name": "pytz",
+  "version": "2026.5",
+  "status": "🟡",
+  "ratio": "31/102",
+  "blocking": "param-inference (15), construct-other (8), return-inference (2)",
+  "codes": "PS2002, PS1001, PS2001"
+}

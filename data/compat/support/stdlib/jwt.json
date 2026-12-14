@@ -1,0 +1,11 @@
+{
+  "label": "`jwt`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "RS256 and other asymmetric algorithms, non-literal algorithm, other jwt members (get_unverified_header, PyJWTError), claims beyond str values (exp, aud), options dict, headers argument",
+  "codes": [
+    "PS1003",
+    "PS2001",
+    "PS2003"
+  ]
+}

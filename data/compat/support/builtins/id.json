@@ -1,0 +1,9 @@
+{
+  "label": "`id`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "id of int",
+  "codes": [
+    "PS2003"
+  ]
+}

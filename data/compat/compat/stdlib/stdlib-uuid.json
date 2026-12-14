@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.uuid",
+  "kind": "stdlib",
+  "label": "`uuid`",
+  "names": [
+    "uuid"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    ".int, .urn, .bytes and other names, names outside the subset"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

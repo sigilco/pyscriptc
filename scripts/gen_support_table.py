@@ -28,6 +28,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from benchmarks.compat2.census import DEFAULT_SRC  # noqa: E402
+from scripts.compat_shards import commit_document, committed_tree  # noqa: E402
 
 from pyscriptc.coverage import build_report  # noqa: E402
 from pyscriptc.diagnostics import DIAGNOSTICS  # noqa: E402
@@ -333,20 +334,17 @@ def main() -> int:
         print("\n".join(errors), file=sys.stderr)
         return 1
 
-    content = files[str(DEFAULT_DATA)]
+    doc = json.loads(files[str(DEFAULT_DATA)])
+    drift = commit_document("support", doc, check=args.check)
     if args.check:
-        target = args.out
-        if not target.exists():
-            print(f"{target} does not exist", file=sys.stderr)
+        if not committed_tree("support"):
+            print("data/compat/support/ does not exist", file=sys.stderr)
             return 1
-        existing = target.read_text(encoding="utf-8")
-        if existing != content:
-            print(f"{target} is out of date. Run: uv run python scripts/gen_support_table.py", file=sys.stderr)
+        if drift:
+            print("\n".join(drift), file=sys.stderr)
+            print("support shards are out of date. Run: uv run python scripts/gen_support_table.py", file=sys.stderr)
             return 1
         return 0
-
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(content, encoding="utf-8")
     return 0
 
 

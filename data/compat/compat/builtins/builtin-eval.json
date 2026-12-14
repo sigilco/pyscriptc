@@ -1,0 +1,17 @@
+{
+  "id": "builtin.eval",
+  "kind": "builtin",
+  "label": "`eval`",
+  "names": [
+    "eval"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "anything but a constant expression"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}

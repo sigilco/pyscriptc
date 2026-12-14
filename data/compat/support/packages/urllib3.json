@@ -1,0 +1,8 @@
+{
+  "name": "urllib3",
+  "version": "2.8.0",
+  "status": "🟡",
+  "ratio": "207/617",
+  "blocking": "unlowered-type-name (62), construct-other (60), dynamic-annotation (22)",
+  "codes": "PS2002, PS1106, PS2001"
+}

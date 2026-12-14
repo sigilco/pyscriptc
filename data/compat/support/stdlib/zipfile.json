@@ -1,0 +1,9 @@
+{
+  "label": "`zipfile`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ZipFile",
+  "codes": [
+    "PS2001"
+  ]
+}

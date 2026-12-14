@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from benchmarks.real_scripts.measure import ROOT_CAUSE, _module_of, script_paths  # noqa: E402
+from scripts.compat_shards import commit_document, committed_tree  # noqa: E402
 
 from pyscriptc.coverage import build_report  # noqa: E402
 
@@ -391,20 +392,22 @@ def main() -> int:
             print(f"error: {err}", file=sys.stderr)
         return 2
 
-    content = files[str(DEFAULT_DATA)]
+    doc = json.loads(files[str(DEFAULT_DATA)])
     if args.check:
-        target = args.out
-        if not target.exists():
-            print(f"{target} does not exist", file=sys.stderr)
+        drift = commit_document("what_will_fail", doc, check=True)
+        if not committed_tree("what_will_fail"):
+            print("data/compat/what_will_fail/ does not exist", file=sys.stderr)
             return 1
-        existing = target.read_text(encoding="utf-8")
-        if existing != content:
-            print(f"{target} is out of date. Run: uv run python scripts/gen_what_will_fail.py", file=sys.stderr)
+        if drift:
+            print("\n".join(drift), file=sys.stderr)
+            print(
+                "what_will_fail shards are out of date. Run: uv run python scripts/gen_what_will_fail.py",
+                file=sys.stderr,
+            )
             return 1
         return 0
 
-    args.out.parent.mkdir(parents=True, exist_ok=True)
-    args.out.write_text(content, encoding="utf-8")
+    commit_document("what_will_fail", doc)
     return 0
 
 

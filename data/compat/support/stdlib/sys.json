@@ -1,0 +1,9 @@
+{
+  "label": "`sys`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit",
+  "codes": [
+    "PS2001"
+  ]
+}

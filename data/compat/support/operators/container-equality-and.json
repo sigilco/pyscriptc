@@ -1,0 +1,9 @@
+{
+  "label": "container equality `==` and `!=`",
+  "status": "🟡",
+  "count": 2,
+  "missing": "tuple of mixed element types",
+  "codes": [
+    "PS2004"
+  ]
+}

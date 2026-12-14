@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.html",
+  "kind": "stdlib",
+  "label": "`html`",
+  "names": [
+    "html"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "escape is not lowered yet"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

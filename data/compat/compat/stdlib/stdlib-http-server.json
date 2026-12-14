@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.http-server",
+  "kind": "stdlib",
+  "label": "`http.server`",
+  "names": [
+    "http.server"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ThreadingHTTPServer, SimpleHTTPRequestHandler and the socketserver mixins"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

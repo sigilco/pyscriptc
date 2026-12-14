@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.textwrap",
+  "kind": "stdlib",
+  "label": "`textwrap`",
+  "names": [
+    "textwrap"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "TextWrapper"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

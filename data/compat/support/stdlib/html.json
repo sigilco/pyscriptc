@@ -1,0 +1,9 @@
+{
+  "label": "`html`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "escape is not lowered yet",
+  "codes": [
+    "PS2001"
+  ]
+}

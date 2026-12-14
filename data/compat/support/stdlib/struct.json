@@ -1,0 +1,9 @@
+{
+  "label": "`struct`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "non-literal format, native-alignment format (no byte-order prefix), pack_into, iter_unpack, Struct",
+  "codes": [
+    "PS2001"
+  ]
+}

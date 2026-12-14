@@ -1,0 +1,46 @@
+{
+  "name": "platformdirs",
+  "import_name": "platformdirs",
+  "version": "4.13.0",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 388,
+    "native": 249,
+    "island": 0,
+    "blocked": 139
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 209,
+  "definitions": 388,
+  "fenced_definitions": 131,
+  "top_families": [
+    {
+      "family": "construct-other",
+      "count": 42
+    },
+    {
+      "family": "optional-types",
+      "count": 34
+    },
+    {
+      "family": "type-mismatch",
+      "count": 18
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 98
+    },
+    {
+      "code": "PS1102",
+      "count": 34
+    },
+    {
+      "code": "PS2001",
+      "count": 19
+    }
+  ],
+  "pypi": "https://pypi.org/project/platformdirs/"
+}

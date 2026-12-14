@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.stat",
+  "kind": "stdlib",
+  "label": "`stat`",
+  "names": [
+    "stat"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "S_IMODE, S_ISFIFO, S_ISSOCK, filemode"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

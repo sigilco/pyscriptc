@@ -1,0 +1,18 @@
+{
+  "id": "builtin.open",
+  "kind": "builtin",
+  "label": "`open`",
+  "names": [
+    "open"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors="
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

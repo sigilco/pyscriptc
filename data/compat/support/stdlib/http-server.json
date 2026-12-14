@@ -1,0 +1,9 @@
+{
+  "label": "`http.server`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ThreadingHTTPServer, SimpleHTTPRequestHandler and the socketserver mixins",
+  "codes": [
+    "PS2001"
+  ]
+}

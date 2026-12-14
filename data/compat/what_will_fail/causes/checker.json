@@ -1,0 +1,31 @@
+{
+  "id": "checker",
+  "title": "Type checking",
+  "description": "The type-checker preflight rejects type mismatches between values and declared annotations before lowering begins.",
+  "fences": [
+    {
+      "module": "builtins",
+      "construct": "type annotation mismatch",
+      "code": "PS1003",
+      "diagnostic": "t is TimeDelta, annotation says float"
+    },
+    {
+      "module": "os",
+      "construct": "type annotation mismatch",
+      "code": "PS1003",
+      "diagnostic": "os.walk top is str"
+    },
+    {
+      "module": "pathlib",
+      "construct": "type annotation mismatch",
+      "code": "PS1003",
+      "diagnostic": "posixpath.join arguments are str"
+    },
+    {
+      "module": "subprocess",
+      "construct": "type annotation mismatch",
+      "code": "PS1003",
+      "diagnostic": "subprocess.Popen takes a list of str"
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "id": "operators",
+  "title": "Operators",
+  "description": "Operators applied to unlowered operand type combinations halt with an operator fence.",
+  "fences": [
+    {
+      "module": "builtins",
+      "construct": "operator on unlowered types",
+      "code": "PS2004",
+      "diagnostic": "Add on None and opt_str is not lowered"
+    }
+  ]
+}

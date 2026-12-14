@@ -20,7 +20,6 @@ from scripts.build_compat_json import (
     STATUS_NONE,
     STATUS_PARTIAL,
     build,
-    check,
     render,
     write_atomic,
 )
@@ -31,12 +30,17 @@ from scripts.compat_schema import (
     STATUSES,
     validate,
 )
+from scripts.compat_shards import SPECS, committed_tree, load_document, split_to_strings  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def _document() -> dict:
-    """The committed file, or a fresh build when it is not there yet."""
+    """The materialized or shard-assembled document, or a fresh build."""
+    try:
+        return load_document("compat")
+    except (OSError, json.JSONDecodeError, KeyError):
+        pass
     if DEFAULT_OUT.exists():
         return json.loads(DEFAULT_OUT.read_text(encoding="utf-8"))
     return build()
@@ -219,32 +223,50 @@ def test_write_atomic_leaves_no_temp_file(tmp_path: Path) -> None:
     assert sorted(p.name for p in tmp_path.iterdir()) == ["compat.json"]
 
 
-def test_check_reports_a_missing_file(tmp_path: Path) -> None:
-    document = _document()
-    problems = check(document, tmp_path / "absent.json")
-    assert problems and "missing" in problems[0]
+def _fresh_shard_tree() -> dict[str, str]:
+    """The shard tree of a fresh measurement, skipping what cannot reproduce.
 
-
-def test_check_reports_a_stale_file(tmp_path: Path) -> None:
-    document = _document()
-    out = tmp_path / "compat.json"
-    out.write_text(render({**document, "summary": {}}), encoding="utf-8")
-    problems = check(document, out)
-    assert problems and "stale" in problems[0]
-
-
-def test_check_passes_on_the_committed_file() -> None:
-    if not DEFAULT_OUT.exists():
-        pytest.skip("the compat file is not built yet")
-    # A file the nightly built carries the scorer output (language rows, weighted
-    # pass). Rebuild over the same score so the check compares like with like;
-    # when the file names a score that is not on disk, it cannot be reproduced.
-    recorded = json.loads(DEFAULT_OUT.read_text(encoding="utf-8")).get("sources", {}).get("score", "")
+    A committed tree the nightly built carries the scorer output; rebuild over
+    the same score so the comparison is like with like. When the score file is
+    not on disk the measurement cannot be reproduced and the test skips.
+    """
+    committed = committed_tree("compat")
+    if not committed:
+        pytest.skip("the compat shard tree is not built yet")
+    recorded = json.loads(committed["_meta.json"]).get("sources", {}).get("score", "")
     score_path = ROOT / recorded if recorded else None
     if score_path is not None and not score_path.exists():
-        pytest.skip(f"the committed file was built over {recorded}, which is not on disk")
-    document = build(previous_path=DEFAULT_OUT, score_path=score_path)
-    assert check(document, DEFAULT_OUT) == []
+        pytest.skip(f"the committed tree was built over {recorded}, which is not on disk")
+    document = build(previous_path=None, score_path=score_path)
+    return {
+        rel: content for rel, content in split_to_strings("compat", document).items() if not rel.startswith("history/")
+    }
+
+
+def test_no_shard_row_is_missing() -> None:
+    fresh = _fresh_shard_tree()
+    committed = {rel: content for rel, content in committed_tree("compat").items() if not rel.startswith("history/")}
+    missing = [rel for rel in fresh if rel not in committed]
+    assert missing == []
+
+
+def test_no_shard_row_is_stale() -> None:
+    fresh = _fresh_shard_tree()
+    committed = {rel: content for rel, content in committed_tree("compat").items() if not rel.startswith("history/")}
+    changed = [rel for rel in fresh if rel in committed and fresh[rel] != committed[rel]]
+    assert changed == []
+
+
+def test_split_then_assemble_is_byte_stable() -> None:
+    document = _document()
+    split, assemble = SPECS["compat"]
+    meta, sections = split(document)
+    rebuilt = assemble(
+        meta,
+        {key: [row for _, row in rows] for key, rows in sections.items()},
+        {"generated": document["generated"], "commit": document["commit"]},
+    )
+    assert json.dumps(rebuilt, sort_keys=True) == json.dumps(document, sort_keys=True)
 
 
 def test_builder_is_deterministic() -> None:

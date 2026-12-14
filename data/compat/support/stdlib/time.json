@@ -1,0 +1,9 @@
+{
+  "label": "`time`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "time_ns, ctime",
+  "codes": [
+    "PS2001"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "label": "`itertools`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "count, cycle (infinite), permutations without a count",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

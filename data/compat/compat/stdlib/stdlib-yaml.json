@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.yaml",
+  "kind": "stdlib",
+  "label": "`yaml`",
+  "names": [
+    "yaml"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "load, dump, safe_dump, keyword arguments"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

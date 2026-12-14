@@ -1,0 +1,46 @@
+{
+  "name": "shellingham",
+  "import_name": "shellingham",
+  "version": "1.5.4",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 25,
+    "native": 6,
+    "island": 0,
+    "blocked": 19
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 46,
+  "definitions": 25,
+  "fenced_definitions": 19,
+  "top_families": [
+    {
+      "family": "param-inference",
+      "count": 12
+    },
+    {
+      "family": "module-value",
+      "count": 12
+    },
+    {
+      "family": "return-inference",
+      "count": 6
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 26
+    },
+    {
+      "code": "PS1001",
+      "count": 19
+    },
+    {
+      "code": "PS2001",
+      "count": 1
+    }
+  ],
+  "pypi": "https://pypi.org/project/shellingham/"
+}

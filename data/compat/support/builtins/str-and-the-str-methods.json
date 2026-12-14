@@ -1,0 +1,10 @@
+{
+  "label": "`str` and the `str` methods",
+  "status": "🟡",
+  "count": 1,
+  "missing": "str of a user class, translate",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

@@ -57,3 +57,8 @@ nightly/
 packaging/*/tests/*-bin
 packaging/*/tests/*-bin.*.o
 packaging/*/tests/*.report.json
+
+# The compat monoliths are assembly artifacts; the committed form is the shard trees
+data/compat/support.json
+data/compat/what_will_fail.json
+data/compat/compat.json

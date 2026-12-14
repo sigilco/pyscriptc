@@ -1,0 +1,10 @@
+{
+  "label": "`subprocess`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "getoutput, Popen shell=, Popen.communicate",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

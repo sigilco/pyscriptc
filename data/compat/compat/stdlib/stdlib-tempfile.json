@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.tempfile",
+  "kind": "stdlib",
+  "label": "`tempfile`",
+  "names": [
+    "tempfile"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "TemporaryDirectory, mkstemp with suffix/prefix/dir/text"
+  ],
+  "fences": [
+    "PS2003"
+  ],
+  "note": ""
+}

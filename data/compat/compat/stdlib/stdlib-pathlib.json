@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.pathlib",
+  "kind": "stdlib",
+  "label": "`pathlib`",
+  "names": [
+    "pathlib"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "absolute, rmdir, resolve to str, PurePath"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

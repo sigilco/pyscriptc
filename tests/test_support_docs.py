@@ -6,7 +6,6 @@ The generated data file is developer data, not user docs: it lives under
 
 from __future__ import annotations
 
-import json
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
+from scripts.compat_shards import load_document  # noqa: E402
 from scripts.gen_support_table import DEFAULT_DATA, build  # noqa: E402
 
 
@@ -40,7 +40,7 @@ def test_cli_check_flag() -> None:
 
 
 def test_support_json_structure() -> None:
-    document = json.loads(DEFAULT_DATA.read_text(encoding="utf-8"))
+    document = load_document("support")
     assert document["schema"] == "1"
     for key in ("sources", "summary", "builtins", "stdlib", "packages"):
         assert key in document, f"missing key {key}"

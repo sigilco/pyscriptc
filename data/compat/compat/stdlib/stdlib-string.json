@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.string",
+  "kind": "stdlib",
+  "label": "`string`",
+  "names": [
+    "string"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "capwords, Template"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

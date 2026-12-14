@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.random",
+  "kind": "stdlib",
+  "label": "`random`",
+  "names": [
+    "random"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "Random, vonmisesvariate, paretovariate, choices(cum_weights=)"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

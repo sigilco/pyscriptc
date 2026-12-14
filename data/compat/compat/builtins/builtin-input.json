@@ -1,0 +1,17 @@
+{
+  "id": "builtin.input",
+  "kind": "builtin",
+  "label": "`input`",
+  "names": [
+    "input"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "prompt argument"
+  ],
+  "fences": [
+    "PS2003"
+  ],
+  "note": ""
+}

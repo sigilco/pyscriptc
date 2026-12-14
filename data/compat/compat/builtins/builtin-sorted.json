@@ -1,0 +1,13 @@
+{
+  "id": "builtin.sorted",
+  "kind": "builtin",
+  "label": "`sorted`",
+  "names": [
+    "sorted"
+  ],
+  "status": "full",
+  "count": 1,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

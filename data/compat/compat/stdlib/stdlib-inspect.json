@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.inspect",
+  "kind": "stdlib",
+  "label": "`inspect`",
+  "names": [
+    "inspect"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "getsource, isclass, signature, iscoroutinefunction"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

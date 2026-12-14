@@ -1,0 +1,9 @@
+{
+  "label": "`warnings`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "warn with a category, simplefilter",
+  "codes": [
+    "PS2001"
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "label": "`base64`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "b32, b16, a85, encodebytes",
+  "codes": [
+    "PS2001"
+  ]
+}

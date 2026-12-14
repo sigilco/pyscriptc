@@ -5,22 +5,27 @@ Run from a worktree on the PR branch:
     uv run python scripts/rebase_helper.py [--onto REF] [--no-fetch]
 
 The rebase-onto-master conflicts that parallel MIR/pr work hits fall into
-three mechanical buckets (see .agents/docs/parallel-pr-rules.md):
+two mechanical buckets (see .agents/docs/parallel-pr-rules.md):
 
-- `data/compat/support.json`: generated, never hand-merged. Resolved by
-  taking the onto side and regenerating after the rebase.
 - `tests/census_pins/` shards (and the retired `tests/census_pins.json`):
   resolved by taking either side mid-rebase, then `repin_census.py`
   rewrites every shard from the merged tree.
 - fixture sample lists: gone (tests discover fixtures), so nothing to do.
 
+The compat data no longer conflicts mechanically: the committed form is the
+shard trees under `data/compat/<doc>/`, one file per measured row with the
+volatile `generated`/`commit` stamps and the derived tallies assembled at
+read time instead. Two branches measuring different rows write disjoint
+shards, which git merges on its own; a shard conflict means both branches
+changed the same row — a genuine semantic conflict the helper does not
+touch.
+
 Any other conflicted path stops the helper with the file list and leaves
 the rebase in progress for manual resolution (`git status`, fix, then
 `git rebase --continue`, or `git rebase --abort`). After a clean rebase the
-helper regenerates `data/compat/support.json` and the census shards; a
-support.json diff that touches only the `generated`/`commit` metadata
-fields is dropped, and any other dirty path is printed without committing,
-so the regeneration commit stays a deliberate step.
+helper regenerates the compat shards and the census shards; any dirty path
+is printed without committing, so the regeneration commit stays a
+deliberate step.
 """
 
 from __future__ import annotations
@@ -32,13 +37,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-SUPPORT_JSON = "data/compat/support.json"
 CENSUS_PINS_PREFIX = "tests/census_pins"
 LEGACY_PINS = "tests/census_pins.json"
 
 # Paths the helper may resolve mechanically. Anything else stops the rebase.
 MECHANICAL_PREFIXES = (CENSUS_PINS_PREFIX,)
-MECHANICAL_FILES = (SUPPORT_JSON, LEGACY_PINS)
+MECHANICAL_FILES = (LEGACY_PINS,)
 
 
 def git(*args: str, check: bool = True) -> subprocess.CompletedProcess[str]:
@@ -71,12 +75,7 @@ def is_mechanical(path: str) -> bool:
 def resolve_mechanical(paths: list[str]) -> None:
     """Resolve the mechanical conflicts (all entries are known-mechanical)."""
     for path in paths:
-        if path == SUPPORT_JSON:
-            # Generated file: the onto side is as good a base as ours; the
-            # post-rebase regeneration produces the correct bytes either way.
-            git("checkout", "--ours", "--", path)
-            git("add", "--", path)
-        elif path == LEGACY_PINS:
+        if path == LEGACY_PINS:
             # The single pins file is retired; the shard dir wins.
             git("rm", "-f", "--", path)
         elif path.startswith(CENSUS_PINS_PREFIX):
@@ -93,33 +92,13 @@ def regenerate() -> int:
     rc = 0
     for cmd in (
         ["python", "scripts/repin_census.py"],
+        ["python", "scripts/build_compat_json.py"],
         ["python", "scripts/gen_support_table.py"],
+        ["python", "scripts/gen_what_will_fail.py"],
     ):
         proc = subprocess.run(["uv", "run", *cmd], cwd=ROOT)
         rc = rc or proc.returncode
     return rc
-
-
-# Top-level metadata fields gen_support_table.py stamps on every run; a diff
-# that touches only these is not a content change worth a commit.
-_METADATA_FIELDS = ('"generated"', '"commit"')
-
-
-def _content_diff(path: str) -> list[str]:
-    diff = git("diff", "-U0", "--", path).stdout
-    out = []
-    for ln in diff.splitlines():
-        if not ln.startswith(("+", "-")) or ln.startswith(("+++", "---")):
-            continue
-        if any(field in ln for field in _METADATA_FIELDS):
-            continue
-        out.append(ln)
-    return out
-
-
-def drop_metadata_only_diff(path: str) -> None:
-    if path in dirty_paths() and not _content_diff(path):
-        git("checkout", "--", path)
 
 
 def dirty_paths() -> list[str]:
@@ -187,11 +166,10 @@ def main(argv: list[str] | None = None) -> int:
         print("rebase-helper: HEAD is detached after the rebase; check `git status` before continuing")
         return 1
 
-    print("rebase-helper: regenerating census pins and support.json")
+    print("rebase-helper: regenerating census pins and the compat shards")
     if regenerate() != 0:
         print("rebase-helper: regeneration failed; fix and re-run")
         return 1
-    drop_metadata_only_diff(SUPPORT_JSON)
     dirty = dirty_paths()
     if dirty:
         print("rebase-helper: regeneration changed files; review and commit them:")

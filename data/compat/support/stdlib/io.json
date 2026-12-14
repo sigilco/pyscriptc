@@ -1,0 +1,9 @@
+{
+  "label": "`io`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "TextIOWrapper, BufferedReader, io.open",
+  "codes": [
+    "PS1106"
+  ]
+}

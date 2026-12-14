@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.io",
+  "kind": "stdlib",
+  "label": "`io`",
+  "names": [
+    "io"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "TextIOWrapper, BufferedReader, io.open"
+  ],
+  "fences": [
+    "PS1106"
+  ],
+  "note": ""
+}

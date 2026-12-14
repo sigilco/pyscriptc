@@ -1,0 +1,9 @@
+{
+  "label": "`unicodedata`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ucd_3_2_0 (also: Latin-1 only)",
+  "codes": [
+    "PS2001"
+  ]
+}

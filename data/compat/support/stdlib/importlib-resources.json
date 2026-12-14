@@ -1,0 +1,9 @@
+{
+  "label": "`importlib.resources`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "read_text, is_resource",
+  "codes": [
+    "PS2001"
+  ]
+}

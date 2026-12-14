@@ -1,0 +1,9 @@
+{
+  "label": "`textwrap`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "TextWrapper",
+  "codes": [
+    "PS2001"
+  ]
+}

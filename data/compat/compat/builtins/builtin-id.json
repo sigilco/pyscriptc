@@ -1,0 +1,17 @@
+{
+  "id": "builtin.id",
+  "kind": "builtin",
+  "label": "`id`",
+  "names": [
+    "id"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "id of int"
+  ],
+  "fences": [
+    "PS2003"
+  ],
+  "note": ""
+}

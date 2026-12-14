@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.posixpath",
+  "kind": "stdlib",
+  "label": "`posixpath`",
+  "names": [
+    "posixpath"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ismount, lexists"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

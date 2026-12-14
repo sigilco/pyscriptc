@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.warnings",
+  "kind": "stdlib",
+  "label": "`warnings`",
+  "names": [
+    "warnings"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "warn with a category, simplefilter"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

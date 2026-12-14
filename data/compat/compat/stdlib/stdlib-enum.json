@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.enum",
+  "kind": "stdlib",
+  "label": "`enum`",
+  "names": [
+    "enum"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "member lookup `Color(1)`, iteration `for m in Color`"
+  ],
+  "fences": [
+    "PS2002",
+    "PS2003"
+  ],
+  "note": ""
+}

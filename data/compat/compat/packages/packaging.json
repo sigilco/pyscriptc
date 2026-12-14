@@ -1,0 +1,46 @@
+{
+  "name": "packaging",
+  "import_name": "packaging",
+  "version": "26.3",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 558,
+    "native": 292,
+    "island": 0,
+    "blocked": 266
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 508,
+  "definitions": 558,
+  "fenced_definitions": 251,
+  "top_families": [
+    {
+      "family": "unlowered-type-name",
+      "count": 84
+    },
+    {
+      "family": "construct-other",
+      "count": 60
+    },
+    {
+      "family": "generic-alias",
+      "count": 55
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 190
+    },
+    {
+      "code": "PS2001",
+      "count": 90
+    },
+    {
+      "code": "PS1106",
+      "count": 89
+    }
+  ],
+  "pypi": "https://pypi.org/project/packaging/"
+}

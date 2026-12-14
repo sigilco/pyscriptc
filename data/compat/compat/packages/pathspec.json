@@ -1,0 +1,46 @@
+{
+  "name": "pathspec",
+  "import_name": "pathspec",
+  "version": "1.1.1",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 132,
+    "native": 48,
+    "island": 0,
+    "blocked": 84
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 167,
+  "definitions": 132,
+  "fenced_definitions": 74,
+  "top_families": [
+    {
+      "family": "construct-other",
+      "count": 17
+    },
+    {
+      "family": "unlowered-type-name",
+      "count": 17
+    },
+    {
+      "family": "field-lookup",
+      "count": 8
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 97
+    },
+    {
+      "code": "PS1106",
+      "count": 17
+    },
+    {
+      "code": "PS2001",
+      "count": 17
+    }
+  ],
+  "pypi": "https://pypi.org/project/pathspec/"
+}

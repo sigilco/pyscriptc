@@ -1,0 +1,9 @@
+{
+  "label": "`uuid`",
+  "status": "🟡",
+  "count": 1,
+  "missing": ".int, .urn, .bytes and other names, names outside the subset",
+  "codes": [
+    "PS2001"
+  ]
+}

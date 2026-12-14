@@ -1,0 +1,9 @@
+{
+  "label": "`collections`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ChainMap",
+  "codes": [
+    "PS1106"
+  ]
+}

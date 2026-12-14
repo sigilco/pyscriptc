@@ -1,0 +1,9 @@
+{
+  "label": "`heapq`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "merge, heapreplace, heappushpop, the *_max family, key=",
+  "codes": [
+    "PS2001"
+  ]
+}

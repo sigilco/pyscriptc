@@ -1,0 +1,9 @@
+{
+  "label": "`stat`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "S_IMODE, S_ISFIFO, S_ISSOCK, filemode",
+  "codes": [
+    "PS2001"
+  ]
+}

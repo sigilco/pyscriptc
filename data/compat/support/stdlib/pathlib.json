@@ -1,0 +1,9 @@
+{
+  "label": "`pathlib`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "absolute, rmdir, resolve to str, PurePath",
+  "codes": [
+    "PS2001"
+  ]
+}

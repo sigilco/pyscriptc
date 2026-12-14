@@ -1,0 +1,13 @@
+{
+  "id": "builtin.float",
+  "kind": "builtin",
+  "label": "`float`",
+  "names": [
+    "float"
+  ],
+  "status": "full",
+  "count": 1,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

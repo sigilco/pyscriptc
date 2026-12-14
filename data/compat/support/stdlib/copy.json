@@ -1,0 +1,9 @@
+{
+  "label": "`copy`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "copy of a user class",
+  "codes": [
+    "PS2001"
+  ]
+}

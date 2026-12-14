@@ -1,0 +1,9 @@
+{
+  "label": "`atexit`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "register of a function with arguments, unregister",
+  "codes": [
+    "PS2001"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.unicodedata",
+  "kind": "stdlib",
+  "label": "`unicodedata`",
+  "names": [
+    "unicodedata"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ucd_3_2_0 (also: Latin-1 only)"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

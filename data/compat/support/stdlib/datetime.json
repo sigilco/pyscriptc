@@ -1,0 +1,9 @@
+{
+  "label": "`datetime`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "timezone and tzinfo",
+  "codes": [
+    "PS2001"
+  ]
+}

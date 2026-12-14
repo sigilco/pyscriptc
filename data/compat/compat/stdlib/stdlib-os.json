@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.os",
+  "kind": "stdlib",
+  "label": "`os`",
+  "names": [
+    "os"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "scandir, urandom, cpu_count, rmdir, getuid, keyword arguments (makedirs exist_ok), pipe with arguments"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

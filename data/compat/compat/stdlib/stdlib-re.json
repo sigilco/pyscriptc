@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.re",
+  "kind": "stdlib",
+  "label": "`re`",
+  "names": [
+    "re"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "5+ groups, sub with a function"
+  ],
+  "fences": [
+    "PS1001",
+    "PS2002"
+  ],
+  "note": ""
+}

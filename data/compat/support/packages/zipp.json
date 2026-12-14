@@ -1,0 +1,8 @@
+{
+  "name": "zipp",
+  "version": "4.1.1",
+  "status": "🔴",
+  "ratio": "57/75",
+  "blocking": "param-inference (34), return-inference (18), module-value (2)",
+  "codes": "PS1001, PS2002, PS2001"
+}

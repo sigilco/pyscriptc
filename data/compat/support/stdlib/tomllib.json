@@ -1,0 +1,10 @@
+{
+  "label": "`tomllib`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "load (file object), keyword arguments",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

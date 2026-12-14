@@ -1,0 +1,8 @@
+{
+  "name": "platformdirs",
+  "version": "4.13.0",
+  "status": "🟡",
+  "ratio": "131/388",
+  "blocking": "construct-other (42), optional-types (34), type-mismatch (18)",
+  "codes": "PS2002, PS1102, PS2001"
+}

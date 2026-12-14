@@ -1,0 +1,9 @@
+{
+  "label": "`print`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "file= other than sys.stdout or sys.stderr",
+  "codes": [
+    "PS2002"
+  ]
+}

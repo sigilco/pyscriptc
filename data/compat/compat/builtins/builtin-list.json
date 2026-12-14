@@ -1,0 +1,17 @@
+{
+  "id": "builtin.list",
+  "kind": "builtin",
+  "label": "`list`",
+  "names": [
+    "list"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "list(str)"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}

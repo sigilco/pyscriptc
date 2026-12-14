@@ -1,0 +1,10 @@
+{
+  "label": "`random`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "Random, vonmisesvariate, paretovariate, choices(cum_weights=)",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

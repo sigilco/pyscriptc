@@ -37,7 +37,8 @@ sys.path.insert(0, str(ROOT))
 
 from benchmarks.compat2.census import DEFAULT_SRC  # noqa: E402
 from scripts.compat_schema import HISTORY_LIMIT, ISLAND_STATUSES, SCHEMA_VERSION, validate  # noqa: E402
-from scripts.gen_support_table import evaluate_many, fanout  # noqa: E402
+from scripts.compat_shards import assemble_document, commit_document  # noqa: E402
+from scripts.gen_support_table import evaluate  # noqa: E402
 
 from pyscriptc.coverage import build_report  # noqa: E402
 from pyscriptc.diagnostics import DIAGNOSTICS  # noqa: E402
@@ -133,10 +134,11 @@ def _generated(date: str | None) -> str:
     return _git("show", "-s", "--format=%cd", "--date=format:%Y-%m-%d", "HEAD")
 
 
-def _support_rows(data: dict[str, Any], kind: str, results: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Rows for the builtins or the stdlib section, from precomputed evaluations."""
+def _support_rows(data: dict[str, Any], kind: str, errors: list[str]) -> list[dict[str, Any]]:
+    """Rows for the builtins or the stdlib section."""
     rows: list[dict[str, Any]] = []
-    for entry, result in zip(data[kind], results, strict=True):
+    for entry in data[kind]:
+        result = evaluate(entry, kind, errors)
         names = list(entry["names"])
         label = result["label"]
         missing = result["missing"]
@@ -272,10 +274,6 @@ def _island_verdict(receipt: dict[str, Any] | None) -> str:
     return ISLAND_RUNS if receipt.get("runs") else ISLAND_BLOCKED
 
 
-def _report_tree(tree):
-    return build_report(tree)
-
-
 def _package_rows(receipts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     """One row per pinned package, measured with `pyscriptc coverage`.
 
@@ -287,8 +285,10 @@ def _package_rows(receipts: dict[str, dict[str, Any]]) -> list[dict[str, Any]]:
     rows: list[dict[str, Any]] = []
     code_counts: Counter[str] = Counter()
     code_packages: Counter[str] = Counter()
-    trees = [tree for tree in sorted(DEFAULT_SRC.iterdir()) if tree.is_dir()]
-    for tree, report in zip(trees, fanout(_report_tree, trees), strict=True):
+    for tree in sorted(DEFAULT_SRC.iterdir()):
+        if not tree.is_dir():
+            continue
+        report = build_report(tree)
         summary = report["summary"]
         roots = Counter(f["family"] for f in report["fences"] if not f["derived"])
         codes = Counter(f["code"] for f in report["fences"])
@@ -407,13 +407,8 @@ def build(
         ladder_path = DEFAULT_LADDER
     data = tomllib.loads(DATA.read_text(encoding="utf-8"))
     errors: list[str] = []
-    tasks = [(e, "builtin") for e in data["builtin"]] + [(e, "stdlib") for e in data["stdlib"]]
-    outcomes = evaluate_many(tasks)
-    split = len(data["builtin"])
-    for _, entry_errors in outcomes:
-        errors.extend(entry_errors)
-    builtins = _support_rows(data, "builtin", [row for row, _ in outcomes[:split]])
-    stdlib = _support_rows(data, "stdlib", [row for row, _ in outcomes[split:]])
+    builtins = _support_rows(data, "builtin", errors)
+    stdlib = _support_rows(data, "stdlib", errors)
     if errors:
         raise ValueError("support probe errors:\n" + "\n".join(errors))
     receipts = _island_receipts()
@@ -434,6 +429,8 @@ def build(
         weighted_pass = round(
             sum(weights.get(row["id"], 1.0) for row in score.get("rows", []) if row["outcome"] == "pass"), 3
         )
+    elif previous:
+        weighted_pass = float(previous.get("summary", {}).get("weighted_pass", 0.0))
     point = {
         "date": generated,
         "commit": commit,
@@ -589,11 +586,17 @@ def _relative(path: Path | None) -> str:
 
 
 def _load_previous(path: Path | None) -> dict[str, Any] | None:
-    if path is None or not path.exists():
-        return None
+    if path is not None and path.exists():
+        try:
+            return json.loads(path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            return None
+    # The committed form is the shard tree; the monolith is a local artifact
+    # that a fresh checkout does not carry. Assemble the previous document
+    # from the shards so the history and the weighted score carry forward.
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError:
+        return assemble_document("compat")
+    except (OSError, json.JSONDecodeError, KeyError):
         return None
 
 
@@ -655,14 +658,15 @@ def main(argv: list[str] | None = None) -> int:
         print(str(error), file=sys.stderr)
         return 1
     if args.check:
-        problems = check(document, args.out, measured=bool(args.score))
+        problems = commit_document("compat", document, check=True)
         if problems:
             print("\n".join(problems), file=sys.stderr)
+            print("compat shards are stale (run scripts/build_compat_json.py)", file=sys.stderr)
             return 1
-        print(f"current: {args.out}")
+        print("current: data/compat/compat/")
         return 0
-    write_atomic(args.out, render(document))
-    print(f"wrote {args.out}")
+    commit_document("compat", document)
+    print("wrote data/compat/compat/ shards")
     return 0
 
 

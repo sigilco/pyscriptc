@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.dotenv",
+  "kind": "stdlib",
+  "label": "`dotenv`",
+  "names": [
+    "dotenv"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "stream, verbose, interpolate, override, encoding arguments, other dotenv members (find_dotenv, set_key, DotEnv), interpolation ($VAR stays literal)"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.operator",
+  "kind": "stdlib",
+  "label": "`operator`",
+  "names": [
+    "operator"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "itemgetter, attrgetter, methodcaller, and_, not_, getitem"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

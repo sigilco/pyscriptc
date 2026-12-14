@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.struct",
+  "kind": "stdlib",
+  "label": "`struct`",
+  "names": [
+    "struct"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "non-literal format, native-alignment format (no byte-order prefix), pack_into, iter_unpack, Struct"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

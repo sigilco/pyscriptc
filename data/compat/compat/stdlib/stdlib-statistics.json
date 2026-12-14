@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.statistics",
+  "kind": "stdlib",
+  "label": "`statistics`",
+  "names": [
+    "statistics"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "multimode, median_grouped, correlation, linear_regression, mode over float data, quantiles n= outside 2, 4, 8"
+  ],
+  "fences": [
+    "PS1003",
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

@@ -1,0 +1,39 @@
+{
+  "id": "builtin.bytes",
+  "kind": "builtin",
+  "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+  "names": [
+    "bytes",
+    "bytearray",
+    "memoryview",
+    "callable",
+    "complex",
+    "dict",
+    "format",
+    "tuple",
+    "type",
+    "object",
+    "super",
+    "vars",
+    "dir",
+    "globals",
+    "locals",
+    "exec",
+    "issubclass",
+    "ascii",
+    "setattr",
+    "delattr",
+    "slice",
+    "hash",
+    "__import__"
+  ],
+  "status": "none",
+  "count": 23,
+  "unsupported": [
+    "all (`dict` displays and `{}` work; `dict(...)` does not)"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": "all (`dict` displays and `{}` work; `dict(...)` does not)"
+}

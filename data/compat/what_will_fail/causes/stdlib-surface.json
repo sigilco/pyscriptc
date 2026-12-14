@@ -1,0 +1,19 @@
+{
+  "id": "stdlib-surface",
+  "title": "Standard library surface",
+  "description": "Calls to standard library modules in the closed import table whose specific function or method is not yet lowered to native IR.",
+  "fences": [
+    {
+      "module": "dataclasses",
+      "construct": "`dataclasses.asdict`",
+      "code": "PS2001",
+      "diagnostic": "dataclasses.asdict is not in the lowered subset of dataclasses"
+    },
+    {
+      "module": "itertools",
+      "construct": "`itertools.product`",
+      "code": "PS2001",
+      "diagnostic": "itertools.product is not in the lowered subset of itertools"
+    }
+  ]
+}

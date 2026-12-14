@@ -1,0 +1,8 @@
+{
+  "name": "charset-normalizer",
+  "version": "3.5.2",
+  "status": "🟡",
+  "ratio": "51/148",
+  "blocking": "construct-other (32), name-resolution (21), type-mismatch (16)",
+  "codes": "PS2002, PS2001, PS1003"
+}

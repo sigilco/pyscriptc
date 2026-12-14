@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.subprocess",
+  "kind": "stdlib",
+  "label": "`subprocess`",
+  "names": [
+    "subprocess"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "getoutput, Popen shell=, Popen.communicate"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

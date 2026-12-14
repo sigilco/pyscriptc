@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.shutil",
+  "kind": "stdlib",
+  "label": "`shutil`",
+  "names": [
+    "shutil"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "make_archive, disk_usage, chown"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

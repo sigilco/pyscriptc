@@ -6,6 +6,7 @@ corpus fences, has no errors, and covers every fence code produced by the corpus
 
 from __future__ import annotations
 
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -14,6 +15,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from benchmarks.real_scripts.measure import script_paths  # noqa: E402
+from scripts.compat_shards import committed_tree, split_to_strings  # noqa: E402
 from scripts.gen_what_will_fail import DEFAULT_DATA, SCRIPTS_DIR, build  # noqa: E402
 
 from pyscriptc.coverage import build_report  # noqa: E402
@@ -27,8 +29,8 @@ def test_build_has_no_errors() -> None:
 def test_generated_data_is_current() -> None:
     files, errors = build(pin=DEFAULT_DATA)
     assert errors == []
-    assert DEFAULT_DATA.exists()
-    assert DEFAULT_DATA.read_text(encoding="utf-8") == files[str(DEFAULT_DATA)]
+    doc = json.loads(files[str(DEFAULT_DATA)])
+    assert split_to_strings("what_will_fail", doc) == committed_tree("what_will_fail")
 
 
 def test_cli_check_flag() -> None:

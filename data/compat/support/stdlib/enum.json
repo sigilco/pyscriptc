@@ -1,0 +1,10 @@
+{
+  "label": "`enum`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "member lookup `Color(1)`, iteration `for m in Color`",
+  "codes": [
+    "PS2002",
+    "PS2003"
+  ]
+}

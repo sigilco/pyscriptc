@@ -1,0 +1,9 @@
+{
+  "label": "`json`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "JSONDecodeError() construction",
+  "codes": [
+    "PS2001"
+  ]
+}
