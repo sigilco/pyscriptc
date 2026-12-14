@@ -159,6 +159,9 @@ pyscriptc config SOURCE [options]
 ```sh
 pyscriptc explain CODE [options]
 ```
+| Flag | Value | Effect |
+| ---- | ----- | ------ |
+| `--json` |  | print the entry as JSON |
 
 ### `imports`
 
