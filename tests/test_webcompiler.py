@@ -80,7 +80,7 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # likewise, reviewed as one further module. lower/_cache_expand.py is
     # the functools memoization synthesis: lowering machinery, reviewed as
     # one further module.
-    assert len(payload["modules"]) <= 120
+    assert len(payload["modules"]) <= 124  # the compat layer added _runtime_model and its annotations
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
