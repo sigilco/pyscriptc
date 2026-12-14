@@ -1,0 +1,172 @@
+"""tui lowers its POSIX seam to the runtime intrinsics (issue #1865).
+
+The shim (`runtime/ps_tui.c`) owns raw mode, the screen size and the escape
+sequence parsing; everything else - the alternate screen, the line-diff
+renderer - is plain stdout writes in the program. The behavioral harness
+drives the compiled binary under a real pty: arrow keys parsed as keycodes,
+state updates rendering, the diff engine verifiably suppressing static-row
+redraws measured from the byte stream.
+"""
+
+from __future__ import annotations
+
+import os
+import pty
+import select
+import subprocess
+import time
+from pathlib import Path
+
+from tests.test_gates import run_cli, write_case
+
+DEMO = """import tui
+import sys
+
+K_UP = 1000
+K_DOWN = 1001
+
+
+def pad(line: str, width: int) -> str:
+    n: int = len(line)
+    if n >= width:
+        return line[:width]
+    return line + " " * (width - n)
+
+
+def view(count: int) -> list[str]:
+    lines: list[str] = []
+    lines.append("tui test")
+    lines.append("count: " + str(count))
+    return lines
+
+
+def render_first(lines: list[str], width: int) -> list[str]:
+    out: list[str] = []
+    sys.stdout.write("\\x1b[2J\\x1b[H")
+    i: int = 0
+    for line in lines:
+        row: int = i + 1
+        sys.stdout.write("\\x1b[" + str(row) + ";1H" + pad(line, width))
+        out.append(pad(line, width))
+        i += 1
+    sys.stdout.flush()
+    return out
+
+
+def render_diff(lines: list[str], prev: list[str], width: int) -> list[str]:
+    out: list[str] = []
+    i: int = 0
+    for line in lines:
+        padded: str = pad(line, width)
+        if i >= len(prev) or prev[i] != padded:
+            row: int = i + 1
+            sys.stdout.write("\\x1b[" + str(row) + ";1H" + padded)
+        out.append(padded)
+        i += 1
+    sys.stdout.flush()
+    return out
+
+
+def main() -> None:
+    width: int = tui.width()
+    count: int = 0
+    running: bool = True
+    tui.enter_raw()
+    sys.stdout.write("\\x1b[?1049h")
+    prev: list[str] = render_first(view(count), width)
+    while running:
+        key: int = tui.read_key()
+        if key == 113:
+            running = False
+        elif key == K_UP:
+            count += 1
+        elif key == K_DOWN:
+            count -= 1
+        prev = render_diff(view(count), prev, width)
+    sys.stdout.write("\\x1b[?1049l")
+    tui.exit_raw()
+    print("final count:", count)
+
+
+main()
+"""
+
+
+def _compile(tmp_path: Path) -> Path:
+    source = write_case(tmp_path, "tuidemo.py", DEMO)
+    binary = tmp_path / "tuidemo"
+    proc = run_cli("compile", str(source), "-o", str(binary), "--emit", "bin", "--skip-check")
+    assert proc.returncode == 0, proc.stderr
+    binary.chmod(0o755)
+    return binary
+
+
+def _drain(master: int) -> bytes:
+    out = b""
+    while True:
+        ready, _, _ = select.select([master], [], [], 0.3)
+        if not ready:
+            return out
+        try:
+            out += os.read(master, 65536)
+        except OSError:
+            return out
+
+
+def _drive(binary: Path, keys: list[bytes]) -> tuple[bytes, list[bytes], bytes]:
+    master, slave = pty.openpty()
+    # a fresh pty reports a 0x0 winsize; size it like a real terminal
+    import fcntl
+    import struct
+    import termios
+
+    fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 80, 0, 0))
+    proc = subprocess.Popen([str(binary)], stdin=slave, stdout=slave, stderr=slave, close_fds=True)
+    os.close(slave)
+    time.sleep(0.5)
+    first = _drain(master)
+    mids: list[bytes] = []
+    for key in keys:
+        os.write(master, key)
+        time.sleep(0.3)
+        mids.append(_drain(master))
+    os.write(master, b"q")
+    time.sleep(0.5)
+    final = _drain(master)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+    os.close(master)
+    return first, mids, final
+
+
+def test_intrinsics_compile_and_link(tmp_path: Path) -> None:
+    _compile(tmp_path)
+
+
+def test_pty_session_arrow_keys_and_diff(tmp_path: Path) -> None:
+    binary = _compile(tmp_path)
+    first, mids, final = _drive(binary, [b"\x1b[A", b"\x1b[A"])
+    assert b"\x1b[?1049h" in first
+    assert b"count: 0" in first
+    assert b"count: 1" in mids[0]
+    assert b"count: 2" in mids[1]
+    # the diff engine must not redraw the static header row
+    assert b"tui test" not in mids[0]
+    assert b"\x1b[?1049l" in final
+    assert b"final count: 2" in final
+
+
+def test_pty_down_key_and_printable_passthrough(tmp_path: Path) -> None:
+    binary = _compile(tmp_path)
+    first, mids, final = _drive(binary, [b"\x1b[B"])
+    assert b"count: -1" in mids[0]
+    assert b"final count: -1" in final
+
+
+def test_unknown_tui_attribute_fences(tmp_path: Path) -> None:
+    source = write_case(tmp_path, "badtui.py", "import tui\nprint(tui.fullscreen())\n")
+    proc = run_cli("compile", str(source), "--emit", "ir", "-o", os.devnull, "--skip-check")
+    assert proc.returncode != 0
+    assert "tui.fullscreen is not in the lowered subset of tui" in proc.stderr

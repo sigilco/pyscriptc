@@ -59,6 +59,7 @@ from pyscriptc.restlower._ctypes import _sizeof
 from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_replace
 from pyscriptc.restlower._datetime import _ints
 from pyscriptc.restlower._dotenv import _dotenv_call
+from pyscriptc.restlower._tui import _tui_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
@@ -237,6 +238,7 @@ _MODULES_AFTER_SPEC: dict[str, Handler] = {
     "copy": lambda lo, node, span, expect, attr: _copy_call(lo, node, span, attr),
     "tomllib": lambda lo, node, span, expect, attr: _tomllib_call(lo, node, span, expect, attr),
     "dotenv": lambda lo, node, span, expect, attr: _dotenv_call(lo, node, span, expect, attr),
+    "tui": lambda lo, node, span, expect, attr: _tui_call(lo, node, span, expect, attr),
     "email": lambda lo, node, span, expect, attr: _email_call(lo, node, span, attr),
     "yaml": lambda lo, node, span, expect, attr: _yaml_call(lo, node, span, expect, attr),
     "urllib.request": lambda lo, node, span, expect, attr: _urllib_request_call(lo, node, span, expect, attr),
