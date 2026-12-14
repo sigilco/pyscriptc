@@ -330,3 +330,26 @@ def test_utcnow_is_the_utc_clock(tmp_path: Path) -> None:
             ]
         ),
     )
+def test_strftime_time_of_day(tmp_path: Path) -> None:
+    # time.strftime formats against the 1900-01-01 date, like CPython.
+    _oracle(
+        tmp_path,
+        "strftime_tod.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    t: datetime.time = datetime.time(14, 30, 45, 123456)",
+                "    print(t.strftime('%H:%M:%S'))",
+                "    print(t.strftime('%Y-%m-%d'))",
+                "    print(t.strftime('%f'))",
+                "    print(t.strftime('%A'))",
+                "    print(t.strftime('%j %U %W %G %V %u'))",
+                "    print(datetime.time(0, 0).strftime('%p %I'))",
+                "    print(t.strftime('[%z][%Z]'))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

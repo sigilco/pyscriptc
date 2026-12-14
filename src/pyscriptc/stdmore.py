@@ -1637,7 +1637,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "timestamp": sig([], _F, "ps_dt_timestamp"),
         "strftime": sig([_S], _S, "ps_dt_strftime"),
     },
-    "Time": {"isoformat": sig([], _S, "ps_tod_iso")},
+    "Time": {"isoformat": sig([], _S, "ps_tod_iso"), "strftime": sig([_S], _S, "ps_tod_strftime")},
     "TimeDelta": {"total_seconds": sig([], _F, "ps_delta_total")},
     "Path": {
         "as_posix": sig([], _S, "ps_path_posix"),
