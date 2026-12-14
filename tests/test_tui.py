@@ -220,7 +220,7 @@ def test_poll_key_times_out_and_interrupts(tmp_path: Path) -> None:
         proc2.wait(timeout=2)
     except subprocess.TimeoutExpired:
         proc2.kill()
-        raise AssertionError("the poll loop never saw the quit key")
+        raise AssertionError("the poll loop never saw the quit key") from None
     os.close(master)
     text = out.decode("utf-8", "replace")
     assert "ups: 1" in text, text
