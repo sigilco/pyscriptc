@@ -224,6 +224,8 @@ def test_strptime_fuzz(tmp_path: Path) -> None:
     actual = got.stdout.splitlines()
     diffs = [(case, want, have) for case, want, have in zip(cases, expected, actual, strict=False) if want != have]
     assert not diffs, diffs[:10]
+
+
 def test_strftime_calendar_codes(tmp_path: Path) -> None:
     _oracle(
         tmp_path,
@@ -304,6 +306,8 @@ def test_strftime_small_years_and_dates(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
 def test_utcnow_is_the_utc_clock(tmp_path: Path) -> None:
     # utcnow is nondeterministic, so the probe asserts shape and the
     # relationship that pins the semantics: utcnow and now differ by the
@@ -330,6 +334,8 @@ def test_utcnow_is_the_utc_clock(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
 def test_strftime_time_of_day(tmp_path: Path) -> None:
     # time.strftime formats against the 1900-01-01 date, like CPython.
     _oracle(
