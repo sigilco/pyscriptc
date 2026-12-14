@@ -1111,6 +1111,138 @@ print("alive")
 
 
 @pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_model_list_field_factory_default_fills_when_absent(tmp_path: Path) -> None:
+    """A list-of-model field with default_factory=list fills the empty list
+    when the key is absent - the branch ordering in the field-table builder
+    silently dropped the factory row for model lists (the field stayed
+    required and the parse raised on valid input)."""
+    got = run_case(
+        tmp_path,
+        "listmodel_factory_default",
+        """
+from dataclasses import field
+
+@dataclass
+class Item:
+    id: int
+
+@dataclass
+class Box:
+    name: str
+    items: list[Item] = field(default_factory=list)
+
+def main() -> int:
+    a: Box = json.loads('{"name": "x"}')
+    print(len(a.items))
+    b: Box = json.loads('{"name": "y", "items": [{"id": 3}]}')
+    print(len(b.items), b.items[0].id)
+    return 0
+""",
+    )
+    assert got[0] == b"0\n1 3\n0\n", got
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_nested_model_field_defaults_apply_inside_the_child(tmp_path: Path) -> None:
+    """Field defaults fill inside nested child objects, not only at the
+    root: the child parse sites zeroed the struct and walked it without
+    applying the defaults table, so an absent defaulted field inside a
+    nested model stayed zeroed - a null seq pointer for a list, which a
+    later len() dereferenced."""
+    got = run_case(
+        tmp_path,
+        "nested_defaults",
+        """
+from dataclasses import field
+
+@dataclass
+class Inner:
+    role: str
+    tags: list[str] = field(default_factory=list)
+    score: int = 7
+
+@dataclass
+class Outer:
+    index: int
+    message: Inner
+
+def main() -> int:
+    a: Outer = json.loads('{"index": 0, "message": {"role": "x"}}')
+    print(len(a.message.tags), a.message.score)
+    return 0
+""",
+    )
+    assert got[0] == b"0 7\n0\n", got
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_list_of_model_elements_apply_their_defaults(tmp_path: Path) -> None:
+    """The element structs of a model-list field fill defaults too - the
+    third child parse site with the same gap."""
+    got = run_case(
+        tmp_path,
+        "list_element_defaults",
+        """
+from dataclasses import field
+
+@dataclass
+class Item:
+    id: int
+    note: str = "none"
+
+@dataclass
+class Box:
+    items: list[Item] = field(default_factory=list)
+
+def main() -> int:
+    a: Box = json.loads('{"items": [{"id": 1}, {"id": 2, "note": "hi"}]}')
+    print(a.items[0].note, a.items[1].note)
+    return 0
+""",
+    )
+    assert got[0] == b"none hi\n0\n", got
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
+def test_union_arm_fields_apply_their_defaults(tmp_path: Path) -> None:
+    """The discriminated-union arm parse is the fourth child site: arm
+    structs fill defaults before the walk."""
+    got = run_case(
+        tmp_path,
+        "union_arm_defaults",
+        """
+from typing import Literal
+
+@dataclass
+class Cat:
+    kind: Literal["cat"]
+    lives: int = 9
+
+@dataclass
+class Dog:
+    kind: Literal["dog"]
+    good: bool = True
+
+@dataclass
+class Owner:
+    pet: Cat | Dog
+
+def main() -> int:
+    a: Owner = json.loads('{"pet": {"kind": "cat"}}')
+    pet = a.pet
+    if isinstance(pet, Cat):
+        print(pet.lives)
+    b: Owner = json.loads('{"pet": {"kind": "dog"}}')
+    pet2 = b.pet
+    if isinstance(pet2, Dog):
+        print(pet2.good)
+    return 0
+""",
+    )
+    assert got[0] == b"9\nTrue\n0\n", got
+
+
+@pytest.mark.skipif(not ZIG, reason="zig not on PATH")
 def test_str_field_with_default_populates_from_the_wire(tmp_path: Path) -> None:
     # The regression pin: the str-default branch rebound the field-name
     # bytes variable, so the field-table entry carried the default's

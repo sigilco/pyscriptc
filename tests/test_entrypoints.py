@@ -107,9 +107,11 @@ def test_counts_match_spec_tables():
     # (#1676) are the 32nd and 33rd examples; their module-level `serve`
     # call is a bare entry call, so the detector classifies both as
     # scripts, the seventh and eighth. The JSON-RPC calculator (#1836) is
-    # the 34th example; its `__main__` guard makes it the ninth script.
-    assert len(examples) == 34
-    assert sum(1 for r in examples if r["is_script"]) == 9
+    # the 34th example; its `__main__` guard makes it the ninth script. The
+    # agent loop receipt (#1837) is the 35th example; its bare `main()`
+    # entry call makes it the tenth script.
+    assert len(examples) == 35
+    assert sum(1 for r in examples if r["is_script"]) == 10
     assert len(scripts) == 20
     assert sum(1 for r in scripts if r["is_script"]) == 20
 

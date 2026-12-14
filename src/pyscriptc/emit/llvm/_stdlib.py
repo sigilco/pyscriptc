@@ -836,7 +836,13 @@ class StdlibMixin(EmitterBase):
                 childtyp = elemtyp if (isopt or islist) else ftype
                 child = self._json_model_table(childtyp["name"], seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
-                if (
+                if islistmodel and isinstance(factory, dict) and factory.get("name") == "list":
+                    # The empty-list default of a model-list field: this
+                    # branch claims the field ahead of the generic factory
+                    # row below, so without the check here the default was
+                    # silently dropped and the field stayed required.
+                    hasdef = 3
+                elif (
                     isopt
                     and isinstance(default, dict)
                     and default.get("kind") == "const"
