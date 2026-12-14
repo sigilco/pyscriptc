@@ -302,7 +302,7 @@ def fold_class_decorators(tree: ast.Module) -> None:
         fn = functions.get(deco.id)
         if fn is None:
             continue
-        written = _fold_one(fn, node, tables, initializers, live)
+        written = _fold_one(fn, node, tables, initializers, live, functions)
         if written is None:
             continue
         node.decorator_list = []
@@ -334,12 +334,39 @@ def fold_class_decorators(tree: ast.Module) -> None:
             target_node.value = display
 
 
+def _called_helpers(fn: ast.FunctionDef, functions: dict[str, ast.FunctionDef]) -> list[ast.FunctionDef]:
+    """The transitive closure of module-level functions the body calls.
+
+    Helpers ride the probe verbatim so the executor resolves the calls
+    through the ordinary lowering; a helper outside the evaluatable shape
+    simply fails the probe lowering or the execution, which is the
+    ordinary refusal path. Cycles terminate on the seen set.
+    """
+    helpers: list[ast.FunctionDef] = []
+    seen: set[str] = {fn.name}
+    frontier = [fn]
+    while frontier:
+        current = frontier.pop()
+        for node in ast.walk(current):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            name = node.func.id
+            if name in seen or name not in functions:
+                continue
+            seen.add(name)
+            helper = functions[name]
+            helpers.append(helper)
+            frontier.append(helper)
+    return helpers
+
+
 def _fold_one(
     fn: ast.FunctionDef,
     cls: ast.ClassDef,
     tables: dict[str, tuple[Any, Any]],
     initializers: dict[str, ast.stmt],
     live: dict[str, dict],
+    functions: dict[str, ast.FunctionDef],
 ) -> dict[str, dict] | None:
     """One class decorator executed against the live table state.
 
@@ -355,7 +382,15 @@ def _fold_one(
     scanner.visit(fn)
     if scanner.bad or not scanner.has_return or not scanner.returns_identity:
         return None
-    if not _write_targets_only(fn, set(tables)):
+    helpers = _called_helpers(fn, functions)
+    # Helpers carry the same purity fences as the decorator body: a
+    # global/nonlocal write the fold cannot account for would silently
+    # drop, and the write-target scan covers helper bodies too — a table
+    # write inside a helper mutates the same globals table.
+    for helper in helpers:
+        if any(isinstance(node, (ast.Global, ast.Nonlocal, ast.Delete)) for node in ast.walk(helper)):
+            return None
+    if not all(_write_targets_only(body_fn, set(tables)) for body_fn in [fn, *helpers]):
         return None
     rewritten = copy.deepcopy(fn)
     rewritten.name = f"__ctfe_fold_{fn.name}_{cls.name}"
@@ -364,9 +399,12 @@ def _fold_one(
     rewritten.returns = ast.Constant(value=None)
     _Rewrite(param, cls.name, cls.name).visit(rewritten)
     # The probe module: the table initializers verbatim (so the global
-    # declarations carry their types) plus the rewritten body.
+    # declarations carry their types), the helper definitions verbatim,
+    # plus the rewritten body.
     probe = ast.Module(
-        body=[copy.deepcopy(initializers[name]) for name in initializers] + [rewritten],
+        body=[copy.deepcopy(initializers[name]) for name in initializers]
+        + [copy.deepcopy(helper) for helper in helpers]
+        + [rewritten],
         type_ignores=[],
     )
     ast.fix_missing_locations(probe)
