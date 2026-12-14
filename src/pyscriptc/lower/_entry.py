@@ -138,8 +138,9 @@ class EntryMixin:
                         self.fail(
                             stmt,
                             "PS2002",
-                            f"{name} binds inside the script body, where function bodies and module slots cannot read it: "
-                            "restructure the read into the script body or a function, or bind the name through a compile-time constant",
+                            f"{name} binds inside the script body, where function bodies and module slots "
+                            "cannot read it: restructure the read into the script body or a function, "
+                            "or bind the name through a compile-time constant",
                         )
                     except Fence as exc:
                         fences.append(exc)

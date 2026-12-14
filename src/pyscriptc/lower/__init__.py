@@ -2269,7 +2269,9 @@ class Lowerer(
                     dep_slot = self.global_slots.get(node.id)
                     if dep_slot is not None and dep_slot.get("call"):
                         continue
-                    dep_entry_init = (script_line is not None and dep.lineno >= script_line) or id(dep) in self._guard_stmts
+                    dep_entry_init = (script_line is not None and dep.lineno >= script_line) or id(
+                        dep
+                    ) in self._guard_stmts
                     _mark(dep, dep_entry_init)
                     changed = True
 
