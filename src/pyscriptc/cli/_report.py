@@ -491,16 +491,17 @@ def reduce_cmd(args: argparse.Namespace) -> int:
 
 def _render_explain(entry: dict) -> str:
     """The text form of an explain payload, including a matched trigger's pair."""
-    text = f"{entry['code']}: {entry['title']}\n\nWhy: {entry['why']}\n\nFix: {entry['fix']}"
-    if entry.get("before"):
-        label = {"respell": "Respell", "workaround": "Workaround", "blocked": "Blocked"}.get(
-            entry.get("kind") or "", "Rewrite"
-        )
-        before = "\n".join("    " + line for line in str(entry["before"]).splitlines())
-        after = "\n".join("    " + line for line in str(entry["after"]).splitlines())
+    from pyscriptc.diagnostics import explain_view
+
+    view = explain_view(entry)
+    text = f"{view.code}: {view.title}\n\nWhy: {view.why}\n\nFix: {view.fix}"
+    if view.before:
+        label = {"respell": "Respell", "workaround": "Workaround", "blocked": "Blocked"}.get(view.kind, "Rewrite")
+        before = "\n".join("    " + line for line in view.before.splitlines())
+        after = "\n".join("    " + line for line in view.after.splitlines())
         text += f"\n\n{label} - before:\n{before}\nAfter:\n{after}"
-        if entry.get("note"):
-            text += f"\n\nNote: {entry['note']}"
+        if view.note:
+            text += f"\n\nNote: {view.note}"
     return text
 
 

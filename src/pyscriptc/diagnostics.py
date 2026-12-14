@@ -106,8 +106,11 @@ _ENTRIES = (
             Trigger(
                 "needs an annotation before use",
                 "respell",
-                'state = {"count": 0, "name": "abc", "active": True}\nstate["count"] = state["count"] + 1\nprint(state["name"], state["count"])',
-                'from dataclasses import dataclass\n\n@dataclass\nclass State:\n    count: int\n    name: str\n    active: bool\n\nstate = State(0, "abc", True)\nstate.count = state.count + 1\nprint(state.name, state.count)',
+                'state = {"count": 0, "name": "abc", "active": True}\nstate["count"] = state["count"] + 1\n'
+                'print(state["name"], state["count"])',
+                "from dataclasses import dataclass\n\n@dataclass\nclass State:\n    count: int\n    name: str\n"
+                '    active: bool\n\nstate = State(0, "abc", True)\nstate.count = state.count + 1\n'
+                "print(state.name, state.count)",
                 "Pick this when the dict is a fixed-shape record - the same keys on every path, heterogeneous "
                 "value types - rather than a homogeneous table. A record cannot spell one dict[K, V] annotation "
                 "because the values differ in type; the dataclass restructure is byte-exact and the field reads "
@@ -292,8 +295,11 @@ _ENTRIES = (
             Trigger(
                 "func is not an arm of the dynamic value sum",
                 "respell",
-                'def add(a: int, b: int) -> int:\n    return a + b\n\ntable = {"add": add}\nfn = table["add"]\nprint(fn(1, 2))',
-                'def add(a: int, b: int) -> int:\n    return a + b\n\ndef dispatch(op: str, a: int, b: int) -> int:\n    if op == "add":\n        return add(a, b)\n    return 0\n\nprint(dispatch("add", 1, 2))',
+                'def add(a: int, b: int) -> int:\n    return a + b\n\ntable = {"add": add}\nfn = table["add"]\n'
+                "print(fn(1, 2))",
+                "def add(a: int, b: int) -> int:\n    return a + b\n\n"
+                'def dispatch(op: str, a: int, b: int) -> int:\n    if op == "add":\n'
+                '        return add(a, b)\n    return 0\n\nprint(dispatch("add", 1, 2))',
                 "Function values cannot ride a dict in the subset - there is no value type for them. "
                 "The byte-exact restructure is a dispatch function with one if-arm per key; the call sites "
                 "trade table[key](args) for dispatch(key, args). Validated: the dispatch shape compiles and "
@@ -316,8 +322,11 @@ _ENTRIES = (
             Trigger(
                 "argparse.add_argument keyword",
                 "workaround",
-                'parser.add_argument("--level", choices=["a", "b"], required=True)\nargs = parser.parse_args()\nprint(args.level)',
-                'import sys\n\nlevel: str = ""\ni: int = 1\nwhile i < len(sys.argv):\n    arg: str = sys.argv[i]\n    if arg == "--level" and i + 1 < len(sys.argv):\n        level = sys.argv[i + 1]\n        i = i + 2\n    else:\n        i = i + 1\nprint(level)',
+                'parser.add_argument("--level", choices=["a", "b"], required=True)\n'
+                "args = parser.parse_args()\nprint(args.level)",
+                'import sys\n\nlevel: str = ""\ni: int = 1\nwhile i < len(sys.argv):\n'
+                '    arg: str = sys.argv[i]\n    if arg == "--level" and i + 1 < len(sys.argv):\n'
+                "        level = sys.argv[i + 1]\n        i = i + 2\n    else:\n        i = i + 1\nprint(level)",
                 "A manual sys.argv loop compiles today for the simple CLI shapes. Keep the same usage "
                 "text, error strings and sys.exit codes for byte-exactness; the choices/required validation "
                 "becomes explicit if-checks after the loop.",
@@ -799,3 +808,35 @@ def explain_message(code: str, message: str) -> dict[str, object] | None:
         out["note"] = trigger.note
         out["matched_trigger"] = trigger.substring
     return out
+
+
+@dataclass(frozen=True)
+class ExplainView:
+    """The typed read of an explain payload for the text renderer - the cli
+    module keeps raw string-keyed dict reads out of its body."""
+
+    code: str
+    title: str
+    why: str
+    fix: str
+    kind: str
+    before: str
+    after: str
+    note: str
+
+
+def explain_view(entry: dict[str, object]) -> ExplainView:
+    def _s(key: str) -> str:
+        value = entry.get(key)
+        return str(value) if value is not None else ""
+
+    return ExplainView(
+        code=_s("code"),
+        title=_s("title"),
+        why=_s("why"),
+        fix=_s("fix"),
+        kind=_s("kind"),
+        before=_s("before"),
+        after=_s("after"),
+        note=_s("note"),
+    )
