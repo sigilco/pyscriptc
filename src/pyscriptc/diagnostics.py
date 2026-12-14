@@ -6,6 +6,23 @@ from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
+class Trigger:
+    """A message-keyed recipe inside an entry (issue #1863 v2).
+
+    Fence codes span many constructs - PS2002 alone covers dozens - so one
+    before/after pair per code is the wrong grain. `substring` matches the
+    fence message; the agent loop piping the raw fence line into
+    `explain --message` picks the exact recipe.
+    """
+
+    substring: str
+    kind: str
+    before: str
+    after: str
+    note: str = ""
+
+
+@dataclass(frozen=True)
 class Diagnostic:
     code: str
     title: str
@@ -19,6 +36,7 @@ class Diagnostic:
     kind: str = ""
     before: str = ""
     after: str = ""
+    triggers: tuple[Trigger, ...] = ()
 
 
 _ENTRIES = (
@@ -84,6 +102,19 @@ _ENTRIES = (
         kind="respell",
         before="def process(stream, state):\n    ...",
         after="def process(stream: TextIO, state: State):\n    ...",
+        triggers=(
+            Trigger(
+                "needs an annotation before use",
+                "respell",
+                'state = {"count": 0, "name": "abc", "active": True}\nstate["count"] = state["count"] + 1\nprint(state["name"], state["count"])',
+                'from dataclasses import dataclass\n\n@dataclass\nclass State:\n    count: int\n    name: str\n    active: bool\n\nstate = State(0, "abc", True)\nstate.count = state.count + 1\nprint(state.name, state.count)',
+                "Pick this when the dict is a fixed-shape record - the same keys on every path, heterogeneous "
+                "value types - rather than a homogeneous table. A record cannot spell one dict[K, V] annotation "
+                "because the values differ in type; the dataclass restructure is byte-exact and the field reads "
+                "become typed. A homogeneous table annotates instead. Validated: the dataclass shape compiles "
+                "and answers identically.",
+            ),
+        ),
     ),
     Diagnostic(
         "PS1003",
@@ -257,6 +288,18 @@ _ENTRIES = (
         "is assigned. If the assignment carries its own fence, fix that first - the read-site fences are "
         "symptoms and clear when the root clears. If the assignment compiles clean, X is bound in a form "
         "the subset cannot see (tuple unpacking, with...as, a for target) - rewrite it in the annotated simple form.",
+        triggers=(
+            Trigger(
+                "func is not an arm of the dynamic value sum",
+                "respell",
+                'def add(a: int, b: int) -> int:\n    return a + b\n\ntable = {"add": add}\nfn = table["add"]\nprint(fn(1, 2))',
+                'def add(a: int, b: int) -> int:\n    return a + b\n\ndef dispatch(op: str, a: int, b: int) -> int:\n    if op == "add":\n        return add(a, b)\n    return 0\n\nprint(dispatch("add", 1, 2))',
+                "Function values cannot ride a dict in the subset - there is no value type for them. "
+                "The byte-exact restructure is a dispatch function with one if-arm per key; the call sites "
+                "trade table[key](args) for dispatch(key, args). Validated: the dispatch shape compiles and "
+                "answers identically.",
+            ),
+        ),
     ),
     Diagnostic(
         "PS2003",
@@ -269,6 +312,17 @@ _ENTRIES = (
         kind="workaround",
         before='name = input("what? ")',
         after='print("what? ", end="")\nname = input()',
+        triggers=(
+            Trigger(
+                "argparse.add_argument keyword",
+                "workaround",
+                'parser.add_argument("--level", choices=["a", "b"], required=True)\nargs = parser.parse_args()\nprint(args.level)',
+                'import sys\n\nlevel: str = ""\ni: int = 1\nwhile i < len(sys.argv):\n    arg: str = sys.argv[i]\n    if arg == "--level" and i + 1 < len(sys.argv):\n        level = sys.argv[i + 1]\n        i = i + 2\n    else:\n        i = i + 1\nprint(level)',
+                "A manual sys.argv loop compiles today for the simple CLI shapes. Keep the same usage "
+                "text, error strings and sys.exit codes for byte-exactness; the choices/required validation "
+                "becomes explicit if-checks after the loop.",
+            ),
+        ),
     ),
     Diagnostic(
         "PS2004",
@@ -699,7 +753,7 @@ def explain(code: str) -> str | None:
     return text
 
 
-def explain_json(code: str) -> dict[str, str] | None:
+def explain_json(code: str) -> dict[str, object] | None:
     entry = DIAGNOSTICS.get(code.upper())
     if entry is None:
         return None
@@ -711,4 +765,37 @@ def explain_json(code: str) -> dict[str, str] | None:
         "kind": entry.kind,
         "before": entry.before,
         "after": entry.after,
+        "triggers": [
+            {"substring": t.substring, "kind": t.kind, "before": t.before, "after": t.after, "note": t.note}
+            for t in entry.triggers
+        ],
     }
+
+
+def match_trigger(entry: Diagnostic, message: str) -> Trigger | None:
+    """The trigger whose substring the fence message carries, if any."""
+    for trigger in entry.triggers:
+        if trigger.substring in message:
+            return trigger
+    return None
+
+
+def explain_message(code: str, message: str) -> dict[str, object] | None:
+    """The entry overlaid with the recipe the fence message selects.
+
+    The agent loop pipes the raw fence line in; the entry's base pair is
+    the answer when no trigger matches. None when the code is unknown.
+    """
+    entry = DIAGNOSTICS.get(code.upper())
+    if entry is None:
+        return None
+    out = explain_json(code)
+    assert out is not None
+    trigger = match_trigger(entry, message)
+    if trigger is not None:
+        out["kind"] = trigger.kind
+        out["before"] = trigger.before
+        out["after"] = trigger.after
+        out["note"] = trigger.note
+        out["matched_trigger"] = trigger.substring
+    return out

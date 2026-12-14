@@ -489,6 +489,21 @@ def reduce_cmd(args: argparse.Namespace) -> int:
     return 0 if result.verdict.holds else 1
 
 
+def _render_explain(entry: dict) -> str:
+    """The text form of an explain payload, including a matched trigger's pair."""
+    text = f"{entry['code']}: {entry['title']}\n\nWhy: {entry['why']}\n\nFix: {entry['fix']}"
+    if entry.get("before"):
+        label = {"respell": "Respell", "workaround": "Workaround", "blocked": "Blocked"}.get(
+            entry.get("kind") or "", "Rewrite"
+        )
+        before = "\n".join("    " + line for line in str(entry["before"]).splitlines())
+        after = "\n".join("    " + line for line in str(entry["after"]).splitlines())
+        text += f"\n\n{label} - before:\n{before}\nAfter:\n{after}"
+        if entry.get("note"):
+            text += f"\n\nNote: {entry['note']}"
+    return text
+
+
 def explain_cmd(args: argparse.Namespace) -> int:
     _cli()._load_compiler()
     text = _cli().explain(args.code)
@@ -497,10 +512,16 @@ def explain_cmd(args: argparse.Namespace) -> int:
         print(f"unknown diagnostic code: {args.code}", file=sys.stderr)
         _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="unknown-code"))
         return 2
+    message = getattr(args, "message", None)
     if getattr(args, "json", False):
         import json as _json
 
-        print(_json.dumps(_cli().explain_json(args.code), indent=2))
+        payload = _cli().explain_message(args.code, message) if message else _cli().explain_json(args.code)
+        print(_json.dumps(payload, indent=2))
+    elif message:
+        overlaid = _cli().explain_message(args.code, message)
+        assert overlaid is not None
+        print(_render_explain(overlaid))
     else:
         print(text)
     _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="ok"))
