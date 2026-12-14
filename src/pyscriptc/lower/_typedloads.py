@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 
 COMPAT_MODULE = "pyscriptc"
-COMPAT_MEMBERS = {"typed_loads", "typed_dumps", "Field", "AfterValidator"}
+COMPAT_MEMBERS = {"typed_loads", "typed_dumps", "Field", "AfterValidator", "db_query", "db_query_one", "db_execute"}
 
 
 def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt]]:
@@ -45,7 +45,7 @@ def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt
         keep = []
         for alias in stmt.names:
             if alias.name in COMPAT_MEMBERS:
-                if alias.name in {"typed_loads", "typed_dumps"}:
+                if alias.name in {"typed_loads", "typed_dumps", "db_query", "db_query_one", "db_execute"}:
                     names[alias.asname or alias.name] = alias.name
             else:
                 keep.append(alias)
