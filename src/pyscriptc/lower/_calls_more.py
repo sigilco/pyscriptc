@@ -326,14 +326,26 @@ class CallsMoreMixin:
         if len(node.args) != 2:
             self.fail(node, "PS2003", "typed_loads expects 2 argument(s): the model class and the document")
         model_arg = node.args[0]
-        if not isinstance(model_arg, ast.Name):
-            self.fail(node, "PS2002", "typed_loads model is a bare class name; a computed type token is not lowered")
+        list_root = (
+            isinstance(model_arg, ast.Subscript)
+            and isinstance(model_arg.value, ast.Name)
+            and model_arg.value.id == "list"
+        )
+        if not isinstance(model_arg, ast.Name) and not list_root:
+            self.fail(
+                node,
+                "PS2002",
+                "typed_loads model is a bare class name or list[Model]; a computed type token is not lowered",
+            )
         expect = self._annotation(model_arg)
-        if _type_kind(expect) != "class":
+        probe = expect
+        if _type_kind(probe) == "list" and not probe.get("optional"):
+            probe = probe.get("elem") or {}
+        if _type_kind(probe) != "class" or (_type_kind(expect) != "class" and not list_root):
             self.fail(
                 node,
                 "PS1003",
-                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class",
+                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class or list of one",
             )
         expect = self._json_codec_type(expect)
         self._json_type(node, expect, "typed_loads", root=True)
@@ -341,7 +353,10 @@ class CallsMoreMixin:
         if _node_type_kind(text) not in {"str", "bytes"}:
             self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
         parse = _mod_call("json", "loads", [text], expect, span)
-        record = self.classes.get(str(expect.get("name") or ""))
+        named = expect
+        if _type_kind(named) == "list" and not named.get("optional"):
+            named = named.get("elem") or {}
+        record = self.classes.get(str(named.get("name") or "")) if _type_kind(named) == "class" else None
         validated = False
         for field in (record or {}).get("fields", []):
             for entry in field.get("annotated") or []:
@@ -369,10 +384,60 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "typed_dumps expects 1 argument(s): the model instance")
         arg = self._expr(node.args[0])
-        if _node_type_kind(arg) != "class":
-            self.fail(node, "PS1003", "typed_dumps argument is " + _show(arg["type"]) + ", expected a model instance")
+        probe = arg["type"]
+        if _type_kind(probe) == "list" and not probe.get("optional"):
+            probe = probe.get("elem") or {}
+        if _type_kind(probe) != "class":
+            self.fail(
+                node,
+                "PS1003",
+                "typed_dumps argument is " + _show(arg["type"]) + ", expected a model instance or a list of one",
+            )
         self._json_type(node, arg["type"], "typed_dumps", root=True)
         return _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
+
+    def _json_plain_expect(self, node: ast.AST, expect: dict[str, Any] | None, what: str) -> dict[str, Any]:
+        """The strict-subset codec result: the class-annotation magic is gone.
+
+        `x: Model = json.loads(text)` was the one construct CPython semantics
+        cannot see - the annotation binding has no runtime meaning interpreted,
+        so the compiler cannot honor it without diverging. The explicit
+        `typed_loads(Model, text)` spelling carries the type as an ordinary
+        argument instead. A class root (or a root list of models) reaching a
+        plain codec therefore fences with the migration spelled out; every
+        other annotation keeps the compiler's ordinary static trust.
+        """
+        if expect is None:
+            return {"kind": "dynval"}
+        expect = self._json_codec_type(expect)
+        root = expect
+        if _type_kind(root) == "list" and not root.get("optional"):
+            root = root.get("elem") or {}
+        if _type_kind(root) == "class":
+            bare = str(root.get("name") or "Model")
+            name = f"list[{bare}]" if _type_kind(expect) == "list" and not expect.get("optional") else bare
+            self.fail(
+                node,
+                "PS2002",
+                f"{what} no longer parses under a class annotation (strict-subset revert); "
+                f"spell it typed_loads({name}, text) from the pyscriptc package",
+            )
+        return expect
+
+    def _json_plain_write_gate(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
+        """The write side of the revert: `json.dumps(model)` is a TypeError
+        under CPython, so a model instance reaching the plain codec fences
+        with the typed_dumps migration spelled out."""
+        root = typ
+        if _type_kind(root) == "list" and not root.get("optional"):
+            root = root.get("elem") or {}
+        if _type_kind(root) == "class" and str(root.get("name") or "") not in {"TextIO", "BytesIO"}:
+            self.fail(
+                node,
+                "PS2002",
+                f"{what} of a model is a TypeError under CPython (strict-subset revert); "
+                "spell it typed_dumps(model) from the pyscriptc package",
+            )
 
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         if len(node.args) != 1:
@@ -381,10 +446,7 @@ class CallsMoreMixin:
         # number, bool and null. An unannotated or Any-typed result is therefore
         # not an unknown compiler slot here; it is precisely the tagged dynamic
         # value, which isinstance can narrow at the use site.
-        if expect is None:
-            expect = {"kind": "dynval"}
-        else:
-            expect = self._json_codec_type(expect)
+        expect = self._json_plain_expect(node, expect, "json.loads")
         self._json_type(node, expect, "json.loads", root=True)
         arg = self._expr(node.args[0])
         kind = _node_type_kind(arg)
@@ -403,10 +465,7 @@ class CallsMoreMixin:
         self._reject_keywords(node)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.load expects 1 argument(s)")
-        if expect is None:
-            expect = {"kind": "dynval"}
-        else:
-            expect = self._json_codec_type(expect)
+        expect = self._json_plain_expect(node, expect, "json.load")
         self._json_type(node, expect, "json.load", root=True)
         handle = self._expr(node.args[0])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
@@ -428,6 +487,7 @@ class CallsMoreMixin:
         if len(node.args) != 2:
             self.fail(node, "PS2003", "json.dump expects 2 argument(s)")
         arg = self._expr(node.args[0])
+        self._json_plain_write_gate(node, arg["type"], "json.dump")
         self._json_type(node, arg["type"], "json.dump", root=True)
         handle = self._expr(node.args[1])
         if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
@@ -444,6 +504,7 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.dumps expects 1 argument(s)")
         arg = self._expr(node.args[0])
+        self._json_plain_write_gate(node, arg["type"], "json.dumps")
         self._json_type(node, arg["type"], "json.dumps", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)

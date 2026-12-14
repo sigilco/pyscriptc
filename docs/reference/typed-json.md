@@ -41,4 +41,4 @@ The explicit writer. `json.dumps` of a dataclass instance is a `TypeError` under
 
 ## The migration direction
 
-The annotation-magic spelling `x: Model = json.loads(text)` predates this layer and is a documented divergence: the same syntax means different things interpreted and compiled, which is exactly the friction the layer exists to remove. It reverts to plain-dict CPython semantics in a future release; `scripts/migrate_typed_loads.py` rewrites the load shape mechanically, and unmigrated code then fences loudly at compile time rather than diverging silently. New code should spell the explicit forms from the start.
+The annotation-magic spelling `x: Model = json.loads(text)` predated this layer and is reverted: the same syntax meant different things interpreted and compiled, which is exactly the friction the layer exists to remove. The shape now refuses at compile time with `PS2002` naming the migration — loud instead of silently divergent — and `json.loads` is the plain codec it is under CPython, annotation or not. `scripts/migrate_typed_loads.py` rewrites the load shape mechanically; new code should spell the explicit forms from the start.

@@ -10,6 +10,7 @@ coded error instead of dying.
 import json
 import sys
 from dataclasses import dataclass
+from pyscriptc import typed_loads, typed_dumps
 
 # ----- the JSON-RPC 2.0 protocol layer (issue #1836) -----
 # Envelope types and encode helpers: pure typed-parse plus string
@@ -30,7 +31,7 @@ class Envelope:
 
 
 def parse_envelope(line: str) -> Envelope:
-    msg: Envelope = json.loads(line)
+    msg = typed_loads(Envelope, line)
     return msg
 
 
@@ -90,22 +91,22 @@ def handle(line: str) -> str:
         return encode_error(None, PARSE_ERROR, "Parse error")
     if env.method == "add":
         try:
-            req: AddRequest = json.loads(line)
+            req = typed_loads(AddRequest, line)
         except Exception:
             if env.id is None:
                 return ""
             return encode_error(env.id, INVALID_PARAMS, "Invalid params")
         result: AddResult = AddResult(sum=req.params.a + req.params.b)
-        return encode_result(req.id, json.dumps(result))
+        return encode_result(req.id, typed_dumps(result))
     if env.method == "echo":
         try:
-            ereq: EchoRequest = json.loads(line)
+            ereq = typed_loads(EchoRequest, line)
         except Exception:
             if env.id is None:
                 return ""
             return encode_error(env.id, INVALID_PARAMS, "Invalid params")
         eresult: EchoResult = EchoResult(text=ereq.params.text)
-        return encode_result(ereq.id, json.dumps(eresult))
+        return encode_result(ereq.id, typed_dumps(eresult))
     if env.method == "":
         if env.id is None:
             return ""

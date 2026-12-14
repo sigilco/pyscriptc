@@ -19,6 +19,7 @@ import json
 import sys
 import urllib.request
 from dataclasses import dataclass, field
+from pyscriptc import typed_loads, typed_dumps
 
 # ---------------------------------------------------------------------------
 # The wire models - the OpenAI-style chat-completions shape, typed end to end.
@@ -81,7 +82,7 @@ class WeatherResult:
 
 
 def get_weather(args: WeatherArgs) -> str:
-    return json.dumps(WeatherResult(temp_c=21, conditions="clear", city=args.city))
+    return typed_dumps(WeatherResult(temp_c=21, conditions="clear", city=args.city))
 
 
 TOOLS_SCHEMA = (
@@ -155,13 +156,13 @@ def post_chat(base: str, key: str, req: ChatRequest) -> ChatResponse:
     )
     resp: urllib.request.HTTPResponse = urllib.request.urlopen(http_req)
     text = resp.read().decode("utf-8")
-    out: ChatResponse = json.loads(text)
+    out = typed_loads(ChatResponse, text)
     return out
 
 
 def run_tool(call: ToolCall) -> str:
     if call.function.name == "get_weather":
-        args: WeatherArgs = json.loads(call.function.arguments)
+        args = typed_loads(WeatherArgs, call.function.arguments)
         return get_weather(args)
     return '{"error": "unknown tool"}'
 
@@ -197,7 +198,7 @@ def agent_loop(base: str, key: str, question: str, model: str) -> WeatherReport:
             continue
         if msg.content is not None:
             try:
-                report: WeatherReport = json.loads(strip_markdown_fence(msg.content))
+                report = typed_loads(WeatherReport, strip_markdown_fence(msg.content))
                 return report
             except Exception as exc:
                 messages.append(

@@ -4,6 +4,7 @@ import urllib.request
 from dataclasses import dataclass
 
 from pyscriptc.service import App, serve
+from pyscriptc import typed_loads
 
 
 @dataclass
@@ -45,7 +46,7 @@ def call_llm(prompt: str) -> str:
         method="POST",
     )
     r: urllib.request.HTTPResponse = urllib.request.urlopen(req)
-    resp: ChatResponse = json.loads(r.read().decode("utf-8"))
+    resp = typed_loads(ChatResponse, r.read().decode("utf-8"))
     return resp.choices[0].message.content
 
 

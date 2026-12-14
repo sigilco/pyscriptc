@@ -153,6 +153,7 @@ def test_lowers_onto_the_json_symbols(tmp_path: Path) -> None:
 
 MODEL = """
 import orjson
+from pyscriptc import typed_loads, typed_dumps
 from dataclasses import dataclass, field
 
 
@@ -173,29 +174,13 @@ class User:
 """
 
 
-def test_dumps_model_compact_and_raw_unicode(tmp_path: Path) -> None:
-    # Issue #1678: the model root serializes straight off the struct through
-    # the same writer, with orjson's compact separators and raw non-ASCII
-    # text - the byte form the real orjson produces.
-    from tests.test_runtime_divergences import compile_and_run
-
-    source = MODEL % (
-        "u = User(pet=Pet(kind='cat', age=2), name='café', age=36, tags=['a', 'b'])\n"
-        "data: bytes = orjson.dumps(u)\n"
-        "print(data.decode())\n"
-    )
-    stdout, stderr, rc = compile_and_run(tmp_path, "orjson_dump_model", source)
-    assert rc == 0, stderr
-    assert stdout == '{"pet":{"kind":"cat","age":2},"name":"café","age":36,"tags":["a","b"]}\n'.encode()
-
-
 def test_dumps_model_round_trip(tmp_path: Path) -> None:
     from tests.test_runtime_divergences import compile_and_run
 
     source = MODEL % (
         "u = User(pet=Pet(kind='cat', age=2), name='x', age=3, tags=[])\n"
-        "data: bytes = orjson.dumps(u)\n"
-        "back: User = orjson.loads(data)\n"
+        "data: bytes = typed_dumps(u).encode()\n"
+        "back = typed_loads(User, data)\n"
         "print(back.pet.kind + str(back.age))\n"
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "orjson_roundtrip_model", source)
@@ -207,7 +192,7 @@ def test_dumps_model_lowers_onto_the_model_writer(tmp_path: Path) -> None:
     body = (
         "def dumps_model() -> bytes:\n"
         "    u = User(pet=Pet(kind='cat', age=2), name='x', age=3, tags=[])\n"
-        "    data: bytes = orjson.dumps(u)\n"
+        "    data: bytes = typed_dumps(u).encode()\n"
         "    return data\n"
     )
     path = write_case(tmp_path, "okm.py", MODEL % body)

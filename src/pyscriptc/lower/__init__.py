@@ -912,9 +912,18 @@ class Lowerer(
         """
         _erase_bare_final(tree)
         from pyscriptc.lower._service import rewrite_serve
-        from pyscriptc.lower._typedloads import rewrite_compat_imports
+        from pyscriptc.lower._typedloads import rewrite_compat_imports, scan_compat_imports
 
-        return rewrite_compat_imports(rewrite_serve(tree, self.filename))
+        tree = rewrite_serve(tree, self.filename)
+        # The serve splice's generated handlers carry the compat spellings
+        # themselves; the user-tree scan ran before the splice, so their
+        # names bind here, before the rewrite drops the generated import.
+        generated, _drops = scan_compat_imports(tree)
+        if generated:
+            names = getattr(self, "typed_loads_names", None) or {}
+            names.update(generated)
+            self.typed_loads_names = names
+        return rewrite_compat_imports(tree)
 
     def _ir_name(self, name: str) -> str:
         if self.module_name:

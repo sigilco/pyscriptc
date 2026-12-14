@@ -768,12 +768,12 @@
         "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
       },
       "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "ada 36\n",
-        "stderr": ""
+        "stage": "compile",
+        "exit": 3,
+        "stdout": "",
+        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it typed_loads(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
       },
-      "status": "divergent"
+      "status": "fenced"
     },
     {
       "id": "D119",
@@ -2324,12 +2324,12 @@
         "stderr": "Traceback (most recent call last):\n  File \"probes/divergences/d118_json_typed_model.py\", line 16, in <module>\n    print(u.name, u.age)\n          ^^^^^^\nAttributeError: 'dict' object has no attribute 'name'\n"
       },
       "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "ada 36\n",
-        "stderr": ""
+        "stage": "compile",
+        "exit": 3,
+        "stdout": "",
+        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it typed_loads(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
       },
-      "status": "divergent"
+      "status": "fenced"
     }
   ]
 }

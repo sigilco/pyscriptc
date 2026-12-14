@@ -194,7 +194,7 @@ def typed_dumps(instance: Any, **kwargs: Any) -> str:
     the document — separators and all — so the compiled writer and the
     pure-Python one answer byte-identical text.
     """
-    return json.dumps(_wire_model(instance), **kwargs)
+    return json.dumps(_wire_value(instance), **kwargs)
 
 
 def typed_loads(model: type, text: str | bytes) -> Any:
@@ -205,7 +205,14 @@ def typed_loads(model: type, text: str | bytes) -> Any:
     ValueError, the json error family. Validators spelled in Annotated
     metadata run after their field parses.
     """
+    import typing
+
     document = json.loads(text)
+    if typing.get_origin(model) is list:
+        (elem,) = typing.get_args(model)
+        if type(document) is not list:
+            raise ValueError(f"list[{elem.__name__}]: the document is not an array")
+        return [_hydrate_model(elem, item) for item in document]
     if type(document) is not dict:
         raise ValueError(f"{model.__name__}: the document is not an object")
     return _hydrate_model(model, document)
