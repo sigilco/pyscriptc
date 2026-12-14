@@ -25,6 +25,8 @@ from pyscriptc.restlower._shared import (
     _type_name,
     _type_value,
 )
+from pyscriptc.stdlib_queue import MATH_CONSTANTS, MATH_FUNCTIONS, SPECIAL_FUNCTIONS, module_status, wave_function
+from pyscriptc.stdmore import class_constant, member_callable, module_constant
 
 # The arms of the dynamic value sum (issue #1226), by the runtime tag code
 # the cell carries. The tag codes are the PS_DYN_* enum in the runtime
@@ -107,9 +109,55 @@ def _getattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 def _hasattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(node.args) != 2:
         lo.fail(node, "PS2003", "hasattr expects 2 argument(s)")
-    obj = lo._expr(node.args[0])
     name = _literal_name(lo, node)
+    # A module probe folds statically (issue #1862): a static binary's
+    # surface cannot change at runtime, so the compile-time answer is the
+    # answer the program would compute. The fold fires only where the
+    # surface is table-closed — a bare `import x` binding of a lowered
+    # module or an FFI manifest module — and the predicate mirrors the
+    # attribute-resolution chain exactly: a member exists when the chain
+    # recognizes it as a constant, a function, a class or a handle, in
+    # whichever table the module resolves through.
+    probed = _module_surface_probe(lo, node.args[0], name)
+    if probed is not None:
+        return _const_bool(probed, span)
+    obj = lo._expr(node.args[0])
     return _const_bool(lo._has_attr(obj, name), span)
+
+
+def _module_surface_probe(lo: Any, target: ast.expr, member: str) -> bool | None:
+    """Whether `member` exists on the compiled surface of a module reference.
+
+    None when the target is not a table-closed module reference — dotted
+    chains, package roots, island modules — and the caller keeps the
+    instance path.
+    """
+    if not isinstance(target, ast.Name):
+        return None
+    binding = lo.bindings.get(target.id)
+    if binding is None or binding.kind != "module":
+        return None
+    module = binding.module
+    if module_status(module) != "lowered":
+        return None
+    manifest = lo._ffi_module(module)
+    if manifest is not None:
+        return bool(manifest.const(member) or manifest.handle(member) or manifest.function(member))
+    if module == "math" and (member in MATH_CONSTANTS or member in MATH_FUNCTIONS):
+        return True
+    if module_constant(module, member) is not None:
+        return True
+    if module == "sys" and member == "argv":
+        return True
+    if class_constant(module, member) is not None:
+        return True
+    if wave_function(module, member) is not None:
+        return True
+    if member in SPECIAL_FUNCTIONS.get(module, frozenset()):
+        return True
+    if member_callable(module, member):
+        return True
+    return False
 
 
 def _literal_name(lo: Any, node: ast.Call) -> str:
