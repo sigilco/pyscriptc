@@ -12,8 +12,14 @@ from typing import TYPE_CHECKING as _TYPE_CHECKING
 if _TYPE_CHECKING:
     from pyscriptc._runtime_model import (
         AfterValidator as AfterValidator,
+    )
+    from pyscriptc._runtime_model import (
         Field as Field,
+    )
+    from pyscriptc._runtime_model import (
         typed_dumps as typed_dumps,
+    )
+    from pyscriptc._runtime_model import (
         typed_loads as typed_loads,
     )
 
