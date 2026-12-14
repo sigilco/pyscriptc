@@ -276,6 +276,7 @@ MOBILE_EXCLUDED_SYMBOLS: dict[str, str] = {
     "ps_httpresp_send_header": "httpsrv",
     "ps_httpresp_end_headers": "httpsrv",
     "ps_httpresp_wfile_write": "httpsrv",
+    "ps_httpresp_wfile_flush": "httpsrv",
     "ps_httpresp_wfile": "httpsrv",
     "ps_httpresp_status": "httpsrv",
     "ps_httpreq_method": "httpsrv",

@@ -33,6 +33,25 @@ def status(body: str) -> str:
 Redirects (301, 302, 303, 307, 308) follow CPython's method rules, relative `Location` resolution included, with a 10-hop cap.
 Chunked transfer-encoding is decoded.
 
+## Streaming responses and server-sent events
+
+The response object is the lazy file-like CPython spells ([issue #1835](https://github.com/sigilco/pyscriptc/issues/1835)): `urlopen` returns when the response head arrives and the body streams off the wire as it is consumed. `read()` drains everything remaining, `readline()` answers the next line as it arrives — the newline is kept, so a blank line answers `b"\n"` and only EOF answers empty — and `close()` releases the connection, stopping the transfer promptly even when the server holds the stream idle. Server-sent events are the userland parse they are in CPython; no client construct is needed, and the same file runs interpreted:
+
+```python
+import urllib.request
+
+req = urllib.request.Request(url, headers={"Accept": "text/event-stream"})
+stream = urllib.request.urlopen(req)
+while True:
+    line: bytes = stream.readline()
+    if line == b"":
+        break  # EOF; a blank keepalive line answers b"\n" instead
+    ...
+stream.close()
+```
+
+SSE event reassembly (accumulate `data:` lines until the blank delimiter) is ordinary string work in the program. The transport is the libcurl one, so TLS and proxies behave as they always did for `urlopen`.
+
 ## Divergences from CPython
 
 - TLS is not there yet: an `https://` URL raises `OSError`.
@@ -42,7 +61,8 @@ Chunked transfer-encoding is decoded.
 - 4xx and 5xx raise `HTTPError` carrying `status`, `headers` and a readable body; malformed URLs and connection failures raise `URLError`.
   Both catch through the `OSError` chain like CPython, but the error types are synthetic records, not the full `urllib.error` class surface.
 - Only `urlopen` and `Request` compile; the rest of `urllib.request` (`urlretrieve`, openers, proxies) is unsupported, and `http.client` is not supported (#237).
-- No streaming: the whole body arrives as one `bytes` value.
+- A spelled `timeout` bounds the wait for the response head; the streaming reads after it block by design, the way a socket read blocks in CPython when no timeout is set on the file object.
+- `read()` consumes: a second `read()` answers what arrived since the first, not the whole body again — CPython's exact semantics, and a change from the buffered client this replaces.
 - These are the numbered divergences 27 and 28 in the [divergence list](../reference/divergences.md).
 
 ## The curl escape hatch

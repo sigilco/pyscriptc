@@ -1410,10 +1410,14 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
         ("headers", _S),
         ("timeout", _F),
     ],
+    # The response is the streaming shape (issue #1835, redirected): the
+    # flat slots are the committed head — status and the header block —
+    # and the body arrives incrementally behind them, consumed through
+    # read/readline. There is no `.body` field because CPython's response
+    # has none either: the file-like methods are the whole body surface.
     "HttpResponse": [
         ("status", _I),
         ("headers", _S),
-        ("body", _BY),
     ],
     # HTTPError keeps the response the server sent: the body stays readable
     # through read(), the status is the .code CPython puts on the error.
@@ -1702,6 +1706,13 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "getcode": sig([], _I, "ps_http_getcode"),
         "info": sig([], _S, "ps_http_info"),
         "read": sig([], _BY, "ps_http_read"),
+        # readline mirrors CPython's file spelling: the newline is kept,
+        # so a blank keepalive line answers b"\n" and only EOF answers
+        # empty. On the streaming transport the line arrives as it comes
+        # off the wire — server-sent events are a userland parse over it,
+        # no client construct needed.
+        "readline": sig([], _BY, "ps_http_readline"),
+        "close": sig([], _N, "ps_http_close"),
     },
     "HttpRequest": {},
     # The http.server handler surface (issue #1270, slice 2). The methods
@@ -1711,7 +1722,13 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
     # body streams' own methods. CPython's rfile is a BufferedReader and
     # wfile a BufferedWriter; the closed surface takes read(n) and write.
     "HttpServerReader": {"read": sig([_I], _BY, "ps_httpreq_rfile_read")},
-    "HttpServerWriter": {"write": sig([_BY], _I, "ps_httpresp_wfile_write")},
+    "HttpServerWriter": {
+        "write": sig([_BY], _I, "ps_httpresp_wfile_write"),
+        # Compile-native extension (issue #1835): the first flush commits
+        # the response head and switches the connection to chunked
+        # streaming — the SSE server spelling.
+        "flush": sig([], _N, "ps_httpresp_wfile_flush"),
+    },
     "HttpServerHeaders": {"get": sig([_S], _S, "ps_httpreq_header")},
     "HttpServerResponse": {},
     # The archive handles: the member names, one member's bytes, the

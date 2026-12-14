@@ -299,7 +299,9 @@ def _serve_forever(
     body.append(
         _asg(
             response_t,
-            lo._abi_call("http.server", "response_new", [], _RESPONSE, "ps_httpresp_new", span),
+            lo._abi_call(
+                "http.server", "response_new", [_nm(request_t, _REQUEST, span)], _RESPONSE, "ps_httpresp_new", span
+            ),
             span,
         )
     )

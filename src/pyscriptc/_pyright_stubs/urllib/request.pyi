@@ -1,6 +1,6 @@
 # Vendored surface for the lowered urllib.request subset (issues #60, #225,
 # #226). Typeshed's urlopen returns `Any`; the subset pins the record shape:
-# the response exposes status/headers/body with getcode/info/read shims, and
+# the response exposes status/headers with the file-like read spellings, and
 # Request carries the request fields. Everything else in urllib.request
 # stays fenced at the call site.
 __all__ = ["Request", "urlopen", "HTTPResponse", "HttpRequest", "HttpResponse"]
@@ -27,14 +27,19 @@ class Request(HttpRequest):
     pass
 
 
+# The response is the lazy file-like CPython spells: read() drains
+# everything remaining, readline() answers the next line as it arrives off
+# the wire with the newline kept, close() releases the connection. There
+# is no `.body` attribute because CPython's response has none either.
 class HttpResponse:
     status: int
     headers: str
-    body: bytes
 
     def getcode(self) -> int: ...
     def info(self) -> str: ...
     def read(self) -> bytes: ...
+    def readline(self) -> bytes: ...
+    def close(self) -> None: ...
 
 
 HTTPResponse = HttpResponse
