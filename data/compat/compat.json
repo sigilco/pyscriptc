@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-14",
-  "commit": "e23700581b0fc64b5cd15a029139fffabb3ceec4",
+  "commit": "296d699e7126b849114708527c737683ef41d0ae",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-14",
-    "commit": "e23700581b0fc64b5cd15a029139fffabb3ceec4",
+    "commit": "296d699e7126b849114708527c737683ef41d0ae",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3343
+    "fences": 3346
   },
   "builtins": [
     {
@@ -1694,12 +1694,12 @@
       "fenced_definitions": 51,
       "top_families": [
         {
-          "family": "construct-other",
-          "count": 32
+          "family": "name-resolution",
+          "count": 38
         },
         {
-          "family": "name-resolution",
-          "count": 21
+          "family": "construct-other",
+          "count": 32
         },
         {
           "family": "type-mismatch",
@@ -1748,8 +1748,8 @@
           "count": 13
         },
         {
-          "family": "return-inference",
-          "count": 7
+          "family": "name-resolution",
+          "count": 8
         }
       ],
       "codes": [
@@ -1787,15 +1787,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 24
+          "count": 25
         },
         {
-          "family": "unlowered-type-name",
-          "count": 8
+          "family": "unlowered-call",
+          "count": 21
         },
         {
-          "family": "stdlib:os",
-          "count": 4
+          "family": "name-resolution",
+          "count": 17
         }
       ],
       "codes": [
@@ -1822,32 +1822,32 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 392,
+        "native": 391,
         "island": 4,
-        "blocked": 245
+        "blocked": 246
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 584,
+      "fences": 586,
       "definitions": 641,
-      "fenced_definitions": 229,
+      "fenced_definitions": 230,
       "top_families": [
         {
+          "family": "name-resolution",
+          "count": 135
+        },
+        {
           "family": "construct-other",
-          "count": 72
+          "count": 76
         },
         {
           "family": "field-lookup",
-          "count": 55
-        },
-        {
-          "family": "unlowered-type-name",
-          "count": 40
+          "count": 58
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 317
+          "count": 319
         },
         {
           "code": "PS2001",
@@ -1878,12 +1878,12 @@
       "fenced_definitions": 70,
       "top_families": [
         {
-          "family": "reflection",
-          "count": 17
+          "family": "unlowered-type-name",
+          "count": 20
         },
         {
-          "family": "unlowered-type-name",
-          "count": 16
+          "family": "reflection",
+          "count": 17
         },
         {
           "family": "generic-alias",
@@ -1925,15 +1925,15 @@
       "top_families": [
         {
           "family": "unlowered-call",
-          "count": 24
+          "count": 31
+        },
+        {
+          "family": "name-resolution",
+          "count": 17
         },
         {
           "family": "type-mismatch",
-          "count": 14
-        },
-        {
-          "family": "construct-other",
-          "count": 6
+          "count": 15
         }
       ],
       "codes": [
@@ -2041,7 +2041,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 83,
+      "fences": 84,
       "definitions": 171,
       "fenced_definitions": 42,
       "top_families": [
@@ -2050,18 +2050,18 @@
           "count": 18
         },
         {
-          "family": "construct-other",
-          "count": 5
+          "family": "name-resolution",
+          "count": 14
         },
         {
-          "family": "name-resolution",
-          "count": 3
+          "family": "construct-other",
+          "count": 5
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 44
+          "count": 45
         },
         {
           "code": "PS1106",
@@ -2092,15 +2092,15 @@
       "fenced_definitions": 6,
       "top_families": [
         {
+          "family": "name-resolution",
+          "count": 8
+        },
+        {
           "family": "unlowered-call",
           "count": 3
         },
         {
           "family": "construct-other",
-          "count": 2
-        },
-        {
-          "family": "unlowered-type-name",
           "count": 2
         }
       ],
@@ -2139,15 +2139,15 @@
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 84
+          "count": 89
+        },
+        {
+          "family": "name-resolution",
+          "count": 71
         },
         {
           "family": "construct-other",
-          "count": 60
-        },
-        {
-          "family": "generic-alias",
-          "count": 55
+          "count": 62
         }
       ],
       "codes": [
@@ -2184,16 +2184,16 @@
       "fenced_definitions": 74,
       "top_families": [
         {
+          "family": "name-resolution",
+          "count": 32
+        },
+        {
           "family": "construct-other",
-          "count": 17
+          "count": 18
         },
         {
           "family": "unlowered-type-name",
           "count": 17
-        },
-        {
-          "family": "field-lookup",
-          "count": 8
         }
       ],
       "codes": [
@@ -2231,15 +2231,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 42
+          "count": 44
+        },
+        {
+          "family": "name-resolution",
+          "count": 40
         },
         {
           "family": "optional-types",
           "count": 34
-        },
-        {
-          "family": "type-mismatch",
-          "count": 18
         }
       ],
       "codes": [
@@ -2284,8 +2284,8 @@
           "count": 8
         },
         {
-          "family": "return-inference",
-          "count": 2
+          "family": "unlowered-call",
+          "count": 4
         }
       ],
       "codes": [
@@ -2326,18 +2326,18 @@
           "count": 45
         },
         {
-          "family": "construct-other",
-          "count": 24
+          "family": "name-resolution",
+          "count": 32
         },
         {
-          "family": "unlowered-call",
-          "count": 12
+          "family": "construct-other",
+          "count": 27
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 188
+          "count": 186
         },
         {
           "code": "PS1106",
@@ -2368,11 +2368,11 @@
       "fenced_definitions": 19,
       "top_families": [
         {
-          "family": "param-inference",
-          "count": 12
+          "family": "module-value",
+          "count": 19
         },
         {
-          "family": "module-value",
+          "family": "param-inference",
           "count": 12
         },
         {
@@ -2464,16 +2464,16 @@
       "fenced_definitions": 207,
       "top_families": [
         {
-          "family": "unlowered-type-name",
-          "count": 62
+          "family": "name-resolution",
+          "count": 79
         },
         {
           "family": "construct-other",
-          "count": 60
+          "count": 65
         },
         {
-          "family": "dynamic-annotation",
-          "count": 22
+          "family": "unlowered-type-name",
+          "count": 62
         }
       ],
       "codes": [
@@ -2519,7 +2519,7 @@
         },
         {
           "family": "module-value",
-          "count": 2
+          "count": 3
         }
       ],
       "codes": [
@@ -2797,7 +2797,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1689,
+      "count": 1690,
       "packages": 18
     },
     {
@@ -2845,7 +2845,7 @@
     {
       "code": "PS2004",
       "title": "operator or operand not supported",
-      "count": 29,
+      "count": 31,
       "packages": 10
     },
     {
@@ -2900,12 +2900,12 @@
   "history": [
     {
       "date": "2026-12-14",
-      "commit": "e23700581b0fc64b5cd15a029139fffabb3ceec4",
+      "commit": "296d699e7126b849114708527c737683ef41d0ae",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3343
+      "fences": 3346
     }
   ]
 }

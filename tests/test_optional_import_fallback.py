@@ -67,3 +67,99 @@ print(codec.dumps({'a': 1}))
     assert got.returncode == 0, got.stderr
     assert got.stdout == '{"a": 1}\n'
     assert "PS3098" not in got.stderr
+
+
+def test_capability_flag_folds_false_for_a_missing_module(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path,
+        """try:
+    import uvloop
+    HAS_UVLOOP = True
+except ImportError:
+    HAS_UVLOOP = False
+
+if HAS_UVLOOP:
+    print('uvloop')
+else:
+    print('no uvloop')
+""",
+    )
+    got = _run_cli("compile", str(script), "--skip-check", "--run", "-o", str(tmp_path / "app.bin"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "no uvloop\n"
+    assert "PS3098 (uvloop)" in got.stderr
+
+
+def test_capability_flag_folds_true_for_a_closed_module(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path,
+        """try:
+    import json
+    HAS_JSON = True
+except ImportError:
+    HAS_JSON = False
+
+if HAS_JSON:
+    print('json yes')
+else:
+    print('json no')
+""",
+    )
+    got = _run_cli("compile", str(script), "--skip-check", "--run", "-o", str(tmp_path / "app.bin"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "json yes\n"
+    assert "PS3098" not in got.stderr
+
+
+def test_none_fallback_binding_compiles(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path,
+        """try:
+    import uvloop
+except ImportError:
+    uvloop = None
+
+if uvloop is None:
+    print('no uvloop')
+else:
+    print('uvloop')
+""",
+    )
+    got = _run_cli("compile", str(script), "--skip-check", "--run", "-o", str(tmp_path / "app.bin"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "no uvloop\n"
+
+
+def test_annotated_capability_flag_folds(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path,
+        """try:
+    import uvloop
+    HAS_UVLOOP: bool = True
+except ImportError:
+    HAS_UVLOOP: bool = False
+
+if HAS_UVLOOP:
+    print('uvloop')
+else:
+    print('no uvloop')
+""",
+    )
+    got = _run_cli("compile", str(script), "--skip-check", "--run", "-o", str(tmp_path / "app.bin"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "no uvloop\n"
+
+
+def test_a_computed_except_assignment_is_not_a_probe_guard(tmp_path: Path) -> None:
+    script = _write(
+        tmp_path,
+        """try:
+    import uvloop
+except ImportError:
+    fallback = 'x' + 'y'
+
+print('done')
+""",
+    )
+    got = _run_cli("compile", str(script), "--skip-check", "--run", "-o", str(tmp_path / "app.bin"))
+    assert "PS3098" not in got.stderr

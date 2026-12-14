@@ -387,12 +387,19 @@ class EntryMixin:
                 live.append(stmt)
                 _release_erased_import(stmt, rebound)
                 continue
-            if isinstance(stmt, ast.Try) and self._bind_optional_import_try(stmt, fences):
-                # An import-only optional-dependency try is compile-time
-                # binding information, not script text: the branch choice is
-                # fixed by the closed import table, so the Try itself leaves
-                # no runtime statement behind.
-                continue
+            if isinstance(stmt, ast.Try):
+                probe_rest = self._bind_optional_import_try(stmt, fences)
+                if probe_rest is not None:
+                    # An optional-dependency try is compile-time binding
+                    # information, not script text: the branch choice is fixed
+                    # by the closed import table, so the Try itself leaves no
+                    # runtime statement behind. Its capability-flag constant
+                    # assignments are ordinary module constants and join the
+                    # live stream in source order.
+                    live.extend(probe_rest)
+                    for part in probe_rest:
+                        rebound.update(_module_assigned(part))
+                    continue
             if _is_main_guard(stmt):
                 if self._is_main_module():
                     # C3: the canonical guard's body is live script text. It joins
@@ -425,23 +432,31 @@ class EntryMixin:
             rebound.update(_module_assigned(stmt))
         return live
 
-    def _bind_optional_import_try(self, stmt: ast.Try, fences: list[Fence]) -> bool:
-        """Bind the static branch of an import-only optional-dependency guard."""
+    def _bind_optional_import_try(self, stmt: ast.Try, fences: list[Fence]) -> list[ast.stmt] | None:
+        """Bind the static branch of an optional-dependency guard.
+
+        Answers the non-import statements of the statically chosen branch —
+        the capability-flag constant assignments — for the caller to join
+        into the live stream, or None when the shape is not a compile-time
+        foldable guard. The probe answer is compile-time fixed because the
+        import table is closed: a static binary's probe cannot change at
+        runtime, so the fold is byte-exact by construction (issue #1862).
+        """
 
         if stmt.orelse or stmt.finalbody or len(stmt.handlers) != 1:
-            return False
+            return None
         handler = stmt.handlers[0]
         if not _is_import_error_handler(handler.type):
-            return False
+            return None
         if not stmt.body or not handler.body:
-            return False
-        if not all(isinstance(part, (ast.Import, ast.ImportFrom)) for part in stmt.body):
-            return False
-        if not all(isinstance(part, (ast.Import, ast.ImportFrom)) for part in handler.body):
-            return False
+            return None
+        if not all(_is_probe_guard_stmt(part) for part in stmt.body):
+            return None
+        if not all(_is_probe_guard_stmt(part) for part in handler.body):
+            return None
         try_modules = _absolute_import_modules(stmt.body)
         if try_modules is None:
-            return False
+            return None
         missing_name: str | None = None
         prefix: list[ast.stmt] = []
         for part in stmt.body:
@@ -453,11 +468,16 @@ class EntryMixin:
             prefix.append(part)
         chosen = [*prefix, *handler.body] if missing_name is not None else stmt.body
         inner: list[Fence] = []
+        rest: list[ast.stmt] = []
         for part in chosen:
             if isinstance(part, ast.Import):
                 self._bind_import(part, inner)
-            else:
+            elif isinstance(part, ast.ImportFrom):
                 self._bind_from(part, inner)
+            elif isinstance(part, ast.Pass):
+                continue
+            else:
+                rest.append(part)
         fences.extend(inner)
         if missing_name is not None:
             name = missing_name
@@ -467,7 +487,7 @@ class EntryMixin:
             )
             if note not in self.module_notes:
                 self.module_notes.append(note)
-        return True
+        return rest
 
     def _closed_import_module(self, name: str) -> bool:
         """True when the compiler binds this module without the island."""
@@ -582,6 +602,24 @@ def _is_import_error_handler(node: ast.expr | None) -> bool:
         return node.id in {"ImportError", "ModuleNotFoundError"}
     if isinstance(node, ast.Tuple):
         return any(_is_import_error_handler(elt) for elt in node.elts)
+    return False
+
+
+def _is_probe_guard_stmt(stmt: ast.stmt) -> bool:
+    """True for the statements a compile-time-foldable probe guard may carry.
+
+    Imports are the probe itself; the capability-flag shape assigns a plain
+    constant to a bare name (`HAS_X = True`, `x = None`); `pass` is a no-op.
+    Anything else — a call, a computed expression, a tuple target — is real
+    runtime text and the guard stays an ordinary try.
+    """
+
+    if isinstance(stmt, (ast.Import, ast.ImportFrom, ast.Pass)):
+        return True
+    if isinstance(stmt, ast.Assign):
+        return len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) and isinstance(stmt.value, ast.Constant)
+    if isinstance(stmt, ast.AnnAssign):
+        return isinstance(stmt.target, ast.Name) and isinstance(stmt.value, ast.Constant)
     return False
 
 
