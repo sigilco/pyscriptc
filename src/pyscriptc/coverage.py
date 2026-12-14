@@ -525,6 +525,44 @@ def build_report(target: Path, bridge: Any = None, ffi: list[FfiManifest] | None
             )
         )
 
+    # Issue #1866 piece (c): the name-resolution cascade marks derived fences
+    # at emission time. The compile output already collapses consequences onto
+    # their roots through the shared partition; the coverage pass runs the same
+    # partition so its headline counts split roots from derived symptoms the
+    # same way, instead of the family-only approximation (`export-cascade` /
+    # `class-cascade`) that missed the dominant "not a local or parameter"
+    # cascade. A fence the partition attaches to a root is derived; the family
+    # rule still applies to whatever the partition leaves unattached.
+    def _read_source(file_path: str | None) -> str:
+        if file_path in sources:
+            text0 = sources[file_path]
+            if text0:
+                return str(text0)
+        try:
+            return open(str(file_path), encoding="utf-8").read() if file_path else ""
+        except OSError:
+            return ""
+
+    from pyscriptc.lower import _partition_cascade
+
+    consequence_keys: set[tuple[Any, ...]] = set()
+    for _root, consequences, _stopped in _partition_cascade(raw, _read_source):
+        for cons in consequences:
+            cspan = _span_of(cons)
+            consequence_keys.add(
+                (
+                    _opt_str(cons, "code"),
+                    _opt_str(cspan, "file"),
+                    _opt_int(cspan, "line", 0),
+                    _opt_int(cspan, "col", 0),
+                    _opt_str(cons, "message"),
+                )
+            )
+    for entry in entries:
+        ekey = (entry["code"], entry["file"], entry["line"], entry["col"], entry["message"])
+        if ekey in consequence_keys:
+            entry["derived"] = True
+
     by_def: dict[tuple[str, str], list[int]] = defaultdict(list)
     for index, entry in enumerate(entries):
         if entry["definition"] is not None:

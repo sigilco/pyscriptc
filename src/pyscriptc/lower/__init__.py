@@ -2666,57 +2666,26 @@ def lower_file(
     return merged, text
 
 
-def render_fences(module: dict[str, Any], source: str) -> str:
+def _partition_cascade(
+    fences: list[dict[str, Any]], read_source: Any
+) -> list[tuple[dict[str, Any], list[dict[str, Any]], set[str]]]:
+    """Partition fences into roots and the consequences that follow from them
+    (issue #1866). A fence attaches to an earlier root when the names it
+    resolves through intersect the names the root stopped. The matching is
+    file-scoped: a consequence only attaches to a root raised in the same
+    file, since a same-named binding in another module is a different name
+    resolution entirely. `read_source` maps a span file (or None) to its
+    text, so both the single-compile render path and the coverage pass share
+    the one partition."""
     import re
-
-    raw_fences: list[dict[str, Any]] = module["fences"] if "fences" in module else []
-    if not raw_fences:
-        return ""
-
-    # Deduplicate fences while preserving lowering order.
-    seen: set[str] = set()
-    fences: list[dict[str, Any]] = []
-    for f in raw_fences:
-        span: dict[str, Any] = f["span"] if "span" in f else {}
-        if not span:
-            span = {}
-        key: str = str(
-            (
-                f["code"] if "code" in f else None,
-                span["file"] if "file" in span else None,
-                span["line"] if "line" in span else None,
-                span["col"] if "col" in span else None,
-                f["message"] if "message" in f else None,
-            )
-        )
-        if key in seen:
-            continue
-        seen.add(key)
-        fences.append(f)
-
-    def _source_for(f: dict[str, Any]) -> str:
-        span: dict[str, Any] = f["span"] if "span" in f else {}
-        path: str | None = span["file"] if "file" in span else None
-        src_file: str = module["sourceFile"] if "sourceFile" in module else ""
-        if path is not None and path != "" and path != src_file:
-            try:
-                return open(path, encoding="utf-8").read()
-            except OSError:
-                return source
-        return source
-
-    if len(fences) <= 1:
-        fence: dict[str, Any] = fences[0] if fences else raw_fences[0]
-        return format_diagnostic(fence, _source_for(fence))
 
     tree_cache: dict[str, Any] = {}
 
     def _get_tree(file_path: str | None) -> Any:
         key: str = file_path or ""
         if key not in tree_cache:
-            src = _source_for({"span": {"file": key}})
             try:
-                tree_cache[key] = ast.parse(src)
+                tree_cache[key] = ast.parse(read_source(file_path))
             except Exception:
                 tree_cache[key] = None
         return tree_cache[key]
@@ -2818,6 +2787,10 @@ def render_fences(module: dict[str, Any], source: str) -> str:
         res |= _assign_rhs_names(tree, line)
         return res
 
+    def _file_of(fence: dict[str, Any]) -> str | None:
+        span: dict[str, Any] = fence["span"] if "span" in fence else {}
+        return span["file"] if "file" in span else None
+
     root_fences: list[tuple[dict[str, Any], list[dict[str, Any]], set[str]]] = []
 
     for fence in fences:
@@ -2827,6 +2800,8 @@ def render_fences(module: dict[str, Any], source: str) -> str:
         if target_names:
             for item in root_fences:
                 _rf, _cons, s_names = item
+                if _file_of(_rf) != _file_of(fence):
+                    continue
                 if target_names & s_names:
                     matched_root = item
                     break
@@ -2843,8 +2818,57 @@ def render_fences(module: dict[str, Any], source: str) -> str:
             stopped |= _stopped_names(fence)
         else:
             s_names = _stopped_names(fence)
-            consequences: list[dict[str, Any]] = []
-            root_fences.append((fence, consequences, s_names))
+            consequences_list: list[dict[str, Any]] = []
+            root_fences.append((fence, consequences_list, s_names))
+
+    return root_fences
+
+
+def render_fences(module: dict[str, Any], source: str) -> str:
+    raw_fences: list[dict[str, Any]] = module["fences"] if "fences" in module else []
+    if not raw_fences:
+        return ""
+
+    # Deduplicate fences while preserving lowering order.
+    seen: set[str] = set()
+    fences: list[dict[str, Any]] = []
+    for f in raw_fences:
+        span0: dict[str, Any] = f["span"] if "span" in f else {}
+        if not span0:
+            span0 = {}
+        key: str = str(
+            (
+                f["code"] if "code" in f else None,
+                span0["file"] if "file" in span0 else None,
+                span0["line"] if "line" in span0 else None,
+                span0["col"] if "col" in span0 else None,
+                f["message"] if "message" in f else None,
+            )
+        )
+        if key in seen:
+            continue
+        seen.add(key)
+        fences.append(f)
+
+    def _source_for(f: dict[str, Any]) -> str:
+        span: dict[str, Any] = f["span"] if "span" in f else {}
+        path: str | None = span["file"] if "file" in span else None
+        src_file: str = module["sourceFile"] if "sourceFile" in module else ""
+        if path is not None and path != "" and path != src_file:
+            try:
+                return open(path, encoding="utf-8").read()
+            except OSError:
+                return source
+        return source
+
+    if len(fences) <= 1:
+        fence: dict[str, Any] = fences[0] if fences else raw_fences[0]
+        return format_diagnostic(fence, _source_for(fence))
+
+    def _read_source(file_path: str | None) -> str:
+        return _source_for({"span": {"file": file_path or ""}})
+
+    root_fences = _partition_cascade(fences, _read_source)
 
     parts: list[str] = []
     printed_roots = root_fences[:3]
