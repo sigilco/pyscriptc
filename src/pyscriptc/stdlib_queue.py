@@ -81,6 +81,7 @@ QUEUE: tuple[str, ...] = (
     "argparse",
     "tomllib",
     "dotenv",
+    "tui",
     "yaml",
     "urllib.request",
     "urllib.error",
