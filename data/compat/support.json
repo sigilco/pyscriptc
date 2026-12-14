@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "3bd706cfee6e7a4b7e8ac1b1648920d917dc6e86",
+  "commit": "f1416a80f4174768cac7000f4fae0d3c4baee20f",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -508,7 +508,7 @@
       "label": "`logging`",
       "status": "\ud83d\udfe1",
       "count": 1,
-      "missing": "basicConfig(level=...), format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
+      "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
       "codes": [
         "PS2001",
         "PS2003"

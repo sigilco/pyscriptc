@@ -5766,7 +5766,7 @@
   "stdlib.logging.WARNING": "d8e9b82cd3c9196ee0983ffa7f9c9cdf5df2c5e0e082fcc76d570382c11a97cf",
   "stdlib.logging.addLevelName": "4e2ea57b90730dbc3ca9734370862418acd9f83324c81dbe7d65b101491cadec",
   "stdlib.logging.atexit": "03567de3bccc4efcacf449edf3ebfd085baa01554de25981c5eec752eeef35e0",
-  "stdlib.logging.basicConfig": "eb63117643b68ace1eeb532c157a4a73e71bedb2f82efa1519091b8d78710efb",
+  "stdlib.logging.basicConfig": "0b2eeae682ea4c4b7eefeec308cb7c44f5d9cae534e595c8c10917ef33997da3",
   "stdlib.logging.captureWarnings": "64f460bdee11efb650143c116b041b98e22f15f850c5238ad30e299e50b127a0",
   "stdlib.logging.collections": "6f89878eacc0c6290dcdc6c43e52e2a93c2a1347716872bf26fec80ca7c593c2",
   "stdlib.logging.critical": "72c4af3bded6b12cc6630f4c64d1e0b69764e6fc65b5865497434835edb7421b",

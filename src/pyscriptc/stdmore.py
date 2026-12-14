@@ -1851,6 +1851,9 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "inspect": {"cleandoc": sig([_S], _S, "ps_island_cleandoc")},
     "logging": {
         "getLogger": sig([_S], t_class("Logger"), "ps_log_new_ptr"),
+        # basicConfig is validated in the _module_call intercept, which assembles
+        # the (level, format) pair itself — the row types the emitted call.
+        "basicConfig": sig([_I, _S], _N, "ps_log_basic_config"),
         "debug": sig([_S], _N, "ps_island_log_debug"),
         "info": sig([_S], _N, "ps_island_log_info"),
         "warning": sig([_S], _N, "ps_island_log_warning"),

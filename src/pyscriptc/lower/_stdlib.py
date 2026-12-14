@@ -59,6 +59,7 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._misc_emit import _one_identity_note
 from pyscriptc.lower._stdlib_bind import StdlibBindMixin
+from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower import alias_name, rest_call
 from pyscriptc.stdlib_queue import (
     ffi_manifests,
@@ -760,6 +761,72 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return "a decorator expression is not lowered"
         return None
 
+    def _logging_basic_config(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """logging.basicConfig(level=..., format=...) — the mass-market root configuration.
+
+        CPython spells every parameter as a keyword; the closed surface takes
+        `level` as any int expression and `format` as a str constant whose
+        keys compile-time validation admits (levelname, name, message,
+        asctime, plus %% for a literal percent). The first call wins,
+        mirroring the no-op once the root logger carries a handler; the
+        filename/filemode/encoding/force/handlers spellings fence.
+        """
+        if node.args:
+            self.fail(node, "PS2003", "logging.basicConfig is keyword-only")
+        level: dict[str, Any] | None = None
+        # CPython defaults the basicConfig formatter to BASIC_FORMAT — the
+        # last-resort bare message only applies before any configuration.
+        fmt = "%(levelname)s:%(name)s:%(message)s"
+        seen: set[str] = set()
+        for keyword in node.keywords:
+            if keyword.arg is None:
+                self.fail(node, "PS2002", "a keyword spread is not lowered in logging.basicConfig")
+            if keyword.arg in seen:
+                self.fail(node, "PS2003", f"logging.basicConfig got a duplicate keyword {keyword.arg}")
+            seen.add(keyword.arg)
+            if keyword.arg == "level":
+                level = self._expr(keyword.value)
+                if level["type"]["kind"] != "int":
+                    self.fail(keyword.value, "PS1003", "level is " + _show(level["type"]) + ", expected int")
+            elif keyword.arg == "format":
+                if not (isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, str)):
+                    self.fail(keyword.value, "PS2001", "logging.basicConfig format is a str constant")
+                fmt = keyword.value.value
+                self._logging_format_check(node, fmt)
+            else:
+                self.fail(node, "PS2003", f"logging.basicConfig lowers level and format only, not {keyword.arg}")
+        args = [
+            level if level is not None else _const_int(-1, span),
+            _const_str(fmt, span),
+        ]
+        expr = _mod_call("logging", "basicConfig", args, {"kind": "none"}, span)
+        expr["symbol"] = "ps_log_basic_config"
+        return expr
+
+    def _logging_format_check(self, node: ast.Call, fmt: str) -> None:
+        allowed = {"levelname", "name", "message", "asctime"}
+        i = 0
+        while i < len(fmt):
+            if fmt[i] != "%":
+                i += 1
+                continue
+            if i + 1 < len(fmt) and fmt[i + 1] == "%":
+                i += 2
+                continue
+            if i + 1 < len(fmt) and fmt[i + 1] == "(":
+                close = fmt.find(")", i + 2)
+                if close != -1 and close + 1 < len(fmt) and fmt[close + 1] == "s":
+                    key = fmt[i + 2 : close]
+                    if key in allowed:
+                        i = close + 2
+                        continue
+                    self.fail(
+                        node,
+                        "PS2001",
+                        f"logging format key {key} is not lowered; use levelname, name, message or asctime",
+                    )
+            self.fail(node, "PS2001", "logging format conversions are %(name)s keys or %% only")
+
     def _module_call(
         self,
         node: ast.Call,
@@ -822,6 +889,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
             # directly, so no encode step exists for the error handler to
             # change. Reconfiguring it is therefore a semantic no-op.
             return _const_none(span)
+        if module == "logging" and attr == "basicConfig":
+            return self._logging_basic_config(node, span)
         if module in REST_MODULES:
             return rest_call(self, node, span, module, attr, expect)
         if module == "json" and attr == "loads":
