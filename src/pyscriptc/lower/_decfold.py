@@ -297,16 +297,23 @@ def fold_class_decorators(tree: ast.Module) -> None:
         if not isinstance(node, ast.ClassDef) or len(node.decorator_list) != 1:
             continue
         deco = node.decorator_list[0]
-        if not isinstance(deco, ast.Name):
+        fn: ast.FunctionDef | None = None
+        applied_name: str | None = None
+        if isinstance(deco, ast.Name):
+            fn = functions.get(deco.id)
+            applied_name = deco.id
+        elif isinstance(deco, ast.Call) and isinstance(deco.func, ast.Name):
+            factory = functions.get(deco.func.id)
+            if factory is not None:
+                fn = _factory_decorator(factory, deco)
+                applied_name = deco.func.id if fn is not None else None
+        if fn is None or applied_name is None:
             continue
-        fn = functions.get(deco.id)
-        if fn is None:
-            continue
-        written = _fold_one(fn, node, tables, initializers, live)
+        written = _fold_one(fn, node, tables, initializers, live, functions)
         if written is None:
             continue
         node.decorator_list = []
-        folded_names.add(deco.id)
+        folded_names.add(applied_name)
         for name, table in written.items():
             baked[name] = copy.deepcopy(table)
     # A decorator the fold applied is compile-time-only machinery: its
@@ -334,12 +341,110 @@ def fold_class_decorators(tree: ast.Module) -> None:
             target_node.value = display
 
 
+class _SubstituteNames(ast.NodeTransformer):
+    """Replace factory parameter reads with the call-site constants.
+
+    The closure the factory would build at runtime has no compile-time
+    representation, but the constant arguments do — substituting them
+    into the inner body answers the same body the closure would have
+    evaluated, which is all the fold needs.
+    """
+
+    def __init__(self, mapping: dict[str, ast.expr]) -> None:
+        self.mapping = mapping
+
+    def visit_Name(self, node: ast.Name) -> ast.expr:
+        if node.id in self.mapping and isinstance(node.ctx, ast.Load):
+            return ast.copy_location(copy.deepcopy(self.mapping[node.id]), node)
+        return node
+
+
+def _factory_shape(fn: ast.FunctionDef) -> tuple[ast.FunctionDef, list[str]] | None:
+    """The inner decorator and the factory's parameter names when the
+    factory is in the v1 shape: the body is exactly one inner def plus a
+    bare return of its name (a docstring may lead), and the inner takes
+    exactly one parameter. Anything richer — conditional construction,
+    closures over factory locals, parametrized helper composition — keeps
+    the erasure."""
+    body = [
+        stmt
+        for stmt in fn.body
+        if not (
+            isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)
+        )
+    ]
+    if len(body) != 2:
+        return None
+    inner, ret = body
+    if not isinstance(inner, ast.FunctionDef):
+        return None
+    if not (isinstance(ret, ast.Return) and isinstance(ret.value, ast.Name) and ret.value.id == inner.name):
+        return None
+    if fn.args.kwarg or fn.args.vararg or fn.args.kwonlyargs or not fn.args.args:
+        return None
+    return inner, [arg.arg for arg in fn.args.args]
+
+
+def _factory_decorator(
+    factory: ast.FunctionDef,
+    call: ast.Call,
+) -> ast.FunctionDef | None:
+    """The inner decorator with the call-site constants substituted for
+    the factory parameters, or None when the call is outside the v1
+    shape — non-constant arguments, keywords, arity mismatches."""
+    shape = _factory_shape(factory)
+    if shape is None:
+        return None
+    inner, params = shape
+    if call.keywords or len(call.args) != len(params):
+        return None
+    mapping: dict[str, ast.expr] = {}
+    for param, arg in zip(params, call.args, strict=True):
+        value = _constant_container(arg)
+        if value is MISSING:
+            return None
+        expr = _materialize_ast(value)
+        if expr is None:
+            return None
+        mapping[param] = expr
+    substituted = copy.deepcopy(inner)
+    _SubstituteNames(mapping).visit(substituted)
+    return substituted
+
+
+def _called_helpers(fn: ast.FunctionDef, functions: dict[str, ast.FunctionDef]) -> list[ast.FunctionDef]:
+    """The transitive closure of module-level functions the body calls.
+
+    Helpers ride the probe verbatim so the executor resolves the calls
+    through the ordinary lowering; a helper outside the evaluatable shape
+    simply fails the probe lowering or the execution, which is the
+    ordinary refusal path. Cycles terminate on the seen set.
+    """
+    helpers: list[ast.FunctionDef] = []
+    seen: set[str] = {fn.name}
+    frontier = [fn]
+    while frontier:
+        current = frontier.pop()
+        for node in ast.walk(current):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name):
+                continue
+            name = node.func.id
+            if name in seen or name not in functions:
+                continue
+            seen.add(name)
+            helper = functions[name]
+            helpers.append(helper)
+            frontier.append(helper)
+    return helpers
+
+
 def _fold_one(
     fn: ast.FunctionDef,
     cls: ast.ClassDef,
     tables: dict[str, tuple[Any, Any]],
     initializers: dict[str, ast.stmt],
     live: dict[str, dict],
+    functions: dict[str, ast.FunctionDef],
 ) -> dict[str, dict] | None:
     """One class decorator executed against the live table state.
 
@@ -355,7 +460,15 @@ def _fold_one(
     scanner.visit(fn)
     if scanner.bad or not scanner.has_return or not scanner.returns_identity:
         return None
-    if not _write_targets_only(fn, set(tables)):
+    helpers = _called_helpers(fn, functions)
+    # Helpers carry the same purity fences as the decorator body: a
+    # global/nonlocal write the fold cannot account for would silently
+    # drop, and the write-target scan covers helper bodies too — a table
+    # write inside a helper mutates the same globals table.
+    for helper in helpers:
+        if any(isinstance(node, (ast.Global, ast.Nonlocal, ast.Delete)) for node in ast.walk(helper)):
+            return None
+    if not all(_write_targets_only(body_fn, set(tables)) for body_fn in [fn, *helpers]):
         return None
     rewritten = copy.deepcopy(fn)
     rewritten.name = f"__ctfe_fold_{fn.name}_{cls.name}"
@@ -364,9 +477,12 @@ def _fold_one(
     rewritten.returns = ast.Constant(value=None)
     _Rewrite(param, cls.name, cls.name).visit(rewritten)
     # The probe module: the table initializers verbatim (so the global
-    # declarations carry their types) plus the rewritten body.
+    # declarations carry their types), the helper definitions verbatim,
+    # plus the rewritten body.
     probe = ast.Module(
-        body=[copy.deepcopy(initializers[name]) for name in initializers] + [rewritten],
+        body=[copy.deepcopy(initializers[name]) for name in initializers]
+        + [copy.deepcopy(helper) for helper in helpers]
+        + [rewritten],
         type_ignores=[],
     )
     ast.fix_missing_locations(probe)

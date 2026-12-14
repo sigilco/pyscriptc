@@ -358,3 +358,195 @@ def test_an_unfoldable_token_body_fences_exactly_like_master(tmp_path: Path) -> 
     # it alone keeps exactly that refusal.
     _stdout, _stderr, rc = _run(tmp_path, FENCES_LIKE_MASTER)
     assert rc != 0
+
+
+HELPER_WRITE = """
+REGISTRY: dict[str, str] = {}
+
+def _record(name: str, qual: str) -> None:
+    REGISTRY[name] = qual
+
+def register(cls):
+    _record(cls.__name__, cls.__qualname__)
+    return cls
+
+@register
+class Ping:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["Ping"])
+    print(len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_helper_function_call_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, HELPER_WRITE)
+
+
+HELPER_CHAIN = """
+REGISTRY: dict[str, str] = {}
+
+def _write(key: str, value: str) -> None:
+    REGISTRY[key] = value
+
+def _record(name: str, qual: str) -> None:
+    _write(name, qual)
+
+def register(cls):
+    _record(cls.__name__, cls.__qualname__)
+    return cls
+
+@register
+class Ping:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["Ping"])
+    return 0
+"""
+
+
+def test_a_transitive_helper_chain_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, HELPER_CHAIN)
+
+
+HELPER_BAD_WRITE = """
+REGISTRY: dict[str, str] = {}
+OTHER: dict[str, str] = {}
+
+def _record(name: str) -> None:
+    OTHER["touched"] = name
+
+def register(cls):
+    _record(cls.__name__)
+    REGISTRY[cls.__name__] = cls.__qualname__
+    return cls
+
+@register
+class Ping:
+    pass
+
+def probe() -> int:
+    print(len(REGISTRY))
+    print(OTHER["touched"])
+    return 0
+"""
+
+
+def test_a_helper_write_into_a_second_table_folds(tmp_path: Path) -> None:
+    # OTHER is annotated with a constant initializer, so it is a seeded
+    # table the fold tracks — both writes land byte-exactly.
+    _byte_exact(tmp_path, HELPER_BAD_WRITE)
+
+
+HELPER_READS_TABLE = """
+REGISTRY: dict[str, str] = {}
+
+def _size() -> int:
+    return len(REGISTRY)
+
+def register(cls: object) -> object:
+    REGISTRY["key"] = "value"
+    if _size() > 100:
+        REGISTRY["overflow"] = "yes"
+    return cls
+
+@register
+class Ping:
+    pass
+
+def probe() -> int:
+    print(len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_helper_reading_a_table_refuses(tmp_path: Path) -> None:
+    # The read is a use outside the write-only shape: the compile-time
+    # table state cannot know runtime mutations preceding the class.
+    assert _erases(tmp_path, HELPER_READS_TABLE) == "0\n0\n"
+
+
+FACTORY = """
+REGISTRY: dict[str, str] = {}
+
+def register(key):
+    def decorator(cls):
+        REGISTRY[key] = cls.__name__
+        return cls
+    return decorator
+
+@register("ping")
+class Ping:
+    pass
+
+@register("pong")
+class Pong:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["ping"], REGISTRY["pong"], len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_decorator_factory_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, FACTORY)
+
+
+FACTORY_HELPERS = """
+REGISTRY: dict[str, str] = {}
+
+def _write(key: str, value: str) -> None:
+    REGISTRY[key] = value
+
+def register(prefix):
+    def decorator(cls):
+        _write(prefix, cls.__qualname__)
+        return cls
+    return decorator
+
+@register("svc")
+class Service:
+    pass
+
+def probe() -> int:
+    print(REGISTRY["svc"])
+    return 0
+"""
+
+
+def test_a_factory_inner_calling_helpers_folds(tmp_path: Path) -> None:
+    _byte_exact(tmp_path, FACTORY_HELPERS)
+
+
+FACTORY_NONCONST = """
+REGISTRY: dict[str, str] = {}
+
+KEY = "ping"
+
+def register(key: str) -> object:
+    def decorator(cls: object) -> object:
+        REGISTRY[key] = "v"
+        return cls
+    return decorator
+
+@register(KEY)
+class Ping:
+    pass
+
+def probe() -> int:
+    print(len(REGISTRY))
+    return 0
+"""
+
+
+def test_a_factory_with_a_nonconstant_argument_fences_like_master(tmp_path: Path) -> None:
+    # KEY is a module global read at the call site: the substitution only
+    # answers literal constants, so the fold refuses. A call-shaped
+    # decorator never compiled in the subset at all (the erasure only
+    # covers bare names), so the refusal is exactly the pre-fold fence.
+    _stdout, _stderr, rc = _run(tmp_path, FACTORY_NONCONST)
+    assert rc != 0
