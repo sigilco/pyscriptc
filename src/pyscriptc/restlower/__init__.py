@@ -59,7 +59,6 @@ from pyscriptc.restlower._ctypes import _sizeof
 from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_replace
 from pyscriptc.restlower._datetime import _ints
 from pyscriptc.restlower._dotenv import _dotenv_call
-from pyscriptc.restlower._tui import _tui_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
@@ -112,6 +111,7 @@ from pyscriptc.restlower._textwrap import _textwrap_call
 from pyscriptc.restlower._threading import _lock_method, _thread_method, _threading_call
 from pyscriptc.restlower._time import _clock, _sleep, _strftime
 from pyscriptc.restlower._tomllib import _tomllib_call
+from pyscriptc.restlower._tui import _tui_call
 from pyscriptc.restlower._urllib import _urllib_request_call
 from pyscriptc.restlower._uuid import _uuid_call, _uuid_construct
 from pyscriptc.restlower._yaml import _yaml_call
