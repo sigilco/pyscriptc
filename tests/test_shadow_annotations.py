@@ -66,10 +66,10 @@ def test_shadow_module_imports_no_pyscriptc_internals() -> None:
         "import sys; import pyscriptc._annotations; print(sorted(n for n in sys.modules if n.startswith('pyscriptc.')))"
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True).stdout
-    # The package init loads the pure-Python compat surface (_runtime_model)
-    # eagerly until the lazy surface lands — user-facing runtime, not
-    # compiler internals, which is the contract this pin guards.
-    assert out.strip() == "['pyscriptc._annotations', 'pyscriptc._runtime_model']"
+    # The lazy package surface (PEP 562) resolves the compat spellings on
+    # first access, so importing the annotations module drags nothing but
+    # itself — the contract this pin guards, now exactly.
+    assert out.strip() == "['pyscriptc._annotations']"
 
 
 def test_from_import_binds_and_decorators_erase() -> None:
