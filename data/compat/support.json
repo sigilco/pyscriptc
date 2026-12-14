@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "296d699e7126b849114708527c737683ef41d0ae",
+  "commit": "c0a2204125433a259dedafb515bdb0ec4f06f040",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -944,7 +944,7 @@
       "version": "3.5.2",
       "status": "\ud83d\udfe1",
       "ratio": "51/148",
-      "blocking": "name-resolution (38), construct-other (32), type-mismatch (16)",
+      "blocking": "construct-other (32), name-resolution (21), type-mismatch (16)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -952,7 +952,7 @@
       "version": "0.4.6",
       "status": "\ud83d\udd34",
       "ratio": "42/77",
-      "blocking": "param-inference (29), construct-other (13), name-resolution (8)",
+      "blocking": "param-inference (29), construct-other (13), return-inference (7)",
       "codes": "PS2002, PS1001, PS2003"
     },
     {
@@ -960,7 +960,7 @@
       "version": "1.2.4",
       "status": "\ud83d\udd34",
       "ratio": "44/75",
-      "blocking": "construct-other (25), unlowered-call (21), name-resolution (17)",
+      "blocking": "construct-other (24), unlowered-type-name (8), stdlib:os (4)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -968,7 +968,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
       "ratio": "230/641",
-      "blocking": "name-resolution (135), construct-other (76), field-lookup (58)",
+      "blocking": "construct-other (70), field-lookup (55), unlowered-type-name (40)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -976,7 +976,7 @@
       "version": "0.16.0",
       "status": "\ud83d\udd34",
       "ratio": "70/133",
-      "blocking": "unlowered-type-name (20), reflection (17), generic-alias (14)",
+      "blocking": "reflection (17), unlowered-type-name (16), generic-alias (14)",
       "codes": "PS2002, PS1106, PS1203"
     },
     {
@@ -984,7 +984,7 @@
       "version": "3.20",
       "status": "\ud83d\udd34",
       "ratio": "32/56",
-      "blocking": "unlowered-call (31), name-resolution (17), type-mismatch (15)",
+      "blocking": "unlowered-call (24), type-mismatch (14), construct-other (6)",
       "codes": "PS2002, PS1003, PS2001"
     },
     {
@@ -1008,7 +1008,7 @@
       "version": "2.15.1",
       "status": "\ud83d\udfe1",
       "ratio": "42/171",
-      "blocking": "unlowered-type-name (18), name-resolution (14), construct-other (5)",
+      "blocking": "unlowered-type-name (18), construct-other (5), name-resolution (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1016,7 +1016,7 @@
       "version": "0.1.2",
       "status": "\ud83d\udfe1",
       "ratio": "6/12",
-      "blocking": "name-resolution (8), unlowered-call (3), construct-other (2)",
+      "blocking": "unlowered-call (3), construct-other (2), unlowered-type-name (2)",
       "codes": "PS2002, PS1106, PS2004"
     },
     {
@@ -1024,7 +1024,7 @@
       "version": "26.3",
       "status": "\ud83d\udfe1",
       "ratio": "251/558",
-      "blocking": "unlowered-type-name (89), name-resolution (71), construct-other (62)",
+      "blocking": "unlowered-type-name (84), construct-other (60), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1032,7 +1032,7 @@
       "version": "1.1.1",
       "status": "\ud83d\udd34",
       "ratio": "74/132",
-      "blocking": "name-resolution (32), construct-other (18), unlowered-type-name (17)",
+      "blocking": "construct-other (17), unlowered-type-name (17), field-lookup (8)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1040,7 +1040,7 @@
       "version": "4.13.0",
       "status": "\ud83d\udfe1",
       "ratio": "131/388",
-      "blocking": "construct-other (44), name-resolution (40), optional-types (34)",
+      "blocking": "construct-other (42), optional-types (34), type-mismatch (18)",
       "codes": "PS2002, PS1102, PS2001"
     },
     {
@@ -1048,7 +1048,7 @@
       "version": "2026.5",
       "status": "\ud83d\udfe1",
       "ratio": "31/102",
-      "blocking": "param-inference (15), construct-other (8), unlowered-call (4)",
+      "blocking": "param-inference (15), construct-other (8), return-inference (2)",
       "codes": "PS2002, PS1001, PS2001"
     },
     {
@@ -1056,7 +1056,7 @@
       "version": "2.34.2",
       "status": "\ud83d\udfe1",
       "ratio": "105/319",
-      "blocking": "unlowered-type-name (45), name-resolution (32), construct-other (27)",
+      "blocking": "unlowered-type-name (45), construct-other (24), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1064,7 +1064,7 @@
       "version": "1.5.4",
       "status": "\ud83d\udd34",
       "ratio": "19/25",
-      "blocking": "module-value (19), param-inference (12), return-inference (6)",
+      "blocking": "param-inference (12), module-value (12), return-inference (6)",
       "codes": "PS2002, PS1001, PS2001"
     },
     {
@@ -1088,7 +1088,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "207/617",
-      "blocking": "name-resolution (79), construct-other (65), unlowered-type-name (62)",
+      "blocking": "unlowered-type-name (62), construct-other (60), dynamic-annotation (22)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1096,7 +1096,7 @@
       "version": "4.1.1",
       "status": "\ud83d\udd34",
       "ratio": "57/75",
-      "blocking": "param-inference (34), return-inference (18), module-value (3)",
+      "blocking": "param-inference (34), return-inference (18), module-value (2)",
       "codes": "PS1001, PS2002, PS2001"
     }
   ]

@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-14",
-  "commit": "296d699e7126b849114708527c737683ef41d0ae",
+  "commit": "c0a2204125433a259dedafb515bdb0ec4f06f040",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-14",
-    "commit": "296d699e7126b849114708527c737683ef41d0ae",
+    "commit": "c0a2204125433a259dedafb515bdb0ec4f06f040",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1694,12 +1694,12 @@
       "fenced_definitions": 51,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 38
-        },
-        {
           "family": "construct-other",
           "count": 32
+        },
+        {
+          "family": "name-resolution",
+          "count": 21
         },
         {
           "family": "type-mismatch",
@@ -1748,8 +1748,8 @@
           "count": 13
         },
         {
-          "family": "name-resolution",
-          "count": 8
+          "family": "return-inference",
+          "count": 7
         }
       ],
       "codes": [
@@ -1787,15 +1787,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 25
+          "count": 24
         },
         {
-          "family": "unlowered-call",
-          "count": 21
+          "family": "unlowered-type-name",
+          "count": 8
         },
         {
-          "family": "name-resolution",
-          "count": 17
+          "family": "stdlib:os",
+          "count": 4
         }
       ],
       "codes": [
@@ -1832,16 +1832,16 @@
       "fenced_definitions": 230,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 135
-        },
-        {
           "family": "construct-other",
-          "count": 76
+          "count": 70
         },
         {
           "family": "field-lookup",
-          "count": 58
+          "count": 55
+        },
+        {
+          "family": "unlowered-type-name",
+          "count": 40
         }
       ],
       "codes": [
@@ -1878,12 +1878,12 @@
       "fenced_definitions": 70,
       "top_families": [
         {
-          "family": "unlowered-type-name",
-          "count": 20
-        },
-        {
           "family": "reflection",
           "count": 17
+        },
+        {
+          "family": "unlowered-type-name",
+          "count": 16
         },
         {
           "family": "generic-alias",
@@ -1925,15 +1925,15 @@
       "top_families": [
         {
           "family": "unlowered-call",
-          "count": 31
-        },
-        {
-          "family": "name-resolution",
-          "count": 17
+          "count": 24
         },
         {
           "family": "type-mismatch",
-          "count": 15
+          "count": 14
+        },
+        {
+          "family": "construct-other",
+          "count": 6
         }
       ],
       "codes": [
@@ -2050,12 +2050,12 @@
           "count": 18
         },
         {
-          "family": "name-resolution",
-          "count": 14
-        },
-        {
           "family": "construct-other",
           "count": 5
+        },
+        {
+          "family": "name-resolution",
+          "count": 4
         }
       ],
       "codes": [
@@ -2092,15 +2092,15 @@
       "fenced_definitions": 6,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 8
-        },
-        {
           "family": "unlowered-call",
           "count": 3
         },
         {
           "family": "construct-other",
+          "count": 2
+        },
+        {
+          "family": "unlowered-type-name",
           "count": 2
         }
       ],
@@ -2139,15 +2139,15 @@
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 89
-        },
-        {
-          "family": "name-resolution",
-          "count": 71
+          "count": 84
         },
         {
           "family": "construct-other",
-          "count": 62
+          "count": 60
+        },
+        {
+          "family": "generic-alias",
+          "count": 55
         }
       ],
       "codes": [
@@ -2184,16 +2184,16 @@
       "fenced_definitions": 74,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 32
-        },
-        {
           "family": "construct-other",
-          "count": 18
+          "count": 17
         },
         {
           "family": "unlowered-type-name",
           "count": 17
+        },
+        {
+          "family": "field-lookup",
+          "count": 8
         }
       ],
       "codes": [
@@ -2231,15 +2231,15 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 44
-        },
-        {
-          "family": "name-resolution",
-          "count": 40
+          "count": 42
         },
         {
           "family": "optional-types",
           "count": 34
+        },
+        {
+          "family": "type-mismatch",
+          "count": 18
         }
       ],
       "codes": [
@@ -2284,8 +2284,8 @@
           "count": 8
         },
         {
-          "family": "unlowered-call",
-          "count": 4
+          "family": "return-inference",
+          "count": 2
         }
       ],
       "codes": [
@@ -2326,12 +2326,12 @@
           "count": 45
         },
         {
-          "family": "name-resolution",
-          "count": 32
+          "family": "construct-other",
+          "count": 24
         },
         {
-          "family": "construct-other",
-          "count": 27
+          "family": "unlowered-call",
+          "count": 12
         }
       ],
       "codes": [
@@ -2368,11 +2368,11 @@
       "fenced_definitions": 19,
       "top_families": [
         {
-          "family": "module-value",
-          "count": 19
+          "family": "param-inference",
+          "count": 12
         },
         {
-          "family": "param-inference",
+          "family": "module-value",
           "count": 12
         },
         {
@@ -2464,16 +2464,16 @@
       "fenced_definitions": 207,
       "top_families": [
         {
-          "family": "name-resolution",
-          "count": 79
+          "family": "unlowered-type-name",
+          "count": 62
         },
         {
           "family": "construct-other",
-          "count": 65
+          "count": 60
         },
         {
-          "family": "unlowered-type-name",
-          "count": 62
+          "family": "dynamic-annotation",
+          "count": 22
         }
       ],
       "codes": [
@@ -2519,7 +2519,7 @@
         },
         {
           "family": "module-value",
-          "count": 3
+          "count": 2
         }
       ],
       "codes": [
@@ -2900,7 +2900,7 @@
   "history": [
     {
       "date": "2026-12-14",
-      "commit": "296d699e7126b849114708527c737683ef41d0ae",
+      "commit": "c0a2204125433a259dedafb515bdb0ec4f06f040",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

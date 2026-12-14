@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "296d699e7126b849114708527c737683ef41d0ae",
+  "commit": "c0a2204125433a259dedafb515bdb0ec4f06f040",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 38,
+    "total_fences": 36,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -78,12 +78,6 @@
         },
         {
           "module": "builtins",
-          "construct": "`zip()` with >2 args",
-          "code": "PS2003",
-          "diagnostic": "zip takes at least 2 lists"
-        },
-        {
-          "module": "builtins",
           "construct": "call arity",
           "code": "PS2003",
           "diagnostic": "too many positional arguments"
@@ -92,7 +86,7 @@
           "module": "builtins",
           "construct": "call to unlowered function",
           "code": "PS2002",
-          "diagnostic": "call to findPassword is not lowered"
+          "diagnostic": "call to printf is not lowered"
         },
         {
           "module": "builtins",
@@ -129,7 +123,7 @@
           "module": "builtins",
           "construct": "name read after unannotated assignment",
           "code": "PS2002",
-          "diagnostic": "parser is not a local or parameter"
+          "diagnostic": "t is not a local or parameter"
         },
         {
           "module": "builtins",
@@ -162,12 +156,6 @@
       "title": "Statements and language constructs",
       "description": "Statement forms, unpack patterns, and language constructs that have not yet been lowered.",
       "fences": [
-        {
-          "module": "builtins",
-          "construct": "BENCHMARKS binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
-          "code": "PS2002",
-          "diagnostic": "BENCHMARKS binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
-        },
         {
           "module": "builtins",
           "construct": "Popen.communicate",
