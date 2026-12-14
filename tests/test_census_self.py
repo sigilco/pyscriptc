@@ -493,6 +493,10 @@ def test_self_census_ballpark() -> None:
     # Optional-import fallback binding (#1337): the branch and helper
     # signatures in lower/_entry.py add four dynamic-annotation fences
     # (24 -> 28), the same shape as the file's other AST helpers.
+    # The explain recipe depth (#1863): diagnostics.py's `_ENTRIES` tuple never
+    # compiled (the dataclass constructor calls are not lowered at module
+    # level), so every read of DIAGNOSTICS cascades; the explain_json surface
+    # adds five more cascade symptoms of the same root: diagnostics 5 -> 10.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
