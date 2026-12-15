@@ -15,9 +15,17 @@ DIALECTS = {
     "@ai-sdk/anthropic": "anthropic",
     # Provider-specific SDKs that speak a known wire dialect anyway.
     "@openrouter/ai-sdk-provider": "openai",
+    "@ai-sdk/google": "openai",
+    "@ai-sdk/google-vertex": "openai",
 }
 # First-party providers carry no api field: the SDK default applies.
-DEFAULTS = {"openai": "https://api.openai.com/v1", "anthropic": "https://api.anthropic.com"}
+# Provider-specific overrides for endpoints that differ from the dialect
+# default - google's openai-compatible surface lives under /v1beta/openai.
+PROVIDER_DEFAULTS = {"google": "https://generativelanguage.googleapis.com/v1beta/openai"}
+DEFAULTS = {
+    "openai": "https://api.openai.com/v1",
+    "anthropic": "https://api.anthropic.com",
+}
 
 
 def rows(raw):
@@ -39,7 +47,7 @@ def main() -> None:
     out.append('"""')
     out.append("")
     for table, pick in [
-        ("PROVIDER_BASE", lambda p, d: repr(p.get("api") or DEFAULTS.get(d, ""))),
+        ("PROVIDER_BASE", lambda p, d: repr(p.get("api") or PROVIDER_DEFAULTS.get(pid, "") or DEFAULTS.get(d, ""))),
         ("PROVIDER_ENV", lambda p, d: repr((p.get("env") or [""])[0])),
         ("PROVIDER_DIALECT", lambda p, d: repr(d)),
     ]:

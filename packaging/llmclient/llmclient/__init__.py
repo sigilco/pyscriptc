@@ -3,7 +3,8 @@
 The package shape every pyscriptc ecosystem package follows: the same
 `import llmclient` runs on CPython for debugging and lowers when compiling.
 The architecture is the honest version of the 100-provider promise: a
-few closed-world dialect implementations (code) plus the catalog as pure
+few closed-world dialect implementations (code) - openai and anthropic,
+with google riding its openai-compatible endpoint - plus the catalog as pure
 data layered on top, so the 88% of the catalog that is openai-compatible
 works day-zero with zero per-provider code.
 
@@ -20,6 +21,8 @@ from __future__ import annotations
 import dataclasses
 import json
 import os
+import time
+import urllib.error
 import urllib.request
 
 from pyscriptc import typed_loads
@@ -47,6 +50,7 @@ class Response:
     input_tokens: int
     output_tokens: int
     finish_reason: str = ""
+    microdollars: int = 0
 
 
 @dataclasses.dataclass
@@ -83,6 +87,20 @@ def cost_per_million(model: str) -> str:
     cin = MODEL_COST_IN.get(model, 0) / 1000000
     cout = MODEL_COST_OUT.get(model, 0) / 1000000
     return f"ctx={ctx} in={cin} out={cout}"
+
+
+def cost_microdollars(model: str, input_tokens: int, output_tokens: int) -> int:
+    """The cost of one call in micro-dollars, off the static pricing table.
+
+    The catalog carries micro-dollars per million tokens; the integer
+    math keeps the compile side free of floats. A zero means the model
+    is free or the catalog carries no pricing row for it.
+    """
+    cin = MODEL_COST_IN.get(model, 0)
+    cout = MODEL_COST_OUT.get(model, 0)
+    return (cin * input_tokens + cout * output_tokens) // 1000000
+
+
 
 
 def _json_escape(text: str) -> str:
@@ -261,17 +279,7 @@ def stream(model: str, messages: List[Message], api_key: str = "") -> Iterator[s
                 yield delta
 
 
-def complete(model: str, messages: List[Message], api_key: str = "") -> Response:
-    """One non-streaming completion through the resolved dialect.
-
-    The key resolution order: the explicit argument, then the provider's
-    catalog env var. Streaming is the SSE substrate's slice and lands as
-    its own layer; v0 is the sync path the shapes pin.
-    """
-    route = resolve(model)
-    key = api_key or os.environ.get(route.env_var, "")
-    if not key:
-        raise ValueError(f"llmclient: no key for {route.provider}; set {route.env_var}")
+def _complete_once(route: Route, key: str, messages: List[Message], model: str) -> Response:
     if route.dialect == "openai":
         url = route.base.rstrip("/") + "/chat/completions"
         text = _post_openai(url, key, _openai_body(messages, route.model_id))
@@ -285,6 +293,7 @@ def complete(model: str, messages: List[Message], api_key: str = "") -> Response
             input_tokens=document.usage.prompt_tokens,
             output_tokens=document.usage.completion_tokens,
             finish_reason=first.finish_reason,
+            microdollars=cost_microdollars(model, document.usage.prompt_tokens, document.usage.completion_tokens),
         )
     if route.dialect == "anthropic":
         url = route.base.rstrip("/") + "/v1/messages"
@@ -298,5 +307,54 @@ def complete(model: str, messages: List[Message], api_key: str = "") -> Response
             input_tokens=adoc.usage.input_tokens,
             output_tokens=adoc.usage.output_tokens,
             finish_reason=adoc.stop_reason,
+            microdollars=cost_microdollars(model, adoc.usage.input_tokens, adoc.usage.output_tokens),
         )
     raise ValueError(f"llmclient: dialect {route.dialect!r} is not implemented yet")
+
+
+def complete(model: str, messages: List[Message], api_key: str = "", max_retries: int = 2) -> Response:
+    """One non-streaming completion through the resolved dialect.
+
+    The key resolution order: the explicit argument, then the provider's
+    catalog env var. Retries ride a doubling backoff (1s, 2s, 4s) over
+    the transient statuses - 429s are the shape of every free tier, and
+    the compile side has the same time.sleep the interpreter does.
+    """
+    route = resolve(model)
+    key = api_key or os.environ.get(route.env_var, "")
+    if not key:
+        raise ValueError(f"llmclient: no key for {route.provider}; set {route.env_var}")
+    attempt = 0
+    while True:
+        try:
+            return _complete_once(route, key, messages, model)
+        except Exception as exc:
+            if attempt >= max_retries:
+                raise ValueError(f"llmclient: {model} failed after {attempt + 1} attempts: {exc}")
+            delay = 1
+            for _ in range(attempt):
+                delay = delay * 2
+            time.sleep(delay)
+            attempt += 1
+    raise ValueError("llmclient: unreachable: the retry loop only leaves through return or raise")
+
+
+def complete_any(models: List[str], messages: List[Message], api_key: str = "", max_retries: int = 2) -> Response:
+    """The fallback chain: the first model in the list that answers.
+
+    A chain is typed config, not discovery - the list is closed at the
+    call site and each entry still resolves through the catalog. The
+    first success returns; a model that raises for any reason yields to
+    the next, and a chain that exhausts raises the last error.
+    """
+    if not models:
+        raise ValueError("llmclient: the fallback chain is empty")
+    failures = ""
+    for candidate in models:
+        try:
+            return complete(candidate, messages, api_key=api_key, max_retries=max_retries)
+        except Exception as exc:
+            if failures:
+                failures += "; "
+            failures += candidate + ": " + str(exc)
+    raise ValueError("llmclient: every fallback failed - " + failures)
