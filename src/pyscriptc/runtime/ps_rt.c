@@ -1868,13 +1868,46 @@ void ps_buf_copy(PsBuf *out, const char *p, int64_t n) {
     out->data = q;
 }
 
-void ps_str_counts(int64_t n, const char *p, int64_t *nchars, int32_t *flags) {
-    /* One pass over the UTF-8 bytes: the code-point count and the ASCII
-       flag. A continuation byte (10xxxxxx) never starts a code point, so
-       the count is the number of bytes that are not continuations. The
-       input is a well-formed UTF-8 buffer by construction (every producer
-       encodes through ps_utf8_encode or the compiler's literal path), so
-       the walk does not re-validate; ps_utf8_decode owns rejection. */
+/* Iteration memo (issue #1936): ps_str_counts and ps_all_ascii scan the
+   whole string on every call, so a `for ch in s` loop costs O(n^2). The
+   allocator is leak-tolerant - memory is never reused - and strings are
+   immutable, so (p, n) identifies exactly one string for the process
+   lifetime and a one-entry memo is exact, not heuristic. Thread-local
+   like the rest of the runtime's mutable state, so no locking. */
+static _Thread_local const char *ps_scan_memo_p = NULL;
+static _Thread_local int64_t ps_scan_memo_n = -1;
+static _Thread_local int64_t ps_scan_memo_chars = 0;
+static _Thread_local int32_t ps_scan_memo_ascii = 1;
+
+static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
+    /* Small strings are cheaper to scan than to key, and letting them
+       touch the memo would evict the large entries every time a loop
+       alternates between the source string and its one-character views
+       (the iteration shape of issue #1936). */
+    if (n < 64) {
+        int64_t small_chars = 0;
+        int32_t small_ascii = 1;
+        for (int64_t i = 0; i < n; i++) {
+            unsigned char c = (unsigned char)p[i];
+            if ((c & 0xC0) != 0x80) {
+                small_chars++;
+            }
+            if (c >= 0x80) {
+                small_ascii = 0;
+            }
+        }
+        *nchars = small_chars;
+        *ascii_out = small_ascii;
+        return;
+    }
+    if (p == ps_scan_memo_p && n == ps_scan_memo_n) {
+        *nchars = ps_scan_memo_chars;
+        *ascii_out = ps_scan_memo_ascii;
+        return;
+    }
+    /* Scanning without an early exit lets the compiler vectorize the
+       reduction, which matters because the answer is almost always
+       "all of it is ascii" and the scan reaches the end anyway. */
     int64_t chars = 0;
     int32_t ascii = 1;
     for (int64_t i = 0; i < n; i++) {
@@ -1886,6 +1919,24 @@ void ps_str_counts(int64_t n, const char *p, int64_t *nchars, int32_t *flags) {
             ascii = 0;
         }
     }
+    ps_scan_memo_p = p;
+    ps_scan_memo_n = n;
+    ps_scan_memo_chars = chars;
+    ps_scan_memo_ascii = ascii;
+    *nchars = chars;
+    *ascii_out = ascii;
+}
+
+void ps_str_counts(int64_t n, const char *p, int64_t *nchars, int32_t *flags) {
+    /* One pass over the UTF-8 bytes: the code-point count and the ASCII
+       flag. A continuation byte (10xxxxxx) never starts a code point, so
+       the count is the number of bytes that are not continuations. The
+       input is a well-formed UTF-8 buffer by construction (every producer
+       encodes through ps_utf8_encode or the compiler's literal path), so
+       the walk does not re-validate; ps_utf8_decode owns rejection. */
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    ps_str_scan(n, p, &chars, &ascii);
     if (nchars != NULL) {
         *nchars = chars;
     }
@@ -1924,24 +1975,47 @@ int ps_utf8_len(unsigned char c) {
 /* The byte offset of code point `i` (negative wraps like ps_index), or -1
    when `i` is out of range. A negative index needs the full count first, so
    it pays the same one pass the count itself costs. */
+/* The forward-walk memo of ps_str_offset (issue #1936): iteration asks
+   for monotonically increasing code-point indexes, so remembering the
+   last (index, byte offset) pair of a string turns each step of a `for
+   ch in s` loop into one code-point decode instead of a walk from byte
+   zero. Sound for the same reason as the scan memo: memory is never
+   reused and strings are immutable, so (p, n) is a process-lifetime
+   identity. A miss - random access, a different string, a backward
+   step - simply walks from the start as before. */
+static _Thread_local const char *ps_walk_memo_p = NULL;
+static _Thread_local int64_t ps_walk_memo_n = -1;
+static _Thread_local int64_t ps_walk_memo_idx = -1;
+static _Thread_local int64_t ps_walk_memo_off = 0;
+
 int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
     int64_t at = 0;
     int64_t seen = 0;
     if (i < 0) {
         int64_t chars = 0;
-        for (int64_t k = 0; k < n; k++) {
-            chars += ((unsigned char)p[k] & 0xC0) != 0x80;
-        }
+        int32_t ascii = 1;
+        ps_str_scan(n, p, &chars, &ascii);
         i += chars;
         if (i < 0) {
             return -1;
         }
     }
+    if (p == ps_walk_memo_p && n == ps_walk_memo_n && i >= ps_walk_memo_idx && ps_walk_memo_idx >= 0) {
+        at = ps_walk_memo_off;
+        seen = ps_walk_memo_idx;
+    }
     while (at < n && seen < i) {
         at += ps_utf8_len((unsigned char)p[at]);
         seen++;
     }
-    return seen == i ? at : -1;
+    int64_t result = seen == i ? at : -1;
+    if (result >= 0) {
+        ps_walk_memo_p = p;
+        ps_walk_memo_n = n;
+        ps_walk_memo_idx = seen;
+        ps_walk_memo_off = at;
+    }
+    return result;
 }
 
 /* The byte width of the code point at `at` (a lead byte position). */
@@ -1953,24 +2027,21 @@ static int64_t ps_str_char_len(int64_t n, const char *p, int64_t at) {
 /* The ASCII flag decides the fast path; a buffer whose bytes are all below
    0x80 is the same question the flag answers for well-formed input. */
 static int ps_all_ascii(int64_t n, const char *p) {
-    /* The check runs on every str op. Scanning without an early exit
-       lets the compiler vectorize the reduction, which matters because
-       the answer is almost always "all of it is ascii" and the scan
-       reaches the end anyway; the str payload's flag word is the real
-       fix (epic #472, issue #1591). */
-    unsigned char acc = 0;
-    for (int64_t i = 0; i < n; i++) {
-        acc |= (unsigned char)p[i];
-    }
-    return acc < 0x80;
+    /* The memoized scan answers this: iteration over one string hits the
+       cache after the first character (issue #1936). */
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    ps_str_scan(n, p, &chars, &ascii);
+    return ascii;
 }
 
 /* The code-point length of the buffer. */
 int64_t ps_str_nchars(int64_t n, const char *p) {
+    /* The memoized scan answers the count too, so a loop whose header
+       recomputes the length every iteration stays linear (issue #1936). */
     int64_t chars = 0;
-    for (int64_t k = 0; k < n; k++) {
-        chars += ((unsigned char)p[k] & 0xC0) != 0x80;
-    }
+    int32_t ascii = 1;
+    ps_str_scan(n, p, &chars, &ascii);
     return chars;
 }
 
