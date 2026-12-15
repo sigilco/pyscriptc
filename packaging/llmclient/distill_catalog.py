@@ -47,13 +47,16 @@ def main() -> None:
     out.append('"""')
     out.append("")
     for table, pick in [
-        ("PROVIDER_BASE", lambda p, d: repr(p.get("api") or PROVIDER_DEFAULTS.get(pid, "") or DEFAULTS.get(d, ""))),
-        ("PROVIDER_ENV", lambda p, d: repr((p.get("env") or [""])[0])),
-        ("PROVIDER_DIALECT", lambda p, d: repr(d)),
+        (
+            "PROVIDER_BASE",
+            lambda p, d, pid: repr(p.get("api") or PROVIDER_DEFAULTS.get(pid, "") or DEFAULTS.get(d, "")),
+        ),
+        ("PROVIDER_ENV", lambda p, d, pid: repr((p.get("env") or [""])[0])),
+        ("PROVIDER_DIALECT", lambda p, d, pid: repr(d)),
     ]:
         out.append(table + " = {")
         for pid, p, dialect in rows(raw):
-            out.append(f"    {pid!r}: {pick(p, dialect)},")
+            out.append(f"    {pid!r}: {pick(p, dialect, pid)},")
         out.append("}")
         out.append("")
     for table, pick in [
@@ -65,7 +68,7 @@ def main() -> None:
         ("MODEL_COST_OUT", lambda m: repr(round(((m.get("cost") or {}).get("output") or 0.0) * 1000000))),
     ]:
         out.append(table + " = {")
-        for pid, p, dialect in rows(raw):
+        for pid, p, _dialect in rows(raw):
             for mid, m in sorted((p.get("models") or {}).items()):
                 out.append(f"    {pid + '/' + mid!r}: {pick(m)},")
         out.append("}")

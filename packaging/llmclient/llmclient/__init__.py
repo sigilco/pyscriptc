@@ -19,16 +19,21 @@ compilable as the snapshot.
 from __future__ import annotations
 
 import dataclasses
-import json
 import os
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 
+from llmclient._catalog import (
+    MODEL_CONTEXT,
+    MODEL_COST_IN,
+    MODEL_COST_OUT,
+    PROVIDER_BASE,
+    PROVIDER_DIALECT,
+    PROVIDER_ENV,
+)
 from pyscriptc import typed_loads
-from typing import Any, Dict, Iterator, List, Optional
-
-from llmclient._catalog import MODEL_CONTEXT, MODEL_COST_IN, MODEL_COST_OUT, PROVIDER_BASE, PROVIDER_DIALECT, PROVIDER_ENV
 
 
 @dataclasses.dataclass
@@ -121,7 +126,7 @@ def _json_escape(text: str) -> str:
     return out
 
 
-def _openai_body(messages: List[Message], model_id: str) -> bytes:
+def _openai_body(messages: list[Message], model_id: str) -> bytes:
     """The chat-completions wire body, hand-encoded.
 
     The wire shape is fixed and flat, so a hand encoder beats dragging a
@@ -170,7 +175,7 @@ class _WireUsage:
 class _WireCompletion:
     usage: _WireUsage
     model: str = ""
-    choices: List[_WireChoice] = dataclasses.field(default_factory=list)
+    choices: list[_WireChoice] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -186,13 +191,13 @@ class _AnthropicUsage:
 
 @dataclasses.dataclass
 class _AnthropicResponse:
-    content: List[_AnthropicContent]
+    content: list[_AnthropicContent]
     usage: _AnthropicUsage
     model: str = ""
     stop_reason: str = ""
 
 
-def _anthropic_body(messages: List[Message], model_id: str) -> bytes:
+def _anthropic_body(messages: list[Message], model_id: str) -> bytes:
     parts = ""
     first = True
     for m in messages:
@@ -222,15 +227,15 @@ class _StreamDelta:
 @dataclasses.dataclass
 class _StreamChoice:
     delta: _StreamDelta
-    finish_reason: Optional[str] = None
+    finish_reason: str | None = None
 
 
 @dataclasses.dataclass
 class _StreamChunk:
-    choices: List[_StreamChoice] = dataclasses.field(default_factory=list)
+    choices: list[_StreamChoice] = dataclasses.field(default_factory=list)
 
 
-def _stream_body(messages: List[Message], model_id: str) -> bytes:
+def _stream_body(messages: list[Message], model_id: str) -> bytes:
     parts = ""
     first = True
     for m in messages:
@@ -241,7 +246,7 @@ def _stream_body(messages: List[Message], model_id: str) -> bytes:
     return ('{"model":"' + _json_escape(model_id) + '","stream":true,"messages":[' + parts + "]}").encode("utf-8")
 
 
-def stream(model: str, messages: List[Message], api_key: str = "") -> Iterator[str]:
+def stream(model: str, messages: list[Message], api_key: str = "") -> Iterator[str]:
     """The streaming completion: yields content deltas as they arrive.
 
     Server-sent events are the userland parse they are in CPython - the
@@ -279,7 +284,7 @@ def stream(model: str, messages: List[Message], api_key: str = "") -> Iterator[s
                 yield delta
 
 
-def _complete_once(route: Route, key: str, messages: List[Message], model: str) -> Response:
+def _complete_once(route: Route, key: str, messages: list[Message], model: str) -> Response:
     if route.dialect == "openai":
         url = route.base.rstrip("/") + "/chat/completions"
         text = _post_openai(url, key, _openai_body(messages, route.model_id))
@@ -319,10 +324,10 @@ class _ModelRow:
 
 @dataclasses.dataclass
 class _ModelList:
-    data: List[_ModelRow] = dataclasses.field(default_factory=list)
+    data: list[_ModelRow] = dataclasses.field(default_factory=list)
 
 
-def list_models(model: str, api_key: str = "") -> List[str]:
+def list_models(model: str, api_key: str = "") -> list[str]:
     """Runtime model discovery off the provider's `/models` endpoint.
 
     Discovery of models-as-data was never under the closed-world rule -
@@ -342,7 +347,7 @@ def list_models(model: str, api_key: str = "") -> List[str]:
         url = route.base.rstrip("/") + "/models"
         text = _get_openai(url, key)
     document = typed_loads(_ModelList, text)
-    out: List[str] = []
+    out: list[str] = []
     for row in document.data:
         out.append(row.id)
     return out
@@ -368,7 +373,7 @@ def _post_anthropic_get(url: str, key: str) -> str:
     return resp.read().decode("utf-8")
 
 
-def complete(model: str, messages: List[Message], api_key: str = "", max_retries: int = 2) -> Response:
+def complete(model: str, messages: list[Message], api_key: str = "", max_retries: int = 2) -> Response:
     """One non-streaming completion through the resolved dialect.
 
     The key resolution order: the explicit argument, then the provider's
@@ -386,7 +391,7 @@ def complete(model: str, messages: List[Message], api_key: str = "", max_retries
             return _complete_once(route, key, messages, model)
         except Exception as exc:
             if attempt >= max_retries:
-                raise ValueError(f"llmclient: {model} failed after {attempt + 1} attempts: {exc}")
+                raise ValueError(f"llmclient: {model} failed after {attempt + 1} attempts: {exc}")  # noqa: B904 - raise-from does not lower in the compiled subset
             delay = 1
             for _ in range(attempt):
                 delay = delay * 2
@@ -395,7 +400,7 @@ def complete(model: str, messages: List[Message], api_key: str = "", max_retries
     raise ValueError("llmclient: unreachable: the retry loop only leaves through return or raise")
 
 
-def complete_any(models: List[str], messages: List[Message], api_key: str = "", max_retries: int = 2) -> Response:
+def complete_any(models: list[str], messages: list[Message], api_key: str = "", max_retries: int = 2) -> Response:
     """The fallback chain: the first model in the list that answers.
 
     A chain is typed config, not discovery - the list is closed at the
