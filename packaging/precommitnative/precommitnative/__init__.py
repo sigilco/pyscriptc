@@ -90,12 +90,12 @@ def tags_of(tables: TagTables, filename: str) -> list[str]:
     base = filename
     slash = filename.rfind("/")
     if slash >= 0:
-        base = filename[slash + 1:]
+        base = filename[slash + 1 :]
     want_named = "/" + base
     want_ext = ""
     dot = base.rfind(".")
     if dot > 0:
-        want_ext = base[dot + 1:]
+        want_ext = base[dot + 1 :]
     ext_tags: list[str] = []
     for row in tables.rows:
         if row.key == want_named:
@@ -203,8 +203,9 @@ def _split_command(text: str) -> list[str]:
 
 def report_line(name: str, status: str, cols: int) -> str:
     """The exact dots-column format: name, dots to the column, verdict."""
-    end = {"passed": "Passed", "failed": "Failed", "no-files": "(no files to check)Skipped",
-           "skipped": "Skipped"}.get(status, status)
+    end = {"passed": "Passed", "failed": "Failed", "no-files": "(no files to check)Skipped", "skipped": "Skipped"}.get(
+        status, status
+    )
     dots = cols - len(name) - len(end) - 1
     if dots < 1:
         dots = 1
@@ -237,4 +238,3 @@ def run_config(config_json: str, filenames: list[str], cols: int) -> str:
     for line in lines:
         out += line + "\n"
     return out
-

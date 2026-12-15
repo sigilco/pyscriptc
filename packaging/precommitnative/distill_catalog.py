@@ -6,6 +6,7 @@ identify (MIT, pre-commit's file classifier) answers filename -> tag sets
 off two static tables: extension lookup and exact-name lookup. Both are
 pure data, exactly the compile-time-embedding shape.
 """
+
 import json
 import sys
 
