@@ -20,11 +20,10 @@ from __future__ import annotations
 import dataclasses
 import re
 import subprocess
-from typing import Annotated, List
-
-from pyscriptc import Field, typed_loads
+from typing import Annotated
 
 from precommitnative._catalog import CATALOG_JSON
+from pyscriptc import Field, typed_loads
 
 
 @dataclasses.dataclass
@@ -35,10 +34,10 @@ class HookRow:
     language: str = "system"
     files: str = ""
     exclude: str = "^$"
-    types: List[str] = dataclasses.field(default_factory=list)
-    types_or: List[str] = dataclasses.field(default_factory=list)
-    exclude_types: List[str] = dataclasses.field(default_factory=list)
-    args: List[str] = dataclasses.field(default_factory=list)
+    types: list[str] = dataclasses.field(default_factory=list)
+    types_or: list[str] = dataclasses.field(default_factory=list)
+    exclude_types: list[str] = dataclasses.field(default_factory=list)
+    args: list[str] = dataclasses.field(default_factory=list)
     always_run: bool = False
     pass_filenames: bool = True
     alias: str = ""
@@ -47,23 +46,23 @@ class HookRow:
 @dataclasses.dataclass
 class RepoRow:
     repo: str = ""
-    hooks: List[HookRow] = dataclasses.field(default_factory=list)
+    hooks: list[HookRow] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
 class Config:
-    repos: List[RepoRow] = dataclasses.field(default_factory=list)
+    repos: list[RepoRow] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
 class TagRow:
     key: str = ""
-    tags: List[str] = dataclasses.field(default_factory=list)
+    tags: list[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
 class TagTables:
-    rows: List[TagRow] = dataclasses.field(default_factory=list)
+    rows: list[TagRow] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -82,7 +81,7 @@ def load_tables() -> TagTables:
     return typed_loads(TagTables, CATALOG_JSON)
 
 
-def tags_of(tables: TagTables, filename: str) -> List[str]:
+def tags_of(tables: TagTables, filename: str) -> list[str]:
     """identify's lookup: exact basename first, then extension.
 
     The row list is small (439 entries) and a hook run classifies each file
@@ -97,7 +96,7 @@ def tags_of(tables: TagTables, filename: str) -> List[str]:
     dot = base.rfind(".")
     if dot > 0:
         want_ext = base[dot + 1:]
-    ext_tags: List[str] = []
+    ext_tags: list[str] = []
     for row in tables.rows:
         if row.key == want_named:
             return list(row.tags)
@@ -106,10 +105,10 @@ def tags_of(tables: TagTables, filename: str) -> List[str]:
     return ext_tags
 
 
-def hook_files(hook: HookRow, tables: TagTables, filenames: List[str]) -> List[str]:
+def hook_files(hook: HookRow, tables: TagTables, filenames: list[str]) -> list[str]:
     """pre-commit's exact filter chain: include/exclude regex, then the
     types/types_or/exclude_types tag algebra of Classifier.by_types."""
-    out: List[str] = []
+    out: list[str] = []
     include_re = re.compile(hook.files) if hook.files else None
     exclude_re = re.compile(hook.exclude) if hook.exclude else None
     for filename in filenames:
@@ -140,7 +139,7 @@ def hook_files(hook: HookRow, tables: TagTables, filenames: List[str]) -> List[s
     return out
 
 
-def run_hook(hook: HookRow, filenames: List[str]) -> HookResult:
+def run_hook(hook: HookRow, filenames: list[str]) -> HookResult:
     """One hook over its files: `/bin/sh -c` the entry+args+filenames the way
     pre-commit's system language composes the command, capture merged output,
     the exit code decides."""
@@ -171,7 +170,7 @@ def run_hook(hook: HookRow, filenames: List[str]) -> HookResult:
     return result
 
 
-def _split_command(text: str) -> List[str]:
+def _split_command(text: str) -> list[str]:
     """shlex-style whitespace splitting with single/double quote awareness.
 
     pre-commit composes entry+args through the shell on POSIX; the compiled
@@ -180,7 +179,7 @@ def _split_command(text: str) -> List[str]:
     quoted path); shell metacharacters in entries are outside v1 honesty -
     the VERDICT names it.
     """
-    argv: List[str] = []
+    argv: list[str] = []
     current = ""
     quote = ""
     for ch in text:
@@ -212,11 +211,11 @@ def report_line(name: str, status: str, cols: int) -> str:
     return name + "." * dots + end
 
 
-def run_config(config_json: str, filenames: List[str], cols: int) -> str:
+def run_config(config_json: str, filenames: list[str], cols: int) -> str:
     """The whole receipt: config JSON + file list in, the report out."""
     config = typed_loads(Config, config_json)
     tables = load_tables()
-    lines: List[str] = []
+    lines: list[str] = []
     any_failed = False
     for repo in config.repos:
         if repo.repo != "local":
