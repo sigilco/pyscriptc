@@ -19,6 +19,7 @@ same corpus through both and diffs the screen state byte-for-byte):
 """
 
 from .control import BEL, BS, CAN, CR, CSI_C1, DEL, ESC, FF, HT, LF, NUL, OSC_C1, SI, SO, SP, SUB, VT
+from ._tables import _BASIC, _CSI, _ESCAPE, _SHARP
 from .terminal import Terminal
 
 # Parser states - the flattened form of pyte's generator suspension
@@ -32,66 +33,14 @@ STATE_CHARSET_PCT: int = 5  # ESC % <one more char>
 STATE_CHARSET_DESIGNATE: int = 6  # ESC ( or ) <one more char>
 STATE_CSI_DOLLAR: int = 7  # CSI ... $ - swallow one more, abort
 
-_BASIC = {
-    "\x07": "bell",
-    "\x08": "backspace",
-    "\x09": "tab",
-    "\n": "linefeed",
-    "\x0b": "linefeed",
-    "\x0c": "linefeed",
-    "\r": "carriage_return",
-    "\x0e": "shift_out",
-    "\x0f": "shift_in",
-}
-
-_ESCAPE = {
-    "c": "reset",
-    "D": "index",
-    "E": "linefeed",
-    "M": "reverse_index",
-    "H": "set_tab_stop",
-    "7": "save_cursor",
-    "8": "restore_cursor",
-}
-
-_SHARP = {
-    "8": "alignment_display",
-}
-
-_CSI = {
-    "@": "insert_characters",
-    "A": "cursor_up",
-    "B": "cursor_down",
-    "C": "cursor_forward",
-    "D": "cursor_back",
-    "E": "cursor_down1",
-    "F": "cursor_up1",
-    "G": "cursor_to_column",
-    "H": "cursor_position",
-    "J": "erase_in_display",
-    "K": "erase_in_line",
-    "L": "insert_lines",
-    "M": "delete_lines",
-    "P": "delete_characters",
-    "X": "erase_characters",
-    "a": "cursor_forward",
-    "c": "report_device_attributes",
-    "d": "cursor_to_line",
-    "e": "cursor_down",
-    "f": "cursor_position",
-    "g": "clear_tab_stop",
-    "h": "set_mode",
-    "l": "reset_mode",
-    "m": "select_graphic_rendition",
-    "n": "report_device_status",
-    "r": "set_margins",
-    "'": "cursor_to_column",
-}
 
 
-ALLOWED_IN_CSI = BEL + BS + HT + LF + VT + FF + CR
-NUL_OR_DEL = NUL + DEL
-CAN_OR_SUB = CAN + SUB
+
+
+
+ALLOWED_IN_CSI: str = "\x07\x08\x09\x0a\x0b\x0c\x0d"  # BEL BS HT LF VT FF CR - control.py values inlined, see #1939
+NUL_OR_DEL: str = "\x00\x7f"  # NUL DEL - control.py values inlined, see #1939
+CAN_OR_SUB: str = "\x18\x1a"  # CAN SUB - control.py values inlined, see #1939
 
 
 class Parser:

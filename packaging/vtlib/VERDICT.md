@@ -55,14 +55,24 @@ sequences) fed end-to-end:
 - vtlib interpreted (CPython): 0.93 MB/s - 1.21x FASTER than pyte 0.76 MB/s
   on the same workload, after the row-indirection scroll design (scrolls
   rotate a rowmap in O(rows) instead of copying O(rows x cols) cells).
-- vtlib compiled: currently slower than interpreted, but the bottleneck is
-  NOT the library - a micro-benchmark of pure `for ch in data: ord(ch)`
-  iteration over 104 KB runs in 1814 ms compiled vs 15 ms interpreted, a
-  ~120x regression inside the runtime's string iteration/ord primitives.
-  Every parser-shaped workload hits this; filed as a compiler issue.
+- vtlib compiled (2026-12-15 evening, with the string scan memo of #1938):
+  1.28 MB/s on a 1.5 MB mixed session - 1.68x faster than pyte and 1.4x
+  faster than vtlib interpreted. The #1936 iteration wall (1814 ms for
+  104 KB) is gone; what remains is ordinary per-character dispatch work,
+  which is library-level optimization surface, not a runtime primitive.
+  The parity-or-better acceptance bar of #1933 is met in both worlds.
 
 ## v1 scope cuts
 
 No scrollback buffer (the grid is the visible region), no mouse or
 bracketed-paste reporting surface, no DECRQSS. The charset translation
 covers the DEC special-graphics set. Roadmap, not fences.
+
+## Compile-shape note (2026-12-15)
+
+The lookup tables live in `vtlib/_tables.py`, a leaf module that imports
+nothing: a module with a `from .x import` of its own currently loses
+visibility of its local literal tables (sigilco/pyscriptc#1939), so the
+sanctioned shape is pure-literal leaf modules, matching the uninative
+lane. The control-character membership strings in the parser inline
+their values for the same reason.

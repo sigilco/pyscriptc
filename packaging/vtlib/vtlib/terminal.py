@@ -12,6 +12,7 @@ Behavioral references are the public DEC VT100/VT220/VT520 manuals and
 the xterm ctlseqs document - terminal semantics, not library semantics.
 """
 
+from ._tables import _DECSG
 from ._width import char_width as wcwidth
 
 # Packed attribute bits in the attrs word.
@@ -821,39 +822,6 @@ class Terminal:
 # DEC special-graphics translation table (the "line drawing" set,
 # public DEC documentation). Only the positions that differ from
 # ascii/latin-1 printables are mapped.
-_DECSG: dict = {
-    "`": "◆",
-    "a": "▒",
-    "b": "␉",
-    "c": "␌",
-    "d": "␍",
-    "e": "␊",
-    "f": "°",
-    "g": "±",
-    "h": "␤",
-    "i": "␋",
-    "j": "┘",
-    "k": "┐",
-    "l": "┌",
-    "m": "└",
-    "n": "┼",
-    "o": "⎺",
-    "p": "⎻",
-    "q": "─",
-    "r": "⎼",
-    "s": "⎽",
-    "t": "├",
-    "u": "┤",
-    "v": "┴",
-    "w": "┬",
-    "x": "│",
-    "y": "≤",
-    "z": "≥",
-    "{": "π",
-    "|": "≠",
-    "}": "£",
-    "~": "·",
-}
 
 
 def _translate_decsg(ch: str) -> str:
