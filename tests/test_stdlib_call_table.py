@@ -290,6 +290,24 @@ PROBES: list[Probe] = [
     ),
     _p(
         "os",
+        "rmdir",
+        "os",
+        "p_rmdir: str = os.path.join(os_dir, 'rmdir_empty')",
+        "os.mkdir(p_rmdir)",
+        "os.rmdir(p_rmdir)",
+        "print(not os.path.exists(p_rmdir))",
+    ),
+    _p(
+        "os",
+        "removedirs",
+        "os",
+        "p_rmds: str = os.path.join(os_dir, 'rmds', 'deep')",
+        "os.makedirs(p_rmds)",
+        "os.removedirs(p_rmds)",
+        "print(not os.path.exists(os.path.join(os_dir, 'rmds')))",
+    ),
+    _p(
+        "os",
         "stat",
         "os",
         "st_file: os.stat_result = os.stat(os_file)",
@@ -636,8 +654,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 204
-    assert len(PROBES) == 204
+    assert len(inventory) == 206
+    assert len(PROBES) == 206
 
 
 def _group_source(group: str) -> str:

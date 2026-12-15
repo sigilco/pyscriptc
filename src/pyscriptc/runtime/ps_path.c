@@ -1074,6 +1074,33 @@ void ps_os_mkdir(int64_t n, const char *s) {
     }
 }
 
+void ps_os_rmdir(int64_t n, const char *s) {
+    char *text = ps_cstr(n, s);
+    int rc = rmdir(text);
+    free(text);
+    if (rc != 0) {
+        ps_raise_os_path(errno, n, s);
+    }
+}
+
+void ps_os_removedirs(int64_t n, const char *s) {
+    /* CPython's removedirs: the leaf removal propagates its error; the
+       parent walk stops at the first failure and ignores it. */
+    ps_os_rmdir(n, s);
+    char *text = ps_cstr(n, s);
+    for (;;) {
+        char *slash = strrchr(text, '/');
+        if (slash == NULL || slash == text) {
+            break;
+        }
+        *slash = 0;
+        if (rmdir(text) != 0) {
+            break;
+        }
+    }
+    free(text);
+}
+
 void ps_os_replace(int64_t an, const char *a, int64_t bn, const char *b) {
     ps_os_rename(an, a, bn, b);
 }

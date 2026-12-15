@@ -1805,6 +1805,8 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "symlink": sig([_S, _S], _N, "ps_os_symlink"),
         "readlink": sig([_S], _S, "ps_os_readlink"),
         "mkdir": sig([_S], _N, "ps_os_mkdir"),
+        "rmdir": sig([_S], _N, "ps_os_rmdir"),
+        "removedirs": sig([_S], _N, "ps_os_removedirs"),
         "replace": sig([_S, _S], _N, "ps_os_replace"),
         "unlink": sig([_S], _N, "ps_os_remove"),
         "close": sig([_I], _N, "ps_os_close"),
