@@ -186,7 +186,7 @@ def main() -> int:
         print(compiled.decode()[:400])
         return 0
     print("two worlds byte-identical: FAIL")
-    for i, (a, b) in enumerate(zip(compiled.split(b"\n"), interpreted.split(b"\n"))):
+    for i, (a, b) in enumerate(zip(compiled.split(b"\n"), interpreted.split(b"\n"), strict=False)):
         if a != b:
             print("first diff line", i, ":", a[:80], "vs", b[:80])
             break
