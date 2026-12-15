@@ -440,6 +440,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         for method_sig in info.get("methods", {}).values():
             self._install_signature_classes(module, method_sig[0], stmt, fences)
             self._install_signature_classes(module, [method_sig[1]], stmt, fences)
+        # The same reachability for field types (issue #1926): the consumer's
+        # whole contract on a nested shape is reading `screen.cursor.x`, so
+        # the field rows prime their class shapes exactly the way the method
+        # signatures do. The recursion is cycle-safe: the class is in
+        # self.classes before the walk, so a pair of mutually typed fields
+        # terminates.
+        field_types: list[dict[str, Any]] = []
+        for row in info.get("fields", []):
+            if isinstance(row, dict) and isinstance(row.get("type"), dict):
+                field_types.append(row["type"])
+        self._install_signature_classes(module, field_types, stmt, fences)
 
     def _install_signature_classes(
         self, module: str | None, types: list[dict[str, Any]], stmt: ast.AST, fences: list[Fence]
