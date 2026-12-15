@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-14",
-  "commit": "48739deb0bc9077d3515ed53a6a1936be166ab12",
+  "commit": "e23700581b0fc64b5cd15a029139fffabb3ceec4",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -967,8 +967,8 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "230/641",
-      "blocking": "construct-other (70), field-lookup (55), unlowered-type-name (40)",
+      "ratio": "229/641",
+      "blocking": "construct-other (72), field-lookup (55), unlowered-type-name (40)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
