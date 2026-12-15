@@ -85,6 +85,7 @@ class Terminal:
     fgs: list[int]
     bgs: list[int]
     attrs: list[int]
+    rowmap: list[int]
     cursor_x: int
     cursor_y: int
     cursor_hidden: bool
@@ -125,6 +126,10 @@ class Terminal:
         self.fgs = [_DEFAULT_FG] * n
         self.bgs = [_DEFAULT_BG] * n
         self.attrs = [0] * n
+        rowmap: list[int] = []
+        for r in range(self.rows):
+            rowmap.append(r)
+        self.rowmap = rowmap
         self.cursor_x = 0
         self.cursor_y = 0
         self.cursor_hidden = False
@@ -165,7 +170,7 @@ class Terminal:
         return Cursor(self.cursor_x, self.cursor_y, self.cursor_hidden)
 
     def _idx(self, x: int, y: int) -> int:
-        return y * self.cols + x
+        return self.rowmap[y] * self.cols + x
 
     def cell(self, x: int, y: int) -> Cell:
         i: int = self._idx(x, y)
@@ -176,7 +181,7 @@ class Terminal:
 
     def line_text(self, y: int) -> str:
         row: str = ""
-        base: int = y * self.cols
+        base: int = self.rowmap[y] * self.cols
         for x in range(self.cols):
             row += self.chars[base + x]
         return row.rstrip()
@@ -324,42 +329,26 @@ class Terminal:
     # -- scrolling ----------------------------------------------------
 
     def _scroll_up(self, top: int, bottom: int) -> None:
-        c: int = self.cols
+        # Row indirection: scrolling rotates the rowmap window and the
+        # physical row falling off the bottom is blanked in place. The
+        # cell grid never moves, so a scroll is O(rows) swaps instead of
+        # O(rows x cols) element copies.
+        first: int = self.rowmap[top]
         for y in range(top, bottom):
-            src: int = (y + 1) * c
-            dst: int = y * c
-            for x in range(c):
-                self.chars[dst + x] = self.chars[src + x]
-                self.fgs[dst + x] = self.fgs[src + x]
-                self.bgs[dst + x] = self.bgs[src + x]
-                self.attrs[dst + x] = self.attrs[src + x]
-        for x in range(c):
-            i: int = bottom * c + x
-            self.chars[i] = " "
-            self.fgs[i] = _DEFAULT_FG
-            self.bgs[i] = _DEFAULT_BG
-            self.attrs[i] = 0
+            self.rowmap[y] = self.rowmap[y + 1]
+        self.rowmap[bottom] = first
+        self._blank_row(bottom, 0, self.cols)
         for y in range(top, bottom + 1):
             self._touch(y)
 
     def _scroll_down(self, top: int, bottom: int) -> None:
-        c: int = self.cols
+        last: int = self.rowmap[bottom]
         y: int = bottom
         while y > top:
-            src: int = (y - 1) * c
-            dst: int = y * c
-            for x in range(c):
-                self.chars[dst + x] = self.chars[src + x]
-                self.fgs[dst + x] = self.fgs[src + x]
-                self.bgs[dst + x] = self.bgs[src + x]
-                self.attrs[dst + x] = self.attrs[src + x]
+            self.rowmap[y] = self.rowmap[y - 1]
             y -= 1
-        for x in range(c):
-            i: int = top * c + x
-            self.chars[i] = " "
-            self.fgs[i] = _DEFAULT_FG
-            self.bgs[i] = _DEFAULT_BG
-            self.attrs[i] = 0
+        self.rowmap[top] = last
+        self._blank_row(top, 0, self.cols)
         for yy in range(top, bottom + 1):
             self._touch(yy)
 
@@ -547,14 +536,23 @@ class Terminal:
         if cy < self.margin_top or cy > self.margin_bottom:
             return
         bottom: int = self.margin_bottom
+        height: int = bottom - cy + 1
+        if n > height:
+            n = height
+        # rotate the rowmap window [cy, bottom] down by n positions
+        saved: list[int] = []
+        for k in range(n):
+            saved.append(self.rowmap[bottom - k])
         y: int = bottom
-        while y >= cy:
-            src: int = y - n
-            if src >= cy:
-                self._copy_row(src, y)
-            else:
-                self._blank_row(y, 0, self.cols)
+        while y - n >= cy:
+            self.rowmap[y] = self.rowmap[y - n]
             y -= 1
+        for k in range(n):
+            self.rowmap[cy + k] = saved[n - 1 - k]
+        for k in range(n):
+            self._blank_row(cy + k, 0, self.cols)
+        for yy in range(cy, bottom + 1):
+            self._touch(yy)
 
     def delete_lines(self, count: int) -> None:
         n: int = count if count > 0 else 1
@@ -562,18 +560,27 @@ class Terminal:
         if cy < self.margin_top or cy > self.margin_bottom:
             return
         bottom: int = self.margin_bottom
+        height: int = bottom - cy + 1
+        if n > height:
+            n = height
+        saved: list[int] = []
+        for k in range(n):
+            saved.append(self.rowmap[cy + k])
         for y in range(cy, bottom + 1):
-            src: int = y + n
-            if src <= bottom:
-                self._copy_row(src, y)
-            else:
-                self._blank_row(y, 0, self.cols)
+            if y + n <= bottom:
+                self.rowmap[y] = self.rowmap[y + n]
+        for k in range(n):
+            self.rowmap[bottom - k] = saved[n - 1 - k]
+        for k in range(n):
+            self._blank_row(bottom - k, 0, self.cols)
+        for yy in range(cy, bottom + 1):
+            self._touch(yy)
 
     def _copy_row(self, src_y: int, dst_y: int) -> None:
         c: int = self.cols
         for x in range(c):
-            s: int = src_y * c + x
-            d: int = dst_y * c + x
+            s: int = self.rowmap[src_y] * c + x
+            d: int = self.rowmap[dst_y] * c + x
             self.chars[d] = self.chars[s]
             self.fgs[d] = self.fgs[s]
             self.bgs[d] = self.bgs[s]
@@ -734,12 +741,16 @@ class Terminal:
         xmax: int = min(self.cols, ncols)
         for y in range(ymax):
             for x in range(xmax):
-                s: int = y * self.cols + x
+                s: int = self.rowmap[y] * self.cols + x
                 d: int = y * ncols + x
                 new_chars[d] = self.chars[s]
                 new_fgs[d] = self.fgs[s]
                 new_bgs[d] = self.bgs[s]
                 new_attrs[d] = self.attrs[s]
+        rowmap2: list[int] = []
+        for r in range(nrows):
+            rowmap2.append(r)
+        self.rowmap = rowmap2
         self.cols = ncols
         self.rows = nrows
         self.chars = new_chars
@@ -769,6 +780,10 @@ class Terminal:
         self.fgs = [_DEFAULT_FG] * n
         self.bgs = [_DEFAULT_BG] * n
         self.attrs = [0] * n
+        rowmap: list[int] = []
+        for r in range(self.rows):
+            rowmap.append(r)
+        self.rowmap = rowmap
         self.cursor_x = 0
         self.cursor_y = 0
         self.cursor_hidden = False
