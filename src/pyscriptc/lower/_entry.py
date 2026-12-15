@@ -239,6 +239,18 @@ class EntryMixin:
             # may stay a module constant; a later store still diverts it.
             if count > (0 if name in prebound or name not in constant_initial else 1):
                 mutated.add(name)
+        # Erased typing constructs never divert: a TypeVar or type-alias
+        # assignment has no runtime meaning, so there is nothing for the
+        # entry to execute - the erasure binds the name in the typing
+        # namespace and the statement vanishes. Diverting one double-binds
+        # it (iniconfig's `_D`/`_T`, read by method annotations, which the
+        # store-only hidden scan no longer exiles: the diversion was wrong
+        # even when reads hid it, just unreachable).
+        for stmt in live:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                target = stmt.targets[0].id
+                if target in mutated and self._typevar_call(stmt.value) is not None:
+                    mutated.discard(target)
         return mutated - hidden
 
     def _entry_function(self, stmts: list[ast.stmt], functions: list[ast.FunctionDef]) -> list[ast.FunctionDef]:
