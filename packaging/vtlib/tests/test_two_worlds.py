@@ -50,7 +50,7 @@ def main() -> int:
     os.makedirs(prog)
     shutil.copytree(os.path.join(here, "vtlib"), os.path.join(prog, "vtlib"))
     # the embedded tables are data the compile needs; drop only caches
-    for root, dirs, files in os.walk(os.path.join(prog, "vtlib")):
+    for root, dirs, _files in os.walk(os.path.join(prog, "vtlib")):
         for d in list(dirs):
             if d == "__pycache__":
                 shutil.rmtree(os.path.join(root, d))
