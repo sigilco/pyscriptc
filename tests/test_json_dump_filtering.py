@@ -47,9 +47,7 @@ CASES = {
     "exclude_one": USER3 + 'print(typed_dumps(u, exclude={"password"}))',
     "exclude_many": USER3 + 'print(typed_dumps(u, exclude={"password", "nickname"}))',
     "include": USER3 + 'print(typed_dumps(u, include={"name", "age"}))',
-    "exclude_none": (
-        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))'
-    ),
+    "exclude_none": ('u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))'),
     "exclude_none_nested": (
         'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))\n'
         'u2 = User(pet=Pet(kind="dog", age=1), name="y", age=4, nickname="n")\n'
