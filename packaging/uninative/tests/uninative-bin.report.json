@@ -1,0 +1,34 @@
+{
+  "target": "/tmp/uniprog_bz21x8dk/uniprog",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "uninative.unidecode_char": "native",
+      "uninative.unidecode": "native",
+      "uninative.main": "native",
+      "uninative.__init__": "native",
+      "uninative._data.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "uninative.unidecode_char": "native",
+      "uninative.unidecode": "native",
+      "uninative.main": "native",
+      "uninative.__init__": "native",
+      "uninative._data.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}
