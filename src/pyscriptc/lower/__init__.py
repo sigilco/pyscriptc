@@ -1192,8 +1192,29 @@ class Lowerer(
             )
             return
         if local in self.bindings or local in self.constants or local in self.declared or local in self.sigs:
-            fences.append(Fence("PS2002", f"{local} is already bound", span_of(stmt, self.filename), None))
-            return
+            # The one idempotent rebind (issue #1942): the signature and
+            # field priming installs the class shapes an export reaches
+            # into the consumer before the consumer's own import spells
+            # them, and the install marks the name declared. An explicit
+            # import of the very same class is not a collision - it is the
+            # binding the prime anticipated. The shape install is the
+            # only writer of the class alias namespace, so an alias match
+            # against an imported record of the same canonical name is
+            # proof the declaration came from the prime; anything else is
+            # the genuine double binding the fence names.
+            alias = self.class_aliases.get(local)
+            primed = (
+                local not in self.bindings
+                and local not in self.constants
+                and local not in self.sigs
+                and alias is not None
+                and _record_kind(item) == "class"
+                and str(item.get("name")) == alias
+                and bool(self.classes.get(alias, {}).get("imported"))
+            )
+            if not primed:
+                fences.append(Fence("PS2002", f"{local} is already bound", span_of(stmt, self.filename), None))
+                return
         if _record_kind(item) == "const":
             self.constants[local] = item["value"]
             self.declared.add(local)
