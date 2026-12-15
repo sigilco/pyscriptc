@@ -1,71 +1,67 @@
-# pyscriptc-pty: process spawning inside a real pseudo-terminal.
+# pyscriptc-pty: posix pseudo-terminals through one thin shim.
 #
-# The surface is the pty management layer terminal-emulation consumers
-# (the pyte port, the tui harnesses) build on:
+# The surface is the control-plane shape espetro/ptylib's sidecar proved:
+# spawn/write/read/resize/close/reap/kill each one small crossing, the
+# read crossing draining everything the terminal has into one frame.
 #
-#   spawn(cmd, cols, rows) -> fd   the master fd of a pty running
-#                                  `/bin/sh -c cmd`; the child is a session
-#                                  leader so the group kill reaches it
-#   read(fd) -> bytes              everything the terminal has pending,
-#                                  drained in one FFI call (64 KB cap);
-#                                  empty means nothing pending right now
-#   write(fd, data) -> int         bytes written
-#   resize(fd, cols, rows)         TIOCSWINSZ on the terminal
-#   wait_exit(fd) -> int           the child's exit code, blocking;
-#                                  -1 when the child is unknown
-#   kill9(fd)                      process-group kill of the child
-#   close_fd(fd)                   close the master fd
-#
-# The POSIX-only shape: openpty/forkpty are glibc/bsd terminal machinery
-# with no Windows counterpart; a Windows build of the adapter is the
-# ConPTY lane, not this manifest.
+# No vendored dependencies: forkpty is libc/libutil on every posix the
+# lane targets. The blob contract (cwd, argv, terminator, env, terminator,
+# NUL-separated) is the one ptyshim.zig set, because the compiled side
+# cannot build C arrays.
 
 [manifest]
-module = "ptyio"
+module = "ptyio_low"
 ps_abi = 1
 format = 1
+libs = ["util"]
 
 [[source]]
 path = "ps_ffi_pty.c"
 
 [[fn]]
-name = "spawn"
-py = "(cmd: str, cols: int, rows: int) -> int"
+name = "spawn_pty"
+py = "(cols: int, rows: int, blob: bytes) -> bytes"
 c_symbol = "ps_pty_spawn"
 abi = "ps_pty_spawn"
 
 [[fn]]
-name = "read"
-py = "(fd: int) -> bytes"
+name = "read_pty"
+py = "(master: int, bufsize: int) -> bytes"
 c_symbol = "ps_pty_read"
 abi = "ps_pty_read"
 
 [[fn]]
-name = "write"
-py = "(fd: int, data: bytes) -> int"
+name = "write_pty"
+py = "(master: int, data: bytes) -> int"
 c_symbol = "ps_pty_write"
 abi = "ps_pty_write"
 
 [[fn]]
-name = "resize"
-py = "(fd: int, cols: int, rows: int) -> None"
+name = "resize_pty"
+py = "(master: int, cols: int, rows: int) -> int"
 c_symbol = "ps_pty_resize"
 abi = "ps_pty_resize"
 
 [[fn]]
-name = "wait_exit"
-py = "(fd: int) -> int"
-c_symbol = "ps_pty_wait"
-abi = "ps_pty_wait"
+name = "close_pty"
+py = "(master: int) -> int"
+c_symbol = "ps_pty_close"
+abi = "ps_pty_close"
 
 [[fn]]
-name = "kill9"
-py = "(fd: int) -> None"
+name = "reap_pty"
+py = "() -> bytes"
+c_symbol = "ps_pty_reap"
+abi = "ps_pty_reap"
+
+[[fn]]
+name = "kill_pty"
+py = "(pid: int, sig: int) -> int"
 c_symbol = "ps_pty_kill"
 abi = "ps_pty_kill"
 
 [[fn]]
-name = "close_fd"
-py = "(fd: int) -> None"
-c_symbol = "ps_pty_close"
-abi = "ps_pty_close"
+name = "kill_group_pty"
+py = "(pid: int, sig: int) -> int"
+c_symbol = "ps_pty_kill_group"
+abi = "ps_pty_kill_group"
