@@ -1899,6 +1899,23 @@ class Lowerer(
         """
         value = stmt.value
         assert isinstance(value, ast.Call)
+        # Erased typing constructs never produce a runtime slot: the call
+        # scan cannot always tell them apart from a constructor call (the
+        # import scan may not have run yet), so the erasure repeats here
+        # where the deferred pass would otherwise evaluate the constructor
+        # as a value.
+        target = stmt.targets[0] if isinstance(stmt, ast.Assign) else stmt.target
+        if isinstance(target, ast.Name):
+            tv_call = self._typevar_call(value)
+            if tv_call is not None:
+                if target.id not in self.typevars:
+                    self._declare_typevar(target.id, tv_call, stmt)
+                return
+            nt_call = self._namedtuple_call(value)
+            if nt_call is not None:
+                if target.id not in self.classes:
+                    self._namedtuple_decl(target.id, nt_call, stmt)
+                return
         expect = None
         if isinstance(stmt, ast.AnnAssign) and stmt.annotation is not None:
             expect = self._annotation(stmt.annotation)
