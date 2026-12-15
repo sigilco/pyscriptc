@@ -383,8 +383,6 @@ class CallsMoreMixin:
         pure-Python serializer in the pyscriptc package interpreted, and
         both answer byte-identical text off the one table.
         """
-        if node.keywords:
-            self.fail(node, "PS2003", "typed_dumps takes positional arguments only")
         if len(node.args) != 1:
             self.fail(node, "PS2003", "typed_dumps expects 1 argument(s): the model instance")
         arg = self._expr(node.args[0])
@@ -402,7 +400,88 @@ class CallsMoreMixin:
                 + ", expected a model instance, a scalar, or a list of one",
             )
         self._json_type(node, arg["type"], "typed_dumps", root=True)
-        return _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
+        expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
+        filters = self._typed_dumps_filters(node, arg["type"])
+        if filters is not None:
+            exclude, include, exclude_none = filters
+            if exclude:
+                expr["json_exclude"] = sorted(exclude)
+            if include:
+                expr["json_include"] = sorted(include)
+            if exclude_none:
+                expr["json_exclude_none"] = True
+        return expr
+
+    def _typed_dumps_filters(self, node: ast.Call, typ: dict[str, Any]) -> tuple[frozenset[str], frozenset[str], bool] | None:
+        """The model_dump-shaped filter keywords of typed_dumps.
+
+        `exclude` and `include` are constant sets of python-side field
+        names - pydantic's own vocabulary - and `exclude_none` a True/False
+        literal. Everything is compile-time constant: the compiled writer
+        walks a static field table, so a dynamic filter set has no meaning
+        the table could answer. pydantic's nested-dict filter shapes are
+        outside the slice; the flat form is what real config/wire shapes
+        use. A non-model argument has no fields to filter, so the keywords
+        fence there regardless of their value."""
+        if not node.keywords:
+            return None
+        probe = typ
+        if _type_kind(probe) == "list" and not probe.get("optional"):
+            probe = probe.get("elem") or {}
+        if probe.get("optional"):
+            probe = probe.get("elem") or {}
+        record = self.classes.get(str(probe.get("name") or "")) if _type_kind(probe) == "class" else None
+        field_names = {str(field.get("name") or "") for field in (record or {}).get("fields", [])}
+        exclude: frozenset[str] = frozenset()
+        include: frozenset[str] = frozenset()
+        exclude_none = False
+        for keyword in node.keywords:
+            if keyword.arg not in {"exclude", "include", "exclude_none"}:
+                self.fail(keyword.value, "PS2003", f"typed_dumps keyword {keyword.arg} is not lowered")
+            if keyword.arg == "exclude_none":
+                if not (isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, bool)):
+                    self.fail(keyword.value, "PS2003", "typed_dumps exclude_none takes a True or False literal")
+                exclude_none = bool(keyword.value.value)
+                continue
+            names = self._const_str_set(keyword.value)
+            if names is None:
+                self.fail(keyword.value, "PS2003", f"typed_dumps {keyword.arg} takes a constant set of field names")
+            if not field_names:
+                self.fail(keyword.value, "PS2003", f"typed_dumps {keyword.arg} filters a model, not a scalar or list root")
+            unknown = names - field_names
+            if unknown:
+                self.fail(
+                    keyword.value,
+                    "PS2003",
+                    f"typed_dumps {keyword.arg} names {sorted(unknown)[0]}, which is not a field of {probe.get('name')}",
+                )
+            if keyword.arg == "exclude":
+                exclude = names
+            else:
+                include = names
+        return exclude, include, exclude_none
+
+    def _const_str_set(self, value: ast.AST) -> frozenset[str] | None:
+        """A constant set/frozenset/list/tuple of str literals, or None."""
+        items: list[ast.AST] = []
+        if isinstance(value, (ast.Set, ast.List, ast.Tuple)):
+            items = list(value.elts)
+        elif (
+            isinstance(value, ast.Call)
+            and isinstance(value.func, ast.Name)
+            and value.func.id == "frozenset"
+            and len(value.args) == 1
+            and isinstance(value.args[0], (ast.Set, ast.List, ast.Tuple))
+        ):
+            items = list(value.args[0].elts)
+        else:
+            return None
+        names: set[str] = set()
+        for item in items:
+            if not (isinstance(item, ast.Constant) and isinstance(item.value, str)):
+                return None
+            names.add(item.value)
+        return frozenset(names)
 
     def _json_plain_expect(self, node: ast.AST, expect: dict[str, Any] | None, what: str) -> dict[str, Any]:
         """The strict-subset codec result: the class-annotation magic is gone.

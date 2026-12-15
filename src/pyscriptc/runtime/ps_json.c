@@ -1198,6 +1198,11 @@ static void ps_dump(const PsType *types, int32_t idx, const void *value, PsGrow 
 #define PS_JSON_COMPACT 0x10000
 #define PS_JSON_COMPACT_COLON 0x40000
 #define PS_JSON_RAW_UTF8 0x20000
+/* The exclude_none bit of the writer flag word: an optional field holding
+   null drops out of the object entirely instead of writing the null, the
+   model_dump(exclude_none=True) shape. Recursive by construction since the
+   flag word threads every nested writer. */
+#define PS_JSON_EXCLUDE_NONE 0x80000
 
 /* ps_dump_fmt writes one value. `indent` is the pad width per level and
    `level` the current depth; a positive indent puts every item on its
@@ -1441,10 +1446,30 @@ static void ps_dump_model_scalar(int kind, const char *slot, PsGrow *g, int32_t 
 
 static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, int32_t flags) {
     int compact = (flags & 0x10000) != 0;
+    int exclude_none = (flags & PS_JSON_EXCLUDE_NONE) != 0;
     ps_grow_byte(g, '{');
+    int wrote = 0;
     for (int32_t f = 0; f < model->nfields; f++) {
         const PsJsonField *field = model->fields + f;
-        if (f > 0) {
+        int kind = field->kind;
+        char *slot = obj + field->off;
+        int isnull = 0;
+        if (field->isopt) {
+            char *cell = NULL;
+            memcpy(&cell, slot, 8);
+            if (cell == NULL || cell[0] == 0) {
+                if (exclude_none) {
+                    /* The field drops out whole; the separator counter
+                       below never advances, so the commas stay correct
+                       however many fields skip. */
+                    continue;
+                }
+                isnull = 1;
+            } else {
+                slot = cell + ps_opt_off(kind);
+            }
+        }
+        if (wrote > 0) {
             if (compact) {
                 ps_grow_byte(g, ',');
             } else {
@@ -1458,16 +1483,10 @@ static void ps_dump_model_obj(const PsJsonModel *model, char *obj, PsGrow *g, in
         } else {
             ps_grow_add(g, "\": ", 3);
         }
-        int kind = field->kind;
-        char *slot = obj + field->off;
-        if (field->isopt) {
-            char *cell = NULL;
-            memcpy(&cell, slot, 8);
-            if (cell == NULL || cell[0] == 0) {
-                ps_grow_add(g, "null", 4);
-                continue;
-            }
-            slot = cell + ps_opt_off(kind);
+        wrote++;
+        if (field->isopt && isnull) {
+            ps_grow_add(g, "null", 4);
+            continue;
         }
         if (kind & 0x80) {
             /* The union field: the cell carries the arm index at the head
