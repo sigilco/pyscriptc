@@ -155,6 +155,47 @@ class _WireCompletion:
     choices: List[_WireChoice] = dataclasses.field(default_factory=list)
 
 
+@dataclasses.dataclass
+class _AnthropicContent:
+    text: str = ""
+
+
+@dataclasses.dataclass
+class _AnthropicUsage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclasses.dataclass
+class _AnthropicResponse:
+    content: List[_AnthropicContent]
+    usage: _AnthropicUsage
+    model: str = ""
+    stop_reason: str = ""
+
+
+def _anthropic_body(messages: List[Message], model_id: str) -> bytes:
+    parts = ""
+    first = True
+    for m in messages:
+        if not first:
+            parts += ","
+        first = False
+        parts += '{"role":"' + _json_escape(m.role) + '","content":"' + _json_escape(m.content) + '"}'
+    return ('{"model":"' + _json_escape(model_id) + '","max_tokens":1024,"messages":[' + parts + "]}").encode("utf-8")
+
+
+def _post_anthropic(url: str, key: str, body: bytes) -> str:
+    req = urllib.request.Request(
+        url,
+        data=body,
+        headers={"content-type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01"},
+        method="POST",
+    )
+    resp = urllib.request.urlopen(req)
+    return resp.read().decode("utf-8")
+
+
 def complete(model: str, messages: List[Message], api_key: str = "") -> Response:
     """One non-streaming completion through the resolved dialect.
 
@@ -179,5 +220,18 @@ def complete(model: str, messages: List[Message], api_key: str = "") -> Response
             input_tokens=document.usage.prompt_tokens,
             output_tokens=document.usage.completion_tokens,
             finish_reason=first.finish_reason,
+        )
+    if route.dialect == "anthropic":
+        url = route.base.rstrip("/") + "/v1/messages"
+        text = _post_anthropic(url, key, _anthropic_body(messages, route.model_id))
+        adoc = typed_loads(_AnthropicResponse, text)
+        if not adoc.content:
+            raise ValueError("llmclient: the response carries no content blocks")
+        return Response(
+            content=adoc.content[0].text,
+            model=adoc.model or route.model_id,
+            input_tokens=adoc.usage.input_tokens,
+            output_tokens=adoc.usage.output_tokens,
+            finish_reason=adoc.stop_reason,
         )
     raise ValueError(f"llmclient: dialect {route.dialect!r} is not implemented yet")
