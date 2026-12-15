@@ -357,6 +357,7 @@ def _lower_units(
     functions: list[dict[str, Any]] = []
     classes: list[dict[str, Any]] = []
     fences: list[dict[str, Any]] = []
+    unit_globals: list[dict[str, Any]] = []
     notes: list[str] = []  # boxed:begin N2: the advisory notes of every unit.
     # Issue #1309: the specialization rows of every unit, in unit order.
     specializations: list[dict[str, Any]] = []
@@ -440,6 +441,14 @@ def _lower_units(
                 exc_n += unit_exc
                 for fn in _items(module, "functions"):
                     functions.append(fn)
+                # The entry module carries no `__init__` (its body IS the
+                # program), so its global slot initializers ride the unit's
+                # `globals` — carry them into the merge or the binary main
+                # never emits them and the first slot read raises
+                # `global is unset` (the annotated-list repro of #1892).
+                # Non-entry modules hold none: theirs prepend to their own
+                # `__init__` at lowering time.
+                unit_globals.extend(_items(module, "globals"))
                 for cls in _items(module, "classes"):
                     previous = class_names.get(_node_name(cls))
                     if previous is not None:
@@ -523,6 +532,8 @@ def _lower_units(
         "classes": classes,
         "fences": fences,
     }
+    if unit_globals:
+        merged["globals"] = unit_globals
     # Issue #1309: the units' specialization rows merged above ride the
     # merged module, so `compile DIR --specializations` reports the whole
     # tree the way the merged IR reports the whole program.
