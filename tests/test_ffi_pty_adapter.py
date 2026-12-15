@@ -51,7 +51,7 @@ def test_pyi_surface_matches_the_manifest() -> None:
         assert f"def {entry['name']}(" in pyi, entry["name"]
 
 
-PROGRAM = '''import time
+PROGRAM = """import time
 
 from ptylib import spawn
 
@@ -82,7 +82,7 @@ q.kill_group(9)
 ok = q.wait()
 print("kill:", ok, q.signal)
 q.close()
-'''
+"""
 
 
 def _stage_program(tmp_path: Path) -> Path:
