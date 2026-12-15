@@ -5,6 +5,7 @@ parse at startup. Site rows become a `{"rows": [...]}` wrapper so the
 root model carries the proven nested list-of-models shape. Fields are
 normalized at build time: errorMsg always a list, absent keys absent.
 """
+
 import json
 import sys
 
