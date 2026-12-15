@@ -418,7 +418,10 @@ def test_self_census_ballpark() -> None:
     # measure 116,079, so the ceiling moves to 117k.
     # The statically-applied decorator fold (#1774) measures 117,108 over
     # the logging configuration wave, so the ceiling moves to 118k.
-    assert 11_000 <= census["lines"] <= 118_000
+    # The module-init ownership fix (#1891) and the typed-parse waves
+    # (#1893 constraints, #1894 scalar/list roots) measure 118,055, so
+    # the ceiling moves to 119k.
+    assert 11_000 <= census["lines"] <= 119_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
