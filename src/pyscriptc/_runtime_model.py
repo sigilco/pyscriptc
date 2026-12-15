@@ -31,16 +31,34 @@ class Field:
     """Wire-shape metadata for a model field, spelled inside Annotated.
 
     A pure marker under CPython — the dataclass never sees it — and the
-    metadata `typed_loads` reads for the wire key rename. Only `alias` is
-    a spelled argument today; the constraint slice (ge/gt/le/lt, length
-    bounds, pattern) is compile-side issue #1666.
+    metadata `typed_loads` reads for the wire key rename. The constraint slice — ge/gt/le/lt, min_length/max_length,
+    pattern — validates under both worlds: the compiled parse raises the
+    same ValueError the hydrate below raises interpreted.
     """
 
-    def __init__(self, alias: str | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        alias: str | None = None,
+        ge: Any = None,
+        gt: Any = None,
+        le: Any = None,
+        lt: Any = None,
+        min_length: int | None = None,
+        max_length: int | None = None,
+        pattern: str | None = None,
+        **kwargs: Any,
+    ) -> None:
         if kwargs:
             unknown = next(iter(kwargs))
             raise TypeError(f"Field() got an unsupported keyword argument {unknown!r}")
         self.alias = alias
+        self.ge = ge
+        self.gt = gt
+        self.le = le
+        self.lt = lt
+        self.min_length = min_length
+        self.max_length = max_length
+        self.pattern = pattern
 
 
 class AfterValidator:
@@ -58,17 +76,20 @@ def _wire_meta(hint: Any) -> tuple[Any, str | None, list[Any]]:
     """Split an Annotated hint into (bare type, alias, validators)."""
     alias = None
     validators: list[Any] = []
+    fields: list[Field] = []
     bare = hint
     if typing.get_origin(hint) is not None and hasattr(hint, "__metadata__"):
         # Annotated[...] — the origin of an Annotated form is the bare type,
         # and __metadata__ carries the extras in spelling order.
         bare = hint.__origin__
         for entry in hint.__metadata__:
-            if isinstance(entry, Field) and entry.alias is not None:
-                alias = entry.alias
+            if isinstance(entry, Field):
+                if entry.alias is not None:
+                    alias = entry.alias
+                fields.append(entry)
             elif isinstance(entry, AfterValidator):
                 validators.append(entry.fn)
-    return bare, alias, validators
+    return bare, alias, validators, fields
 
 
 def _is_optional(bare: Any) -> tuple[bool, Any]:
@@ -137,12 +158,39 @@ def _hydrate_value(value: Any, bare: Any, what: str) -> Any:
     return value
 
 
+def _check_constraints(value: Any, fields: list[Field], what: str) -> None:
+    """The Field constraint slice, enforced identically in both worlds.
+
+    The compiled parse raises `JSON field '<name>' violates the <constraint>
+    constraint` and the hydrate answers the same text; gt/lt are strict,
+    the length bounds measure strings (the compiled slice constrains str
+    only), and pattern is a re.search — pydantic's own semantics.
+    """
+    import re
+
+    for f in fields:
+        if f.ge is not None and not value >= f.ge:
+            raise ValueError(f"JSON field '{what}' violates the ge constraint")
+        if f.gt is not None and not value > f.gt:
+            raise ValueError(f"JSON field '{what}' violates the gt constraint")
+        if f.le is not None and not value <= f.le:
+            raise ValueError(f"JSON field '{what}' violates the le constraint")
+        if f.lt is not None and not value < f.lt:
+            raise ValueError(f"JSON field '{what}' violates the lt constraint")
+        if f.min_length is not None and isinstance(value, str) and len(value) < f.min_length:
+            raise ValueError(f"JSON field '{what}' violates the min_length constraint")
+        if f.max_length is not None and isinstance(value, str) and len(value) > f.max_length:
+            raise ValueError(f"JSON field '{what}' violates the max_length constraint")
+        if f.pattern is not None and isinstance(value, str) and re.search(f.pattern, value) is None:
+            raise ValueError(f"JSON field '{what}' violates the pattern constraint")
+
+
 def _hydrate_model(model: type, document: dict[str, Any]) -> Any:
     hints = typing.get_type_hints(model, include_extras=True)
     kwargs: dict[str, Any] = {}
     for f in dataclasses.fields(model):
         hint = hints.get(f.name, Any)
-        bare, alias, validators = _wire_meta(hint)
+        bare, alias, validators, cfields = _wire_meta(hint)
         key = alias if alias is not None else f.name
         if key not in document:
             if f.default is not MISSING:
@@ -158,7 +206,11 @@ def _hydrate_model(model: type, document: dict[str, Any]) -> Any:
                 kwargs[f.name] = None
                 continue
             raise ValueError(f"{model.__name__}.{f.name}: required field missing from the document")
-        value = _hydrate_value(document[key], bare, f"{model.__name__}.{f.name}")
+        what = f"{model.__name__}.{f.name}"
+        value = _hydrate_value(document[key], bare, what)
+        # Constraints raise inside the parse compiled, so they precede the
+        # validator weave here as well.
+        _check_constraints(value, cfields, f.name)
         for fn in validators:
             value = fn(value)
         kwargs[f.name] = value
@@ -180,7 +232,7 @@ def _wire_model(instance: Any) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for f in dataclasses.fields(instance):
         hint = hints.get(f.name, Any)
-        _bare, alias, _validators = _wire_meta(hint)
+        _bare, alias, _validators, _cfields = _wire_meta(hint)
         key = alias if alias is not None else f.name
         out[key] = _wire_value(getattr(instance, f.name))
     return out

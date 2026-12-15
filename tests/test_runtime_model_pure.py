@@ -125,3 +125,66 @@ def test_union_tries_arms_in_order() -> None:
     h = typed_loads(Holder, '{"payload": {"kind": 4}}')
     assert isinstance(h.payload, ArmB)
     assert h.payload.kind == 4
+
+def test_field_numeric_constraints_validate_interpreted() -> None:
+    import dataclasses
+    from typing import Annotated
+
+    from pyscriptc import Field, typed_loads
+
+    @dataclasses.dataclass
+    class Cfg:
+        port: Annotated[int, Field(ge=1, le=65535)]
+        ratio: Annotated[float, Field(gt=0.0, lt=1.0)]
+
+    good = typed_loads(Cfg, '{"port": 80, "ratio": 0.5}')
+    assert good.port == 80
+    for text, constraint in [
+        ('{"port": 0, "ratio": 0.5}', "ge"),
+        ('{"port": 65536, "ratio": 0.5}', "le"),
+        ('{"port": 80, "ratio": 0.0}', "gt"),
+        ('{"port": 80, "ratio": 1.0}', "lt"),
+    ]:
+        with pytest.raises(ValueError, match=f"violates the {constraint} constraint"):
+            typed_loads(Cfg, text)
+
+
+def test_field_string_constraints_validate_interpreted() -> None:
+    import dataclasses
+    from typing import Annotated
+
+    from pyscriptc import Field, typed_loads
+
+    @dataclasses.dataclass
+    class Cfg:
+        name: Annotated[str, Field(min_length=2, max_length=4, pattern="^a+$")]
+
+    assert typed_loads(Cfg, '{"name": "aaa"}').name == "aaa"
+    for text, constraint in [
+        ('{"name": "a"}', "min_length"),
+        ('{"name": "aaaaa"}', "max_length"),
+        ('{"name": "ab"}', "pattern"),
+    ]:
+        with pytest.raises(ValueError, match=f"violates the {constraint} constraint"):
+            typed_loads(Cfg, text)
+
+
+def test_field_pattern_is_search_semantics() -> None:
+    import dataclasses
+    from typing import Annotated
+
+    from pyscriptc import Field, typed_loads
+
+    @dataclasses.dataclass
+    class Cfg:
+        name: Annotated[str, Field(pattern="a+")]
+
+    # re.search semantics, matching the compiled side and pydantic.
+    assert typed_loads(Cfg, '{"name": "xax"}').name == "xax"
+
+
+def test_field_constraints_reject_unknown_kwargs_still() -> None:
+    from pyscriptc import Field
+
+    with pytest.raises(TypeError, match="unsupported keyword"):
+        Field(multiple_of=3)
