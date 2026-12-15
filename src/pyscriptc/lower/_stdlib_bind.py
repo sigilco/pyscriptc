@@ -363,6 +363,14 @@ class StdlibBindMixin:
             return
         if stmt.module:
             module = ".".join([*base, *stmt.module.split(".")]) if base else stmt.module
+            if self.program and module != self.module_name and self._export_lookup(module, None) is not None:
+                # CPython runs the imported module's body before the first
+                # member binds, and the injected init call is spelled with
+                # the leaf name (`data.__init__()` for `from .data import x`).
+                # The leaf binds here so the call resolves - the same
+                # compiler-internal addition `_bind_own_from` makes for the
+                # absolute spelling (issue #1890).
+                self._bind_pkg_module(module.split(".")[-1], module, stmt, fences)
             for alias in stmt.names:
                 if alias.name == "*":
                     self._bind_star(module, stmt, fences)

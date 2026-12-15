@@ -1190,6 +1190,21 @@ def _program_plan(
         bucket = exports[name]
         if "__init__" in bucket:
             inited.add(name)
+    # A definition-only module whose import-time edges reach an inited
+    # module still runs a body at import: the injected init call of the
+    # child it owns. Its own init is load-bearing transitively, so the
+    # owner attribution must treat it as inited - otherwise no module
+    # ever calls its init and the chain to the child's global
+    # initializers never runs (issue #1890).
+    changed = True
+    while changed:
+        changed = False
+        for name in trees:
+            if name in inited:
+                continue
+            if any(child in inited for child in edges.get(name, [])):
+                inited.add(name)
+                changed = True
 
     fences: list[dict[str, Any]] = []
     owners: dict[str, list[str]] = {name: [] for name in trees}
@@ -1935,6 +1950,17 @@ def _catalog_once(
             exc_used = lowerer.exc_n - exc_n
             exc_n = lowerer.exc_n
             found[name] = _exports_of(name, lowerer)
+            if lowerer.module_init and "__init__" not in found[name]:
+                # The init entry is synthesized for every program module,
+                # including a definition-only one: its body can still carry
+                # the injected init calls of the modules it owns, so the
+                # export table promises it unconditionally (issue #1890).
+                found[name]["__init__"] = {
+                    "kind": "func",
+                    "ir_name": f"{name}.__init__",
+                    "params": [],
+                    "return": {"kind": "none"},
+                }
             found[name]["__all__"] = {"kind": "all", "names": _all_names(tree)}
             # A re-export in an `__init__.py` (`from .core import where`,
             # issue #405) makes the name part of the package's public surface,
