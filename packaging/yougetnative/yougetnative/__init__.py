@@ -107,7 +107,7 @@ def extract_direct(page: str, patterns: list[str]) -> MediaHit:
             result = MediaHit(url=hit)
             ext_at = hit.rfind(".")
             if ext_at > 0:
-                tail = hit[ext_at + 1:]
+                tail = hit[ext_at + 1 :]
                 if len(tail) <= 5:
                     result.container = tail
             title_hit = match1(hit, r"([^./?]+)\.[a-z0-9]+$")
