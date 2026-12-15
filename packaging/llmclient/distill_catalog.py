@@ -50,8 +50,11 @@ def main() -> None:
         out.append("")
     for table, pick in [
         ("MODEL_CONTEXT", lambda m: repr((m.get("limit") or {}).get("context") or 0)),
-        ("MODEL_COST_IN", lambda m: repr((m.get("cost") or {}).get("input") or 0.0)),
-        ("MODEL_COST_OUT", lambda m: repr((m.get("cost") or {}).get("output") or 0.0)),
+        # Costs embed as integer micro-dollars per million tokens: the
+        # compile-native exportable tables are int/str-valued, and the
+        # precision is noise against the bills they estimate.
+        ("MODEL_COST_IN", lambda m: repr(round(((m.get("cost") or {}).get("input") or 0.0) * 1000000))),
+        ("MODEL_COST_OUT", lambda m: repr(round(((m.get("cost") or {}).get("output") or 0.0) * 1000000))),
     ]:
         out.append(table + " = {")
         for pid, p, dialect in rows(raw):

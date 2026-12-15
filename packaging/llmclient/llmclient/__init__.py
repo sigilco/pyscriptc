@@ -77,31 +77,55 @@ def cost_per_million(model: str) -> str:
     if model not in MODEL_CONTEXT:
         return ""
     ctx = MODEL_CONTEXT.get(model, 0)
-    cin = MODEL_COST_IN.get(model, 0.0)
-    cout = MODEL_COST_OUT.get(model, 0.0)
+    cin = MODEL_COST_IN.get(model, 0) / 1000000
+    cout = MODEL_COST_OUT.get(model, 0) / 1000000
     return f"ctx={ctx} in={cin} out={cout}"
 
 
-def _post_json(url: str, key: str, payload: Dict[str, Any]) -> Dict[str, Any]:
-    body = json.dumps(payload).encode("utf-8")
+def _json_escape(text: str) -> str:
+    out = ""
+    for ch in text:
+        if ch == '"':
+            out += '\\"'
+        elif ch == "\\":
+            out += "\\\\"
+        elif ch == "\n":
+            out += "\\n"
+        elif ch == "\r":
+            out += "\\r"
+        elif ch == "\t":
+            out += "\\t"
+        else:
+            out += ch
+    return out
+
+
+def _openai_body(messages: List[Message], model_id: str) -> bytes:
+    """The chat-completions wire body, hand-encoded.
+
+    The wire shape is fixed and flat, so a hand encoder beats dragging a
+    dynamically typed json payload through the boundary - and the compile
+    side has no Any to refuse.
+    """
+    parts = ""
+    first = True
+    for m in messages:
+        if not first:
+            parts += ","
+        first = False
+        parts += '{"role":"' + _json_escape(m.role) + '","content":"' + _json_escape(m.content) + '"}'
+    return ('{"model":"' + _json_escape(model_id) + '","messages":[' + parts + "]}").encode("utf-8")
+
+
+def _post_openai(url: str, key: str, body: bytes) -> str:
     req = urllib.request.Request(
         url,
         data=body,
-        headers={
-            "content-type": "application/json",
-            "authorization": "Bearer " + key,
-        },
+        headers={"content-type": "application/json", "authorization": "Bearer " + key},
         method="POST",
     )
     with urllib.request.urlopen(req) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def _openai_wire(messages: List[Message], model_id: str) -> Dict[str, Any]:
-    return {
-        "model": model_id,
-        "messages": [{"role": m.role, "content": m.content} for m in messages],
-    }
+        return resp.read().decode("utf-8")
 
 
 def complete(model: str, messages: List[Message], api_key: str = "") -> Response:
@@ -117,7 +141,8 @@ def complete(model: str, messages: List[Message], api_key: str = "") -> Response
         raise ValueError(f"llmclient: no key for {route.provider}; set {route.env_var}")
     if route.dialect == "openai":
         url = route.base.rstrip("/") + "/chat/completions"
-        document = _post_json(url, key, _openai_wire(messages, route.model_id))
+        text = _post_openai(url, key, _openai_body(messages, route.model_id))
+        document = json.loads(text)
         choices = document.get("choices") or []
         if not choices:
             raise ValueError("llmclient: the response carries no choices")
