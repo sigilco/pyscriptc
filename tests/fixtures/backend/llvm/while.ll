@@ -18,12 +18,12 @@ trap:
   unreachable
 }
 
-define void @while_stmt(i64 %n) {
+define void @while_stmt(i64 %pv_n) {
 entry:
   %t1 = alloca i64
   %t2 = alloca i64
   %t3 = alloca i32
-  store i64 %n, ptr %t1
+  store i64 %pv_n, ptr %t1
   br label %L1.while.cond
 L1.while.cond:
   %t4 = load i64, ptr %t2
