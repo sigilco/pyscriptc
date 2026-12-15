@@ -87,8 +87,14 @@ def _expr(node: nodes.Node, ctx: Gen) -> str:
 
 def _cmpop(op: str) -> str:
     table = {
-        "eq": "==", "ne": "!=", "lt": "<", "lteq": "<=", "gt": ">", "gteq": ">=",
-        "in": "in", "notin": "not in",
+        "eq": "==",
+        "ne": "!=",
+        "lt": "<",
+        "lteq": "<=",
+        "gt": ">",
+        "gteq": ">=",
+        "in": "in",
+        "notin": "not in",
     }
     if op not in table:
         raise Unsupported(f"comparison {op} is outside v1")
@@ -134,7 +140,7 @@ def _filter(node: nodes.Filter, ctx: Gen) -> str:
     if name == "abs":
         return "abs(" + inner + ")"
     if name == "urlencode":
-        return "quote(str(" + inner + "), safe=\"\")"
+        return "quote(str(" + inner + '), safe="")'
     raise Unsupported(f"filter {name} is outside v1")
 
 
