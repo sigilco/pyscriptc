@@ -126,11 +126,11 @@ def test_union_tries_arms_in_order() -> None:
     assert isinstance(h.payload, ArmB)
     assert h.payload.kind == 4
 
+
 def test_field_numeric_constraints_validate_interpreted() -> None:
     import dataclasses
-    from typing import Annotated
 
-    from pyscriptc import Field, typed_loads
+    from pyscriptc import typed_loads
 
     @dataclasses.dataclass
     class Cfg:
@@ -151,9 +151,8 @@ def test_field_numeric_constraints_validate_interpreted() -> None:
 
 def test_field_string_constraints_validate_interpreted() -> None:
     import dataclasses
-    from typing import Annotated
 
-    from pyscriptc import Field, typed_loads
+    from pyscriptc import typed_loads
 
     @dataclasses.dataclass
     class Cfg:
@@ -171,9 +170,8 @@ def test_field_string_constraints_validate_interpreted() -> None:
 
 def test_field_pattern_is_search_semantics() -> None:
     import dataclasses
-    from typing import Annotated
 
-    from pyscriptc import Field, typed_loads
+    from pyscriptc import typed_loads
 
     @dataclasses.dataclass
     class Cfg:
