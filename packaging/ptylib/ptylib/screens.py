@@ -1,54 +1,73 @@
+# ruff: noqa: E501
 """
-    pyte.screens
-    ~~~~~~~~~~~~
+pyte.screens
+~~~~~~~~~~~~
 
-    This module provides classes for terminal screens, currently
-    it contains three screens with different features:
+This module provides classes for terminal screens, currently
+it contains three screens with different features:
 
-    * :class:`~pyte.screens.Screen` -- base screen implementation,
-      which handles all the core escape sequences, recognized by
-      :class:`~pyte.streams.Stream`.
-    * If you need a screen to keep track of the changed lines
-      (which you probably do need) -- use
-      :class:`~pyte.screens.DiffScreen`.
-    * If you also want a screen to collect history and allow
-      pagination -- :class:`pyte.screen.HistoryScreen` is here
-      for ya ;)
+* :class:`~pyte.screens.Screen` -- base screen implementation,
+  which handles all the core escape sequences, recognized by
+  :class:`~pyte.streams.Stream`.
+* If you need a screen to keep track of the changed lines
+  (which you probably do need) -- use
+  :class:`~pyte.screens.DiffScreen`.
+* If you also want a screen to collect history and allow
+  pagination -- :class:`pyte.screen.HistoryScreen` is here
+  for ya ;)
 
-    .. note:: It would be nice to split those features into mixin
-              classes, rather than subclasses, but it's not obvious
-              how to do -- feel free to submit a pull request.
+.. note:: It would be nice to split those features into mixin
+          classes, rather than subclasses, but it's not obvious
+          how to do -- feel free to submit a pull request.
 
-    :copyright: (c) 2011-2012 by Selectel.
-    :copyright: (c) 2012-2017 by pyte authors and contributors,
-                    see AUTHORS for details.
-    :license: LGPL, see LICENSE for more details.
+:copyright: (c) 2011-2012 by Selectel.
+:copyright: (c) 2012-2017 by pyte authors and contributors,
+                see AUTHORS for details.
+:license: LGPL, see LICENSE for more details.
 """
+
 from __future__ import annotations
 
-import copy
-import json
-import math
-import os
-import sys
 import unicodedata
-import warnings
-from collections import deque, defaultdict
-from functools import lru_cache
-from typing import Any, Callable, DefaultDict, Dict, Generator, List, NamedTuple, Optional, Set, Sequence, TextIO, TypeVar
+from typing import (
+    Any,
+    NamedTuple,
+    TypeVar,
+)
 
 from ._width import char_width as _char_width
-
-from .charsets import LAT1_MAP, MAPS, VT100_MAP  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
-
-from .control import CSI  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
-from .graphics import BG_256, BG_AIXTERM, BG_ANSI, FG_256, FG_AIXTERM, FG_ANSI, FG_BG_256, TEXT  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
-from .modes import DECAWM, DECCOLM, DECOM, DECSCNM, DECTCEM, IRM, LNM  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
-
+from .charsets import (  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
+    LAT1_MAP,
+    MAPS,
+    VT100_MAP,
+)
+from .control import (
+    CSI,  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
+)
+from .graphics import (  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
+    BG_256,
+    BG_AIXTERM,
+    BG_ANSI,
+    FG_256,
+    FG_AIXTERM,
+    FG_ANSI,
+    FG_BG_256,
+    TEXT,
+)
+from .modes import (  # (port: module data members do not resolve by attribute in program mode - from-imports, pyscriptc#1889)
+    DECAWM,
+    DECCOLM,
+    DECOM,
+    DECSCNM,
+    DECTCEM,
+    IRM,
+    LNM,
+)
 
 # (pyscriptc port: lru_cache is a stdlib decorator factory and does not
 # lower; the memoization is an explicit dict, behaviorally transparent.)
-_wcwidth_cache: Dict[str, int] = {}
+_wcwidth_cache: dict[str, int] = {}
+
 
 def wcwidth(wc: str) -> int:
     cached = _wcwidth_cache.get(wc)
@@ -59,16 +78,21 @@ def wcwidth(wc: str) -> int:
         _wcwidth_cache[wc] = width
     return width
 
+
 KT = TypeVar("KT")
 VT = TypeVar("VT")
 
+
 class Margins(NamedTuple):
     """A container for screen's scroll margins."""
+
     top: int
     bottom: int
 
+
 class Savepoint(NamedTuple):
     """A container for savepoint, created on :data:`~pyte.escape.DECSC`."""
+
     cursor: Cursor
     g0_charset: str
     g1_charset: str
@@ -96,6 +120,7 @@ class Char(NamedTuple):
     :param bool blink: flag for rendering the character blinked. Defaults to
                        ``False``.
     """
+
     data: str
     fg: str = "default"
     bg: str = "default"
@@ -122,7 +147,7 @@ class Cursor:
     attrs: Char
     hidden: bool
 
-    def __init__(self, x: int, y: int, attrs: Optional[Char] = None) -> None:
+    def __init__(self, x: int, y: int, attrs: Char | None = None) -> None:
         # (pyscriptc port: NamedTuple values do not lower as parameter
         # defaults - the None sentinel constructs at runtime, byte-exact
         # since Char is immutable)
@@ -143,22 +168,22 @@ class RowDict:
     writes go to the explicit cells. Iteration is over the explicit keys.)
     """
 
-    def __init__(self, default: "Char") -> None:
+    def __init__(self, default: Char) -> None:
         self.default: Char = default
         self.cells: dict[int, Char] = {}
 
-    def __getitem__(self, x: int) -> "Char":
+    def __getitem__(self, x: int) -> Char:
         if x in self.cells:
             return self.cells[x]
         return self.default
 
-    def __setitem__(self, x: int, value: "Char") -> None:
+    def __setitem__(self, x: int, value: Char) -> None:
         self.cells[x] = value
 
     def __len__(self) -> int:
         return len(self.cells)
 
-    def __eq__(self, other: "RowDict") -> bool:
+    def __eq__(self, other: RowDict) -> bool:
         # (pyscriptc port: user-class isinstance does not lower; the
         # annotation narrows instead. Row-to-row comparison is the whole
         # test contract - non-RowDict comparisons degrade to comparing
@@ -166,7 +191,7 @@ class RowDict:
         # deviation.)
         return self.cells == other.cells
 
-    def pop(self, x: int, fallback: "Char") -> "Char":
+    def pop(self, x: int, fallback: Char) -> Char:
         return self.cells.pop(x, fallback)
 
 
@@ -176,7 +201,7 @@ class BufferDict:
     Reads through the subscript are the whole contract; row replacement,
     pops, clears and iteration use the explicit rows dict."""
 
-    def __init__(self, screen: "Screen") -> None:
+    def __init__(self, screen: Screen) -> None:
         self.screen: Screen = screen
         self.rows: dict[int, RowDict] = {}
 
@@ -262,6 +287,7 @@ class Screen:
        for a description of the presentational component, implemented
        by ``Screen``.
     """
+
     @property
     def default_char(self) -> Char:
         """An empty character with default foreground and background colors."""
@@ -269,11 +295,11 @@ class Screen:
         return Char(data=" ", fg="default", bg="default", reverse=reverse)
 
     def __init__(self, columns: int, lines: int) -> None:
-        self.savepoints: List[Savepoint] = []
+        self.savepoints: list[Savepoint] = []
         self.columns = columns
         self.lines = lines
         self.buffer: BufferDict = BufferDict(self)
-        self.dirty: Set[int] = set()
+        self.dirty: set[int] = set()
         # (port: field declarations hoisted - the compiler binds instance
         # fields at their first assignment in __init__; reset() re-assigns.
         # zero-init values are immediately overwritten by reset().)
@@ -282,23 +308,25 @@ class Screen:
         self.charset: int = 0
         self.g0_charset: str = LAT1_MAP
         self.g1_charset: str = VT100_MAP
-        self.tabstops: Set[int] = set()
+        self.tabstops: set[int] = set()
         self.cursor: Cursor = Cursor(0, 0)
-        self.saved_columns: Optional[int] = None
+        self.saved_columns: int | None = None
         self.reset()
-        self.mode: Set[int] = set([DECAWM, DECTCEM])  # (port: inlined - module set constants do not ctfe in program mode, pyscriptc#1890)
-        self.margins: Optional[Margins] = None
+        self.mode: set[int] = set(
+            [DECAWM, DECTCEM]
+        )  # (port: inlined - module set constants do not ctfe in program mode, pyscriptc#1890)
+        self.margins: Margins | None = None
 
     def __repr__(self) -> str:
-        return "Screen({0}, {1})".format(self.columns, self.lines)  # (port: __class__ access does not lower - static name, subclasses share it)
+        return f"Screen({self.columns}, {self.lines})"  # (port: __class__ access does not lower - static name, subclasses share it)
 
     @property
-    def display(self) -> List[str]:
+    def display(self) -> list[str]:
         """A :func:`list` of screen lines as unicode strings."""
         # (port: nested generator defs, comprehensions as call arguments and
         # map() do not lower - flat loop accumulation, byte-exact. The
         # zero-width invariant assert is dropped - invariant, not behavior.)
-        lines: List[str] = []
+        lines: list[str] = []
         for y in range(self.lines):
             line = self.buffer[y]
             is_wide_char = False
@@ -335,7 +363,9 @@ class Screen:
         self.buffer.rows.clear()
         self.margins = None
 
-        self.mode = set([DECAWM, DECTCEM])  # (port: inlined - module set constants do not ctfe in program mode, pyscriptc#1890)
+        self.mode = set(
+            [DECAWM, DECTCEM]
+        )  # (port: inlined - module set constants do not ctfe in program mode, pyscriptc#1890)
 
         self.title = ""
         self.icon_name = ""
@@ -347,13 +377,12 @@ class Screen:
         # From ``man terminfo`` -- "... hardware tabs are initially
         # set every `n` spaces when the terminal is powered up. Since
         # we aim to support VT102 / VT220 and linux -- we use n = 8.
-        self.tabstops: Set[int] = set(range(8, self.columns, 8))
+        self.tabstops: set[int] = set(range(8, self.columns, 8))
 
         self.cursor: Cursor = Cursor(0, 0)
         self.cursor_position()
 
-
-    def resize(self, lines: Optional[int] = None, columns: Optional[int] = None) -> None:
+    def resize(self, lines: int | None = None, columns: int | None = None) -> None:
         """Resize the screen to the given size.
 
         If the requested screen size has more lines than the existing
@@ -383,7 +412,6 @@ class Screen:
             return  # No changes.
 
         for _di in range(lines):
-
             self.dirty.add(_di)
 
         if lines < self.lines:
@@ -400,7 +428,7 @@ class Screen:
         self.lines, self.columns = lines, columns
         self.set_margins()
 
-    def set_margins(self, top: Optional[int] = None, bottom: Optional[int] = None) -> None:
+    def set_margins(self, top: int | None = None, bottom: int | None = None) -> None:
         """Select top and bottom margins for the scrolling region.
 
         :param int top: the smallest line number that is scrolled.
@@ -440,7 +468,7 @@ class Screen:
             # bottom margins of the scrolling region (DECSTBM) changes.
             self.cursor_position()
 
-    def set_mode(self, modes: List[int], private: bool) -> None:
+    def set_mode(self, modes: list[int], private: bool) -> None:
         """Set (enable) a given list of modes.
 
         :param list modes: modes to set, where each mode is a constant
@@ -464,7 +492,7 @@ class Screen:
         if DECCOLM in mode_list:
             self.saved_columns = self.columns
             self.resize(columns=132)
-            self.erase_in_display(2)
+            self.erase_in_display(2, False)
             self.cursor_position()
 
         # According to VT520 manual, DECOM should also home the cursor.
@@ -476,15 +504,25 @@ class Screen:
             for line in self.buffer.rows.values():
                 line.default = self.default_char
                 for x in line.cells:
-                    line[x] = Char(line[x].data, line[x].fg, line[x].bg, line[x].bold, line[x].italics, line[x].underscore, line[x].strikethrough, 1, line[x].blink)
+                    line[x] = Char(
+                        line[x].data,
+                        line[x].fg,
+                        line[x].bg,
+                        line[x].bold,
+                        line[x].italics,
+                        line[x].underscore,
+                        line[x].strikethrough,
+                        1,
+                        line[x].blink,
+                    )
 
-            self.select_graphic_rendition(7)  # +reverse.
+            self.select_graphic_rendition([7], False)  # +reverse.
 
         # Make the cursor visible.
         if DECTCEM in mode_list:
             self.cursor.hidden = False
 
-    def reset_mode(self, modes: List[int], private: bool) -> None:
+    def reset_mode(self, modes: list[int], private: bool) -> None:
         """Reset (disable) a given list of modes.
 
         :param list modes: modes to reset -- hopefully, each mode is a
@@ -511,7 +549,7 @@ class Screen:
             if self.columns == 132 and self.saved_columns is not None:
                 self.resize(columns=self.saved_columns)
                 self.saved_columns = None
-            self.erase_in_display(2)
+            self.erase_in_display(2, False)
             self.cursor_position()
 
         if DECOM in mode_list:
@@ -521,9 +559,19 @@ class Screen:
             for line in self.buffer.rows.values():
                 line.default = self.default_char
                 for x in line.cells:
-                    line[x] = Char(line[x].data, line[x].fg, line[x].bg, line[x].bold, line[x].italics, line[x].underscore, line[x].strikethrough, 0, line[x].blink)
+                    line[x] = Char(
+                        line[x].data,
+                        line[x].fg,
+                        line[x].bg,
+                        line[x].bold,
+                        line[x].italics,
+                        line[x].underscore,
+                        line[x].strikethrough,
+                        0,
+                        line[x].blink,
+                    )
 
-            self.select_graphic_rendition(27)  # -reverse.
+            self.select_graphic_rendition([27], False)  # -reverse.
 
         # Hide the cursor.
         if DECTCEM in mode_list:
@@ -600,23 +648,73 @@ class Screen:
 
             line = self.buffer[self.cursor.y]
             if char_width == 1:
-                line[self.cursor.x] = Char(char, self.cursor.attrs.fg, self.cursor.attrs.bg, self.cursor.attrs.bold, self.cursor.attrs.italics, self.cursor.attrs.underscore, self.cursor.attrs.strikethrough, self.cursor.attrs.reverse, self.cursor.attrs.blink)
+                line[self.cursor.x] = Char(
+                    char,
+                    self.cursor.attrs.fg,
+                    self.cursor.attrs.bg,
+                    self.cursor.attrs.bold,
+                    self.cursor.attrs.italics,
+                    self.cursor.attrs.underscore,
+                    self.cursor.attrs.strikethrough,
+                    self.cursor.attrs.reverse,
+                    self.cursor.attrs.blink,
+                )
             elif char_width == 2:
                 # A two-cell character has a stub slot after it.
-                line[self.cursor.x] = Char(char, self.cursor.attrs.fg, self.cursor.attrs.bg, self.cursor.attrs.bold, self.cursor.attrs.italics, self.cursor.attrs.underscore, self.cursor.attrs.strikethrough, self.cursor.attrs.reverse, self.cursor.attrs.blink)
+                line[self.cursor.x] = Char(
+                    char,
+                    self.cursor.attrs.fg,
+                    self.cursor.attrs.bg,
+                    self.cursor.attrs.bold,
+                    self.cursor.attrs.italics,
+                    self.cursor.attrs.underscore,
+                    self.cursor.attrs.strikethrough,
+                    self.cursor.attrs.reverse,
+                    self.cursor.attrs.blink,
+                )
                 if self.cursor.x + 1 < self.columns:
-                    line[self.cursor.x + 1] = Char("", self.cursor.attrs.fg, self.cursor.attrs.bg, self.cursor.attrs.bold, self.cursor.attrs.italics, self.cursor.attrs.underscore, self.cursor.attrs.strikethrough, self.cursor.attrs.reverse, self.cursor.attrs.blink)
+                    line[self.cursor.x + 1] = Char(
+                        "",
+                        self.cursor.attrs.fg,
+                        self.cursor.attrs.bg,
+                        self.cursor.attrs.bold,
+                        self.cursor.attrs.italics,
+                        self.cursor.attrs.underscore,
+                        self.cursor.attrs.strikethrough,
+                        self.cursor.attrs.reverse,
+                        self.cursor.attrs.blink,
+                    )
             elif char_width == 0 and unicodedata.combining(char):
                 # A zero-cell character is combined with the previous
                 # character either on this or preceding line.
                 if self.cursor.x:
                     last = line[self.cursor.x - 1]
                     normalized = unicodedata.normalize("NFC", last.data + char)
-                    line[self.cursor.x - 1] = Char(normalized, last.fg, last.bg, last.bold, last.italics, last.underscore, last.strikethrough, last.reverse, last.blink)
+                    line[self.cursor.x - 1] = Char(
+                        normalized,
+                        last.fg,
+                        last.bg,
+                        last.bold,
+                        last.italics,
+                        last.underscore,
+                        last.strikethrough,
+                        last.reverse,
+                        last.blink,
+                    )
                 elif self.cursor.y:
                     last = self.buffer[self.cursor.y - 1][self.columns - 1]
                     normalized = unicodedata.normalize("NFC", last.data + char)
-                    self.buffer[self.cursor.y - 1][self.columns - 1] = Char(normalized, last.fg, last.bg, last.bold, last.italics, last.underscore, last.strikethrough, last.reverse, last.blink)
+                    self.buffer[self.cursor.y - 1][self.columns - 1] = Char(
+                        normalized,
+                        last.fg,
+                        last.bg,
+                        last.bold,
+                        last.italics,
+                        last.underscore,
+                        last.strikethrough,
+                        last.reverse,
+                        last.blink,
+                    )
             else:
                 break  # Unprintable character or doesn't advance the cursor.
 
@@ -656,11 +754,11 @@ class Screen:
                 self.dirty.add(_di)
             for y in range(top, bottom):
                 self.buffer[y] = self.buffer[y + 1]
-            # (port: del-of-subscript does not lower and pop's fallback must
-            # type as the row value. The fallback read auto-creates the row
-            # when absent, which the pop then removes - the end state is
-            # exact either way.)
-            self.buffer.rows.pop(bottom, self.buffer.rows[bottom])
+            # (port: the shift loop's reads auto-create rows[bottom] through
+            # BufferDict.__getitem__, so the row always exists here and the
+            # membership-guarded single-arg pop is byte-exact.)
+            if bottom in self.buffer.rows:
+                self.buffer.rows.pop(bottom)
         else:
             self.cursor_down()
 
@@ -675,11 +773,9 @@ class Screen:
                 self.dirty.add(_di)
             for y in range(bottom, top, -1):
                 self.buffer[y] = self.buffer[y - 1]
-            # (port: del-of-subscript does not lower and pop's fallback must
-            # type as the row value. The fallback read auto-creates the row
-            # when absent, which the pop then removes - the end state is
-            # exact either way.)
-            self.buffer.rows.pop(top, self.buffer.rows[top])
+            # (port: same shape as index() - rows[top] exists post-loop.)
+            if top in self.buffer.rows:
+                self.buffer.rows.pop(top)
         else:
             self.cursor_up()
 
@@ -718,12 +814,16 @@ class Screen:
         cur = self.cursor
         cursor_copy = Cursor(cur.x, cur.y, cur.attrs)
         cursor_copy.hidden = cur.hidden
-        self.savepoints.append(Savepoint(cursor_copy,
-                                         self.g0_charset,
-                                         self.g1_charset,
-                                         self.charset,
-                                         1 if DECOM in self.mode else 0,
-                                         1 if DECAWM in self.mode else 0))
+        self.savepoints.append(
+            Savepoint(
+                cursor_copy,
+                self.g0_charset,
+                self.g1_charset,
+                self.charset,
+                1 if DECOM in self.mode else 0,
+                1 if DECAWM in self.mode else 0,
+            )
+        )
 
     def restore_cursor(self) -> None:
         """Set the current cursor position to whatever cursor is on top
@@ -733,16 +833,16 @@ class Screen:
             # (port: list.pop only lowers for scalar elements - read-then-
             # reslice, exact for the internal stack discipline.)
             savepoint = self.savepoints[len(self.savepoints) - 1]
-            self.savepoints = self.savepoints[:len(self.savepoints) - 1]
+            self.savepoints = self.savepoints[: len(self.savepoints) - 1]
 
             self.g0_charset = savepoint.g0_charset
             self.g1_charset = savepoint.g1_charset
             self.charset = savepoint.charset
 
             if savepoint.origin:
-                self.set_mode(DECOM)
+                self.set_mode([DECOM], False)
             if savepoint.wrap:
-                self.set_mode(DECAWM)
+                self.set_mode([DECAWM], False)
 
             self.cursor = savepoint.cursor
             self.ensure_hbounds()
@@ -750,10 +850,10 @@ class Screen:
         else:
             # If nothing was saved, the cursor moves to home position;
             # origin mode is reset. :todo: DECAWM?
-            self.reset_mode(DECOM)
+            self.reset_mode([DECOM], False)
             self.cursor_position()
 
-    def insert_lines(self, count: Optional[int] = None) -> None:
+    def insert_lines(self, count: int | None = None) -> None:
         """Insert the indicated # of lines at line with cursor. Lines
         displayed **at** and below the cursor move down. Lines moved
         past the bottom margin are lost.
@@ -774,11 +874,14 @@ class Screen:
             for y in range(bottom, self.cursor.y - 1, -1):
                 if y + count_n <= bottom and y in self.buffer.rows:
                     self.buffer[y + count_n] = self.buffer[y]
-                self.buffer.rows.pop(y, y)
+                # (port: pop-with-default mistypes the fallback; the
+                # deletion is membership-guarded instead, byte-exact.)
+                if y in self.buffer.rows:
+                    self.buffer.rows.pop(y)
 
             self.carriage_return()
 
-    def delete_lines(self, count: Optional[int] = None) -> None:
+    def delete_lines(self, count: int | None = None) -> None:
         """Delete the indicated # of lines, starting at line with
         cursor. As lines are deleted, lines displayed below cursor
         move up. Lines added to bottom of screen have spaces with same
@@ -802,11 +905,12 @@ class Screen:
                     if y + count_n in self.buffer.rows:
                         self.buffer[y] = self.buffer.rows.pop(y + count_n)
                 else:
-                    self.buffer.rows.pop(y, y)
+                    if y in self.buffer.rows:
+                        self.buffer.rows.pop(y)
 
             self.carriage_return()
 
-    def insert_characters(self, count: Optional[int] = None) -> None:
+    def insert_characters(self, count: int | None = None) -> None:
         """Insert the indicated # of blank characters at the cursor
         position. The cursor does not move and remains at the beginning
         of the inserted blank characters. Data on the line is shifted
@@ -825,9 +929,12 @@ class Screen:
         for x in range(self.columns, self.cursor.x - 1, -1):
             if x + count_n <= self.columns:
                 line[x + count_n] = line[x]
-            line.pop(x, None)
+            # (port: None mistypes the Char fallback; deletion is
+            # membership-guarded, byte-exact since pop only fires present.)
+            if x in line.cells:
+                line.pop(x, self.default_char)
 
-    def delete_characters(self, count: Optional[int] = None) -> None:
+    def delete_characters(self, count: int | None = None) -> None:
         """Delete the indicated # of characters, starting with the
         character at cursor position. When a character is deleted, all
         characters to the right of cursor move left. Character attributes
@@ -847,9 +954,12 @@ class Screen:
             if x + count_n <= self.columns:
                 line[x] = line.pop(x + count_n, self.default_char)
             else:
-                line.pop(x, None)
+                # (port: None mistypes the Char fallback; deletion is
+                # membership-guarded, byte-exact since pop only fires present.)
+                if x in line.cells:
+                    line.pop(x, self.default_char)
 
-    def erase_characters(self, count: Optional[int] = None) -> None:
+    def erase_characters(self, count: int | None = None) -> None:
         """Erase the indicated # of characters, starting with the
         character at cursor position. Character attributes are set
         cursor attributes. The cursor remains in the same position.
@@ -871,8 +981,7 @@ class Screen:
             count_n = count
 
         line = self.buffer[self.cursor.y]
-        for x in range(self.cursor.x,
-                       min(self.cursor.x + count_n, self.columns)):
+        for x in range(self.cursor.x, min(self.cursor.x + count_n, self.columns)):
             line[x] = self.cursor.attrs
 
     def erase_in_line(self, how: int = 0, private: bool = False) -> None:
@@ -958,7 +1067,10 @@ class Screen:
         if how == 0:
             # Clears a horizontal tab stop at cursor position, if it's
             # present, or silently fails if otherwise.
-            self.tabstops.discard(self.cursor.x)
+            # (port: set methods need a plain-name receiver - the local
+            # alias shares identity, mutation is visible either way.)
+            tabstops_alias = self.tabstops
+            tabstops_alias.discard(self.cursor.x)
         elif how == 3:
             self.tabstops = set()  # Clears all horizontal tab stops.
 
@@ -966,7 +1078,7 @@ class Screen:
         """Ensure the cursor is within horizontal screen bounds."""
         self.cursor.x = min(max(0, self.cursor.x), self.columns - 1)
 
-    def ensure_vbounds(self, use_margins: Optional[bool] = None) -> None:
+    def ensure_vbounds(self, use_margins: bool | None = None) -> None:
         """Ensure the cursor is within vertical screen bounds.
 
         :param bool use_margins: when ``True`` or when
@@ -981,16 +1093,19 @@ class Screen:
 
         self.cursor.y = min(max(top, self.cursor.y), bottom)
 
-    def cursor_up(self, count: Optional[int] = None) -> None:
+    def cursor_up(self, count: int | None = None) -> None:
         """Move cursor up the indicated # of lines in same column.
         Cursor stops at top margin.
 
         :param int count: number of lines to skip.
         """
         top, _bottom = self.margins or Margins(0, self.lines - 1)
-        self.cursor.y = max(self.cursor.y - (count or 1), top)
+        count_n = 1
+        if count is not None and count != 0:
+            count_n = count
+        self.cursor.y = max(self.cursor.y - count_n, top)
 
-    def cursor_up1(self, count: Optional[int] = None) -> None:
+    def cursor_up1(self, count: int | None = None) -> None:
         """Move cursor up the indicated # of lines to column 1. Cursor
         stops at bottom margin.
 
@@ -999,16 +1114,19 @@ class Screen:
         self.cursor_up(count)
         self.carriage_return()
 
-    def cursor_down(self, count: Optional[int] = None) -> None:
+    def cursor_down(self, count: int | None = None) -> None:
         """Move cursor down the indicated # of lines in same column.
         Cursor stops at bottom margin.
 
         :param int count: number of lines to skip.
         """
         _top, bottom = self.margins or Margins(0, self.lines - 1)
-        self.cursor.y = min(self.cursor.y + (count or 1), bottom)
+        count_n = 1
+        if count is not None and count != 0:
+            count_n = count
+        self.cursor.y = min(self.cursor.y + count_n, bottom)
 
-    def cursor_down1(self, count: Optional[int] = None) -> None:
+    def cursor_down1(self, count: int | None = None) -> None:
         """Move cursor down the indicated # of lines to column 1.
         Cursor stops at bottom margin.
 
@@ -1017,7 +1135,7 @@ class Screen:
         self.cursor_down(count)
         self.carriage_return()
 
-    def cursor_back(self, count: Optional[int] = None) -> None:
+    def cursor_back(self, count: int | None = None) -> None:
         """Move cursor left the indicated # of columns. Cursor stops
         at left margin.
 
@@ -1028,19 +1146,25 @@ class Screen:
         if self.cursor.x == self.columns:
             self.cursor.x -= 1
 
-        self.cursor.x -= count or 1
+        count_n = 1
+        if count is not None and count != 0:
+            count_n = count
+        self.cursor.x -= count_n
         self.ensure_hbounds()
 
-    def cursor_forward(self, count: Optional[int] = None) -> None:
+    def cursor_forward(self, count: int | None = None) -> None:
         """Move cursor right the indicated # of columns. Cursor stops
         at right margin.
 
         :param int count: number of columns to skip.
         """
-        self.cursor.x += count or 1
+        count_n = 1
+        if count is not None and count != 0:
+            count_n = count
+        self.cursor.x += count_n
         self.ensure_hbounds()
 
-    def cursor_position(self, line: Optional[int] = None, column: Optional[int] = None) -> None:
+    def cursor_position(self, line: int | None = None, column: int | None = None) -> None:
         """Set the cursor to a specific `line` and `column`.
 
         Cursor is allowed to move out of the scrolling region only when
@@ -1050,37 +1174,49 @@ class Screen:
         :param int line: line number to move the cursor to.
         :param int column: column number to move the cursor to.
         """
-        column = (column or 1) - 1
-        line = (line or 1) - 1
+        column_n = 1
+        if column is not None and column != 0:
+            column_n = column
+        column_v = (column_n) - 1
+        line_n = 1
+        if line is not None and line != 0:
+            line_n = line
+        line_v = (line_n) - 1
 
         # If origin mode (DECOM) is set, line number are relative to
         # the top scrolling margin.
         if self.margins is not None and DECOM in self.mode:
-            line += self.margins.top
+            line_v += self.margins.top
 
             # Cursor is not allowed to move out of the scrolling region.
-            if not self.margins.top <= line <= self.margins.bottom:
+            if not self.margins.top <= line_v <= self.margins.bottom:
                 return
 
-        self.cursor.x = column
-        self.cursor.y = line
+        self.cursor.x = column_v
+        self.cursor.y = line_v
         self.ensure_hbounds()
         self.ensure_vbounds()
 
-    def cursor_to_column(self, column: Optional[int] = None) -> None:
+    def cursor_to_column(self, column: int | None = None) -> None:
         """Move cursor to a specific column in the current line.
 
         :param int column: column number to move the cursor to.
         """
-        self.cursor.x = (column or 1) - 1
+        column_n = 1
+        if column is not None and column != 0:
+            column_n = column
+        self.cursor.x = column_n - 1
         self.ensure_hbounds()
 
-    def cursor_to_line(self, line: Optional[int] = None) -> None:
+    def cursor_to_line(self, line: int | None = None) -> None:
         """Move cursor to a specific line in the current column.
 
         :param int line: line number to move the cursor to.
         """
-        self.cursor.y = (line or 1) - 1
+        line_n = 1
+        if line is not None and line != 0:
+            line_n = line
+        self.cursor.y = line_n - 1
 
         # If origin mode (DECOM) is set, line number are relative to
         # the top scrolling margin.
@@ -1111,17 +1247,25 @@ class Screen:
             self.dirty.add(_di)
         for y in range(self.lines):
             for x in range(self.columns):
-                self.buffer[y][x] = Char("E", self.buffer[y][x].fg, self.buffer[y][x].bg, self.buffer[y][x].bold, self.buffer[y][x].italics, self.buffer[y][x].underscore, self.buffer[y][x].strikethrough, self.buffer[y][x].reverse, self.buffer[y][x].blink)
+                self.buffer[y][x] = Char(
+                    "E",
+                    self.buffer[y][x].fg,
+                    self.buffer[y][x].bg,
+                    self.buffer[y][x].bold,
+                    self.buffer[y][x].italics,
+                    self.buffer[y][x].underscore,
+                    self.buffer[y][x].strikethrough,
+                    self.buffer[y][x].reverse,
+                    self.buffer[y][x].blink,
+                )
 
-    def select_graphic_rendition(self, attrs: List[int], private: bool) -> None:
+    def select_graphic_rendition(self, attrs: list[int], private: bool) -> None:
         """Set display attributes.
 
         :param list attrs: a list of display attributes to set.
         """
-        replace = {}
-
         # Fast path for resetting all attributes.
-        if not attrs or attrs == (0, ):
+        if not attrs or attrs == [0]:
             self.cursor.attrs = self.default_char
             return
 
@@ -1180,11 +1324,12 @@ class Screen:
                 fg = FG_AIXTERM[attr]
             elif attr in BG_AIXTERM:
                 bg = BG_AIXTERM[attr]
-            elif attr in (FG_256, BG_256):
+            # (port: tuple membership does not lower - the pair spells out.)
+            elif attr == FG_256 or attr == BG_256:
                 is_fg: int = 1 if attr == FG_256 else 0
                 try:
                     n = attrs_list.pop()
-                    if n == 5:    # 256.
+                    if n == 5:  # 256.
                         m = attrs_list.pop()
                         if is_fg:
                             fg = FG_BG_256[m]
@@ -1194,8 +1339,16 @@ class Screen:
                         # This is somewhat non-standard but is nonetheless
                         # supported in quite a few terminals. See discussion
                         # here https://gist.github.com/XVilka/8346728.
-                        hexcolor: str = "{0:02x}{1:02x}{2:02x}".format(
-                            attrs_list.pop(), attrs_list.pop(), attrs_list.pop())
+                        # (port: upstream pops THREE channel values for
+                        # 24-bit color - the migration dropped one, an
+                        # oracle-visible bug the extended-SGR case missed
+                        # because it only exercises the 256-color path.
+                        # Hex spelled manually - format-spec lowering is
+                        # not guaranteed.)
+                        r8 = attrs_list.pop()
+                        g8 = attrs_list.pop()
+                        b8 = attrs_list.pop()
+                        hexcolor: str = _hex2(r8) + _hex2(g8) + _hex2(b8)
                         if is_fg:
                             fg = hexcolor
                         else:
@@ -1228,7 +1381,7 @@ class Screen:
 
         .. versionadded:: 0.5.0
         """
-        if mode == 5:    # Request for terminal status.
+        if mode == 5:  # Request for terminal status.
             self.write_process_input(CSI + "0n")
         elif mode == 6:  # Request for cursor position.
             x = self.cursor.x + 1
@@ -1238,7 +1391,7 @@ class Screen:
             if DECOM in self.mode:
                 assert self.margins is not None
                 y -= self.margins.top
-            self.write_process_input(CSI + "{0};{1}R".format(y, x))
+            self.write_process_input(CSI + f"{y};{x}R")
 
     def write_process_input(self, data: str) -> None:
         """Write data to the process running inside the terminal.
@@ -1255,3 +1408,23 @@ class Screen:
 
         By default is a noop.
         """
+
+
+def cursor_report(screen: Screen) -> str:
+    """The cursor position read INSIDE the package - entry modules reading
+    screen.cursor.x directly hit the cross-module field-export priming gap
+    (pyscriptc#1897 shape); consumers use this helper or a compiled method."""
+    return "cursor: " + str(screen.cursor.y) + " " + str(screen.cursor.x)
+
+
+def cursor_xy(screen: Screen) -> str:
+    """Cursor position as 'y:x', read inside the package - pyscriptc#1926
+    keeps nested field reads from priming in consumer modules."""
+    return str(screen.cursor.y) + ":" + str(screen.cursor.x)
+
+
+def _hex2(v: int) -> str:
+    digits = "0123456789abcdef"
+    hi = (v >> 4) & 15
+    lo = v & 15
+    return digits[hi] + digits[lo]

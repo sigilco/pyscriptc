@@ -18,11 +18,8 @@ same corpus through both and diffs the screen state byte-for-byte):
 - charset designation only applies when not in UTF-8 mode
 """
 
-from typing import List, Optional
-
-from .screens import Screen
-from .escape import DA, DECALN, DECRC, DECSC, DECSTBM, DSR, HTS, IND, NEL, RI, RIS
 from .control import BEL, BS, CAN, CR, CSI_C1, DEL, ESC, FF, HT, LF, NUL, OSC_C1, SI, SO, SP, SUB, VT
+from .screens import Screen
 
 # Parser states - the flattened form of pyte's generator suspension
 # points. The machine is always in exactly one.
@@ -36,65 +33,61 @@ STATE_CHARSET_DESIGNATE: int = 6  # ESC ( or ) <one more char>
 STATE_CSI_DOLLAR: int = 7  # CSI ... $ - swallow one more, abort
 
 _BASIC = {
-    BEL: "bell",
-    BS: "backspace",
-    HT: "tab",
-    LF: "linefeed",
-    VT: "linefeed",
-    FF: "linefeed",
-    CR: "carriage_return",
-    SO: "shift_out",
-    SI: "shift_in",
+    "\x07": "bell",
+    "\x08": "backspace",
+    "\x09": "tab",
+    "\n": "linefeed",
+    "\x0b": "linefeed",
+    "\x0c": "linefeed",
+    "\r": "carriage_return",
+    "\x0e": "shift_out",
+    "\x0f": "shift_in",
 }
 
 _ESCAPE = {
-    RIS: "reset",
-    IND: "index",
-    NEL: "linefeed",
-    RI: "reverse_index",
-    HTS: "set_tab_stop",
-    DECSC: "save_cursor",
-    DECRC: "restore_cursor",
+    "c": "reset",
+    "D": "index",
+    "E": "linefeed",
+    "M": "reverse_index",
+    "H": "set_tab_stop",
+    "7": "save_cursor",
+    "8": "restore_cursor",
 }
 
 _SHARP = {
-    DECALN: "alignment_display",
+    "8": "alignment_display",
 }
 
 _CSI = {
-    ICH: "insert_characters",
-    CUU: "cursor_up",
-    CUD: "cursor_down",
-    CUF: "cursor_forward",
-    CUB: "cursor_back",
-    CNL: "cursor_down1",
-    CPL: "cursor_up1",
-    CHA: "cursor_to_column",
-    CUP: "cursor_position",
-    ED: "erase_in_display",
-    EL: "erase_in_line",
-    IL: "insert_lines",
-    DL: "delete_lines",
-    DCH: "delete_characters",
-    ECH: "erase_characters",
-    HPR: "cursor_forward",
-    DA: "report_device_attributes",
-    VPA: "cursor_to_line",
-    VPR: "cursor_down",
-    HVP: "cursor_position",
-    TBC: "clear_tab_stop",
-    SM: "set_mode",
-    RM: "reset_mode",
-    SGR: "select_graphic_rendition",
-    DSR: "report_device_status",
-    DECSTBM: "set_margins",
-    HPA: "cursor_to_column"
+    "@": "insert_characters",
+    "A": "cursor_up",
+    "B": "cursor_down",
+    "C": "cursor_forward",
+    "D": "cursor_back",
+    "E": "cursor_down1",
+    "F": "cursor_up1",
+    "G": "cursor_to_column",
+    "H": "cursor_position",
+    "J": "erase_in_display",
+    "K": "erase_in_line",
+    "L": "insert_lines",
+    "M": "delete_lines",
+    "P": "delete_characters",
+    "X": "erase_characters",
+    "a": "cursor_forward",
+    "c": "report_device_attributes",
+    "d": "cursor_to_line",
+    "e": "cursor_down",
+    "f": "cursor_position",
+    "g": "clear_tab_stop",
+    "h": "set_mode",
+    "l": "reset_mode",
+    "m": "select_graphic_rendition",
+    "n": "report_device_status",
+    "r": "set_margins",
+    "'": "cursor_to_column",
 }
 
-BASIC = _BASIC
-ESCAPE = _ESCAPE
-SHARP = _SHARP
-CSI = _CSI
 
 ALLOWED_IN_CSI = BEL + BS + HT + LF + VT + FF + CR
 NUL_OR_DEL = NUL + DEL
@@ -112,7 +105,7 @@ class Parser:
 
     listener: Screen
     state: int
-    csi_params: List[int]
+    csi_params: list[int]
     csi_current: str
     csi_private: bool
     osc_param: str
@@ -148,7 +141,7 @@ class Parser:
         elif st == STATE_OSC:
             self._osc(ch)
         elif st == STATE_SHARP:
-            self._invoke0(SHARP.get(ch, "debug"))
+            self._invoke0(_SHARP.get(ch, "debug"))
             self.state = STATE_GROUND
         elif st == STATE_CHARSET_PCT:
             self._select_other_charset(ch)
@@ -170,10 +163,10 @@ class Parser:
             self.osc_param = ""
             self.osc_code = ""
             self.osc_escaped = False
-        elif ch in BASIC:
+        elif ch in _BASIC:
             if (ch == SI or ch == SO) and self.use_utf8:
                 return
-            self._invoke0(BASIC.get(ch, "debug"))
+            self._invoke0(_BASIC.get(ch, "debug"))
         elif ch not in NUL_OR_DEL:
             self.listener.draw(ch)
 
@@ -193,7 +186,7 @@ class Parser:
             self._charset_mode = ch
             self.state = STATE_CHARSET_DESIGNATE
         else:
-            self._invoke0(ESCAPE.get(ch, "debug"))
+            self._invoke0(_ESCAPE.get(ch, "debug"))
             self.state = STATE_GROUND
 
     def _enter_csi(self) -> None:
@@ -206,7 +199,7 @@ class Parser:
         if ch == "?":
             self.csi_private = True
         elif ch in ALLOWED_IN_CSI:
-            self._invoke0(BASIC.get(ch, "debug"))
+            self._invoke0(_BASIC.get(ch, "debug"))
         elif ch == SP or ch == ">":
             pass  # secondary DA is not supported
         elif ch in CAN_OR_SUB:
@@ -230,7 +223,7 @@ class Parser:
             if ch == ";":
                 self.csi_current = ""
             else:
-                self._invoke_csi(CSI.get(ch, "debug"), ch)
+                self._invoke_csi(_CSI.get(ch, "debug"), ch)
                 self.state = STATE_GROUND
 
     def _osc(self, ch: str) -> None:
@@ -275,42 +268,42 @@ class Parser:
             self.use_utf8 = False
 
     def _invoke0(self, event: str) -> None:
-        l = self.listener
+        listener_obj = self.listener
         if event == "bell":
-            l.bell()
+            listener_obj.bell()
         elif event == "backspace":
-            l.backspace()
+            listener_obj.backspace()
         elif event == "tab":
-            l.tab()
+            listener_obj.tab()
         elif event == "linefeed":
-            l.linefeed()
+            listener_obj.linefeed()
         elif event == "carriage_return":
-            l.carriage_return()
+            listener_obj.carriage_return()
         elif event == "shift_out":
-            l.shift_out()
+            listener_obj.shift_out()
         elif event == "shift_in":
-            l.shift_in()
+            listener_obj.shift_in()
         elif event == "reset":
-            l.reset()
+            listener_obj.reset()
         elif event == "index":
-            l.index()
+            listener_obj.index()
         elif event == "reverse_index":
-            l.reverse_index()
+            listener_obj.reverse_index()
         elif event == "set_tab_stop":
-            l.set_tab_stop()
+            listener_obj.set_tab_stop()
         elif event == "save_cursor":
-            l.save_cursor()
+            listener_obj.save_cursor()
         elif event == "restore_cursor":
-            l.restore_cursor()
+            listener_obj.restore_cursor()
         elif event == "alignment_display":
-            l.alignment_display()
+            listener_obj.alignment_display()
         elif event == "debug":
-            l.debug("")
+            listener_obj.debug("")
         # unknown events are dropped silently, matching upstream's
         # fallback to debug() being a noop on the base Screen.
 
     def _invoke_csi(self, event: str, final: str) -> None:
-        l = self.listener
+        listener_obj = self.listener
         params = self.csi_params
         private = self.csi_private
         # Params absent upstream arrive as zeros here (the accumulator
@@ -323,51 +316,51 @@ class Parser:
         if len(params) > 1:
             p1 = params[1]
         if event == "insert_characters":
-            l.insert_characters(p0)
+            listener_obj.insert_characters(p0)
         elif event == "cursor_up":
-            l.cursor_up(p0)
+            listener_obj.cursor_up(p0)
         elif event == "cursor_down":
-            l.cursor_down(p0)
+            listener_obj.cursor_down(p0)
         elif event == "cursor_forward":
-            l.cursor_forward(p0)
+            listener_obj.cursor_forward(p0)
         elif event == "cursor_back":
-            l.cursor_back(p0)
+            listener_obj.cursor_back(p0)
         elif event == "cursor_down1":
-            l.cursor_down1(p0)
+            listener_obj.cursor_down1(p0)
         elif event == "cursor_up1":
-            l.cursor_up1(p0)
+            listener_obj.cursor_up1(p0)
         elif event == "cursor_to_column":
-            l.cursor_to_column(p0)
+            listener_obj.cursor_to_column(p0)
         elif event == "cursor_position":
-            l.cursor_position(p0, p1)
+            listener_obj.cursor_position(p0, p1)
         elif event == "erase_in_display":
-            l.erase_in_display(p0, private)
+            listener_obj.erase_in_display(p0, private)
         elif event == "erase_in_line":
-            l.erase_in_line(p0, private)
+            listener_obj.erase_in_line(p0, private)
         elif event == "insert_lines":
-            l.insert_lines(p0)
+            listener_obj.insert_lines(p0)
         elif event == "delete_lines":
-            l.delete_lines(p0)
+            listener_obj.delete_lines(p0)
         elif event == "delete_characters":
-            l.delete_characters(p0)
+            listener_obj.delete_characters(p0)
         elif event == "erase_characters":
-            l.erase_characters(p0)
+            listener_obj.erase_characters(p0)
         elif event == "report_device_attributes":
-            l.report_device_attributes(p0, private)
+            listener_obj.report_device_attributes(p0, private)
         elif event == "cursor_to_line":
-            l.cursor_to_line(p0)
+            listener_obj.cursor_to_line(p0)
         elif event == "clear_tab_stop":
-            l.clear_tab_stop(p0, private)
+            listener_obj.clear_tab_stop(p0, private)
         elif event == "set_mode":
-            l.set_mode(params, private)
+            listener_obj.set_mode(params, private)
         elif event == "reset_mode":
-            l.reset_mode(params, private)
+            listener_obj.reset_mode(params, private)
         elif event == "select_graphic_rendition":
-            l.select_graphic_rendition(params, private)
+            listener_obj.select_graphic_rendition(params, private)
         elif event == "report_device_status":
-            l.report_device_status(p0, private)
+            listener_obj.report_device_status(p0, private)
         elif event == "set_margins":
-            l.set_margins(p0, p1)
+            listener_obj.set_margins(p0, p1)
         elif event == "debug":
-            l.debug(final)
+            listener_obj.debug(final)
         _ = final

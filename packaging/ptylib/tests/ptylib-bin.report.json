@@ -1,0 +1,56 @@
+{
+  "target": "/tmp/ptyprog_zhgx_3np/ptyprog",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "ptylib.__init__": "native",
+      "ptylib._width._in_table": "native",
+      "ptylib._width.char_width": "native",
+      "ptylib._width.__init__": "native",
+      "ptylib.charsets.__init__": "native",
+      "ptylib.control.__init__": "native",
+      "ptylib.escape.__init__": "native",
+      "ptylib.graphics.__init__": "native",
+      "ptylib.modes.__init__": "native",
+      "ptylib.parser.__init__": "native",
+      "ptylib.screens.wcwidth": "native",
+      "ptylib.screens.cursor_report": "native",
+      "ptylib.screens.cursor_xy": "native",
+      "ptylib.screens._hex2": "native",
+      "ptylib.screens.__init__": "native",
+      "ptylib.streams.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "ptylib.__init__": "native",
+      "ptylib._width._in_table": "native",
+      "ptylib._width.char_width": "native",
+      "ptylib._width.__init__": "native",
+      "ptylib.charsets.__init__": "native",
+      "ptylib.control.__init__": "native",
+      "ptylib.escape.__init__": "native",
+      "ptylib.graphics.__init__": "native",
+      "ptylib.modes.__init__": "native",
+      "ptylib.parser.__init__": "native",
+      "ptylib.screens.wcwidth": "native",
+      "ptylib.screens.cursor_report": "native",
+      "ptylib.screens.cursor_xy": "native",
+      "ptylib.screens._hex2": "native",
+      "ptylib.screens.__init__": "native",
+      "ptylib.streams.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}

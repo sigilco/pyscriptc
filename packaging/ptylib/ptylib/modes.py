@@ -1,25 +1,25 @@
 """
-    pyte.modes
-    ~~~~~~~~~~
+pyte.modes
+~~~~~~~~~~
 
-    This module defines terminal mode switches, used by
-    :class:`~pyte.screens.Screen`. There're two types of terminal modes:
+This module defines terminal mode switches, used by
+:class:`~pyte.screens.Screen`. There're two types of terminal modes:
 
-    * `non-private` which should be set with ``ESC [ N h``, where ``N``
-      is an integer, representing mode being set; and
-    * `private` which should be set with ``ESC [ ? N h``.
+* `non-private` which should be set with ``ESC [ N h``, where ``N``
+  is an integer, representing mode being set; and
+* `private` which should be set with ``ESC [ ? N h``.
 
-    The latter are shifted 5 times to the right, to be easily
-    distinguishable from the former ones; for example `Origin Mode`
-    -- :data:`DECOM` is ``192`` not ``6``.
+The latter are shifted 5 times to the right, to be easily
+distinguishable from the former ones; for example `Origin Mode`
+-- :data:`DECOM` is ``192`` not ``6``.
 
-    >>> DECOM
-    192
+>>> DECOM
+192
 
-    :copyright: (c) 2011-2012 by Selectel.
-    :copyright: (c) 2012-2017 by pyte authors and contributors,
-                    see AUTHORS for details.
-    :license: LGPL, see LICENSE for more details.
+:copyright: (c) 2011-2012 by Selectel.
+:copyright: (c) 2012-2017 by pyte authors and contributors,
+                see AUTHORS for details.
+:license: LGPL, see LICENSE for more details.
 """
 
 #: *Line Feed/New Line Mode*: When enabled, causes a received

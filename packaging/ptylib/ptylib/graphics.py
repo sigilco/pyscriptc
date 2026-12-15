@@ -1,15 +1,15 @@
 """
-    pyte.graphics
-    ~~~~~~~~~~~~~
+pyte.graphics
+~~~~~~~~~~~~~
 
-    This module defines graphic-related constants, mostly taken from
-    :manpage:`console_codes(4)` and
-    http://pueblo.sourceforge.net/doc/manual/ansi_color_codes.html.
+This module defines graphic-related constants, mostly taken from
+:manpage:`console_codes(4)` and
+http://pueblo.sourceforge.net/doc/manual/ansi_color_codes.html.
 
-    :copyright: (c) 2011-2012 by Selectel.
-    :copyright: (c) 2012-2017 by pyte authors and contributors,
-                    see AUTHORS for details.
-    :license: LGPL, see LICENSE for more details.
+:copyright: (c) 2011-2012 by Selectel.
+:copyright: (c) 2012-2017 by pyte authors and contributors,
+                see AUTHORS for details.
+:license: LGPL, see LICENSE for more details.
 """
 
 #: A mapping of ANSI text style codes to style names, "+" means the:
@@ -49,7 +49,7 @@ FG_ANSI: dict[int, str] = {
     35: "magenta",
     36: "cyan",
     37: "white",
-    39: "default"  # white.
+    39: "default",  # white.
 }
 
 # (port: the `FG` compatibility alias is dropped - a module-scope
@@ -66,7 +66,7 @@ FG_AIXTERM = {
     94: "brightblue",
     95: "brightmagenta",
     96: "brightcyan",
-    97: "brightwhite"
+    97: "brightwhite",
 }
 
 #: A mapping of ANSI background color codes to color names.
@@ -84,7 +84,7 @@ BG_ANSI: dict[int, str] = {
     45: "magenta",
     46: "cyan",
     47: "white",
-    49: "default"  # black.
+    49: "default",  # black.
 }
 
 # (port: the `BG` compatibility alias is dropped - a module-scope
@@ -101,7 +101,7 @@ BG_AIXTERM = {
     104: "brightblue",
     105: "bfightmagenta",
     106: "brightcyan",
-    107: "brightwhite"
+    107: "brightwhite",
 }
 
 #: SGR code for foreground in 256 or True color mode.
@@ -117,7 +117,7 @@ BG_256 = 48
 # program-tree compile, see the migration notes)
 
 # colors 16..231: the 6x6x6 color cube
-valuerange: list[int] = [0x00, 0x5f, 0x87, 0xaf, 0xd7, 0xff]
+valuerange: list[int] = [0x00, 0x5F, 0x87, 0xAF, 0xD7, 0xFF]
 
 FG_BG_256: list[str] = [
     "000000",
@@ -145,10 +145,10 @@ for i in range(216):
     r = valuerange[(i // 36) % 6]
     g = valuerange[(i // 6) % 6]
     b = valuerange[i % 6]
-    FG_BG_256.append("{0:02x}{1:02x}{2:02x}".format(r, g, b))
+    FG_BG_256.append(f"{r:02x}{g:02x}{g:02x}")
 
 # colors 232..255: grayscale
 v: int
 for i in range(24):
     v = 8 + i * 10
-    FG_BG_256.append("{0:02x}{1:02x}{2:02x}".format(v, v, v))
+    FG_BG_256.append(f"{v:02x}{v:02x}{v:02x}")
