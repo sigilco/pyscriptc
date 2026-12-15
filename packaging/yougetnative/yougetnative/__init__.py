@@ -18,7 +18,6 @@ from __future__ import annotations
 import dataclasses
 import re
 import urllib.request
-from typing import List, Optional
 
 
 def match1(text: str, pattern: str) -> str:
@@ -96,7 +95,7 @@ class MediaHit:
     container: str = ""
 
 
-def extract_direct(page: str, patterns: List[str]) -> MediaHit:
+def extract_direct(page: str, patterns: list[str]) -> MediaHit:
     """The extractor skeleton: a closed-world chain of match1 patterns
     tried in order, the first hit winning - the exact shape of you-get's
     og:video/og:image fallback chains, minus the heterogeneous streams
