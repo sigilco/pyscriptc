@@ -18,14 +18,14 @@ trap:
   unreachable
 }
 
-define void @binary_add(i64 %a, i64 %b) {
+define void @binary_add(i64 %pv_a, i64 %pv_b) {
 entry:
   %t1 = alloca i64
   %t2 = alloca i64
   %t3 = alloca i64
   %t4 = alloca i32
-  store i64 %a, ptr %t1
-  store i64 %b, ptr %t2
+  store i64 %pv_a, ptr %t1
+  store i64 %pv_b, ptr %t2
   %t5 = load i64, ptr %t1
   %t6 = load i64, ptr %t2
   %t7 = call i64 @ps.iadd(i64 %t5, i64 %t6)

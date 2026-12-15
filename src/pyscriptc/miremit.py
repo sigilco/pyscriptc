@@ -206,6 +206,14 @@ def _env(name: str) -> str:
     return os.environ.get(name, "")
 
 
+def _param_reg(name: str) -> str:
+    # LLVM values and block labels share the per-function namespace, so a
+    # parameter named `entry` collides with the entry block at assembly
+    # time (#1901). Parameter registers carry a prefix the block labeler
+    # never emits.
+    return _safe("pv_" + name)
+
+
 class MirEmitter:
     """One module's MIR-to-LLVM walk. The MIR was verified before this runs.
 
@@ -436,7 +444,7 @@ class MirEmitter:
         for p in fns:
             p_type: Dict[str, Any] = p["type"]
             p_name: str = p["name"]
-            plist.append(f"{_llvm_type(p_type)} %{_safe(p_name)}")
+            plist.append(f"{_llvm_type(p_type)} %{_param_reg(p_name)}")
         symbol = _fn_symbol(fn.name)
         out: list[str] = self.out
         # The direct path's visibility rule (`FuncsMixin.emit_function`):
@@ -1911,7 +1919,7 @@ class MirEmitter:
         params: list[Dict[str, Any]] = ir_fn["params"]
         param: Dict[str, Any] = params[vid]
         pname: str = param["name"]
-        return f"%{_safe(pname)}"
+        return f"%{_param_reg(pname)}"
 
     def tmp_reg(self) -> str:
         nxt: int = self.tid + 1

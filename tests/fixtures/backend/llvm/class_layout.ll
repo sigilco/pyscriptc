@@ -17,13 +17,13 @@ entry:
   ret void
 }
 
-define void @cls.Point.__init__(ptr %self, i64 %x) {
+define void @cls.Point.__init__(ptr %pv_self, i64 %pv_x) {
 entry:
   %t1 = alloca ptr
   %t2 = alloca i64
   %t3 = alloca i32
-  store ptr %self, ptr %t1
-  store i64 %x, ptr %t2
+  store ptr %pv_self, ptr %t1
+  store i64 %pv_x, ptr %t2
   %t4 = load ptr, ptr %t1
   %t5 = load i64, ptr %t2
   %t6 = getelementptr %cls.Point, ptr %t4, i32 0, i32 0

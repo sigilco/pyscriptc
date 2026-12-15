@@ -98,6 +98,13 @@ class FuncsMixin(EmitterBase):
         kind_tag: str = node.kind
         return kind_tag
 
+    def _param_reg(self, name: str) -> str:
+        # LLVM values and block labels share the per-function namespace, so
+        # a parameter named `entry` collides with the entry block at
+        # assembly time (#1901). Parameter registers carry a prefix the
+        # block labeler never emits.
+        return _safe("pv_" + name)
+
     def emit_function(self, fn: dict[str, Any]) -> None:
         return_type: dict[str, Any] = _return_type(fn)
         ret_kind: str = self._type_kind(return_type)
@@ -109,7 +116,7 @@ class FuncsMixin(EmitterBase):
         for p in params:
             ptype: dict[str, Any] = _type_of(p)
             pname: str = _opt_str(p, "name")
-            plist.append(f"{_llvm_type(ptype)} %{_safe(pname)}")
+            plist.append(f"{_llvm_type(ptype)} %{self._param_reg(pname)}")
         if _has(fn, "env"):
             plist.insert(0, "ptr %env")
         fn_name: str = _opt_str(fn, "name")
@@ -167,7 +174,7 @@ class FuncsMixin(EmitterBase):
         self.flow_ptr = self._alloca("i32")
         for param in params:
             param_name: str = _opt_str(param, "name")
-            self.store(param_name, f"%{_safe(param_name)}")
+            self.store(param_name, f"%{self._param_reg(param_name)}")
         self.emit_body(_items(fn, "body"))
         if not self.terminated:
             if ret_kind == "none":
@@ -514,7 +521,7 @@ class FuncsMixin(EmitterBase):
             param_name: str = _opt_str(param, "name")
             var: int = dwarf.variable(param_name, fn_span, param_kind, index + 1)
             loc: int = dwarf.location(fn_span)
-            value: str = f"{_llvm_type(param_type)} %{_safe(param_name)}"
+            value: str = f"{_llvm_type(param_type)} %{self._param_reg(param_name)}"
             self.out.append(
                 f"  call void @llvm.dbg.value(metadata {value}, metadata !{var}, metadata !DIExpression()), !dbg !{loc}"
             )

@@ -128,11 +128,11 @@ entry:
   ret void
 }
 
-define i64 @helper(i64 %x) {
+define i64 @helper(i64 %pv_x) {
 entry:
   %t1 = alloca i64
   %t2 = alloca i64
   %t3 = alloca i32
-  store i64 %x, ptr %t1
+  store i64 %pv_x, ptr %t1
   ret i64 0
 }

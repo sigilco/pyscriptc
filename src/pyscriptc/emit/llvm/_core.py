@@ -19,7 +19,6 @@ from pyscriptc.emit._ir import (
     _opt_str,
     _record,
     _return_type,
-    _safe,
     _type_of,
     standalone_entry,
 )
@@ -457,8 +456,8 @@ class CoreMixin(EmitterBase):
         ret = _llvm_type(_return_type(fn))
         symbol = _fn_symbol(_opt_str(fn, "name"))
         params: list[dict[str, Any]] = _items(fn, "params")
-        plist = ["ptr %env"] + [f"{_llvm_type(_type_of(p))} %{_safe(_opt_str(p, 'name'))}" for p in params]
-        args = ", ".join(f"{_llvm_type(_type_of(p))} %{_safe(_opt_str(p, 'name'))}" for p in params)
+        plist = ["ptr %env"] + [f"{_llvm_type(_type_of(p))} %{self._param_reg(_opt_str(p, 'name'))}" for p in params]
+        args = ", ".join(f"{_llvm_type(_type_of(p))} %{self._param_reg(_opt_str(p, 'name'))}" for p in params)
         self.out.append(f"define internal {ret} @{symbol}.clo({', '.join(plist)}) {{")
         self.out.append("entry:")
         if ret == "void":
