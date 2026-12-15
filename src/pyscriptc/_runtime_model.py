@@ -263,8 +263,15 @@ def typed_loads(model: type, text: str | bytes) -> Any:
     if typing.get_origin(model) is list:
         (elem,) = typing.get_args(model)
         if type(document) is not list:
-            raise ValueError(f"list[{elem.__name__}]: the document is not an array")
-        return [_hydrate_model(elem, item) for item in document]
-    if type(document) is not dict:
-        raise ValueError(f"{model.__name__}: the document is not an object")
-    return _hydrate_model(model, document)
+            raise ValueError(f"list[{getattr(elem, '__name__', str(elem))}]: the document is not an array")
+        if dataclasses.is_dataclass(elem) and isinstance(elem, type):
+            return [_hydrate_model(elem, item) for item in document]
+        # Scalar list roots hydrate elementwise through the same rules the
+        # fields use, the compiled codec's own shape.
+        return [_hydrate_value(item, elem, "list element") for item in document]
+    if dataclasses.is_dataclass(model) and isinstance(model, type):
+        if type(document) is not dict:
+            raise ValueError(f"{model.__name__}: the document is not an object")
+        return _hydrate_model(model, document)
+    # Scalar roots: the document is the value itself.
+    return _hydrate_value(document, model, getattr(model, "__name__", str(model)))

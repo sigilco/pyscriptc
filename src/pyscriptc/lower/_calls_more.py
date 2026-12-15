@@ -341,11 +341,15 @@ class CallsMoreMixin:
         probe = expect
         if _type_kind(probe) == "list" and not probe.get("optional"):
             probe = probe.get("elem") or {}
-        if _type_kind(probe) != "class" or (_type_kind(expect) != "class" and not list_root):
+        if probe.get("optional"):
+            probe = probe.get("elem") or {}
+        scalar_root = _type_kind(probe) in {"int", "str", "float", "bool"}
+        if not scalar_root and (_type_kind(probe) != "class" or (_type_kind(expect) != "class" and not list_root)):
             self.fail(
                 node,
                 "PS1003",
-                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class or list of one",
+                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class, "
+                "a scalar, or a list of one",
             )
         expect = self._json_codec_type(expect)
         self._json_type(node, expect, "typed_loads", root=True)
@@ -387,11 +391,15 @@ class CallsMoreMixin:
         probe = arg["type"]
         if _type_kind(probe) == "list" and not probe.get("optional"):
             probe = probe.get("elem") or {}
-        if _type_kind(probe) != "class":
+        if probe.get("optional"):
+            probe = probe.get("elem") or {}
+        if _type_kind(probe) not in {"class", "int", "str", "float", "bool"}:
             self.fail(
                 node,
                 "PS1003",
-                "typed_dumps argument is " + _show(arg["type"]) + ", expected a model instance or a list of one",
+                "typed_dumps argument is "
+                + _show(arg["type"])
+                + ", expected a model instance, a scalar, or a list of one",
             )
         self._json_type(node, arg["type"], "typed_dumps", root=True)
         return _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
