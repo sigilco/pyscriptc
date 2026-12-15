@@ -412,7 +412,9 @@ class CallsMoreMixin:
                 expr["json_exclude_none"] = True
         return expr
 
-    def _typed_dumps_filters(self, node: ast.Call, typ: dict[str, Any]) -> tuple[frozenset[str], frozenset[str], bool] | None:
+    def _typed_dumps_filters(
+        self, node: ast.Call, typ: dict[str, Any]
+    ) -> tuple[frozenset[str], frozenset[str], bool] | None:
         """The model_dump-shaped filter keywords of typed_dumps.
 
         `exclude` and `include` are constant sets of python-side field
@@ -447,13 +449,16 @@ class CallsMoreMixin:
             if names is None:
                 self.fail(keyword.value, "PS2003", f"typed_dumps {keyword.arg} takes a constant set of field names")
             if not field_names:
-                self.fail(keyword.value, "PS2003", f"typed_dumps {keyword.arg} filters a model, not a scalar or list root")
+                self.fail(
+                    keyword.value, "PS2003", f"typed_dumps {keyword.arg} filters a model, not a scalar or list root"
+                )
             unknown = names - field_names
             if unknown:
                 self.fail(
                     keyword.value,
                     "PS2003",
-                    f"typed_dumps {keyword.arg} names {sorted(unknown)[0]}, which is not a field of {probe.get('name')}",
+                    f"typed_dumps {keyword.arg} names {sorted(unknown)[0]}, "
+                    + f"which is not a field of {probe.get('name')}",
                 )
             if keyword.arg == "exclude":
                 exclude = names

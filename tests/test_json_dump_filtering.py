@@ -41,37 +41,48 @@ class User:
 %s
 """
 
+USER3 = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\n'
+
+CASES = {
+    "exclude_one": USER3 + 'print(typed_dumps(u, exclude={"password"}))',
+    "exclude_many": USER3 + 'print(typed_dumps(u, exclude={"password", "nickname"}))',
+    "include": USER3 + 'print(typed_dumps(u, include={"name", "age"}))',
+    "exclude_none": (
+        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))'
+    ),
+    "exclude_none_nested": (
+        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))\n'
+        'u2 = User(pet=Pet(kind="dog", age=1), name="y", age=4, nickname="n")\n'
+        "print(typed_dumps(u2, exclude_none=True))"
+    ),
+    "exclude_frozenset": USER3 + 'print(typed_dumps(u, exclude=frozenset({"password"})))',
+    "list_root": USER3 + 'print(typed_dumps([u, u], exclude={"password"}))',
+    "roundtrip": (
+        USER3
+        + 'print(typed_dumps(u, exclude={"password", "nickname"}))\n'
+        + 'back = typed_loads(User, typed_dumps(u, exclude={"password", "nickname"}))\n'
+        + "print(typed_dumps(back))"
+    ),
+}
+
 
 def oracle(tmp_path: Path, name: str, source: str) -> bytes:
     """The CPython twin's answer to the same probe text: the oracle every
     compiled assertion diffs against, so the two worlds cannot drift apart
     without the test noticing. Runs as a real module subprocess because
     get_type_hints resolves forward references off sys.modules."""
+    import os
     import subprocess
     import sys as sys_
 
     path = tmp_path / (name + "_oracle.py")
     path.write_text(source)
-    import os
-
     env = dict(os.environ)
     env["PYTHONPATH"] = str(ROOT / "src") + os.pathsep + env.get("PYTHONPATH", "")
     proc = subprocess.run([sys_.executable, str(path)], capture_output=True, env=env, timeout=60)
     if proc.returncode != 0:
         raise AssertionError(f"oracle failed:\n{proc.stderr.decode('utf-8', 'replace')}")
     return proc.stdout
-
-
-CASES = {
-    "exclude_one": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps(u, exclude={"password"}))',
-    "exclude_many": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps(u, exclude={"password", "nickname"}))',
-    "include": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps(u, include={"name", "age"}))',
-    "exclude_none": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))',
-    "exclude_none_nested": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))\nu2 = User(pet=Pet(kind="dog", age=1), name="y", age=4, nickname="n")\nprint(typed_dumps(u2, exclude_none=True))',
-    "exclude_frozenset": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps(u, exclude=frozenset({"password"})))',
-    "list_root": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps([u, u], exclude={"password"}))',
-    "roundtrip": 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\nprint(typed_dumps(u, exclude={"password", "nickname"}))\nback = typed_loads(User, typed_dumps(u, exclude={"password", "nickname"}))\nprint(typed_dumps(back))',
-}
 
 
 def test_dumps_filtering_matches_the_twin(tmp_path: Path) -> None:
@@ -83,12 +94,15 @@ def test_dumps_filtering_matches_the_twin(tmp_path: Path) -> None:
 
 
 def test_dumps_filter_unknown_field_fences(tmp_path: Path) -> None:
-    source = MODEL % 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude={"nope"}))'
-    err = compile_error(tmp_path, "json_filter_unknown", source)
+    body = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude={"nope"}))'
+    err = compile_error(tmp_path, "json_filter_unknown", MODEL % body)
     assert "not a field of" in err
 
 
 def test_dumps_filter_dynamic_set_fences(tmp_path: Path) -> None:
-    source = MODEL % 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\nprint(typed_dumps(u, exclude=names))'
-    err = compile_error(tmp_path, "json_filter_dyn", source)
+    body = (
+        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\n'
+        "print(typed_dumps(u, exclude=names))"
+    )
+    err = compile_error(tmp_path, "json_filter_dyn", MODEL % body)
     assert "constant set of field names" in err
