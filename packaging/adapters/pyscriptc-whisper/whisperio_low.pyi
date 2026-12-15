@@ -1,0 +1,3 @@
+"""The pyscriptc-whisper surface: one-call speech transcription over whisper.cpp."""
+
+def transcribe_raw(model_path: str, pcm: bytes) -> bytes: ...
