@@ -233,11 +233,33 @@ def test_dumps_non_model_fences(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,
         "tl_dumps_scalar.py",
-        MODEL % "def f() -> int:\n    print(typed_dumps(42))\n    return 0\n",
+        MODEL % "def f() -> int:\n    print(typed_dumps({'a': 1}))\n    return 0\n",
     )
     got = compile_run(tmp_path, path, "f")
     assert got.returncode != 0
     assert "expected a model instance" in got.stderr
+
+
+def test_scalar_root_roundtrip(tmp_path: Path) -> None:
+    """Scalar and scalar-list roots: typed_loads parses them, typed_dumps
+    writes them, and the two worlds answer byte-identically."""
+    body = (
+        "def f() -> int:\n"
+        "    xs = typed_loads(list[int], '[1, 2, 3]')\n"
+        "    print(len(xs), xs[2])\n"
+        '    ss = typed_loads(list[str], \'["a", "b"]\')\n'
+        "    print(len(ss), ss[1])\n"
+        "    n = typed_loads(int, '42')\n"
+        "    print(n)\n"
+        "    s = typed_loads(str, '\"hello\"')\n"
+        "    print(s)\n"
+        "    print(typed_dumps(xs))\n"
+        "    return 0\n"
+    )
+    path = write_case(tmp_path, "tl_scalar_roots.py", MODEL % body)
+    got = compile_run(tmp_path, path, "f")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f")
 
 
 ALIASED = """import json
