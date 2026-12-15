@@ -16,7 +16,7 @@ PROBE = """from vtlib import Parser, Terminal
 
 
 def run() -> None:
-    t: Terminal = Terminal(80, 24)
+    t: Terminal = Terminal(80, 24, 40)
     p: Parser = Parser(t)
     # a session covering: plain text, SGR color+reset, CUP positioning,
     # scrolling past the bottom margin, insert mode, erase-in-line,
@@ -36,6 +36,14 @@ def run() -> None:
         if line:
             print(str(y) + ":" + line)
     print("cursor", t.cursor_x, t.cursor_y)
+    print("scrollback", t.scrollback_rows())
+    for r in range(t.scrollback_rows()):
+        line = t.scrollback_text(r)
+        if line:
+            print("sb" + str(r) + ":" + line)
+    if t.scrollback_rows() > 0:
+        c = t.scrollback_cell(0, 0)
+        print("sb0cell", c.data, c.fg)
     rows = t.dirty_rows()
     print("dirty-window", len(rows))
 
