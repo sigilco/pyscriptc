@@ -1,0 +1,42 @@
+{
+  "target": "/tmp/diffprog_g8ye2vmr/diffprog",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "diffnative._line_index": "native",
+      "diffnative.find_longest_match": "native",
+      "diffnative._matches_rec": "native",
+      "diffnative.get_matching_blocks": "native",
+      "diffnative.get_opcodes": "native",
+      "diffnative._format_range": "native",
+      "diffnative.unified_diff": "native",
+      "diffnative.main": "native",
+      "diffnative.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "fallback": {
+    "moduleTopLevel": "native",
+    "functions": {
+      "diffnative._line_index": "native",
+      "diffnative.find_longest_match": "native",
+      "diffnative._matches_rec": "native",
+      "diffnative.get_matching_blocks": "native",
+      "diffnative.get_opcodes": "native",
+      "diffnative._format_range": "native",
+      "diffnative.unified_diff": "native",
+      "diffnative.main": "native",
+      "diffnative.__init__": "native"
+    },
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "requiresLibpython": false,
+  "islandImports": [],
+  "backendBindings": []
+}
