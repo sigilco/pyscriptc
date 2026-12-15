@@ -21,6 +21,8 @@ import dataclasses
 import json
 import os
 import urllib.request
+
+from pyscriptc import typed_loads
 from typing import Any, Dict, List, Optional
 
 from llmclient._catalog import MODEL_CONTEXT, MODEL_COST_IN, MODEL_COST_OUT, PROVIDER_BASE, PROVIDER_DIALECT, PROVIDER_ENV
@@ -42,7 +44,8 @@ class Usage:
 class Response:
     content: str
     model: str
-    usage: Usage
+    input_tokens: int
+    output_tokens: int
     finish_reason: str = ""
 
 
@@ -124,8 +127,32 @@ def _post_openai(url: str, key: str, body: bytes) -> str:
         headers={"content-type": "application/json", "authorization": "Bearer " + key},
         method="POST",
     )
-    with urllib.request.urlopen(req) as resp:
-        return resp.read().decode("utf-8")
+    resp = urllib.request.urlopen(req)
+    return resp.read().decode("utf-8")
+
+
+@dataclasses.dataclass
+class _WireMessage:
+    content: str = ""
+
+
+@dataclasses.dataclass
+class _WireChoice:
+    message: _WireMessage
+    finish_reason: str = ""
+
+
+@dataclasses.dataclass
+class _WireUsage:
+    prompt_tokens: int = 0
+    completion_tokens: int = 0
+
+
+@dataclasses.dataclass
+class _WireCompletion:
+    usage: _WireUsage
+    model: str = ""
+    choices: List[_WireChoice] = dataclasses.field(default_factory=list)
 
 
 def complete(model: str, messages: List[Message], api_key: str = "") -> Response:
@@ -142,21 +169,15 @@ def complete(model: str, messages: List[Message], api_key: str = "") -> Response
     if route.dialect == "openai":
         url = route.base.rstrip("/") + "/chat/completions"
         text = _post_openai(url, key, _openai_body(messages, route.model_id))
-        document = json.loads(text)
-        choices = document.get("choices") or []
-        if not choices:
+        document = typed_loads(_WireCompletion, text)
+        if not document.choices:
             raise ValueError("llmclient: the response carries no choices")
-        first = choices[0]
-        usage_doc = document.get("usage") or {}
-        usage = Usage(
-            input_tokens=int(usage_doc.get("prompt_tokens") or 0),
-            output_tokens=int(usage_doc.get("completion_tokens") or 0),
-        )
-        message = first.get("message") or {}
+        first = document.choices[0]
         return Response(
-            content=str(message.get("content") or ""),
-            model=str(document.get("model") or route.model_id),
-            usage=usage,
-            finish_reason=str(first.get("finish_reason") or ""),
+            content=document.choices[0].message.content,
+            model=document.model or route.model_id,
+            input_tokens=document.usage.prompt_tokens,
+            output_tokens=document.usage.completion_tokens,
+            finish_reason=first.finish_reason,
         )
     raise ValueError(f"llmclient: dialect {route.dialect!r} is not implemented yet")
