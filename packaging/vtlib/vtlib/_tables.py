@@ -1,9 +1,17 @@
 """vtlib._tables - the parser and charset lookup tables as compile-time data.
 
 Leaf module by design: it imports nothing, so the tables bind as module
-constants visible to every reader (the importing-module fence of
-sigilco/pyscriptc#1939 does not apply). Consumers import the names they
-need; the dicts are read-only lookups in every consumer.
+constants visible to every reader. Consumers import the names they need;
+the dicts are read-only lookups in every consumer.
+
+The keys are the control bytes, escape finals and CSI finals of the
+public references - ECMA-48 sections 5 and 8, the DEC VT100/VT220
+programmer manuals, and the xterm control sequences document. The event
+names are the standard's own function names (ECMA-48 names erase-in-
+display ED, select-graphic-rendition SGR, and so on), snake-cased. The
+_DECSG rows are the DEC special-graphics set of the VT220 programmer
+reference manual, chapter 2 table 2-4: each byte of the uppercase-half
+range maps to the Unicode glyph of the documented symbol.
 """
 
 _BASIC = {
