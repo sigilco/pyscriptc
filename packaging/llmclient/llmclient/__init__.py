@@ -23,7 +23,7 @@ import os
 import urllib.request
 
 from pyscriptc import typed_loads
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 from llmclient._catalog import MODEL_CONTEXT, MODEL_COST_IN, MODEL_COST_OUT, PROVIDER_BASE, PROVIDER_DIALECT, PROVIDER_ENV
 
@@ -194,6 +194,71 @@ def _post_anthropic(url: str, key: str, body: bytes) -> str:
     )
     resp = urllib.request.urlopen(req)
     return resp.read().decode("utf-8")
+
+
+@dataclasses.dataclass
+class _StreamDelta:
+    content: str = ""
+
+
+@dataclasses.dataclass
+class _StreamChoice:
+    delta: _StreamDelta
+    finish_reason: Optional[str] = None
+
+
+@dataclasses.dataclass
+class _StreamChunk:
+    choices: List[_StreamChoice] = dataclasses.field(default_factory=list)
+
+
+def _stream_body(messages: List[Message], model_id: str) -> bytes:
+    parts = ""
+    first = True
+    for m in messages:
+        if not first:
+            parts += ","
+        first = False
+        parts += '{"role":"' + _json_escape(m.role) + '","content":"' + _json_escape(m.content) + '"}'
+    return ('{"model":"' + _json_escape(model_id) + '","stream":true,"messages":[' + parts + "]}").encode("utf-8")
+
+
+def stream(model: str, messages: List[Message], api_key: str = "") -> Iterator[str]:
+    """The streaming completion: yields content deltas as they arrive.
+
+    Server-sent events are the userland parse they are in CPython - the
+    response streams off the wire line by line, each `data:` frame is a
+    typed-parsed chunk, and the deltas yield in arrival order until the
+    `[DONE]` sentinel. The same spelling runs interpreted for debugging.
+    """
+    route = resolve(model)
+    key = api_key or os.environ.get(route.env_var, "")
+    if not key:
+        raise ValueError(f"llmclient: no key for {route.provider}; set {route.env_var}")
+    if route.dialect != "openai":
+        raise ValueError(f"llmclient: streaming is implemented for the openai dialect, not {route.dialect!r}")
+    url = route.base.rstrip("/") + "/chat/completions"
+    req = urllib.request.Request(
+        url,
+        data=_stream_body(messages, route.model_id),
+        headers={"content-type": "application/json", "authorization": "Bearer " + key},
+        method="POST",
+    )
+    resp = urllib.request.urlopen(req)
+    while True:
+        line: str = resp.readline().decode("utf-8").strip()
+        if line == "":
+            continue
+        if not line.startswith("data:"):
+            continue
+        payload: str = line[len("data:"):].strip()
+        if payload == "[DONE]":
+            return
+        chunk: _StreamChunk = typed_loads(_StreamChunk, payload)
+        if chunk.choices:
+            delta: str = chunk.choices[0].delta.content
+            if delta:
+                yield delta
 
 
 def complete(model: str, messages: List[Message], api_key: str = "") -> Response:
