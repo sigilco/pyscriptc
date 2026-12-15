@@ -185,7 +185,17 @@ class EntryMixin:
         hidden: set[str] = set()
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                hidden.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and n.id in bound)
+                # Only a Store inside the def/class hides the module name -
+                # a mere read (issue #1892: `print(LAT1)` in main) must not
+                # exile the binding from the entry diversion, or the first
+                # literal stays a reified constant while the entry writes
+                # through a slot that never initializes, and the lowered
+                # loop reads uninitialized memory.
+                hidden.update(
+                    n.id
+                    for n in ast.walk(stmt)
+                    if isinstance(n, ast.Name) and n.id in bound and isinstance(n.ctx, (ast.Store, ast.Del))
+                )
         mutated: set[str] = set()
         prebound: set[str] = set()
         if self._script_line is not None:
