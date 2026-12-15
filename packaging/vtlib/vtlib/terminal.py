@@ -81,10 +81,10 @@ class Terminal:
 
     cols: int
     rows: int
-    chars: list
-    fgs: list
-    bgs: list
-    attrs: list
+    chars: list[str]
+    fgs: list[int]
+    bgs: list[int]
+    attrs: list[int]
     cursor_x: int
     cursor_y: int
     cursor_hidden: bool
@@ -98,7 +98,7 @@ class Terminal:
     cur_fg: int
     cur_bg: int
     cur_attrs: int
-    tabstops: list
+    tabstops: list[int]
     g0_charset: str
     g1_charset: str
     charset_active: int
@@ -189,9 +189,9 @@ class Terminal:
                 out += "\n"
         return out
 
-    def dirty_rows(self) -> list:
+    def dirty_rows(self) -> list[int]:
         """Rows touched since the last call; resets the dirty window."""
-        out: list = []
+        out: list[int] = []
         if self.dirty_hi >= self.dirty_lo:
             for y in range(self.dirty_lo, self.dirty_hi + 1):
                 out.append(y)
@@ -466,23 +466,23 @@ class Terminal:
 
     # -- erase --------------------------------------------------------
 
-    def erase_in_display(self, how: int, _private: int) -> None:
+    def erase_in_display(self, how: int, _private: bool) -> None:
         if how == 3:
             # scrollback purge: no scrollback in v1, nothing to do
             return
         if how == 0:
-            self.erase_in_line(0, 0)
+            self.erase_in_line(0, False)
             for y in range(self.cursor_y + 1, self.rows):
                 self._blank_row(y, 0, self.cols)
         elif how == 1:
             for y in range(0, self.cursor_y):
                 self._blank_row(y, 0, self.cols)
-            self.erase_in_line(1, 0)
+            self.erase_in_line(1, False)
         elif how == 2:
             for y in range(0, self.rows):
                 self._blank_row(y, 0, self.cols)
 
-    def erase_in_line(self, how: int, _private: int) -> None:
+    def erase_in_line(self, how: int, _private: bool) -> None:
         y: int = self.cursor_y
         if how == 0:
             self._blank_row(y, self.cursor_x, self.cols)
@@ -582,33 +582,33 @@ class Terminal:
 
     # -- modes --------------------------------------------------------
 
-    def report_device_attributes(self, _param: int, _private: int) -> None:
+    def report_device_attributes(self, _param: int, _private: bool) -> None:
         pass
 
-    def report_device_status(self, _param: int, _private: int) -> None:
+    def report_device_status(self, _param: int, _private: bool) -> None:
         pass
 
-    def clear_tab_stop(self, how: int, _private: int) -> None:
+    def clear_tab_stop(self, how: int, _private: bool) -> None:
         if how == 0 or how == 3:
             pass
         if how == 3:
             self.tabstops = []
         elif self.cursor_x in self.tabstops:
-            kept: list = []
+            kept: list[int] = []
             for stop in self.tabstops:
                 if stop != self.cursor_x:
                     kept.append(stop)
             self.tabstops = kept
 
-    def set_mode(self, params: list, private: int) -> None:
+    def set_mode(self, params: list[int], private: bool) -> None:
         self._mode(params, private, True)
 
-    def reset_mode(self, params: list, private: int) -> None:
+    def reset_mode(self, params: list[int], private: bool) -> None:
         self._mode(params, private, False)
 
-    def _mode(self, params: list, private: int, on: bool) -> None:
+    def _mode(self, params: list[int], private: bool, on: bool) -> None:
         for m in params:
-            if private == 1:
+            if private:
                 if m == 1:
                     pass  # application cursor keys: input-side, not screen
                 elif m == 6:
@@ -638,7 +638,7 @@ class Terminal:
 
     # -- SGR ----------------------------------------------------------
 
-    def select_graphic_rendition(self, params: list, _private: int) -> None:
+    def select_graphic_rendition(self, params: list[int], _private: bool) -> None:
         if len(params) == 0:
             self.cur_attrs = 0
             self.cur_fg = _DEFAULT_FG
@@ -726,10 +726,10 @@ class Terminal:
         ncols: int = cols
         nrows: int = rows
         n: int = ncols * nrows
-        new_chars: list = [" "] * n
-        new_fgs: list = [_DEFAULT_FG] * n
-        new_bgs: list = [_DEFAULT_BG] * n
-        new_attrs: list = [0] * n
+        new_chars: list[str] = [" "] * n
+        new_fgs: list[int] = [_DEFAULT_FG] * n
+        new_bgs: list[int] = [_DEFAULT_BG] * n
+        new_attrs: list[int] = [0] * n
         ymax: int = min(self.rows, nrows)
         xmax: int = min(self.cols, ncols)
         for y in range(ymax):
@@ -750,7 +750,7 @@ class Terminal:
         self.margin_bottom = nrows - 1
         self.cursor_x = min(self.cursor_x, ncols - 1)
         self.cursor_y = min(self.cursor_y, nrows - 1)
-        kept: list = []
+        kept: list[int] = []
         for stop in self.tabstops:
             if stop < ncols:
                 kept.append(stop)
@@ -764,11 +764,43 @@ class Terminal:
         self.version += 1
 
     def reset(self) -> None:
-        cols: int = self.cols
-        rows: int = self.rows
-        self.__init__(cols, rows)
+        n: int = self.cols * self.rows
+        self.chars = [" "] * n
+        self.fgs = [_DEFAULT_FG] * n
+        self.bgs = [_DEFAULT_BG] * n
+        self.attrs = [0] * n
+        self.cursor_x = 0
+        self.cursor_y = 0
+        self.cursor_hidden = False
+        self.margin_top = 0
+        self.margin_bottom = self.rows - 1
+        self.origin_mode = False
+        self.insert_mode = False
+        self.wraparound = True
+        self.newline_mode = False
+        self.cur_fg = _DEFAULT_FG
+        self.cur_bg = _DEFAULT_BG
+        self.cur_attrs = 0
+        tabstops: list[int] = []
+        for i in range(8, self.cols, 8):
+            tabstops.append(i)
+        self.tabstops = tabstops
+        self.g0_charset = "latin1"
+        self.g1_charset = "latin1"
+        self.charset_active = 0
+        self.use_utf8 = True
+        self.title = ""
+        self.icon_name = ""
+        self.saved_x = 0
+        self.saved_y = 0
+        self.saved_fg = _DEFAULT_FG
+        self.saved_bg = _DEFAULT_BG
+        self.saved_attrs = 0
+        self.saved_origin = False
+        self.saved_charset_active = 0
         self.dirty_lo = 0
-        self.dirty_hi = rows - 1
+        self.dirty_hi = self.rows - 1
+        self.version += 1
 
 
 # DEC special-graphics translation table (the "line drawing" set,
