@@ -3,7 +3,6 @@ session byte-identically to the interpreted package. Run with any python:
     python packaging/vtlib/tests/test_two_worlds.py
 Exits 0 on byte-identical, 1 with a diff otherwise."""
 
-import hashlib
 import os
 import shutil
 import subprocess
@@ -13,7 +12,7 @@ import tempfile
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 repo = os.path.abspath(os.path.join(here, "..", ".."))
 
-PROBE = '''from vtlib import Parser, Terminal
+PROBE = """from vtlib import Parser, Terminal
 
 
 def run() -> None:
@@ -42,7 +41,7 @@ def run() -> None:
 
 
 run()
-'''
+"""
 
 
 def main() -> int:

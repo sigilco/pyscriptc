@@ -278,7 +278,7 @@ class Terminal:
             self.cursor_y -= 1
 
     def set_tab_stop(self) -> None:
-        if not (self.cursor_x in self.tabstops):
+        if self.cursor_x not in self.tabstops:
             self.tabstops.append(self.cursor_x)
             self.tabstops.sort()
 
@@ -755,7 +755,7 @@ class Terminal:
             if stop < ncols:
                 kept.append(stop)
         for i in range(8, ncols, 8):
-            if not (i in kept):
+            if i not in kept:
                 kept.append(i)
         kept.sort()
         self.tabstops = kept
@@ -807,11 +807,36 @@ class Terminal:
 # public DEC documentation). Only the positions that differ from
 # ascii/latin-1 printables are mapped.
 _DECSG: dict = {
-    "`": "◆", "a": "▒", "b": "␉", "c": "␌", "d": "␍", "e": "␊",
-    "f": "°", "g": "±", "h": "␤", "i": "␋", "j": "┘", "k": "┐",
-    "l": "┌", "m": "└", "n": "┼", "o": "⎺", "p": "⎻", "q": "─",
-    "r": "⎼", "s": "⎽", "t": "├", "u": "┤", "v": "┴", "w": "┬",
-    "x": "│", "y": "≤", "z": "≥", "{": "π", "|": "≠", "}": "£",
+    "`": "◆",
+    "a": "▒",
+    "b": "␉",
+    "c": "␌",
+    "d": "␍",
+    "e": "␊",
+    "f": "°",
+    "g": "±",
+    "h": "␤",
+    "i": "␋",
+    "j": "┘",
+    "k": "┐",
+    "l": "┌",
+    "m": "└",
+    "n": "┼",
+    "o": "⎺",
+    "p": "⎻",
+    "q": "─",
+    "r": "⎼",
+    "s": "⎽",
+    "t": "├",
+    "u": "┤",
+    "v": "┴",
+    "w": "┬",
+    "x": "│",
+    "y": "≤",
+    "z": "≥",
+    "{": "π",
+    "|": "≠",
+    "}": "£",
     "~": "·",
 }
 
