@@ -563,7 +563,11 @@ class CallsMixin(EmitterBase):
             json_arg: dict[str, Any] = args[0]
             json_typ: dict[str, Any] = _arg_type(json_arg)
             flags: int = _opt_int(expr, "json_flags", 0)
-            return self._emit_json_dumps(values[0], json_typ, flags)
+            exclude = frozenset(expr.get("json_exclude") or ())
+            include = frozenset(expr.get("json_include") or ())
+            if expr.get("json_exclude_none"):
+                flags |= 0x80000
+            return self._emit_json_dumps(values[0], json_typ, flags, exclude, include)
         if module == "urllib.parse":
             needed = self.needed
             needed.add("url")

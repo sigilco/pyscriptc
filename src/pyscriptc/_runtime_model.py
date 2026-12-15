@@ -226,26 +226,89 @@ def _wire_value(value: Any) -> Any:
     return value
 
 
-def _wire_model(instance: Any) -> dict[str, Any]:
-    """The wire document of a model instance: field order, aliases applied."""
+def _wire_model(
+    instance: Any,
+    exclude: frozenset[str] | None = None,
+    include: frozenset[str] | None = None,
+    exclude_none: bool = False,
+) -> dict[str, Any]:
+    """The wire document of a model instance: field order, aliases applied.
+
+    The filter keywords mirror the compiled writer exactly: `exclude` and
+    `include` name python-side fields and apply at the root model only
+    (the compiled table is the filter, and nested models recurse through
+    their own tables); `exclude_none` drops null optional fields at every
+    depth, since the flag threads the recursive writers.
+    """
     hints = typing.get_type_hints(type(instance), include_extras=True)
     out: dict[str, Any] = {}
     for f in dataclasses.fields(instance):
+        if exclude is not None and f.name in exclude:
+            continue
+        if include is not None and f.name not in include:
+            continue
         hint = hints.get(f.name, Any)
         _bare, alias, _validators, _cfields = _wire_meta(hint)
         key = alias if alias is not None else f.name
-        out[key] = _wire_value(getattr(instance, f.name))
+        value = getattr(instance, f.name)
+        if exclude_none and value is None:
+            continue
+        out[key] = _wire_value_filtered(value, exclude_none)
     return out
 
 
-def typed_dumps(instance: Any, **kwargs: Any) -> str:
+def _wire_value_filtered(value: Any, exclude_none: bool) -> Any:
+    """The recursive exclude_none weave: nested models and lists of models
+    drop their own null fields, matching the compiled writer's threaded
+    flag. Everything else answers the ordinary wire value."""
+    if not exclude_none:
+        return _wire_value(value)
+    if dataclasses.is_dataclass(value) and not isinstance(value, type):
+        return _wire_model(value, exclude_none=True)
+    if isinstance(value, list):
+        return [_wire_value_filtered(item, exclude_none) for item in value]
+    return _wire_value(value)
+
+
+def typed_dumps(
+    instance: Any,
+    exclude: frozenset[str] | set[str] | None = None,
+    include: frozenset[str] | set[str] | None = None,
+    exclude_none: bool = False,
+    **kwargs: Any,
+) -> str:
     """Serialize the model instance to its wire document.
 
     The same table both directions: aliases rename the keys, nested models
     and lists of models recurse, and the text is CPython's json.dumps of
     the document — separators and all — so the compiled writer and the
-    pure-Python one answer byte-identical text.
+    pure-Python one answer byte-identical text. `exclude`/`include` are
+    flat python-side field-name sets applied at the root model;
+    `exclude_none` drops null optional fields recursively.
     """
+    if exclude is not None or include is not None or exclude_none:
+        if dataclasses.is_dataclass(instance) and not isinstance(instance, type):
+            document = _wire_model(
+                instance,
+                frozenset(exclude) if exclude is not None else None,
+                frozenset(include) if include is not None else None,
+                exclude_none,
+            )
+        elif isinstance(instance, list):
+            document = [
+                _wire_model(
+                    item,
+                    frozenset(exclude) if exclude is not None else None,
+                    frozenset(include) if include is not None else None,
+                    exclude_none,
+                )
+                if dataclasses.is_dataclass(item) and not isinstance(item, type)
+                else _wire_value(item)
+                for item in instance
+            ]
+        else:
+            document = _wire_value(instance)
+        return json.dumps(document, **kwargs)
     return json.dumps(_wire_value(instance), **kwargs)
 
 

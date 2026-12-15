@@ -318,7 +318,14 @@ class StdlibMixin(EmitterBase):
         self.line(f"call void @{symbol_name}(i64 {length}, ptr {ptr}, ptr {symbol}, i32 {root}, ptr {slot})")
         return self._json_read(typ, slot)
 
-    def _emit_json_dumps(self, value: str, typ: dict[str, Any], flags: int = 0) -> str:
+    def _emit_json_dumps(
+        self,
+        value: str,
+        typ: dict[str, Any],
+        flags: int = 0,
+        exclude: frozenset[str] = frozenset(),
+        include: frozenset[str] = frozenset(),
+    ) -> str:
         if self._t_kind(typ) == "dynval":
             # The dynamic value's dump walks the tagged tree (issue #1267);
             # the flag word is the typed writer's (sort keys, indent), so
@@ -333,7 +340,7 @@ class StdlibMixin(EmitterBase):
             # serializes straight off the same field table the parse walks,
             # no dynval tree and no intermediate dict. The instance value is
             # already the struct pointer.
-            n = self._json_model_table(typ["name"])
+            n = self._json_model_table(typ["name"], exclude=exclude, include=include)
             self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "i32", "ptr"])
             return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}", f"i32 {flags}"])
         elemtyp2 = typ.get("elem") if isinstance(typ, dict) else None
@@ -347,7 +354,7 @@ class StdlibMixin(EmitterBase):
             # The root list-of-models dump: the seq serializes straight off
             # the element model's table, one object writer per entry.
             elemtyp = elemtyp2
-            n = self._json_model_table(elemtyp["name"])
+            n = self._json_model_table(elemtyp["name"], exclude=exclude, include=include)
             self._abi_decl("ps_json_dumps_model_list", "void", ["ptr", "ptr", "i32", "ptr"])
             modelref = f"ptr @ps.json.model.{n}"
             return self._buf_out("ps_json_dumps_model_list", [modelref, f"ptr {value}", f"i32 {flags}"])
@@ -768,7 +775,13 @@ class StdlibMixin(EmitterBase):
         self._json_union_tables[name] = str(n)
         return str(n)
 
-    def _json_model_table(self, name: str, seen: set[str] | None = None) -> str:
+    def _json_model_table(
+        self,
+        name: str,
+        seen: set[str] | None = None,
+        exclude: frozenset[str] = frozenset(),
+        include: frozenset[str] = frozenset(),
+    ) -> str:
         """The field table and descriptor of one model class, emitted once
         per module (issue #1666).
 
@@ -779,8 +792,14 @@ class StdlibMixin(EmitterBase):
         only tables, offsets and sizes."""
         if not hasattr(self, "_json_model_tables"):
             self._json_model_tables = {}
-        if name in self._json_model_tables:
-            return self._json_model_tables[name]
+        # The filtered dump of typed_dumps (the model_dump keywords): the
+        # table is the filter - excluded fields simply never enter it, so
+        # the runtime writer needs no mask machinery at all. Nested models
+        # recurse unfiltered: pydantic's flat exclude/include apply at the
+        # root, and the nested-dict filter shapes are outside the slice.
+        cache_key = (name, exclude, include)
+        if cache_key in self._json_model_tables:
+            return self._json_model_tables[cache_key]
         kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
         record = self.class_index[name]
         fields = _items(record, "fields")
@@ -795,6 +814,11 @@ class StdlibMixin(EmitterBase):
         self.json_n += 1
         entries: list[str] = []
         for index, field in enumerate(fields):
+            pyname = str(field.get("name") or "")
+            if exclude and pyname in exclude:
+                continue
+            if include and pyname not in include:
+                continue
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
             isopt = 1 if fkind == "class" and ftype.get("optional") else 0
@@ -897,7 +921,7 @@ class StdlibMixin(EmitterBase):
             f"@ps.json.model.{n} = private constant %ps.json.model "
             f"{{ ptr {table}, i32 {len(entries)}, i32 0, i64 {size} }}"
         )
-        self._json_model_tables[name] = str(n)
+        self._json_model_tables[cache_key] = str(n)
         return str(n)
 
     def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
