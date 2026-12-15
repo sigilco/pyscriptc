@@ -9,8 +9,6 @@ effectively performs.
 
 from __future__ import annotations
 
-from typing import List
-
 
 def escape(text: str) -> str:
     """markupsafe's entity substitution, the five XML entities."""
@@ -57,7 +55,7 @@ def striptags(text: str) -> str:
     return collapsed.strip()
 
 
-def join_strings(items: List[str], sep: str) -> str:
+def join_strings(items: list[str], sep: str) -> str:
     out = ""
     first = True
     for item in items:

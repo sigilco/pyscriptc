@@ -10,3 +10,5 @@ the divergence contract.
 """
 
 from jinjaot.codegen import compile_flattened, compile_template, compile_tree
+
+__all__ = ["compile_flattened", "compile_template", "compile_tree"]

@@ -1,12 +1,8 @@
 """The three-way differential: real jinja2 vs the generated code interpreted
 vs the generated code compiled - all byte-identical on pelican-shaped
 templates. Run: python tests/test_three_way.py"""
-import dataclasses
 import os
-import subprocess
 import sys
-import tempfile
-from typing import List
 
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
@@ -32,7 +28,10 @@ TEMPLATE = """<html>
 
 BASE = """<html><head><title>{% block title %}Default{% endblock %}</title></head>
 <body>{% block content %}base content{% endblock %}</body></html>"""
-CHILD = """{% extends "base.html" %}{% block title %}{{ page.title|e }}{% endblock %}{% block content %}{% for item in items %}<p>{{ item }}</p>{% endfor %}{% endblock %}"""
+CHILD = (
+    '{% extends "base.html" %}{% block title %}{{ page.title|e }}{% endblock %}'
+    '{% block content %}{% for item in items %}<p>{{ item }}</p>{% endfor %}{% endblock %}'
+)
 
 
 class NS:

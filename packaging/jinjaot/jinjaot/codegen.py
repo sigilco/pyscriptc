@@ -25,7 +25,7 @@ class Unsupported(Exception):
     pass
 
 
-def _expr(node: nodes.Node, ctx: "Gen") -> str:
+def _expr(node: nodes.Node, ctx: Gen) -> str:
     if isinstance(node, nodes.Const):
         if isinstance(node.value, str):
             return repr(node.value)
@@ -95,7 +95,7 @@ def _cmpop(op: str) -> str:
     return table[op]
 
 
-def _filter(node: nodes.Filter, ctx: "Gen") -> str:
+def _filter(node: nodes.Filter, ctx: Gen) -> str:
     inner = _expr(node.node, ctx)
     name = node.name
     if name in ("e", "escape"):
@@ -264,7 +264,7 @@ def resolve_inheritance(source: str, loader, env: jinja2.Environment | None = No
     parent_tree = env.parse(parent_flat)
 
     def merge(node_list: list) -> None:
-        for i, node in enumerate(node_list):
+        for node in node_list:
             if isinstance(node, nodes.Block) and node.name in blocks:
                 override = blocks[node.name]
                 node.body = list(override.body)
