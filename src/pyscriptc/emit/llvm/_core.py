@@ -19,7 +19,6 @@ from pyscriptc.emit._ir import (
     _opt_str,
     _record,
     _return_type,
-    _safe,
     _type_of,
     standalone_entry,
 )
