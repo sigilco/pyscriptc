@@ -43,10 +43,10 @@ def pcm16_of_wav(wav: bytes) -> bytes:
     # between fmt and data): walk the chunks honestly.
     pos = 12
     while pos + 8 <= len(wav):
-        tag = wav[pos:pos + 4]
-        size = struct.unpack("<I", wav[pos + 4:pos + 8])[0]
+        tag = wav[pos : pos + 4]
+        size = struct.unpack("<I", wav[pos + 4 : pos + 8])[0]
         if tag == b"data":
-            return wav[pos + 8:pos + 8 + size]
+            return wav[pos + 8 : pos + 8 + size]
         pos += 8 + size + (size & 1)
     raise ValueError("whisperio: no data chunk in the wav")
 

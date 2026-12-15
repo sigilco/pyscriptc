@@ -43,13 +43,14 @@ def transcribe_raw(model_path: str, pcm: bytes) -> bytes:
         _LIB = _load()
         _LIB.ps_whisper_transcribe_shim.restype = ctypes.c_void_p
         _LIB.ps_whisper_transcribe_shim.argtypes = [
-            ctypes.c_char_p, ctypes.c_char_p, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64),
+            ctypes.c_char_p,
+            ctypes.c_char_p,
+            ctypes.c_int64,
+            ctypes.POINTER(ctypes.c_int64),
         ]
         _LIB.ps_whisper_transcribe_free.argtypes = [ctypes.c_void_p]
     out_len = ctypes.c_int64(0)
-    ptr = _LIB.ps_whisper_transcribe_shim(
-        model_path.encode("utf-8"), pcm, len(pcm), ctypes.byref(out_len)
-    )
+    ptr = _LIB.ps_whisper_transcribe_shim(model_path.encode("utf-8"), pcm, len(pcm), ctypes.byref(out_len))
     if not ptr:
         raise ValueError("whisperio_low: the shim answered null")
     try:
