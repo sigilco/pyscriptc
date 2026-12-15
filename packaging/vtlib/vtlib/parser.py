@@ -18,8 +18,8 @@ same corpus through both and diffs the screen state byte-for-byte):
 - charset designation only applies when not in UTF-8 mode
 """
 
-from .control import BEL, BS, CAN, CR, CSI_C1, DEL, ESC, FF, HT, LF, NUL, OSC_C1, SI, SO, SP, SUB, VT
 from ._tables import _BASIC, _CSI, _ESCAPE, _SHARP
+from .control import BEL, CSI_C1, ESC, OSC_C1, SI, SO, SP
 from .terminal import Terminal
 
 # Parser states - the flattened form of pyte's generator suspension
@@ -32,10 +32,6 @@ STATE_SHARP: int = 4  # ESC # <one more char>
 STATE_CHARSET_PCT: int = 5  # ESC % <one more char>
 STATE_CHARSET_DESIGNATE: int = 6  # ESC ( or ) <one more char>
 STATE_CSI_DOLLAR: int = 7  # CSI ... $ - swallow one more, abort
-
-
-
-
 
 
 ALLOWED_IN_CSI: str = "\x07\x08\x09\x0a\x0b\x0c\x0d"  # BEL BS HT LF VT FF CR - control.py values inlined, see #1939
