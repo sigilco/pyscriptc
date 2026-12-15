@@ -282,3 +282,55 @@ r: Nope = 5
 """
     )
     assert "the annotation Nope names a type that is not lowered" in {f["message"] for f in mod["fences"]}
+
+
+def test_script_mutation_read_in_a_function_fences_at_the_binding() -> None:
+    """Issue #1892: the hidden scan must count Stores, not mere reads - a
+    function that reads a script-mutated module name is exactly the case
+    the binding-site fence exists for, and the compile must raise it
+    instead of lowering uninitialized memory (the segfault repro)."""
+    mod = lower_source(
+        """
+LAT1: str = ""
+for _c in range(3):
+    LAT1 = LAT1 + "x"
+
+def main() -> None:
+    print(LAT1)
+
+main()
+"""
+    )
+    assert any("binds inside the script body" in fence["message"] for fence in mod["fences"])
+
+
+def test_function_local_shadow_store_still_keeps_the_constant() -> None:
+    """The scan's Store filter preserves the shadowing case: a function
+    that BINDS the name locally does hide it, so an unmutated module
+    constant stays a constant and nothing fences."""
+    mod = lower_source(
+        """
+X = 1
+
+def f() -> int:
+    X = 2
+    return X
+
+print(f())
+"""
+    )
+    assert mod["fences"] == []
+
+
+def test_script_mutation_read_only_in_the_entry_still_lowers() -> None:
+    """The positive case: script-mutated, read only inside the entry
+    itself - no invisible read, no fence."""
+    mod = lower_source(
+        """
+count = 0
+for i in range(3):
+    count = count + 1
+print(count)
+"""
+    )
+    assert mod["fences"] == []

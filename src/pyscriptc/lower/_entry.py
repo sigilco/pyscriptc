@@ -185,7 +185,17 @@ class EntryMixin:
         hidden: set[str] = set()
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                hidden.update(n.id for n in ast.walk(stmt) if isinstance(n, ast.Name) and n.id in bound)
+                # Only a Store inside the def/class hides the module name -
+                # a mere read (issue #1892: `print(LAT1)` in main) must not
+                # exile the binding from the entry diversion, or the first
+                # literal stays a reified constant while the entry writes
+                # through a slot that never initializes, and the lowered
+                # loop reads uninitialized memory.
+                hidden.update(
+                    n.id
+                    for n in ast.walk(stmt)
+                    if isinstance(n, ast.Name) and n.id in bound and isinstance(n.ctx, (ast.Store, ast.Del))
+                )
         mutated: set[str] = set()
         prebound: set[str] = set()
         if self._script_line is not None:
@@ -229,6 +239,18 @@ class EntryMixin:
             # may stay a module constant; a later store still diverts it.
             if count > (0 if name in prebound or name not in constant_initial else 1):
                 mutated.add(name)
+        # Erased typing constructs never divert: a TypeVar or type-alias
+        # assignment has no runtime meaning, so there is nothing for the
+        # entry to execute - the erasure binds the name in the typing
+        # namespace and the statement vanishes. Diverting one double-binds
+        # it (iniconfig's `_D`/`_T`, read by method annotations, which the
+        # store-only hidden scan no longer exiles: the diversion was wrong
+        # even when reads hid it, just unreachable).
+        for stmt in live:
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name):
+                target = stmt.targets[0].id
+                if target in mutated and self._typevar_call(stmt.value) is not None:
+                    mutated.discard(target)
         return mutated - hidden
 
     def _entry_function(self, stmts: list[ast.stmt], functions: list[ast.FunctionDef]) -> list[ast.FunctionDef]:

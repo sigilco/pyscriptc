@@ -1,14 +1,14 @@
 {
   "schema": "1",
   "generated": "2026-11-28",
-  "commit": "c7f48c3e61f5ec66b236f33ac067f8a703d2bf0c",
+  "commit": "7bd3f6847570a98be54f0b392c0a66e83f7ac570",
   "sources": {
     "corpus": "benchmarks/real_scripts/scripts",
     "report": "benchmarks/real_scripts/REPORT.md"
   },
   "summary": {
     "scripts": 39,
-    "total_fences": 36,
+    "total_fences": 37,
     "unique_codes": [
       "PS1001",
       "PS1003",
@@ -179,6 +179,12 @@
           "construct": "`zip()` of nested list",
           "code": "PS2002",
           "diagnostic": "zip() of list[list[str]] is not lowered"
+        },
+        {
+          "module": "builtins",
+          "construct": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
+          "code": "PS2002",
+          "diagnostic": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
         },
         {
           "module": "builtins",
