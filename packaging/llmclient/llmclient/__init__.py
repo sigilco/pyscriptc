@@ -312,6 +312,62 @@ def _complete_once(route: Route, key: str, messages: List[Message], model: str) 
     raise ValueError(f"llmclient: dialect {route.dialect!r} is not implemented yet")
 
 
+@dataclasses.dataclass
+class _ModelRow:
+    id: str = ""
+
+
+@dataclasses.dataclass
+class _ModelList:
+    data: List[_ModelRow] = dataclasses.field(default_factory=list)
+
+
+def list_models(model: str, api_key: str = "") -> List[str]:
+    """Runtime model discovery off the provider's `/models` endpoint.
+
+    Discovery of models-as-data was never under the closed-world rule -
+    a static binary fetching and typed-parsing a JSON document is the
+    most compilable thing there is. The openai dialect's `/models` shape
+    is what every openai-compatible endpoint answers; anthropic speaks
+    its own `/v1/models` with the same row shape.
+    """
+    route = resolve(model)
+    key = api_key or os.environ.get(route.env_var, "")
+    if not key:
+        raise ValueError(f"llmclient: no key for {route.provider}; set {route.env_var}")
+    if route.dialect == "anthropic":
+        url = route.base.rstrip("/") + "/v1/models"
+        text = _post_anthropic_get(url, key)
+    else:
+        url = route.base.rstrip("/") + "/models"
+        text = _get_openai(url, key)
+    document = typed_loads(_ModelList, text)
+    out: List[str] = []
+    for row in document.data:
+        out.append(row.id)
+    return out
+
+
+def _get_openai(url: str, key: str) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={"authorization": "Bearer " + key},
+        method="GET",
+    )
+    resp = urllib.request.urlopen(req)
+    return resp.read().decode("utf-8")
+
+
+def _post_anthropic_get(url: str, key: str) -> str:
+    req = urllib.request.Request(
+        url,
+        headers={"x-api-key": key, "anthropic-version": "2023-06-01"},
+        method="GET",
+    )
+    resp = urllib.request.urlopen(req)
+    return resp.read().decode("utf-8")
+
+
 def complete(model: str, messages: List[Message], api_key: str = "", max_retries: int = 2) -> Response:
     """One non-streaming completion through the resolved dialect.
 
