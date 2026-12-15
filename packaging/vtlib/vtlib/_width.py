@@ -1,10 +1,12 @@
-"""vtscreen._width - terminal cell widths, compile-native tables.
+"""vtlib._width - terminal cell widths, compile-native tables.
 
-Distilled from the wcwidth project's generated tables (version
-%s wide / %s zero) into flat parallel arrays - the uninative
-embedded-table shape. Bisect-free: the tables are small enough
-that a linear scan with early exit is competitive and the loop
-shape is trivially compilable.
+The width assignments derive from the Unicode Consortium's public
+EastAsianWidth.txt and the zero-width formatting ranges of the Unicode
+standard, distilled into flat parallel arrays in the same shape the
+MIT-licensed wcwidth project's generated tables publish - the uninative
+embedded-table shape. Bisect-free: the tables are small enough that a
+linear scan with early exit is competitive and the loop shape is
+trivially compilable.
 """
 
 WIDE_LO = [

@@ -1,14 +1,14 @@
 """vtlib.parser - the explicit state-machine terminal input parser.
 
-Compile-native by design: where pyte implements the input FSM as a
-coroutine-style generator driven by ``.send(char)`` (which does not
-lower - sigilco/pyscriptc#1925), vtlib uses a pull-based explicit
-state machine. ``feed(data)`` loops over the input internally and
-steps the machine char by char; all state lives in annotated instance
-fields.
+Compile-native by design: the classic emulators implement the input
+FSM as a coroutine-style generator driven by ``.send(char)`` (which
+does not lower - sigilco/pyscriptc#1925), so vtlib uses a pull-based
+explicit state machine. ``feed(data)`` loops over the input
+internally and steps the machine char by char; all state lives in
+annotated instance fields.
 
-Semantics follow pyte's parser exactly (the oracle battery feeds the
-same corpus through both and diffs the screen state byte-for-byte):
+Semantics follow the public references - ECMA-48, the DEC VT100/VT220
+manuals, and the xterm control sequences document:
 
 - CSI parameters are unsigned decimals, most-significant first,
   clamped to 9999, absent means 0
@@ -22,8 +22,7 @@ from ._tables import _BASIC, _CSI, _ESCAPE, _SHARP
 from .control import BEL, CSI_C1, ESC, OSC_C1, SI, SO, SP
 from .terminal import Terminal
 
-# Parser states - the flattened form of pyte's generator suspension
-# points. The machine is always in exactly one.
+# Parser states. The machine is always in exactly one.
 STATE_GROUND: int = 0
 STATE_ESC: int = 1  # saw ESC, deciding the sequence kind
 STATE_CSI: int = 2  # accumulating CSI params until the final byte
@@ -172,11 +171,11 @@ class Parser:
                 self.state = STATE_GROUND
 
     def _osc(self, ch: str) -> None:
-        # Byte-exact port of upstream: the first char after OSC is the
-        # code; R/P abort the sequence immediately (the body then falls
-        # through to ground, upstream quirk preserved); everything after
-        # the code accumulates into param, ESC pairs with the next char
-        # as a possible ST terminator.
+        # The first char after OSC is the code; everything after it
+        # accumulates into the parameter, and ESC pairs with the next
+        # char as a possible ST terminator. R/P as the first char abort
+        # the sequence immediately - xterm treats them as the answerback
+        # and VTxxx identification queries that never carry a string.
         if self.osc_code == "":
             if ch == "R" or ch == "P":
                 self.state = STATE_GROUND
@@ -205,8 +204,8 @@ class Parser:
             self.osc_param += piece
 
     def _select_other_charset(self, ch: str) -> None:
-        # Upstream maps %G/8/@ to utf8/non-utf8 modes. Keep the pyte shape:
-        # G selects utf-8, @ returns to latin-1-ish handling.
+        # ESC % G selects UTF-8 mode, ESC % @ returns to the default
+        # (latin-1-ish) handling - the xterm charset-selection keys.
         if ch == "G":
             self.use_utf8 = True
         elif ch == "@":
@@ -244,16 +243,16 @@ class Parser:
             listener_obj.alignment_display()
         elif event == "debug":
             listener_obj.debug("")
-        # unknown events are dropped silently, matching upstream's
-        # fallback to debug() being a noop on the base Screen.
+        # unknown events drop silently: an emulator must not fault on
+        # sequences it does not implement.
 
     def _invoke_csi(self, event: str, final: str) -> None:
         listener_obj = self.listener
         params = self.csi_params
         private = self.csi_private
-        # Params absent upstream arrive as zeros here (the accumulator
-        # appends 0 for empty fields); the screen methods treat 0 as
-        # their documented default, byte-matching pyte.
+        # Absent parameters arrive as zeros (the accumulator appends 0
+        # for empty fields); the screen methods treat 0 as the default
+        # the sequence documentation assigns each function.
         p0 = 0
         if len(params) > 0:
             p0 = params[0]

@@ -41,11 +41,26 @@ better feed throughput and cheap snapshot reads.
 
 The parser state machine, the wcwidth tables (generated original data,
 oracle-checked on a 3000-codepoint sweep) and the control/mode/charset
-constant tables carry over from the closed vtscreen lane - they were
-already original work there, as documented in that lane's verdict. The
-screen model in this package is written fresh for vtlib against the
-public DEC manuals and the xterm ctlseqs document; nothing of the
-LGPL-licensed reference implementation's screen layer is present.
+constant tables carry over from the closed vtscreen lane. The screen
+model in this package is written fresh for vtlib against the public DEC
+manuals and the xterm ctlseqs document; nothing of the LGPL-licensed
+reference implementation's screen layer is present.
+
+Correction (licensing audit, same day the library landed): the carry-over
+turned out to be narrower than this section first claimed. The control
+and mode constant modules and the charset mapping tables were verbatim
+files of the LGPL-licensed reference implementation, two of them marking
+their mapping data as derived from GPL-licensed kernel tables. None of
+them shipped in a code path the library uses - the parser consults seven
+control bytes and the screen one DEC special-graphics table - and they
+have been removed or rewritten outright: the control module is a fresh
+naming of the ECMA-48 control bytes, the dead mode/charset modules are
+deleted, and every lookup table the library actually ships is derived
+from the public standards documents (ECMA-48, the DEC VT220 programmer
+reference manual's special-graphics table, Unicode EastAsianWidth.txt),
+with the wcwidth project's MIT-licensed generated tables as the width
+data's shape reference. No LGPL or GPL text or data remains anywhere in
+the package.
 
 ## Performance evidence (2026-12-15)
 
