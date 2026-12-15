@@ -46,6 +46,19 @@ The LLVM backend stores an `int` in `i64` when the value fits. Overflow uses `ll
 
 The lowered standard library is a closed surface inside each module, not the whole module. `functools.reduce` lowers. `functools.partial` does not. The generated list is [`.agents/docs/support/supported.md`](.agents/docs/support/supported.md), and the user-facing summary is the [support model](docs/guide/support-model.md). The file map for changing it is [`.agents/docs/map.md`](.agents/docs/map.md). Planning lives in the GitHub milestones and the project board.
 
+## Compile-time evaluation
+
+`src/pyscriptc/ctfe.py` is the one algebra for compile-time answers. pyscriptc used to hand-implement constant evaluation as special cases per position: the static fold of builtin calls, the module-scope constant folder, the argparse constant resolver, the dataclass flag reader. ctfe consolidates them: the evaluator reads the dict IR the lowering pipeline already produces and executes it when every input is a closed constant, so there is exactly one implementation of what `1 + 2` means.
+
+The design commitments:
+
+- **The evaluated language is the pyscriptc subset, not Python.** No second semantics.
+- **Fence-on-unknown, never a miscompile.** Every node shape outside the evaluated set, and every operation whose CPython answer the subset cannot reproduce exactly, returns the MISSING sentinel. A missed fold is a runtime computation with the same answer; a wrong fold is a miscompile.
+- **No error folding.** An operation that raises at runtime must raise at runtime, because the exception can be caught, so folding it into a compile-time answer would change the program.
+- **i64 fidelity.** Int algebra folds only when the result fits the subset's i64, where CPython bigint semantics and machine arithmetic agree exactly.
+
+Phase 1 (#1773) is the scalar algebra: const nodes, unary operators, numeric binary operators, comparisons, str/bytes concat. Phase 2 (#1774) executes statement lists over the dict IR: loops with unrolled temporaries and `break` as flag assignments, which is what lets frozen module-level computation (decorator and class-token folds in `lower/_decfold.py`) dissolve at compile time. `materialize` splices an evaluated Python value back into IR nodes regardless of who computed it, which is the mechanism behind compile-time embedded data tables (the unidecode lane embeds 47k entries this way). What remains open: completing the evaluator over the full expression set, and the `__set_name__`/descriptor protocols, the named gate for the showcase-tier migrations (#1917, #1920).
+
 ## Native libraries
 
 A third-party `.so` from a wheel exports `PyInit_<module>`. That symbol builds a module of Python objects. The small runtime cannot call it. Two shapes work:
@@ -160,6 +173,7 @@ flowchart TB
 | typefacts.py | 1594 | checker-facts seam into lowering | owned | lower/ | all | tests/test_typefacts* | tracks checker output shape | none |
 | lower/ (9 files) | 14388 | ast to JSON IR, subset fences | owned | cli, package.py | all | tests/test_lower*, fences | largest owned surface; tracks CPython grammar | none (CPython ast is the input) |
 | restlower/ (~30 files) | 6470 | per-module stdlib lowering | owned | lower/_stdlib.py | all | tests/test_stdlib_* | grows with stdlib queue | none |
+| ctfe.py | 1070 | compile-time evaluation over the dict IR: scalar algebra (phase 1), statement execution (phase 2), the materialize splice | owned | lower/_decfold.py, lower/_stdlib.py, lower/_annotations.py | all | tests/test_ctfe* | one algebra consumed by every constant position; fence-on-unknown | none |
 | coro.py | 2222 | generators and async def to frames | owned | lower/ | all | tests/test_coro_* | closure/frame semantics | none |
 | ir.py, irverify.py, tirhash.py | 1066 | JSON IR schema, verify, stable hash | owned | emit/, benchmarks | all | tests/test_tirhash, tir-hashes.yml | low | none |
 | emit/llvm/ (11 files) | 4391 | textual LLVM IR emission | owned | _driver.py | all | tests/test_emitter_goldens.py golden corpus | ABI and LLVM text drift | none (LLVM is the target) |
@@ -247,7 +261,7 @@ flowchart TB
 - Float printing: ps_rt.c ps_f64_str is a shortest-round-trip search over libc snprintf with strtod verification, not Ryu/Grisu; results depend on libc quality.
 - Bigint: there is no owned bigint; ints are i64 with overflow traps (PS3002), and bigint falls to the boxed/island tier (tests/test_fallback_bigint.py). If a native bigint is ever wanted, libtommath (public domain/Unlicense, C, maintained: verified) or GMP (LGPL-3/GPL-2 dual, C: unverified) or mpdecimal (BSD-2, already inside the PBS pack: verified) are the candidates.
 - Hashing: container hashing is FNV-1a plus a splitmix64 finalizer inside ps_rt.c, not SipHash; DoS resistance differs from CPython. siphash (reference impl, CC0/public domain: unverified) or xxHash (BSD-2, C, maintained: verified) are candidates if that ever matters.
-- GC/memory: the runtime has no refcounts and no GC by design (arena/free-list plus exit registry). Boehm bdwgc (MIT-style, C, maintained: verified) is the standard candidate if GC is ever wanted; trade-off: conservative collection changes the whole allocation contract.
+- GC/memory: the runtime today has no refcounts and no GC by design (arena/free-list plus exit registry); allocation is leak-tolerant malloc, which is correct for the short-lived scripts of the early subset but unbounded for long-running shapes. The exploration in #1861 concluded refcounting is the right primary direction, because Python semantics ARE refcounting semantics: deterministic `__del__`, `sys.getrefcount`, destructor ordering are observable behavior a byte-exact brand cannot give up. ARC insertion is a solved compiler problem (Swift-style ARC plus release elision) and is WASI-compatible with zero stack scanning. Cycles leak-with-watermark initially, with the CPython trial-deletion cycle detector as the specified followup. Boehm bdwgc is demoted to stopgap-only: conservative collection is non-deterministic finalization, which diverges from CPython, and WASI stack scanning is unsolved. The spike (#1861) measures incref/decref insertion cost on one object class before the direction commits.
 - TLS: already delegated to vendored, pinned mbedTLS on the netnative-tls branch; on master there is no owned TLS.
 - Event loop: ps_loop.c plus the branch poller/select are owned; libuv is the obvious maintained candidate but is much heavier than the current 1700-line stack.
 - Date/time: naive arithmetic only, no IANA tz database; the risk arrives with zoneinfo, which does not exist yet.
