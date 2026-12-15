@@ -782,7 +782,13 @@ PsHttpResp *ps_http_request(
             ps_httpstream_close(stream);
             char msg[128];
             snprintf(msg, sizeof msg, "HTTP Error %d", status_copy);
-            ps_raise_cstr(code, msg);
+            /* The payload record the field reads dereference (#1896): status
+               is the first i64 field of the synthetic layout. */
+            PsExc *exc = ps_exc_make_cstr(code, msg);
+            if (exc->payload != NULL) {
+                *(int64_t *)exc->payload = (int64_t)status_copy;
+            }
+            ps_raise_exc(exc);
         }
         return out;
     }
@@ -863,7 +869,13 @@ PsHttpResp *ps_http_request(
         }
         char msg[128];
         snprintf(msg, sizeof msg, "HTTP Error %d", status);
-        ps_raise_cstr(code, msg);
+        /* The payload record the field reads dereference (#1896): status
+           is the first i64 field of the synthetic layout. */
+        PsExc *exc = ps_exc_make_cstr(code, msg);
+        if (exc->payload != NULL) {
+            *(int64_t *)exc->payload = (int64_t)status;
+        }
+        ps_raise_exc(exc);
     }
     return out;
 }

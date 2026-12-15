@@ -190,6 +190,7 @@ typedef struct PsUserExc {
     int32_t code;
     int32_t parent;
     const char *name;
+    int32_t payload_size;
 } PsUserExc;
 static PsUserExc ps_user_exc[PS_USER_EXC_MAX];
 static int32_t ps_user_exc_n;
@@ -244,6 +245,15 @@ static PsExc *ps_exc_new(int32_t code) {
     e->message.data = calloc(256, 1);
     if (e->message.data == NULL) {
         abort();
+    }
+    if (code >= PS_USER_BASE) {
+        int32_t index = code - PS_USER_BASE;
+        if (index < ps_user_exc_n && ps_user_exc[index].payload_size > 0) {
+            e->payload = calloc(1, (size_t)ps_user_exc[index].payload_size);
+            if (e->payload == NULL) {
+                abort();
+            }
+        }
     }
     return e;
 }
@@ -753,6 +763,21 @@ int32_t ps_exc_isa(int32_t raised, int32_t wanted) {
     return 0;
 }
 
+/* The synthetic exception layouts of stdmore.py's CLASS_FIELDS: the
+   compiler emits the instance record as a plain struct of the fields in
+   declaration order - an int field is one i64, a str or bytes field one
+   %ps.buf of 16 bytes - so a runtime raise can build the record the field
+   reads dereference (#1896). The sizes carry slack over the exact layout;
+   the record is zeroed, so a field the raise site does not fill reads as
+   the empty value. HTTPError is { i64 status, ps.buf headers, ps.buf body }:
+   status at offset 0, exactly 40 bytes. */
+static int32_t ps_exc_synthetic_payload_size(const char *name) {
+    if (strcmp(name, "HTTPError") == 0) {
+        return 64;
+    }
+    return 0;
+}
+
 /* Register a user exception class: its code, its parent code and its name.
    The emitted module init calls this once per user class, so a user class
    matches `except Exception` and `except <its builtin base>` by walking the
@@ -771,6 +796,7 @@ void ps_exc_register(int32_t code, int32_t parent, const char *name) {
     ps_user_exc[index].code = code;
     ps_user_exc[index].parent = parent;
     ps_user_exc[index].name = name;
+    ps_user_exc[index].payload_size = ps_exc_synthetic_payload_size(name);
 }
 
 int32_t ps_exc_code_by_name(const char *name) {
@@ -842,11 +868,18 @@ __attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char
     ps_raise_cstr(ps_os_error_code(err), msg);
 }
 
-__attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg) {
+/* The construction half of ps_raise_cstr, exposed so a raise site that
+   knows exception fields can fill the payload before delivering (#1896):
+   ps_raise_cstr is noreturn, so nothing after it can run. */
+PsExc *ps_exc_make_cstr(int32_t code, const char *msg) {
     PsExc *e = ps_exc_new(code == 0 ? PS_RUNTIME : code);
     snprintf(e->message.data, 256, "%s", msg);
     e->message.len = (int64_t)strlen(e->message.data);
-    ps_current = e;
+    return e;
+}
+
+__attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg) {
+    ps_current = ps_exc_make_cstr(code, msg);
     ps_deliver();
 }
 
