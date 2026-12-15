@@ -1,0 +1,30 @@
+# pyscriptc-capstone: disassembly over vendored capstone.
+#
+# The surface is one coarse crossing per buffer:
+#
+#   disassemble_raw(arch, mode, addr, code) -> bytes   the instruction rows
+#                                                      ('T'-prefixed) or an
+#                                                      error ('E'-prefixed)
+#
+# capstone is vendored as a prebuilt static archive under vendor/
+# (capstone-engine/capstone, BSD-3) so the adapter links with no system
+# dependency. Pure C - no C++ runtime archives needed, unlike the STT lane.
+
+[manifest]
+module = "capstoneio_low"
+ps_abi = 1
+format = 1
+include_dirs = ["vendor/include"]
+libs = ["m", "pthread"]
+
+[[source]]
+path = "ps_ffi_capstone.c"
+
+[[source]]
+objects = ["vendor/lib/libcapstone.a"]
+
+[[fn]]
+name = "disassemble_raw"
+py = "(arch: int, mode: int, addr: int, code: bytes) -> bytes"
+c_symbol = "ps_capstone_disassemble"
+abi = "ps_capstone_disassemble"

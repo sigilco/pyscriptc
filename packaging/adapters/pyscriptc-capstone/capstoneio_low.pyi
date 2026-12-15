@@ -1,0 +1,3 @@
+"""The pyscriptc-capstone surface: one-call buffer disassembly over capstone."""
+
+def disassemble_raw(arch: int, mode: int, addr: int, code: bytes) -> bytes: ...
