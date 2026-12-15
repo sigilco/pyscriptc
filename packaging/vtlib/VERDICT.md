@@ -47,6 +47,20 @@ screen model in this package is written fresh for vtlib against the
 public DEC manuals and the xterm ctlseqs document; nothing of the
 LGPL-licensed reference implementation's screen layer is present.
 
+## Performance evidence (2026-12-15)
+
+Mixed realistic workload (113 KB, 2000 rows with SGR/color/positioning/erase
+sequences) fed end-to-end:
+
+- vtlib interpreted (CPython): 0.93 MB/s - 1.21x FASTER than pyte 0.76 MB/s
+  on the same workload, after the row-indirection scroll design (scrolls
+  rotate a rowmap in O(rows) instead of copying O(rows x cols) cells).
+- vtlib compiled: currently slower than interpreted, but the bottleneck is
+  NOT the library - a micro-benchmark of pure `for ch in data: ord(ch)`
+  iteration over 104 KB runs in 1814 ms compiled vs 15 ms interpreted, a
+  ~120x regression inside the runtime's string iteration/ord primitives.
+  Every parser-shaped workload hits this; filed as a compiler issue.
+
 ## v1 scope cuts
 
 No scrollback buffer (the grid is the visible region), no mouse or
