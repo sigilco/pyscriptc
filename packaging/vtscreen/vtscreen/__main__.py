@@ -1,9 +1,9 @@
 """The compiled-binary oracle replay: the same corpus as the interpreted
 battery, emitted as a deterministic digest the harness diffs against the
-ptylib-interpreted run (itself byte-exact with real pyte)."""
+vtscreen-interpreted run (itself byte-exact with real pyte)."""
 
-from ptylib import Screen, Stream
-from ptylib.screens import cursor_xy
+from vtscreen import Screen, Stream
+from vtscreen.screens import cursor_xy
 
 CORPUS = [
     "hello world",

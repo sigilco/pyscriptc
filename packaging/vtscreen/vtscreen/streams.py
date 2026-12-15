@@ -1,4 +1,4 @@
-"""ptylib.streams - the input facade.
+"""vtscreen.streams - the input facade.
 
 ``Stream`` pairs a parser with a screen; ``feed`` pushes input through
 the state machine. The shape mirrors pyte's use pattern so consumers

@@ -1,4 +1,4 @@
-"""ptylib._width - terminal cell widths, compile-native tables.
+"""vtscreen._width - terminal cell widths, compile-native tables.
 
 Distilled from the wcwidth project's generated tables (version
 %s wide / %s zero) into flat parallel arrays - the uninative

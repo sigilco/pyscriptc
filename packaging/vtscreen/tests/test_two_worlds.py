@@ -15,7 +15,7 @@ import pytest
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "ptylib-bin"
+BIN = HERE / "vtscreen-bin"
 
 
 def _compiled_binary() -> None:
@@ -23,8 +23,8 @@ def _compiled_binary() -> None:
         return
     prog = Path(tempfile.mkdtemp(prefix="ptyprog_")) / "ptyprog"
     prog.mkdir()
-    shutil.copytree(PKG / "ptylib", prog / "ptylib")
-    shutil.copy(PKG / "ptylib" / "__main__.py", prog / "__main__.py")
+    shutil.copytree(PKG / "vtscreen", prog / "vtscreen")
+    shutil.copy(PKG / "vtscreen" / "__main__.py", prog / "__main__.py")
     out = subprocess.run(
         [
             sys.executable,
@@ -49,7 +49,7 @@ def test_corpus_byte_identical_both_worlds() -> None:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PKG)
     py_out = subprocess.run(
-        [sys.executable, "-m", "ptylib"],
+        [sys.executable, "-m", "vtscreen"],
         capture_output=True,
         text=True,
         env=env,
@@ -63,15 +63,15 @@ def test_corpus_byte_identical_both_worlds() -> None:
 
 
 def test_oracle_agreement_pyte() -> None:
-    """The 32-case corpus through ptylib matches real pyte byte-for-byte:
+    """The 32-case corpus through vtscreen matches real pyte byte-for-byte:
     display lines, cursor position, window title, icon name. Skips when
     pyte/wcwidth are not importable (oracle-only dependency)."""
     pyte = pytest.importorskip("pyte")
     sys.path.insert(0, str(PKG))
     import importlib
 
-    ptylib = importlib.import_module("ptylib")
-    screens = importlib.import_module("ptylib.screens")
+    vtscreen = importlib.import_module("vtscreen")
+    screens = importlib.import_module("vtscreen.screens")
 
     corpus = [
         "hello world",
@@ -99,8 +99,8 @@ def test_oracle_agreement_pyte() -> None:
         ref_stream = pyte.ByteStream(ref_screen)
         ref_stream.feed(data.encode("utf-8"))
 
-        mine_screen = ptylib.Screen(80, 24)
-        mine_stream = ptylib.Stream(mine_screen)
+        mine_screen = vtscreen.Screen(80, 24)
+        mine_stream = vtscreen.Stream(mine_screen)
         mine_stream.feed(data)
 
         assert list(mine_screen.display) == list(ref_screen.display), repr(data)

@@ -1,4 +1,4 @@
-"""ptylib - the compile-native terminal screen emulation library.
+"""vtscreen - the compile-native terminal screen emulation library.
 
 Pure-Python in every world: runs interpreted under CPython for
 debugging and lowers through pyscriptc into the static binary.

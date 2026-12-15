@@ -1,8 +1,8 @@
-"""ptylib.parser - the explicit state-machine terminal input parser.
+"""vtscreen.parser - the explicit state-machine terminal input parser.
 
 Compile-native by design: where pyte implements the input FSM as a
 coroutine-style generator driven by ``.send(char)`` (which does not
-lower - sigilco/pyscriptc#1925), ptylib uses a pull-based explicit
+lower - sigilco/pyscriptc#1925), vtscreen uses a pull-based explicit
 state machine. ``feed(data)`` loops over the input internally and
 steps the machine char by char; all state lives in annotated instance
 fields.
