@@ -118,8 +118,15 @@ class Terminal:
     saved_origin: bool
     saved_charset_active: int
     wide_pending: bool
+    sb_cap: int
+    sb_head: int
+    sb_count: int
+    sb_chars: list[str]
+    sb_fgs: list[int]
+    sb_bgs: list[int]
+    sb_attrs: list[int]
 
-    def __init__(self, cols: int, rows: int) -> None:
+    def __init__(self, cols: int, rows: int, scrollback: int = 0) -> None:
         self.cols = cols
         self.rows = rows
         n: int = cols * rows
@@ -164,6 +171,18 @@ class Terminal:
         self.saved_origin = False
         self.saved_charset_active = 0
         self.wide_pending = False
+        # Scrollback ring: rows leaving the screen top (scroll region at
+        # row 0, xterm semantics) are copied into a flat ring before the
+        # rowmap rotation recycles their physical row. Row r of the ring
+        # lives at physical slot (sb_head + r) % sb_cap, sb_cap rows of
+        # `cols` cells each; 0 disables capture entirely.
+        self.sb_cap = scrollback
+        self.sb_head = 0
+        self.sb_count = 0
+        self.sb_chars = [" "] * (scrollback * cols)
+        self.sb_fgs = [_DEFAULT_FG] * (scrollback * cols)
+        self.sb_bgs = [_DEFAULT_BG] * (scrollback * cols)
+        self.sb_attrs = [0] * (scrollback * cols)
 
     # -- read surface ------------------------------------------------
 
@@ -181,19 +200,17 @@ class Terminal:
         return Cell(self.chars[i], self.fgs[i], self.bgs[i], self.attrs[i], cont)
 
     def line_text(self, y: int) -> str:
-        row: str = ""
         base: int = self.rowmap[y] * self.cols
+        parts: list[str] = []
         for x in range(self.cols):
-            row += self.chars[base + x]
-        return row.rstrip()
+            parts.append(self.chars[base + x])
+        return "".join(parts).rstrip()
 
     def screen_text(self) -> str:
-        out: str = ""
+        lines: list[str] = []
         for y in range(self.rows):
-            out += self.line_text(y)
-            if y < self.rows - 1:
-                out += "\n"
-        return out
+            lines.append(self.line_text(y))
+        return "\n".join(lines)
 
     def dirty_rows(self) -> list[int]:
         """Rows touched since the last call; resets the dirty window."""
@@ -329,12 +346,57 @@ class Terminal:
 
     # -- scrolling ----------------------------------------------------
 
+    def _capture_row(self, phys: int) -> None:
+        if self.sb_cap == 0:
+            return
+        slot: int = 0
+        if self.sb_count < self.sb_cap:
+            slot = (self.sb_head + self.sb_count) % self.sb_cap
+            self.sb_count += 1
+        else:
+            slot = self.sb_head
+            self.sb_head = (self.sb_head + 1) % self.sb_cap
+        src: int = phys * self.cols
+        dst: int = slot * self.cols
+        for x in range(self.cols):
+            self.sb_chars[dst + x] = self.chars[src + x]
+            self.sb_fgs[dst + x] = self.fgs[src + x]
+            self.sb_bgs[dst + x] = self.bgs[src + x]
+            self.sb_attrs[dst + x] = self.attrs[src + x]
+
+    def scrollback_rows(self) -> int:
+        """Rows of scrollback currently stored; 0 when capture is off."""
+        return self.sb_count
+
+    def scrollback_cell(self, row: int, x: int) -> Cell:
+        """Cell at scrollback row, column; row 0 is the oldest stored line."""
+        if self.sb_cap == 0 or row < 0 or row >= self.sb_count:
+            return Cell(" ", _DEFAULT_FG, _DEFAULT_BG, 0, False)
+        slot: int = (self.sb_head + row) % self.sb_cap
+        i: int = slot * self.cols + x
+        return Cell(self.sb_chars[i], self.sb_fgs[i], self.sb_bgs[i], self.sb_attrs[i], False)
+
+    def scrollback_text(self, row: int) -> str:
+        """Text of one scrollback row, right-stripped like line_text."""
+        if self.sb_cap == 0 or row < 0 or row >= self.sb_count:
+            return ""
+        slot: int = (self.sb_head + row) % self.sb_cap
+        base: int = slot * self.cols
+        parts: list[str] = []
+        for x in range(self.cols):
+            parts.append(self.sb_chars[base + x])
+        return "".join(parts).rstrip()
+
     def _scroll_up(self, top: int, bottom: int) -> None:
         # Row indirection: scrolling rotates the rowmap window and the
         # physical row falling off the bottom is blanked in place. The
         # cell grid never moves, so a scroll is O(rows) swaps instead of
         # O(rows x cols) element copies.
         first: int = self.rowmap[top]
+        if top == 0:
+            # xterm semantics: lines enter scrollback when they leave the
+            # screen top; margin scrolling below row 0 never captures.
+            self._capture_row(first)
         for y in range(top, bottom):
             self.rowmap[y] = self.rowmap[y + 1]
         self.rowmap[bottom] = first
@@ -731,6 +793,7 @@ class Terminal:
 
     def resize(self, cols: int, rows: int) -> None:
         # Preserve the shared top-left window, clip the rest.
+        width_before: int = self.cols
         ncols: int = cols
         nrows: int = rows
         n: int = ncols * nrows
@@ -771,6 +834,16 @@ class Terminal:
                 kept.append(i)
         kept.sort()
         self.tabstops = kept
+        if ncols != width_before:
+            # Width changes invalidate the flat scrollback ring layout;
+            # v1 clears it rather than rewrapping. Height-only resizes
+            # keep the captured rows.
+            self.sb_head = 0
+            self.sb_count = 0
+            self.sb_chars = [" "] * (self.sb_cap * ncols)
+            self.sb_fgs = [_DEFAULT_FG] * (self.sb_cap * ncols)
+            self.sb_bgs = [_DEFAULT_BG] * (self.sb_cap * ncols)
+            self.sb_attrs = [0] * (self.sb_cap * ncols)
         self.dirty_lo = 0
         self.dirty_hi = nrows - 1
         self.version += 1
@@ -814,6 +887,9 @@ class Terminal:
         self.saved_attrs = 0
         self.saved_origin = False
         self.saved_charset_active = 0
+        # xterm semantics: a full reset clears scrollback.
+        self.sb_head = 0
+        self.sb_count = 0
         self.dirty_lo = 0
         self.dirty_hi = self.rows - 1
         self.version += 1

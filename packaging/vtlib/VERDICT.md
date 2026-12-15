@@ -76,12 +76,21 @@ sequences) fed end-to-end:
   104 KB) is gone; what remains is ordinary per-character dispatch work,
   which is library-level optimization surface, not a runtime primitive.
   The parity-or-better acceptance bar of #1933 is met in both worlds.
+- scrollback cost (2026-12-15 late, compiled, 1.1 MB scrolling-heavy
+  workload, worst case for capture since nearly every line scrolls):
+  0.39-0.64 s with or without a 1000-row ring - capture noise aside,
+  throughput stays in the 1.7-2.8 MB/s band either way, far above the
+  pyte bar. The ring copy is one O(cols) slice per scrolled line.
 
 ## v1 scope cuts
 
-No scrollback buffer (the grid is the visible region), no mouse or
-bracketed-paste reporting surface, no DECRQSS. The charset translation
-covers the DEC special-graphics set. Roadmap, not fences.
+No mouse or bracketed-paste reporting surface, no DECRQSS. The charset
+translation covers the DEC special-graphics set. Roadmap, not fences.
+Scrollback shipped in the follow-up slice: Terminal(cols, rows,
+scrollback=N) captures rows leaving the screen top into a flat ring
+(xterm semantics: capture only when the scroll region starts at row 0,
+width-changing resizes and full resets clear it), readable through
+scrollback_rows/scrollback_text/scrollback_cell.
 
 ## Compile-shape note (2026-12-15)
 
