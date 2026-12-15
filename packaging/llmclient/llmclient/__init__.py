@@ -106,8 +106,6 @@ def cost_microdollars(model: str, input_tokens: int, output_tokens: int) -> int:
     return (cin * input_tokens + cout * output_tokens) // 1000000
 
 
-
-
 def _json_escape(text: str) -> str:
     out = ""
     for ch in text:
@@ -274,7 +272,7 @@ def stream(model: str, messages: list[Message], api_key: str = "") -> Iterator[s
             continue
         if not line.startswith("data:"):
             continue
-        payload: str = line[len("data:"):].strip()
+        payload: str = line[len("data:") :].strip()
         if payload == "[DONE]":
             return
         chunk: _StreamChunk = typed_loads(_StreamChunk, payload)
