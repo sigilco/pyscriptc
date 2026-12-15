@@ -1,3 +1,4 @@
+# ruff: noqa: E501 - generated single-line data payload
 """The distilled sherlock site catalog, embedded at build time.
 
 Regenerate with `python distill_catalog.py data.json`. The catalog is

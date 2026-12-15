@@ -18,8 +18,6 @@ import urllib.error
 import urllib.request
 
 from pyscriptc import typed_loads
-from typing import Dict, List, Optional
-
 from sherlocknative._catalog import CATALOG_JSON
 
 
@@ -33,12 +31,12 @@ class SiteRow:
     errorCode: int = 0
     regexCheck: str = ""
     urlProbe: str = ""
-    errorMsg: List[str] = dataclasses.field(default_factory=list)
+    errorMsg: list[str] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
 class Catalog:
-    rows: List[SiteRow] = dataclasses.field(default_factory=list)
+    rows: list[SiteRow] = dataclasses.field(default_factory=list)
 
 
 @dataclasses.dataclass
@@ -132,7 +130,7 @@ def probe_one(row: SiteRow, username: str, timeout: int = 10) -> ProbeResult:
     return ProbeResult(site=row.name, url=url, status=verdict, http_status=status)
 
 
-def check_username(username: str, timeout: int = 10, only: Optional[List[str]] = None) -> List[ProbeResult]:
+def check_username(username: str, timeout: int = 10, only: list[str] | None = None) -> list[ProbeResult]:
     """The serial probe loop over the catalog.
 
     Sherlock probes concurrently through requests_futures; the reference
@@ -141,7 +139,7 @@ def check_username(username: str, timeout: int = 10, only: Optional[List[str]] =
     substrate conversation of its own.
     """
     catalog = load_catalog()
-    results: List[ProbeResult] = []
+    results: list[ProbeResult] = []
     for row in catalog.rows:
         if only is not None and row.name not in only:
             continue
@@ -167,10 +165,10 @@ def probe_site(site_name: str, username: str, timeout: int = 10) -> ProbeResult:
     return ProbeResult(site=site_name, url="", status="unknown", http_status=0)
 
 
-def site_names() -> List[str]:
+def site_names() -> list[str]:
     """The catalog's site names, for CLI listing and validation."""
     catalog = load_catalog()
-    names: List[str] = []
+    names: list[str] = []
     for row in catalog.rows:
         names.append(row.name)
     return names

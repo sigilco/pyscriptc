@@ -29,6 +29,7 @@ def main() -> None:
     document = json.dumps({"rows": rows}, separators=(",", ":"))
     with open("sherlocknative/_catalog.py", "w") as fh:
         fh.write('"""The distilled sherlock site catalog, embedded at build time.\n\n')
+        fh.write("# ruff: noqa: E501 - generated single-line data payload\n")
         fh.write("Regenerate with `python distill_catalog.py data.json`. The catalog is\n")
         fh.write("data, never code: one typed parse at startup, in both worlds.\n")
         fh.write('"""\n\n')
