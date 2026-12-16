@@ -18,9 +18,70 @@ manuals, and the xterm control sequences document:
 - charset designation only applies when not in UTF-8 mode
 """
 
-from ._tables import _BASIC, _CSI, _ESCAPE, _SHARP
 from .control import BEL, CSI_C1, ESC, OSC_C1, SI, SO, SP
 from .terminal import Terminal
+
+# The dispatch tables live in the module they serve: with the
+# closed-literal exemption (issue #1939) a module's own literal tables
+# stay visible to its function bodies, so the leaf-module workaround is
+# retired. Instance copies materialize per parser (see __init__); these
+# module rows are the sources.
+
+_BASIC = {
+    "\x07": "bell",
+    "\x08": "backspace",
+    "\x09": "tab",
+    "\n": "linefeed",
+    "\x0b": "linefeed",
+    "\x0c": "linefeed",
+    "\r": "carriage_return",
+    "\x0e": "shift_out",
+    "\x0f": "shift_in",
+}
+
+_ESCAPE = {
+    "c": "reset",
+    "D": "index",
+    "E": "linefeed",
+    "M": "reverse_index",
+    "H": "set_tab_stop",
+    "7": "save_cursor",
+    "8": "restore_cursor",
+}
+
+_SHARP = {
+    "8": "alignment_display",
+}
+
+_CSI = {
+    "@": "insert_characters",
+    "A": "cursor_up",
+    "B": "cursor_down",
+    "C": "cursor_forward",
+    "D": "cursor_back",
+    "E": "cursor_down1",
+    "F": "cursor_up1",
+    "G": "cursor_to_column",
+    "H": "cursor_position",
+    "J": "erase_in_display",
+    "K": "erase_in_line",
+    "L": "insert_lines",
+    "M": "delete_lines",
+    "P": "delete_characters",
+    "X": "erase_characters",
+    "a": "cursor_forward",
+    "c": "report_device_attributes",
+    "d": "cursor_to_line",
+    "e": "cursor_down",
+    "f": "cursor_position",
+    "g": "clear_tab_stop",
+    "h": "set_mode",
+    "l": "reset_mode",
+    "m": "select_graphic_rendition",
+    "n": "report_device_status",
+    "r": "set_margins",
+    "'": "cursor_to_column",
+}
 
 # Parser states. The machine is always in exactly one.
 STATE_GROUND: int = 0
