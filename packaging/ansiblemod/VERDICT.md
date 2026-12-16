@@ -36,7 +36,7 @@ path arrives as argv[1]; the module answers one JSON object on stdout
 (`changed`/`msg`/`failed` plus module keys) and exits. Nothing in that
 contract requires the AnsibleModule framework - the framework is
 convenience for interpreted modules (argument_spec validation, check-mode,
-the selinux/owner fleet), not part of the wire. And typed_loads/typed_dumps
+the selinux/owner fleet), not part of the wire. And parse/dump
 make the contract itself typed: each module declares its args as a
 dataclass, the harness emits the Result model. This is the closed-world
 rule working exactly as designed: the wire is data, never code.

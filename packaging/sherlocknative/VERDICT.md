@@ -38,7 +38,7 @@ the core loop needed invention, only respelling.
    receipt parses the status out of the exception message instead -
    exact semantics in both worlds, documented hack.
 2. **#1897** - cross-module field metadata does not export for reads
-   off a typed_loads-hydrated chain unless a constructor-path read
+   off a parse-hydrated chain unless a constructor-path read
    primes it. The receipt routes catalog access through package-side
    accessor functions (`probe_site`), which is the cleaner API anyway.
 3. Confirmed working substrate: `except urllib.error.HTTPError` catch,
@@ -49,7 +49,7 @@ the core loop needed invention, only respelling.
 
 - status-of-error-response without `.code`: parse the exception
   message digits (exact in both worlds until #1896 lands)
-- big-catalog embedding: JSON string constant + one typed_loads per
+- big-catalog embedding: JSON string constant + one parse per
   call, never a module-scope typed construction (#1892's family
   segfaults at runtime)
 - the probe seam: consumers call `probe_site(name, user)` and read

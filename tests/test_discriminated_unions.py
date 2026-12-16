@@ -139,7 +139,7 @@ def test_post_if_narrowing_flows_forward(tmp_path: Path) -> None:
 
 JSON_HEADER = """
 import json
-from pyscriptc import typed_loads, typed_dumps
+from pyscriptc import parse, dump
 from dataclasses import dataclass
 from typing import Literal
 
@@ -166,7 +166,7 @@ def test_union_field_parses_the_cat_arm(tmp_path: Path) -> None:
         "uparse_cat.py",
         JSON_HEADER
         + """
-o = typed_loads(Owner, '{"name": "ada", "pet": {"kind": "cat", "lives": 9}}')
+o = parse(Owner, '{"name": "ada", "pet": {"kind": "cat", "lives": 9}}')
 print(o.name)
 pet: Cat | Dog = o.pet
 if isinstance(pet, Cat):
@@ -183,7 +183,7 @@ def test_union_field_parses_the_dog_arm(tmp_path: Path) -> None:
         "uparse_dog.py",
         JSON_HEADER
         + """
-o = typed_loads(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+o = parse(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
 pet: Cat | Dog = o.pet
 if isinstance(pet, Dog):
     print("dog", pet.barks)
@@ -199,8 +199,8 @@ def test_union_field_dumps_round_trips(tmp_path: Path) -> None:
         "udumps.py",
         JSON_HEADER
         + """
-o = typed_loads(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
-print(typed_dumps(o))
+o = parse(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+print(dump(o))
 """,
     )
     assert got[0] == b'{"name": "ada", "pet": {"kind": "dog", "barks": true}}\n'
@@ -213,7 +213,7 @@ def test_union_field_rejects_an_unknown_discriminator(tmp_path: Path) -> None:
         "ureject.py",
         JSON_HEADER
         + """
-o = typed_loads(Owner, '{"name": "ada", "pet": {"kind": "fish", "lives": 9}}')
+o = parse(Owner, '{"name": "ada", "pet": {"kind": "fish", "lives": 9}}')
 print("never")
 """,
     )
@@ -227,7 +227,7 @@ def test_union_field_rejects_a_missing_discriminator(tmp_path: Path) -> None:
         "umissing.py",
         JSON_HEADER
         + """
-o = typed_loads(Owner, '{"name": "ada", "pet": {"lives": 9}}')
+o = parse(Owner, '{"name": "ada", "pet": {"lives": 9}}')
 print("never")
 """,
     )
@@ -241,7 +241,7 @@ def test_union_field_honors_arm_constraints(tmp_path: Path) -> None:
         "uconstr.py",
         """
 import json
-from pyscriptc import typed_loads, typed_dumps
+from pyscriptc import parse, dump
 from dataclasses import dataclass
 from typing import Literal
 
@@ -263,7 +263,7 @@ class Owner:
 # The dog arm parses, then the cat-only literal would be nonsense: this
 # input is a valid dog, which must validate clean (the tag dispatch picks
 # the right arm's checks).
-o = typed_loads(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
+o = parse(Owner, '{"name": "ada", "pet": {"kind": "dog", "barks": true}}')
 print("valid")
 """,
     )

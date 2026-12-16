@@ -1,7 +1,7 @@
 """Codemod: the annotation-magic typed-parse spellings migrate to the
 explicit compat layer.
 
-`x: Model = json.loads(text)` becomes `x = typed_loads(Model, text)` —
+`x: Model = json.loads(text)` becomes `x = parse(Model, text)` —
 the annotation binding was the one construct CPython semantics cannot
 see, and the explicit spelling carries the type as an ordinary argument.
 `json.dumps(model)` on a model-typed value is the human's rewrite, not
@@ -9,8 +9,8 @@ the codemod's: the write side needs type knowledge the source does not
 carry, so this pass rewrites only the load shape and reports the dump
 sites for manual review.
 
-Usage: python3 scripts/migrate_typed_loads.py FILE... — rewrites in
-place, adds the `from pyscriptc import typed_loads` import when one of
+Usage: python3 scripts/migrate_parse.py FILE... — rewrites in
+place, adds the `from pyscriptc import parse` import when one of
 the rewrites lands and the import is missing, and prints one line per
 rewritten site.
 """
@@ -74,7 +74,7 @@ def rewrite(source: str) -> tuple[str, list[str]]:
             continue
         doc_arg = call_text[call_text.index("(") + 1 : call_text.rindex(")")]
         indent = segment[: len(segment) - len(segment.lstrip())]
-        replacement = f"{target} = typed_loads({model}, {doc_arg})"
+        replacement = f"{target} = parse({model}, {doc_arg})"
         first = segment_lines[0]
         prefix = first[:start_col] if start_col < len(first) else ""
         # The AnnAssign occupies the whole statement in practice; rebuild
@@ -92,7 +92,7 @@ def rewrite(source: str) -> tuple[str, list[str]]:
         for index, line in enumerate(out_lines):
             if line.startswith(("import ", "from ")):
                 insert_at = index + 1
-        out_lines.insert(insert_at, "from pyscriptc import typed_loads\n")
+        out_lines.insert(insert_at, "from pyscriptc import parse\n")
         out = "".join(out_lines)
     return out, notes
 
@@ -138,7 +138,7 @@ def rewrite_string_literals(source: str) -> tuple[str, int]:
         segment = source[s_off:e_off]
 
         def sub(m: re.Match) -> str:
-            return f"{m.group('target')} = typed_loads({m.group('model')}, {m.group('args')})"
+            return f"{m.group('target')} = parse({m.group('model')}, {m.group('args')})"
 
         rewritten, n = pattern.subn(sub, segment)
         if n:
@@ -155,7 +155,7 @@ def main(argv: list[str]) -> int:
         source = path.read_text()
         rewritten, notes = rewrite(source)
         rewritten, lit_count = rewrite_string_literals(rewritten)
-        if lit_count and "from pyscriptc import typed_loads" not in rewritten and "import typed_loads" not in rewritten:
+        if lit_count and "from pyscriptc import parse" not in rewritten and "import parse" not in rewritten:
             # the literal pass may hit embedded programs whose harness file
             # never imports the spelling itself — the harness decides; here
             # we only report.

@@ -153,7 +153,7 @@ def test_lowers_onto_the_json_symbols(tmp_path: Path) -> None:
 
 MODEL = """
 import orjson
-from pyscriptc import typed_loads, typed_dumps
+from pyscriptc import parse, dump
 from dataclasses import dataclass, field
 
 
@@ -179,8 +179,8 @@ def test_dumps_model_round_trip(tmp_path: Path) -> None:
 
     source = MODEL % (
         "u = User(pet=Pet(kind='cat', age=2), name='x', age=3, tags=[])\n"
-        "data: bytes = typed_dumps(u).encode()\n"
-        "back = typed_loads(User, data)\n"
+        "data: bytes = dump(u).encode()\n"
+        "back = parse(User, data)\n"
         "print(back.pet.kind + str(back.age))\n"
     )
     stdout, stderr, rc = compile_and_run(tmp_path, "orjson_roundtrip_model", source)
@@ -192,7 +192,7 @@ def test_dumps_model_lowers_onto_the_model_writer(tmp_path: Path) -> None:
     body = (
         "def dumps_model() -> bytes:\n"
         "    u = User(pet=Pet(kind='cat', age=2), name='x', age=3, tags=[])\n"
-        "    data: bytes = typed_dumps(u).encode()\n"
+        "    data: bytes = dump(u).encode()\n"
         "    return data\n"
     )
     path = write_case(tmp_path, "okm.py", MODEL % body)

@@ -912,8 +912,8 @@ class Lowerer(
         type, so it lowers as the plain `X = value` the checker infers from.
         """
         _erase_bare_final(tree)
+        from pyscriptc.lower._parse import rewrite_compat_imports, scan_compat_imports
         from pyscriptc.lower._service import rewrite_serve
-        from pyscriptc.lower._typedloads import rewrite_compat_imports, scan_compat_imports
 
         tree = rewrite_serve(tree, self.filename)
         # The serve splice's generated handlers carry the compat spellings
@@ -921,17 +921,17 @@ class Lowerer(
         # names bind here, before the rewrite drops the generated import.
         generated, _drops = scan_compat_imports(tree)
         if generated:
-            names = getattr(self, "typed_loads_names", None) or {}
+            names = getattr(self, "parse_names", None) or {}
             names.update(generated)
-            self.typed_loads_names = names
+            self.parse_names = names
         # The db veneer desugars before the compat imports drop: the rewrite
         # reads the same binding table and extends it for the synthesized
-        # helpers' typed_loads spelling (issue #1872).
+        # helpers' parse spelling (issue #1872).
         from pyscriptc.lower._dbquery import rewrite_db_queries
 
-        db_names = getattr(self, "typed_loads_names", None) or {}
+        db_names = getattr(self, "parse_names", None) or {}
         tree, _added_json = rewrite_db_queries(tree, db_names)
-        self.typed_loads_names = db_names
+        self.parse_names = db_names
         return rewrite_compat_imports(tree)
 
     def _ir_name(self, name: str) -> str:

@@ -86,9 +86,9 @@ class ModuleDriverMixin:
             }
         # The compat-module names bind before the desugar drops their
         # imports: the scan reads the tree the user wrote.
-        from pyscriptc.lower._typedloads import scan_compat_imports
+        from pyscriptc.lower._parse import scan_compat_imports
 
-        self.typed_loads_names, _compat_drops = scan_compat_imports(tree)
+        self.parse_names, _compat_drops = scan_compat_imports(tree)
         try:
             tree = self._desugar(tree)
         except Fence as exc:

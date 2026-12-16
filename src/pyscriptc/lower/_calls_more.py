@@ -305,8 +305,8 @@ class CallsMoreMixin:
         if not types_equal(got, want):
             self.fail(node, "PS1003", f"{what} argument is {_show(got)}, expected {_show(want)}")
 
-    def _typed_loads_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-        """`typed_loads(Model, text)` — the explicit typed-parse spelling.
+    def _parse_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`parse(Model, text)` — the explicit typed-parse spelling.
 
         The compile-native layer's honest shape: the model type is an
         ordinary first argument the compiler resolves statically, not an
@@ -322,9 +322,9 @@ class CallsMoreMixin:
         expression value.
         """
         if node.keywords:
-            self.fail(node, "PS2003", "typed_loads takes positional arguments only")
+            self.fail(node, "PS2003", "parse takes positional arguments only")
         if len(node.args) != 2:
-            self.fail(node, "PS2003", "typed_loads expects 2 argument(s): the model class and the document")
+            self.fail(node, "PS2003", "parse expects 2 argument(s): the model class and the document")
         model_arg = node.args[0]
         list_root = (
             isinstance(model_arg, ast.Subscript)
@@ -335,7 +335,7 @@ class CallsMoreMixin:
             self.fail(
                 node,
                 "PS2002",
-                "typed_loads model is a bare class name or list[Model]; a computed type token is not lowered",
+                "parse model is a bare class name or list[Model]; a computed type token is not lowered",
             )
         expect = self._annotation(model_arg)
         probe = expect
@@ -348,14 +348,14 @@ class CallsMoreMixin:
             self.fail(
                 node,
                 "PS1003",
-                "typed_loads model is " + _show(expect) + ", expected a dataclass-shaped model class, "
+                "parse model is " + _show(expect) + ", expected a dataclass-shaped model class, "
                 "a scalar, or a list of one",
             )
         expect = self._json_codec_type(expect)
-        self._json_type(node, expect, "typed_loads", root=True)
+        self._json_type(node, expect, "parse", root=True)
         text = self._expr(node.args[1])
         if _node_type_kind(text) not in {"str", "bytes"}:
-            self.fail(node, "PS1003", "typed_loads document is " + _show(text["type"]) + ", expected str or bytes")
+            self.fail(node, "PS1003", "parse document is " + _show(text["type"]) + ", expected str or bytes")
         parse = _mod_call("json", "loads", [text], expect, span)
         named = expect
         if _type_kind(named) == "list" and not named.get("optional"):
@@ -375,8 +375,8 @@ class CallsMoreMixin:
             self.prelude.append(woven)
         return _name(temp, expect, span)
 
-    def _typed_dumps_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-        """`typed_dumps(model)` — the explicit model-writer spelling.
+    def _dump_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+        """`dump(model)` — the explicit model-writer spelling.
 
         json.dumps of a dataclass instance is a TypeError under CPython, so
         the compile-native writer spells explicitly; the same call runs the
@@ -384,7 +384,7 @@ class CallsMoreMixin:
         both answer byte-identical text off the one table.
         """
         if len(node.args) != 1:
-            self.fail(node, "PS2003", "typed_dumps expects 1 argument(s): the model instance")
+            self.fail(node, "PS2003", "dump expects 1 argument(s): the model instance")
         arg = self._expr(node.args[0])
         probe = arg["type"]
         if _type_kind(probe) == "list" and not probe.get("optional"):
@@ -395,13 +395,13 @@ class CallsMoreMixin:
             self.fail(
                 node,
                 "PS1003",
-                "typed_dumps argument is "
+                "dump argument is "
                 + _show(arg["type"])
                 + ", expected a model instance, a scalar, or a list of one",
             )
-        self._json_type(node, arg["type"], "typed_dumps", root=True)
+        self._json_type(node, arg["type"], "dump", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
-        filters = self._typed_dumps_filters(node, arg["type"])
+        filters = self._dump_filters(node, arg["type"])
         if filters is not None:
             exclude, include, exclude_none = filters
             if exclude:
@@ -412,10 +412,10 @@ class CallsMoreMixin:
                 expr["json_exclude_none"] = True
         return expr
 
-    def _typed_dumps_filters(
+    def _dump_filters(
         self, node: ast.Call, typ: dict[str, Any]
     ) -> tuple[frozenset[str], frozenset[str], bool] | None:
-        """The model_dump-shaped filter keywords of typed_dumps.
+        """The model_dump-shaped filter keywords of dump.
 
         `exclude` and `include` are constant sets of python-side field
         names - pydantic's own vocabulary - and `exclude_none` a True/False
@@ -439,25 +439,25 @@ class CallsMoreMixin:
         exclude_none = False
         for keyword in node.keywords:
             if keyword.arg not in {"exclude", "include", "exclude_none"}:
-                self.fail(keyword.value, "PS2003", f"typed_dumps keyword {keyword.arg} is not lowered")
+                self.fail(keyword.value, "PS2003", f"dump keyword {keyword.arg} is not lowered")
             if keyword.arg == "exclude_none":
                 if not (isinstance(keyword.value, ast.Constant) and isinstance(keyword.value.value, bool)):
-                    self.fail(keyword.value, "PS2003", "typed_dumps exclude_none takes a True or False literal")
+                    self.fail(keyword.value, "PS2003", "dump exclude_none takes a True or False literal")
                 exclude_none = bool(keyword.value.value)
                 continue
             names = self._const_str_set(keyword.value)
             if names is None:
-                self.fail(keyword.value, "PS2003", f"typed_dumps {keyword.arg} takes a constant set of field names")
+                self.fail(keyword.value, "PS2003", f"dump {keyword.arg} takes a constant set of field names")
             if not field_names:
                 self.fail(
-                    keyword.value, "PS2003", f"typed_dumps {keyword.arg} filters a model, not a scalar or list root"
+                    keyword.value, "PS2003", f"dump {keyword.arg} filters a model, not a scalar or list root"
                 )
             unknown = names - field_names
             if unknown:
                 self.fail(
                     keyword.value,
                     "PS2003",
-                    f"typed_dumps {keyword.arg} names {sorted(unknown)[0]}, "
+                    f"dump {keyword.arg} names {sorted(unknown)[0]}, "
                     + f"which is not a field of {probe.get('name')}",
                 )
             if keyword.arg == "exclude":
@@ -494,7 +494,7 @@ class CallsMoreMixin:
         `x: Model = json.loads(text)` was the one construct CPython semantics
         cannot see - the annotation binding has no runtime meaning interpreted,
         so the compiler cannot honor it without diverging. The explicit
-        `typed_loads(Model, text)` spelling carries the type as an ordinary
+        `parse(Model, text)` spelling carries the type as an ordinary
         argument instead. A class root (or a root list of models) reaching a
         plain codec therefore fences with the migration spelled out; every
         other annotation keeps the compiler's ordinary static trust.
@@ -512,16 +512,16 @@ class CallsMoreMixin:
                 node,
                 "PS2002",
                 f"{what} no longer parses under a class annotation (strict-subset revert); "
-                f"spell it typed_loads({name}, text) from the pyscriptc package",
+                f"spell it parse({name}, text) from the pyscriptc package",
             )
         return expect
 
     def _json_plain_write_gate(self, node: ast.AST, typ: dict[str, Any], what: str) -> None:
         """The write side of the revert: `json.dumps(model)` is a TypeError
         under CPython, so a model instance reaching the plain codec fences
-        with the typed_dumps migration spelled out. The advice is honest only
+        with the dump migration spelled out. The advice is honest only
         when the class is a dataclass-shaped model; a plain class keeps the
-        ordinary fence, since typed_dumps would not lower it either."""
+        ordinary fence, since dump would not lower it either."""
         root = typ
         if _type_kind(root) == "list" and not root.get("optional"):
             root = root.get("elem") or {}
@@ -534,7 +534,7 @@ class CallsMoreMixin:
                 node,
                 "PS2002",
                 f"{what} of a model is a TypeError under CPython (strict-subset revert); "
-                "spell it typed_dumps(model) from the pyscriptc package",
+                "spell it dump(model) from the pyscriptc package",
             )
 
     def _json_loads(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:

@@ -55,7 +55,7 @@ def _helper_source(kind: str, model: str) -> str:
             "            doc[name] = row[i]\n"
             "            i += 1\n"
             "        text: str = json.dumps(doc)\n"
-            f"        item: {model} = typed_loads({model}, text)\n"
+            f"        item: {model} = parse({model}, text)\n"
             "        out.append(item)\n"
             "    return out\n"
         )
@@ -91,7 +91,7 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
     """Rewrite the db veneer spellings into synthesized helper calls.
 
     `names` is the compat-import scan's local-name to intrinsic table; the
-    rewrite extends it so the synthesized helpers' `typed_loads` spelling
+    rewrite extends it so the synthesized helpers' `parse` spelling
     binds as the intrinsic even when the user never imported it. Returns
     the tree plus whether the json import was added, so the caller can
     report the desugar in effect.
@@ -156,9 +156,9 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
         tree.body.insert(0, ast.Import(names=[ast.alias(name="json")]))
         added_json = True
 
-    # typed_loads binds as the intrinsic inside the synthesized helpers
+    # parse binds as the intrinsic inside the synthesized helpers
     # whether or not the user imported it.
-    names.setdefault("typed_loads", "typed_loads")
+    names.setdefault("parse", "parse")
 
     for key in sorted(helpers):
         tree.body.append(helpers[key])

@@ -37,7 +37,7 @@ from llmclient._lock import load as _load_catalog_tables
 # them (module-level dynamic bindings are invisible to function bodies
 # in the compile-native world); the reader caches behind the first
 # parse, so repeat access is a dict lookup.
-from pyscriptc import typed_loads
+from pyscriptc import parse
 
 
 @dataclasses.dataclass
@@ -282,7 +282,7 @@ def stream(model: str, messages: list[Message], api_key: str = "") -> Iterator[s
         payload: str = line[len("data:") :].strip()
         if payload == "[DONE]":
             return
-        chunk: _StreamChunk = typed_loads(_StreamChunk, payload)
+        chunk: _StreamChunk = parse(_StreamChunk, payload)
         if chunk.choices:
             delta: str = chunk.choices[0].delta.content
             if delta:
@@ -293,7 +293,7 @@ def _complete_once(route: Route, key: str, messages: list[Message], model: str) 
     if route.dialect == "openai":
         url = route.base.rstrip("/") + "/chat/completions"
         text = _post_openai(url, key, _openai_body(messages, route.model_id))
-        document = typed_loads(_WireCompletion, text)
+        document = parse(_WireCompletion, text)
         if not document.choices:
             raise ValueError("llmclient: the response carries no choices")
         first = document.choices[0]
@@ -308,7 +308,7 @@ def _complete_once(route: Route, key: str, messages: list[Message], model: str) 
     if route.dialect == "anthropic":
         url = route.base.rstrip("/") + "/v1/messages"
         text = _post_anthropic(url, key, _anthropic_body(messages, route.model_id))
-        adoc = typed_loads(_AnthropicResponse, text)
+        adoc = parse(_AnthropicResponse, text)
         if not adoc.content:
             raise ValueError("llmclient: the response carries no content blocks")
         return Response(
@@ -351,7 +351,7 @@ def list_models(model: str, api_key: str = "") -> list[str]:
     else:
         url = route.base.rstrip("/") + "/models"
         text = _get_openai(url, key)
-    document = typed_loads(_ModelList, text)
+    document = parse(_ModelList, text)
     out: list[str] = []
     for row in document.data:
         out.append(row.id)

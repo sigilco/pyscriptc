@@ -771,7 +771,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it typed_loads(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
+        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it parse(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
       },
       "status": "fenced"
     },
@@ -2327,7 +2327,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it typed_loads(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
+        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it parse(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
       },
       "status": "fenced"
     }

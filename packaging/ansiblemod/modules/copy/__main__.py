@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from ansiblemod import exit_json, fail_json, read_args_json
 
-from pyscriptc import typed_loads
+from pyscriptc import parse
 
 
 @dataclass
@@ -20,7 +20,7 @@ class CopyArgs:
 
 
 def main() -> None:
-    args = typed_loads(CopyArgs, read_args_json())
+    args = parse(CopyArgs, read_args_json())
     if args.dest == "":
         fail_json("dest is required")
     existing = None

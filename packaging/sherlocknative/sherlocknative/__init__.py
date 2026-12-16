@@ -17,7 +17,7 @@ import re
 import urllib.error
 import urllib.request
 
-from pyscriptc import typed_loads
+from pyscriptc import parse
 from sherlocknative._catalog import CATALOG_JSON
 
 
@@ -55,7 +55,7 @@ def load_catalog() -> Catalog:
     module-init frontier (#1892's family), not a place a receipt should
     stake out.
     """
-    return typed_loads(Catalog, CATALOG_JSON)
+    return parse(Catalog, CATALOG_JSON)
 
 
 def username_valid(row: SiteRow, username: str) -> bool:

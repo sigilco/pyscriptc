@@ -20,11 +20,11 @@ LAZINESS_PROBE = """
 import sys
 import pyscriptc
 assert "pyscriptc._runtime_model" not in sys.modules, "the compat module loaded eagerly"
-assert "typed_loads" in dir(pyscriptc)
-from pyscriptc import typed_loads
+assert "parse" in dir(pyscriptc)
+from pyscriptc import parse
 assert "pyscriptc._runtime_model" in sys.modules, "access did not load the module"
-assert pyscriptc.typed_loads is typed_loads, "repeated access does not re-resolve"
-assert pyscriptc.typed_dumps is not None
+assert pyscriptc.parse is parse, "repeated access does not re-resolve"
+assert pyscriptc.dump is not None
 assert pyscriptc.Field is not None
 assert pyscriptc.AfterValidator is not None
 try:
@@ -52,5 +52,5 @@ def test_all_is_the_lazy_table() -> None:
     probe = "import pyscriptc; print(sorted(pyscriptc.__all__))"
     got = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=ENV)
     assert got.returncode == 0, got.stderr
-    expected = ["AfterValidator", "Field", "db_execute", "db_query", "db_query_one", "typed_dumps", "typed_loads"]
+    expected = ["AfterValidator", "Field", "db_execute", "db_query", "db_query_one", "dump", "parse"]
     assert got.stdout.strip() == str(sorted(expected))

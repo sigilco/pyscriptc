@@ -7,7 +7,7 @@ them natively. The same file, the same semantics, both worlds.
 
 The spellings:
 
-- `typed_loads(Model, text)` parses a JSON document into the dataclass
+- `parse(Model, text)` parses a JSON document into the dataclass
   shape: unknown wire keys are skipped at any depth, a missing required
   field raises ValueError, defaults fill when the key is absent, explicit
   null parses into an optional as None, and validators weave after the
@@ -31,7 +31,7 @@ class Field:
     """Wire-shape metadata for a model field, spelled inside Annotated.
 
     A pure marker under CPython — the dataclass never sees it — and the
-    metadata `typed_loads` reads for the wire key rename. The constraint slice — ge/gt/le/lt, min_length/max_length,
+    metadata `parse` reads for the wire key rename. The constraint slice — ge/gt/le/lt, min_length/max_length,
     pattern — validates under both worlds: the compiled parse raises the
     same ValueError the hydrate below raises interpreted.
     """
@@ -270,7 +270,7 @@ def _wire_value_filtered(value: Any, exclude_none: bool) -> Any:
     return _wire_value(value)
 
 
-def typed_dumps(
+def dump(
     instance: Any,
     exclude: frozenset[str] | set[str] | None = None,
     include: frozenset[str] | set[str] | None = None,
@@ -312,7 +312,7 @@ def typed_dumps(
     return json.dumps(_wire_value(instance), **kwargs)
 
 
-def typed_loads(model: type, text: str | bytes) -> Any:
+def parse(model: type, text: str | bytes) -> Any:
     """Parse a JSON document into the dataclass shape, the typed-parse rules.
 
     Unknown wire keys are skipped at any depth; a missing required field,

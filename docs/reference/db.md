@@ -31,7 +31,7 @@ one: User | None = db_query_one(User, db, "SELECT id, name, score FROM users WHE
 
 ## What the compile does
 
-The compiler rewrites each spelling into a per-model helper at desugar time: the fetch loop over the byte-exact sqlite3 subset, the column-name assembly, and the typed parse per row. There is no reflection anywhere — the model is a bare class name the compiler resolves statically, the same rule `typed_loads` sets. The v1 constraints refuse honestly:
+The compiler rewrites each spelling into a per-model helper at desugar time: the fetch loop over the byte-exact sqlite3 subset, the column-name assembly, and the typed parse per row. There is no reflection anywhere — the model is a bare class name the compiler resolves statically, the same rule `parse` sets. The v1 constraints refuse honestly:
 
 - the model is a bare class name, not a computed type token;
 - the connection comes through the `import sqlite3` spelling — the byte-exact lane's canonical import — since the synthesized helper annotates it;
