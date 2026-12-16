@@ -341,3 +341,55 @@ def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
         expected.stdout,
         expected.stderr,
     )
+
+
+def test_module_constant_scalar_types_the_field(tmp_path: Path) -> None:
+    """`self.limit = LIMIT` where LIMIT is a module constant: the constant's
+    own type is the field's type, the same self-evident shape the literal
+    arm follows (issue #1890)."""
+
+    _oracle(
+        tmp_path,
+        "mod_const_scalar.py",
+        "\n".join(
+            [
+                "LIMIT = 42",
+                "",
+                "class C:",
+                "    def __init__(self) -> None:",
+                "        self.limit = LIMIT",
+                "",
+                "def run() -> int:",
+                "    return C().limit",
+                "",
+            ]
+        ),
+    )
+
+
+def test_module_constant_dict_types_the_field(tmp_path: Path) -> None:
+    """`self.table = TABLE` where TABLE is a dict-literal module constant:
+    the field carries the table's type and the methods read through it."""
+
+    _oracle(
+        tmp_path,
+        "mod_const_dict.py",
+        "\n".join(
+            [
+                'TABLE: dict[str, int] = {"a": 1, "b": 2}',
+                "",
+                "class C:",
+                "    def __init__(self) -> None:",
+                "        self.table = TABLE",
+                "",
+                "    def get(self, k: str) -> int:",
+                "        if k in self.table:",
+                "            return self.table[k]",
+                "        return -1",
+                "",
+                "def run() -> int:",
+                "    return C().get('b') * 100 + C().get('z')",
+                "",
+            ]
+        ),
+    )

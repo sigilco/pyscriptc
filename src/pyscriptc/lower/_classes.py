@@ -1705,6 +1705,24 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 target = stmt.targets[0]
                 if isinstance(stmt.value, ast.Name):
                     typ = arg_types.get(stmt.value.id)
+                    if typ is None:
+                        # `self.mode = DEFAULTS` where DEFAULTS is a module
+                        # constant or a slot-backed global: the binding's own
+                        # type is the field's type, the same self-evident
+                        # shape the literal arm follows (issue #1890). The
+                        # class body's annotation still wins when it exists -
+                        # the fallback below runs after this arm.
+                        const = self.constants.get(stmt.value.id)
+                        if const is not None and const.get("kind") == "const":
+                            const_type = const.get("type")
+                            if isinstance(const_type, dict) and const_type.get("kind"):
+                                typ = const_type
+                        if typ is None:
+                            slot = self.global_slots.get(stmt.value.id)
+                            if slot is not None and slot.get("active"):
+                                slot_type = slot.get("type")
+                                if isinstance(slot_type, dict) and slot_type.get("kind"):
+                                    typ = slot_type
                 elif isinstance(stmt.value, ast.Constant):
                     # A literal is self-evidently typed: `self.count = 0`
                     # can only carry an int. This is not the inference the
