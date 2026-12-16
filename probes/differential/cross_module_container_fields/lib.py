@@ -3,6 +3,7 @@
 list element type of Catalog.rows. See __main__.py for the contract.
 """
 
+
 class Row:
     name: str
     url: str
