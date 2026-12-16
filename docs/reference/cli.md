@@ -118,6 +118,7 @@ pyscriptc assess SOURCE [options]
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver (see compile) |
 | `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc` (see compile) |
 | `--linker DRIVER` | `clang\|zig` | link driver (see compile) |
+| `--exclude PATH` | `PATH` | drop PATH (a file or directory, relative to the source) from the assessment; repeatable. Fixture trees, test venvs and generated code are the intended rows - they are not the app, and measuring them inverts the verdict |
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
