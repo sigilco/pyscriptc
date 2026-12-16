@@ -189,8 +189,8 @@ no = [["JSONDecodeError() construction", 'y: json.JSONDecodeError = json.JSONDec
 
 [[stdlib]]
 names = ["tomllib"]
-ok = ['y: dict[str, int] = tomllib.loads(s)']
-no = [["load (file object)", 'y: dict[str, int] = tomllib.load(p)', "PS2001"], ["keyword arguments", 'y: dict[str, int] = tomllib.loads(s, parse_float=float)', "PS2003"]]
+ok = ['y: dict[str, int] = tomllib.loads(s)', 'y: dict[str, int] = tomllib.load(open(s, "rb"))']
+no = [["load of a text-mode file", 'y: dict[str, int] = tomllib.load(open(s))', "PS1003"], ["keyword arguments", 'y: dict[str, int] = tomllib.loads(s, parse_float=float)', "PS2003"]]
 
 [[stdlib]]
 names = ["dotenv"]

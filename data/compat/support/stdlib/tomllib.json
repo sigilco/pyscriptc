@@ -2,9 +2,9 @@
   "label": "`tomllib`",
   "status": "🟡",
   "count": 1,
-  "missing": "load (file object), keyword arguments",
+  "missing": "load of a text-mode file, keyword arguments",
   "codes": [
-    "PS2001",
+    "PS1003",
     "PS2003"
   ]
 }

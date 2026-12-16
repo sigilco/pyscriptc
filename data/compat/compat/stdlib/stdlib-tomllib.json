@@ -8,10 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "load (file object), keyword arguments"
+    "load of a text-mode file, keyword arguments"
   ],
   "fences": [
-    "PS2001",
+    "PS1003",
     "PS2003"
   ],
   "note": ""

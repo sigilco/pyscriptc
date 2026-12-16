@@ -130,16 +130,84 @@ def test_tomllib_bad_documents_raise_value_error(tmp_path: Path, doc: str) -> No
     assert got.stdout == "1\n"
 
 
-def test_tomllib_load_stays_fenced(tmp_path: Path) -> None:
+def test_tomllib_load_matches_the_cpython_oracle(tmp_path: Path) -> None:
+    doc = tmp_path / "cfg.toml"
+    doc.write_text('name = "abc"\nhost = "xyz"\n', encoding="utf-8")
+    source = (
+        "import tomllib\n\n\n"
+        "def f(path: str) -> str:\n"
+        "    with open(path, \"rb\") as fh:\n"
+        "        d: dict[str, str] = tomllib.load(fh)\n"
+        "    return d[\"name\"] + d[\"host\"]\n"
+    )
+    path = write_case(tmp_path, "loadfile.py", source)
+    args = repr([str(doc)])
+    got = compile_run(tmp_path, path, "f", args)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", args)
+
+
+def test_tomllib_load_inlined_open_reads_the_file_once(tmp_path: Path) -> None:
+    # The file expression lowers exactly once: an inlined open must not open
+    # the file twice (the read, decode and parse chain share one evaluation).
+    doc = tmp_path / "cfg.toml"
+    doc.write_text("port = 8080\n", encoding="utf-8")
+    source = (
+        "import tomllib\n\n\n"
+        "def f(path: str) -> int:\n"
+        "    d: dict[str, int] = tomllib.load(open(path, \"rb\"))\n"
+        "    return d[\"port\"]\n"
+    )
+    path = write_case(tmp_path, "loadinline.py", source)
+    args = repr([str(doc)])
+    got = compile_run(tmp_path, path, "f", args)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", args)
+
+
+def test_tomllib_load_nested_tables_match_the_oracle(tmp_path: Path) -> None:
+    doc = tmp_path / "cfg.toml"
+    doc.write_text('[server]\nhost = "h"\n[client]\nhost = "c"\n', encoding="utf-8")
+    source = (
+        "import tomllib\n\n\n"
+        "def f(path: str) -> str:\n"
+        "    with open(path, \"rb\") as fh:\n"
+        "        d: dict[str, dict[str, str]] = tomllib.load(fh)\n"
+        "    return d[\"server\"][\"host\"] + d[\"client\"][\"host\"]\n"
+    )
+    path = write_case(tmp_path, "loadnested.py", source)
+    args = repr([str(doc)])
+    got = compile_run(tmp_path, path, "f", args)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", args)
+
+
+def test_tomllib_load_refuses_a_text_mode_file(tmp_path: Path) -> None:
+    # CPython raises TypeError unless the file is binary; the compile-native
+    # answer to a runtime type error is the fence.
     path = write_case(
         tmp_path,
-        "load.py",
-        "import tomllib\n\ndef f(fh: bytes) -> int:\n    tomllib.load(fh)  # type: ignore[arg-type]\n    return 1\n",
+        "loadtext.py",
+        "import tomllib\n\n\n"
+        "def f(path: str) -> int:\n"
+        "    with open(path) as fh:\n"
+        "        d: dict[str, int] = tomllib.load(fh)\n"
+        "    return 1\n",
     )
     got = run_cli("compile", str(path), "--emit", "ir", "--skip-check")
     assert got.returncode != 0
-    assert "PS2001" in got.stderr + got.stdout
-    assert "tomllib.load" in got.stderr + got.stdout
+    assert "binary mode" in got.stderr + got.stdout
+
+
+def test_tomllib_load_refuses_a_non_file(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "loadbytes.py",
+        "import tomllib\n\ndef f(fh: bytes) -> int:\n    d: dict[str, int] = tomllib.load(fh)  # type: ignore[arg-type]\n    return 1\n",
+    )
+    got = run_cli("compile", str(path), "--emit", "ir", "--skip-check")
+    assert got.returncode != 0
+    assert "binary mode" in got.stderr + got.stdout
 
 
 def test_tomllib_loads_needs_the_annotation(tmp_path: Path) -> None:
