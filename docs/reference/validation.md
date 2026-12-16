@@ -5,7 +5,7 @@ pyscriptc is strictly a Python subset with an optional superset layer on top. Th
 ```python
 from dataclasses import dataclass
 from typing import Annotated
-from pyscriptc import AfterValidator, Field, typed_dumps, typed_loads
+from pyscriptc import AfterValidator, Field, dump, parse
 
 
 def positive(v: int) -> int:
@@ -20,11 +20,11 @@ class Account:
     name: str = "anon"
 
 
-account = typed_loads(Account, '{"userAge": 3}')  # validates in both worlds
-wire = typed_dumps(account)  # '{"userAge": 3, "name": "anon"}'
+account = parse(Account, '{"userAge": 3}')  # validates in both worlds
+wire = dump(account)  # '{"userAge": 3, "name": "anon"}'
 ```
 
-## `typed_loads(Model, text)`
+## `parse(Model, text)`
 
 The explicit typed-parse spelling. The model type is an ordinary first argument the compiler resolves statically — not an annotation binding, which CPython semantics cannot see. The contract, identical in both worlds:
 
@@ -33,12 +33,12 @@ The explicit typed-parse spelling. The model type is an ordinary first argument 
 - `Annotated[x, AfterValidator(fn)]` weaves `fn` over the parsed field value, in field order — the validator transforms or raises. Validators travel with the parse itself, so the value is the same whether it lands in a variable, feeds a call or stands as a bare expression.
 - Nested models, lists of models, unions and `Any` follow the typed-parse generator's ordinary rules.
 
-The compiler fences honestly on what the lowering cannot see: a computed type token (`typed_loads([User][0], text)`), a non-class model, a non-str/bytes document. Under CPython the import is ordinary and the hydrate is pure Python; compiled, the import statement drops at desugar and the call lowers through the json codec's machinery — the wire semantics are one contract by construction. Only the compat spellings intercept: anything else the import carries passes through to the ordinary module machinery untouched, so the compiler compiling its own tree is unaffected and a user program reads the same island-lane verdict any unknown import does.
+The compiler fences honestly on what the lowering cannot see: a computed type token (`parse([User][0], text)`), a non-class model, a non-str/bytes document. Under CPython the import is ordinary and the hydrate is pure Python; compiled, the import statement drops at desugar and the call lowers through the json codec's machinery — the wire semantics are one contract by construction. Only the compat spellings intercept: anything else the import carries passes through to the ordinary module machinery untouched, so the compiler compiling its own tree is unaffected and a user program reads the same island-lane verdict any unknown import does.
 
-## `typed_dumps(model)`
+## `dump(model)`
 
 The explicit writer. `json.dumps` of a dataclass instance is a `TypeError` under CPython, so the writer spells explicitly. The same table drives both directions: aliases rename keys, nested models and lists recurse, field order is declaration order, and the text is CPython's `json.dumps` separators-and-all — the compiled writer and the pure-Python one answer byte-identical text.
 
 ## The migration direction
 
-The annotation-magic spelling `x: Model = json.loads(text)` predated this layer and is reverted: the same syntax meant different things interpreted and compiled, which is exactly the friction the layer exists to remove. The shape now refuses at compile time with `PS2002` naming the migration — loud instead of silently divergent — and `json.loads` is the plain codec it is under CPython, annotation or not. `scripts/migrate_typed_loads.py` rewrites the load shape mechanically; new code should spell the explicit forms from the start.
+The annotation-magic spelling `x: Model = json.loads(text)` predated this layer and is reverted: the same syntax meant different things interpreted and compiled, which is exactly the friction the layer exists to remove. The shape now refuses at compile time with `PS2002` naming the migration — loud instead of silently divergent — and `json.loads` is the plain codec it is under CPython, annotation or not. `scripts/migrate_parse.py` rewrites the load shape mechanically; new code should spell the explicit forms from the start.

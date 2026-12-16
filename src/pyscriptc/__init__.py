@@ -1,7 +1,7 @@
 """Spike compiler: CPython ast to a Python typed IR to LLVM.
 
 The package doubles as the pure-Python half of the compile-native model
-layer: `typed_loads`, `Field` and `AfterValidator` run as ordinary Python
+layer: `parse`, `Field` and `AfterValidator` run as ordinary Python
 here, and the compiler recognizes the identical spellings and lowers them
 natively — the same file behaves the same in both worlds.
 """
@@ -26,10 +26,10 @@ if _TYPE_CHECKING:
         Field as Field,
     )
     from pyscriptc._runtime_model import (
-        typed_dumps as typed_dumps,
+        dump as dump,
     )
     from pyscriptc._runtime_model import (
-        typed_loads as typed_loads,
+        parse as parse,
     )
 
 
@@ -58,7 +58,7 @@ def _resolve_version() -> str:
 
 # The flat compat surface loads lazily (PEP 562): `import pyscriptc` is the
 # compiler toolchain and stays light, while the everyday SDK spellings —
-# typed_loads and friends — resolve on first access. This is the pydantic
+# parse and friends — resolve on first access. This is the pydantic
 # machinery: one flat import surface whose depth costs nothing until used,
 # so applications depending on the package purely for the debug-interpreted
 # compat layer never pay for pieces they do not touch.
@@ -68,8 +68,8 @@ _LAZY = {
     "db_execute": "pyscriptc._runtime_db",
     "db_query": "pyscriptc._runtime_db",
     "db_query_one": "pyscriptc._runtime_db",
-    "typed_dumps": "pyscriptc._runtime_model",
-    "typed_loads": "pyscriptc._runtime_model",
+    "dump": "pyscriptc._runtime_model",
+    "parse": "pyscriptc._runtime_model",
 }
 
 __all__ = sorted(_LAZY)

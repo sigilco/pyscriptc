@@ -1544,7 +1544,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
     def _call_refs_pending_module_class(self, expr: ast.AST) -> bool:
         """A bare Name anywhere in the expression spelling one of the module's
         own classes the collect pass has not registered yet (issue #1670, the
-        explicit typed_loads spelling's mirror): the scan runs before the
+        explicit parse spelling's mirror): the scan runs before the
         class collection, so resolving the reference now would answer the
         wrong-layer lie that the class is not lowered."""
         pending = {node.name for node in getattr(self, "module_class_nodes", [])}

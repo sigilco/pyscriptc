@@ -1,7 +1,7 @@
 """The `pyscriptc` compat-module spellings as compile-time intrinsics.
 
 One `pyscriptc` package ships both sides of the superset spellings: under
-CPython `typed_loads`/`Field`/`AfterValidator` are ordinary Python in the
+CPython `parse`/`Field`/`AfterValidator` are ordinary Python in the
 package itself, so the same file runs interpreted; the compiler recognizes
 the identical spellings and lowers them natively. The import the program
 carries for CPython's sake is dropped here — there is no module to compile,
@@ -9,7 +9,7 @@ the names are intrinsic — and the call lowers through the same typed-parse
 machinery the json codec already uses.
 
 The spelling is the from-import, the same rule `pyscriptc.service` sets:
-`from pyscriptc import typed_loads`. Anything else the import carries —
+`from pyscriptc import parse`. Anything else the import carries —
 a bare `import pyscriptc`, a submodule, a typo — passes through to the
 ordinary module machinery untouched, so the compiler compiling its own
 tree is unaffected and user programs read the same island-lane verdict
@@ -21,7 +21,7 @@ from __future__ import annotations
 import ast
 
 COMPAT_MODULE = "pyscriptc"
-COMPAT_MEMBERS = {"typed_loads", "typed_dumps", "Field", "AfterValidator", "db_query", "db_query_one", "db_execute"}
+COMPAT_MEMBERS = {"parse", "dump", "Field", "AfterValidator", "db_query", "db_query_one", "db_execute"}
 
 
 def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt]]:
@@ -45,7 +45,7 @@ def scan_compat_imports(tree: ast.Module) -> tuple[dict[str, str], list[ast.stmt
         keep = []
         for alias in stmt.names:
             if alias.name in COMPAT_MEMBERS:
-                if alias.name in {"typed_loads", "typed_dumps", "db_query", "db_query_one", "db_execute"}:
+                if alias.name in {"parse", "dump", "db_query", "db_query_one", "db_execute"}:
                     names[alias.asname or alias.name] = alias.name
             else:
                 keep.append(alias)

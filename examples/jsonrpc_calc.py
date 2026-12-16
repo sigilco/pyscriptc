@@ -11,7 +11,7 @@ import json
 import sys
 from dataclasses import dataclass
 
-from pyscriptc import typed_dumps, typed_loads
+from pyscriptc import dump, parse
 
 # ----- the JSON-RPC 2.0 protocol layer (issue #1836) -----
 # Envelope types and encode helpers: pure typed-parse plus string
@@ -32,7 +32,7 @@ class Envelope:
 
 
 def parse_envelope(line: str) -> Envelope:
-    msg = typed_loads(Envelope, line)
+    msg = parse(Envelope, line)
     return msg
 
 
@@ -92,22 +92,22 @@ def handle(line: str) -> str:
         return encode_error(None, PARSE_ERROR, "Parse error")
     if env.method == "add":
         try:
-            req = typed_loads(AddRequest, line)
+            req = parse(AddRequest, line)
         except Exception:
             if env.id is None:
                 return ""
             return encode_error(env.id, INVALID_PARAMS, "Invalid params")
         result: AddResult = AddResult(sum=req.params.a + req.params.b)
-        return encode_result(req.id, typed_dumps(result))
+        return encode_result(req.id, dump(result))
     if env.method == "echo":
         try:
-            ereq = typed_loads(EchoRequest, line)
+            ereq = parse(EchoRequest, line)
         except Exception:
             if env.id is None:
                 return ""
             return encode_error(env.id, INVALID_PARAMS, "Invalid params")
         eresult: EchoResult = EchoResult(text=ereq.params.text)
-        return encode_result(ereq.id, typed_dumps(eresult))
+        return encode_result(ereq.id, dump(eresult))
     if env.method == "":
         if env.id is None:
             return ""

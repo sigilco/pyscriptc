@@ -1,4 +1,4 @@
-"""`typed_loads(Model, text)` — the explicit typed-parse spelling.
+"""`parse(Model, text)` — the explicit typed-parse spelling.
 
 The compile-native layer's honest shape: the model type is an ordinary
 first argument, not annotation magic CPython cannot see. Under CPython the
@@ -46,7 +46,7 @@ MODEL = """
 import json
 from dataclasses import dataclass, field
 from typing import Optional
-from pyscriptc import typed_dumps, typed_loads
+from pyscriptc import dump, parse
 
 
 @dataclass
@@ -91,7 +91,7 @@ def test_flat_model_parse_byte_exact(tmp_path: Path) -> None:
         tmp_path,
         "tl_flat.py",
         "def f() -> int:\n"
-        '    u = typed_loads(User, \'{"name": "quim", "age": 3}\')\n'
+        '    u = parse(User, \'{"name": "quim", "age": 3}\')\n'
         '    print("name:", u.name)\n'
         '    print("age:", u.age)\n'
         "    return 0\n",
@@ -103,7 +103,7 @@ def test_defaults_fill_and_extra_keys_skip(tmp_path: Path) -> None:
         tmp_path,
         "tl_defaults.py",
         "def f() -> int:\n"
-        '    u = typed_loads(User, \'{"name": "q", "extra": [1, 2]}\')\n'
+        '    u = parse(User, \'{"name": "q", "extra": [1, 2]}\')\n'
         '    print("age:", u.age)\n'
         "    return 0\n",
     )
@@ -115,7 +115,7 @@ def test_missing_required_raises_in_both_worlds(tmp_path: Path) -> None:
         "tl_missing.py",
         "def f() -> int:\n"
         "    try:\n"
-        "        typed_loads(User, '{\"age\": 1}')\n"
+        "        parse(User, '{\"age\": 1}')\n"
         '        print("no raise")\n'
         "    except ValueError:\n"
         '        print("missing raises")\n'
@@ -128,7 +128,7 @@ def test_explicit_null_fills_optional(tmp_path: Path) -> None:
         tmp_path,
         "tl_null.py",
         "def f() -> int:\n"
-        '    u = typed_loads(User, \'{"name": "q", "nick": null}\')\n'
+        '    u = parse(User, \'{"name": "q", "nick": null}\')\n'
         '    print("nick:", u.nick)\n'
         "    return 0\n",
     )
@@ -139,7 +139,7 @@ def test_nested_model_parses_into_the_child(tmp_path: Path) -> None:
         tmp_path,
         "tl_nested.py",
         "def f() -> int:\n"
-        '    w = typed_loads(Wrapper, \'{"user": {"name": "q", "age": 7}, "seq": 2}\')\n'
+        '    w = parse(Wrapper, \'{"user": {"name": "q", "age": 7}, "seq": 2}\')\n'
         '    print("name:", w.user.name)\n'
         '    print("age:", w.user.age)\n'
         '    print("seq:", w.seq)\n'
@@ -153,7 +153,7 @@ def test_non_object_raises(tmp_path: Path) -> None:
         "tl_nonobject.py",
         "def f() -> int:\n"
         "    try:\n"
-        "        typed_loads(User, '[1, 2]')\n"
+        "        parse(User, '[1, 2]')\n"
         '        print("no raise")\n'
         "    except ValueError:\n"
         '        print("non-object raises")\n'
@@ -190,7 +190,7 @@ def test_computed_type_token_fences(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,
         "tl_computed.py",
-        MODEL % "def f() -> int:\n    u = typed_loads([User][0], '{}')\n    return 0\n",
+        MODEL % "def f() -> int:\n    u = parse([User][0], '{}')\n    return 0\n",
     )
     got = compile_run(tmp_path, path, "f")
     assert got.returncode != 0
@@ -201,7 +201,7 @@ def test_dumps_writes_the_wire_shape(tmp_path: Path) -> None:
     check(
         tmp_path,
         "tl_dumps.py",
-        "def f() -> int:\n    u = User(name='quim', age=3)\n    print(typed_dumps(u))\n    return 0\n",
+        "def f() -> int:\n    u = User(name='quim', age=3)\n    print(dump(u))\n    return 0\n",
     )
 
 
@@ -209,10 +209,7 @@ def test_dumps_nested_models_recurse(tmp_path: Path) -> None:
     check(
         tmp_path,
         "tl_dumps_nested.py",
-        "def f() -> int:\n"
-        "    w = Wrapper(user=User(name='q', age=1), seq=2)\n"
-        "    print(typed_dumps(w))\n"
-        "    return 0\n",
+        "def f() -> int:\n    w = Wrapper(user=User(name='q', age=1), seq=2)\n    print(dump(w))\n    return 0\n",
     )
 
 
@@ -222,8 +219,8 @@ def test_round_trip_byte_exact(tmp_path: Path) -> None:
         "tl_roundtrip.py",
         "def f() -> int:\n"
         "    u = User(name='quim', age=3, nick='q')\n"
-        "    wire = typed_dumps(u)\n"
-        "    back = typed_loads(User, wire)\n"
+        "    wire = dump(u)\n"
+        "    back = parse(User, wire)\n"
         '    print("same:", back.name == u.name and back.age == u.age and back.nick == u.nick)\n'
         "    return 0\n",
     )
@@ -233,7 +230,7 @@ def test_dumps_non_model_fences(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,
         "tl_dumps_scalar.py",
-        MODEL % "def f() -> int:\n    print(typed_dumps({'a': 1}))\n    return 0\n",
+        MODEL % "def f() -> int:\n    print(dump({'a': 1}))\n    return 0\n",
     )
     got = compile_run(tmp_path, path, "f")
     assert got.returncode != 0
@@ -241,19 +238,19 @@ def test_dumps_non_model_fences(tmp_path: Path) -> None:
 
 
 def test_scalar_root_roundtrip(tmp_path: Path) -> None:
-    """Scalar and scalar-list roots: typed_loads parses them, typed_dumps
+    """Scalar and scalar-list roots: parse parses them, dump
     writes them, and the two worlds answer byte-identically."""
     body = (
         "def f() -> int:\n"
-        "    xs = typed_loads(list[int], '[1, 2, 3]')\n"
+        "    xs = parse(list[int], '[1, 2, 3]')\n"
         "    print(len(xs), xs[2])\n"
-        '    ss = typed_loads(list[str], \'["a", "b"]\')\n'
+        '    ss = parse(list[str], \'["a", "b"]\')\n'
         "    print(len(ss), ss[1])\n"
-        "    n = typed_loads(int, '42')\n"
+        "    n = parse(int, '42')\n"
         "    print(n)\n"
-        "    s = typed_loads(str, '\"hello\"')\n"
+        "    s = parse(str, '\"hello\"')\n"
         "    print(s)\n"
-        "    print(typed_dumps(xs))\n"
+        "    print(dump(xs))\n"
         "    return 0\n"
     )
     path = write_case(tmp_path, "tl_scalar_roots.py", MODEL % body)
@@ -265,7 +262,7 @@ def test_scalar_root_roundtrip(tmp_path: Path) -> None:
 ALIASED = """import json
 from dataclasses import dataclass
 from typing import Annotated, Optional
-from pyscriptc import AfterValidator, Field, typed_loads
+from pyscriptc import AfterValidator, Field, parse
 
 def positive(v: int) -> int:
     if v <= 0:
@@ -281,14 +278,11 @@ class Account:
 """
 
 
-def test_alias_and_validator_weave_through_typed_loads(tmp_path: Path) -> None:
+def test_alias_and_validator_weave_through_parse(tmp_path: Path) -> None:
     check(
         tmp_path,
         "tl_alias_validator.py",
-        "def f() -> int:\n"
-        "    a = typed_loads(Account, '{\"userAge\": 3}')\n"
-        "    print(a.user_age, a.name)\n"
-        "    return 0\n",
+        "def f() -> int:\n    a = parse(Account, '{\"userAge\": 3}')\n    print(a.user_age, a.name)\n    return 0\n",
         model=ALIASED,
     )
 
@@ -299,7 +293,7 @@ def test_validator_raises_in_both_worlds(tmp_path: Path) -> None:
         "tl_validator_raise.py",
         "def f() -> int:\n"
         "    try:\n"
-        "        typed_loads(Account, '{\"userAge\": -2}')\n"
+        "        parse(Account, '{\"userAge\": -2}')\n"
         '        print("no raise")\n'
         "    except ValueError:\n"
         '        print("raised")\n'
@@ -314,7 +308,7 @@ def test_alias_only_wire_key(tmp_path: Path) -> None:
         "tl_alias_only.py",
         "def f() -> int:\n"
         "    try:\n"
-        "        typed_loads(Account, '{\"user_age\": 3}')\n"
+        "        parse(Account, '{\"user_age\": 3}')\n"
         '        print("no raise")\n'
         "    except ValueError:\n"
         '        print("field name is not the wire key")\n'

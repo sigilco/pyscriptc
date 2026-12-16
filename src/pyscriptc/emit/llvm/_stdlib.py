@@ -792,7 +792,7 @@ class StdlibMixin(EmitterBase):
         only tables, offsets and sizes."""
         if not hasattr(self, "_json_model_tables"):
             self._json_model_tables = {}
-        # The filtered dump of typed_dumps (the model_dump keywords): the
+        # The filtered dump of dump (the model_dump keywords): the
         # table is the filter - excluded fields simply never enter it, so
         # the runtime writer needs no mask machinery at all. Nested models
         # recurse unfiltered: pydantic's flat exclude/include apply at the

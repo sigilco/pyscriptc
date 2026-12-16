@@ -399,7 +399,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
         else:
             lines += [
                 "            try:",
-                f"                __ps_body{sfx} = typed_loads({btype}, __ps_raw{sfx}.decode())",
+                f"                __ps_body{sfx} = parse({btype}, __ps_raw{sfx}.decode())",
                 "            except ValueError as __ps_exc:",
                 "                __ps_svc_respond(",
                 "                    self, 422,",
@@ -421,7 +421,7 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     else:
         lines += [
             f"            __ps_result_m{sfx}: {ret} = {fname}({args_text})",
-            f"            __ps_svc_respond(self, {status}, typed_dumps(__ps_result_m{sfx}), __ps_headers)",
+            f"            __ps_svc_respond(self, {status}, dump(__ps_result_m{sfx}), __ps_headers)",
         ]
     lines.append("            return")
     return lines
@@ -438,7 +438,7 @@ def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list
     )
     out: list[str] = [
         "import json",
-        "from pyscriptc import typed_loads, typed_dumps",
+        "from pyscriptc import parse, dump",
         "import urllib.parse" if needs_query else "",
         "from http.server import BaseHTTPRequestHandler, HTTPServer",
         "",

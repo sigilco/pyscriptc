@@ -678,12 +678,12 @@ def _local_roots(source: Path) -> list[Path]:
 
 def _compat_only_import(statement: str) -> bool:
     """The statement is a from-import of `pyscriptc` carrying only the compat
-    spellings (typed_loads, typed_dumps, Field, AfterValidator)."""
+    spellings (parse, dump, Field, AfterValidator)."""
     match = re.match(r"^from pyscriptc import (.+)$", statement)
     if not match:
         return False
     members = [part.strip().split(" as ")[0].strip() for part in match.group(1).split(",")]
-    compat = {"typed_loads", "typed_dumps", "Field", "AfterValidator"}
+    compat = {"parse", "dump", "Field", "AfterValidator"}
     return bool(members) and all(member in compat for member in members)
 
 

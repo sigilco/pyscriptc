@@ -829,9 +829,9 @@
       "definitions": 2,
       "fenced": 2,
       "fences": 2,
-      "file": "lower/_typedloads.py",
+      "file": "lower/_parse.py",
       "island": 0,
-      "module": "pyscriptc.lower._typedloads",
+      "module": "pyscriptc.lower._parse",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"

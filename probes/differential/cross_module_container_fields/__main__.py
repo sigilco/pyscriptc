@@ -9,7 +9,7 @@ Row), and `_install_return_class` dropped the module when delegating to
 its own nested field classes. A consumer reading `cat.rows[0].name`
 fenced PS2001 `Row has no fields`.
 
-The probe mirrors the issue repro without the typed_loads surface: a
+The probe mirrors the issue repro without the parse surface: a
 function returning a class whose only mention of the nested class is
 inside a list-typed field. The compiled binary prints what CPython
 prints.

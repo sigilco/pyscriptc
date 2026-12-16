@@ -56,7 +56,7 @@ once the yaml adapter lands - the interaction the outreach doc predicted.
    compiled surface. Shell-shaped command strings split at the composer
    layer. This is the right substrate shape (injection-safe by
    construction) and every process-spawning tool migration hits it.
-2. **typed_loads accepts no dict fields at all** - even
+2. **parse accepts no dict fields at all** - even
    `Dict[str, List[str]]` fences (`the typed parse is scalars, optional
    scalars, scalar lists and nested models`). Catalog tables shape as
    lists of row models; lookups scan or the composer builds its own typed

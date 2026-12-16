@@ -146,12 +146,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _call_name(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         assert isinstance(node.func, ast.Name)
         name = node.func.id
-        compat_names = getattr(self, "typed_loads_names", {})
+        compat_names = getattr(self, "parse_names", {})
         intrinsic = compat_names.get(name) if isinstance(compat_names, dict) else None
-        if intrinsic == "typed_loads":
-            return self._typed_loads_call(node, span)
-        if intrinsic == "typed_dumps":
-            return self._typed_dumps_call(node, span)
+        if intrinsic == "parse":
+            return self._parse_call(node, span)
+        if intrinsic == "dump":
+            return self._dump_call(node, span)
         if name == "super":
             self.fail(node, "PS2002", "super is not lowered")
         if name == "all":

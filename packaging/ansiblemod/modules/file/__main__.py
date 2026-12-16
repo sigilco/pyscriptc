@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from ansiblemod import exit_json, fail_json, read_args_json
 
-from pyscriptc import typed_loads
+from pyscriptc import parse
 
 
 @dataclass
@@ -20,7 +20,7 @@ class FileArgs:
 
 
 def main() -> None:
-    args = typed_loads(FileArgs, read_args_json())
+    args = parse(FileArgs, read_args_json())
     if args.path == "":
         fail_json("path is required")
     exists = os.path.exists(args.path)

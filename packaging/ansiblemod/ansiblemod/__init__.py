@@ -23,7 +23,7 @@ import os
 import sys
 from dataclasses import dataclass
 
-from pyscriptc import typed_dumps
+from pyscriptc import dump
 
 
 @dataclass
@@ -50,12 +50,12 @@ def read_args_json() -> str:
 
 def exit_json(changed: bool, msg: str) -> None:
     """The success answer: one JSON object on stdout, exit 0."""
-    print(typed_dumps(Result(changed=changed, msg=msg, failed=False)))
+    print(dump(Result(changed=changed, msg=msg, failed=False)))
     sys.exit(0)
 
 
 def fail_json(msg: str) -> None:
     """The failure answer: failed true, exit 1 - the controller keys its
     error reporting off the JSON, not the exit code, but both agree."""
-    print(typed_dumps(Result(changed=False, msg=msg, failed=True)))
+    print(dump(Result(changed=False, msg=msg, failed=True)))
     sys.exit(1)

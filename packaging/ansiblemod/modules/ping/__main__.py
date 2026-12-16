@@ -9,7 +9,7 @@ from dataclasses import dataclass
 
 from ansiblemod import exit_json, fail_json, read_args_json
 
-from pyscriptc import typed_loads
+from pyscriptc import parse
 
 
 @dataclass
@@ -18,7 +18,7 @@ class PingArgs:
 
 
 def main() -> None:
-    args = typed_loads(PingArgs, read_args_json())
+    args = parse(PingArgs, read_args_json())
     if args.data == "crash":
         fail_json("boom")
     exit_json(False, args.data)

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
-"""The model_dump filter keywords of typed_dumps: `exclude` and `include`
+"""The model_dump filter keywords of dump: `exclude` and `include`
 as constant field-name sets, `exclude_none` as a bool literal (the pydantic
 gap slice of the reference-client spike).
 
@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 MODEL = """
 import json
-from pyscriptc import typed_loads, typed_dumps
+from pyscriptc import parse, dump
 from dataclasses import dataclass, field
 
 @dataclass
@@ -44,22 +44,22 @@ class User:
 USER3 = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3, password="pw")\n'
 
 CASES = {
-    "exclude_one": USER3 + 'print(typed_dumps(u, exclude={"password"}))',
-    "exclude_many": USER3 + 'print(typed_dumps(u, exclude={"password", "nickname"}))',
-    "include": USER3 + 'print(typed_dumps(u, include={"name", "age"}))',
-    "exclude_none": ('u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))'),
+    "exclude_one": USER3 + 'print(dump(u, exclude={"password"}))',
+    "exclude_many": USER3 + 'print(dump(u, exclude={"password", "nickname"}))',
+    "include": USER3 + 'print(dump(u, include={"name", "age"}))',
+    "exclude_none": ('u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(dump(u, exclude_none=True))'),
     "exclude_none_nested": (
-        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude_none=True))\n'
+        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(dump(u, exclude_none=True))\n'
         'u2 = User(pet=Pet(kind="dog", age=1), name="y", age=4, nickname="n")\n'
-        "print(typed_dumps(u2, exclude_none=True))"
+        "print(dump(u2, exclude_none=True))"
     ),
-    "exclude_frozenset": USER3 + 'print(typed_dumps(u, exclude=frozenset({"password"})))',
-    "list_root": USER3 + 'print(typed_dumps([u, u], exclude={"password"}))',
+    "exclude_frozenset": USER3 + 'print(dump(u, exclude=frozenset({"password"})))',
+    "list_root": USER3 + 'print(dump([u, u], exclude={"password"}))',
     "roundtrip": (
         USER3
-        + 'print(typed_dumps(u, exclude={"password", "nickname"}))\n'
-        + 'back = typed_loads(User, typed_dumps(u, exclude={"password", "nickname"}))\n'
-        + "print(typed_dumps(back))"
+        + 'print(dump(u, exclude={"password", "nickname"}))\n'
+        + 'back = parse(User, dump(u, exclude={"password", "nickname"}))\n'
+        + "print(dump(back))"
     ),
 }
 
@@ -92,15 +92,12 @@ def test_dumps_filtering_matches_the_twin(tmp_path: Path) -> None:
 
 
 def test_dumps_filter_unknown_field_fences(tmp_path: Path) -> None:
-    body = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(typed_dumps(u, exclude={"nope"}))'
+    body = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nprint(dump(u, exclude={"nope"}))'
     err = compile_error(tmp_path, "json_filter_unknown", MODEL % body)
     assert "not a field of" in err
 
 
 def test_dumps_filter_dynamic_set_fences(tmp_path: Path) -> None:
-    body = (
-        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\n'
-        "print(typed_dumps(u, exclude=names))"
-    )
+    body = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\nprint(dump(u, exclude=names))'
     err = compile_error(tmp_path, "json_filter_dyn", MODEL % body)
     assert "constant set of field names" in err
