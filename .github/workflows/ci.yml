@@ -581,7 +581,6 @@ jobs:
           --deselect tests/test_r28_json.py::test_r28_dumps_round_trip
           --deselect tests/test_stdlib_bench.py::test_lowered_workload_matches_cpython
           --deselect tests/test_inference_bench.py::test_inference_suite_runs_the_engine_on_the_wordcount_tree
-          --deselect tests/test_examples.py::test_hostname_matches_cpython
           --deselect tests/test_nativeprobe.py::test_direct_and_island_match_and_link_differently
           --deselect tests/test_specialize_marker.py::test_the_marked_program_matches_cpython
           --ignore tests/test_emit_lib.py
