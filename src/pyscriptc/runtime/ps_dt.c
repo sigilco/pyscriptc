@@ -426,7 +426,10 @@ void ps_dt_strptime_entry(int64_t n, const char *text, int64_t flen, const char 
 }
 
 double ps_dt_timestamp(PsDateTime *d) {
-    /* A naive datetime is read as local time, like CPython. */
+    /* A naive datetime is read as local time, like CPython. An aware one
+       carries the wall reading of its fixed offset: the POSIX stamp is the
+       UTC calendar reading minus the offset, and no local-time question is
+       asked at all (issue #1819). */
     struct tm tm;
     time_t t;
     tm.tm_year = (int)(d->year - 1900);
@@ -436,6 +439,12 @@ double ps_dt_timestamp(PsDateTime *d) {
     tm.tm_min = (int)d->minute;
     tm.tm_sec = (int)d->second;
     tm.tm_isdst = -1;
+    if (d->tzoff != PS_TZ_NAIVE) {
+        int64_t ord = ps_ymd_ord(d->year, d->month, d->day) - ps_ymd_ord(1970, 1, 1);
+        double secs = (double)ord * 86400.0 + (double)(d->hour * 3600 + d->minute * 60 + d->second)
+                      - (double)d->tzoff * 60.0;
+        return secs + (double)d->microsecond / 1000000.0;
+    }
     t = mktime(&tm);
     if (t == (time_t)-1) {
         ps_raise_cstr(PS_VALUE, "timestamp out of range");
