@@ -97,6 +97,10 @@ class Terminal:
     wraparound: bool
     newline_mode: bool
     reverse_wraparound: bool
+    mouse_tracking: int
+    mouse_encoding: int
+    focus_events: bool
+    bracketed_paste: bool
     cur_fg: int
     cur_bg: int
     cur_attrs: int
@@ -148,6 +152,10 @@ class Terminal:
         self.wraparound = True
         self.newline_mode = False
         self.reverse_wraparound = False
+        self.mouse_tracking = 0
+        self.mouse_encoding = 0
+        self.focus_events = False
+        self.bracketed_paste = False
         self.cur_fg = _DEFAULT_FG
         self.cur_bg = _DEFAULT_BG
         self.cur_attrs = 0
@@ -690,6 +698,27 @@ class Terminal:
                     self.wraparound = on
                 elif m == 25:
                     self.cursor_hidden = not on
+                elif m == 9 or m == 1000 or m == 1002 or m == 1003:
+                    # Mouse tracking levels (xterm ctlseqs, the mutually
+                    # exclusive reporting tiers): X10 click-only, normal
+                    # press/release, button-event with motion, any-event.
+                    # Setting one replaces the tier wholesale; resetting
+                    # clears only when it names the live tier.
+                    if on:
+                        self.mouse_tracking = m
+                    elif self.mouse_tracking == m:
+                        self.mouse_tracking = 0
+                elif m == 1005 or m == 1006 or m == 1015 or m == 1016:
+                    # Mouse report encodings, one live at a time the same
+                    # way: utf-8, sgr, urxvt, sgr-pixels.
+                    if on:
+                        self.mouse_encoding = m
+                    elif self.mouse_encoding == m:
+                        self.mouse_encoding = 0
+                elif m == 1004:
+                    self.focus_events = on
+                elif m == 2004:
+                    self.bracketed_paste = on
             else:
                 if m == 4:
                     self.insert_mode = on
@@ -867,6 +896,10 @@ class Terminal:
         self.insert_mode = False
         self.wraparound = True
         self.newline_mode = False
+        self.mouse_tracking = 0
+        self.mouse_encoding = 0
+        self.focus_events = False
+        self.bracketed_paste = False
         self.cur_fg = _DEFAULT_FG
         self.cur_bg = _DEFAULT_BG
         self.cur_attrs = 0

@@ -84,8 +84,8 @@ sequences) fed end-to-end:
 
 ## v1 scope cuts
 
-No mouse or bracketed-paste reporting surface, no DECRQSS. The charset
-translation covers the DEC special-graphics set. Roadmap, not fences.
+No DECRQSS. The charset translation covers the DEC special-graphics
+set. Roadmap, not fences.
 Scrollback shipped in the follow-up slice: Terminal(cols, rows,
 scrollback=N) captures rows leaving the screen top into a flat ring
 (xterm semantics: capture only when the scroll region starts at row 0,
