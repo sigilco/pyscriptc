@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import sys
 
-from uninative._data import BLOCK_DATA, BLOCK_INDEX
+from shims._unidecode_data import BLOCK_DATA, BLOCK_INDEX
 
 
 def unidecode_char(cp: int) -> str:

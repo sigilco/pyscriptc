@@ -15,7 +15,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "diffnative-bin"
+BIN = HERE / "shims-bin"
 
 
 def _compiled_binary() -> None:
@@ -23,8 +23,8 @@ def _compiled_binary() -> None:
         return
     prog = Path(tempfile.mkdtemp(prefix="diffprog_")) / "diffprog"
     prog.mkdir()
-    shutil.copytree(PKG / "diffnative", prog / "diffnative")
-    shutil.copy(PKG / "diffnative" / "__main__.py", prog / "__main__.py")
+    shutil.copytree(PKG / "shims", prog / "shims")
+    shutil.copy(PKG / "shims" / "__main__.py", prog / "__main__.py")
     out = subprocess.run(
         [
             sys.executable,
@@ -49,13 +49,13 @@ def test_battery_byte_identical_both_worlds() -> None:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PKG)
     py_out = subprocess.run(
-        [sys.executable, "-m", "diffnative"],
+        [sys.executable, "-m", "shims", "difflib"],
         capture_output=True,
         text=True,
         env=env,
         timeout=120,
     )
-    bin_out = subprocess.run([str(BIN)], capture_output=True, text=True, timeout=120)
+    bin_out = subprocess.run([str(BIN), "difflib"], capture_output=True, text=True, timeout=120)
     assert py_out.returncode == 0 and bin_out.returncode == 0
     assert "op replace" in py_out.stdout
     assert py_out.stdout == bin_out.stdout
@@ -67,7 +67,7 @@ def test_oracle_agreement_fuzz() -> None:
     sys.path.insert(0, str(PKG))
     import importlib
 
-    diffnative = importlib.import_module("diffnative")
+    diffnative = importlib.import_module("shims.difflib")
 
     random.seed(11)
     for _ in range(200):
@@ -91,5 +91,5 @@ def test_identical_inputs_empty_output() -> None:
     sys.path.insert(0, str(PKG))
     import importlib
 
-    diffnative = importlib.import_module("diffnative")
+    diffnative = importlib.import_module("shims.difflib")
     assert diffnative.unified_diff(["a"], ["a"], "x", "y", 3) == []
