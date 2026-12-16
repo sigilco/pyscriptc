@@ -496,11 +496,72 @@ void ps_dt_add(PsDateTime *a, PsDelta *delta, int32_t sign, PsDateTime *out) {
     out->tzoff = a->tzoff;
 }
 
+/* The instant of a datetime in microseconds on the ordinal scale: the wall
+   reading shifted back by its fixed offset for aware values (issue #1819).
+   The offset shift can cross midnight; the unnormalized sum stays monotonic
+   because the ordinal term absorbs it. */
+static int64_t ps_dt_instant_us(PsDateTime *d) {
+    int64_t ord = ps_ymd_ord(d->year, d->month, d->day);
+    int64_t us = ((int64_t)d->hour * 3600 + d->minute * 60 + d->second) * 1000000 + d->microsecond;
+    if (d->tzoff != PS_TZ_NAIVE) {
+        us -= d->tzoff * 60 * 1000000;
+    }
+    return ord * 86400000000LL + us;
+}
+
+/* CPython comparison semantics (issue #1819). Ordering comparisons of a
+   naive and an aware datetime raise TypeError; equality between them is
+   simply false, never an error. */
+int32_t ps_dt_cmp(PsDateTime *a, PsDateTime *b) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
+    int64_t ai, bi;
+    if (a_naive != b_naive) {
+        ps_raise_cstr(PS_TYPEERROR, "can't compare offset-naive and offset-aware datetimes");
+    }
+    ai = ps_dt_instant_us(a);
+    bi = ps_dt_instant_us(b);
+    if (ai < bi) {
+        return -1;
+    }
+    if (ai > bi) {
+        return 1;
+    }
+    return 0;
+}
+
+int32_t ps_dt_eqcmp(PsDateTime *a, PsDateTime *b) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
+    int64_t ai, bi;
+    if (a_naive != b_naive) {
+        return 1;
+    }
+    ai = ps_dt_instant_us(a);
+    bi = ps_dt_instant_us(b);
+    if (ai < bi) {
+        return -1;
+    }
+    if (ai > bi) {
+        return 1;
+    }
+    return 0;
+}
+
 void ps_dt_diff(PsDateTime *a, PsDateTime *b, PsDelta *out) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
     int64_t oa, ob;
     __int128 ua, ub;
+    if (a_naive != b_naive) {
+        ps_raise_cstr(PS_TYPEERROR, "can't subtract offset-naive and offset-aware datetimes");
+    }
     ps_dt_parts(a, &oa, &ua);
     ps_dt_parts(b, &ob, &ub);
+    if (!a_naive) {
+        ua -= (__int128)a->tzoff * 60 * 1000000;
+        ub -= (__int128)b->tzoff * 60 * 1000000;
+    }
     ps_delta_norm(((__int128)oa - ob) * PS_DAY_US + (ua - ub), out);
 }
 
