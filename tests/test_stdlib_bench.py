@@ -21,6 +21,9 @@ def test_lowered_workload_matches_cpython(tmp_path: Path, workload: dict[str, ob
     got = run_cli(
         "compile",
         str(source),
+        # The island-group workloads link the build host's libpython; the
+        # opt-in is the honest shape of a test-host run (issue #1994).
+        "--allow-host-libpython",
         "--run",
         "--call",
         str(workload["call"]),
