@@ -1500,17 +1500,19 @@ def _type_slug(typ: dict[str, Any]) -> str:
     return "".join(ch if ch.isalnum() else "_" for ch in raw).strip("_")
 
 
-def _const_int_index(node: ast.expr) -> int | None:
+def _const_int_index(node: ast.expr, resolve: Any = None) -> int | None:
     """The int a constant index/member expression spells, or None.
 
     The extraction is the shared compile-time evaluator's (issue #1773):
     `t[2 - 3]` and `A = 1 << 4` in an enum body fold through the same
     algebra the IR positions use, so a computed constant answers in every
     position a literal did. Non-int answers and non-constant shapes still
-    answer None, and the caller's fence stands for them.
+    answer None, and the caller's fence stands for them. `resolve`, when
+    the caller owns a scope - module constants, the members spelled so
+    far - answers the names the algebra cannot.
     """
 
-    value = evaluate_ast(node)
+    value = evaluate_ast(node, resolve)
     if value is MISSING or isinstance(value, bool) or not isinstance(value, int):
         return None
     return value

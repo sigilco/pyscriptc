@@ -24,7 +24,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS
 from pyscriptc.coro import enabled
-from pyscriptc.ctfe import MISSING, evaluate_ast
+from pyscriptc.ctfe import MISSING, const_value, evaluate_ast
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._annotations import _const_int_index
 from pyscriptc.lower._call_attr import _function_call_node
@@ -40,7 +40,7 @@ from pyscriptc.tirserde import dict_to_type, node_to_dict
 ENUM_BASE_NAMES = frozenset({"Enum", "IntEnum", "StrEnum", "Flag", "IntFlag"})
 
 
-def _const_str_value(node: ast.expr) -> str | None:
+def _const_str_value(node: ast.expr, resolve: Any = None) -> str | None:
     """The string a constant expression spells, or None.
 
     The extraction is the shared compile-time evaluator's (issue #1773):
@@ -48,7 +48,7 @@ def _const_str_value(node: ast.expr) -> str | None:
     IR positions use. Non-str answers and non-constant shapes still
     answer None, and the caller's fence stands for them.
     """
-    value = evaluate_ast(node)
+    value = evaluate_ast(node, resolve)
     if value is MISSING or not isinstance(value, str):
         return None
     return value
@@ -855,6 +855,22 @@ class ClassesMoreMixin:
         # plus one, so `A = 5` then `auto()` gives 6 and a later `C = 2`
         # then `auto()` gives 7, not 3.
         spelled: list[int] = [v for v in inherited.values() if isinstance(v, int)]
+
+        def enum_resolve(name_node: ast.expr) -> object:
+            # The enum body's own scope, in CPython's order: a name the
+            # body already spelled reads the member value it carried (the
+            # class-body namespace), then the module constants - the
+            # global scope the body executes inside. Anything else is not
+            # a compile-time fact and the member keeps its fence.
+            if not isinstance(name_node, ast.Name):
+                return MISSING
+            if name_node.id in members:
+                return members[name_node.id]
+            stored = self.constants.get(name_node.id)
+            if stored is None:
+                return MISSING
+            return const_value(stored)
+
         methods: list[tuple[ast.FunctionDef, str]] = []
         for stmt in node.body:
             if _is_docstring(stmt) or isinstance(stmt, ast.Pass):
@@ -879,13 +895,13 @@ class ClassesMoreMixin:
                         # A StrEnum member is a string constant (issue #451):
                         # CPython's StrEnum members are strs, so the member
                         # value is the text the body spells.
-                        text = _const_str_value(value)
+                        text = _const_str_value(value, enum_resolve)
                         if text is None:
                             self.fail(stmt, "PS2002", "a StrEnum member is a string constant")
                             raise AssertionError("unreachable")
                         member_value = text
                     else:
-                        number = _const_int_index(value)
+                        number = _const_int_index(value, enum_resolve)
                         if number is None:
                             self.fail(stmt, "PS2002", "an enum member is an integer constant")
                             raise AssertionError("unreachable")
