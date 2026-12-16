@@ -12,8 +12,42 @@ Behavioral references are the public DEC VT100/VT220/VT520 manuals and
 the xterm ctlseqs document - terminal semantics, not library semantics.
 """
 
-from ._tables import _DECSG
 from ._width import char_width as wcwidth
+
+_DECSG = {
+    "`": "◆",
+    "a": "▒",
+    "b": "␉",
+    "c": "␌",
+    "d": "␍",
+    "e": "␊",
+    "f": "°",
+    "g": "±",
+    "h": "␤",
+    "i": "␋",
+    "j": "┘",
+    "k": "┐",
+    "l": "┌",
+    "m": "└",
+    "n": "┼",
+    "o": "⎺",
+    "p": "⎻",
+    "q": "─",
+    "r": "⎼",
+    "s": "⎽",
+    "t": "├",
+    "u": "┤",
+    "v": "┴",
+    "w": "┬",
+    "x": "│",
+    "y": "≤",
+    "z": "≥",
+    "{": "π",
+    "|": "≠",
+    "}": "£",
+    "~": "·",
+}
+
 
 # Packed attribute bits in the attrs word.
 ATTR_BOLD: int = 1

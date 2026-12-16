@@ -117,9 +117,9 @@ scrollback_rows/scrollback_text/scrollback_cell.
 
 ## Compile-shape note (2026-12-15)
 
-The lookup tables live in `vtlib/_tables.py`, a leaf module that imports
-nothing: a module with a `from .x import` of its own currently loses
-visibility of its local literal tables (sigilco/pyscriptc#1939), so the
-sanctioned shape is pure-literal leaf modules, matching the uninative
-lane. The control-character membership strings in the parser inline
-their values for the same reason.
+The lookup tables live inline in their consumers. They were exiled
+into a leaf module while sigilco/pyscriptc#1939 and #1942 made the
+natural shape uncompilable; both compiler bugs are fixed and the natural
+shape (imports first, tables after, exactly how a human writes it)
+compiles byte-identical. The control-character membership strings in
+the parser inline their values as before.
