@@ -180,7 +180,6 @@ class ThreadPoolExecutor:
             t.start()
             self._threads.append(t)
 
-
     def submit(self, thunk: Callable[[], object]) -> Future:
         if self._shutdown:
             raise RuntimeError("cannot schedule new futures after shutdown")

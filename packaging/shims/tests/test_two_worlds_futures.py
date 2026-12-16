@@ -14,7 +14,7 @@ HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
 BIN = HERE / "shims-futures-bin"
 
-HARNESS = '''import sys
+HARNESS = """import sys
 
 from shims.futures import Future, ThreadPoolExecutor, wait
 
@@ -69,7 +69,7 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-'''
+"""
 
 
 def _build(tmp: Path) -> tuple[subprocess.CompletedProcess, subprocess.CompletedProcess]:
@@ -79,11 +79,16 @@ def _build(tmp: Path) -> tuple[subprocess.CompletedProcess, subprocess.Completed
     (prog / "__main__.py").write_text(HARNESS, encoding="utf-8")
     out = subprocess.run(
         [sys.executable, "-m", "pyscriptc", "compile", str(prog), "--skip-check", "--emit", "bin", "-o", str(BIN)],
-        capture_output=True, text=True, cwd=PKG.parent.parent, timeout=600,
+        capture_output=True,
+        text=True,
+        cwd=PKG.parent.parent,
+        timeout=600,
     )
     assert out.returncode == 0, out.stderr[-1500:]
     got = subprocess.run([str(BIN)], capture_output=True, text=True, timeout=60, cwd=tmp)
-    want = subprocess.run([sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=60, cwd=prog)
+    want = subprocess.run(
+        [sys.executable, str(prog / "__main__.py")], capture_output=True, text=True, timeout=60, cwd=prog
+    )
     return got, want
 
 
