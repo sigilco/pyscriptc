@@ -425,6 +425,50 @@ class Terminal:
 
     # -- drawing ------------------------------------------------------
 
+    def draw_run(self, run: str) -> None:
+        # Bulk write of a printable narrow-ASCII run. Exact draw()
+        # semantics for the common case (utf-8 mode, no insert mode,
+        # no zero-width or wide glyphs - the parser only ever passes
+        # printable ASCII here); anything exotic flushes through the
+        # per-char path.
+        if not self.use_utf8 or self.insert_mode:
+            for ch in run:
+                self.draw(ch)
+            return
+        pos: int = 0
+        n: int = len(run)
+        while pos < n:
+            if self.cursor_x >= self.cols:
+                if self.wraparound:
+                    self.cursor_x = 0
+                    if self.cursor_y == self.margin_bottom:
+                        self._scroll_up(self.margin_top, self.margin_bottom)
+                    elif self.cursor_y < self.rows - 1:
+                        self.cursor_y += 1
+                else:
+                    # Pinned cursor: the rest of the run overwrites the
+                    # last cell repeatedly - per-char path, it is rare.
+                    while pos < n:
+                        self.draw(run[pos])
+                        pos += 1
+                    return
+            fit: int = self.cols - self.cursor_x
+            take: int = fit if fit < n - pos else n - pos
+            phys: int = self.rowmap[self.cursor_y]
+            base: int = phys * self.cols
+            x: int = self.cursor_x
+            chunk: str = run[pos : pos + take]
+            k: int = 0
+            while k < take:
+                self.chars[base + x + k] = chunk[k]
+                self.fgs[base + x + k] = self.cur_fg
+                self.bgs[base + x + k] = self.cur_bg
+                self.attrs[base + x + k] = self.cur_attrs
+                k += 1
+            self._touch(self.cursor_y)
+            self.cursor_x += take
+            pos += take
+
     def draw(self, ch: str) -> None:
         # DEC special graphics translation for the G0/G1 active set,
         # only when the terminal is in a non-utf8 charset mode.
