@@ -2,7 +2,7 @@
   "label": "`datetime`",
   "status": "🟡",
   "count": 1,
-  "missing": "timezone and tzinfo",
+  "missing": "fixed-offset timezone construction, tzinfo and utcoffset accessors",
   "codes": [
     "PS2001"
   ]

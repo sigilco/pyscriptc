@@ -11,7 +11,7 @@
     "blocked": 49
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 82,
+  "fences": 81,
   "definitions": 171,
   "fenced_definitions": 42,
   "top_families": [
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS2001",
-      "count": 13
+      "count": 12
     }
   ],
   "pypi": "https://pypi.org/project/pyjwt/"
