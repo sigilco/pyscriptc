@@ -56,7 +56,6 @@ def _oracle(package_root: Path, app: str, func: str, args: str) -> str:
     return proc.stdout
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_function_reexport_binds_from_the_package(tmp_path: Path) -> None:
     """`from certifi import where`: the spelling every user writes."""
 
@@ -74,7 +73,6 @@ def test_a_function_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == "/etc/ssl/cert.pem\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_class_reexport_binds_from_the_package(tmp_path: Path) -> None:
     root = _write_tree(
         tmp_path / "pkg",
@@ -97,7 +95,6 @@ def test_a_class_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_constant_reexport_binds_from_the_package(tmp_path: Path) -> None:
     root = _write_tree(
         tmp_path / "pkg",
@@ -112,7 +109,6 @@ def test_a_constant_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_module_reexport_binds_from_the_package(tmp_path: Path) -> None:
     """`from . import x` re-exports the submodule, attributes resolve."""
 
@@ -129,7 +125,6 @@ def test_a_module_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_an_alias_reexport_renames_the_binding(tmp_path: Path) -> None:
     root = _write_tree(
         tmp_path / "pkg",
@@ -144,7 +139,6 @@ def test_an_alias_reexport_renames_the_binding(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_the_alias_chain_resolves_through_two_inits(tmp_path: Path) -> None:
     """The `__init__` re-exports from a submodule whose own `__init__` re-exports again."""
 
@@ -182,7 +176,6 @@ def test_the_alias_chain_resolves_through_two_inits(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_the_defining_module_still_emits_the_function(tmp_path: Path) -> None:
     """The alias is a pointer: the submodule spelling binds the same function."""
 
@@ -221,7 +214,6 @@ def test_a_reexport_of_a_missing_name_still_fences(tmp_path: Path) -> None:
     assert "pkg.core.missing is not exported by this package" in got.stderr
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_the_package_attribute_reaches_the_reexport(tmp_path: Path) -> None:
     """`pkg.where` reaches the re-exported name, like CPython's module attribute."""
 
@@ -238,7 +230,6 @@ def test_the_package_attribute_reaches_the_reexport(tmp_path: Path) -> None:
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_program_imports_a_reexport_by_the_package_name(tmp_path: Path) -> None:
     """A program directory whose package dependency re-exports: `from pkg import y` binds."""
 
@@ -255,7 +246,6 @@ def test_a_program_imports_a_reexport_by_the_package_name(tmp_path: Path) -> Non
     assert got.stdout == "main\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_program_imports_a_reexported_class(tmp_path: Path) -> None:
     root = _write_tree(
         tmp_path / "prog",
@@ -296,7 +286,6 @@ def test_vendored_certifi_reexport_compiles_clean(tmp_path: Path) -> None:
     assert summary["byFamily"].get("export-cascade", 0) == 0, summary
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_star_reexport_binds_from_the_package(tmp_path: Path) -> None:
     """`from .core import *` in an `__init__.py` re-exports the names, like CPython."""
 
@@ -314,7 +303,6 @@ def test_a_star_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == "star\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_a_star_reexport_honors_all(tmp_path: Path) -> None:
     """`__all__` in the source module picks the star names, like CPython."""
 
@@ -340,7 +328,6 @@ def test_a_star_reexport_honors_all(tmp_path: Path) -> None:
     assert got.stdout == "all\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_an_absolute_reexport_binds_from_the_package(tmp_path: Path) -> None:
     """`from pkg.core import Thing` inside the package's own `__init__.py`:
     the absolute spelling of the same re-export, the shape large codebases
@@ -367,7 +354,6 @@ def test_an_absolute_reexport_binds_from_the_package(tmp_path: Path) -> None:
     assert got.stdout == "5\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_an_absolute_alias_reexport_renames_the_binding(tmp_path: Path) -> None:
     root = _write_tree(
         tmp_path / "prog",
@@ -390,7 +376,6 @@ def test_an_absolute_alias_reexport_renames_the_binding(tmp_path: Path) -> None:
     assert got.stdout == "6\n"
 
 
-@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_an_absolute_reexported_class_methods_dispatch(tmp_path: Path) -> None:
     """The consumer calls methods on the re-exported class: the shape install
     carries the method table through the second hop."""
