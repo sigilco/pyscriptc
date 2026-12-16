@@ -19,6 +19,7 @@ files carry `# boxed:begin` / `# boxed:end` markers.
 from __future__ import annotations
 
 import ast
+from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -265,6 +266,24 @@ ISLAND_MARKER = "island"
 SPECIALIZE_MARKER = "specialize"
 
 
+def _walk_statements(tree: Any) -> Iterator[Any]:
+    """Every node of the module tree, except the insides of expressions.
+
+    Statements never nest inside expressions in the Python grammar, so a
+    scan after imports or decorated definitions reads the same nodes either
+    way - and a bulk-literal table's tens of thousands of constant
+    expressions cost the scan nothing (issue #1922).
+    """
+
+    pending = deque([tree])
+    while pending:
+        node = pending.popleft()
+        yield node
+        if isinstance(node, ast.expr):
+            continue
+        pending.extend(ast.iter_child_nodes(node))
+
+
 def island_marker_spellings(tree: Any) -> tuple[frozenset[str], frozenset[str]]:
     """The marker spellings the source's import binds: (members, modules).
 
@@ -276,7 +295,7 @@ def island_marker_spellings(tree: Any) -> tuple[frozenset[str], frozenset[str]]:
 
     members: set[str] = set()
     modules: set[str] = set()
-    for node in ast.walk(tree):
+    for node in _walk_statements(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name != SHADOW_ANNOTATIONS_MODULE:
@@ -359,7 +378,7 @@ def specialize_marker_spellings(tree: Any) -> tuple[frozenset[str], frozenset[st
 
     members: set[str] = set()
     modules: set[str] = set()
-    for node in ast.walk(tree):
+    for node in _walk_statements(tree):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name != SHADOW_ANNOTATIONS_MODULE:
