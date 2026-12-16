@@ -6,14 +6,14 @@
   "island": "runs",
   "plane": {
     "definitions": 558,
-    "native": 292,
+    "native": 294,
     "island": 0,
-    "blocked": 266
+    "blocked": 264
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 508,
+  "fences": 498,
   "definitions": 558,
-  "fenced_definitions": 251,
+  "fenced_definitions": 249,
   "top_families": [
     {
       "family": "unlowered-type-name",
@@ -21,7 +21,7 @@
     },
     {
       "family": "construct-other",
-      "count": 60
+      "count": 57
     },
     {
       "family": "generic-alias",
@@ -31,15 +31,15 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 190
-    },
-    {
-      "code": "PS2001",
-      "count": 90
+      "count": 182
     },
     {
       "code": "PS1106",
       "count": 89
+    },
+    {
+      "code": "PS2001",
+      "count": 88
     }
   ],
   "pypi": "https://pypi.org/project/packaging/"

@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "5283c544bdfec0ff4a799160644e33c9eafb9f5a",
+  "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "5283c544bdfec0ff4a799160644e33c9eafb9f5a",
+    "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3348
+    "fences": 3338
   },
   "builtins": [
     {
@@ -2146,14 +2146,14 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 292,
+        "native": 294,
         "island": 0,
-        "blocked": 266
+        "blocked": 264
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 508,
+      "fences": 498,
       "definitions": 558,
-      "fenced_definitions": 251,
+      "fenced_definitions": 249,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2161,7 +2161,7 @@
         },
         {
           "family": "construct-other",
-          "count": 60
+          "count": 57
         },
         {
           "family": "generic-alias",
@@ -2171,15 +2171,15 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 190
-        },
-        {
-          "code": "PS2001",
-          "count": 90
+          "count": 182
         },
         {
           "code": "PS1106",
           "count": 89
+        },
+        {
+          "code": "PS2001",
+          "count": 88
         }
       ],
       "pypi": "https://pypi.org/project/packaging/"
@@ -2815,19 +2815,19 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1693,
+      "count": 1685,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 406,
+      "count": 404,
       "packages": 17
     },
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 383,
+      "count": 382,
       "packages": 15
     },
     {
@@ -2905,8 +2905,8 @@
     {
       "code": "PS1004",
       "title": "function can fall off the end",
-      "count": 2,
-      "packages": 2
+      "count": 3,
+      "packages": 3
     },
     {
       "code": "PS4203",
@@ -2936,12 +2936,12 @@
     },
     {
       "date": "2026-12-16",
-      "commit": "5283c544bdfec0ff4a799160644e33c9eafb9f5a",
+      "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3348
+      "fences": 3338
     }
   ]
 }

@@ -60,6 +60,32 @@ def _deepest_node(tree: ast.AST) -> ast.AST:
 
 
 class ModuleDriverMixin:
+    def _type_tree_has_typevar(self, typ: dict[str, Any]) -> bool:
+        """Whether the type tree mentions a TypeVar anywhere.
+
+        A generic callee's annotated return is the TypeVar itself, not the
+        instantiation: `make(5)` answers an int but the annotation says T,
+        so a field typed from the annotation carries a type variable no
+        value ever has (issue #1925). The monomorphizing instantiation is
+        call-site knowledge the scan-time table cannot see, so the honest
+        answer is no derivation.
+        """
+        if typ.get("kind") == "typevar":
+            return True
+        for key in ("elem", "key", "value", "send", "return"):
+            inner = typ.get(key)
+            if isinstance(inner, dict) and self._type_tree_has_typevar(inner):
+                return True
+        for key in ("params", "args", "fields"):
+            inner_list = typ.get(key)
+            if isinstance(inner_list, list):
+                for item in inner_list:
+                    if isinstance(item, dict):
+                        nested = item.get("type") if "type" in item else item
+                        if isinstance(nested, dict) and self._type_tree_has_typevar(nested):
+                            return True
+        return False
+
     def module(self, tree: ast.Module) -> dict[str, Any]:
         # Issue #587: a deeply nested AST overflows the lowerer's recursive
         # descent with an uncaught RecursionError. CPython's parser still
@@ -159,6 +185,37 @@ class ModuleDriverMixin:
         self.known_classes.update(name for name, info in self.classes.items() if info.get("synthetic"))
         self.known_classes.update(imported)
         self._scan_global_aliases(functions)
+        # The scan-time return-type table (issue #1925): class scanning runs
+        # before the signature pass, so a constructor seeding a field from a
+        # call (`self.x = make()`) cannot consult `sigs`. The annotation is
+        # syntactic, though, and in the compile-native subset the return
+        # annotation is checked - so the declared answer is the field's type,
+        # visible here ahead of both passes. A return annotation that does
+        # not resolve this early (a forward reference, a fenced shape) drops
+        # out and the field keeps its deferred typing, the same rule the
+        # scan-time constructor derivation follows (#1980).
+        for fn in functions:
+            if fn.returns is None or fn.name in self.fn_return_types:
+                continue
+            if isinstance(fn, ast.AsyncFunctionDef) or any(
+                isinstance(inner, (ast.Yield, ast.YieldFrom)) for inner in ast.walk(fn)
+            ):
+                # A generator or coroutine's runtime answer is the frame,
+                # not the annotation's static shape: the annotation of
+                # `Generator[T, S, R]` resolves to the synthetic iterator
+                # class while the value is the coro frame's own layout, and
+                # a field typed from the annotation misreads the value's
+                # slots (a write-through segfault in the probe). The frame
+                # type only exists after the coro transform, so the honest
+                # scan-time answer is no derivation - the field keeps its
+                # deferred typing until the frame shape is representable.
+                continue
+            try:
+                ret = self._annotation(fn.returns)
+            except Fence:
+                continue
+            if isinstance(ret, dict) and ret.get("kind") and not self._type_tree_has_typevar(ret):
+                self.fn_return_types[fn.name] = ret
         for node in class_nodes:
             self.function = node.name
             self.caught = []

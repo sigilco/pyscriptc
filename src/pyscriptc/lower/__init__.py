@@ -576,6 +576,7 @@ class Lowerer(
         # The module's own function definitions, name -> def, so a call site
         # can queue a frame-specialized copy of the callee (issue #441).
         self.module_fns: dict[str, ast.FunctionDef] = {}
+        self.fn_return_types: dict[str, dict[str, Any]] = {}
         # (class, method) -> def, the same registry for a frame-specialized
         # method copy (issue #441).
         self.method_nodes: dict[tuple[str, str], ast.FunctionDef] = {}

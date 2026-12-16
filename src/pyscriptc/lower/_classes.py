@@ -1798,6 +1798,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # A value that is neither a parameter nor a literal: the
                     # class body's annotation is the only type the field has.
                     typ = const_types.get(target.attr)
+                    if typ is None and isinstance(stmt.value, ast.Call) and isinstance(stmt.value.func, ast.Name):
+                        # `self.x = make()` where make is a same-module
+                        # function with an annotated return: in the compile-
+                        # native subset the return annotation is checked, so
+                        # the field carries exactly what the callee declares
+                        # (issue #1925). The scan-time return table the
+                        # module driver builds ahead of the class scan makes
+                        # the answer visible here; anything outside the shape
+                        # (an unscanned or imported callee, a method call)
+                        # keeps the class-body fallback, which is usually no
+                        # type.
+                        ret = self.fn_return_types.get(stmt.value.func.id)
+                        if isinstance(ret, dict) and ret.get("kind"):
+                            typ = ret
                 if typ is None:
                     continue
             else:
