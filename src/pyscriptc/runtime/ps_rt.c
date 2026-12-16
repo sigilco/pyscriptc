@@ -1874,10 +1874,19 @@ void ps_buf_copy(PsBuf *out, const char *p, int64_t n) {
    immutable, so (p, n) identifies exactly one string for the process
    lifetime and a one-entry memo is exact, not heuristic. Thread-local
    like the rest of the runtime's mutable state, so no locking. */
-static _Thread_local const char *ps_scan_memo_p = NULL;
-static _Thread_local int64_t ps_scan_memo_n = -1;
-static _Thread_local int64_t ps_scan_memo_chars = 0;
-static _Thread_local int32_t ps_scan_memo_ascii = 1;
+/* Four slots per memo, round-robin replacement (issue #1952): the
+   one-entry shape ping-ponged whenever a scan alternated between the
+   source string and a slice of 64+ bytes - the slice evicted the
+   source's entry every round and the resumed scan re-walked from byte
+   zero, an O(n^2) cliff exactly at the small-string threshold. Four
+   slots cover the scan/slice/chunk alternation depth of real consumers
+   at negligible lookup cost, and stay exact: entries are keyed on the
+   (p, n) identity, so a hit never answers for the wrong string. */
+#define PS_MEMO_SLOTS 4
+static _Thread_local const char *ps_scan_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NULL, NULL};
+static _Thread_local int64_t ps_scan_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
+static _Thread_local int64_t ps_scan_memo_chars[PS_MEMO_SLOTS] = {0, 0, 0, 0};
+static _Thread_local int32_t ps_scan_memo_ascii[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 
 static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
     /* Small strings are cheaper to scan than to key, and letting them
@@ -1900,10 +1909,12 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
         *ascii_out = small_ascii;
         return;
     }
-    if (p == ps_scan_memo_p && n == ps_scan_memo_n) {
-        *nchars = ps_scan_memo_chars;
-        *ascii_out = ps_scan_memo_ascii;
-        return;
+    for (int slot = 0; slot < PS_MEMO_SLOTS; slot++) {
+        if (p == ps_scan_memo_p[slot] && n == ps_scan_memo_n[slot]) {
+            *nchars = ps_scan_memo_chars[slot];
+            *ascii_out = ps_scan_memo_ascii[slot];
+            return;
+        }
     }
     /* Scanning without an early exit lets the compiler vectorize the
        reduction, which matters because the answer is almost always
@@ -1919,10 +1930,35 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
             ascii = 0;
         }
     }
-    ps_scan_memo_p = p;
-    ps_scan_memo_n = n;
-    ps_scan_memo_chars = chars;
-    ps_scan_memo_ascii = ascii;
+    /* Same-string slot reuse, like the walk memo: the large source of a
+       scan/slice alternation keeps its slot across the rounds, and the
+       one-shot slices rotate through the rest. Without the reuse the
+       round-robin alone still evicted the source every few slices and
+       the rescan stayed superlinear (issue #1952). */
+    int slot = -1;
+    for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+        if (p == ps_scan_memo_p[s] && n == ps_scan_memo_n[s]) {
+            slot = s;
+            break;
+        }
+    }
+    if (slot < 0) {
+        /* Evict the smallest entry, not the round-robin next: a rescan
+           costs proportionally to n, so the cheapest eviction victim is
+           the smallest string, and the large source of a scan/slice
+           alternation keeps its slot no matter how many one-shot slices
+           cycle through the rest (issue #1952). */
+        slot = 0;
+        for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+            if (ps_scan_memo_n[s] < ps_scan_memo_n[slot]) {
+                slot = s;
+            }
+        }
+    }
+    ps_scan_memo_p[slot] = p;
+    ps_scan_memo_n[slot] = n;
+    ps_scan_memo_chars[slot] = chars;
+    ps_scan_memo_ascii[slot] = ascii;
     *nchars = chars;
     *ascii_out = ascii;
 }
@@ -1983,10 +2019,10 @@ int ps_utf8_len(unsigned char c) {
    reused and strings are immutable, so (p, n) is a process-lifetime
    identity. A miss - random access, a different string, a backward
    step - simply walks from the start as before. */
-static _Thread_local const char *ps_walk_memo_p = NULL;
-static _Thread_local int64_t ps_walk_memo_n = -1;
-static _Thread_local int64_t ps_walk_memo_idx = -1;
-static _Thread_local int64_t ps_walk_memo_off = 0;
+static _Thread_local const char *ps_walk_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NULL, NULL};
+static _Thread_local int64_t ps_walk_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
+static _Thread_local int64_t ps_walk_memo_idx[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
+static _Thread_local int64_t ps_walk_memo_off[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 
 int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
     int64_t at = 0;
@@ -2000,9 +2036,12 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
             return -1;
         }
     }
-    if (p == ps_walk_memo_p && n == ps_walk_memo_n && i >= ps_walk_memo_idx && ps_walk_memo_idx >= 0) {
-        at = ps_walk_memo_off;
-        seen = ps_walk_memo_idx;
+    for (int slot = 0; slot < PS_MEMO_SLOTS; slot++) {
+        if (p == ps_walk_memo_p[slot] && n == ps_walk_memo_n[slot] && i >= ps_walk_memo_idx[slot]
+            && ps_walk_memo_idx[slot] >= 0 && ps_walk_memo_off[slot] > at) {
+            at = ps_walk_memo_off[slot];
+            seen = ps_walk_memo_idx[slot];
+        }
     }
     while (at < n && seen < i) {
         at += ps_utf8_len((unsigned char)p[at]);
@@ -2010,10 +2049,31 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
     }
     int64_t result = seen == i ? at : -1;
     if (result >= 0) {
-        ps_walk_memo_p = p;
-        ps_walk_memo_n = n;
-        ps_walk_memo_idx = seen;
-        ps_walk_memo_off = at;
+        /* Replace the slot this string already owns when it has one, so a
+           backward-and-forward access pattern does not burn two slots on
+           one string; otherwise round-robin. */
+        int slot = -1;
+        for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+            if (p == ps_walk_memo_p[s] && n == ps_walk_memo_n[s]) {
+                slot = s;
+                break;
+            }
+        }
+        if (slot < 0) {
+            /* Evict the smallest entry, same argument as the scan memo:
+               a walk restart costs proportionally to the position, and
+               positions scale with n (issue #1952). */
+            slot = 0;
+            for (int s = 0; s < PS_MEMO_SLOTS; s++) {
+                if (ps_walk_memo_n[s] < ps_walk_memo_n[slot]) {
+                    slot = s;
+                }
+            }
+        }
+        ps_walk_memo_p[slot] = p;
+        ps_walk_memo_n[slot] = n;
+        ps_walk_memo_idx[slot] = seen;
+        ps_walk_memo_off[slot] = at;
     }
     return result;
 }
