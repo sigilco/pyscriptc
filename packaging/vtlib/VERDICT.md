@@ -85,6 +85,19 @@ xterm is the per-char indexing inside the scan and cell writes; the
 next multiplier is a memchr-class runtime primitive or vectorized cell
 writes. Tracked as sigilco/pyscriptc#1947.
 
+Update (2026-12-16, current master): the follow-ups landed and the
+numbers above are obsolete. Compiled vtlib now feeds at 6-7.7 MB/s
+uniform across every input shape measured - the mixed colored-rows
+workload, escape-dense repaint-style streams, and long printable rows -
+against xterm's 67 (inside 9x, was 50-100x) and CPython-interpreted
+vtlib's 2.2 (3x). The steps: bulk row blanking and batched scroll
+dirty-tracking (#1950), instance-materialized dispatch tables (#1951),
+and the scan-memo eviction fix (#1953) - the last being the structural
+one: the one-entry memo made any scan alternating with 64+ byte slices
+quadratic, a 10x cliff exactly at the threshold, now flat-scaling. The
+uniform throughput across shapes is the healthy-pipeline signature: no
+input class hits a pathological path.
+
 ## Performance evidence (2026-12-15)
 
 Mixed realistic workload (113 KB, 2000 rows with SGR/color/positioning/erase
