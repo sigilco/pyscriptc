@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
+  "commit": "e4bb5b3edf82d4d2922e764e1b8d61ea54a6ce45",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
+    "commit": "e4bb5b3edf82d4d2922e764e1b8d61ea54a6ce45",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3338
+    "fences": 3333
   },
   "builtins": [
     {
@@ -1840,18 +1840,18 @@
       "island": "runs",
       "plane": {
         "definitions": 641,
-        "native": 395,
+        "native": 396,
         "island": 4,
-        "blocked": 242
+        "blocked": 241
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 580,
+      "fences": 578,
       "definitions": 641,
-      "fenced_definitions": 226,
+      "fenced_definitions": 225,
       "top_families": [
         {
           "family": "construct-other",
-          "count": 71
+          "count": 69
         },
         {
           "family": "field-lookup",
@@ -1865,7 +1865,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 315
+          "count": 319
         },
         {
           "code": "PS2001",
@@ -2151,7 +2151,7 @@
         "blocked": 264
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 498,
+      "fences": 496,
       "definitions": 558,
       "fenced_definitions": 249,
       "top_families": [
@@ -2161,7 +2161,7 @@
         },
         {
           "family": "construct-other",
-          "count": 57
+          "count": 56
         },
         {
           "family": "generic-alias",
@@ -2171,7 +2171,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 182
+          "count": 180
         },
         {
           "code": "PS1106",
@@ -2249,7 +2249,7 @@
       "top_families": [
         {
           "family": "construct-other",
-          "count": 42
+          "count": 43
         },
         {
           "family": "optional-types",
@@ -2257,13 +2257,13 @@
         },
         {
           "family": "type-mismatch",
-          "count": 18
+          "count": 17
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 98
+          "count": 99
         },
         {
           "code": "PS1102",
@@ -2477,7 +2477,7 @@
         "blocked": 223
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 523,
+      "fences": 522,
       "definitions": 617,
       "fenced_definitions": 208,
       "top_families": [
@@ -2497,7 +2497,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 313
+          "count": 315
         },
         {
           "code": "PS1106",
@@ -2815,7 +2815,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1685,
+      "count": 1690,
       "packages": 18
     },
     {
@@ -2827,7 +2827,7 @@
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 382,
+      "count": 383,
       "packages": 15
     },
     {
@@ -2845,13 +2845,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 129,
-      "packages": 12
-    },
-    {
-      "code": "PS2003",
-      "title": "call arguments not supported",
-      "count": 66,
+      "count": 128,
       "packages": 12
     },
     {
@@ -2859,6 +2853,12 @@
       "title": "Optional annotation",
       "count": 62,
       "packages": 9
+    },
+    {
+      "code": "PS2003",
+      "title": "call arguments not supported",
+      "count": 56,
+      "packages": 12
     },
     {
       "code": "PS2004",
@@ -2936,12 +2936,12 @@
     },
     {
       "date": "2026-12-16",
-      "commit": "85ec2a3b0443422630dabc4a8a573f6746d17dd1",
+      "commit": "e4bb5b3edf82d4d2922e764e1b8d61ea54a6ce45",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3338
+      "fences": 3333
     }
   ]
 }

@@ -17,7 +17,7 @@
   "top_families": [
     {
       "family": "construct-other",
-      "count": 42
+      "count": 43
     },
     {
       "family": "optional-types",
@@ -25,13 +25,13 @@
     },
     {
       "family": "type-mismatch",
-      "count": 18
+      "count": 17
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 98
+      "count": 99
     },
     {
       "code": "PS1102",
