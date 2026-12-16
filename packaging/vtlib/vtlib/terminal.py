@@ -418,8 +418,14 @@ class Terminal:
             self.rowmap[y] = self.rowmap[y + 1]
         self.rowmap[bottom] = first
         self._blank_row(bottom, 0, self.cols)
-        for y in range(top, bottom + 1):
-            self._touch(y)
+        # The whole scroll region is dirty; batch the dirty-window update
+        # instead of per-row _touch calls (the version counter stays
+        # monotonic, which is its only contract).
+        if top < self.dirty_lo:
+            self.dirty_lo = top
+        if bottom > self.dirty_hi:
+            self.dirty_hi = bottom
+        self.version += bottom - top + 1
 
     def _scroll_down(self, top: int, bottom: int) -> None:
         last: int = self.rowmap[bottom]
@@ -429,8 +435,11 @@ class Terminal:
             y -= 1
         self.rowmap[top] = last
         self._blank_row(top, 0, self.cols)
-        for yy in range(top, bottom + 1):
-            self._touch(yy)
+        if top < self.dirty_lo:
+            self.dirty_lo = top
+        if bottom > self.dirty_hi:
+            self.dirty_hi = bottom
+        self.version += bottom - top + 1
 
     # -- drawing ------------------------------------------------------
 
