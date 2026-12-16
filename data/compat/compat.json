@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "9fc84d061dcdcd322db3aef971e27c587bb98c51",
+  "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "9fc84d061dcdcd322db3aef971e27c587bb98c51",
+    "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -643,7 +643,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "fixed-offset timezone construction, tzinfo and utcoffset accessors"
+        "tzinfo and utcoffset accessors"
       ],
       "fences": [
         "PS2001"
@@ -2936,7 +2936,7 @@
     },
     {
       "date": "2026-12-16",
-      "commit": "9fc84d061dcdcd322db3aef971e27c587bb98c51",
+      "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

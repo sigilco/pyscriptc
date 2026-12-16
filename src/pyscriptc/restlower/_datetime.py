@@ -47,3 +47,19 @@ def _now(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return lo._abi_call("datetime", "datetime.now", [arg], _class("DateTime"), "ps_dt_now_tz", span)
     lo.fail(node, "PS2003", "datetime.datetime.now expects 0 or 1 argument(s)")
     raise AssertionError("unreachable")
+
+
+def _timezone_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`datetime.timezone(timedelta)` - the fixed-offset constructor.
+
+    The offset must sit strictly inside +-24 hours, like CPython; the object
+    carries the offset in minutes and every aware consumer reads that.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "datetime.timezone expects 1 argument(s)")
+    arg = lo._expr(node.args[0])
+    typ = arg.get("type") or {}
+    if typ.get("kind") != "class" or typ.get("name") != "TimeDelta":
+        lo.fail(node, "PS1003", "datetime.timezone takes a timedelta")
+    return lo._abi_call("datetime", "timezone", [arg], _class("TimeZone"), "ps_tz_new", span)

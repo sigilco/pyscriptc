@@ -432,6 +432,23 @@ void ps_dt_max(PsDateTime *out) {
     out->tzoff = PS_TZ_NAIVE;
 }
 
+/* The fixed-offset constructor: CPython bounds the offset strictly inside
+   +-24 hours. The timedelta carries microseconds; whole minutes are the
+   floor of the subset (CPython allows seconds too, but the representation
+   here is minutes - a sub-minute offset fences at construction). */
+void ps_tz_new(PsDelta *delta, PsTimeZone *out) {
+    __int128 us = ps_delta_us(delta);
+    int64_t minutes;
+    if (us % (60 * 1000000) != 0) {
+        ps_raise_cstr(PS_VALUE, "timezone offset must be a whole number of minutes");
+    }
+    minutes = (int64_t)(us / (60 * 1000000));
+    if (minutes <= -1440 || minutes >= 1440) {
+        ps_raise_cstr(PS_VALUE, "timezone offset must be strictly between -24 and +24 hours");
+    }
+    out->offset = minutes;
+}
+
 void ps_tz_utc(PsTimeZone *out) { out->offset = 0; }
 
 void ps_dt_combine(PsDate *d, PsTod *t, PsDateTime *out) {

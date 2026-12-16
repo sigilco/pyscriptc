@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "68ec2978cecfadb167c76ecfba582bec5e5eae78",
+  "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -329,7 +329,7 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "fixed-offset timezone construction, tzinfo and utcoffset accessors",
+      "missing": "tzinfo and utcoffset accessors",
       "codes": [
         "PS2001"
       ]
