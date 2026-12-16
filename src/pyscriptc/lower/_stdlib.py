@@ -1748,7 +1748,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     # boxes it into the tagged cell.
                     value = self._expr(stmt.value, None if typ.get("optional") else typ)
                 if (typ["kind"] == "class" and typ.get("name") in PTR_CLASSES) or (
-                    module_needs_slot(value) and _module_closed(value)
+                    module_needs_slot(value) and (_module_closed(value) or self.prelude)
                 ):
                     # A runtime-pointer record (threading, queue) or a
                     # container (list, dict) must keep its identity: a stored

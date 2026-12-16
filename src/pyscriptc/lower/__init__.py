@@ -381,6 +381,11 @@ class Lowerer(
         # module when nothing reaches the call site).
         self._tolerated_method_fences: list[Any] = []
         self.prelude: list[dict[str, Any]] = []
+        # Synthetic zero-argument functions that build one module container
+        # inside a scope of their own: a container display whose nested
+        # tuples need temporary statements cannot construct at module scope,
+        # so the construction moves into a function the module init calls.
+        self.synth_container_inits: list[dict[str, Any]] = []
         self.constants: dict[str, dict[str, Any]] = {}
         self._module_frozen_paths: dict[str, str] = {}
         self._module_assign_exprs: dict[str, ast.expr] = {}
@@ -1735,13 +1740,61 @@ class Lowerer(
         else:
             self.global_slots[name] = {"type": typ, "active": False}
         self._activate_slot(name, node)
+        span = span_of(node, self.filename)
         if self.prelude:
             temps = {str(stmt.get("target")) for stmt in self.prelude if stmt.get("kind") == "assign"}
             uses_temps = _uses_temp_names(value, temps)
+            prelude = self.prelude
             self.prelude = []
             if uses_temps:
-                self.fail(node, "PS2002", "a module assignment with temporary values is not lowered")
-        init = self._global_set(name, value, span_of(node, self.filename))
+                # A container display whose nested tuples materialize through
+                # temporary statements cannot construct at module scope: the
+                # temps have no home there. The construction moves into a
+                # synthetic zero-argument function (the class-attribute
+                # initializer pattern, issue #732): the prelude statements
+                # and the slot write are its body, the temps are its locals,
+                # and the module initializer list carries the call at the
+                # position the write itself used to occupy, so the
+                # construction order is exactly CPython's module order.
+                from pyscriptc.lower._classes import _function_call
+
+                referenced: set[str] = set()
+
+                def _collect(node: Any) -> None:
+                    if isinstance(node, dict):
+                        if node.get("kind") == "name" and str(node.get("id", "")).startswith(".ps_"):
+                            referenced.add(str(node["id"]))
+                        for child in node.values():
+                            _collect(child)
+                    elif isinstance(node, list):
+                        for item in node:
+                            _collect(item)
+
+                for stmt in prelude:
+                    _collect(stmt)
+                    target = stmt.get("target")
+                    if isinstance(target, str) and target.startswith(".ps_"):
+                        referenced.add(target)
+                _collect(value)
+                fn_name = f"__modinit_{name}"
+                ir_name = self._ir_name(fn_name)
+                init = self._global_set(name, value, span)
+                record = {
+                    "name": ir_name,
+                    "params": [],
+                    "returnType": {"kind": "none"},
+                    "locals": [
+                        {"name": local, "type": self.locals[local]}
+                        for local in sorted(referenced)
+                        if local in self.locals
+                    ],
+                    "body": prelude + [init],
+                    "span": span,
+                }
+                self.synth_container_inits.append(record)
+                self.global_inits.append(_function_call(ir_name, [], {"kind": "none"}, span))
+                return
+        init = self._global_set(name, value, span)
         self.global_inits.append(init["expr"])
 
     def _bind_call_slot(self, name: str, value: dict[str, Any], node: ast.AST) -> None:

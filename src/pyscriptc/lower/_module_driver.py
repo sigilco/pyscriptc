@@ -531,6 +531,10 @@ class ModuleDriverMixin:
         # lowered functions: their bodies are already the IR statements, so
         # no body pass runs over them.
         lowered.extend(class_attr_inits)
+        # The synthetic container initializers join the same way: a module
+        # container whose nested tuples need temporary statements constructs
+        # inside a zero-argument function the module initializer list calls.
+        lowered.extend(self.synth_container_inits)
         # The `__init_subclass__` calls run after every other module init
         # (issue #1709): a module global the hook reads - the registration
         # list - is initialized before the hook fires, the order CPython's
