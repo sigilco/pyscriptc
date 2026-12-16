@@ -99,11 +99,33 @@ def _isinstance(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
 
 
 def _getattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-    if len(node.args) != 2:
-        lo.fail(node, "PS2003", "getattr expects 2 argument(s)")
+    if len(node.args) not in (2, 3):
+        lo.fail(node, "PS2003", "getattr expects 2 or 3 argument(s)")
     obj = lo._expr(node.args[0])
     name = _literal_name(lo, node)
-    return lo._lookup_attr(obj, name, span, node)
+    if len(node.args) == 2:
+        return lo._lookup_attr(obj, name, span, node)
+    # The three-argument form resolves statically, mirroring the position
+    # the probe fold already takes for hasattr: a compiled object's shape
+    # is fixed, so the attribute either exists at compile time or it never
+    # does. A present attribute answers the ordinary read and the default
+    # is dead code; an absent one answers the default's own expression,
+    # typed as the default. A class carrying a `__getattr__` hook is the
+    # one genuinely dynamic shape - the hook answers names the table does
+    # not know, and whether it raises AttributeError for this one is a
+    # runtime fact - so that shape keeps refusing rather than guess.
+    if lo._has_attr(obj, name):
+        return lo._lookup_attr(obj, name, span, node)
+    if _type_kind(obj["type"]) == "class":
+        info = lo.classes.get(obj["type"]["name"])
+        if info is not None and "__getattr__" in info.get("method_kind", {}):
+            lo.fail(
+                node,
+                "PS2003",
+                "getattr with a default on a class defining __getattr__ is not lowered;"
+                " the hook's raise is a runtime fact",
+            )
+    return lo._expr(node.args[2])
 
 
 def _hasattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
