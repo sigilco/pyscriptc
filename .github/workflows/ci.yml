@@ -1292,4 +1292,6 @@ jobs:
           benchmarks/app_receipts/scenarios/deps-pyyaml
           benchmarks/app_receipts/scenarios/deps-cryptography
           benchmarks/app_receipts/scenarios/backend-core
+          benchmarks/app_receipts/scenarios/hermes-server-core
+          benchmarks/app_receipts/scenarios/hermes-typed-core
           --outdir nightly/app-receipts
