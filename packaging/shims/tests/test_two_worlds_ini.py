@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "ininative-bin"
+BIN = HERE / "shims-bin"
 
 DOC = (
     "# a comment\n"
@@ -39,8 +39,8 @@ def _compiled_binary() -> None:
         return
     prog = Path(tempfile.mkdtemp(prefix="iniprog_")) / "iniprog"
     prog.mkdir()
-    shutil.copytree(PKG / "ininative", prog / "ininative")
-    shutil.copy(PKG / "ininative" / "__main__.py", prog / "__main__.py")
+    shutil.copytree(PKG / "shims", prog / "shims")
+    shutil.copy(PKG / "shims" / "__main__.py", prog / "__main__.py")
     out = subprocess.run(
         [
             sys.executable,
@@ -70,8 +70,8 @@ def _run(args: list[str], env_extra: dict[str, str]) -> str:
 
 def test_parse_byte_identical_both_worlds() -> None:
     _compiled_binary()
-    py_out = _run([sys.executable, "-m", "ininative"], {"PYTHONPATH": str(PKG)})
-    bin_out = _run([str(BIN)], {})
+    py_out = _run([sys.executable, "-m", "shims", "ini"], {"PYTHONPATH": str(PKG)})
+    bin_out = _run([str(BIN), "ini"], {})
     assert "core.indent_style: space" in py_out
     assert "build.fallback: yes" in py_out
     assert py_out == bin_out
@@ -84,7 +84,7 @@ def test_oracle_agreement() -> None:
     sys.path.insert(0, str(PKG))
     import importlib
 
-    ininative = importlib.import_module("ininative")
+    ininative = importlib.import_module("shims.ini")
 
     mine = ininative.parse(DOC)
     oracle = configparser.ConfigParser(allow_no_value=True, interpolation=None)
@@ -105,7 +105,7 @@ def test_file_roundtrip() -> None:
     sys.path.insert(0, str(PKG))
     import importlib
 
-    ininative = importlib.import_module("ininative")
+    ininative = importlib.import_module("shims.ini")
     path = str(HERE / "fixture.ini")
     with open(path, "w") as fh:
         fh.write(DOC)

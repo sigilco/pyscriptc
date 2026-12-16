@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "uninative-bin"
+BIN = HERE / "shims-bin"
 
 
 def _compiled_binary() -> None:
@@ -21,8 +21,8 @@ def _compiled_binary() -> None:
         return
     prog = Path(tempfile.mkdtemp(prefix="uniprog_")) / "uniprog"
     prog.mkdir()
-    shutil.copytree(PKG / "uninative", prog / "uninative")
-    shutil.copy(PKG / "uninative" / "__main__.py", prog / "__main__.py")
+    shutil.copytree(PKG / "shims", prog / "shims")
+    shutil.copy(PKG / "shims" / "__main__.py", prog / "__main__.py")
     out = subprocess.run(
         [
             sys.executable,
@@ -47,13 +47,13 @@ def test_battery_byte_identical_both_worlds() -> None:
     env = dict(os.environ)
     env["PYTHONPATH"] = str(PKG)
     py_out = subprocess.run(
-        [sys.executable, "-m", "uninative"],
+        [sys.executable, "-m", "shims", "unidecode"],
         capture_output=True,
         text=True,
         env=env,
         timeout=120,
     )
-    bin_out = subprocess.run([str(BIN)], capture_output=True, text=True, timeout=120)
+    bin_out = subprocess.run([str(BIN), "unidecode"], capture_output=True, text=True, timeout=120)
     assert py_out.returncode == 0 and bin_out.returncode == 0
     assert "Ellenika" in py_out.stdout
     assert py_out.stdout == bin_out.stdout
@@ -66,13 +66,13 @@ def test_compiled_binary_per_probe() -> None:
         env = dict(os.environ)
         env["PYTHONPATH"] = str(PKG)
         py_out = subprocess.run(
-            [sys.executable, "-m", "uninative", probe],
+            [sys.executable, "-m", "shims", "unidecode", probe],
             capture_output=True,
             text=True,
             env=env,
             timeout=60,
         )
-        bin_out = subprocess.run([str(BIN), probe], capture_output=True, text=True, timeout=60)
+        bin_out = subprocess.run([str(BIN), "unidecode", probe], capture_output=True, text=True, timeout=60)
         assert py_out.stdout == bin_out.stdout, probe
 
 
@@ -81,7 +81,7 @@ def test_oracle_agreement_unicode_sweep() -> None:
     sys.path.insert(0, str(PKG))
     import importlib
 
-    uninative = importlib.import_module("uninative")
+    uninative = importlib.import_module("shims.unidecode")
     try:
         sys.path.insert(0, "/tmp/realuni")
         import unidecode as real_mod

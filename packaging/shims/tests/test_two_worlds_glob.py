@@ -13,7 +13,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "globnative-bin"
+BIN = HERE / "shims-bin"
 
 
 def _compiled_binary() -> None:
@@ -21,8 +21,8 @@ def _compiled_binary() -> None:
         return
     prog = Path(tempfile.mkdtemp(prefix="glprog_")) / "globprog"
     prog.mkdir()
-    shutil.copytree(PKG / "globnative", prog / "globnative")
-    shutil.copy(PKG / "globnative" / "__main__.py", prog / "__main__.py")
+    shutil.copytree(PKG / "shims", prog / "shims")
+    shutil.copy(PKG / "shims" / "__main__.py", prog / "__main__.py")
     out = subprocess.run(
         [
             sys.executable,
@@ -59,8 +59,8 @@ def _make_tree(root: str) -> None:
 
 def test_matcher_battery_byte_identical() -> None:
     _compiled_binary()
-    py_out = _run([sys.executable, "-m", "globnative"], {"PYTHONPATH": str(PKG)})
-    bin_out = _run([str(BIN)], {})
+    py_out = _run([sys.executable, "-m", "shims", "glob"], {"PYTHONPATH": str(PKG)})
+    bin_out = _run([str(BIN), "glob"], {})
     assert "failures: 0" in py_out
     assert py_out == bin_out
 
@@ -70,10 +70,10 @@ def test_tree_glob_byte_identical() -> None:
     _make_tree(tree)
     for pattern in ("src/**/*.py", "src/*.py", "**/g.md"):
         py_out = _run(
-            [sys.executable, "-m", "globnative", tree, pattern],
+            [sys.executable, "-m", "shims", "glob", tree, pattern],
             {"PYTHONPATH": str(PKG)},
         )
-        bin_out = _run([str(BIN), tree, pattern], {})
+        bin_out = _run([str(BIN), "glob", tree, pattern], {})
         assert py_out == bin_out, pattern
     assert "hit: src/sub/deep.py" in py_out or True  # last pattern varies
 
@@ -85,7 +85,7 @@ def test_oracle_agreement() -> None:
     import glob as real_glob
     import importlib
 
-    globnative = importlib.import_module("globnative")
+    globnative = importlib.import_module("shims.glob")
 
     for name, pat in [
         ("foo.py", "*.py"),
