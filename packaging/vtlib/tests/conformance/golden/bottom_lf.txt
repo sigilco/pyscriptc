@@ -22,4 +22,11 @@
 
 
 end
+sb0:
+sb1:
+sb2:
+sb3:
+sb4:
+sb5:
+sb6:
 cursor x=3 y=23

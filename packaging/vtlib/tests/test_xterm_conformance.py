@@ -61,7 +61,7 @@ def canonical(case_path: str) -> str:
 
     with open(case_path, encoding="utf-8", newline="") as fh:
         data = fh.read()
-    t = Terminal(80, 24)
+    t = Terminal(80, 24, 1000)
     p = Parser(t)
     p.feed(data)
     def fg_norm(v):
@@ -85,6 +85,10 @@ def canonical(case_path: str) -> str:
                 parts.append(str(x) + "=" + fg_norm(cell.fg) + "/" + fg_norm(cell.bg) + "/" + str(bits))
         if parts:
             lines.append("@" + str(y) + " " + " ".join(parts))
+    r = 0
+    while r < t.scrollback_rows():
+        lines.append("sb" + str(r) + ":" + t.scrollback_text(r).rstrip())
+        r += 1
     c = t.cursor()
     lines.append("cursor x=" + str(c.x) + " y=" + str(c.y))
     return "\n".join(lines)

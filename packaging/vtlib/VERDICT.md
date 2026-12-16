@@ -171,7 +171,8 @@ surfaced and fixed five genuine divergences from xterm semantics:
 The corpus then widened from text-plus-cursor to full attribute
 comparison (foreground, background, bold/underline/inverse per cell)
 and grew to 64 cases with 256-palette colors, partial resets, and BCE
-scroll fills - all matching xterm.
+scroll fills, then to scrollback capture content - all matching
+xterm, including which rows land in the ring on region scrolls.
 
 `tests/test_xterm_conformance.py` holds the corpus green in the
 interpreted package and byte-identical compiled over the whole corpus.
