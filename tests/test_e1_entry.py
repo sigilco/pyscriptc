@@ -291,12 +291,16 @@ def test_script_mutation_read_in_a_function_fences_at_the_binding() -> None:
     """Issue #1892: the hidden scan must count Stores, not mere reads - a
     function that reads a script-mutated module name is exactly the case
     the binding-site fence exists for, and the compile must raise it
-    instead of lowering uninitialized memory (the segfault repro)."""
+    instead of lowering uninitialized memory (the segfault repro). The
+    mutation must resist the compile-time execution for the fence to be the
+    answer at all (#1818's module-statement execution folds a provable loop
+    away), so the shape reads input() - the runtime dependence the executor
+    declines."""
     mod = lower_source(
         """
 LAT1: str = ""
 for _c in range(3):
-    LAT1 = LAT1 + "x"
+    LAT1 = LAT1 + input()
 
 def main() -> None:
     print(LAT1)

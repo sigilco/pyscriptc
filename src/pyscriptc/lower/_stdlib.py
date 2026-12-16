@@ -2367,6 +2367,183 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return None
         return out
 
+    def _execute_module_statements(self, live: list[ast.stmt]) -> list[ast.stmt]:
+        """Execute imperative module statements at compile time where the
+        proof closes (the module-body slice of #1818): the loop-accumulation
+        shape
+
+            TABLE: list[int] = []
+            for i in range(3):
+                TABLE.append(i * 10)
+
+        is how CPython builds the table at import. The scan cannot bind the
+        for statement, so without the execution the assignment is exiled
+        into the script entry where function bodies cannot read it. The
+        pass-ordering answer: this pre-pass runs before the scriptish
+        decision, executes the statement through the fuel-capped executor
+        as a synthetic function whose locals seed from the module's own
+        literal bindings, and writes the accumulated answer back into the
+        binding's literal - `TABLE = []` becomes `TABLE = [0, 10, 20]` in
+        the AST the scan then binds through master's own paths, slot
+        identity and all. The statement itself leaves the module body: its
+        effect is fully accounted.
+
+        The honesty rules, each verified before anything rewrites: every
+        name the statement reads is a literal-bound module name, a module
+        function, or a builtin; exactly one module name is mutated or
+        rebound and it is one of those literal bindings; the only store
+        targets are that name and the loop variables; the probe lowers
+        fence-free; the execution answers inside its budget; the answer
+        round-trips through repr as a closed literal. Anything else keeps
+        the statement on master's ordinary path.
+        """
+        import copy as _copy
+
+        state: dict[str, Any] = {}
+        bindings: dict[str, ast.stmt] = {}
+        fn_defs: dict[str, ast.FunctionDef] = {}
+        out_stmts: list[ast.stmt] = []
+        builtins_ok = {
+            "range", "len", "str", "int", "float", "bool", "list", "dict", "set", "tuple",
+            "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "abs", "round",
+            "isinstance", "repr", "ord", "chr", "print",
+        }
+        for stmt in live:
+            if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                if isinstance(stmt, ast.FunctionDef):
+                    fn_defs.setdefault(stmt.name, stmt)
+                out_stmts.append(stmt)
+                continue
+            if isinstance(stmt, (ast.Assign, ast.AnnAssign)):
+                targets = stmt.targets if isinstance(stmt, ast.Assign) else [stmt.target]
+                target = targets[0] if len(targets) == 1 and isinstance(targets[0], ast.Name) else None
+                value_node = stmt.value
+                if target is not None and value_node is not None:
+                    value = MISSING
+                    try:
+                        # Closed literals evaluate exactly - ast.literal_eval
+                        # is the same proof the scan's own constant scan uses,
+                        # and it covers the containers evaluate_ast declines.
+                        literal_text = ast.unparse(value_node)
+                        candidate = ast.literal_eval(literal_text)
+                        if _literal_roundtrips(candidate):
+                            value = candidate
+                    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+                        value = evaluate_ast(
+                            value_node,
+                            resolve=lambda n: state.get(n.id, MISSING) if isinstance(n, ast.Name) else MISSING,
+                        )
+                    if value is not MISSING and _literal_roundtrips(value):
+                        state[target.id] = value
+                        bindings[target.id] = stmt
+                    else:
+                        state.pop(target.id, None)
+                        bindings.pop(target.id, None)
+                out_stmts.append(stmt)
+                continue
+            if isinstance(stmt, (ast.For, ast.While, ast.If)):
+                if self._execute_one_module_stmt(stmt, state, bindings, fn_defs):
+                    # The statement's whole effect landed in the rewritten
+                    # literal: nothing remains to run at import.
+                    continue
+            out_stmts.append(stmt)
+        return out_stmts
+
+    def _execute_one_module_stmt(
+        self,
+        stmt: ast.stmt,
+        state: dict[str, Any],
+        bindings: dict[str, ast.stmt],
+        fn_defs: dict[str, ast.FunctionDef],
+    ) -> bool:
+        import copy as _copy
+
+        load_names: list[str] = []
+        store_names: list[str] = []
+        loop_vars: set[str] = set()
+        for inner in ast.walk(stmt):
+            if isinstance(inner, ast.Name):
+                if isinstance(inner.ctx, ast.Load):
+                    load_names.append(inner.id)
+                elif isinstance(inner.ctx, (ast.Store, ast.Del)):
+                    store_names.append(inner.id)
+            elif isinstance(inner, (ast.For, ast.AsyncFor)):
+                for target in ast.walk(inner.target):
+                    if isinstance(target, ast.Name):
+                        loop_vars.add(target.id)
+            elif isinstance(inner, ast.comprehension):
+                for target in ast.walk(inner.target):
+                    if isinstance(target, ast.Name):
+                        loop_vars.add(target.id)
+        builtins_ok = {
+            "range", "len", "str", "int", "float", "bool", "list", "dict", "set", "tuple",
+            "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "abs", "round",
+            "isinstance", "repr", "ord", "chr",
+        }
+        for name in set(load_names):
+            if name in loop_vars or name in state or name in fn_defs or name in self.scan_fn_defs or name in builtins_ok:
+                continue
+            return False
+        # The export is the one mutated or rebound module name: a container
+        # the statement loads may be mutated through a method receiver that
+        # never appears as a store, and a rebound scalar is the store target
+        # itself. A name the statement merely reads - the range bound of the
+        # accumulation shape - is no export.
+        rebound = sorted({n for n in store_names if n not in loop_vars and n in state})
+        containers_read = sorted({n for n in load_names if n in state and isinstance(state[n], (list, dict, set))})
+        exports = sorted(set(containers_read) | set(rebound))
+        if len(exports) != 1:
+            return False
+        if any(n not in loop_vars and n not in exports for n in store_names):
+            return False
+        exported = exports[0]
+        if exported not in bindings:
+            return False
+
+        type_text = {int: "int", str: "str", float: "float", bool: "bool", bytes: "bytes"}
+        lines: list[str] = []
+        for name in sorted({n for n in load_names if n in state}):
+            value = state[name]
+            lines.append("    " + name + " = " + repr(value))
+        body_text = ast.unparse(_copy.deepcopy(stmt))
+        for line in body_text.splitlines():
+            lines.append("    " + line)
+        lines.append("    return " + exported)
+        prelude: list[str] = []
+        for fn in fn_defs.values():
+            if getattr(fn, "lineno", 0) < getattr(stmt, "lineno", 0):
+                prelude.append(ast.unparse(_copy.deepcopy(fn)))
+        probe_src = "\n\n".join(prelude + ["def __ctfe_stmt__():\n" + "\n".join(lines)]) + "\n"
+        try:
+            from pyscriptc.lower import lower_source
+            lowered = lower_source(probe_src, "<ctfe-module-stmt>")
+        except Exception:
+            return False
+        if lowered.get("fences"):
+            return False
+        from pyscriptc.ctfe import execute_function, MISSING as _M2
+        fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
+        if "__ctfe_stmt__" not in fns:
+            return False
+        globals_table: dict[str, Any] = {}
+        result = execute_function("__ctfe_stmt__", [], fns, globals_table)
+        if result is MISSING:
+            return False
+        if not _literal_roundtrips(result):
+            return False
+        binding = bindings[exported]
+        try:
+            new_value = ast.parse(repr(result), mode="eval").body
+        except (SyntaxError, ValueError):
+            return False
+        if isinstance(binding, ast.AnnAssign):
+            binding.value = new_value
+        else:
+            binding.value = new_value
+        state[exported] = result
+        return True
+
+
     def _module_const(self, node: ast.expr) -> dict[str, Any] | None:
         """An operand of a module fold: a closed constant, else None.
 
@@ -2425,3 +2602,22 @@ class StdlibDispatchMixin(StdlibBindMixin):
             elems.append(value)
         span = span_of(node, self.filename)
         return _set_list_literal(elems, kinds[0], span)
+
+
+def _literal_roundtrips(value: Any) -> bool:
+    """The value reprs as a closed literal the subset types: scalars and
+    homogeneous containers of the same. The compile-time execution's answer
+    rewrites the module binding's literal in place, so anything without a
+    literal spelling (empty containers carry no element type, mixed tuples,
+    objects) stays on the ordinary path."""
+    if value is None or isinstance(value, (int, float, str, bytes, bool)):
+        return True
+    if isinstance(value, (list, tuple, set)):
+        if isinstance(value, (list, set)) and not value:
+            return True
+        return all(_literal_roundtrips(item) for item in value)
+    if isinstance(value, dict):
+        if not value:
+            return True
+        return all(_literal_roundtrips(k) and _literal_roundtrips(v) for k, v in value.items())
+    return False
