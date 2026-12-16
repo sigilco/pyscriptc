@@ -98,9 +98,6 @@ def test_dumps_filter_unknown_field_fences(tmp_path: Path) -> None:
 
 
 def test_dumps_filter_dynamic_set_fences(tmp_path: Path) -> None:
-    body = (
-        'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\n'
-        "print(dump(u, exclude=names))"
-    )
+    body = 'u = User(pet=Pet(kind="cat", age=2), name="x", age=3)\nnames = {"password"}\nprint(dump(u, exclude=names))'
     err = compile_error(tmp_path, "json_filter_dyn", MODEL % body)
     assert "constant set of field names" in err

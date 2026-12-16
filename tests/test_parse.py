@@ -209,10 +209,7 @@ def test_dumps_nested_models_recurse(tmp_path: Path) -> None:
     check(
         tmp_path,
         "tl_dumps_nested.py",
-        "def f() -> int:\n"
-        "    w = Wrapper(user=User(name='q', age=1), seq=2)\n"
-        "    print(dump(w))\n"
-        "    return 0\n",
+        "def f() -> int:\n    w = Wrapper(user=User(name='q', age=1), seq=2)\n    print(dump(w))\n    return 0\n",
     )
 
 
@@ -285,10 +282,7 @@ def test_alias_and_validator_weave_through_parse(tmp_path: Path) -> None:
     check(
         tmp_path,
         "tl_alias_validator.py",
-        "def f() -> int:\n"
-        "    a = parse(Account, '{\"userAge\": 3}')\n"
-        "    print(a.user_age, a.name)\n"
-        "    return 0\n",
+        "def f() -> int:\n    a = parse(Account, '{\"userAge\": 3}')\n    print(a.user_age, a.name)\n    return 0\n",
         model=ALIASED,
     )
 

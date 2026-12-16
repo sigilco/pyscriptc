@@ -160,8 +160,7 @@ class Outer:
     got = compile_and_run(
         tmp_path,
         "nested.py",
-        model % 'o = parse(Outer, \'{"inner": {"v": 7}, "tag": "t"}\')\n'
-        "print(o.inner.val, o.tag)\nprint(dump(o))\n",
+        model % 'o = parse(Outer, \'{"inner": {"v": 7}, "tag": "t"}\')\nprint(o.inner.val, o.tag)\nprint(dump(o))\n',
     )
     assert got[0] == b'7 t\n{"inner": {"v": 7}, "tag": "t"}\n'
 
