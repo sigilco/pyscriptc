@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-15",
-  "commit": "6914f1f134467716497543325fe7891e2d1ecc33",
+  "generated": "2026-12-16",
+  "commit": "00b209ac5c73c9d375225f53c1f60acd696e9e2c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -967,8 +967,8 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "\ud83d\udfe1",
-      "ratio": "227/641",
-      "blocking": "construct-other (72), field-lookup (50), unlowered-type-name (44)",
+      "ratio": "226/641",
+      "blocking": "construct-other (71), field-lookup (50), unlowered-type-name (44)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1048,7 +1048,7 @@
       "version": "2026.5",
       "status": "\ud83d\udfe1",
       "ratio": "31/102",
-      "blocking": "param-inference (15), construct-other (9), return-inference (2)",
+      "blocking": "param-inference (15), construct-other (8), return-inference (2)",
       "codes": "PS2002, PS1001, PS2001"
     },
     {
@@ -1088,7 +1088,7 @@
       "version": "2.8.0",
       "status": "\ud83d\udfe1",
       "ratio": "208/617",
-      "blocking": "construct-other (69), unlowered-type-name (62), dynamic-annotation (22)",
+      "blocking": "construct-other (67), unlowered-type-name (62), dynamic-annotation (22)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

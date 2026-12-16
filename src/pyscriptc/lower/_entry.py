@@ -20,6 +20,32 @@ from pyscriptc.stdlib_queue import PACK_MODULES, canonical_module, module_status
 from pyscriptc.target import TARGET_VERSION_INFO
 
 
+def _closed_literal_ast(node: ast.expr) -> bool:
+    """An effect-free literal tree: constants and containers of the same.
+
+    The diversion scan counts a first binding as an entry store unless the
+    initializer is a literal — a scalar constant qualifies, and so does a
+    container whose leaves are all constant: evaluating it reorders no
+    observable effect, so the first binding may stay a module slot even in
+    a script (issue #1939: the merged-units pass injects init calls that
+    make every importing module scriptish, and a bare dict or list table
+    fell out of the slot path into the entry, where function bodies cannot
+    read it).
+    """
+
+    if isinstance(node, ast.Constant):
+        return True
+    if isinstance(node, (ast.List, ast.Tuple, ast.Set)):
+        return all(isinstance(e, ast.expr) and _closed_literal_ast(e) for e in node.elts)
+    if isinstance(node, ast.Dict):
+        for index in range(len(node.keys)):
+            key = node.keys[index]
+            if key is None or not _closed_literal_ast(key) or not _closed_literal_ast(node.values[index]):
+                return False
+        return True
+    return False
+
+
 class EntryMixin:
     def _split_entry(
         self,
@@ -215,7 +241,7 @@ class EntryMixin:
                 targets = list(stmt.targets)
             else:
                 continue
-            if isinstance(value, ast.Constant):
+            if value is not None and _closed_literal_ast(value):
                 constant_initial.update(t.id for t in targets if isinstance(t, ast.Name))
         entry_stores: dict[str, int] = {}
         for stmt in live:
