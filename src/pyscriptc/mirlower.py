@@ -2038,11 +2038,19 @@ class _FnLowerer:
             return
         self._emit_try_plain(stmt)
 
-    def _outline_name(self, stmt: Dict[str, Any]) -> str:
+    def _outline_name(self, stmt: Dict[str, Any], advance: int | None = None) -> str:
         """The `ps.try.N` symbol this try's outline carries, and the
-        counter advance its whole emission costs."""
+        counter advance its whole emission costs.
+
+        `advance` overrides the cost when the callsite itself walks part
+        of the try later: the finally desugar emits `finalbody` at three
+        outcome sites, and those walks mint the nested trys' outlines as
+        they go. Advancing the whole cost upfront would skip exactly the
+        numbers the outcome-site references then name - the desugar's
+        `use of undefined value` for any try inside a finally body.
+        """
         name: str = "ps.try." + str(self.next_outline)
-        self.next_outline = self.next_outline + _mir_try_cost(stmt)
+        self.next_outline = self.next_outline + (advance if advance is not None else _mir_try_cost(stmt))
         return name
 
     def _try_env_names(self, body: list[Dict[str, Any]]) -> list[str]:
@@ -2175,7 +2183,13 @@ class _FnLowerer:
         inner try inside one outline; the callsite runs `finalbody` at
         the raise, return and continue outcome sites."""
         builder: MirBuilder = self.builder
-        outline: str = self._outline_name(stmt)
+        # The upfront advance covers only what the direct emitter mints
+        # before the callsite continues: the outer outline, the inner
+        # try's own outline inside it, and the nested trys of body,
+        # handlers and orelse riding along. The finalbody nested trys are
+        # minted by the outcome-site walks below, three times over, exactly
+        # as the direct emitter mints them at its three outcome sites.
+        outline: str = self._outline_name(stmt, advance=2 + _mir_inner_cost(stmt))
         inner: Dict[str, Any] = {
             "kind": "try",
             "body": _mir_items(stmt, "body"),
