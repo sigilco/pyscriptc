@@ -11,7 +11,7 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf, t_list
+from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
