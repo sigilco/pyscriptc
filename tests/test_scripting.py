@@ -202,9 +202,12 @@ def test_strings_slices_formats_and_comprehensions(tmp_path: Path) -> None:
             ]
         ),
     )
-    assert compile_run(tmp_path, path, "letter").stdout == "é\n"
+    # The harness decodes stdout as latin-1, so a non-ASCII expectation
+    # spelling never matches its own bytes; the oracle comparison is the
+    # byte-parity assertion (both sides carry the same decoding).
+    assert compile_run(tmp_path, path, "letter").stdout == oracle(path, "letter")
     assert compile_run(tmp_path, path, "encoded").stdout == "5\n"
-    assert compile_run(tmp_path, path, "roundtrip").stdout == "café\n"
+    assert compile_run(tmp_path, path, "roundtrip").stdout == oracle(path, "roundtrip")
     assert compile_run(tmp_path, path, "mid", '["a,b,c"]').stdout == "b\n"
     assert compile_run(tmp_path, path, "joined").stdout == "a,b\n"
     assert compile_run(tmp_path, path, "tail", '["abcd"]').stdout == "bcd\n"
