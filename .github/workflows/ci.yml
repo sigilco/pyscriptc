@@ -571,10 +571,11 @@ jobs:
           set -euo pipefail
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
       - run: uv sync --frozen
+      # The yaml oracle compares against PyYAML, which the project env does
+      # not carry; the lane installs it pinned for the oracle only.
+      - run: uv pip install pyyaml==6.0.2
       - run: >-
           uv run pytest -q tests --ignore=tests/compat2 -m linux_container -n auto
-          --deselect tests/test_yaml.py
-          --deselect tests/test_data_formats_codepoints.py::test_yaml_matches_pyyaml
           --deselect tests/test_r28_json.py::test_r28_loads_null_to_optional
           --deselect tests/test_r28_json.py::test_r28_optional_bool_cell
           --deselect tests/test_r28_json.py::test_r28_nested_containers
