@@ -2397,17 +2397,10 @@ class StdlibDispatchMixin(StdlibBindMixin):
         round-trips through repr as a closed literal. Anything else keeps
         the statement on master's ordinary path.
         """
-        import copy as _copy
-
         state: dict[str, Any] = {}
         bindings: dict[str, ast.stmt] = {}
         fn_defs: dict[str, ast.FunctionDef] = {}
         out_stmts: list[ast.stmt] = []
-        builtins_ok = {
-            "range", "len", "str", "int", "float", "bool", "list", "dict", "set", "tuple",
-            "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "abs", "round",
-            "isinstance", "repr", "ord", "chr", "print",
-        }
         for stmt in live:
             if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 if isinstance(stmt, ast.FunctionDef):
@@ -2481,7 +2474,9 @@ class StdlibDispatchMixin(StdlibBindMixin):
             "isinstance", "repr", "ord", "chr",
         }
         for name in set(load_names):
-            if name in loop_vars or name in state or name in fn_defs or name in self.scan_fn_defs or name in builtins_ok:
+            if name in loop_vars or name in state or name in fn_defs:
+                continue
+            if name in self.scan_fn_defs or name in builtins_ok:
                 continue
             return False
         # The export is the one mutated or rebound module name: a container
@@ -2500,7 +2495,6 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if exported not in bindings:
             return False
 
-        type_text = {int: "int", str: "str", float: "float", bool: "bool", bytes: "bytes"}
         lines: list[str] = []
         for name in sorted({n for n in load_names if n in state}):
             value = state[name]
@@ -2521,7 +2515,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return False
         if lowered.get("fences"):
             return False
-        from pyscriptc.ctfe import execute_function, MISSING as _M2
+        from pyscriptc.ctfe import execute_function
         fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
         if "__ctfe_stmt__" not in fns:
             return False
