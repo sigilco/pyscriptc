@@ -205,7 +205,7 @@ def test_generic_return_gains_no_scan_time_type() -> None:
             [
                 "from typing import TypeVar",
                 "",
-                "T = TypeVar(\"T\")",
+                'T = TypeVar("T")',
                 "",
                 "def make(x: T) -> T:",
                 "    return x",
