@@ -1280,12 +1280,16 @@ jobs:
       - name: The certifi receipt compiles and matches CPython
         env:
           PYSC_NETWORK_TESTS: "1"
+          # DIAGNOSTIC PROBE for #1990 - not for merge: does forcing the
+          # portable sha256 path turn the receipt green on x86 runners?
+          PYSC_SHA_PORTABLE: "1"
         run: uv run pytest -q tests/test_deps_receipt.py
       - name: Fetch the pinned sqlite amalgamation
         run: uv run python packaging/adapters/pyscriptc-sqlite/fetch_vendor.py
       - name: The dependency artifact receipt matrix compiles and matches CPython
         env:
           PYSC_NETWORK_TESTS: "1"
+          PYSC_SHA_PORTABLE: "1"
         run: >-
           uv run python -m benchmarks.app_receipts.run
           benchmarks/app_receipts/scenarios/deps-pure
