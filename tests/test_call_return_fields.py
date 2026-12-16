@@ -137,3 +137,90 @@ def test_method_call_and_imported_callee_gain_no_type() -> None:
         )
     )
     assert any("not a field" in fence.get("message", "") for fence in fences)
+
+
+def test_generator_return_gains_no_scan_time_type() -> None:
+    # A generator's runtime answer is the coro frame, not the annotation's
+    # synthetic iterator class: a field typed from the annotation would
+    # misread the frame's slots (the probe segfaulted before the
+    # exclusion). The derivation refuses and the field fences exactly as
+    # before the slice.
+    fences = _fences(
+        "\n".join(
+            [
+                "from collections.abc import Generator",
+                "",
+                "def gen() -> Generator[int, int, None]:",
+                "    x = yield 1",
+                "    yield x",
+                "",
+                "class Parser:",
+                "    def __init__(self) -> None:",
+                "        self.fsm = gen()",
+                "",
+                "    def feed(self, c: int) -> None:",
+                "        self.fsm.send(c)",
+                "",
+                "def run() -> int:",
+                "    return 1",
+                "",
+            ]
+        )
+    )
+    assert any("not a field" in fence.get("message", "") for fence in fences)
+
+
+def test_async_return_gains_no_scan_time_type() -> None:
+    # An async def's call answer is the coroutine frame, not the annotated
+    # result type - the same frame/annotation mismatch as the generator.
+    fences = _fences(
+        "\n".join(
+            [
+                "async def make() -> int:",
+                "    return 5",
+                "",
+                "class Parser:",
+                "    def __init__(self) -> None:",
+                "        self.x = make()",
+                "",
+                "    def read(self) -> int:",
+                "        return self.x + 1",
+                "",
+                "def run() -> int:",
+                "    return 1",
+                "",
+            ]
+        )
+    )
+    assert any("not a field" in fence.get("message", "") for fence in fences)
+
+
+def test_generic_return_gains_no_scan_time_type() -> None:
+    # `make(5)` answers an int but the annotation says T: the instantiation
+    # is call-site knowledge the scan-time table cannot see, so the field
+    # keeps the deferred typing rather than carrying a type variable no
+    # value ever has.
+    fences = _fences(
+        "\n".join(
+            [
+                "from typing import TypeVar",
+                "",
+                "T = TypeVar(\"T\")",
+                "",
+                "def make(x: T) -> T:",
+                "    return x",
+                "",
+                "class Parser:",
+                "    def __init__(self) -> None:",
+                "        self.x = make(5)",
+                "",
+                "    def read(self) -> int:",
+                "        return self.x + 1",
+                "",
+                "def run() -> int:",
+                "    return 1",
+                "",
+            ]
+        )
+    )
+    assert any("not a field" in fence.get("message", "") for fence in fences)
