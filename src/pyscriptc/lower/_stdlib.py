@@ -29,7 +29,7 @@ from pyscriptc.boxed import (  # boxed:begin
     island_handle_type,
 )  # boxed:end
 from pyscriptc.coro import enabled
-from pyscriptc.ctfe import MISSING, evaluate_ast
+from pyscriptc.ctfe import MISSING, const_value, evaluate_ast
 
 # boxed:end
 from pyscriptc.errors import span_of
@@ -2286,7 +2286,86 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         if -len(elems) <= idx_val < len(elems):
                             return elems[idx_val]
             return None
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and not node.keywords:
+            return self._module_fold_call(node)
         return None
+
+    def _module_fold_call(self, node: ast.Call) -> dict[str, Any] | None:
+        # Execute a same-module pure function at compile time and splice its
+        # answer: the mass-demotion fix of the ctfe program (issue #1818,
+        # shaped in #1774). `TABLE = _build()` is how real packages spell
+        # their tables, and the statement executor already runs loops,
+        # mutation and recursion fuel-capped - the fold was never wired to
+        # it. The wiring follows the decorator fold's own shape: the callee
+        # and its same-module helpers lower in a probe module, the executor
+        # runs the body over constant scalar arguments, and the materialized
+        # answer splices wherever a hand-written literal would stand.
+        #
+        # The honesty rules, each verified before the answer splices:
+        # the def must precede the assignment in the module body (CPython
+        # binds the name at the def statement's own execution); arguments
+        # fold to scalar constants; the execution must leave the compile-time
+        # module object exactly as it found it (a global mutation is an
+        # import-time effect a constant cannot carry); the answer must
+        # materialize. Anything else returns None and the assignment keeps
+        # its ordinary path.
+        fn = self.module_fns.get(node.func.id) or self.scan_fn_defs.get(node.func.id)
+        if fn is None or getattr(fn, "lineno", 0) >= getattr(node, "lineno", 0):
+            return None
+        if len(node.args) != len(fn.args.args):
+            return None
+        args: list[Any] = []
+        for arg_node in node.args:
+            value = evaluate_ast(arg_node, resolve=self._module_scope_scalar)
+            if value is MISSING:
+                return None
+            if not (value is None or isinstance(value, (int, float, str, bytes, bool))):
+                return None
+            args.append(value)
+        import copy as _copy
+
+        from pyscriptc.ctfe import execute_function, materialize
+        from pyscriptc.lower._decfold import _called_helpers
+
+        helpers = _called_helpers(fn, {**self.scan_fn_defs, **self.module_fns})
+        probe_body = [_copy.deepcopy(helper) for helper in helpers]
+        if not any(helper.name == fn.name for helper in helpers):
+            probe_body.append(_copy.deepcopy(fn))
+        probe = ast.Module(body=probe_body, type_ignores=[])
+        ast.fix_missing_locations(probe)
+        try:
+            probe_src = ast.unparse(probe)
+        except Exception:
+            return None
+        try:
+            # The probe carries the callee and its helpers only: lowering it
+            # re-enters this same pass, but the probe's module scope holds no
+            # assignments, so the recursion terminates in one level.
+            from pyscriptc.lower import lower_source
+
+            lowered = lower_source(probe_src, "<ctfe-module-fold>")
+        except Exception:
+            return None
+        if lowered.get("fences"):
+            return None
+        fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
+        if fn.name not in fns:
+            return None
+        globals_table: dict[str, Any] = {}
+        for name, stored in self.constants.items():
+            scalar = const_value(stored)
+            if scalar is not MISSING:
+                globals_table[name] = scalar
+        snapshot = _copy.deepcopy(globals_table)
+        result = execute_function(fn.name, args, fns, globals_table)
+        if result is MISSING:
+            return None
+        if globals_table != snapshot:
+            return None
+        out = materialize(result, span_of(node, self.filename))
+        if out is MISSING:
+            return None
+        return out
 
     def _module_const(self, node: ast.expr) -> dict[str, Any] | None:
         """An operand of a module fold: a closed constant, else None.

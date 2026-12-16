@@ -96,6 +96,15 @@ class EntryMixin:
                 if not self._accept_module_function(stmt, fences):
                     continue
                 functions.append(stmt)
+                if isinstance(stmt, ast.FunctionDef):
+                    # The scan-time defs table (issue #1818): the module
+                    # constant scan binds assignments in source order inside
+                    # this same loop, so a `TABLE = _build()` below a def
+                    # can already prove the callee exists - the signature
+                    # pass that fills module_fns runs after the scan, the
+                    # same ordering the return-type table answers for the
+                    # class scan (#1983).
+                    self.scan_fn_defs.setdefault(stmt.name, stmt)
             elif isinstance(stmt, ast.ClassDef):
                 class_nodes.append(stmt)
             elif isinstance(stmt, (ast.AnnAssign, ast.Assign)):
