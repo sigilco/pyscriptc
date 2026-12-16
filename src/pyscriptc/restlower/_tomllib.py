@@ -7,9 +7,9 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc.lower._core import _mk_span, _mk_type, _show
-from pyscriptc.tirserde import dict_to_node, node_to_dict
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
+from pyscriptc.tirserde import dict_to_node, node_to_dict
 
 
 def _tomllib_call(
