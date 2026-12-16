@@ -80,6 +80,13 @@ class Sandbox:
         }
         env.update(self.extra_env)
         env.update(extra or {})
+        # DIAGNOSTIC PROBE for #1990 - not for merge: the sandbox env is
+        # restricted by design, so the lane-level PYSC_SHA_PORTABLE never
+        # reached the artifact under test and the first probe was
+        # inconclusive. Thread the PYSC_ experiment knobs through.
+        for key, value in os.environ.items():
+            if key.startswith("PYSC_SHA"):
+                env[key] = value
         return env
 
 
