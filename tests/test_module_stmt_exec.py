@@ -40,7 +40,19 @@ def _compile_and_compare(tmp_path: Path, files: dict[str, str]) -> None:
     _write(root, files)
     binary = tmp_path / "bin"
     comp = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(root), "--program", "--skip-check", "--emit", "bin", "-o", str(binary)],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(root),
+            "--program",
+            "--skip-check",
+            "--emit",
+            "bin",
+            "-o",
+            str(binary),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -63,14 +75,14 @@ def test_list_accumulation_in_a_package_module(tmp_path: Path) -> None:
     _compile_and_compare(
         tmp_path,
         _pkg(
-            '''TABLE: list[int] = []
+            """TABLE: list[int] = []
 for i in range(3):
     TABLE.append(i * 10)
 
 
 def lookup() -> int:
     return TABLE[1]
-'''
+"""
         ),
     )
 
@@ -79,14 +91,14 @@ def test_dict_accumulation(tmp_path: Path) -> None:
     _compile_and_compare(
         tmp_path,
         _pkg(
-            '''TABLE: dict[str, int] = {}
+            """TABLE: dict[str, int] = {}
 for j in range(3):
     TABLE[str(j)] = j * j
 
 
 def lookup() -> int:
     return TABLE["2"]
-'''
+"""
         ),
     )
 
@@ -95,7 +107,7 @@ def test_scalar_accumulation(tmp_path: Path) -> None:
     _compile_and_compare(
         tmp_path,
         _pkg(
-            '''LIMIT = 5
+            """LIMIT = 5
 TOTAL: int = 0
 for k in range(LIMIT):
     TOTAL = TOTAL + k
@@ -103,7 +115,7 @@ for k in range(LIMIT):
 
 def lookup() -> int:
     return TOTAL
-'''
+"""
         ),
     )
 
@@ -111,7 +123,7 @@ def lookup() -> int:
 def test_slot_identity_survives_the_fold(tmp_path: Path) -> None:
     # The fold pre-computes the import-time content only: runtime mutation
     # through the slot must persist exactly as CPython's import-built object.
-    table = '''TABLE: list[int] = []
+    table = """TABLE: list[int] = []
 for i in range(2):
     TABLE.append(i)
 
@@ -123,7 +135,7 @@ def mutate() -> None:
 def lookup() -> int:
     mutate()
     return len(TABLE) * 100 + TABLE[2]
-'''
+"""
     files = _pkg(table)
     _compile_and_compare(tmp_path, files)
 
@@ -132,7 +144,7 @@ def test_helper_functions_resolve_inside_the_loop(tmp_path: Path) -> None:
     _compile_and_compare(
         tmp_path,
         _pkg(
-            '''def _piece(n: int) -> int:
+            """def _piece(n: int) -> int:
     return n * 10
 
 
@@ -143,7 +155,7 @@ for i in range(3):
 
 def lookup() -> int:
     return TABLE[2]
-'''
+"""
         ),
     )
 
@@ -151,19 +163,31 @@ def lookup() -> int:
 def test_runtime_dependent_loop_keeps_the_ordinary_path(tmp_path: Path) -> None:
     # input() is not compile-time truth: the executor declines, the module
     # takes the script path, and the verdict is never a wrong answer.
-    table = '''TABLE: list[int] = []
+    table = """TABLE: list[int] = []
 for i in range(2):
     TABLE.append(len(input()))
 
 
 def lookup() -> int:
     return 1
-'''
+"""
     files = _pkg(table)
     root = tmp_path / "prog"
     _write(root, files)
     comp = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(root), "--program", "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll")],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(root),
+            "--program",
+            "--skip-check",
+            "--emit",
+            "llvm",
+            "-o",
+            str(tmp_path / "x.ll"),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -173,19 +197,31 @@ def lookup() -> int:
 
 
 def test_runaway_loop_compile_terminates(tmp_path: Path) -> None:
-    table = '''TABLE: list[int] = []
+    table = """TABLE: list[int] = []
 while True:
     TABLE.append(1)
 
 
 def lookup() -> int:
     return 1
-'''
+"""
     root = tmp_path / "prog"
     _write(root, _pkg(table))
     start = time.monotonic()
     comp = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(root), "--program", "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll")],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(root),
+            "--program",
+            "--skip-check",
+            "--emit",
+            "llvm",
+            "-o",
+            str(tmp_path / "x.ll"),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
@@ -199,7 +235,7 @@ def test_later_def_does_not_rescue_an_early_loop(tmp_path: Path) -> None:
     # CPython binds the name at the def's own execution: a loop above the
     # def that calls it is a NameError at import, and the fold must not
     # execute it into a constant.
-    table = '''TABLE: list[int] = []
+    table = """TABLE: list[int] = []
 for i in range(2):
     TABLE.append(_piece(i))
 
@@ -210,7 +246,7 @@ def _piece(n: int) -> int:
 
 def lookup() -> int:
     return 1
-'''
+"""
     root = tmp_path / "prog"
     _write(root, _pkg(table))
     oracle = subprocess.run(
@@ -218,7 +254,19 @@ def lookup() -> int:
     )
     assert oracle.returncode != 0  # CPython NameErrors at import
     comp = subprocess.run(
-        [sys.executable, "-m", "pyscriptc", "compile", str(root), "--program", "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll")],
+        [
+            sys.executable,
+            "-m",
+            "pyscriptc",
+            "compile",
+            str(root),
+            "--program",
+            "--skip-check",
+            "--emit",
+            "llvm",
+            "-o",
+            str(tmp_path / "x.ll"),
+        ],
         cwd=ROOT,
         capture_output=True,
         text=True,
