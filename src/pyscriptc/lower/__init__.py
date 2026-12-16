@@ -1335,7 +1335,7 @@ class Lowerer(
             return
         item = self._export_lookup(module, typ["name"])
         if item is not None and _record_kind(item) == "class":
-            self._install_class_export(typ["name"], item, stmt, fences)
+            self._install_class_export(typ["name"], item, stmt, fences, module)
             return
         self._install_synthetic_tuple(typ, stmt)
 

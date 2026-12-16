@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "6cf1ef82f568dd5a1fbdb30ae8c6b678ce9eb8bf",
+  "commit": "0d1ae171e90e0f7ea0667f1effe98845229f950c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "6cf1ef82f568dd5a1fbdb30ae8c6b678ce9eb8bf",
+    "commit": "0d1ae171e90e0f7ea0667f1effe98845229f950c",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1801,11 +1801,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 58
+          "count": 57
         },
         {
           "code": "PS2001",
-          "count": 16
+          "count": 17
         },
         {
           "code": "PS1106",
@@ -2797,13 +2797,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1694,
+      "count": 1693,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 405,
+      "count": 406,
       "packages": 17
     },
     {
@@ -2914,11 +2914,11 @@
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3350
+      "fences": 3357
     },
     {
       "date": "2026-12-16",
-      "commit": "6cf1ef82f568dd5a1fbdb30ae8c6b678ce9eb8bf",
+      "commit": "0d1ae171e90e0f7ea0667f1effe98845229f950c",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
