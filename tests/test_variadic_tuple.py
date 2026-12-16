@@ -139,3 +139,24 @@ def probe() -> int:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+def test_concatenation_and_compare_in_bare_positions(tmp_path: Path) -> None:
+    """Issue #2014: tuple literals in non-annotated positions concatenate
+    and compare against variadic tuples."""
+    source = """
+
+def probe() -> int:
+    xs: tuple[int, ...] = (1, 2)
+    ys: tuple[int, ...] = xs + (3,)
+    print(len(ys), ys[2])
+    zs: tuple[int, ...] = (0,) + xs
+    print(len(zs), zs[0])
+    print(xs == (1, 2), xs == (1, 3), xs != (9,))
+    print((1, 2) == xs, (5,) == xs)
+    return 0
+"""
+    path = write_case(tmp_path, "coerce.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")

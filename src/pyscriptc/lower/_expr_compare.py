@@ -57,9 +57,20 @@ class ExprCompareMixin:
             # An empty display has no effects, so it may lower second.
             right = self._expr(node.comparators[0])
             left = self._empty_display_like(node.left, right, span) or self._expr(node.left)
+        elif isinstance(node.left, ast.Tuple) and not isinstance(node.comparators[0], ast.Tuple):
+            # A tuple literal on the left of a variadic tuple (issue #2014):
+            # the list representation is the shape the comparison means, so
+            # the non-literal side lowers first and the literal follows.
+            right = self._expr(node.comparators[0])
+            left_expect = right["type"] if right["type"]["kind"] == "list" else None
+            left = self._expr(node.left, left_expect)
         else:
             left = self._expr(node.left)
             right_expect = {"kind": "dynval"} if left["type"]["kind"] == "dynval" else None
+            if right_expect is None and left["type"]["kind"] == "list" and isinstance(node.comparators[0], ast.Tuple):
+                # The mirror shape on the right (issue #2014): the literal
+                # carries the homogeneous sequence the list means.
+                right_expect = left["type"]
             right = self._empty_display_like(node.comparators[0], left, span) or self._expr(
                 node.comparators[0], right_expect
             )
