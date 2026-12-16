@@ -19,7 +19,6 @@ files carry `# boxed:begin` / `# boxed:end` markers.
 from __future__ import annotations
 
 import ast
-from collections import deque
 from collections.abc import Iterator
 from contextlib import contextmanager
 from pathlib import Path
@@ -275,9 +274,14 @@ def _walk_statements(tree: Any) -> Iterator[Any]:
     expressions cost the scan nothing (issue #1922).
     """
 
-    pending = deque([tree])
-    while pending:
-        node = pending.popleft()
+    # A plain list with a read cursor, not a collections.deque: the stage-2
+    # fixpoint compiles this file with pyscriptc itself, and the deque
+    # constructor cannot slot a dynval element there.
+    pending: list[Any] = [tree]
+    index = 0
+    while index < len(pending):
+        node = pending[index]
+        index += 1
         yield node
         if isinstance(node, ast.expr):
             continue
