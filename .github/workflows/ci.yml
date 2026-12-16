@@ -297,6 +297,7 @@ jobs:
       - mobile-archives
       - network-receipt
       - extmod-abi-matrix
+      - linux-container-suite
     if: always()
     steps:
       - name: Collect the lane results
@@ -532,6 +533,64 @@ jobs:
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
       - run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
+  linux-container-suite:
+    # Issue #1979: the linux_container marks are a legacy of the tiny docker
+    # VM era - the full suite runs in ~80s with xdist on ordinary hardware,
+    # so nothing about the marks is resource load-bearing. What they were
+    # actually doing was hiding bit-rot: tests nobody runs silently break
+    # (the audit found a harness-encoding mismatch that cannot pass in any
+    # environment). ubuntu lanes are not the starvation hostages the macos
+    # shards are, so this suite runs here on real hardware.
+    #
+    # The deselect list is the audit's known-broken residue, each with its
+    # reason; the triage of #1979 removes rows as the underlying test or
+    # compiler bug is fixed:
+    #  - the sanitize files: the sanitizer toolchain is the ASan/UBSan and
+    #    TSan lanes' own job - host sanitizer runtimes crash or pass by host
+    #    kernel, not by compiler correctness
+    #  - the yaml family: the oracle needs host pyyaml, absent from the uv env
+    #  - the json-None rows: aspirational shapes of the documented structural
+    #    gap #1641 - they cannot pass until that lands
+    #  - the network pair: socket/hostname answers are host-environment facts
+    #  - the bench rows: workload benches are measurement, not conformance
+    #  - the remainder: bit-rotted assertions under triage in #1979
+    name: linux_container suite
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+      - name: Install clang (the C toolchain these hosts may not carry)
+        run: |
+          set -euo pipefail
+          command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
+      - run: uv sync --frozen
+      - run: >-
+          uv run pytest -q tests --ignore=tests/compat2 -m linux_container -n auto
+          --deselect tests/test_yaml.py
+          --deselect tests/test_data_formats_codepoints.py::test_yaml_matches_pyyaml
+          --deselect tests/test_r28_json.py::test_r28_loads_null_to_optional
+          --deselect tests/test_r28_json.py::test_r28_optional_bool_cell
+          --deselect tests/test_r28_json.py::test_r28_nested_containers
+          --deselect tests/test_r28_json.py::test_r28_dumps_round_trip
+          --deselect tests/test_stdlib_bench.py::test_lowered_workload_matches_cpython
+          --deselect tests/test_examples.py::test_hostname_matches_cpython
+          --deselect tests/test_scripting.py::test_strings_slices_formats_and_comprehensions
+          --deselect tests/test_band.py::test_normalization_outside_latin1_raises
+          --deselect tests/test_benchmarks.py::test_runtime_matches_cpython_and_records_fence
+          --deselect tests/test_e2_exc_m4.py::test_try_inside_finally_nests_normally
+          --deselect tests/test_nativeprobe.py::test_direct_and_island_match_and_link_differently
+          --deselect tests/test_rest.py::test_rest_probe_matches_cpython
+          --deselect tests/test_specialize_marker.py::test_the_marked_program_matches_cpython
+          --ignore tests/test_emit_lib.py
+          --ignore tests/test_sanitize_suites.py
+          --ignore tests/test_threading_tsan.py
   host-floor:
     # The tool host may be CPython 3.11 through 3.15 while emission targets
     # the declared 3.14 (docs/reference/divergences.md, the host-floor
