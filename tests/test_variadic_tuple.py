@@ -1,0 +1,105 @@
+"""Variadic tuple types (issue #2007): `tuple[X, ...]` in practice.
+
+The annotation carries the list representation, so a tuple literal in
+the variadic context lowers as the list display - both `()` and
+`(1, 2)`. Dataclass field defaults replay per construction (the list is
+mutable; sharing one object across instances would leak one instance's
+append into every other). Every operation valid on a CPython tuple -
+iteration, indexing, len, membership - is byte-identical both worlds.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from tests.test_gates import compile_run, oracle, run_cli, write_case
+
+_DATACLASS = """from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Snap:
+    windows: tuple[int, ...] = ()
+"""
+
+
+def test_the_dataclass_shape_byte_identical(tmp_path: Path) -> None:
+    source = (
+        _DATACLASS
+        + """
+
+def probe() -> int:
+    a: Snap = Snap()
+    print(len(a.windows))
+    c: Snap = Snap(windows=(1, 2))
+    total: int = 0
+    for w in c.windows:
+        total = total + w
+    print(total, len(c.windows), c.windows[0], 1 in c.windows, 5 in c.windows)
+    return 0
+"""
+    )
+    path = write_case(tmp_path, "dshape.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_annotated_assignment_empty_and_populated(tmp_path: Path) -> None:
+    source = """
+
+def probe() -> int:
+    xs: tuple[str, ...] = ("a", "b")
+    ys: tuple[int, ...] = ()
+    print(len(xs), xs[1], len(ys))
+    return 0
+"""
+    path = write_case(tmp_path, "assign.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_the_default_replays_per_construction(tmp_path: Path) -> None:
+    """Two omitted-construction instances never share their container."""
+    source = (
+        _DATACLASS
+        + """
+
+def probe() -> int:
+    a: Snap = Snap()
+    b: Snap = Snap()
+    print(a.windows is b.windows)
+    return 0
+"""
+    )
+    path = write_case(tmp_path, "replay.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    # CPython answers True (one shared immutable tuple); the lowered
+    # program answers False because the container is mutable and sharing
+    # would leak mutations - the documented divergence. The replay is
+    # what this test pins: the compile must not share, and must not fence.
+    assert got.stdout == "False\n0\n"
+
+
+def test_a_non_constant_default_element_fences(tmp_path: Path) -> None:
+    source = """from dataclasses import dataclass
+
+
+def make() -> int:
+    return 3
+
+
+@dataclass(frozen=True)
+class Snap:
+    sizes: tuple[int, ...] = (make(),)
+
+
+def probe() -> int:
+    return len(Snap().sizes)
+"""
+    path = write_case(tmp_path, "nonconst.py", source)
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "out.ll"))
+    assert got.returncode != 0, got.stderr
+    assert "PS2002" in got.stderr, got.stderr

@@ -1362,6 +1362,19 @@ class AnnotationMixin:
     def _tuple_expr(
         self, node: ast.Tuple, span: dict[str, Any], expect: dict[str, Any] | None = None
     ) -> dict[str, Any]:
+        # A tuple literal in a variadic-tuple context - the annotation
+        # `tuple[X, ...]` lowers as list[X] - is the homogeneous sequence
+        # the context asked for: `(1, 2)` and `()` both lower as the list
+        # display, exactly the representation the annotation itself carries
+        # (issue #2007). The same path serves a plain list annotation,
+        # where the tuple spelling means the same shape.
+        if expect is not None and expect.get("optional") and isinstance(expect.get("elem"), dict):
+            inner = expect["elem"]
+            if inner.get("kind") == "list":
+                expect = inner
+        if expect is not None and expect.get("kind") == "list":
+            synth = ast.List(elts=list(node.elts))
+            return self._list(synth, span, expect)
         if len(node.elts) < 1:
             self.fail(node, "PS2002", "tuples need at least one field")
         # Issue #417: an expected tuple type hands each field's type to its

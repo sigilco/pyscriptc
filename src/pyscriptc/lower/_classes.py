@@ -1173,6 +1173,23 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                     default = self._field_const_default(default, typ, stmt)
                             elif self._is_tuple_annotation(typ):
                                 default = self._tuple_field_default(stmt.value, typ, stmt)
+                            elif typ.get("kind") == "list" and isinstance(stmt.value, ast.Tuple):
+                                # A variadic-tuple default (issue #2007):
+                                # `tuple[X, ...] = ()`. The annotation
+                                # carries the list representation, and the
+                                # constant elements replay per construction
+                                # exactly like the fixed-shape tuple
+                                # default - the list is mutable, so sharing
+                                # one object across instances would leak
+                                # one instance's append into every other.
+                                elems = []
+                                for elt in stmt.value.elts:
+                                    ev = self._expr(elt, typ["elem"])
+                                    self._expect(elt, ev["type"], typ["elem"], stmt.target.id)
+                                    if _node_kind(ev) != "const":
+                                        self.fail(elt, "PS2002", "a tuple default element must be a constant")
+                                    elems.append(ev)
+                                default = _tuple_default(elems, typ)
                             else:
                                 default = self._fold_field_default(stmt.value, typ)
                                 if default is None:
