@@ -136,9 +136,9 @@ def test_tomllib_load_matches_the_cpython_oracle(tmp_path: Path) -> None:
     source = (
         "import tomllib\n\n\n"
         "def f(path: str) -> str:\n"
-        "    with open(path, \"rb\") as fh:\n"
+        '    with open(path, "rb") as fh:\n'
         "        d: dict[str, str] = tomllib.load(fh)\n"
-        "    return d[\"name\"] + d[\"host\"]\n"
+        '    return d["name"] + d["host"]\n'
     )
     path = write_case(tmp_path, "loadfile.py", source)
     args = repr([str(doc)])
@@ -155,8 +155,8 @@ def test_tomllib_load_inlined_open_reads_the_file_once(tmp_path: Path) -> None:
     source = (
         "import tomllib\n\n\n"
         "def f(path: str) -> int:\n"
-        "    d: dict[str, int] = tomllib.load(open(path, \"rb\"))\n"
-        "    return d[\"port\"]\n"
+        '    d: dict[str, int] = tomllib.load(open(path, "rb"))\n'
+        '    return d["port"]\n'
     )
     path = write_case(tmp_path, "loadinline.py", source)
     args = repr([str(doc)])
@@ -171,9 +171,9 @@ def test_tomllib_load_nested_tables_match_the_oracle(tmp_path: Path) -> None:
     source = (
         "import tomllib\n\n\n"
         "def f(path: str) -> str:\n"
-        "    with open(path, \"rb\") as fh:\n"
+        '    with open(path, "rb") as fh:\n'
         "        d: dict[str, dict[str, str]] = tomllib.load(fh)\n"
-        "    return d[\"server\"][\"host\"] + d[\"client\"][\"host\"]\n"
+        '    return d["server"]["host"] + d["client"]["host"]\n'
     )
     path = write_case(tmp_path, "loadnested.py", source)
     args = repr([str(doc)])
