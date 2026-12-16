@@ -73,6 +73,7 @@ class EntryMixin:
         # the only source of the handler's methods at that point.
         self.module_class_nodes = class_nodes
         definitions = (ast.Import, ast.ImportFrom, ast.Pass, ast.FunctionDef, ast.ClassDef, ast.AnnAssign, ast.Assign)
+        live = self._execute_module_statements(live)
         self._script_line = min(
             (stmt.lineno for stmt in live if not isinstance(stmt, definitions) and not _is_docstring(stmt)),
             default=None,
