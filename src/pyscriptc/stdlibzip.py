@@ -446,11 +446,25 @@ def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path) -> Path:
     did. `.py` files are kept out on purpose: startup must not compile.
     """
     zip_path.parent.mkdir(parents=True, exist_ok=True)
+    # Issue #1973: `writestr` stamps every member with the build wallclock,
+    # so two cold compiles of the same source produce different bundle bytes
+    # even when nothing changed. The stamp is the reproducible-builds pin:
+    # SOURCE_DATE_EPOCH when the environment sets one, the zip epoch
+    # otherwise. The member bytes are unchanged either way.
+    epoch = os.environ.get("SOURCE_DATE_EPOCH")
+    if epoch is not None:
+        import time as _time
+
+        stamp = _time.gmtime(int(epoch))[:6]
+    else:
+        stamp = (1980, 1, 1, 0, 0, 0)
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for source in sorted(sources):
             relative = source.relative_to(stdlib_dir)
             module_name = str(relative.with_suffix("")).replace(os.sep, ".")
-            archive.writestr(str(relative.with_suffix(".pyc")), _pyc_bytes(source, module_name))
+            info = zipfile.ZipInfo(str(relative.with_suffix(".pyc")), stamp)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, _pyc_bytes(source, module_name))
     return zip_path
 
 
