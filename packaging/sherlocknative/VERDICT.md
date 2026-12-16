@@ -1,5 +1,12 @@
 # sherlocknative verdict: sherlock's core probe loop migrates compile-native
 
+> **Status: frozen few-shot example, not a maintained product.** This
+> package is a learning exemplar of the simplest complete migration receipt (sync http + schema check + verdict doc) recipe family - a
+> worked example of the compile-native migration shape. It is frozen as
+> of the 0.12.0 ecosystem triage and does not track upstream. Copy the
+> recipe into your own project; do not depend on the package.
+
+
 ## What was proven
 
 The compiled static binary probes live sites with sherlock's exact
