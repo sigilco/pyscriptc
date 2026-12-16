@@ -393,3 +393,100 @@ def test_module_constant_dict_types_the_field(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_constructor_call_set_constant_types_the_field(tmp_path: Path) -> None:
+    # `DEFAULTS = set([1, 2])` is a constructor call over a literal: the
+    # field type is visible at scan time even though the slot itself types
+    # in the deferred pass (issue #1890).
+    _oracle(
+        tmp_path,
+        "ctor_set_field.py",
+        "\n".join(
+            [
+                "DEFAULTS = set([1, 2])",
+                "",
+                "class C:",
+                "    def __init__(self) -> None:",
+                "        self.mode = DEFAULTS",
+                "",
+                "    def total(self) -> int:",
+                "        n = 0",
+                "        for x in self.mode:",
+                "            n = n + x",
+                "        return n",
+                "",
+                "def run() -> int:",
+                "    return C().total()",
+                "",
+            ]
+        ),
+    )
+
+
+def test_constructor_call_list_constant_types_the_field(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "ctor_list_field.py",
+        "\n".join(
+            [
+                "ORDER = list([3, 1, 2])",
+                "",
+                "class C:",
+                "    def __init__(self) -> None:",
+                "        self.order = ORDER",
+                "",
+                "    def first(self) -> int:",
+                "        return self.order[0]",
+                "",
+                "def run() -> int:",
+                "    return C().first()",
+                "",
+            ]
+        ),
+    )
+
+
+def _ctor_type_of(source: str, name: str) -> dict | None:
+    """The scan-time constructor derivation a module call assign records."""
+    import ast as _ast
+
+    from pyscriptc.lower import Lowerer
+
+    lowerer = Lowerer.__new__(Lowerer)
+    lowerer.global_slots = {}
+    lowerer._script_line = None
+    lowerer._guard_stmts = set()
+    statements = _ast.parse(source).body
+    # the scan only marks a slot when a definition body reads the name;
+    # the harness reads it in run() so every case scans the same way.
+    lowerer._scan_module_call_assigns(statements)
+    slot = lowerer.global_slots.get(name)
+    if slot is None:
+        return None
+    return slot.get("ctor_type")
+
+
+def test_constructor_derivation_types_only_the_provable_shapes() -> None:
+    provable = "\n".join(
+        [
+            "ITEMS = set([1, 2])",
+            "",
+            "def run() -> int:",
+            "    return len(ITEMS)",
+            "",
+        ]
+    )
+    assert _ctor_type_of(provable, "ITEMS") == {"kind": "list", "elem": {"kind": "int"}, "set": True}
+
+
+def test_constructor_derivation_refuses_bool_mixed_name_and_empty() -> None:
+    for source in [
+        "FLAGS = set([True, False])",
+        "MIXED = set([1, 'a'])",
+        "FLOATS = set([1.5, 2.5])",
+        "EMPTY = set([])",
+    ]:
+        name = source.split(" ")[0]
+        case = source + "\n\ndef run() -> int:\n    return len(" + name + ")\n"
+        assert _ctor_type_of(case, name) is None, source

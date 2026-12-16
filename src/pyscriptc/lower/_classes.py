@@ -1723,6 +1723,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 slot_type = slot.get("type")
                                 if isinstance(slot_type, dict) and slot_type.get("kind"):
                                     typ = slot_type
+                            if typ is None and slot is not None:
+                                # A constructor call over literal arguments
+                                # (`DEFAULTS = set([1, 2])`) types at scan
+                                # time even though the slot itself types in
+                                # the deferred pass: the derivation is
+                                # recorded on the slot by the call-assign
+                                # scan (issue #1890).
+                                ctor_type = slot.get("ctor_type")
+                                if isinstance(ctor_type, dict) and ctor_type.get("kind"):
+                                    typ = ctor_type
                 elif isinstance(stmt.value, ast.Constant):
                     # A literal is self-evidently typed: `self.count = 0`
                     # can only carry an int. This is not the inference the

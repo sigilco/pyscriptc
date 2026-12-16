@@ -2213,6 +2213,73 @@ class Lowerer(
             self._globals_cache[key] = cached
         return cached
 
+    def _ctor_literal_type(self, value: ast.Call) -> dict[str, Any] | None:
+        """The container type a constructor call over a literal display
+        provably produces, or None when the shape is not provable.
+
+        `set([1, 2])` can only evaluate to a set of ints: the constructor is
+        the builtin, the argument is a literal display, and every element is
+        a scalar constant of one homogeneous kind - the same homogeneity bar
+        the constant table already holds literals to. This is inference, not
+        evaluation: nothing about the runtime values changes the answer, so
+        the type is visible at scan time, before the deferred pass types the
+        slot itself (issue #1890). The element kinds mirror exactly what the
+        constructor lowerings accept - int/str for set and frozenset,
+        int/str/float/bytes for list - so the derivation never claims a type
+        for a shape the lowering itself refuses. Anything outside the shape
+        returns None and the slot keeps its deferred typing.
+        """
+
+        def scalar_kind(elts: list[ast.expr]) -> str | None:
+            if not elts:
+                return None
+            kinds: set[str] = set()
+            for elt in elts:
+                if not isinstance(elt, ast.Constant):
+                    return None
+                val = elt.value
+                if isinstance(val, bool):
+                    kinds.add("bool")
+                elif isinstance(val, int):
+                    kinds.add("int")
+                elif isinstance(val, float):
+                    kinds.add("float")
+                elif isinstance(val, str):
+                    kinds.add("str")
+                elif isinstance(val, bytes):
+                    kinds.add("bytes")
+                else:
+                    return None
+            if len(kinds) != 1:
+                return None
+            return next(iter(kinds))
+
+        if not isinstance(value.func, ast.Name) or value.keywords or len(value.args) != 1:
+            return None
+        name = value.func.id
+        if name not in {"set", "frozenset", "list"}:
+            return None
+        arg = value.args[0]
+        if not isinstance(arg, (ast.List, ast.Set)):
+            return None
+        scalar = scalar_kind(list(arg.elts))
+        if scalar is None:
+            return None
+        if name == "frozenset":
+            # There is no frozenset kind in the type system: the frozenness
+            # rides the value/slot records, not the type, so a field typed
+            # from this derivation could not keep the mutation fence. Better
+            # the deferred typing than a field that compiles .add on a
+            # frozen value.
+            return None
+        if name == "set":
+            if scalar not in {"int", "str"}:
+                return None
+            return {"kind": "list", "elem": {"kind": scalar}, "set": True}
+        if scalar == "bool":
+            return None
+        return {"kind": "list", "elem": {"kind": scalar}}
+
     def _scan_module_call_assigns(self, statements: list[ast.stmt]) -> None:
         """Pre-register the slot of every hoisted module call assign (#502).
 
@@ -2243,6 +2310,10 @@ class Lowerer(
                 slot = self.global_slots[name] = {"type": None, "active": False, "call": True}
             elif not slot.get("type"):
                 slot["call"] = True
+            if slot.get("ctor_type") is None and isinstance(stmt.value, ast.Call):
+                ctor = self._ctor_literal_type(stmt.value)
+                if ctor is not None:
+                    slot["ctor_type"] = ctor
             if entry_init:
                 # The entry-init marker carries the statement so the
                 # deferred pass can type and activate the slot without the
