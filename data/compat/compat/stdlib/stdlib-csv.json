@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.csv",
+  "kind": "stdlib",
+  "label": "`csv`",
+  "names": [
+    "csv"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "restkey, restval, Sniffer, Sniffer, Dialect"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

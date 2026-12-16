@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.platform",
+  "kind": "stdlib",
+  "label": "`platform`",
+  "names": [
+    "platform"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "processor"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

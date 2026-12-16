@@ -1,0 +1,9 @@
+{
+  "label": "`tempfile`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "TemporaryDirectory, mkstemp with suffix/prefix/dir/text",
+  "codes": [
+    "PS2003"
+  ]
+}

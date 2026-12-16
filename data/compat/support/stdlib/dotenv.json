@@ -1,0 +1,10 @@
+{
+  "label": "`dotenv`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "stream, verbose, interpolate, override, encoding arguments, other dotenv members (find_dotenv, set_key, DotEnv), interpolation ($VAR stays literal)",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.itertools",
+  "kind": "stdlib",
+  "label": "`itertools`",
+  "names": [
+    "itertools"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "count, cycle (infinite), permutations without a count"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

@@ -1,0 +1,8 @@
+{
+  "name": "filelock",
+  "version": "4.1.1",
+  "status": "🟡",
+  "ratio": "226/641",
+  "blocking": "construct-other (71), field-lookup (50), unlowered-type-name (44)",
+  "codes": "PS2002, PS2001, PS1106"
+}

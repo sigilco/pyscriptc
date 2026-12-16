@@ -1,0 +1,8 @@
+{
+  "name": "trove-classifiers",
+  "version": "2026.9.21.13",
+  "status": "🟡",
+  "ratio": "0/0",
+  "blocking": "module-assign (1)",
+  "codes": "PS2002"
+}

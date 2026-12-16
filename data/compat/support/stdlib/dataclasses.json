@@ -1,0 +1,10 @@
+{
+  "label": "`dataclasses`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "asdict, order= and other options",
+  "codes": [
+    "PS1201",
+    "PS2001"
+  ]
+}

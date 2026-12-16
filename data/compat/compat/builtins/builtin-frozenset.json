@@ -1,0 +1,17 @@
+{
+  "id": "builtin.frozenset",
+  "kind": "builtin",
+  "label": "`frozenset`",
+  "names": [
+    "frozenset"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "non-constant argument"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}

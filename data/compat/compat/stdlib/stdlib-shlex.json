@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.shlex",
+  "kind": "stdlib",
+  "label": "`shlex`",
+  "names": [
+    "shlex"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "comments as a variable, the shlex class and modes"
+  ],
+  "fences": [
+    "PS1003",
+    "PS2001"
+  ],
+  "note": ""
+}

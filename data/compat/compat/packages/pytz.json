@@ -1,0 +1,46 @@
+{
+  "name": "pytz",
+  "import_name": "pytz",
+  "version": "2026.5",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 102,
+    "native": 71,
+    "island": 0,
+    "blocked": 31
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 60,
+  "definitions": 102,
+  "fenced_definitions": 31,
+  "top_families": [
+    {
+      "family": "param-inference",
+      "count": 15
+    },
+    {
+      "family": "construct-other",
+      "count": 8
+    },
+    {
+      "family": "return-inference",
+      "count": 2
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 40
+    },
+    {
+      "code": "PS1001",
+      "count": 17
+    },
+    {
+      "code": "PS2001",
+      "count": 3
+    }
+  ],
+  "pypi": "https://pypi.org/project/pytz/"
+}

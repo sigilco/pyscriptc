@@ -1,0 +1,9 @@
+{
+  "label": "`posixpath`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "ismount, lexists",
+  "codes": [
+    "PS2001"
+  ]
+}

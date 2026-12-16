@@ -24,6 +24,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 from scripts.compat_schema import validate as validate_schema  # noqa: E402
+from scripts.compat_shards import load_document  # noqa: E402
 
 DATA = ROOT / "data" / "compat" / "compat.json"
 
@@ -37,8 +38,13 @@ PAGE_SECTIONS = ("channel", "island")
 @pytest.fixture(scope="module")
 def document() -> dict:
     if not DATA.exists():
-        pytest.skip(f"compat data file not built: {DATA}")
-    return json.loads(DATA.read_text(encoding="utf-8"))
+        if not (ROOT / "data" / "compat" / "compat").is_dir():
+            pytest.skip(f"compat data file not built: {DATA}")
+        return load_document("compat")
+    try:
+        return load_document("compat")
+    except (OSError, json.JSONDecodeError, KeyError):
+        return json.loads(DATA.read_text(encoding="utf-8"))
 
 
 def test_data_file_validates(document: dict) -> None:
@@ -148,5 +154,7 @@ def test_placeholder_default_is_the_single_site() -> None:
 
 
 def test_compat_data_lives_under_data_compat() -> None:
-    assert DATA.is_file()
+    # The committed form is the shard tree; the monolith is a gitignored
+    # assembly artifact the writers and the site build materialize.
+    assert DATA.with_suffix("").is_dir() or DATA.is_file()
     assert not (ROOT / "compat-data").exists()

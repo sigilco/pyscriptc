@@ -1,0 +1,9 @@
+{
+  "label": "`bisect`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "key=, lo=, hi=",
+  "codes": [
+    "PS2001"
+  ]
+}

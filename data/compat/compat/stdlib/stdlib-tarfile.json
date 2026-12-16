@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.tarfile",
+  "kind": "stdlib",
+  "label": "`tarfile`",
+  "names": [
+    "tarfile"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "TarFile"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

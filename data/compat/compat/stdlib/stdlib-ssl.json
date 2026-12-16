@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.ssl",
+  "kind": "stdlib",
+  "label": "`ssl`",
+  "names": [
+    "ssl"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "contexts (create_default_context)"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

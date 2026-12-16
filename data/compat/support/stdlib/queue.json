@@ -1,0 +1,12 @@
+{
+  "label": "`queue`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "PriorityQueue, a queue without an element annotation, an unknown queue method, a bool element type",
+  "codes": [
+    "PS1001",
+    "PS1106",
+    "PS2001",
+    "PS2002"
+  ]
+}

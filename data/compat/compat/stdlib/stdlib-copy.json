@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.copy",
+  "kind": "stdlib",
+  "label": "`copy`",
+  "names": [
+    "copy"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "copy of a user class"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

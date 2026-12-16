@@ -1,0 +1,49 @@
+{
+  "id": "inference",
+  "title": "Type annotations and inference",
+  "description": "pyscriptc requires type annotations on function parameters, return types, and local variable declarations that cannot be inferred from literals or lowered calls.",
+  "fences": [
+    {
+      "module": "builtins",
+      "construct": "function without return annotation",
+      "code": "PS1001",
+      "diagnostic": "read needs a return annotation"
+    },
+    {
+      "module": "builtins",
+      "construct": "local variable without annotation",
+      "code": "PS1001",
+      "diagnostic": "state needs an annotation before use"
+    },
+    {
+      "module": "builtins",
+      "construct": "name read after unannotated assignment",
+      "code": "PS2002",
+      "diagnostic": "t is not a local or parameter"
+    },
+    {
+      "module": "builtins",
+      "construct": "parameter without annotation",
+      "code": "PS1001",
+      "diagnostic": "parameter chars needs an annotation"
+    },
+    {
+      "module": "collections",
+      "construct": "`collections.defaultdict`",
+      "code": "PS1103",
+      "diagnostic": "DefaultDict is not a lowered type in the IR"
+    },
+    {
+      "module": "random",
+      "construct": "unlowered type annotation",
+      "code": "PS1106",
+      "diagnostic": "the annotation random.Random names a type that is not lowered"
+    },
+    {
+      "module": "typing",
+      "construct": "unlowered type annotation",
+      "code": "PS1001",
+      "diagnostic": "a lambda needs a Callable[[args], ret] annotation"
+    }
+  ]
+}

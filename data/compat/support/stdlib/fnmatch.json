@@ -1,0 +1,9 @@
+{
+  "label": "`fnmatch`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "fnmatchcase, translate",
+  "codes": [
+    "PS2001"
+  ]
+}

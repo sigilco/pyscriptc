@@ -1,0 +1,17 @@
+{
+  "id": "builtin.print",
+  "kind": "builtin",
+  "label": "`print`",
+  "names": [
+    "print"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "file= other than sys.stdout or sys.stderr"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}

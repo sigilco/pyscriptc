@@ -1,0 +1,10 @@
+{
+  "label": "`binascii`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "hexlify of str, names outside the subset",
+  "codes": [
+    "PS1003",
+    "PS2001"
+  ]
+}

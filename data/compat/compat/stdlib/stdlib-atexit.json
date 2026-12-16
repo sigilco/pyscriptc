@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.atexit",
+  "kind": "stdlib",
+  "label": "`atexit`",
+  "names": [
+    "atexit"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "register of a function with arguments, unregister"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.pyscriptc-ndarray",
+  "kind": "stdlib",
+  "label": "`pyscriptc_ndarray`",
+  "names": [
+    "pyscriptc_ndarray"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "other module members (dot, linalg, random, fft, einsum), other methods (argsort, clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

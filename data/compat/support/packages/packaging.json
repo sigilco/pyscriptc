@@ -1,0 +1,8 @@
+{
+  "name": "packaging",
+  "version": "26.3",
+  "status": "🟡",
+  "ratio": "251/558",
+  "blocking": "unlowered-type-name (84), construct-other (60), generic-alias (55)",
+  "codes": "PS2002, PS2001, PS1106"
+}

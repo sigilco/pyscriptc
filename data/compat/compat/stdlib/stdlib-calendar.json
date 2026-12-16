@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.calendar",
+  "kind": "stdlib",
+  "label": "`calendar`",
+  "names": [
+    "calendar"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "monthcalendar"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

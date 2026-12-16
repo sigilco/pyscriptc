@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.bisect",
+  "kind": "stdlib",
+  "label": "`bisect`",
+  "names": [
+    "bisect"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "key=, lo=, hi="
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

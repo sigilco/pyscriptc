@@ -1,0 +1,8 @@
+{
+  "name": "colorama",
+  "version": "0.4.6",
+  "status": "🔴",
+  "ratio": "42/77",
+  "blocking": "param-inference (29), construct-other (14), return-inference (7)",
+  "codes": "PS2002, PS1001, PS2003"
+}

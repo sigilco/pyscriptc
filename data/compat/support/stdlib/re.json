@@ -1,0 +1,10 @@
+{
+  "label": "`re`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "5+ groups, sub with a function",
+  "codes": [
+    "PS1001",
+    "PS2002"
+  ]
+}

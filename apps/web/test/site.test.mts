@@ -165,8 +165,10 @@ test("nightly opens a PR and never pushes to master", () => {
   const workflow = readFileSync(join(repoRoot, ".github", "workflows", "nightly.yml"), "utf8");
   assert.ok(workflow.includes("gh pr create"));
   assert.ok(!workflow.includes("git push origin master"));
-  const dataPaths = /git add .*data\/compat\/compat\.json/.test(workflow);
+  const dataPaths = /git add .*data\/compat\/compat(\/|\s|\.json)/.test(workflow);
   assert.ok(dataPaths, "nightly stages the canonical data/compat path");
+  const shardPaths = /git add .*data\/compat\/compat\b/.test(workflow) && !/git add .*data\/compat\/compat\.json/.test(workflow);
+  assert.ok(shardPaths, "nightly stages the shard tree, not the assembled monolith");
 });
 
 test("the nightly carries the R0 lane", () => {

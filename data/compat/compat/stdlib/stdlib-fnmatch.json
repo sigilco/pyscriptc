@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.fnmatch",
+  "kind": "stdlib",
+  "label": "`fnmatch`",
+  "names": [
+    "fnmatch"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "fnmatchcase, translate"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

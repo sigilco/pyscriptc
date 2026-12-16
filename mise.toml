@@ -155,7 +155,7 @@ description = "Compile-time inference suite (issue #1319), report-only: it recor
 run = "uv run python -m benchmarks.baseline.run --suite inference"
 
 [tasks."compat:json"]
-description = "Rebuild data/compat/compat.json (append --check to compare against the committed file)"
+description = "Rebuild the data/compat/compat shard tree (append --check to compare against the committed shards)"
 run = "uv run python scripts/build_compat_json.py"
 
 [tasks."compat:ladder"]
@@ -167,7 +167,7 @@ description = "Add the R0 real-scripts point to data/compat/ladder.json"
 run = "uv run python scripts/r0_lane.py --json data/compat/ladder.json"
 
 [tasks."support:table"]
-description = "Regenerate data/compat/support.json from compiler and probe data (add --check to compare)"
+description = "Regenerate the data/compat/support shard tree from compiler and probe data (add --check to compare)"
 run = "uv run python scripts/gen_support_table.py"
 
 [tasks."divergence:ledger"]

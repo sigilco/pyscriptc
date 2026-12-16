@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.contextlib",
+  "kind": "stdlib",
+  "label": "`contextlib`",
+  "names": [
+    "contextlib"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "closing, redirect_stdout, ExitStack, contextmanager"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

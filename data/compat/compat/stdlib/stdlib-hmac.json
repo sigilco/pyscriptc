@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.hmac",
+  "kind": "stdlib",
+  "label": "`hmac`",
+  "names": [
+    "hmac"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "hexdigest, digestmod="
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

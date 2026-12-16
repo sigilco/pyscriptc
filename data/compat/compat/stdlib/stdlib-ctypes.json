@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.ctypes",
+  "kind": "stdlib",
+  "label": "`ctypes`",
+  "names": [
+    "ctypes"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "CDLL, c_int(...), sizeof of other types"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,8 @@
+{
+  "name": "jmespath",
+  "version": "1.1.0",
+  "status": "🔴",
+  "ratio": "109/200",
+  "blocking": "param-inference (82), return-inference (19), name-resolution (2)",
+  "codes": "PS1001, PS2002, PS2001"
+}

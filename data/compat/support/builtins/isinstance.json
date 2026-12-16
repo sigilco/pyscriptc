@@ -1,0 +1,9 @@
+{
+  "label": "`isinstance`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "tuple of types",
+  "codes": [
+    "PS2001"
+  ]
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.datetime",
+  "kind": "stdlib",
+  "label": "`datetime`",
+  "names": [
+    "datetime"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "timezone and tzinfo"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,30 @@
+{
+  "name": "iniconfig",
+  "import_name": "iniconfig",
+  "version": "2.3.1",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 34,
+    "native": 30,
+    "island": 0,
+    "blocked": 4
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 2,
+  "definitions": 34,
+  "fenced_definitions": 2,
+  "top_families": [
+    {
+      "family": "optional-types",
+      "count": 2
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS1102",
+      "count": 2
+    }
+  ],
+  "pypi": "https://pypi.org/project/iniconfig/"
+}

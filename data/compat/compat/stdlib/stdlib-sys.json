@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.sys",
+  "kind": "stdlib",
+  "label": "`sys`",
+  "names": [
+    "sys"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "stdin.read, path, modules, getsizeof, getrecursionlimit"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.errno",
+  "kind": "stdlib",
+  "label": "`errno`",
+  "names": [
+    "errno"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "errorcode"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

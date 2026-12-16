@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.functools",
+  "kind": "stdlib",
+  "label": "`functools`",
+  "names": [
+    "functools"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache as a value, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2002"
+  ],
+  "note": ""
+}

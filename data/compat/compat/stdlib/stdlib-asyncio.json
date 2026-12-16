@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.asyncio",
+  "kind": "stdlib",
+  "label": "`asyncio`",
+  "names": [
+    "asyncio"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "bare Queue annotation (element type needed), get_event_loop, sleep outside a coroutine"
+  ],
+  "fences": [
+    "PS1001",
+    "PS2001",
+    "PS2002"
+  ],
+  "note": ""
+}

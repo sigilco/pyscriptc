@@ -1,0 +1,61 @@
+{
+  "id": "call-table",
+  "title": "Call signatures and keyword arguments",
+  "description": "Calls that pass keyword arguments, unsupported argument counts, or non-scalar arguments halt at the call table.",
+  "fences": [
+    {
+      "module": "argparse",
+      "construct": "`argparse` option/default",
+      "code": "PS2003",
+      "diagnostic": "argparse.ArgumentParser description is a str constant"
+    },
+    {
+      "module": "argparse",
+      "construct": "call arity",
+      "code": "PS2003",
+      "diagnostic": "ArgParser.add_mutually_exclusive_group is not lowered"
+    },
+    {
+      "module": "builtins",
+      "construct": "`abs()` on non-number",
+      "code": "PS2003",
+      "diagnostic": "abs is lowered for int and float"
+    },
+    {
+      "module": "builtins",
+      "construct": "`input()` with prompt",
+      "code": "PS2003",
+      "diagnostic": "input expects 0 argument(s)"
+    },
+    {
+      "module": "builtins",
+      "construct": "`open(newline=...)`",
+      "code": "PS2003",
+      "diagnostic": "open keyword newline is not lowered; open lowers encoding= and errors= only"
+    },
+    {
+      "module": "builtins",
+      "construct": "call arity",
+      "code": "PS2003",
+      "diagnostic": "too many positional arguments"
+    },
+    {
+      "module": "builtins",
+      "construct": "call to unlowered function",
+      "code": "PS2002",
+      "diagnostic": "call to printf is not lowered"
+    },
+    {
+      "module": "builtins",
+      "construct": "keyword arguments",
+      "code": "PS2003",
+      "diagnostic": "keyword arguments are not lowered"
+    },
+    {
+      "module": "sys",
+      "construct": "`sys.exit()`",
+      "code": "PS2003",
+      "diagnostic": "sys.exit expects 1 argument(s)"
+    }
+  ]
+}

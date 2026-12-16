@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.importlib",
+  "kind": "stdlib",
+  "label": "`importlib`",
+  "names": [
+    "importlib"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "import_module, reload"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

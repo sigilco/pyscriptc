@@ -1,0 +1,13 @@
+{
+  "id": "reflection",
+  "title": "Dynamic reflection",
+  "description": "Dynamic argument unpacking and keyword forwarding that cannot be lowered natively route to the island runtime.",
+  "fences": [
+    {
+      "module": "builtins",
+      "construct": "`**kwargs` forwarding",
+      "code": "PS1202",
+      "diagnostic": "update declares **kwargs: keyword forwarding (**kwargs) collects keyword arguments into a mapping at run time, and an unannotated one gives the native lane no value type for that mapping; this code routes to the island lane (requires libpython); typed idiom: annotate the parameter `**kwargs: T`"
+    }
+  ]
+}

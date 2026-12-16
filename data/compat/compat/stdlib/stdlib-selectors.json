@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.selectors",
+  "kind": "stdlib",
+  "label": "`selectors`",
+  "names": [
+    "selectors"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "a fileobj argument (the typed socket handle is #229), other selector classes (EpollSelector, PollSelector, KqueueSelector, DevpollSelector, BaseSelector), get_map, the key's fileobj and data (they ride the #229 handle)"
+  ],
+  "fences": [
+    "PS1003",
+    "PS1106",
+    "PS2001"
+  ],
+  "note": ""
+}

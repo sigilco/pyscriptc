@@ -1,0 +1,46 @@
+{
+  "name": "urllib3",
+  "import_name": "urllib3",
+  "version": "2.8.0",
+  "status": "partial",
+  "island": "unmeasured",
+  "plane": {
+    "definitions": 617,
+    "native": 392,
+    "island": 2,
+    "blocked": 223
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 523,
+  "definitions": 617,
+  "fenced_definitions": 208,
+  "top_families": [
+    {
+      "family": "construct-other",
+      "count": 67
+    },
+    {
+      "family": "unlowered-type-name",
+      "count": 62
+    },
+    {
+      "family": "dynamic-annotation",
+      "count": 22
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 313
+    },
+    {
+      "code": "PS1106",
+      "count": 62
+    },
+    {
+      "code": "PS2001",
+      "count": 54
+    }
+  ],
+  "pypi": "https://pypi.org/project/urllib3/"
+}

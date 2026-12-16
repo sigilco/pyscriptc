@@ -1,0 +1,8 @@
+{
+  "name": "shellingham",
+  "version": "1.5.4",
+  "status": "🔴",
+  "ratio": "19/25",
+  "blocking": "param-inference (12), module-value (12), return-inference (6)",
+  "codes": "PS2002, PS1001, PS2001"
+}

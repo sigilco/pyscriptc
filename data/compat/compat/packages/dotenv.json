@@ -1,0 +1,46 @@
+{
+  "name": "python-dotenv",
+  "import_name": "dotenv",
+  "version": "1.2.4",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 75,
+    "native": 25,
+    "island": 0,
+    "blocked": 50
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 99,
+  "definitions": 75,
+  "fenced_definitions": 44,
+  "top_families": [
+    {
+      "family": "construct-other",
+      "count": 24
+    },
+    {
+      "family": "unlowered-type-name",
+      "count": 8
+    },
+    {
+      "family": "stdlib:os",
+      "count": 4
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 57
+    },
+    {
+      "code": "PS2001",
+      "count": 17
+    },
+    {
+      "code": "PS1106",
+      "count": 8
+    }
+  ],
+  "pypi": "https://pypi.org/project/python-dotenv/"
+}

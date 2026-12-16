@@ -1,0 +1,13 @@
+{
+  "id": "classes",
+  "title": "Classes and object model",
+  "description": "Class attributes, method declarations, and class decorators outside the lowered object model.",
+  "fences": [
+    {
+      "module": "builtins",
+      "construct": "class attribute access",
+      "code": "PS2001",
+      "diagnostic": "Scheduling.j is not a field"
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "label": "`yaml`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "load, dump, safe_dump, keyword arguments",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

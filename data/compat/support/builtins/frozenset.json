@@ -1,0 +1,9 @@
+{
+  "label": "`frozenset`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "non-constant argument",
+  "codes": [
+    "PS2002"
+  ]
+}

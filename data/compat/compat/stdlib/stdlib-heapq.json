@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.heapq",
+  "kind": "stdlib",
+  "label": "`heapq`",
+  "names": [
+    "heapq"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "merge, heapreplace, heappushpop, the *_max family, key="
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,10 @@
+{
+  "label": "`urllib.request`, `urllib.error`",
+  "status": "🟡",
+  "count": 2,
+  "missing": "urlopen header keyword, other urllib.request members (build_opener, install_opener, urlretrieve), HTTPError attribute reads",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

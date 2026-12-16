@@ -1,0 +1,9 @@
+{
+  "label": "`ctypes`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "CDLL, c_int(...), sizeof of other types",
+  "codes": [
+    "PS2001"
+  ]
+}

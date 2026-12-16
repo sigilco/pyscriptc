@@ -1,0 +1,46 @@
+{
+  "name": "idna",
+  "import_name": "idna",
+  "version": "3.20",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 56,
+    "native": 23,
+    "island": 0,
+    "blocked": 33
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 98,
+  "definitions": 56,
+  "fenced_definitions": 32,
+  "top_families": [
+    {
+      "family": "unlowered-call",
+      "count": 24
+    },
+    {
+      "family": "type-mismatch",
+      "count": 14
+    },
+    {
+      "family": "construct-other",
+      "count": 6
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 60
+    },
+    {
+      "code": "PS1003",
+      "count": 15
+    },
+    {
+      "code": "PS2001",
+      "count": 7
+    }
+  ],
+  "pypi": "https://pypi.org/project/idna/"
+}

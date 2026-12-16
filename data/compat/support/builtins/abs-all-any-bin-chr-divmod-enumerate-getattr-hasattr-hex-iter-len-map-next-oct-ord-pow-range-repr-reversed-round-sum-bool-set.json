@@ -1,0 +1,7 @@
+{
+  "label": "`abs`, `all`, `any`, `bin`, `chr`, `divmod`, `enumerate`, `getattr`, `hasattr`, `hex`, `iter`, `len`, `map`, `next`, `oct`, `ord`, `pow`, `range`, `repr`, `reversed`, `round`, `sum`, `bool`, `set`",
+  "status": "🟢",
+  "count": 24,
+  "missing": "",
+  "codes": []
+}

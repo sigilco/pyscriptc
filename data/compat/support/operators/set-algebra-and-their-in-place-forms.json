@@ -1,0 +1,9 @@
+{
+  "label": "set algebra `|`, `&`, `-`, `^` and their in-place forms",
+  "status": "🟡",
+  "count": 8,
+  "missing": "subset ordering on sets",
+  "codes": [
+    "PS2004"
+  ]
+}

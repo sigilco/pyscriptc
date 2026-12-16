@@ -1,0 +1,10 @@
+{
+  "label": "`logging`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

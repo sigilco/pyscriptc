@@ -1,0 +1,10 @@
+{
+  "label": "`open`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors=",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

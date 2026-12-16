@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.jwt",
+  "kind": "stdlib",
+  "label": "`jwt`",
+  "names": [
+    "jwt"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "RS256 and other asymmetric algorithms, non-literal algorithm, other jwt members (get_unverified_header, PyJWTError), claims beyond str values (exp, aud), options dict, headers argument"
+  ],
+  "fences": [
+    "PS1003",
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

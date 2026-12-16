@@ -1,0 +1,9 @@
+{
+  "label": "`contextlib`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "closing, redirect_stdout, ExitStack, contextmanager",
+  "codes": [
+    "PS2001"
+  ]
+}

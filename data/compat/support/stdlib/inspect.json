@@ -1,0 +1,9 @@
+{
+  "label": "`inspect`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "getsource, isclass, signature, iscoroutinefunction",
+  "codes": [
+    "PS2001"
+  ]
+}

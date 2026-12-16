@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.tomllib",
+  "kind": "stdlib",
+  "label": "`tomllib`",
+  "names": [
+    "tomllib"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "load (file object), keyword arguments"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.socket",
+  "kind": "stdlib",
+  "label": "`socket`",
+  "names": [
+    "socket"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

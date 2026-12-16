@@ -1,0 +1,46 @@
+{
+  "name": "zipp",
+  "import_name": "zipp",
+  "version": "4.1.1",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 75,
+    "native": 16,
+    "island": 0,
+    "blocked": 59
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 69,
+  "definitions": 75,
+  "fenced_definitions": 57,
+  "top_families": [
+    {
+      "family": "param-inference",
+      "count": 34
+    },
+    {
+      "family": "return-inference",
+      "count": 18
+    },
+    {
+      "family": "module-value",
+      "count": 2
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS1001",
+      "count": 52
+    },
+    {
+      "code": "PS2002",
+      "count": 14
+    },
+    {
+      "code": "PS2001",
+      "count": 3
+    }
+  ],
+  "pypi": "https://pypi.org/project/zipp/"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.importlib-resources",
+  "kind": "stdlib",
+  "label": "`importlib.resources`",
+  "names": [
+    "importlib.resources"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "read_text, is_resource"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

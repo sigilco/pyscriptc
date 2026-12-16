@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.base64",
+  "kind": "stdlib",
+  "label": "`base64`",
+  "names": [
+    "base64"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "b32, b16, a85, encodebytes"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

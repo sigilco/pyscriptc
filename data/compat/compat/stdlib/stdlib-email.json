@@ -1,0 +1,19 @@
+{
+  "id": "stdlib.email",
+  "kind": "stdlib",
+  "label": "`email`",
+  "names": [
+    "email"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "the policy API and the writers, the payload setter (the subset reads a message, it does not set a payload), a computed decode flag, a bytes body without a maintype and a subtype"
+  ],
+  "fences": [
+    "PS1003",
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}

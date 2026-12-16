@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.collections-abc",
+  "kind": "stdlib",
+  "label": "`collections.abc`",
+  "names": [
+    "collections.abc"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "name as a value, isinstance with an abstract base"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2002"
+  ],
+  "note": "annotation-only like typing: the abstract containers erase to the concrete list, dict and set; names used as values fence"
+}

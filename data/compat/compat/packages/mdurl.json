@@ -1,0 +1,46 @@
+{
+  "name": "mdurl",
+  "import_name": "mdurl",
+  "version": "0.1.2",
+  "status": "partial",
+  "island": "runs",
+  "plane": {
+    "definitions": 12,
+    "native": 5,
+    "island": 0,
+    "blocked": 7
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 23,
+  "definitions": 12,
+  "fenced_definitions": 6,
+  "top_families": [
+    {
+      "family": "unlowered-call",
+      "count": 3
+    },
+    {
+      "family": "construct-other",
+      "count": 2
+    },
+    {
+      "family": "unlowered-type-name",
+      "count": 2
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 16
+    },
+    {
+      "code": "PS1106",
+      "count": 2
+    },
+    {
+      "code": "PS2004",
+      "count": 2
+    }
+  ],
+  "pypi": "https://pypi.org/project/mdurl/"
+}

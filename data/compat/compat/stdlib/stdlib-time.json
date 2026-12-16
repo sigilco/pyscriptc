@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.time",
+  "kind": "stdlib",
+  "label": "`time`",
+  "names": [
+    "time"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "time_ns, ctime"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

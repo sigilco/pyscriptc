@@ -1,0 +1,20 @@
+{
+  "id": "stdlib.threading",
+  "kind": "stdlib",
+  "label": "`threading`",
+  "names": [
+    "threading"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "main_thread, Thread target is a callable, Timer, Lock in `with`"
+  ],
+  "fences": [
+    "PS1003",
+    "PS1106",
+    "PS2001",
+    "PS2002"
+  ],
+  "note": ""
+}

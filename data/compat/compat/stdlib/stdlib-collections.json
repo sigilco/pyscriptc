@@ -1,0 +1,17 @@
+{
+  "id": "stdlib.collections",
+  "kind": "stdlib",
+  "label": "`collections`",
+  "names": [
+    "collections"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "ChainMap"
+  ],
+  "fences": [
+    "PS1106"
+  ],
+  "note": ""
+}

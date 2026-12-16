@@ -1,0 +1,17 @@
+{
+  "id": "builtin.isinstance",
+  "kind": "builtin",
+  "label": "`isinstance`",
+  "names": [
+    "isinstance"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "tuple of types"
+  ],
+  "fences": [
+    "PS2001"
+  ],
+  "note": ""
+}

@@ -1,0 +1,9 @@
+{
+  "label": "`ssl`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "contexts (create_default_context)",
+  "codes": [
+    "PS2001"
+  ]
+}

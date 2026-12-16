@@ -1,0 +1,10 @@
+{
+  "label": "`csv`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "restkey, restval, Sniffer, Sniffer, Dialect",
+  "codes": [
+    "PS2001",
+    "PS2003"
+  ]
+}

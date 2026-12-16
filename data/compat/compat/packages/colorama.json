@@ -1,0 +1,46 @@
+{
+  "name": "colorama",
+  "import_name": "colorama",
+  "version": "0.4.6",
+  "status": "none",
+  "island": "runs",
+  "plane": {
+    "definitions": 77,
+    "native": 31,
+    "island": 0,
+    "blocked": 46
+  },
+  "evidence": "benchmarks/compat/top100/island_probe.py",
+  "fences": 76,
+  "definitions": 77,
+  "fenced_definitions": 42,
+  "top_families": [
+    {
+      "family": "param-inference",
+      "count": 29
+    },
+    {
+      "family": "construct-other",
+      "count": 14
+    },
+    {
+      "family": "return-inference",
+      "count": 7
+    }
+  ],
+  "codes": [
+    {
+      "code": "PS2002",
+      "count": 37
+    },
+    {
+      "code": "PS1001",
+      "count": 36
+    },
+    {
+      "code": "PS2003",
+      "count": 2
+    }
+  ],
+  "pypi": "https://pypi.org/project/colorama/"
+}

@@ -1,0 +1,9 @@
+{
+  "label": "`hmac`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "hexdigest, digestmod=",
+  "codes": [
+    "PS2001"
+  ]
+}

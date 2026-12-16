@@ -1,0 +1,21 @@
+{
+  "id": "builtin.baseexception",
+  "kind": "builtin",
+  "label": "`BaseException` and subclasses",
+  "names": [
+    "BaseException",
+    "Exception",
+    "ValueError",
+    "KeyError",
+    "RuntimeError",
+    "TypeError",
+    "StopIteration",
+    "ExceptionGroup",
+    "BaseExceptionGroup"
+  ],
+  "status": "full",
+  "count": 9,
+  "unsupported": [],
+  "fences": [],
+  "note": ""
+}

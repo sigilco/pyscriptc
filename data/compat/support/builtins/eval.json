@@ -1,0 +1,9 @@
+{
+  "label": "`eval`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "anything but a constant expression",
+  "codes": [
+    "PS2002"
+  ]
+}

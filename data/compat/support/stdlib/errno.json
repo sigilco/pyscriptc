@@ -1,0 +1,9 @@
+{
+  "label": "`errno`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "errorcode",
+  "codes": [
+    "PS2001"
+  ]
+}

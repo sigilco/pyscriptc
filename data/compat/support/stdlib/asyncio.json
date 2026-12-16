@@ -1,0 +1,11 @@
+{
+  "label": "`asyncio`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "bare Queue annotation (element type needed), get_event_loop, sleep outside a coroutine",
+  "codes": [
+    "PS1001",
+    "PS2001",
+    "PS2002"
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "label": "`collections.abc`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "name as a value, isinstance with an abstract base",
+  "codes": [
+    "PS2001",
+    "PS2002"
+  ]
+}

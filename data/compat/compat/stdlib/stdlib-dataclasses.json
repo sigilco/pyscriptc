@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.dataclasses",
+  "kind": "stdlib",
+  "label": "`dataclasses`",
+  "names": [
+    "dataclasses"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "asdict, order= and other options"
+  ],
+  "fences": [
+    "PS1201",
+    "PS2001"
+  ],
+  "note": ""
+}

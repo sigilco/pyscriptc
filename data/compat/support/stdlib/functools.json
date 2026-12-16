@@ -1,0 +1,10 @@
+{
+  "label": "`functools`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache as a value, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name",
+  "codes": [
+    "PS2001",
+    "PS2002"
+  ]
+}

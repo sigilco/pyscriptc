@@ -1,0 +1,10 @@
+{
+  "label": "`shlex`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "comments as a variable, the shlex class and modes",
+  "codes": [
+    "PS1003",
+    "PS2001"
+  ]
+}

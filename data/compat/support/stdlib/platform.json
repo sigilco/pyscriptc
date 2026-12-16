@@ -1,0 +1,9 @@
+{
+  "label": "`platform`",
+  "status": "🟡",
+  "count": 1,
+  "missing": "processor",
+  "codes": [
+    "PS2001"
+  ]
+}
