@@ -106,7 +106,7 @@ def test_guard_assign_only_stays_a_module() -> None:
     mod = lower_source(
         """
 def f() -> int:
-    return 1
+    return 1 // 0
 
 
 if __name__ == "__main__":
@@ -176,10 +176,13 @@ for i in range(1):
 
 
 def test_failed_constant_binding_joins_the_entry_in_a_script() -> None:
+    # The callee must refuse the compile-time execution for the binding to
+    # fail at all (issue #1818: pure calls fold now) - a division by zero is
+    # the runtime-error shape the executor declines.
     mod = lower_source(
         """
 def fact(n: int) -> int:
-    r: int = 1
+    r: int = n // 0
     return r
 
 
