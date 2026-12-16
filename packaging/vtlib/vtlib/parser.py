@@ -57,6 +57,10 @@ class Parser:
     osc_escaped: bool
     use_utf8: bool
     _charset_mode: str
+    _t_basic: dict[str, str]
+    _t_csi: dict[str, str]
+    _t_escape: dict[str, str]
+    _t_sharp: dict[str, str]
 
     def __init__(self, screen: Terminal) -> None:
         self.listener = screen
@@ -69,6 +73,25 @@ class Parser:
         self.osc_escaped = False
         self.use_utf8 = True
         self._charset_mode = "("
+        # Instance copies of the dispatch tables. A module-constant
+        # container re-materializes its literal on every read in the
+        # compiled world (the diversion design), so a per-char
+        # `_CSI.get(ch)` rebuilt the fifty-entry table once per sequence
+        # byte - the dominant compiled parse cost on an escape-dense
+        # stream (sigilco/pyscriptc#1947). The copies materialize once
+        # per parser; the reads below are plain dict lookups.
+        self._t_basic = {}
+        for key in _BASIC:
+            self._t_basic[key] = _BASIC[key]
+        self._t_csi = {}
+        for key in _CSI:
+            self._t_csi[key] = _CSI[key]
+        self._t_escape = {}
+        for key in _ESCAPE:
+            self._t_escape[key] = _ESCAPE[key]
+        self._t_sharp = {}
+        for key in _SHARP:
+            self._t_sharp[key] = _SHARP[key]
 
     def feed(self, data: str) -> None:
         # Bulk fast path: in the ground state, printable ASCII (SP..~)
@@ -109,7 +132,7 @@ class Parser:
         elif st == STATE_OSC:
             self._osc(ch)
         elif st == STATE_SHARP:
-            self._invoke0(_SHARP.get(ch, "debug"))
+            self._invoke0(self._t_sharp.get(ch, "debug"))
             self.state = STATE_GROUND
         elif st == STATE_CHARSET_PCT:
             self._select_other_charset(ch)
@@ -131,10 +154,10 @@ class Parser:
             self.osc_param = ""
             self.osc_code = ""
             self.osc_escaped = False
-        elif ch in _BASIC:
+        elif ch in self._t_basic:
             if (ch == SI or ch == SO) and self.use_utf8:
                 return
-            self._invoke0(_BASIC.get(ch, "debug"))
+            self._invoke0(self._t_basic.get(ch, "debug"))
         elif ch not in NUL_OR_DEL:
             self.listener.draw(ch)
 
@@ -154,7 +177,7 @@ class Parser:
             self._charset_mode = ch
             self.state = STATE_CHARSET_DESIGNATE
         else:
-            self._invoke0(_ESCAPE.get(ch, "debug"))
+            self._invoke0(self._t_escape.get(ch, "debug"))
             self.state = STATE_GROUND
 
     def _enter_csi(self) -> None:
@@ -167,7 +190,7 @@ class Parser:
         if ch == "?":
             self.csi_private = True
         elif ch in ALLOWED_IN_CSI:
-            self._invoke0(_BASIC.get(ch, "debug"))
+            self._invoke0(self._t_basic.get(ch, "debug"))
         elif ch == SP or ch == ">":
             pass  # secondary DA is not supported
         elif ch in CAN_OR_SUB:
@@ -191,7 +214,7 @@ class Parser:
             if ch == ";":
                 self.csi_current = ""
             else:
-                self._invoke_csi(_CSI.get(ch, "debug"), ch)
+                self._invoke_csi(self._t_csi.get(ch, "debug"), ch)
                 self.state = STATE_GROUND
 
     def _osc(self, ch: str) -> None:
