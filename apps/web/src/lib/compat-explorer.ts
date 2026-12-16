@@ -97,8 +97,9 @@ export interface CompatHeatRow {
   label: string;
   ok: number;
   total: number;
-  // Squares sorted Native, Partly, Mostly blocked like the mock.
-  squares: { name: string; verdict: CompatVerdict }[];
+  // Squares sorted Native, Partly, Mostly blocked like the mock. The id
+  // keys the interactive selection in the explorer island.
+  squares: { id: string; name: string; verdict: CompatVerdict }[];
 }
 
 // The repo base the probe/score links point at. The page passes
@@ -147,18 +148,24 @@ function libraryEntry(pkg: PackageRow, github: string): CompatEntry {
   };
 }
 
-function supportEntry(row: SupportRow, kind: CompatKind, github: string): CompatEntry {
+function supportEntry(row: SupportRow, kind: CompatKind, github: string): CompatEntry[] {
   const gaps = row.fences.length;
   const blockers = [...new Set(row.fences)].slice(0, 5);
   const unsupported = row.unsupported.filter((u) => u.trim().length > 0);
-  return {
-    id: row.id,
-    name: row.label.replace(/`/g, ""),
+  const names = row.names.length > 0 ? row.names : [row.label.replace(/`/g, "")];
+  // One row per name, the way the incumbent compat sites list one row per
+  // API: a name is findable by search and costs its own heat square. The
+  // probe group measures the names jointly, so every fanned row carries the
+  // group's shared verdict, and the detail says so.
+  const joint = names.length > 1;
+  return names.map((name) => ({
+    id: joint ? `${row.id}.${name}` : row.id,
+    name,
     kind,
     verdict: verdictOf(row.status),
-    share: { type: "gaps", gaps },
+    share: { type: "gaps", gaps } as CompatShare,
     detail: {
-      counts: `${row.count} names probed`,
+      counts: joint ? `${row.count} names probed jointly` : `${row.count} names probed`,
       blockers,
       note: unsupported.length > 0 ? unsupported.join("; ") : undefined,
       coverage: null,
@@ -166,7 +173,7 @@ function supportEntry(row: SupportRow, kind: CompatKind, github: string): Compat
     sources: [
       { label: "probe", href: `${github}/blob/master/scripts/support_data.toml` },
     ],
-  };
+  }));
 }
 
 function languageEntry(row: CompatData["language"][number], github: string): CompatEntry {
@@ -197,8 +204,8 @@ export function buildEntries(data: CompatData, github: string = DEFAULT_GITHUB):
   const lang = data.language.find((row) => row.id === "lang");
   const entries: CompatEntry[] = [
     ...data.packages.map((pkg) => libraryEntry(pkg, github)),
-    ...data.stdlib.map((row) => supportEntry(row, "stdlib", github)),
-    ...data.builtins.map((row) => supportEntry(row, "builtin", github)),
+    ...data.stdlib.flatMap((row) => supportEntry(row, "stdlib", github)),
+    ...data.builtins.flatMap((row) => supportEntry(row, "builtin", github)),
     ...(lang ? [languageEntry(lang, github)] : []),
   ];
   return entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -227,7 +234,7 @@ export function getHeatRows(entries: CompatEntry[]): CompatHeatRow[] {
       label: KIND_LABEL[kind],
       ok: group.filter((e) => e.verdict !== "blocked").length,
       total: group.length,
-      squares: sorted.map((e) => ({ name: e.name, verdict: e.verdict })),
+      squares: sorted.map((e) => ({ id: e.id, name: e.name, verdict: e.verdict })),
     };
   });
 }
