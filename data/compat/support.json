@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "5283c544bdfec0ff4a799160644e33c9eafb9f5a",
+  "commit": "cce5cdaa83647845348b9dc59f325e0bafd7ee14",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -977,8 +977,8 @@
       "name": "filelock",
       "version": "4.1.1",
       "status": "🟡",
-      "ratio": "226/641",
-      "blocking": "construct-other (71), field-lookup (50), unlowered-type-name (44)",
+      "ratio": "225/641",
+      "blocking": "construct-other (69), field-lookup (50), unlowered-type-name (44)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1033,9 +1033,9 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "251/558",
-      "blocking": "unlowered-type-name (84), construct-other (60), generic-alias (55)",
-      "codes": "PS2002, PS2001, PS1106"
+      "ratio": "249/558",
+      "blocking": "unlowered-type-name (84), construct-other (56), generic-alias (55)",
+      "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "pathspec",
@@ -1050,7 +1050,7 @@
       "version": "4.13.0",
       "status": "🟡",
       "ratio": "131/388",
-      "blocking": "construct-other (42), optional-types (34), type-mismatch (18)",
+      "blocking": "construct-other (43), optional-types (34), type-mismatch (17)",
       "codes": "PS2002, PS1102, PS2001"
     },
     {

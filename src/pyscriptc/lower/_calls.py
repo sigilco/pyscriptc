@@ -115,6 +115,22 @@ def _node_type(node: dict[str, Any]) -> dict[str, Any]:
     return typ
 
 
+def _replay_tuple_default(lo: Any, marker: dict[str, Any], span: dict[str, Any], node: ast.AST) -> dict[str, Any]:
+    """The per-site replay of a tuple-default marker.
+
+    A fixed-shape tuple replays into a fresh record (CPython shares one
+    tuple; value-identical replay here). A variadic-tuple default - the
+    `tuple[X, ...]` annotation, carried as the list representation -
+    replays into a fresh list display instead: the container is mutable,
+    so sharing one object across constructions would leak one instance's
+    append into every other (issue #2007).
+    """
+    typ = marker.get("type", {})
+    if typ.get("kind") == "list":
+        return _list_node(list(marker["elems"]), typ, span)
+    return lo._materialize_tuple(list(marker["elems"]), span, node)
+
+
 def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The list display node."""
 
@@ -1093,10 +1109,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(node, "PS1003", f"{what} expects {len(params)} argument(s)")
                 if _maybe_node_kind(param.get("default", {})) == "tuple-default":
                     got = param["default"]
-                    # A fixed-shape tuple default: each call site that omits
-                    # the argument materializes its own record (CPython
-                    # shares one tuple; value-identical replay here).
-                    got = self._materialize_tuple(list(got["elems"]), span_of(node, self.filename), node)
+                    got = _replay_tuple_default(self, got, span_of(node, self.filename), node)
                     self._expect(node, got["type"], param["type"], param["name"])
                 elif "factory" in param:
                     # The per-instance default (issue #1279): the
@@ -1405,8 +1418,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         fill logic: tuple defaults replay per site, factories run per
         omission, optional defaults box."""
         if _maybe_node_kind(param.get("default", {})) == "tuple-default":
-            got = self._materialize_tuple(list(param["default"]["elems"]), span, node)
-            return got
+            return _replay_tuple_default(self, param["default"], span, node)
         if "factory" in param:
             return self._factory_default(param["factory"], param["type"], node)
         got = param["default"]
@@ -1915,7 +1927,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.prelude = []
             try:
                 if _maybe_node_kind(param.get("default", {})) == "tuple-default":
-                    got = self._materialize_tuple(list(param["default"]["elems"]), span, node)
+                    got = _replay_tuple_default(self, param["default"], span, node)
                     self._expect(node, got["type"], param["type"], param["name"])
                 elif "factory" in param:
                     got = self._factory_default(param["factory"], param["type"], node)
