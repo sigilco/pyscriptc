@@ -1,5 +1,12 @@
 # bukunative: the db-lane receipt verdict
 
+> **Status: frozen few-shot example, not a maintained product.** This
+> package is a learning exemplar of the db lane (fixed schema over the sqlite veneer, shared-database proof) recipe family - a
+> worked example of the compile-native migration shape. It is frozen as
+> of the 0.12.0 ecosystem triage and does not track upstream. Copy the
+> recipe into your own project; do not depend on the package.
+
+
 The outreach doc's lane-3 question for buku/beets: with the db lane landed
 (pyscriptc-sqlite, #1343), does a sqlite-backed application core compile
 native? **Yes - buku's bookmark store core compiles unmodified against the

@@ -1,5 +1,12 @@
 # pyscriptc-capstone: the pwndbg-lane FFI verdict
 
+> **Status: frozen few-shot example, not a maintained product.** This
+> package is a learning exemplar of the FFI lane (ffi.toml, ctypes twin, ps_rt_stub recipe) recipe family - a
+> worked example of the compile-native migration shape. It is frozen as
+> of the 0.12.0 ecosystem triage and does not track upstream. Copy the
+> recipe into your own project; do not depend on the package.
+
+
 The outreach doc named pwndbg "the textbook FFI case - capstone/unicorn ARE
 C libraries, bind directly" and the cleanest FFI story in the list. The
 question: does disassembly ride the FFI lane behind one thin typed seam?
