@@ -17,7 +17,7 @@
   "top_families": [
     {
       "family": "unlowered-type-name",
-      "count": 45
+      "count": 44
     },
     {
       "family": "construct-other",
@@ -31,11 +31,11 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 188
+      "count": 186
     },
     {
       "code": "PS1106",
-      "count": 45
+      "count": 44
     },
     {
       "code": "PS2001",

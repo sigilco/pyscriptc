@@ -11,7 +11,7 @@
     "blocked": 46
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 75,
+  "fences": 76,
   "definitions": 77,
   "fenced_definitions": 42,
   "top_families": [
@@ -21,7 +21,7 @@
     },
     {
       "family": "construct-other",
-      "count": 13
+      "count": 14
     },
     {
       "family": "return-inference",
@@ -31,7 +31,7 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 36
+      "count": 37
     },
     {
       "code": "PS1001",

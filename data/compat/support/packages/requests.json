@@ -3,6 +3,6 @@
   "version": "2.34.2",
   "status": "🟡",
   "ratio": "105/319",
-  "blocking": "unlowered-type-name (45), construct-other (24), unlowered-call (12)",
+  "blocking": "unlowered-type-name (44), construct-other (24), unlowered-call (12)",
   "codes": "PS2002, PS1106, PS2001"
 }

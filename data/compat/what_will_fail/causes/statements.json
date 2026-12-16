@@ -29,6 +29,12 @@
     },
     {
       "module": "builtins",
+      "construct": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
+      "code": "PS2002",
+      "diagnostic": "done binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
+    },
+    {
+      "module": "builtins",
       "construct": "for over list[Path]",
       "code": "PS2002",
       "diagnostic": "for over list[Path] is not lowered"
