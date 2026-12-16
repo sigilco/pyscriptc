@@ -317,6 +317,26 @@ void ps_date_fromtimestamp(double ts, PsDate *out) {
 
 void ps_dt_fromiso(int64_t n, const char *s, PsDateTime *out) {
     int64_t y, m, d, h = 0, mi = 0, sec = 0, us = 0;
+    int64_t base = n;
+    int64_t tzoff = PS_TZ_NAIVE;
+    /* The aware shapes (issue #1819): a `Z` or a +-HH:MM suffix after the
+       19- or 26-character wall reading. CPython accepts both since 3.11. */
+    if (n > 19 && s[n - 1] == 'Z') {
+        tzoff = 0;
+        base = n - 1;
+    } else if (n == 25 || n == 32) {
+        int64_t oh, om;
+        char signc = s[n - 6];
+        if ((signc == '+' || signc == '-') && s[n - 3] == ':' && ps_digits(s, n, n - 5, 2, &oh) &&
+            ps_digits(s, n, n - 2, 2, &om)) {
+            tzoff = oh * 60 + om;
+            if (signc == '-') {
+                tzoff = -tzoff;
+            }
+            base = n - 6;
+        }
+    }
+    n = base;
     if (n != 10 && n != 19 && n != 26) {
         ps_raise_cstr(PS_VALUE, "invalid isoformat datetime");
     }
@@ -336,6 +356,7 @@ void ps_dt_fromiso(int64_t n, const char *s, PsDateTime *out) {
         }
     }
     ps_dt_new(y, m, d, h, mi, sec, us, out);
+    out->tzoff = tzoff;
 }
 
 void ps_dt_iso(PsDateTime *d, PsBuf *out) {
