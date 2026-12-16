@@ -1291,7 +1291,7 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
     # runtime's record, so the class has no fields.
     "ndarray": [],
     "Date": _plain_fields("year", "month", "day"),
-    "DateTime": _plain_fields("year", "month", "day", "hour", "minute", "second", "microsecond"),
+    "DateTime": _plain_fields("year", "month", "day", "hour", "minute", "second", "microsecond", "tzoff"),
     "Time": _plain_fields("hour", "minute", "second", "microsecond"),
     "TimeDelta": _plain_fields("days", "seconds", "microseconds"),
     "StructTime": _plain_fields(

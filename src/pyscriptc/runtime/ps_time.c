@@ -18,6 +18,8 @@ typedef struct {
     int64_t day;
 } PsDate;
 
+#define PS_TZ_NAIVE (-10000)
+
 typedef struct {
     int64_t year;
     int64_t month;
@@ -26,6 +28,7 @@ typedef struct {
     int64_t minute;
     int64_t second;
     int64_t microsecond;
+    int64_t tzoff;
 } PsDateTime;
 
 typedef struct {
@@ -228,6 +231,7 @@ void ps_dt_utcnow_fill(PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 void ps_dt_now_fill(PsDateTime *out) {
@@ -254,6 +258,7 @@ void ps_dt_now_fill(PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 /* datetime.fromtimestamp: the timestamp is read as local time, like CPython.
@@ -282,6 +287,7 @@ void ps_dt_fromtimestamp_fill(double ts, PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 /* date.fromtimestamp: the same local-time split, without a time of day. */

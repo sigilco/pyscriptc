@@ -16,6 +16,8 @@ overrides %m/%d, and a %a/%A/%w weekday is consumed but not validated.
 #include <stdio.h>
 #include <string.h>
 
+#define PS_TZ_NAIVE (-10000)
+
 typedef struct {
     int64_t year;
     int64_t month;
@@ -24,6 +26,7 @@ typedef struct {
     int64_t minute;
     int64_t second;
     int64_t microsecond;
+    int64_t tzoff;
 } PsDateTime;
 
 static const char *PS_MONTH_FULL[] = {
@@ -465,4 +468,5 @@ void ps_dt_strptime(int64_t flen, const char *fmt, int64_t n, const char *text, 
     out->minute = M;
     out->second = S;
     out->microsecond = f;
+    out->tzoff = PS_TZ_NAIVE;
 }

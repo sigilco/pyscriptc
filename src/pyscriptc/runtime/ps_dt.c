@@ -18,6 +18,12 @@ typedef struct {
     int64_t day;
 } PsDate;
 
+/* The timezone offset in minutes, PS_TZ_NAIVE when the datetime is naive.
+   Valid fixed offsets sit strictly inside +-1440, so the sentinel cannot
+   collide with a real offset. Aware arithmetic and comparison semantics
+   arrive step by step (issue #1819); the field is representation-only here. */
+#define PS_TZ_NAIVE (-10000)
+
 typedef struct {
     int64_t year;
     int64_t month;
@@ -26,6 +32,7 @@ typedef struct {
     int64_t minute;
     int64_t second;
     int64_t microsecond;
+    int64_t tzoff;
 } PsDateTime;
 
 typedef struct {
@@ -273,6 +280,7 @@ void ps_dt_new(int64_t y, int64_t m, int64_t d, int64_t h, int64_t mi, int64_t s
     out->minute = mi;
     out->second = s;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 void ps_dt_now(PsDateTime *out) {
@@ -362,6 +370,7 @@ void ps_dt_min(PsDateTime *out) {
     out->minute = 0;
     out->second = 0;
     out->microsecond = 0;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 void ps_dt_max(PsDateTime *out) {
@@ -372,6 +381,7 @@ void ps_dt_max(PsDateTime *out) {
     out->minute = 59;
     out->second = 59;
     out->microsecond = 999999;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 void ps_dt_combine(PsDate *d, PsTod *t, PsDateTime *out) {
@@ -445,6 +455,7 @@ void ps_dt_add(PsDateTime *a, PsDelta *delta, int32_t sign, PsDateTime *out) {
     rem %= 60000000LL;
     out->second = (int64_t)(rem / 1000000LL);
     out->microsecond = (int64_t)(rem % 1000000LL);
+    out->tzoff = a->tzoff;
 }
 
 void ps_dt_diff(PsDateTime *a, PsDateTime *b, PsDelta *out) {
