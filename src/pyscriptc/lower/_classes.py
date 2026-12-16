@@ -465,8 +465,22 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         chain (`ini["s"]` -> SectionWrapper -> `sw["k"]` -> str) pulls in
         everything the reachable surface dispatches on.
         """
-        for typ in types:
+        worklist: list[dict[str, Any]] = list(types)
+        while worklist:
+            typ = worklist.pop()
+            if not isinstance(typ, dict):
+                continue
             if _maybe_type_kind(typ) != "class":
+                # A container element type can carry the class the consumer
+                # needs (`rows: List[SiteRow]`, issue #1897): the read of
+                # `cat.rows[0].name` dispatches on SiteRow exactly the way a
+                # direct field type does, so the walk reaches into the
+                # container spellings - list/set elem, dict key and value,
+                # the optional's elem.
+                for nested_key in ("elem", "key", "value"):
+                    nested = typ.get(nested_key)
+                    if isinstance(nested, dict):
+                        worklist.append(nested)
                 continue
             name = str(typ["name"])
             if name in self.classes:
