@@ -37,6 +37,10 @@ def _compile(env: dict[str, str], source: Path, call: str, args: str, binary: Pa
             "--ffi",
             str(MANIFEST),
             "--skip-check",
+            # The island cases link the host libpython on purpose - the test
+            # asserts exactly that link difference - so the PS4304 packaging
+            # gate takes the explicit opt-in rather than a bundled runtime.
+            "--allow-host-libpython",
             "--run",
             "--call",
             call,
