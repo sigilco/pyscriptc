@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-15",
-  "commit": "6914f1f134467716497543325fe7891e2d1ecc33",
+  "generated": "2026-12-16",
+  "commit": "0b647616ce0fccd840a4da34b90722a9bcd75708",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,8 +17,8 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-15",
-    "commit": "6914f1f134467716497543325fe7891e2d1ecc33",
+    "date": "2026-12-16",
+    "commit": "0b647616ce0fccd840a4da34b90722a9bcd75708",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -31,7 +31,7 @@
     "packages_full": 2,
     "packages_partial": 11,
     "packages_none": 8,
-    "weighted_pass": 958.1,
+    "weighted_pass": 1924.3,
     "fences": 3357
   },
   "builtins": [
@@ -2545,16 +2545,14 @@
       "label": "language",
       "probes": 440,
       "outcomes": {
-        "fence": 108,
-        "pass": 332
+        "fence": 74,
+        "pass": 366
       },
-      "weighted_pass": 332.0,
+      "weighted_pass": 366.0,
       "fence_codes": {
-        "PS2002": 60,
-        "PS1001": 16,
-        "PS2003": 11,
-        "PS1004": 10,
-        "PS2001": 6,
+        "PS2002": 52,
+        "PS2003": 9,
+        "PS1001": 8,
         "PS2004": 3,
         "PS1106": 2
       }
@@ -2565,61 +2563,65 @@
       "probes": 403,
       "outcomes": {
         "excluded": 2,
-        "fence": 233,
-        "pass": 168
+        "fence": 216,
+        "pass": 185
       },
-      "weighted_pass": 165.3,
+      "weighted_pass": 182.3,
       "fence_codes": {
         "PS1106": 108,
-        "PS2001": 56,
-        "PS2002": 33,
+        "PS2001": 46,
+        "PS2002": 27,
         "PS2003": 23,
         "PS1103": 9,
-        "PS1003": 3,
-        "PS1104": 1
+        "PS1003": 3
       }
     },
     {
       "id": "stdlib",
       "label": "stdlib modules",
-      "probes": 12849,
+      "probes": 12861,
       "outcomes": {
         "build-error": 1,
-        "excluded": 1395,
-        "fence": 10314,
-        "pass": 1139
+        "crash": 18,
+        "excluded": 1439,
+        "fence": 9392,
+        "pass": 1977,
+        "wrong-output": 34
       },
-      "weighted_pass": 402.8,
+      "weighted_pass": 1239.0,
       "fence_codes": {
-        "PS2002": 6489,
-        "PS1106": 2720,
-        "PS2001": 966,
-        "PS2003": 55,
-        "PS1001": 37,
-        "PS1003": 33,
-        "PS1104": 12,
-        "PS1103": 2
+        "PS1106": 5316,
+        "PS2001": 2778,
+        "PS2002": 1071,
+        "PS1003": 87,
+        "PS2003": 72,
+        "PS1001": 47,
+        "PS1104": 14,
+        "PS1103": 7
       }
     },
     {
       "id": "top100",
       "label": "PyPI packages",
-      "probes": 86,
+      "probes": 127,
       "outcomes": {
-        "build-error": 5,
-        "fence": 79,
-        "pass": 2
+        "build-error": 2,
+        "crash": 39,
+        "excluded": 7,
+        "fence": 37,
+        "pass": 40,
+        "timeout": 1,
+        "wrong-output": 1
       },
-      "weighted_pass": 10.0,
+      "weighted_pass": 86.0,
       "fence_codes": {
-        "PS2002": 63,
-        "PS1001": 8,
-        "PS1106": 2,
-        "PS1201": 2,
-        "PS1101": 1,
-        "PS1103": 1,
-        "PS1104": 1,
-        "PS1203": 1
+        "PS2002": 29,
+        "PS1001": 2,
+        "PS3099": 2,
+        "PS1102": 1,
+        "PS1106": 1,
+        "PS1203": 1,
+        "PS3098": 1
       }
     }
   ],
@@ -2631,8 +2633,8 @@
         "label": "Single-file script",
         "corpus": "benchmarks/scripts_corpus/scripts",
         "total": 45,
-        "compiled": 23,
-        "passed": 19,
+        "compiled": 35,
+        "passed": 31,
         "measured": true
       },
       {
@@ -2679,11 +2681,23 @@
       "label": "Vendored real script",
       "corpus": "benchmarks/real_scripts/scripts",
       "total": 39,
-      "passed": 3,
-      "rate": 0.0769,
-      "fences": 273,
-      "date": "2026-11-28",
+      "passed": 5,
+      "rate": 0.1282,
+      "fences": 243,
+      "date": "2026-12-16",
       "blockers": [
+        {
+          "family": "call-arity",
+          "rootCause": "call-table",
+          "scriptsBlocked": 16,
+          "scriptsAlone": 2
+        },
+        {
+          "family": "param-inference",
+          "rootCause": "inference",
+          "scriptsBlocked": 13,
+          "scriptsAlone": 2
+        },
         {
           "family": "keyword-args",
           "rootCause": "call-table",
@@ -2691,33 +2705,27 @@
           "scriptsAlone": 2
         },
         {
-          "family": "module-assign",
-          "rootCause": "statements",
-          "scriptsBlocked": 2,
-          "scriptsAlone": 1
-        },
-        {
-          "family": "dynamic-annotation",
+          "family": "local-inference",
           "rootCause": "inference",
-          "scriptsBlocked": 1,
+          "scriptsBlocked": 4,
           "scriptsAlone": 1
         },
         {
           "family": "construct-other",
           "rootCause": "statements",
           "scriptsBlocked": 10,
-          "scriptsAlone": 2
+          "scriptsAlone": 3
+        },
+        {
+          "family": "type-mismatch",
+          "rootCause": "checker",
+          "scriptsBlocked": 7,
+          "scriptsAlone": 1
         },
         {
           "family": "annotation-other",
           "rootCause": "inference",
-          "scriptsBlocked": 3,
-          "scriptsAlone": 0
-        },
-        {
-          "family": "call-arity",
-          "rootCause": "call-table",
-          "scriptsBlocked": 17,
+          "scriptsBlocked": 1,
           "scriptsAlone": 0
         },
         {
@@ -2733,30 +2741,28 @@
           "scriptsAlone": 0
         },
         {
-          "family": "local-inference",
-          "rootCause": "inference",
-          "scriptsBlocked": 10,
-          "scriptsAlone": 0
-        },
-        {
-          "family": "name-resolution",
-          "rootCause": "inference",
-          "scriptsBlocked": 21,
+          "family": "module-assign",
+          "rootCause": "statements",
+          "scriptsBlocked": 2,
           "scriptsAlone": 0
         }
       ],
       "rootCauses": [
         {
+          "cause": "inference",
+          "scriptsReleased": 6
+        },
+        {
+          "cause": "call-table",
+          "scriptsReleased": 5
+        },
+        {
           "cause": "statements",
           "scriptsReleased": 3
         },
         {
-          "cause": "call-table",
-          "scriptsReleased": 2
-        },
-        {
-          "cause": "inference",
-          "scriptsReleased": 2
+          "cause": "checker",
+          "scriptsReleased": 1
         }
       ],
       "history": [
@@ -2789,6 +2795,12 @@
           "passed": 3,
           "total": 39,
           "rate": 0.0769
+        },
+        {
+          "date": "2026-12-16",
+          "passed": 5,
+          "total": 39,
+          "rate": 0.1282
         }
       ]
     }
@@ -2911,6 +2923,15 @@
       "date": "2026-12-15",
       "commit": "6914f1f134467716497543325fe7891e2d1ecc33",
       "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3357
+    },
+    {
+      "date": "2026-12-16",
+      "commit": "0b647616ce0fccd840a4da34b90722a9bcd75708",
+      "weighted_pass": 1924.3,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
