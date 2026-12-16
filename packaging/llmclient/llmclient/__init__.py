@@ -11,9 +11,13 @@ works day-zero with zero per-provider code.
 `completion("provider/model", messages)` resolves the provider row out of
 the embedded catalog - base URL, env var name, dialect - reads the key
 from the environment, POSTs the dialect's wire shape and typed-parses the
-response back. The catalog snapshot refreshes at build time through
-distill_catalog.py; a runtime refresh is data, never code, so it is as
-compilable as the snapshot.
+response back. The catalog is a regenerable lock file
+(`catalog.lock.json` next to this module), synced on demand by
+sync_catalog.py against a fresh models.dev api.json - the pnpm-lock
+shape: the repo pins one lock for reproducibility, regeneration is the
+workflow. The reader narrows the json into typed parallel tables inside
+each function that needs them, so the same file runs under CPython for
+debugging and lowers unmodified through pyscriptc.
 """
 
 from __future__ import annotations
@@ -25,14 +29,14 @@ import urllib.error
 import urllib.request
 from collections.abc import Iterator
 
-from llmclient._catalog import (
-    MODEL_CONTEXT,
-    MODEL_COST_IN,
-    MODEL_COST_OUT,
-    PROVIDER_BASE,
-    PROVIDER_DIALECT,
-    PROVIDER_ENV,
-)
+from llmclient._lock import load as _load_catalog_tables
+
+# The catalog is data, not code: the regenerable lock file
+# (`catalog.lock.json`, synced on demand by sync_catalog.py) is the
+# source of truth. The tables load inside each function that needs
+# them (module-level dynamic bindings are invisible to function bodies
+# in the compile-native world); the reader caches behind the first
+# parse, so repeat access is a dict lookup.
 from pyscriptc import typed_loads
 
 
@@ -72,13 +76,14 @@ def resolve(model: str) -> Route:
     if "/" not in model:
         raise ValueError(f"llmclient: model {model!r} is not a provider/model string")
     provider, _, model_id = model.partition("/")
-    base = PROVIDER_BASE.get(provider)
+    provider_base, provider_env, provider_dialect, _ctx, _ci, _co = _load_catalog_tables()
+    base = provider_base.get(provider)
     if base is None:
         raise ValueError(f"llmclient: provider {provider!r} is not in the catalog")
     return Route(
         base=base,
-        env_var=PROVIDER_ENV.get(provider, ""),
-        dialect=PROVIDER_DIALECT.get(provider, ""),
+        env_var=provider_env.get(provider, ""),
+        dialect=provider_dialect.get(provider, ""),
         model_id=model_id,
         provider=provider,
     )
@@ -86,11 +91,12 @@ def resolve(model: str) -> Route:
 
 def cost_per_million(model: str) -> str:
     """The catalog's cost row as a compact display string, when carried."""
-    if model not in MODEL_CONTEXT:
+    _pb, _pe, _pd, model_context, model_cost_in, model_cost_out = _load_catalog_tables()
+    if model not in model_context:
         return ""
-    ctx = MODEL_CONTEXT.get(model, 0)
-    cin = MODEL_COST_IN.get(model, 0) / 1000000
-    cout = MODEL_COST_OUT.get(model, 0) / 1000000
+    ctx = model_context.get(model, 0)
+    cin = model_cost_in.get(model, 0) / 1000000
+    cout = model_cost_out.get(model, 0) / 1000000
     return f"ctx={ctx} in={cin} out={cout}"
 
 
@@ -101,8 +107,9 @@ def cost_microdollars(model: str, input_tokens: int, output_tokens: int) -> int:
     math keeps the compile side free of floats. A zero means the model
     is free or the catalog carries no pricing row for it.
     """
-    cin = MODEL_COST_IN.get(model, 0)
-    cout = MODEL_COST_OUT.get(model, 0)
+    _pb, _pe, _pd, _mc, model_cost_in, model_cost_out = _load_catalog_tables()
+    cin = model_cost_in.get(model, 0)
+    cout = model_cost_out.get(model, 0)
     return (cin * input_tokens + cout * output_tokens) // 1000000
 
 
