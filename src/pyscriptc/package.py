@@ -2133,6 +2133,33 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
     for local, item in lowerer.pkg_funcs.items():
         if local not in bucket:
             bucket[local] = copy.deepcopy(item)
+    # The class half of the re-export (`from .core import Thing` in the
+    # package `__init__.py`, then `from pkg import Thing` in a consumer):
+    # CPython resolves any name the module namespace carries, imported or
+    # not. The install deep-copied the origin's export-shaped info into
+    # `classes` with the imported flag, so the row re-exports under the
+    # local alias the consumer spells.
+    for local, canonical in lowerer.class_aliases.items():
+        if local in bucket:
+            continue
+        info = lowerer.classes.get(canonical)
+        if info is None or not info.get("imported") or info.get("synthetic"):
+            continue
+        bucket[local] = {"kind": "class", "name": canonical, "info": _class_export(info)}
+    # Island classes never install a shape (there is no native body to
+    # copy): the binding records the defining module as owner, and the
+    # re-export carries that owner through so the consumer binds into the
+    # correct island namespace rather than the re-exporting module's.
+    for local, owner_cls in lowerer.island_floor_classes.items():
+        if local in bucket:
+            continue
+        owner, cls = owner_cls
+        bucket[local] = {
+            "kind": "class",
+            "name": cls,
+            "island": True,
+            "module": owner,
+        }
     return bucket
 
 

@@ -338,3 +338,82 @@ def test_a_star_reexport_honors_all(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert got.stdout == _oracle(tmp_path, root / "app.py", "show", "[]")
     assert got.stdout == "all\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_an_absolute_reexport_binds_from_the_package(tmp_path: Path) -> None:
+    """`from pkg.core import Thing` inside the package's own `__init__.py`:
+    the absolute spelling of the same re-export, the shape large codebases
+    write. It binds exactly like the relative spelling."""
+
+    root = _write_tree(
+        tmp_path / "prog",
+        {
+            "pkg/__init__.py": "from pkg.core import Thing\n",
+            "pkg/core.py": "\n".join(
+                [
+                    "class Thing:",
+                    "    x: int",
+                    "    def __init__(self, x: int) -> None:",
+                    "        self.x = x",
+                    "",
+                ]
+            ),
+            "__main__.py": "from pkg import Thing\n\nprint(Thing(5).x)\n",
+        },
+    )
+    got = run_cli("compile", str(root), "--skip-check", "--run", "-o", str(tmp_path / "prog-abs"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "5\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_an_absolute_alias_reexport_renames_the_binding(tmp_path: Path) -> None:
+    root = _write_tree(
+        tmp_path / "prog",
+        {
+            "pkg/__init__.py": "from pkg.core import Thing as T\n",
+            "pkg/core.py": "\n".join(
+                [
+                    "class Thing:",
+                    "    x: int",
+                    "    def __init__(self, x: int) -> None:",
+                    "        self.x = x",
+                    "",
+                ]
+            ),
+            "__main__.py": "from pkg import T\n\nprint(T(6).x)\n",
+        },
+    )
+    got = run_cli("compile", str(root), "--skip-check", "--run", "-o", str(tmp_path / "prog-abs-alias"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "6\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_an_absolute_reexported_class_methods_dispatch(tmp_path: Path) -> None:
+    """The consumer calls methods on the re-exported class: the shape install
+    carries the method table through the second hop."""
+
+    root = _write_tree(
+        tmp_path / "prog",
+        {
+            "pkg/__init__.py": "from pkg.core import Thing\n\n__all__ = ['Thing']\n",
+            "pkg/core.py": "\n".join(
+                [
+                    "class Thing:",
+                    "    x: int",
+                    "    def __init__(self, x: int) -> None:",
+                    "        self.x = x",
+                    "",
+                    "    def double(self) -> int:",
+                    "        return self.x * 2",
+                    "",
+                ]
+            ),
+            "__main__.py": "from pkg import Thing\n\nprint(Thing(4).double())\n",
+        },
+    )
+    got = run_cli("compile", str(root), "--skip-check", "--run", "-o", str(tmp_path / "prog-abs-methods"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "8\n"
