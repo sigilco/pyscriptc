@@ -205,8 +205,11 @@ static int ps_unpack(const char *dir) {
             return -1;
         }
         if ((mode & 0170000) == 0040000) {
-            /* A directory record: the mode's file-type bits say so. */
-            if (ps_mkdirs(target) != 0) {
+            /* A directory record: the mode's file-type bits say so. ps_mkdirs
+               walks the parent components only, so the leaf needs its own
+               mkdir - an empty directory (the lib-dynload getpath landmark)
+               carries no file record that would create it (issue #1483). */
+            if (ps_mkdirs(target) != 0 || (mkdir(target, mode & 0777) != 0 && errno != EEXIST)) {
                 fprintf(stderr, "onefile: cannot create %s: %s\n", target, strerror(errno));
                 return -1;
             }
