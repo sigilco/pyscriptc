@@ -87,6 +87,25 @@ def test_the_first_run_extracts_and_the_second_reuses(tmp_path: Path) -> None:
     assert marker.stat().st_mtime_ns == before
 
 
+def test_an_empty_directory_round_trips_the_extraction(tmp_path: Path) -> None:
+    """An empty directory record creates the leaf itself, not just its
+    parents: the staged bundle's empty `lib-dynload` is the getpath landmark
+    whose absence made the embedded interpreter warn `Could not find
+    platform dependent libraries` on a fresh cache (issue #1483)."""
+    bundle = _bundle(tmp_path)
+    (bundle / "lib" / "python3.14" / "lib-dynload").mkdir(parents=True)
+    out = tmp_path / "prog.onefile"
+    onefile.build(bundle, "prog", out)
+    cache = tmp_path / "cache"
+    env = {**os.environ, "PYSC_ONEFILE_CACHE": str(cache)}
+
+    cold = subprocess.run([str(out), "one"], capture_output=True, text=True, env=env)
+    assert cold.returncode == 0, cold.stderr
+
+    _payload, digest = _payload_of(out)
+    assert (cache / digest / "lib" / "python3.14" / "lib-dynload").is_dir()
+
+
 def test_the_cache_key_is_the_payload_digest(tmp_path: Path) -> None:
     """A different payload extracts beside the old tree, not over it."""
     bundle = _bundle(tmp_path)
