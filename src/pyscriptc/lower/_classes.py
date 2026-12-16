@@ -15,6 +15,7 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc import coro
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS
+from pyscriptc.ctfe import MISSING, const_value, evaluate_ast, materialize
 from pyscriptc.errors import span_of
 from pyscriptc.ir import type_key, types_equal
 from pyscriptc.lower._annotations import (
@@ -690,6 +691,40 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return resolved is not None and resolved[1] == "dataclasses" and resolved[2] == "field"
         return False
 
+    def _fold_field_default(self, node: ast.expr) -> dict[str, Any] | None:
+        """The compile-time value of a dataclass default, materialized.
+
+        The pre-lowering evaluator's position (issue #1774): `x: int =
+        BASE + 5` is a constant the algebra already proves, so the field
+        takes the folded const exactly as if the user had written the
+        literal. Anything the algebra refuses — a call, a shape with no
+        literal spelling — answers None here and the ordinary lowering
+        path keeps its own rules for it.
+        """
+        value = evaluate_ast(node, self._resolve_module_constant)
+        if value is MISSING:
+            return None
+        out = materialize(value, span_of(node, self.filename))
+        if out is MISSING:
+            return None
+        return out
+
+    def _resolve_module_constant(self, node: ast.expr) -> Any:
+        """The constant value of a bare module-scope name, or MISSING.
+
+        The resolver scope evaluate_ast owns nothing about: module
+        constants live in the scan's table as lowered const nodes, so the
+        answer is the const payload. Annotated slots, imported names and
+        anything not yet a constant stay MISSING, and the expression
+        keeps its ordinary lowering.
+        """
+        if not isinstance(node, ast.Name):
+            return MISSING
+        stored = self.constants.get(node.id)
+        if stored is None:
+            return MISSING
+        return const_value(stored)
+
     def _field_default(self, node: ast.Call, typ: dict[str, Any]) -> dict[str, Any]:
         """Lower one `field(default_factory=...)` into the factory marker.
 
@@ -1129,7 +1164,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             elif self._is_tuple_annotation(typ):
                                 default = self._tuple_field_default(stmt.value, typ, stmt)
                             else:
-                                default = self._expr(stmt.value, None if typ.get("optional") else typ)
+                                default = self._fold_field_default(stmt.value)
+                                if default is None:
+                                    default = self._expr(stmt.value, None if typ.get("optional") else typ)
                         finally:
                             self.prelude = saved_prelude
                         if _record_kind(default) == "factory-default":
