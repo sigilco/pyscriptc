@@ -254,8 +254,17 @@ class Terminal:
         self.attrs[i] = 0
 
     def _blank_row(self, y: int, x0: int, x1: int) -> None:
+        # Bulk blank: the row is contiguous in the flat arrays, so the loop
+        # writes the blank cell quadruple directly instead of routing every
+        # cell through _blank/_idx - the per-cell method calls were over half
+        # the feed time of a scrolling workload (issue #1947).
+        base: int = self.rowmap[y] * self.cols
         for x in range(x0, x1):
-            self._blank(x, y)
+            i: int = base + x
+            self.chars[i] = " "
+            self.fgs[i] = _DEFAULT_FG
+            self.bgs[i] = _DEFAULT_BG
+            self.attrs[i] = 0
         self._touch(y)
 
     # -- control events ----------------------------------------------
@@ -409,8 +418,14 @@ class Terminal:
             self.rowmap[y] = self.rowmap[y + 1]
         self.rowmap[bottom] = first
         self._blank_row(bottom, 0, self.cols)
-        for y in range(top, bottom + 1):
-            self._touch(y)
+        # The whole scroll region is dirty; batch the dirty-window update
+        # instead of per-row _touch calls (the version counter stays
+        # monotonic, which is its only contract).
+        if top < self.dirty_lo:
+            self.dirty_lo = top
+        if bottom > self.dirty_hi:
+            self.dirty_hi = bottom
+        self.version += bottom - top + 1
 
     def _scroll_down(self, top: int, bottom: int) -> None:
         last: int = self.rowmap[bottom]
@@ -420,8 +435,11 @@ class Terminal:
             y -= 1
         self.rowmap[top] = last
         self._blank_row(top, 0, self.cols)
-        for yy in range(top, bottom + 1):
-            self._touch(yy)
+        if top < self.dirty_lo:
+            self.dirty_lo = top
+        if bottom > self.dirty_hi:
+            self.dirty_hi = bottom
+        self.version += bottom - top + 1
 
     # -- drawing ------------------------------------------------------
 
