@@ -707,8 +707,21 @@ class ExprMixin(ExprCompareMixin):
             # constant with no runtime identity, so any operator use stays
             # fenced instead of silently computing on the id integer.
             self.fail(node, "PS2002", "cls is the compile-time class id and is not a value")
-        left = self._expr(node.left)
-        right = self._expr(node.right)
+        if isinstance(node.op, ast.Add) and isinstance(node.right, ast.Tuple) != isinstance(node.left, ast.Tuple):
+            # Variadic-tuple coherence (issue #2014): a tuple literal
+            # concatenated with a variadic tuple - the list representation -
+            # is the homogeneous sequence the context asks for, so the
+            # non-literal side lowers first and the literal follows its
+            # type. `(1,) + xs` and `xs + (3,)` both concatenate in CPython.
+            if isinstance(node.right, ast.Tuple):
+                left = self._expr(node.left)
+                right = self._expr(node.right, left["type"] if left["type"]["kind"] == "list" else None)
+            else:
+                right = self._expr(node.right)
+                left = self._expr(node.left, right["type"] if right["type"]["kind"] == "list" else None)
+        else:
+            left = self._expr(node.left)
+            right = self._expr(node.right)
         left_kind = left["type"]["kind"]
         right_kind = right["type"]["kind"]
         if left_kind == "bool" or right_kind == "bool":
