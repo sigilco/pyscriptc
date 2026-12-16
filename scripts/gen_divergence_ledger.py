@@ -536,8 +536,9 @@ ROWS: list[dict[str, Any]] = [
         None,
         docs=f"{DOC}#64",
         note="the comparison needs the vendored nanoarrow bundle and a live Arrow implementation, so the "
-        "differential lives in tests/test_ffi_arrow_adapter.py and tests/test_ffi_arrow_pilot.py "
-        "rather than in a probe the pinned oracle can run",
+        "differential lived in tests/test_ffi_arrow_adapter.py and tests/test_ffi_arrow_pilot.py "
+        "rather than in a probe the pinned oracle can run; the adapter was dissolved in the "
+        "0.12.0 ecosystem triage and the row stays as the historical record",
     ),
     _row(
         "D65",

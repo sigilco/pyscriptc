@@ -151,6 +151,7 @@ export default {
         { title: "Diagnostics", path: "/reference/diagnostics/" },
         { title: "Divergences from CPython", path: "/reference/divergences/" },
         { title: "Runtime pack and licenses", path: "/reference/runtime-pack/" },
+        { title: "Ecosystem verdicts", path: "/reference/ecosystem-verdicts/" },
         { title: "Stability and contracts", path: "/reference/stability/" },
       ],
     },
