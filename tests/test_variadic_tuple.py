@@ -103,3 +103,39 @@ def probe() -> int:
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "out.ll"))
     assert got.returncode != 0, got.stderr
     assert "PS2002" in got.stderr, got.stderr
+
+
+def test_class_elements_and_nested_tuples_byte_identical(tmp_path: Path) -> None:
+    """The hermes shape: variadic tuples of class instances and of fixed
+    tuples, empty defaults, populated construction."""
+    source = """from dataclasses import dataclass
+
+
+@dataclass(frozen=True)
+class Window:
+    label: str
+    seconds: int
+
+
+@dataclass(frozen=True)
+class Snapshot:
+    windows: tuple[Window, ...] = ()
+    details: tuple[str, ...] = ()
+    model_shares: tuple[tuple[str, float], ...] = ()
+
+
+def probe() -> int:
+    s: Snapshot = Snapshot()
+    print(len(s.windows), len(s.details), len(s.model_shares))
+    w: Window = Window(label="5h", seconds=18000)
+    s2: Snapshot = Snapshot(windows=(w,), details=("a", "b"), model_shares=(("m", 0.5),))
+    total: int = 0
+    for x in s2.windows:
+        total = total + x.seconds
+    print(total, s2.details[1], s2.model_shares[0][0])
+    return 0
+"""
+    path = write_case(tmp_path, "hermes_shape.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
