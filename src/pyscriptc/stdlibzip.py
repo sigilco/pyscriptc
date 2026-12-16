@@ -450,7 +450,14 @@ def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path) -> Path:
         for source in sorted(sources):
             relative = source.relative_to(stdlib_dir)
             module_name = str(relative.with_suffix("")).replace(os.sep, ".")
-            archive.writestr(str(relative.with_suffix(".pyc")), _pyc_bytes(source, module_name))
+            # The member timestamp defaults to the write wallclock, which
+            # makes every cold build of the same program produce a different
+            # zip (issue #1973): the bundle the zip rides in is meant to be
+            # reproducible, so every member carries the zip epoch floor.
+            member = zipfile.ZipInfo(str(relative.with_suffix(".pyc")), date_time=(1980, 1, 1, 0, 0, 0))
+            member.compress_type = zipfile.ZIP_DEFLATED
+            member.external_attr = 0o600 << 16  # the permissions writestr gives a plain name
+            archive.writestr(member, _pyc_bytes(source, module_name))
     return zip_path
 
 

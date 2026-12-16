@@ -63,6 +63,18 @@ def test_write_zip_carries_pyc_bodies(tmp_path: Path) -> None:
     assert stdlibzip.zip_modules(zip_path) >= {"json", "json.encoder", "fractions", "os"}
 
 
+def test_write_zip_bytes_are_reproducible(tmp_path: Path) -> None:
+    """Issue #1973: cold builds of the same program must produce the same zip.
+    Member timestamps default to the write wallclock; the zip normalizes them
+    to the zip epoch floor so the bytes depend only on the stdlib content."""
+    root = _stdlib(tmp_path)
+    first = stdlibzip.write_zip(stdlibzip.safe_trim_modules(root), root, tmp_path / "a" / "python314.zip")
+    second = stdlibzip.write_zip(stdlibzip.safe_trim_modules(root), root, tmp_path / "b" / "python314.zip")
+    assert first.read_bytes() == second.read_bytes()
+    with zipfile.ZipFile(first) as archive:
+        assert {info.date_time for info in archive.infolist()} == {(1980, 1, 1, 0, 0, 0)}
+
+
 def test_zip_bodies_start_with_the_pyc_magic(tmp_path: Path) -> None:
     root = _stdlib(tmp_path)
     zip_path = stdlibzip.write_zip([root / "os.py"], root, tmp_path / "python314.zip")
