@@ -158,10 +158,15 @@ class Debug:
         ms = (time.perf_counter() - self._starts.pop()) * 1000.0
         self.entries.append((name, ms, True))
         rss = _rss_kb()
+        # The node count walks the whole module IR - the largest trees of
+        # the compile, counted once per stage - and only the stages render
+        # and the debug-dir summary read it. A bare compile has neither
+        # consumer, so the walk is skipped there (issue #1922).
+        count_nodes = self.wants("stages") or self.debug_dir is not None
         self.stage_stats[name] = {
             "ms": round(ms, 3),
             "rssKb": max(rss - self._rss_peak, 0),
-            "nodes": _count_nodes(module),
+            "nodes": _count_nodes(module) if count_nodes else 0,
             "functions": 0 if module is None else len(_items(module, "functions")),
         }
         self._rss_peak = max(self._rss_peak, rss)
