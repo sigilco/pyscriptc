@@ -727,6 +727,10 @@ class CallAttrMixin:
                 sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
             node = copy.copy(node)
             node.args = [fmt]
+        if kind == "class" and receiver["type"]["name"] == "DateTime" and node.func.attr == "replace":
+            # replace has no CLASS_METHODS row - its keywords are the lowering's
+            # own shape (issue #1819) - so the spec probe cannot route it.
+            return self._synth_call(node, span, receiver)
         if kind == "class" and synth_method(receiver["type"]["name"], node.func.attr) is not None:
             return self._synth_call(node, span, receiver)
         if kind == "dict" and node.func.attr == "keys":
@@ -1180,6 +1184,8 @@ class CallAttrMixin:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
             return self._path_mkdir(node, span, receiver)
+        if class_name == "DateTime" and node.func.attr == "replace":
+            return self._dt_replace(node, span, receiver)
         if class_name in {"TextIO", "BytesIO"} and node.func.attr == "read":
             return self._io_read(node, span, receiver)
         self._reject_keywords(node)
@@ -1267,6 +1273,39 @@ class CallAttrMixin:
                 self.fail(node, "PS1003", f"Path.{node.func.attr} pattern is str")
             seq = self._abi_call("pathlib", f"Path.{node.func.attr}", [receiver, pat], list_t, "ps_path_glob", span)
         return _mk_iter(self, seq, node, span)
+
+    def _dt_replace(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`datetime.replace(**overrides)` (issue #1819).
+
+        Every field keyword rides one ABI row with -1 for the fields the
+        call does not override; the tzinfo keyword picks the symbol: absent
+        keeps the awareness, None strips it, a timezone object sets its
+        fixed offset.
+        """
+        if node.args:
+            self.fail(node, "PS2002", "datetime.replace takes keyword arguments")
+        names = ["year", "month", "day", "hour", "minute", "second", "microsecond", "tzinfo"]
+        slots = self._place_nodes(node, names)
+        args = [receiver]
+        for slot in slots[:7]:
+            if slot is None:
+                args.append(_const_int(-1, span))
+                continue
+            value = self._expr(slot)
+            if value["type"]["kind"] != "int":
+                self.fail(node, "PS1003", "datetime.replace fields are int")
+            args.append(value)
+        tzinfo = slots[7]
+        ret = dict(receiver["type"])
+        if tzinfo is None:
+            return self._abi_call("datetime", "datetime.replace", args, ret, "ps_dt_replace", span)
+        if isinstance(tzinfo, ast.Constant) and tzinfo.value is None:
+            return self._abi_call("datetime", "datetime.replace", args, ret, "ps_dt_replace_strip", span)
+        tz = self._expr(tzinfo)
+        if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+            self.fail(node, "PS1003", "datetime.replace tzinfo is a timezone or None")
+        args.append(tz)
+        return self._abi_call("datetime", "datetime.replace", args, ret, "ps_dt_replace_tz", span)
 
     def _path_mkdir(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         """`Path.mkdir(mode=0o777, parents=False, exist_ok=False)` ->

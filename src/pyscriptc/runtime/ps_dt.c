@@ -473,6 +473,44 @@ double ps_dt_timestamp(PsDateTime *d) {
     return (double)t + (double)d->microsecond / 1000000.0;
 }
 
+/* datetime.replace: a copy with the keyword fields overridden (issue
+   #1819). A negative override keeps the receiver's field - every valid
+   field value is non-negative, so the sentinel cannot collide. The tzoff
+   question is the lowering's: it picks the keep, strip or set symbol. */
+static void ps_dt_replace_fields(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi,
+                                 int64_t s, int64_t us, PsDateTime *out) {
+    *out = *d;
+    if (y >= 0) out->year = y;
+    if (m >= 0) out->month = m;
+    if (dd >= 0) out->day = dd;
+    if (h >= 0) out->hour = h;
+    if (mi >= 0) out->minute = mi;
+    if (s >= 0) out->second = s;
+    if (us >= 0) out->microsecond = us;
+    /* CPython validates the overridden combination, same as construction. */
+    if (!ps_valid_ymd(out->year, out->month, out->day)) {
+        ps_raise_cstr(PS_VALUE, "date out of range");
+    }
+    ps_check_tod(out->hour, out->minute, out->second, out->microsecond);
+}
+
+void ps_dt_replace(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                   int64_t us, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+}
+
+void ps_dt_replace_strip(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                         int64_t us, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+    out->tzoff = PS_TZ_NAIVE;
+}
+
+void ps_dt_replace_tz(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                      int64_t us, PsTimeZone *tz, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+    out->tzoff = tz->offset;
+}
+
 /* astimezone renders the same instant in the target fixed offset (issue
    #1819). The stamp question is timestamp()'s - local time for naive, the
    offset arithmetic for aware - and the wall reading is the gm split of the
