@@ -71,6 +71,37 @@ def test_zip_bodies_start_with_the_pyc_magic(tmp_path: Path) -> None:
     assert body[:4] == importlib.util.MAGIC_NUMBER  # the running CPython's
 
 
+def test_write_zip_member_timestamps_are_the_reproducibility_pin(tmp_path: Path) -> None:
+    # Issue #1973: `writestr` without a ZipInfo stamps every member with the
+    # build wallclock, so two cold compiles of the same source produce
+    # different bundle bytes even when nothing changed. The members carry
+    # the zip epoch (or SOURCE_DATE_EPOCH when set) instead.
+    root = _stdlib(tmp_path)
+    zip_path = stdlibzip.write_zip([root / "os.py"], root, tmp_path / "python314.zip")
+    with zipfile.ZipFile(zip_path) as archive:
+        stamps = {info.date_time for info in archive.infolist()}
+    assert stamps == {(1980, 1, 1, 0, 0, 0)}
+
+
+def test_write_zip_is_byte_identical_across_invocations(tmp_path: Path) -> None:
+    # The acceptance shape of #1973 defect 2: same input, two writes, one
+    # byte stream. The wallclock between the writes must not enter the bytes.
+    root = _stdlib(tmp_path)
+    first = stdlibzip.write_zip(stdlibzip.safe_trim_modules(root), root, tmp_path / "a.zip").read_bytes()
+    second = stdlibzip.write_zip(stdlibzip.safe_trim_modules(root), root, tmp_path / "b.zip").read_bytes()
+    assert first == second
+
+
+def test_write_zip_honors_source_date_epoch(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _stdlib(tmp_path)
+    monkeypatch.setenv("SOURCE_DATE_EPOCH", "1700000000")
+    zip_path = stdlibzip.write_zip([root / "os.py"], root, tmp_path / "python314.zip")
+    with zipfile.ZipFile(zip_path) as archive:
+        stamps = {info.date_time for info in archive.infolist()}
+    assert len(stamps) == 1
+    assert next(iter(stamps))[:3] == (2023, 11, 14)
+
+
 def test_kept_module_names_covers_package_levels(tmp_path: Path) -> None:
     root = _stdlib(tmp_path)
     names = stdlibzip.kept_module_names(stdlibzip.safe_trim_modules(root), root)
