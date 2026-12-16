@@ -12,6 +12,7 @@ every compile-native package ships in.
 | `shims.difflib` | difflib's matching blocks and opcodes | diffnative |
 | `shims.unidecode` | unidecode transliteration | uninative |
 | `shims.glob` | glob/fnmatch matching and recursive walk | globnative |
+| `shims.futures` | concurrent.futures' thread pool, over the threading substrate | #173 |
 
 The specs these fill are frozen - zero upstream churn - which is what
 makes them durable where the living-upstream ports were not. They are
