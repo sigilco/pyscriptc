@@ -128,6 +128,36 @@ main()
     assert b"row alias" in native[0]
 
 
+def test_complete_statement_matches_cpython(tmp_path: Path) -> None:
+    """`sqlite3.complete_statement` answers the sqlite3_complete verdicts.
+
+    The manifest declares the thunk; the cases cover a complete statement,
+    a fragment, a trailing-semicolon inside a string literal, and the empty
+    input (issue #1869).
+    """
+    source = """
+import sqlite3
+
+
+def main() -> None:
+    print("full", sqlite3.complete_statement("SELECT 1;"))
+    print("fragment", sqlite3.complete_statement("SELECT"))
+    print("string-semicolon", sqlite3.complete_statement("SELECT ';'"))
+    print("empty", sqlite3.complete_statement(""))
+    print("two", sqlite3.complete_statement("SELECT 1; SELECT 2;"))
+
+
+main()
+"""
+    path = tmp_path / "cs.py"
+    path.write_text(source, encoding="utf-8")
+    native = _run(_build(tmp_path, "cs", path), tmp_path)
+    oracle = _oracle(tmp_path, "cs", path)
+    assert native == oracle
+    assert b"full True" in native[0]
+    assert b"fragment False" in native[0]
+
+
 def test_connect_keywords_match_cpython(tmp_path: Path) -> None:
     """`connect(path, timeout=, isolation_level=None)` compiles and runs.
 
