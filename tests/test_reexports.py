@@ -14,7 +14,6 @@ import subprocess
 import sys
 from pathlib import Path
 
-import pytest
 from tests.test_gates import compile_run, run_cli
 
 ROOT = Path(__file__).resolve().parents[1]
