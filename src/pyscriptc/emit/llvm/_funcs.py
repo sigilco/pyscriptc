@@ -190,6 +190,18 @@ class FuncsMixin(EmitterBase):
     def emit_main(self, name: str, args: list[Any], library: bool = False, module_inits: bool = False) -> None:
         fn: dict[str, Any] | None = _opt_record(self.functions, name)
         if fn is None:
+            # The units-merge path prefixes a unit's functions with the unit
+            # name (`__main__.python_heavy`), while `--call` spells the
+            # function the way the source does. Resolve through the entry
+            # unit's prefix first, then a single unambiguous suffix match:
+            # the operator means the function their script defines, in the
+            # spelling their source uses (issue #2013).
+            fn = _opt_record(self.functions, f"__main__.{name}")
+        if fn is None:
+            matches = [key for key in self.functions if key.endswith(f".{name}")]
+            if len(matches) == 1:
+                fn = self.functions[matches[0]]
+        if fn is None:
             raise IRError(f"no function {name} to call")
         params: list[dict[str, Any]] = _items(fn, "params")
         if len(args) > len(params):
