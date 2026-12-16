@@ -114,15 +114,11 @@ def _is_empty_display(node: ast.expr) -> bool:
 
 def _const_node(value: Any, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The const node one dict-IR const spells."""
-    kind = typ["kind"]
-    if kind == "bool":
-        ptag, svalue = _ir.P_BOOL, "true" if value else "false"
-    elif kind == "none":
-        ptag, svalue = _ir.P_NONE, ""
-    else:
-        ptag = _PTAGS[kind]
-        svalue = value
-    return node_to_dict(_ir.const_node(ptag, svalue, _mk_type(typ), _mk_span(span)))
+    # The direct dict shape: the typed round-trip emits the value and the
+    # type unchanged for every leaf kind, so the machinery is per-literal
+    # cost with no product - hundreds of thousands of constructions in the
+    # bulk-literal tables (issue #1922).
+    return {"kind": "const", "value": value, "type": typ, "span": span}
 
 
 _PTAGS = {"str": _ir.P_STR, "int": _ir.P_INT, "float": _ir.P_FLOAT, "bytes": _ir.P_BYTES}
@@ -205,7 +201,10 @@ def _name_node(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str
 
 def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The list display node."""
-    return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
+    # The direct dict shape: the elements embed unchanged either way, so the
+    # typed round-trip is per-element cost with no product - the dominant
+    # construction of the bulk-literal tables (issue #1922).
+    return {"kind": "list", "elems": elems, "type": typ, "span": span}
 
 
 def _dict_node(pairs: list[Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

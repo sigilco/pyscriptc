@@ -17,6 +17,7 @@ removed in v0.3.1; run those tools externally as cross-check oracles
 from __future__ import annotations
 
 import ast
+import functools
 import json
 import queue
 import re
@@ -579,8 +580,13 @@ def _split_head_bracket(text: str) -> tuple[str, str | None]:
     return text, none_tail
 
 
+@functools.lru_cache(maxsize=4096)
 def _parse_literal_piece(text: str) -> TypeFacts | None:
     """A `Literal[...]` member or a bare literal: 1, 's', True, None, Color.RED."""
+    # Memoized: the bulk-literal tables repeat one annotation shape tens of
+    # thousands of times, and every repeat re-parsed the same text through
+    # ast.literal_eval (issue #1922). TypeFacts is frozen, so sharing the
+    # answer is safe.
     try:
         value = ast.literal_eval(text)
     except (ValueError, SyntaxError):

@@ -11,7 +11,7 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc._irnode import P_BOOL, P_FLOAT, P_INT, P_NONE, P_STR, t_leaf, t_list
+from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
@@ -191,7 +191,10 @@ class Binding:
 
 
 def _assign(target: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(irnode_assign(target, value, span))
+    # The direct dict shape: the typed round-trip embeds the value tree
+    # unchanged, so inflating it only to re-serialize is pure cost - and the
+    # bulk-literal tables make that cost the compile's center (issue #1922).
+    return {"kind": "assign", "target": target, "value": value, "span": span}
 
 
 def irnode_assign(target: str, value: dict[str, Any], span: dict[str, Any]) -> Any:
@@ -239,21 +242,25 @@ def _const_list_concat(left: dict[str, Any], right: dict[str, Any], span: dict[s
     relem: dict[str, Any] = rtyp["elem"]
     if not types_equal(lelem, relem):
         return None
-    return node_to_dict(
-        _ir.list_lit(
-            [dict_to_node(elem) for elem in [*left["elems"], *right["elems"]]],
-            t_list(dict_to_type(left["type"]["elem"])),
-            _mk_span(span),
-        )
-    )
+    # The direct dict shape, same as `_list_node` in `_expr`: the elements
+    # embed unchanged either way (issue #1922).
+    return {
+        "kind": "list",
+        "elems": [*left["elems"], *right["elems"]],
+        "type": {"kind": "list", "elem": left["type"]["elem"]},
+        "span": span,
+    }
 
 
 def _name(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.name_expr(name, dict_to_type(typ), _mk_span(span)))
+    # The direct dict shape: the typed round-trip re-serializes the inputs
+    # key for key into exactly this record, and the construction sites are
+    # hot enough (the bulk-literal tables) for the machinery to dominate.
+    return {"id": name, "kind": "name", "type": typ, "span": span}
 
 
 def _const_int(value: int, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(P_INT, str(value), t_leaf("int"), _mk_span(span)))
+    return {"kind": "const", "value": str(value), "type": {"kind": "int"}, "span": span}
 
 
 def _int_text(value: str) -> bool:
@@ -277,11 +284,11 @@ def _static_int(expr: dict[str, Any]) -> int | None:
 
 
 def _const_bool(value: bool, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(P_BOOL, "true" if value else "false", t_leaf("bool"), _mk_span(span)))
+    return {"kind": "const", "value": value, "type": {"kind": "bool"}, "span": span}
 
 
 def _const_none(span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(P_NONE, "", t_leaf("none"), _mk_span(span)))
+    return {"kind": "const", "value": None, "type": {"kind": "none"}, "span": span}
 
 
 def _const_truthy(value: dict[str, Any] | None) -> bool | None:
@@ -797,7 +804,9 @@ def _item(value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], spa
 
 
 def _const_str(value: str, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_str(value, t_leaf("str"), _mk_span(span)))
+    # 190k constructions in the 48k-literal table compile: the direct dict
+    # shape skips the typed round-trip, which re-serializes key for key.
+    return {"kind": "const", "value": value, "type": {"kind": "str"}, "span": span}
 
 
 def _const_float(value: float, span: dict[str, Any]) -> dict[str, Any]:

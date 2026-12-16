@@ -133,7 +133,11 @@ def _builtin_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], sp
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
     """The expression statement node."""
 
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    # The direct dict shape: the expression tree embeds unchanged either
+    # way, so inflating it only to re-serialize is pure cost - worst on the
+    # bulk-literal module statements, where the tree is the table itself
+    # (issue #1922).
+    return {"kind": "expr", "expr": expr, "span": span}
 
 
 def _unary_not_node(operand: dict[str, Any], span: dict[str, Any]) -> Any:
