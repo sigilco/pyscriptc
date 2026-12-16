@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "0bd87909c9e10694e57c3b9dfd43b19c69f78882",
+  "commit": "8c8ac0788d43c1a970ec96aa8c508fe9efa9d3c3",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -32,14 +32,14 @@
   "builtins": [
     {
       "label": "`abs`, `all`, `any`, `bin`, `chr`, `divmod`, `enumerate`, `getattr`, `hasattr`, `hex`, `iter`, `len`, `map`, `next`, `oct`, `ord`, `pow`, `range`, `repr`, `reversed`, `round`, `sum`, `bool`, `set`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 24,
       "missing": "",
       "codes": []
     },
     {
       "label": "`print`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "file= other than sys.stdout or sys.stderr",
       "codes": [
@@ -48,7 +48,7 @@
     },
     {
       "label": "`input`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "prompt argument",
       "codes": [
@@ -57,7 +57,7 @@
     },
     {
       "label": "`int`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "unknown keyword",
       "codes": [
@@ -66,14 +66,14 @@
     },
     {
       "label": "`float`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 1,
       "missing": "",
       "codes": []
     },
     {
       "label": "`str` and the `str` methods",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "str of a user class, translate",
       "codes": [
@@ -83,7 +83,7 @@
     },
     {
       "label": "`list`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "list(str)",
       "codes": [
@@ -92,35 +92,35 @@
     },
     {
       "label": "`min`, `max`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 2,
       "missing": "",
       "codes": []
     },
     {
       "label": "`sorted`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 1,
       "missing": "",
       "codes": []
     },
     {
       "label": "`zip`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 1,
       "missing": "",
       "codes": []
     },
     {
       "label": "`filter`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 1,
       "missing": "",
       "codes": []
     },
     {
       "label": "`isinstance`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "tuple of types",
       "codes": [
@@ -129,7 +129,7 @@
     },
     {
       "label": "`open`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "encoding= other than utf-8, ascii, latin-1, encoding= on a binary mode, keywords other than encoding=/errors=",
       "codes": [
@@ -139,7 +139,7 @@
     },
     {
       "label": "`id`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "id of int",
       "codes": [
@@ -148,7 +148,7 @@
     },
     {
       "label": "`frozenset`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "non-constant argument",
       "codes": [
@@ -157,7 +157,7 @@
     },
     {
       "label": "`eval`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "anything but a constant expression",
       "codes": [
@@ -166,14 +166,14 @@
     },
     {
       "label": "`BaseException` and subclasses",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 9,
       "missing": "",
       "codes": []
     },
     {
       "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "count": 23,
       "missing": "all (`dict` displays and `{}` work; `dict(...)` does not)",
       "codes": [
@@ -184,14 +184,14 @@
   "stdlib": [
     {
       "label": "`math`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 1,
       "missing": "",
       "codes": []
     },
     {
       "label": "`re`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "5+ groups, sub with a function",
       "codes": [
@@ -201,7 +201,7 @@
     },
     {
       "label": "`json`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "JSONDecodeError() construction",
       "codes": [
@@ -210,7 +210,7 @@
     },
     {
       "label": "`tomllib`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "load (file object), keyword arguments",
       "codes": [
@@ -220,7 +220,7 @@
     },
     {
       "label": "`dotenv`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "stream, verbose, interpolate, override, encoding arguments, other dotenv members (find_dotenv, set_key, DotEnv), interpolation ($VAR stays literal)",
       "codes": [
@@ -230,7 +230,7 @@
     },
     {
       "label": "`tui`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "arguments on the intrinsics, other tui members",
       "codes": [
@@ -240,7 +240,7 @@
     },
     {
       "label": "`yaml`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "load, dump, safe_dump, keyword arguments",
       "codes": [
@@ -250,7 +250,7 @@
     },
     {
       "label": "`jwt`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "RS256 and other asymmetric algorithms, non-literal algorithm, other jwt members (get_unverified_header, PyJWTError), claims beyond str values (exp, aud), options dict, headers argument",
       "codes": [
@@ -261,7 +261,7 @@
     },
     {
       "label": "`orjson`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "default callable, other OPT_ flags, other orjson members (Fragment, JSONDecodeError)",
       "codes": [
@@ -271,7 +271,7 @@
     },
     {
       "label": "`pyscriptc_ndarray`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "other module members (dot, linalg, random, fft, einsum), other methods (argsort, clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array",
       "codes": [
@@ -281,7 +281,7 @@
     },
     {
       "label": "`urllib.request`, `urllib.error`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 2,
       "missing": "urlopen header keyword, other urllib.request members (build_opener, install_opener, urlretrieve), HTTPError attribute reads",
       "codes": [
@@ -291,7 +291,7 @@
     },
     {
       "label": "`urllib.parse`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "urlparse, urljoin, urlunsplit, parse_qsl",
       "codes": [
@@ -300,7 +300,7 @@
     },
     {
       "label": "`base64`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "b32, b16, a85, encodebytes",
       "codes": [
@@ -309,7 +309,7 @@
     },
     {
       "label": "`hashlib`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "blake2, sha3, sha224, new, pbkdf2_hmac",
       "codes": [
@@ -318,7 +318,7 @@
     },
     {
       "label": "`struct`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "non-literal format, native-alignment format (no byte-order prefix), pack_into, iter_unpack, Struct",
       "codes": [
@@ -327,7 +327,7 @@
     },
     {
       "label": "`datetime`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "timezone and tzinfo",
       "codes": [
@@ -336,7 +336,7 @@
     },
     {
       "label": "`time`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "time_ns, ctime",
       "codes": [
@@ -345,7 +345,7 @@
     },
     {
       "label": "`collections`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "ChainMap",
       "codes": [
@@ -354,7 +354,7 @@
     },
     {
       "label": "`functools`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "reduce with a lambda, reduce with an initializer, partial, wraps, lru_cache, cmp_to_key, cache as a value, total_ordering, cached_property getter whose return type has no slot form, a write to the cached name",
       "codes": [
@@ -364,7 +364,7 @@
     },
     {
       "label": "`itertools`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "count, cycle (infinite), permutations without a count",
       "codes": [
@@ -374,7 +374,7 @@
     },
     {
       "label": "`operator`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "itemgetter, attrgetter, methodcaller, and_, not_, getitem",
       "codes": [
@@ -383,7 +383,7 @@
     },
     {
       "label": "`contextlib`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "closing, redirect_stdout, ExitStack, contextmanager",
       "codes": [
@@ -392,7 +392,7 @@
     },
     {
       "label": "`os`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "scandir, urandom, cpu_count, rmdir, getuid, keyword arguments (makedirs exist_ok), pipe with arguments",
       "codes": [
@@ -402,7 +402,7 @@
     },
     {
       "label": "`signal`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "getsignal, alarm, the Signals enum, raise_signal",
       "codes": [
@@ -411,7 +411,7 @@
     },
     {
       "label": "`posixpath`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "ismount, lexists",
       "codes": [
@@ -420,7 +420,7 @@
     },
     {
       "label": "`pathlib`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "absolute, rmdir, resolve to str, PurePath",
       "codes": [
@@ -429,7 +429,7 @@
     },
     {
       "label": "`stat`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "S_IMODE, S_ISFIFO, S_ISSOCK, filemode",
       "codes": [
@@ -438,7 +438,7 @@
     },
     {
       "label": "`fnmatch`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "fnmatchcase, translate",
       "codes": [
@@ -447,7 +447,7 @@
     },
     {
       "label": "`warnings`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "warn with a category, simplefilter",
       "codes": [
@@ -456,7 +456,7 @@
     },
     {
       "label": "`io`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "TextIOWrapper, BufferedReader, io.open",
       "codes": [
@@ -465,7 +465,7 @@
     },
     {
       "label": "`sys`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "stdin.read, path, modules, getsizeof, getrecursionlimit",
       "codes": [
@@ -474,7 +474,7 @@
     },
     {
       "label": "`importlib`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "import_module, reload",
       "codes": [
@@ -483,7 +483,7 @@
     },
     {
       "label": "`inspect`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "getsource, isclass, signature, iscoroutinefunction",
       "codes": [
@@ -492,7 +492,7 @@
     },
     {
       "label": "`threading`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "main_thread, Thread target is a callable, Timer, Lock in `with`",
       "codes": [
@@ -504,7 +504,7 @@
     },
     {
       "label": "`queue`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "PriorityQueue, a queue without an element annotation, an unknown queue method, a bool element type",
       "codes": [
@@ -516,7 +516,7 @@
     },
     {
       "label": "`logging`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "format args (`logging.info(fmt, a)`), exception, handlers (StreamHandler)",
       "codes": [
@@ -526,7 +526,7 @@
     },
     {
       "label": "`asyncio`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "bare Queue annotation (element type needed), get_event_loop, sleep outside a coroutine",
       "codes": [
@@ -537,7 +537,7 @@
     },
     {
       "label": "`asyncio.subprocess`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "a non-PIPE stdout value, stdin=, proc.stdin",
       "codes": [
@@ -547,7 +547,7 @@
     },
     {
       "label": "`subprocess`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "getoutput, Popen shell=, Popen.communicate",
       "codes": [
@@ -557,7 +557,7 @@
     },
     {
       "label": "`socket`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown",
       "codes": [
@@ -566,7 +566,7 @@
     },
     {
       "label": "`http.server`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "ThreadingHTTPServer, SimpleHTTPRequestHandler and the socketserver mixins",
       "codes": [
@@ -575,7 +575,7 @@
     },
     {
       "label": "`ssl`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "contexts (create_default_context)",
       "codes": [
@@ -584,7 +584,7 @@
     },
     {
       "label": "`ctypes`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "CDLL, c_int(...), sizeof of other types",
       "codes": [
@@ -593,7 +593,7 @@
     },
     {
       "label": "`string`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "capwords, Template",
       "codes": [
@@ -602,7 +602,7 @@
     },
     {
       "label": "`bisect`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "key=, lo=, hi=",
       "codes": [
@@ -611,7 +611,7 @@
     },
     {
       "label": "`heapq`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "merge, heapreplace, heappushpop, the *_max family, key=",
       "codes": [
@@ -620,7 +620,7 @@
     },
     {
       "label": "`statistics`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "multimode, median_grouped, correlation, linear_regression, mode over float data, quantiles n= outside 2, 4, 8",
       "codes": [
@@ -631,7 +631,7 @@
     },
     {
       "label": "`errno`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "errorcode",
       "codes": [
@@ -640,7 +640,7 @@
     },
     {
       "label": "`importlib.resources`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "read_text, is_resource",
       "codes": [
@@ -649,7 +649,7 @@
     },
     {
       "label": "`hmac`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "hexdigest, digestmod=",
       "codes": [
@@ -658,7 +658,7 @@
     },
     {
       "label": "`unicodedata`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "ucd_3_2_0 (also: Latin-1 only)",
       "codes": [
@@ -667,7 +667,7 @@
     },
     {
       "label": "`tempfile`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "TemporaryDirectory, mkstemp with suffix/prefix/dir/text",
       "codes": [
@@ -676,7 +676,7 @@
     },
     {
       "label": "`uuid`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": ".int, .urn, .bytes and other names, names outside the subset",
       "codes": [
@@ -685,7 +685,7 @@
     },
     {
       "label": "`binascii`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "hexlify of str, names outside the subset",
       "codes": [
@@ -695,7 +695,7 @@
     },
     {
       "label": "`html`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "escape is not lowered yet",
       "codes": [
@@ -704,7 +704,7 @@
     },
     {
       "label": "`shlex`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "comments as a variable, the shlex class and modes",
       "codes": [
@@ -714,7 +714,7 @@
     },
     {
       "label": "`secrets`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "the count as a variable, names outside the subset",
       "codes": [
@@ -724,7 +724,7 @@
     },
     {
       "label": "`atexit`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "register of a function with arguments, unregister",
       "codes": [
@@ -733,7 +733,7 @@
     },
     {
       "label": "`shutil`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "make_archive, disk_usage, chown",
       "codes": [
@@ -742,7 +742,7 @@
     },
     {
       "label": "`enum`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "member lookup `Color(1)`, iteration `for m in Color`",
       "codes": [
@@ -752,7 +752,7 @@
     },
     {
       "label": "`dataclasses`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "asdict, order= and other options",
       "codes": [
@@ -762,7 +762,7 @@
     },
     {
       "label": "`random`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "Random, vonmisesvariate, paretovariate, choices(cum_weights=)",
       "codes": [
@@ -772,7 +772,7 @@
     },
     {
       "label": "`csv`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "restkey, restval, Sniffer, Sniffer, Dialect",
       "codes": [
@@ -782,7 +782,7 @@
     },
     {
       "label": "`textwrap`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "TextWrapper",
       "codes": [
@@ -791,7 +791,7 @@
     },
     {
       "label": "`copy`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "copy of a user class",
       "codes": [
@@ -800,7 +800,7 @@
     },
     {
       "label": "`argparse`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "choices=, mutually exclusive groups",
       "codes": [
@@ -809,7 +809,7 @@
     },
     {
       "label": "`platform`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "processor",
       "codes": [
@@ -818,7 +818,7 @@
     },
     {
       "label": "`calendar`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "monthcalendar",
       "codes": [
@@ -827,7 +827,7 @@
     },
     {
       "label": "`zipfile`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "ZipFile",
       "codes": [
@@ -836,7 +836,7 @@
     },
     {
       "label": "`tarfile`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "TarFile",
       "codes": [
@@ -845,7 +845,7 @@
     },
     {
       "label": "`email`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "the policy API and the writers, the payload setter (the subset reads a message, it does not set a payload), a computed decode flag, a bytes body without a maintype and a subtype",
       "codes": [
@@ -856,7 +856,7 @@
     },
     {
       "label": "`selectors`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "a fileobj argument (the typed socket handle is #229), other selector classes (EpollSelector, PollSelector, KqueueSelector, DevpollSelector, BaseSelector), get_map, the key's fileobj and data (they ride the #229 handle)",
       "codes": [
@@ -867,7 +867,7 @@
     },
     {
       "label": "`typing`, `typing_extensions`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 2,
       "missing": "Any annotation, bare Callable, optional of a multi-arm union, multi-arm union as a later arm's value, Self return, a nominal subclass that adds a field, a subclass value in a base-annotated parameter, PEP 695 type alias, PEP 695 TypeVar parameter, unresolvable forward reference string, TypedDict class base, NewType value, ParamSpec value, cast value, get_type_hints reflection, isinstance with a generic, __annotations__ read",
       "codes": [
@@ -883,7 +883,7 @@
     },
     {
       "label": "`collections.abc`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 1,
       "missing": "name as a value, isinstance with an abstract base",
       "codes": [
@@ -895,35 +895,35 @@
   "operators": [
     {
       "label": "true division `/` and `/=`",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 2,
       "missing": "",
       "codes": []
     },
     {
       "label": "modulo and floor division `%` and `//`, int and float",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 2,
       "missing": "",
       "codes": []
     },
     {
       "label": "mixed int and float comparison",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 6,
       "missing": "",
       "codes": []
     },
     {
       "label": "repetition `*` and `*=`, str, bytes and list",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "count": 2,
       "missing": "",
       "codes": []
     },
     {
       "label": "set algebra `|`, `&`, `-`, `^` and their in-place forms",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 8,
       "missing": "subset ordering on sets",
       "codes": [
@@ -932,7 +932,7 @@
     },
     {
       "label": "container equality `==` and `!=`",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "count": 2,
       "missing": "tuple of mixed element types",
       "codes": [
@@ -944,7 +944,7 @@
     {
       "name": "certifi",
       "version": "2026.7.22",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "ratio": "0/5",
       "blocking": "",
       "codes": ""
@@ -952,7 +952,7 @@
     {
       "name": "charset-normalizer",
       "version": "3.5.2",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "51/148",
       "blocking": "construct-other (32), name-resolution (21), type-mismatch (16)",
       "codes": "PS2002, PS2001, PS1003"
@@ -960,7 +960,7 @@
     {
       "name": "colorama",
       "version": "0.4.6",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "42/77",
       "blocking": "param-inference (29), construct-other (14), return-inference (7)",
       "codes": "PS2002, PS1001, PS2003"
@@ -968,7 +968,7 @@
     {
       "name": "python-dotenv",
       "version": "1.2.4",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "44/75",
       "blocking": "construct-other (24), unlowered-type-name (8), stdlib:os (4)",
       "codes": "PS2002, PS2001, PS1106"
@@ -976,7 +976,7 @@
     {
       "name": "filelock",
       "version": "4.1.1",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "226/641",
       "blocking": "construct-other (71), field-lookup (50), unlowered-type-name (44)",
       "codes": "PS2002, PS2001, PS1106"
@@ -984,7 +984,7 @@
     {
       "name": "h11",
       "version": "0.16.0",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "70/133",
       "blocking": "reflection (17), unlowered-type-name (16), generic-alias (14)",
       "codes": "PS2002, PS1106, PS1203"
@@ -992,7 +992,7 @@
     {
       "name": "idna",
       "version": "3.20",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "32/56",
       "blocking": "unlowered-call (24), type-mismatch (14), construct-other (6)",
       "codes": "PS2002, PS1003, PS2001"
@@ -1000,7 +1000,7 @@
     {
       "name": "iniconfig",
       "version": "2.3.1",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "2/34",
       "blocking": "optional-types (2)",
       "codes": "PS1102"
@@ -1008,7 +1008,7 @@
     {
       "name": "jmespath",
       "version": "1.1.0",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "109/200",
       "blocking": "param-inference (82), return-inference (19), name-resolution (2)",
       "codes": "PS1001, PS2002, PS2001"
@@ -1016,7 +1016,7 @@
     {
       "name": "pyjwt",
       "version": "2.15.1",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "42/171",
       "blocking": "unlowered-type-name (18), construct-other (5), name-resolution (4)",
       "codes": "PS2002, PS1106, PS2001"
@@ -1024,7 +1024,7 @@
     {
       "name": "mdurl",
       "version": "0.1.2",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "6/12",
       "blocking": "unlowered-call (3), construct-other (2), unlowered-type-name (2)",
       "codes": "PS2002, PS1106, PS2004"
@@ -1032,7 +1032,7 @@
     {
       "name": "packaging",
       "version": "26.3",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "251/558",
       "blocking": "unlowered-type-name (84), construct-other (60), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
@@ -1040,7 +1040,7 @@
     {
       "name": "pathspec",
       "version": "1.1.1",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "74/132",
       "blocking": "construct-other (17), unlowered-type-name (17), field-lookup (8)",
       "codes": "PS2002, PS1106, PS2001"
@@ -1048,7 +1048,7 @@
     {
       "name": "platformdirs",
       "version": "4.13.0",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "131/388",
       "blocking": "construct-other (42), optional-types (34), type-mismatch (18)",
       "codes": "PS2002, PS1102, PS2001"
@@ -1056,7 +1056,7 @@
     {
       "name": "pytz",
       "version": "2026.5",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "31/102",
       "blocking": "param-inference (15), construct-other (8), return-inference (2)",
       "codes": "PS2002, PS1001, PS2001"
@@ -1064,7 +1064,7 @@
     {
       "name": "requests",
       "version": "2.34.2",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "105/319",
       "blocking": "unlowered-type-name (44), construct-other (24), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
@@ -1072,7 +1072,7 @@
     {
       "name": "shellingham",
       "version": "1.5.4",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "19/25",
       "blocking": "param-inference (12), module-value (12), return-inference (6)",
       "codes": "PS2002, PS1001, PS2001"
@@ -1080,7 +1080,7 @@
     {
       "name": "trove-classifiers",
       "version": "2026.9.21.13",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "0/0",
       "blocking": "module-assign (1)",
       "codes": "PS2002"
@@ -1088,7 +1088,7 @@
     {
       "name": "tzdata",
       "version": "2026.5",
-      "status": "\ud83d\udfe2",
+      "status": "🟢",
       "ratio": "0/0",
       "blocking": "",
       "codes": ""
@@ -1096,7 +1096,7 @@
     {
       "name": "urllib3",
       "version": "2.8.0",
-      "status": "\ud83d\udfe1",
+      "status": "🟡",
       "ratio": "208/617",
       "blocking": "construct-other (67), unlowered-type-name (62), dynamic-annotation (22)",
       "codes": "PS2002, PS1106, PS2001"
@@ -1104,7 +1104,7 @@
     {
       "name": "zipp",
       "version": "4.1.1",
-      "status": "\ud83d\udd34",
+      "status": "🔴",
       "ratio": "57/75",
       "blocking": "param-inference (34), return-inference (18), module-value (2)",
       "codes": "PS1001, PS2002, PS2001"

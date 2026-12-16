@@ -1,0 +1,18 @@
+{
+  "id": "stdlib.tui",
+  "kind": "stdlib",
+  "label": "`tui`",
+  "names": [
+    "tui"
+  ],
+  "status": "partial",
+  "count": 1,
+  "unsupported": [
+    "arguments on the intrinsics, other tui members"
+  ],
+  "fences": [
+    "PS2001",
+    "PS2003"
+  ],
+  "note": ""
+}
