@@ -11,7 +11,9 @@ from tests.test_gates import EXAMPLES, compile_run, oracle, run_cli, write_case
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_rest_probe_matches_cpython(tmp_path: Path) -> None:
     path = EXAMPLES / "rest_probe.py"
-    got = compile_run(tmp_path, path, "probe")
+    # The probe exercises the island lane, which links the host libpython;
+    # the test host carries one, so the gate's opt-in is the honest shape.
+    got = compile_run(tmp_path, path, "probe", extra=["--allow-host-libpython"])
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
     assert got.stdout == "0\n"

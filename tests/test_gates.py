@@ -176,7 +176,11 @@ def test_gate_examples_match_cpython(tmp_path: Path) -> None:
         (EXAMPLES / "gates_probe.py", "probe", "[]"),
     ]
     for path, func, args in cases:
-        got = compile_run(tmp_path, path, func, args)
+        # The island examples link the host libpython by design; the test
+        # host has one, so the packaging gate's opt-in is the honest shape
+        # here (the same position the threading island test takes).
+        extra = ["--allow-host-libpython"] if path.name == "rest_probe.py" else None
+        got = compile_run(tmp_path, path, func, args, extra=extra)
         assert got.returncode == 0, f"{func} {args}\n{got.stderr}"
         assert got.stdout == oracle(path, func, args)
 
