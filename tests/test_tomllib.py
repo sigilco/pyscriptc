@@ -203,7 +203,11 @@ def test_tomllib_load_refuses_a_non_file(tmp_path: Path) -> None:
     path = write_case(
         tmp_path,
         "loadbytes.py",
-        "import tomllib\n\ndef f(fh: bytes) -> int:\n    d: dict[str, int] = tomllib.load(fh)  # type: ignore[arg-type]\n    return 1\n",
+        (
+            "import tomllib\n\ndef f(fh: bytes) -> int:\n"
+            "    d: dict[str, int] = tomllib.load(fh)  # type: ignore[arg-type]\n"
+            "    return 1\n"
+        ),
     )
     got = run_cli("compile", str(path), "--emit", "ir", "--skip-check")
     assert got.returncode != 0
