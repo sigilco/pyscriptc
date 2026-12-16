@@ -301,6 +301,7 @@ def assess(
     call_args: list[Any] | None = None,
     timeout: float = verify.DEFAULT_TIMEOUT,
     compile_args: Any = None,
+    exclude: frozenset[Path] | None = None,
 ) -> dict[str, Any]:
     """Run full assessment on target.
 
@@ -318,7 +319,7 @@ def assess(
 
     # 1. Run coverage
     try:
-        cov_report = coverage.build_report(target, ffi=manifests)
+        cov_report = coverage.build_report(target, ffi=manifests, exclude=exclude)
     except Exception as exc:
         cov_report = {
             "schemaVersion": 2,
@@ -360,7 +361,10 @@ def assess(
     else:
         discovered_set = {str(Path(p).resolve()) for p in capabilities_by_file.keys()}
         for py_path in target.rglob("*.py"):
-            discovered_set.add(str(py_path.resolve()))
+            resolved_py = py_path.resolve()
+            if exclude and any(parent in exclude or resolved_py in exclude for parent in resolved_py.parents):
+                continue
+            discovered_set.add(str(resolved_py))
         target_files = sorted(discovered_set)
 
     fences_by_file: dict[str, list[dict[str, Any]]] = {}

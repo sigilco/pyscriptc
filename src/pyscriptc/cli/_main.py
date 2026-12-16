@@ -644,6 +644,14 @@ def build_parser() -> argparse.ArgumentParser:
     assess_parser.add_argument(
         "--linker", choices=("clang", "zig"), default=None, metavar="DRIVER", help="link driver (see compile)"
     )
+    assess_parser.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATH",
+        help="drop PATH (a file or directory, relative to the source) from the assessment; "
+        "repeatable. Fixture trees, test venvs and generated code are the intended rows - "
+        "they are not the app, and measuring them inverts the verdict",
+    )
     assess_parser.add_argument("--skip-check", action="store_true", help="skip the type-checker preflight")
     assess_parser.add_argument(
         "--checker",
@@ -1557,6 +1565,7 @@ def assess_cmd(args: argparse.Namespace) -> int:
         call_args=call_args,
         timeout=args.timeout,
         compile_args=args,
+        exclude=frozenset((source / item).resolve() for item in (args.exclude or ())) or None,
     )
     engine_section = _assess_manifest(args, source, report)
     if engine_section is not None:
