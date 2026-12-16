@@ -691,7 +691,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return resolved is not None and resolved[1] == "dataclasses" and resolved[2] == "field"
         return False
 
-    def _fold_field_default(self, node: ast.expr) -> dict[str, Any] | None:
+    def _fold_field_default(self, node: ast.expr, typ: dict[str, Any]) -> dict[str, Any] | None:
         """The compile-time value of a dataclass default, materialized.
 
         The pre-lowering evaluator's position (issue #1774): `x: int =
@@ -700,7 +700,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         literal. Anything the algebra refuses — a call, a shape with no
         literal spelling — answers None here and the ordinary lowering
         path keeps its own rules for it.
+
+        The fold is only the scalar concrete spellings. The ordinary path
+        lowers the default under the field type as context, and a raw
+        materialized const is exactly that lowering only for the scalars:
+        an `object` field boxes its default as a dynamic value, a
+        container's element types drive per-element shapes, and the fold
+        would answer the unboxed literal — the regression of
+        `v: object = 5`, whose constructor then rejected its own default.
         """
+        if typ.get("kind") not in ("int", "str", "float", "bool", "bytes"):
+            return None
         value = evaluate_ast(node, self._resolve_module_constant)
         if value is MISSING:
             return None
@@ -1164,7 +1174,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             elif self._is_tuple_annotation(typ):
                                 default = self._tuple_field_default(stmt.value, typ, stmt)
                             else:
-                                default = self._fold_field_default(stmt.value)
+                                default = self._fold_field_default(stmt.value, typ)
                                 if default is None:
                                     default = self._expr(stmt.value, None if typ.get("optional") else typ)
                         finally:
