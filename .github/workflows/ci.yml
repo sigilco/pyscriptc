@@ -1209,6 +1209,8 @@ jobs:
           [ ! -s "$WORK/tsan.err" ] || { cat "$WORK/tsan.err"; exit 1; }
       - name: TSan suite passes locally
         run: uv run pytest -q tests/test_threading_tsan.py -m "linux_container"
+      - name: Threading stress suite passes unsanitized
+        run: uv run pytest -q tests/test_threading_stress.py -m "linux_container"
 
   # The mobile static-library mode (#356): build all three archives and
   # link-check them. Apple legs run on macos-26 (Xcode SDKs are preinstalled);

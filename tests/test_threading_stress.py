@@ -181,7 +181,11 @@ def test_island_call_from_four_threads(tmp_path: Path) -> None:
     program completes. Py_InitializeEx runs once, the GIL is released
     after it, and every entry point re-enters through PyGILState."""
     path = write_case(tmp_path, "island.py", _THREADS_ISLAND_SOURCE)
-    got = compile_run(tmp_path, path, "checklist")
+    # The island embeds CPython, so the artifact links the build host's
+    # libpython - exactly the link the PS4304 audit refuses by default. The
+    # test runs the binary on the same host, which is what the acceptance
+    # flag exists for (the portable answer is --embed-python=bundle).
+    got = compile_run(tmp_path, path, "checklist", extra=["--allow-host-libpython"])
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "checklist")
     assert got.stdout == "0\n"
