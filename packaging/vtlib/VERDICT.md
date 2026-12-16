@@ -115,11 +115,13 @@ scrollback=N) captures rows leaving the screen top into a flat ring
 width-changing resizes and full resets clear it), readable through
 scrollback_rows/scrollback_text/scrollback_cell.
 
-## Compile-shape note (2026-12-15)
+## Compile-shape note (2026-12-15, retired 2026-12-16)
 
-The lookup tables live in `vtlib/_tables.py`, a leaf module that imports
-nothing: a module with a `from .x import` of its own currently loses
-visibility of its local literal tables (sigilco/pyscriptc#1939), so the
-sanctioned shape is pure-literal leaf modules, matching the uninative
-lane. The control-character membership strings in the parser inline
-their values for the same reason.
+The lookup tables originally lived in `vtlib/_tables.py`, a leaf module
+that imports nothing, because a module with a `from .x import` of its
+own lost visibility of its local literal tables
+(sigilco/pyscriptc#1939). The closed-literal exemption fix for #1939
+landed in #1941, so the tables now live in the modules they serve -
+`parser.py` holds the dispatch tables, `terminal.py` the DEC
+special-graphics table - and the leaf module is retired. The package is
+back to its natural written shape.
