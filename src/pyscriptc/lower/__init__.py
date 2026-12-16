@@ -578,7 +578,6 @@ class Lowerer(
         self.module_fns: dict[str, ast.FunctionDef] = {}
         self.fn_return_types: dict[str, dict[str, Any]] = {}
         self.scan_fn_defs: dict[str, ast.FunctionDef] = {}
-        self.scan_slot_values: dict[str, dict[str, Any]] = {}
         # (class, method) -> def, the same registry for a frame-specialized
         # method copy (issue #441).
         self.method_nodes: dict[tuple[str, str], ast.FunctionDef] = {}
