@@ -583,7 +583,6 @@ jobs:
           --deselect tests/test_inference_bench.py::test_inference_suite_runs_the_engine_on_the_wordcount_tree
           --deselect tests/test_examples.py::test_hostname_matches_cpython
           --deselect tests/test_scripting.py::test_strings_slices_formats_and_comprehensions
-          --deselect tests/test_band.py::test_normalization_outside_latin1_raises
           --deselect tests/test_benchmarks.py::test_runtime_matches_cpython_and_records_fence
           --deselect tests/test_nativeprobe.py::test_direct_and_island_match_and_link_differently
           --deselect tests/test_specialize_marker.py::test_the_marked_program_matches_cpython

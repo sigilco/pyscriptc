@@ -120,7 +120,12 @@ def test_unicodedata_numbers_and_flags_match(tmp_path: Path) -> None:
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
-def test_normalization_outside_latin1_raises(tmp_path: Path) -> None:
+def test_normalization_outside_latin1_matches_cpython(tmp_path: Path) -> None:
+    """NFD of a latin-1 input produces a combining mark outside latin-1.
+
+    The runtime once fenced the output encode; it now emits the combining
+    sequence byte-identically with CPython, so the test pins the parity.
+    """
     path = write_case(
         tmp_path,
         "nfd.py",
@@ -134,8 +139,8 @@ def test_normalization_outside_latin1_raises(tmp_path: Path) -> None:
         ),
     )
     got = compile_run(tmp_path, path, "f")
-    assert got.returncode == 1
-    assert "ValueError" in got.stderr
+    assert got.returncode == 0
+    assert got.stdout == oracle(path, "f")
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
