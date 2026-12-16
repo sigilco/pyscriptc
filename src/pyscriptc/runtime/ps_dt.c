@@ -473,6 +473,15 @@ double ps_dt_timestamp(PsDateTime *d) {
     return (double)t + (double)d->microsecond / 1000000.0;
 }
 
+/* astimezone renders the same instant in the target fixed offset (issue
+   #1819). The stamp question is timestamp()'s - local time for naive, the
+   offset arithmetic for aware - and the wall reading is the gm split of the
+   stamp shifted into the target offset. */
+void ps_dt_astimezone(PsDateTime *d, PsTimeZone *tz, PsDateTime *out) {
+    extern void ps_dt_fromstamp_tz_fill(double stamp, int64_t offset, PsDateTime *out);
+    ps_dt_fromstamp_tz_fill(ps_dt_timestamp(d), tz->offset, out);
+}
+
 void ps_dt_time(PsDateTime *d, PsTod *out) {
     ps_check_tod(d->hour, d->minute, d->second, d->microsecond);
     out->hour = d->hour;

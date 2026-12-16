@@ -30,6 +30,7 @@ _LLS: T = t_list(_LS)
 _DATE: T = t_class("Date")
 _DT: T = t_class("DateTime")
 _TOD: T = t_class("Time")
+_TZ: T = t_class("TimeZone")
 _DELTA: T = t_class("TimeDelta")
 _STM: T = t_class("StructTime")
 _PATH: T = t_class("Path")
@@ -1639,6 +1640,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "date": sig([], _DATE, "ps_dt_date"),
         "time": sig([], _TOD, "ps_dt_time"),
         "timestamp": sig([], _F, "ps_dt_timestamp"),
+        "astimezone": sig([_TZ], _DT, "ps_dt_astimezone"),
         "strftime": sig([_S], _S, "ps_dt_strftime"),
     },
     "Time": {"isoformat": sig([], _S, "ps_tod_iso"), "strftime": sig([_S], _S, "ps_tod_strftime")},
