@@ -71,8 +71,32 @@ class Parser:
         self._charset_mode = "("
 
     def feed(self, data: str) -> None:
-        for ch in data:
-            self._step(ch)
+        # Bulk fast path: in the ground state, printable ASCII (SP..~)
+        # can neither change the parser state nor invoke any control
+        # action - every such byte only draws. Scan the run and write
+        # it in one batch instead of dispatching per char; everything
+        # else falls back to the stepping machine. This is the design
+        # the fast emulators share (xterm.js, wezterm, alacritty scan
+        # printable runs in bulk); see sigilco/pyscriptc#1947.
+        n: int = len(data)
+        pos: int = 0
+        while pos < n:
+            if self.state == STATE_GROUND:
+                start: int = pos
+                while pos < n:
+                    ch: str = data[pos]
+                    if " " <= ch and ch <= "~":
+                        pos += 1
+                    else:
+                        break
+                if pos > start:
+                    self.listener.draw_run(data[start:pos])
+                else:
+                    self._step(data[pos])
+                    pos += 1
+            else:
+                self._step(data[pos])
+                pos += 1
 
     def _step(self, ch: str) -> None:
         st = self.state

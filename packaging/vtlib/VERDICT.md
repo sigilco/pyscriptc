@@ -62,6 +62,29 @@ with the wcwidth project's MIT-licensed generated tables as the width
 data's shape reference. No LGPL or GPL text or data remains anywhere in
 the package.
 
+## xterm/headless comparison and the bulk-scan fast path (2026-12-16)
+
+The honest cross-ecosystem comparison - the #1933 acceptance names
+xterm/headless or vt100, not just the python incumbent. Same 792 KB
+scroll-heavy workload (12000 colored rows, 80x24 + 1000 scrollback,
+64 KiB chunks), best-of-5, content verified correct after the write:
+
+- xterm/headless 0.12.x (node 26): 67 MB/s - the bar the fast
+  emulators set, built on bulk typed-array scanning of printable runs.
+- vtlib compiled, before: ~1.3 MB/s. After the bulk fast path below:
+  4.22 MB/s (3.2x), byte-identical output.
+- vtlib interpreted, before: 0.62 MB/s. After: 0.90 MB/s (1.45x).
+
+The fast path is the design the fast emulators share: in the ground
+state the parser scans the printable ASCII run (SP..~ can neither
+change parser state nor invoke a control action) and writes it in one
+batch - slice-oriented row writes with exact draw() wrap/scroll/dirty
+semantics, per-char fallback for insert mode, charset translation,
+non-wraparound pinning and anything non-ASCII. The remaining gap to
+xterm is the per-char indexing inside the scan and cell writes; the
+next multiplier is a memchr-class runtime primitive or vectorized cell
+writes. Tracked as sigilco/pyscriptc#1947.
+
 ## Performance evidence (2026-12-15)
 
 Mixed realistic workload (113 KB, 2000 rows with SGR/color/positioning/erase
