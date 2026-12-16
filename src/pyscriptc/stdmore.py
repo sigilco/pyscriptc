@@ -1242,7 +1242,7 @@ ALWAYS_CLASSES: tuple[str, ...] = ("TextIO", "BytesIO")
 
 MODULE_CLASSES: dict[str, tuple[str, ...]] = {
     "pyscriptc_ndarray": ("ndarray",),
-    "datetime": ("Date", "DateTime", "Time", "TimeDelta"),
+    "datetime": ("Date", "DateTime", "Time", "TimeDelta", "TimeZone"),
     "time": ("StructTime",),
     "pathlib": ("Path", "Stat"),
     "os": ("Stat", "TerminalSize"),
@@ -1294,6 +1294,7 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
     "DateTime": _plain_fields("year", "month", "day", "hour", "minute", "second", "microsecond", "tzoff"),
     "Time": _plain_fields("hour", "minute", "second", "microsecond"),
     "TimeDelta": _plain_fields("days", "seconds", "microseconds"),
+    "TimeZone": _plain_fields("offset"),
     "StructTime": _plain_fields(
         "tm_year", "tm_mon", "tm_mday", "tm_hour", "tm_min", "tm_sec", "tm_wday", "tm_yday", "tm_isdst"
     ),
@@ -1469,6 +1470,8 @@ CLASS_CONSTANTS: dict[tuple[str, str], tuple[T, str]] = {
     ("datetime", "date.max"): (_DATE, "ps_date_max"),
     ("datetime", "datetime.min"): (_DT, "ps_dt_min"),
     ("datetime", "datetime.max"): (_DT, "ps_dt_max"),
+    ("datetime", "timezone.utc"): (t_class("TimeZone"), "ps_tz_utc"),
+    ("datetime", "UTC"): (t_class("TimeZone"), "ps_tz_utc"),
 }
 
 # The threading records are runtime pointers. A module-level binding keeps
@@ -1550,6 +1553,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("datetime", "datetime"): "DateTime",
     ("datetime", "time"): "Time",
     ("datetime", "timedelta"): "TimeDelta",
+    ("datetime", "timezone"): "TimeZone",
     ("pathlib", "Path"): "Path",
     ("collections", "deque"): "Deque",
     ("io", "StringIO"): "TextIO",

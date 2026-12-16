@@ -48,6 +48,13 @@ typedef struct {
     int64_t microseconds;
 } PsDelta;
 
+/* datetime.timezone: a fixed offset in minutes. UTC is offset zero; the
+   aware arithmetic reads the datetime's own tzoff copy, so the object only
+   carries the construction value. */
+typedef struct {
+    int64_t offset;
+} PsTimeZone;
+
 static const int64_t PS_DAY_US = 86400000000LL;
 
 static int ps_leap(int64_t year) {
@@ -283,6 +290,11 @@ void ps_dt_new(int64_t y, int64_t m, int64_t d, int64_t h, int64_t mi, int64_t s
     out->tzoff = PS_TZ_NAIVE;
 }
 
+void ps_dt_now_tz(PsTimeZone *tz, PsDateTime *out) {
+    extern void ps_dt_now_tz_fill(int64_t offset, PsDateTime *out);
+    ps_dt_now_tz_fill(tz->offset, out);
+}
+
 void ps_dt_now(PsDateTime *out) {
     extern void ps_dt_now_fill(PsDateTime *out);
     ps_dt_now_fill(out);
@@ -345,6 +357,21 @@ void ps_dt_iso(PsDateTime *d, PsBuf *out) {
         ps_pad(buf + 20, 6, d->microsecond);
         n = 26;
     }
+    if (d->tzoff != PS_TZ_NAIVE) {
+        /* CPython writes the fixed offset as +HH:MM; aware isoformat keeps
+           it even when the offset is zero (+00:00 for UTC, issue #1819). */
+        int64_t off = d->tzoff;
+        char signc = '+';
+        if (off < 0) {
+            signc = '-';
+            off = -off;
+        }
+        buf[n] = signc;
+        ps_pad(buf + n + 1, 2, off / 60);
+        buf[n + 3] = ':';
+        ps_pad(buf + n + 4, 2, off % 60);
+        n += 6;
+    }
     ps_buf_copy(out, buf, n);
 }
 
@@ -383,6 +410,8 @@ void ps_dt_max(PsDateTime *out) {
     out->microsecond = 999999;
     out->tzoff = PS_TZ_NAIVE;
 }
+
+void ps_tz_utc(PsTimeZone *out) { out->offset = 0; }
 
 void ps_dt_combine(PsDate *d, PsTod *t, PsDateTime *out) {
     ps_dt_new(d->year, d->month, d->day, t->hour, t->minute, t->second, t->microsecond, out);

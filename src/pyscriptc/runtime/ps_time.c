@@ -234,6 +234,37 @@ void ps_dt_utcnow_fill(PsDateTime *out) {
     out->tzoff = PS_TZ_NAIVE;
 }
 
+/* The aware form: same local-or-UTC clock question as the naive form -
+   CPython's now(tz) is the current instant read in the tz's offset, and for
+   a fixed offset the instant is the same everywhere; only the wall reading
+   shifts. UTC is offset zero, so the wall reading is the gm split. */
+void ps_dt_now_tz_fill(int64_t offset, PsDateTime *out) {
+    double now = ps_time_time();
+    double whole = floor(now) + (double)offset * 60.0;
+    double frac = now - floor(now);
+    PsStructTime st;
+    int64_t us;
+    if (frac < 0) {
+        frac = 0;
+    }
+    us = (int64_t)(frac * 1000000.0);
+    if (us < 0) {
+        us = 0;
+    }
+    if (us > 999999) {
+        us = 999999;
+    }
+    ps_gm(whole, &st);
+    out->year = st.tm_year;
+    out->month = st.tm_mon;
+    out->day = st.tm_mday;
+    out->hour = st.tm_hour;
+    out->minute = st.tm_min;
+    out->second = st.tm_sec;
+    out->microsecond = us;
+    out->tzoff = offset;
+}
+
 void ps_dt_now_fill(PsDateTime *out) {
     double now = ps_time_time();
     double whole = floor(now);

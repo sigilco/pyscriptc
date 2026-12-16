@@ -57,7 +57,7 @@ from pyscriptc.restlower._copy import _copy_call
 from pyscriptc.restlower._csv import _csv_call
 from pyscriptc.restlower._ctypes import _sizeof
 from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_replace
-from pyscriptc.restlower._datetime import _ints
+from pyscriptc.restlower._datetime import _ints, _now
 from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
@@ -178,6 +178,9 @@ def _namedtuple_only(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any,
 _EARLY: dict[tuple[str, str], Handler] = {
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
+    # 0-arg is the naive local datetime it always was; the tz form reads
+    # the fixed offset into the datetime tzoff field (issue #1819).
+    ("datetime", "datetime.now"): lambda lo, node, span, expect, attr: _now(lo, node, span),
     # The 1-arg form returns the tagged `str | None`; the 2-arg form returns the default instead.
     ("os", "getenv"): lambda lo, node, span, expect, attr: _getenv(lo, node, span),
     # The tagged `str | None`: None for a missing executable, like CPython.

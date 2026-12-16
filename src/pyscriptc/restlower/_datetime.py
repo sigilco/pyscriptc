@@ -27,3 +27,23 @@ def _ints(
         params.append(param)
     args = lo._fill_args(node, params, f"{module}.{attr}")
     return lo._abi_call(module, attr, args, _class(cls), symbol, span)
+
+
+def _now(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`datetime.datetime.now()` and `now(tz)` (issue #1819).
+
+    The bare form is the naive local datetime it always was. The tz form
+    reads the fixed offset out of the timezone object into the datetime's
+    tzoff field: aware construction, no clock difference.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) == 0:
+        return lo._abi_call("datetime", "datetime.now", [], _class("DateTime"), "ps_dt_now", span)
+    if len(node.args) == 1:
+        arg = lo._expr(node.args[0])
+        typ = arg.get("type") or {}
+        if typ.get("kind") != "class" or typ.get("name") != "TimeZone":
+            lo.fail(node, "PS1003", "datetime.datetime.now takes a timezone argument")
+        return lo._abi_call("datetime", "datetime.now", [arg], _class("DateTime"), "ps_dt_now_tz", span)
+    lo.fail(node, "PS2003", "datetime.datetime.now expects 0 or 1 argument(s)")
+    raise AssertionError("unreachable")
