@@ -54,3 +54,6 @@ scripts/social/demo/demo.report.json
 nightly/
 !nightly/visible-score.json
 !nightly/visible-score.log
+packaging/*/tests/*-bin
+packaging/*/tests/*-bin.*.o
+packaging/*/tests/*.report.json
