@@ -413,3 +413,67 @@ def test_instance_assign_mutated_across_calls(tmp_path: Path) -> None:
             "show()\n"
         ),
     )
+
+
+def test_call_with_tuple_literal_argument(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "tuplearg.py",
+        (
+            "def make(pair: tuple[int, int]) -> int:\n"
+            "    return pair[0] + pair[1]\n"
+            "\n"
+            "\n"
+            "result = make((3, 4))\n"
+            "\n"
+            "\n"
+            "def read() -> int:\n"
+            "    return result\n"
+            "\n"
+            "\n"
+            "print(read())\n"
+        ),
+    )
+
+
+def test_call_with_tuple_and_scalar_arguments(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "mixedargs.py",
+        (
+            "def make(pair: tuple[int, int], extra: int) -> int:\n"
+            "    return pair[0] + pair[1] + extra\n"
+            "\n"
+            "\n"
+            "result = make((3, 4), 10)\n"
+            "\n"
+            "\n"
+            "print(result)\n"
+        ),
+    )
+
+
+def test_call_result_object_identity_through_slot(tmp_path: Path) -> None:
+    differential(
+        tmp_path,
+        "objid.py",
+        (
+            "class Box:\n"
+            "    def __init__(self, pair: tuple[int, int]) -> None:\n"
+            "        self.pair = pair\n"
+            "\n"
+            "\n"
+            "def make(pair: tuple[int, int]) -> Box:\n"
+            "    return Box(pair)\n"
+            "\n"
+            "\n"
+            "box = make((1, 2))\n"
+            "\n"
+            "\n"
+            "def read() -> tuple[int, int]:\n"
+            "    return box.pair\n"
+            "\n"
+            "\n"
+            "print(read())\n"
+        ),
+    )

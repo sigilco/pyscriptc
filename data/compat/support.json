@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "cce5cdaa83647845348b9dc59f325e0bafd7ee14",
+  "commit": "16c3edaae16bdcc0535a7a9b58c97fe9bd84fcae",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -1066,7 +1066,7 @@
       "version": "2.34.2",
       "status": "🟡",
       "ratio": "105/319",
-      "blocking": "unlowered-type-name (44), construct-other (24), unlowered-call (12)",
+      "blocking": "unlowered-type-name (44), construct-other (27), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {

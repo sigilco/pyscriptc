@@ -2116,6 +2116,76 @@ class Lowerer(
                 if (
                     isinstance(stmt, (ast.Assign, ast.AnnAssign))
                     and isinstance(stmt.value, ast.Call)
+                    and self.prelude
+                    and not self.fallback_definitions
+                ):
+                    # A call whose arguments materialize through temporary
+                    # statements (a tuple literal argument, say) has the same
+                    # module-scope temps problem as the nested-tuple container
+                    # displays: the temps have no home at module scope. The
+                    # whole construction moves into a synthetic zero-argument
+                    # function (the #2021 relocation pattern): the prelude
+                    # statements and the slot write are its body, the temps
+                    # are its locals, and the module initializer list carries
+                    # the call at the position the write itself used to
+                    # occupy.
+                    from pyscriptc.lower._classes import _function_call
+
+                    temps = {str(s.get("target")) for s in self.prelude if s.get("kind") == "assign"}
+                    prelude = self.prelude
+                    self.prelude = []
+                    referenced: set[str] = set()
+
+                    def _collect_temps(node: Any) -> None:
+                        if isinstance(node, dict):
+                            if node.get("kind") == "name" and str(node.get("id", "")).startswith(".ps_"):
+                                referenced.add(str(node["id"]))
+                            for child in node.values():
+                                _collect_temps(child)
+                        elif isinstance(node, list):
+                            for item in node:
+                                _collect_temps(item)
+
+                    for s in prelude:
+                        _collect_temps(s)
+                        tgt = s.get("target")
+                        if isinstance(tgt, str) and tgt.startswith(".ps_"):
+                            referenced.add(tgt)
+                    _collect_temps(value)
+                    if not _uses_temp_names(value, temps) and not any(_uses_temp_names(s, temps) for s in prelude):
+                        self.prelude = prelude
+                    else:
+                        typ = value["type"]
+                        slot = self.global_slots.get(target)
+                        if slot is None:
+                            slot = self.global_slots[target] = {"type": typ, "active": False}
+                        else:
+                            existing = slot.get("type")
+                            if existing is not None and not types_equal(existing, typ):
+                                self.fail(stmt, "PS2002", f"global {target} is already bound")
+                            slot["type"] = typ
+                        self._activate_slot(target, stmt)
+                        fn_name = f"__modinit_{target}"
+                        ir_name = self._ir_name(fn_name)
+                        init = self._global_set(target, value, span)
+                        record = {
+                            "name": ir_name,
+                            "params": [],
+                            "returnType": {"kind": "none"},
+                            "locals": [
+                                {"name": local, "type": self.locals[local]}
+                                for local in sorted(referenced)
+                                if local in self.locals
+                            ],
+                            "body": prelude + [init],
+                            "span": span,
+                        }
+                        self.synth_container_inits.append(record)
+                        self.global_inits.append(_function_call(ir_name, [], {"kind": "none"}, span))
+                        return
+                if (
+                    isinstance(stmt, (ast.Assign, ast.AnnAssign))
+                    and isinstance(stmt.value, ast.Call)
                     and not self.prelude
                     # Under the fallback tier the island seed owns the call:
                     # lowering it here would marshal its arguments the
