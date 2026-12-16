@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "df5df209698f9375ba98f73ccc6ca270c30512cd",
+  "commit": "174192efebf384cce11434c5d30302d96c8e606c",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "df5df209698f9375ba98f73ccc6ca270c30512cd",
+    "commit": "174192efebf384cce11434c5d30302d96c8e606c",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3332
+    "fences": 3330
   },
   "builtins": [
     {
@@ -2335,7 +2335,7 @@
         "blocked": 110
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 313,
+      "fences": 311,
       "definitions": 319,
       "fenced_definitions": 105,
       "top_families": [
@@ -2345,7 +2345,7 @@
         },
         {
           "family": "construct-other",
-          "count": 24
+          "count": 27
         },
         {
           "family": "unlowered-call",
@@ -2355,7 +2355,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 186
+          "count": 184
         },
         {
           "code": "PS1106",
@@ -2815,7 +2815,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1689,
+      "count": 1687,
       "packages": 18
     },
     {
@@ -2936,12 +2936,12 @@
     },
     {
       "date": "2026-12-16",
-      "commit": "df5df209698f9375ba98f73ccc6ca270c30512cd",
+      "commit": "174192efebf384cce11434c5d30302d96c8e606c",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3332
+      "fences": 3330
     }
   ]
 }
