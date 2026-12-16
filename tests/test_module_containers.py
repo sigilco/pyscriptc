@@ -276,3 +276,105 @@ except ValueError as e:
 
     names = _used_names([{"exc": ["ValueError"], "excslot": "e", "bind": "e", "body": []}])
     assert names == {"e"}
+
+
+def test_dict_of_tuples_nested_constant(tmp_path: Path) -> None:
+    """A module dict whose values are constant tuples constructs at init.
+
+    The nested tuple materializes through temporary statements, which have
+    no home at module scope: the construction moves into a synthetic
+    zero-argument function the module initializer calls, so the slot still
+    holds one object for the process and mutation stays visible across
+    function boundaries.
+    """
+    path = write_case(
+        tmp_path,
+        "nestdict.py",
+        (
+            "_PAIRS = {\n"
+            '    "a": (1, 2),\n'
+            '    "b": (3, 4),\n'
+            "}\n"
+            "\n"
+            "\n"
+            "def mutate() -> None:\n"
+            '    _PAIRS["c"] = (5, 6)\n'
+            "\n"
+            "\n"
+            "def probe() -> int:\n"
+            '    print(_PAIRS["a"][0] + _PAIRS["a"][1])\n'
+            '    print(_PAIRS["b"][1])\n'
+            "    mutate()\n"
+            "    print(len(_PAIRS))\n"
+            '    print(_PAIRS["c"][0] + _PAIRS["c"][1])\n'
+            "    return 0\n"
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert (got.returncode, got.stdout, got.stderr) == (0, oracle(path, "probe"), "")
+
+
+def test_annotated_dict_of_tuples_nested_constant(tmp_path: Path) -> None:
+    """The annotated spelling routes through the same slot binding."""
+    path = write_case(
+        tmp_path,
+        "nestann.py",
+        (
+            "_PAIRS: dict[str, tuple[int, int]] = {\n"
+            '    "a": (1, 2),\n'
+            '    "b": (3, 4),\n'
+            "}\n"
+            "\n"
+            "\n"
+            "def probe() -> int:\n"
+            '    print(_PAIRS["a"][0] + _PAIRS["b"][1])\n'
+            "    return 0\n"
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert (got.returncode, got.stdout, got.stderr) == (0, oracle(path, "probe"), "")
+
+
+def test_list_of_tuples_nested_constant(tmp_path: Path) -> None:
+    """A module list of tuples iterates with every element the same object
+    the construction wrote."""
+    path = write_case(
+        tmp_path,
+        "nestlist.py",
+        (
+            "_ROWS = [(10, 20), (30, 40), (50, 60)]\n"
+            "\n"
+            "\n"
+            "def probe() -> int:\n"
+            "    total = 0\n"
+            "    for row in _ROWS:\n"
+            "        total = total + row[0] + row[1]\n"
+            "    print(total)\n"
+            "    print(_ROWS[1][0])\n"
+            "    return 0\n"
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert (got.returncode, got.stdout, got.stderr) == (0, oracle(path, "probe"), "")
+
+
+def test_nested_tuple_mixed_fields_and_ordering(tmp_path: Path) -> None:
+    """Two containers with mixed-field tuples construct in module order:
+    the second init reads the first one's slot exactly like CPython's
+    statement order."""
+    path = write_case(
+        tmp_path,
+        "nestorder.py",
+        (
+            '_FIRST = {"x": (1, "a", 2.5)}\n'
+            "_SECOND = [_FIRST]\n"
+            "\n"
+            "\n"
+            "def probe() -> int:\n"
+            '    print(_FIRST["x"][0], _FIRST["x"][1], _FIRST["x"][2])\n'
+            '    print(_SECOND[0]["x"][1])\n'
+            "    return 0\n"
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert (got.returncode, got.stdout, got.stderr) == (0, oracle(path, "probe"), "")
