@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "00b209ac5c73c9d375225f53c1f60acd696e9e2c",
+  "commit": "0bd87909c9e10694e57c3b9dfd43b19c69f78882",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -15,7 +15,7 @@
     },
     "stdlib": {
       "green": 1,
-      "yellow": 74,
+      "yellow": 75,
       "red": 0
     },
     "operators": {
@@ -223,6 +223,16 @@
       "status": "\ud83d\udfe1",
       "count": 1,
       "missing": "stream, verbose, interpolate, override, encoding arguments, other dotenv members (find_dotenv, set_key, DotEnv), interpolation ($VAR stays literal)",
+      "codes": [
+        "PS2001",
+        "PS2003"
+      ]
+    },
+    {
+      "label": "`tui`",
+      "status": "\ud83d\udfe1",
+      "count": 1,
+      "missing": "arguments on the intrinsics, other tui members",
       "codes": [
         "PS2001",
         "PS2003"
