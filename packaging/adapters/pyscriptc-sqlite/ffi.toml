@@ -89,6 +89,14 @@ c_symbol = "sqlite3_close_v2"
 abi = "ps_ffi_sqlite_close"
 consumes = ["db"]
 
+# `complete_statement` (issue #1869): CPython's SQL fragment completeness
+# check, one call into the amalgamation's tokenizer.
+[[fn]]
+name = "complete_statement"
+py = "(sql: str) -> bool"
+c_symbol = "sqlite3_complete"
+abi = "ps_ffi_sqlite_complete_statement"
+
 # The connection's methods.
 
 [[method]]

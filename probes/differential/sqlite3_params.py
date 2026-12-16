@@ -14,7 +14,9 @@ The surface under the probe:
   - `cur.rowcount` (the changed rows of a write, -1 for a read);
   - `cur.lastrowid` (the rowid of the last insert);
   - `cur.description`'s None-or-names shape and its column count;
-  - the `connect` keywords (`timeout`, `isolation_level=None`).
+  - the `connect` keywords (`timeout`, `isolation_level=None`);
+  - `sqlite3.complete_statement` over complete, partial, multi-statement,
+    trailing-whitespace and empty inputs (issue #1869).
 
 The row is positional, CPython's tuple shape: the value is `row[i]` and
 the column's name rides `cur.description`. A None cell prints as None on
@@ -76,6 +78,15 @@ def main() -> None:
         print("desc len", len(desc))
     cur = db.execute("INSERT INTO job (name) VALUES ('delta')")
     print("dml desc is none", cur.description is None)
+
+    # complete_statement (issue #1869): the tokenizer's completeness check,
+    # byte-identical against the stdlib module's own sqlite3_complete.
+    print("complete full", sqlite3.complete_statement("SELECT 1;"))
+    print("complete partial", sqlite3.complete_statement("SELECT"))
+    print("complete values", sqlite3.complete_statement("INSERT INTO job (name) VALUES"))
+    print("complete multi", sqlite3.complete_statement("SELECT 1; SELECT 2;"))
+    print("complete trailing ws", sqlite3.complete_statement("SELECT 1;  "))
+    print("complete empty", sqlite3.complete_statement(""))
 
     db.close()
 

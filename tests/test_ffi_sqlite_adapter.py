@@ -65,7 +65,7 @@ def test_manifest_validates_under_load_manifest() -> None:
     assert manifest.backend.capability == "db.sqlite"
     assert manifest.backend.version == pin["version"]
     assert manifest.backend.abi == 0
-    assert {fn.name for fn in manifest.functions} == {"connect", "close"}
+    assert {fn.name for fn in manifest.functions} == {"connect", "close", "complete_statement"}
     assert {h.name for h in manifest.handles} == {"Connection", "Cursor"}
     assert {c.name: c.value for c in manifest.consts} == {"OK": 0, "ROW": 100, "DONE": 101}
     close = manifest.function("close")

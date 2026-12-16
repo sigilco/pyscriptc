@@ -754,3 +754,14 @@ PsSeq *ps_ffi_sqlite_cur_description_make(void *handle) {
     }
     return cur->columns;
 }
+
+/* `sqlite3.complete_statement` (issue #1869): CPython's completeness check
+   is one call into the amalgamation's tokenizer - nonzero when the string
+   ends in a semicolon-terminated complete statement. The answer rides the
+   int64 return the bool marshaling expects. */
+int64_t ps_ffi_sqlite_complete_statement(int64_t n, const char *sql) {
+    char *csql = ps_sqlite_cstr(n, sql);
+    int rc = sqlite3_complete(csql);
+    free(csql);
+    return rc;
+}

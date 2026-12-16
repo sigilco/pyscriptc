@@ -28,6 +28,9 @@ The connection/cursor shape (issue #1343):
   CPython's None on a cursor no `execute` ran on is 0 here.
 - `cur.description` is the list of column names, or None when the
   statement has no result columns (the DML arm, CPython's None).
+- `complete_statement(sql)` answers True when the string ends in a
+  semicolon-terminated complete statement, CPython's own tokenizer
+  check (issue #1869).
 
 A bound parameter and a returned column ride the tagged dynamic value:
 an int, a float, a str, a bool or None. None binds a SQL NULL; a NULL
@@ -72,4 +75,5 @@ class Cursor:
     def description(self) -> list[str] | None: ...
 
 def connect(path: str, timeout: float = 5.0, isolation_level: object = None) -> Connection: ...
+def complete_statement(sql: str) -> bool: ...
 def close(db: Connection) -> None: ...
