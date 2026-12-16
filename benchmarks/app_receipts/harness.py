@@ -516,6 +516,11 @@ def describe_difference(actual: Completed, expected: Completed) -> str:
         difference = first_byte_diff(getattr(actual, stream), getattr(expected, stream))
         if difference:
             parts.append(f"{stream} {difference}")
+            # DIAGNOSTIC PROBE for #1990 - not for merge: the first-byte
+            # report hides everything after the divergence. Print both
+            # streams in full so the CI log carries the actual bytes.
+            parts.append(f"{stream} actual={getattr(actual, stream)!r}")
+            parts.append(f"{stream} expected={getattr(expected, stream)!r}")
     return "; ".join(parts)
 
 
