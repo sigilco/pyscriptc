@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-16",
-  "commit": "8c8ac0788d43c1a970ec96aa8c508fe9efa9d3c3",
+  "commit": "5283c544bdfec0ff4a799160644e33c9eafb9f5a",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -212,9 +212,9 @@
       "label": "`tomllib`",
       "status": "🟡",
       "count": 1,
-      "missing": "load (file object), keyword arguments",
+      "missing": "load of a text-mode file, keyword arguments",
       "codes": [
-        "PS2001",
+        "PS1003",
         "PS2003"
       ]
     },
