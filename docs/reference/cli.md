@@ -162,6 +162,7 @@ pyscriptc explain CODE [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--json` |  | print the entry as JSON |
+| `--message LINE` | `LINE` | the raw fence line; the entry's message-keyed triggers pick the exact recipe |
 
 ### `imports`
 

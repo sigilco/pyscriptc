@@ -421,6 +421,8 @@ def test_self_census_ballpark() -> None:
     # The module-init ownership fix (#1891) and the typed-parse waves
     # (#1893 constraints, #1894 scalar/list roots) measure 118,055, so
     # the ceiling moves to 119k.
+    # The recipe triggers and the explain overlay (#1863) measure 118,037,
+    # riding inside the same ceiling.
     assert 11_000 <= census["lines"] <= 119_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add

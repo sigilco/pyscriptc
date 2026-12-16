@@ -72,7 +72,7 @@ def _load_compiler() -> None:
     global run_checker
     global build_report, family_of, render_text
     global Debug, resolve
-    global explain, explain_json
+    global explain, explain_json, explain_message
     global doctor_cmd
     global compile_unit, emit_llvm, link_binary, refuse_unsupported_target, standalone_entry
     global build_library
@@ -122,6 +122,7 @@ def _load_compiler() -> None:
     from pyscriptc.debug import resolve as _resolve
     from pyscriptc.diagnostics import explain as _explain
     from pyscriptc.diagnostics import explain_json as _explain_json
+    from pyscriptc.diagnostics import explain_message as _explain_message
     from pyscriptc.doctor import doctor_cmd as _doctor_cmd
     from pyscriptc.emit.llvm import (
         compile_unit as _compile_unit,
@@ -194,6 +195,7 @@ def _load_compiler() -> None:
     resolve = _resolve
     explain = _explain
     explain_json = _explain_json
+    explain_message = _explain_message
     doctor_cmd = _doctor_cmd
     compile_unit = _compile_unit
     emit_llvm = _emit_llvm
@@ -701,6 +703,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     explain_parser.add_argument("code", help="a PSxxxx diagnostic code, for example PS2001")
     explain_parser.add_argument("--json", action="store_true", help="print the entry as JSON")
+    explain_parser.add_argument(
+        "--message",
+        metavar="LINE",
+        help="the raw fence line; the entry's message-keyed triggers pick the exact recipe",
+    )
     imports_parser: argparse.ArgumentParser = sub.add_parser(
         "imports", help="classify every import of a file or package tree into a compat lane", parents=[common]
     )
