@@ -159,6 +159,24 @@ class ModuleDriverMixin:
         self.known_classes.update(name for name, info in self.classes.items() if info.get("synthetic"))
         self.known_classes.update(imported)
         self._scan_global_aliases(functions)
+        # The scan-time return-type table (issue #1925): class scanning runs
+        # before the signature pass, so a constructor seeding a field from a
+        # call (`self.x = make()`) cannot consult `sigs`. The annotation is
+        # syntactic, though, and in the compile-native subset the return
+        # annotation is checked - so the declared answer is the field's type,
+        # visible here ahead of both passes. A return annotation that does
+        # not resolve this early (a forward reference, a fenced shape) drops
+        # out and the field keeps its deferred typing, the same rule the
+        # scan-time constructor derivation follows (#1980).
+        for fn in functions:
+            if fn.returns is None or fn.name in self.fn_return_types:
+                continue
+            try:
+                ret = self._annotation(fn.returns)
+            except Fence:
+                continue
+            if isinstance(ret, dict) and ret.get("kind"):
+                self.fn_return_types[fn.name] = ret
         for node in class_nodes:
             self.function = node.name
             self.caught = []
