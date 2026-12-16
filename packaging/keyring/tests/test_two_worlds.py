@@ -9,7 +9,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 PKG = HERE.parent
-BIN = HERE / "keyringnative-bin"
+BIN = HERE / "keyring-bin"
 
 
 def _run(args: list[str], env_extra: dict[str, str]) -> str:
@@ -21,10 +21,10 @@ def _run(args: list[str], env_extra: dict[str, str]) -> str:
 
 
 def _interpreted(store: str, extra: dict[str, str] | None = None) -> str:
-    env = {"PYTHONPATH": str(PKG), "KEYRINGNATIVE_STORE": store}
+    env = {"PYTHONPATH": str(PKG), "KEYRING_STORE": store}
     if extra:
         env.update(extra)
-    return _run([sys.executable, "-m", "keyringnative"], env)
+    return _run([sys.executable, "-m", "keyring"], env)
 
 
 def _compiled(store: str, extra: dict[str, str] | None = None) -> str:
@@ -34,8 +34,8 @@ def _compiled(store: str, extra: dict[str, str] | None = None) -> str:
 
         prog = Path(tempfile.mkdtemp(prefix="krprog_")) / "keyringprog"
         prog.mkdir()
-        shutil.copytree(PKG / "keyringnative", prog / "keyringnative")
-        shutil.copy(PKG / "keyringnative" / "__main__.py", prog / "__main__.py")
+        shutil.copytree(PKG / "keyring", prog / "keyring")
+        shutil.copy(PKG / "keyring" / "__main__.py", prog / "__main__.py")
         subprocess.run(
             [
                 sys.executable,
@@ -53,7 +53,7 @@ def _compiled(store: str, extra: dict[str, str] | None = None) -> str:
             capture_output=True,
             timeout=900,
         )
-    env = {"KEYRINGNATIVE_STORE": store}
+    env = {"KEYRING_STORE": store}
     if extra:
         env.update(extra)
     return _run([str(BIN)], env)
@@ -76,7 +76,7 @@ def test_compiled_byte_identical() -> None:
 
 
 def test_env_override_both_worlds() -> None:
-    extra = {"KEYRINGNATIVE_PASSWORD_ENVSVC": "injected-token"}
+    extra = {"KEYRING_PASSWORD_ENVSVC": "injected-token"}
     py_out = _interpreted(str(HERE / "store-c"), extra)
     bin_out = _compiled(str(HERE / "store-d"), extra)
     assert "env-override: set" in py_out
