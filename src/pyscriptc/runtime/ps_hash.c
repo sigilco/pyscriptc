@@ -478,13 +478,16 @@ static void ps_sha_init_dispatch(void) {
     }
 #endif
 #elif defined(PS_HASH_X86_64)
-    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
-    if (__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) {
-        if (ebx & (1u << 29)) {
-            ps_sha256_blocks_active = ps_sha256_blocks_x86_ni;
-            return;
-        }
-    }
+    /* The x86 SHA-NI block function is disabled: the network receipt lane
+       (the only fleet coverage that executes on SHA-NI hardware - the dev
+       fleet has no SHA-NI and the unit shards are ARM) proved the digest
+       it computes is wrong, and the probe pinning PYSC_SHA_PORTABLE went
+       green the moment the hardware path stopped running. The audit found
+       the implementation structurally faithful to the canonical reference,
+       so the defect wants hardware to chase - until a SHA-NI-equipped
+       machine can run the vectors, correctness beats acceleration and
+       every x86 target takes the portable path. Issue #1990. */
+    (void)ps_sha256_blocks_x86_ni;
 #endif
     ps_sha256_blocks_active = ps_sha256_blocks_portable;
 }
