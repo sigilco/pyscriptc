@@ -3,9 +3,6 @@
 list element type of Catalog.rows. See __main__.py for the contract.
 """
 
-from typing import List
-
-
 class Row:
     name: str
     url: str
@@ -16,7 +13,7 @@ class Row:
 
 
 class Catalog:
-    rows: List[Row]
+    rows: list[Row]
 
     def __init__(self) -> None:
         self.rows = []
