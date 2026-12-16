@@ -309,10 +309,25 @@ class Terminal:
         pass
 
     def backspace(self) -> None:
-        if self.cursor_x > 0:
+        # xterm semantics: BS clears the pending wrap and steps back from
+        # the visible margin cell - a pending wrap sits at cursor_x == cols,
+        # so the step lands one before the margin. BS never wraps backwards.
+        if self.cursor_x >= self.cols:
+            self.cursor_x = self.cols - 2 if self.cols > 1 else 0
+        elif self.cursor_x > 0:
             self.cursor_x -= 1
 
     def tab(self) -> None:
+        if self.cursor_x >= self.cols and self.wraparound:
+            # HT at the pending margin wraps to the first column of the
+            # next line and stops there (xterm) instead of jumping on to
+            # the next stop.
+            self.cursor_x = 0
+            if self.cursor_y == self.margin_bottom:
+                self._scroll_up(self.margin_top, self.margin_bottom)
+            elif self.cursor_y < self.rows - 1:
+                self.cursor_y += 1
+            return
         x: int = self.cursor_x + 1
         found: int = -1
         for stop in self.tabstops:
@@ -325,6 +340,10 @@ class Terminal:
             self.cursor_x = self.cols - 1
 
     def linefeed(self) -> None:
+        # A vertical move clears the pending wrap (xterm): the clamped
+        # margin cell takes the next printable instead of wrapping again.
+        if self.cursor_x >= self.cols:
+            self.cursor_x = self.cols - 1
         if self.cursor_y == self.margin_bottom:
             self._scroll_up(self.margin_top, self.margin_bottom)
         elif self.cursor_y < self.rows - 1:
@@ -342,12 +361,22 @@ class Terminal:
         self.charset_active = 0
 
     def index(self) -> None:
+        if self.cursor_x >= self.cols:
+            self.cursor_x = self.cols - 1
         if self.cursor_y == self.margin_bottom:
             self._scroll_up(self.margin_top, self.margin_bottom)
         elif self.cursor_y < self.rows - 1:
             self.cursor_y += 1
 
+    def nel(self) -> None:
+        # NEL is the index plus the carriage return, independent of the
+        # newline mode (ECMA-48 8.3.86) - ESC E is not a synonym for LF.
+        self.index()
+        self.cursor_x = 0
+
     def reverse_index(self) -> None:
+        if self.cursor_x >= self.cols:
+            self.cursor_x = self.cols - 1
         if self.cursor_y == self.margin_top:
             self._scroll_down(self.margin_top, self.margin_bottom)
         elif self.cursor_y > 0:
@@ -485,7 +514,8 @@ class Terminal:
         # no zero-width or wide glyphs - the parser only ever passes
         # printable ASCII here); anything exotic flushes through the
         # per-char path.
-        if not self.use_utf8 or self.insert_mode:
+        active_set: str = self.g0_charset if self.charset_active == 0 else self.g1_charset
+        if not self.use_utf8 or self.insert_mode or active_set == "decsg":
             for ch in run:
                 self.draw(ch)
             return
@@ -527,10 +557,12 @@ class Terminal:
         # DEC special graphics translation for the G0/G1 active set,
         # only when the terminal is in a non-utf8 charset mode.
         out: str = ch
-        if not self.use_utf8:
-            active: str = self.g0_charset if self.charset_active == 0 else self.g1_charset
-            if active == "decsg":
-                out = _translate_decsg(ch)
+        # DEC special graphics translation follows the active G0/G1 set in
+        # every encoding mode: xterm honors it in UTF-8 mode too, and the
+        # ncurses acs borders rely on exactly that.
+        active: str = self.g0_charset if self.charset_active == 0 else self.g1_charset
+        if active == "decsg":
+            out = _translate_decsg(ch)
 
         w: int = wcwidth(ord(out[0]))
         if w == 0 and out != " ":
@@ -597,7 +629,12 @@ class Terminal:
 
     def cursor_back(self, count: int) -> None:
         n: int = count if count > 0 else 1
-        self.cursor_x = max(0, self.cursor_x - n)
+        x: int = self.cursor_x
+        if x >= self.cols:
+            # The pending wrap sits one past the margin; relative moves
+            # count from the margin cell itself (xterm).
+            x = self.cols - 1
+        self.cursor_x = max(0, x - n)
 
     def cursor_down1(self, count: int) -> None:
         self.cursor_down(count)

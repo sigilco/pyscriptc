@@ -18,7 +18,7 @@ manuals, and the xterm control sequences document:
 - charset designation only applies when not in UTF-8 mode
 """
 
-from .control import BEL, CSI_C1, ESC, OSC_C1, SI, SO, SP
+from .control import BEL, CSI_C1, ESC, OSC_C1, SP
 from .terminal import Terminal
 
 # The dispatch tables live in the module they serve: with the
@@ -42,7 +42,7 @@ _BASIC = {
 _ESCAPE = {
     "c": "reset",
     "D": "index",
-    "E": "linefeed",
+    "E": "nel",
     "M": "reverse_index",
     "H": "set_tab_stop",
     "7": "save_cursor",
@@ -199,8 +199,9 @@ class Parser:
             self._select_other_charset(ch)
             self.state = STATE_GROUND
         elif st == STATE_CHARSET_DESIGNATE:
-            if not self.use_utf8:
-                self.listener.define_charset(ch, mode=self._charset_mode)
+            # xterm honors designation in UTF-8 mode too - the ncurses acs
+            # border path depends on it.
+            self.listener.define_charset(ch, mode=self._charset_mode)
             self.state = STATE_GROUND
         elif st == STATE_CSI_DOLLAR:
             self.state = STATE_GROUND
@@ -216,8 +217,6 @@ class Parser:
             self.osc_code = ""
             self.osc_escaped = False
         elif ch in self._t_basic:
-            if (ch == SI or ch == SO) and self.use_utf8:
-                return
             self._invoke0(self._t_basic.get(ch, "debug"))
         elif ch not in NUL_OR_DEL:
             self.listener.draw(ch)
@@ -341,6 +340,8 @@ class Parser:
             listener_obj.index()
         elif event == "reverse_index":
             listener_obj.reverse_index()
+        elif event == "nel":
+            listener_obj.nel()
         elif event == "set_tab_stop":
             listener_obj.set_tab_stop()
         elif event == "save_cursor":

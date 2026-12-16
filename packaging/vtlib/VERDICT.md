@@ -138,3 +138,32 @@ landed in #1941, so the tables now live in the modules they serve -
 `parser.py` holds the dispatch tables, `terminal.py` the DEC
 special-graphics table - and the leaf module is retired. The package is
 back to its natural written shape.
+
+## xterm-differential conformance (2026-12-16)
+
+`tests/conformance/` pins a 52-case corpus whose golden screen states
+were captured from xterm/headless (the reference implementation): wrap
+at the margin, the pending-wrap interaction with every control class
+(CR, LF, BS, TAB, IND, NEL, RI, CHA, CUP, CUF, CUB), scroll regions
+including the one-row edge, insert mode, erase variants, DECSG charset
+designation and SI/SO switching, wide glyphs at the margin, combining
+characters, DECALN, origin mode, NUL/DEL noise. Building the corpus
+surfaced and fixed five genuine divergences from xterm semantics:
+
+- NEL (ESC E) was a plain linefeed; it is the index plus the carriage
+  return regardless of newline mode (ECMA-48 8.3.86).
+- vertical moves (LF, IND, RI) did not clear the pending wrap, so a
+  printable after a wrapped line plus LF re-wrapped instead of
+  overwriting the margin cell.
+- backspace at the pending margin stepped to the wrong cell and never
+  clears the wrap backwards.
+- horizontal cursor-back counted the pending position one past the
+  margin instead of from the margin cell; TAB at the pending margin
+  wraps to the next line's first column.
+- charset designation and SI/SO were swallowed in UTF-8 mode, so the
+  DEC special-graphics translation never fired - the ncurses acs
+  border path. xterm honors designation in UTF-8 mode; vtlib now does
+  the same in both the interpreter and the parser gates.
+
+`tests/test_xterm_conformance.py` holds the corpus green in the
+interpreted package and byte-identical compiled over the whole corpus.
