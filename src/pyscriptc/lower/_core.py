@@ -869,6 +869,81 @@ def _declared_globals(body: list[ast.stmt]) -> set[str]:
     return names
 
 
+def global_after_use_violation(body: list[ast.stmt]) -> tuple[str, ast.Global, str] | None:
+    """The first `global` declaration CPython rejects as a SyntaxError (#1871).
+
+    CPython refuses `global x` when the name was assigned or used earlier in
+    the same scope ("name 'x' is assigned to/used prior to global
+    declaration"). The native pipeline resolved the name statically instead,
+    silently diverging. The scan walks the body in source order; nested
+    function, lambda, class and comprehension bodies are their own scopes
+    under CPython's symtable, so only their enclosing-evaluated parts count:
+    decorators, defaults, bases and the outermost comprehension iterable.
+    """
+    seen_store: set[str] = set()
+    seen_load: set[str] = set()
+    violation: tuple[str, ast.Global, str] | None = None
+
+    def scan(node: ast.AST) -> None:
+        nonlocal violation
+        if violation is not None or isinstance(node, (str, int, bytes)):
+            return
+        if isinstance(node, ast.Global):
+            for name in node.names:
+                if name in seen_store:
+                    violation = (name, node, "assigned to before global declaration")
+                    return
+                if name in seen_load:
+                    violation = (name, node, "used prior to global declaration")
+                    return
+            return
+        if isinstance(node, ast.Name):
+            if isinstance(node.ctx, (ast.Store, ast.Del)):
+                seen_store.add(node.id)
+            else:
+                seen_load.add(node.id)
+            return
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            seen_store.add(node.name)
+            for dec in node.decorator_list:
+                scan(dec)
+            scan(node.args)
+            return
+        if isinstance(node, ast.ClassDef):
+            seen_store.add(node.name)
+            for dec in node.decorator_list:
+                scan(dec)
+            for base in node.bases:
+                scan(base)
+            for keyword in node.keywords:
+                scan(keyword.value)
+            return
+        if isinstance(node, ast.Lambda):
+            scan(node.args)
+            return
+        if isinstance(node, ast.arguments):
+            for default in node.defaults:
+                scan(default)
+            for default in node.kw_defaults:
+                if default is not None:
+                    scan(default)
+            return
+        if isinstance(node, (ast.ListComp, ast.SetComp, ast.GeneratorExp, ast.DictComp)):
+            if node.generators:
+                scan(node.generators[0].iter)
+            return
+        for child in ast.iter_child_nodes(node):
+            scan(child)
+            if violation is not None:
+                return
+
+    for stmt in body:
+        scan(stmt)
+        if violation is not None:
+            break
+    return violation
+
+
 def _body_bound_names(stmt: ast.stmt) -> set[str]:
     """The names a function or class body binds itself.
 

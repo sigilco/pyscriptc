@@ -53,6 +53,7 @@ from pyscriptc.lower._core import (
     _type_kind,
     _type_rt,
     _uses_temp_names,
+    global_after_use_violation,
     module_needs_slot,
 )
 from pyscriptc.lower._coro_adapter import coro_module  # noqa: F401  # moved-verbatim import
@@ -2603,6 +2604,20 @@ def lower_source(
     # of registration decorators, ahead of the lowering so the mutations
     # splice as ordinary module-init statements (issue #1774).
     fold_class_decorators(tree)
+    # `global` after use: CPython raises SyntaxError, so the native pipeline
+    # refuses the program instead of statically resolving the name (issue
+    # #1871). One ordered scan per function body, before any lowering.
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+            violation = global_after_use_violation(list(node.body))
+            if violation is not None:
+                name, global_node, kind = violation
+                raise Fence(
+                    "PS2002",
+                    f"name '{name}' is {kind}: a SyntaxError in CPython",
+                    span_of(global_node, filename),
+                    node.name,
+                )
     if timings is not None:
         timings["parse"] = round((time.perf_counter() - started) * 1000.0, 3)
     # boxed:begin
