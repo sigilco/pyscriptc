@@ -1,0 +1,25 @@
+line00
+line01
+line02
+line03
+line07
+line08
+line09
+line10
+line11
+line12
+line13
+line14
+
+
+after
+line15
+line16
+line17
+line18
+line19
+
+
+
+
+cursor x=5 y=14
