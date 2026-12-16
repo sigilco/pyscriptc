@@ -1,4 +1,4 @@
-"""keyringnative: the compile-native credential store, both worlds.
+"""keyring: the compile-native credential store, both worlds.
 
 The keyring API surface the publishing tools actually use — twine and
 poetry consume exactly four verbs keyed by (service, username):
@@ -8,12 +8,12 @@ debugging and lowers unmodified through pyscriptc.
 
 Backend resolution is closed-world by design:
 
-1. Environment override: KEYRINGNATIVE_PASSWORD_<SERVICE> (service
+1. Environment override: KEYRING_PASSWORD_<SERVICE> (service
    uppercased, non-alphanumerics folded to _) answers get_password for
    any username under that service — the CI publishing shape, where the
    token is injected as a secret env var and no store file exists.
-2. The file store: a flat tab-separated file at $KEYRINGNATIVE_STORE,
-   or ~/.local/share/keyringnative/store by default, written with 0600
+2. The file store: a flat tab-separated file at $KEYRING_STORE,
+   or ~/.local/share/keyring/store by default, written with 0600
    permissions — the keyrings.alt file-backend shape, which is what
    headless publishing uses in practice.
 
@@ -37,13 +37,13 @@ class Credential:
 
 
 def _store_path() -> str:
-    override = os.environ.get("KEYRINGNATIVE_STORE")
+    override = os.environ.get("KEYRING_STORE")
     if override:
         return override
     home = os.environ.get("HOME")
     if not home:
         home = "."
-    return home + "/.local/share/keyringnative/store"
+    return home + "/.local/share/keyring/store"
 
 
 def _env_key(service: str) -> str:
@@ -53,7 +53,7 @@ def _env_key(service: str) -> str:
             out += ch
         else:
             out += "_"
-    return "KEYRINGNATIVE_PASSWORD_" + out
+    return "KEYRING_PASSWORD_" + out
 
 
 def _read_rows(path: str) -> list[list[str]]:

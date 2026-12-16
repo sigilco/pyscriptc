@@ -1,7 +1,7 @@
 # twinenative: the publishing-lane verdict
 
 The outreach doc's lane 3 named poetry/twine as keyring-blocked. With
-keyringnative answering the credential surface, the remaining question was
+keyring answering the credential surface, the remaining question was
 twine's actual core: does the upload flow compile native? **Yes - the
 whole pipeline compiles and the upload wire is byte-identical in both
 worlds against a capture server: same multipart body, same field order,

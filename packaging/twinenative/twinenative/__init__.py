@@ -7,7 +7,7 @@ Every element is a pure typed transform or an already-lowered lane
 (zipfile/tarfile archives, urllib POST), so the whole core compiles
 native - and the same file runs under CPython for debugging.
 
-Credential resolution rides keyringnative's closed-world backends; the
+Credential resolution rides keyring's closed-world backends; the
 receipt harness injects the password through the environment override,
 which is the CI publishing shape anyway.
 """

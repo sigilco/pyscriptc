@@ -1,4 +1,4 @@
-# keyringnative: the twine/poetry credential-lane verdict
+# keyring: the twine/poetry credential-lane verdict
 
 The outreach doc's lane 3 named keyring as the blocker for the poetry/twine
 publishing receipts. The question: what does the keyring API surface those
@@ -19,14 +19,14 @@ injects tokens as environment secrets.
 
 ## The package shape
 
-`keyringnative` answers the four verbs in pure Python, closed-world backend
+`keyring` answers the four verbs in pure Python, closed-world backend
 resolution:
 
-1. **Environment override**: `KEYRINGNATIVE_PASSWORD_<SERVICE>` (service
+1. **Environment override**: `KEYRING_PASSWORD_<SERVICE>` (service
    uppercased, non-alphanumerics folded to `_`) answers reads for any
    username under the service — the CI publishing shape.
-2. **File store**: a flat tab-separated file at `$KEYRINGNATIVE_STORE` or
-   `~/.local/share/keyringnative/store`, written with 0600 permissions —
+2. **File store**: a flat tab-separated file at `$KEYRING_STORE` or
+   `~/.local/share/keyring/store`, written with 0600 permissions —
    the keyrings.alt file-backend shape headless publishing already uses.
 
 Same file runs under CPython for debugging and lowers unmodified through
