@@ -584,3 +584,29 @@ def test_assess_bench_no_entry_discovery_hint(tmp_path: Path, capsys: pytest.Cap
     assert "no compilable entry point" in text_out
     assert "no entry point discovered" in text_out
     assert "__main__" in text_out
+
+
+def test_assess_exclude_drops_the_fixture_tree(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """The exclude flag exists because a raw run measures whatever the tree
+    carries: fixture venvs, vendored test data, generated code - none of it
+    the app. Dropping the directory must change the verdict exactly as if
+    the files were absent."""
+    app = tmp_path / "app"
+    (app / "tests" / "fixtures").mkdir(parents=True)
+    (app / "main.py").write_text("def run() -> int:\n    return 1\n", encoding="utf-8")
+    (app / "tests" / "fixtures" / "blob.py").write_text(
+        "import ctypes\n\n\ndef nope() -> None:\n    ctypes.CDLL('x')\n", encoding="utf-8"
+    )
+
+    code = cli.main(["assess", str(app), "--json"])
+    assert code == 0
+    data = json.loads(capsys.readouterr().out)
+    assert len(data["files"]) == 2
+    assert data["summary"]["shares"]["native"] < 1.0
+
+    code = cli.main(["assess", str(app), "--json", "--exclude", "tests"])
+    assert code == 0
+    data = json.loads(capsys.readouterr().out)
+    assert data["summary"]["shares"]["native"] == 1.0
+    assert len(data["files"]) == 1
+    assert data["files"][0]["file"].endswith("main.py")

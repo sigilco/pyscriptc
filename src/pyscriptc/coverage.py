@@ -330,14 +330,22 @@ def _empty_module(target: Path) -> dict[str, Any]:
 
 
 def _lower(
-    target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None
+    target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None, exclude: frozenset[Path] | None = None
 ) -> tuple[dict[str, Any], list[str], list[dict[str, Any]], list[dict[str, Any]]]:
     from pyscriptc.config import load_config
 
     config = load_config(target)
     if target.is_dir():
         excluded, failures = _unusable_files(target)
-        exclude = frozenset(excluded) if excluded else None
+        # lower_directory's drop list is exact file paths, so a user-given
+        # exclude directory expands to the files under it here.
+        expanded: set[Path] = set(excluded)
+        for item in exclude or ():
+            if item.is_dir():
+                expanded.update(item.rglob("*.py"))
+            else:
+                expanded.add(item)
+        exclude = frozenset(expanded) if expanded else None
         unit_failures: list[dict[str, Any]] = []
         module, _ = lower_directory(
             target, bridge=bridge, ffi=ffi, config=config, exclude=exclude, unit_failures=unit_failures
@@ -447,7 +455,9 @@ def _wheel_map(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return mapping
 
 
-def build_report(target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None) -> dict[str, Any]:
+def build_report(
+    target: Path, bridge: Any = None, ffi: list[FfiManifest] | None = None, exclude: frozenset[Path] | None = None
+) -> dict[str, Any]:
     """The coverage report of a file or package tree.
 
     `ffi` holds the loaded extern manifests of the compile being measured, so
@@ -461,7 +471,7 @@ def build_report(target: Path, bridge: Any = None, ffi: list[FfiManifest] | None
     from pyscriptc.stdlib_queue import island_policy as _island_policy
 
     with _island_policy([], default=True):
-        module, files, failed_files, skipped_files = _lower(target, bridge, ffi)
+        module, files, failed_files, skipped_files = _lower(target, bridge, ffi, exclude)
     known = _dependency_map(target)
     sources: dict[str, str | None] = {}
     trees: dict[str, list[_Def]] = {}
