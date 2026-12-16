@@ -64,6 +64,7 @@ def canonical(case_path: str) -> str:
     t = Terminal(80, 24, 1000)
     p = Parser(t)
     p.feed(data)
+
     def fg_norm(v):
         if v == 0:
             return "d"
