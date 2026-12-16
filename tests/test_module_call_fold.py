@@ -145,7 +145,7 @@ def lookup() -> int:
     }
     root = tmp_path / "prog"
     _write(root, files)
-    comp = subprocess.run(
+    subprocess.run(
         [
             sys.executable,
             "-m",
