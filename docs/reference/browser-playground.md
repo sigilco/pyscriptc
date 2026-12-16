@@ -37,8 +37,8 @@ Textual LLVM emission lives in `pyscriptc.emit.llvm._emitter`; the host subproce
 `docs/superpowers/plans/browser-kernel-selfhost-inventory.json` is the machine-readable inventory for moving browser-kernel modules off the Pyodide compatibility plane.
 It is distilled from `pyscriptc assess src/pyscriptc --json --skip-check` by `packaging/wasm/build_selfhost_inventory.py` and filtered through the same inclusion and host-only exclusion rules as the browser compiler payload.
 
-The current inventory covers 121 kernel modules: 5 native-ready, 73 mixed, 42 compatibility-plane, and 1 empty package module.
-Across those modules, 941 of 2,334 assessed definitions are already native, while 1,393 definitions still carry at least one fence; the native-definition share is a progress measure, not a claim that the mixed modules can already self-compile.
+The current inventory covers 131 kernel modules: 7 native-ready, 79 mixed, 44 compatibility-plane, and 1 empty package module.
+Across those modules, 990 of 2,597 assessed definitions are already native, while 1,607 definitions still carry at least one fence; the native-definition share is a progress measure, not a claim that the mixed modules can already self-compile.
 The largest fence clusters are the restlower registry, coroutine lowering, ndarray emission/lowering, tuple keys, class lowering, and the main lowerer, so those are the kernel areas that gate meaningful WASM self-hosting rather than the already-excluded host toolchain plane.
 
 Regenerate the inventory after changing kernel module boundaries or retiring self-host fences:
