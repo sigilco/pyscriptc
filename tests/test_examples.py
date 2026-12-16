@@ -74,7 +74,24 @@ def test_route_label(tmp_path: Path) -> None:
 
 
 def test_hostname_matches_cpython(tmp_path: Path) -> None:
-    _run(tmp_path, "hostname.py", "hostname", "[]")
+    # The example islands its host probe, so the binary links the build
+    # host's libpython - the opt-in is the honest shape of a test-host run
+    # (issue #1994), the same pattern the rest probe follows.
+    source = EXAMPLES / "hostname.py"
+    got = run_cli(
+        "compile",
+        str(source),
+        "--allow-host-libpython",
+        "--run",
+        "--call",
+        "hostname",
+        "--args",
+        "[]",
+        "-o",
+        str(tmp_path / "hostname"),
+    )
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(source, "hostname", "[]")
 
 
 def test_wordcount_program_directory_matches_cpython(tmp_path: Path) -> None:
