@@ -64,9 +64,27 @@ def canonical(case_path: str) -> str:
     t = Terminal(80, 24)
     p = Parser(t)
     p.feed(data)
+    def fg_norm(v):
+        if v == 0:
+            return "d"
+        if v < 1000:
+            return "p" + str(v - 1)
+        if v < 2000000:
+            return "p" + str(v - 1000)
+        return "rgb" + str(v - 2000000)
+
     lines = []
     for y in range(24):
         lines.append(t.line_text(y))
+    for y in range(24):
+        parts = []
+        for x in range(80):
+            cell = t.cell(x, y)
+            bits = (1 if cell.bold() else 0) | (2 if cell.underscore() else 0) | (4 if cell.inverse() else 0)
+            if cell.fg != 0 or cell.bg != 0 or bits != 0:
+                parts.append(str(x) + "=" + fg_norm(cell.fg) + "/" + fg_norm(cell.bg) + "/" + str(bits))
+        if parts:
+            lines.append("@" + str(y) + " " + " ".join(parts))
     c = t.cursor()
     lines.append("cursor x=" + str(c.x) + " y=" + str(c.y))
     return "\n".join(lines)

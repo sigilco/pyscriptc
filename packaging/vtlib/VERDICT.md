@@ -141,7 +141,7 @@ back to its natural written shape.
 
 ## xterm-differential conformance (2026-12-16)
 
-`tests/conformance/` pins a 52-case corpus whose golden screen states
+`tests/conformance/` pins a 64-case corpus whose golden screen states
 were captured from xterm/headless (the reference implementation): wrap
 at the margin, the pending-wrap interaction with every control class
 (CR, LF, BS, TAB, IND, NEL, RI, CHA, CUP, CUF, CUB), scroll regions
@@ -164,6 +164,14 @@ surfaced and fixed five genuine divergences from xterm semantics:
   DEC special-graphics translation never fired - the ncurses acs
   border path. xterm honors designation in UTF-8 mode; vtlib now does
   the same in both the interpreter and the parser gates.
+- blank fills did not carry the current background (BCE semantics):
+  erase-in-line/display, scroll fills, and insert/delete blanks now
+  paint the current SGR background the way xterm does.
+
+The corpus then widened from text-plus-cursor to full attribute
+comparison (foreground, background, bold/underline/inverse per cell)
+and grew to 64 cases with 256-palette colors, partial resets, and BCE
+scroll fills - all matching xterm.
 
 `tests/test_xterm_conformance.py` holds the corpus green in the
 interpreted package and byte-identical compiled over the whole corpus.

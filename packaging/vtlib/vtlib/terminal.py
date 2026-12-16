@@ -283,10 +283,13 @@ class Terminal:
         self.attrs[i] = self.cur_attrs
 
     def _blank(self, x: int, y: int) -> None:
+        # BCE: blank fills carry the current background with the default
+        # foreground and no attrs (xterm), so erase/scroll fills under an
+        # active SGR background paint the row in that color.
         i: int = self._idx(x, y)
         self.chars[i] = " "
         self.fgs[i] = _DEFAULT_FG
-        self.bgs[i] = _DEFAULT_BG
+        self.bgs[i] = self.cur_bg
         self.attrs[i] = 0
 
     def _blank_row(self, y: int, x0: int, x1: int) -> None:
@@ -295,11 +298,12 @@ class Terminal:
         # cell through _blank/_idx - the per-cell method calls were over half
         # the feed time of a scrolling workload (issue #1947).
         base: int = self.rowmap[y] * self.cols
+        bg: int = self.cur_bg
         for x in range(x0, x1):
             i: int = base + x
             self.chars[i] = " "
             self.fgs[i] = _DEFAULT_FG
-            self.bgs[i] = _DEFAULT_BG
+            self.bgs[i] = bg
             self.attrs[i] = 0
         self._touch(y)
 
