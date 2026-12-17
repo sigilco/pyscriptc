@@ -346,3 +346,28 @@ def test_bytes_constructor_shapes_match_cpython(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_bytes_of_tuple_matches_cpython(tmp_path: Path) -> None:
+    # bytes(tuple-of-int) unrolls the positional fields into the same list
+    # the list form builds: the argument evaluates exactly once, in order.
+    _oracle(
+        tmp_path,
+        "bytestuple.py",
+        "\n".join(
+            [
+                "def make() -> tuple[int, int]:",
+                '    print("evaluated")',
+                "    return (68, 69)",
+                "",
+                "",
+                "def run() -> int:",
+                "    t: tuple[int, int, int] = (70, 71, 72)",
+                "    print(bytes(t).decode())",
+                "    print(bytes(make()).decode())",
+                "    print(bytes((65, 66, 67)).decode(), len(bytes([68, 69])))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
