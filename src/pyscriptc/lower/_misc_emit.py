@@ -228,6 +228,31 @@ class MiscEmitMixin:
             return name, found["type"]
         return None
 
+    def _fill_multiply(self, node: ast.expr) -> tuple[ast.expr, ast.expr, bool] | None:
+        """The `[v] * k` fill shape: a single-element list literal times any
+        expression, either operand order. Returns (element, count, elt_first)
+        where elt_first records the binop's own evaluation order, or None when
+        the shape does not match."""
+        if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Mult):
+            return None
+
+        def one_element_list(candidate: ast.expr) -> ast.expr | None:
+            if (
+                isinstance(candidate, ast.List)
+                and len(candidate.elts) == 1
+                and not isinstance(candidate.elts[0], ast.Starred)
+            ):
+                return candidate.elts[0]
+            return None
+
+        left_list = one_element_list(node.left)
+        if left_list is not None:
+            return left_list, node.right, True
+        right_list = one_element_list(node.right)
+        if right_list is not None:
+            return right_list, node.left, False
+        return None
+
     def _setitem(self, stmt: ast.Assign, span: dict[str, Any]) -> dict[str, Any]:
         target = stmt.targets[0]
         assert isinstance(target, ast.Subscript)
@@ -252,6 +277,38 @@ class MiscEmitMixin:
                 self.fail(target, "PS2002", "slice assignment targets a list")
             if slc.step is not None:
                 self.fail(target, "PS2002", "slices are not lowered")
+            fill = self._fill_multiply(stmt.value)
+            if fill is not None:
+                # `xs[a:b] = [v] * k`: emit a direct fill instead of
+                # materializing the multiply and copying it back out - the
+                # measured compiled cost of the materialization is ~20x the
+                # splice it feeds (issue #2059). Operands evaluate in the
+                # binop's own order so side effects observe the same sequence.
+                elt_node, count_node, elt_first = fill
+                if elt_first:
+                    elt = self._expr(elt_node, container["type"]["elem"])
+                    count = self._expr(count_node, {"kind": "int"})
+                else:
+                    count = self._expr(count_node, {"kind": "int"})
+                    elt = self._expr(elt_node, container["type"]["elem"])
+                if _node_type_kind(count) != "int":
+                    self.fail(stmt, "PS1003", "slice assignment takes a list of the same element type")
+                self._expect(stmt, elt["type"], container["type"]["elem"], "list item")
+                start, has_start = self._slice_bound(slc.lower, span)
+                stop, has_stop = self._slice_bound(slc.upper, span)
+                flags = [
+                    _const_flag_node(has_start, span),
+                    _const_flag_node(has_stop, span),
+                ]
+                call = self._abi_call(
+                    "builtins",
+                    "list.fillsplice",
+                    [container, start, stop, *flags, elt, count],
+                    {"kind": "none"},
+                    "ps_seq_fill_splice",
+                    span,
+                )
+                return _expr_node(call, span)
             value = self._expr(stmt.value)
             if _node_type_kind(value) != "list" or not types_equal(value["type"]["elem"], container["type"]["elem"]):
                 self.fail(stmt, "PS1003", "slice assignment takes a list of the same element type")

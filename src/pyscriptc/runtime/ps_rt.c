@@ -3757,6 +3757,57 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
     ps_seq_index_invalidate(s);
 }
 
+void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, void *cell, int64_t count) {
+    /* `xs[a:b] = [v] * k` without materializing the multiply: the splice
+       semantics of ps_seq_splice with the source generated in place. List
+       multiply shallow-copies the same object into every slot, so filling
+       the cell bytes into each slot is exactly the materialized behavior
+       (issue #2059). */
+    int64_t lo = 0;
+    int64_t hi = 0;
+    ps_slice_bounds(s->len, start, stop, has_start, has_stop, &lo, &hi);
+    int64_t add = count > 0 ? count : 0;
+    int64_t drop = hi - lo;
+    int64_t len = s->len - drop + add;
+    if (len > s->cap) {
+        int64_t cap = s->cap == 0 ? 4 : s->cap;
+        while (cap < len) {
+            cap *= 2;
+        }
+        if ((uint64_t)cap > UINT64_MAX / (uint64_t)s->elem) {
+            ps_raise_code(PS_OVERFLOW);
+        }
+        void *data = realloc(s->data, (size_t)cap * (size_t)s->elem);
+        if (data == NULL) {
+            abort();
+        }
+        s->data = data;
+        s->cap = cap;
+    }
+    if (drop != add) {
+        memmove(
+            (char *)s->data + (size_t)(lo + add) * (size_t)s->elem,
+            (char *)s->data + (size_t)hi * (size_t)s->elem,
+            (size_t)(s->len - hi) * (size_t)s->elem
+        );
+    }
+    if (add > 0) {
+        char *dst = (char *)s->data + (size_t)lo * (size_t)s->elem;
+        memcpy(dst, cell, (size_t)s->elem);
+        /* Exponential fill: one element is in place, so double it - log2(add)
+           copies of growing size instead of add fixed-cost memcpy calls. The
+           copy never overlaps: chunk is at most the already-filled length. */
+        int64_t copied = 1;
+        while (copied < add) {
+            int64_t chunk = copied < add - copied ? copied : add - copied;
+            memcpy(dst + (size_t)copied * (size_t)s->elem, dst, (size_t)chunk * (size_t)s->elem);
+            copied += chunk;
+        }
+    }
+    s->len = len;
+    ps_seq_index_invalidate(s);
+}
+
 static int ps_ascii_space(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
