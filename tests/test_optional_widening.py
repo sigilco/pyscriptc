@@ -117,3 +117,35 @@ def test_nested_none_arms_run_matches_cpython(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
     assert got.stdout.strip() == "-295"
+
+
+def test_inference_derived_optional_dict_values_run_matches_cpython(tmp_path: Path) -> None:
+    # The checker's join of a mixed int/None dict literal reaches lowering as
+    # a factsbridge type, not an annotation. The optional class it spells must
+    # be the registered canonical one - the `__opt_` shape crashed emission
+    # with a bare KeyError because nothing ever declared it.
+    path = write_case(
+        tmp_path,
+        "opt_infer_dict.py",
+        "\n".join(
+            [
+                "def probe() -> int:",
+                "    d = {\"a\": 1, \"b\": None}",
+                "    total = 0",
+                "    if d[\"a\"] is not None:",
+                "        total += 100",
+                "    if d[\"b\"] is None:",
+                "        total += 10",
+                "    e = {\"x\": 2}",
+                "    if e[\"x\"] is not None:",
+                "        total += 1",
+                "    return total",
+                "",
+            ]
+        ),
+    )
+    out = str(tmp_path / "opt_infer_dict")
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    assert got.stdout.strip() == "111"
