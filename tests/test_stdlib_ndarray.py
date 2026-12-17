@@ -2494,3 +2494,35 @@ def test_stack_matches_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_tolist_nests_to_full_rank(tmp_path: Path) -> None:
+    """tolist nests to the full rank: a 3-D array answers the list of
+    lists of lists numpy does, the leaf row cells in the dtype width."""
+    numpy = pytest.importorskip("numpy")
+    expected_lines = [
+        str(numpy.array([1, 2, 3, 4, 5, 6, 7, 8], dtype=numpy.int32).reshape(2, 2, 2).tolist()),
+        str(numpy.array([1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]).reshape(2, 2, 2).tolist()),
+        str(numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2).tolist()),
+        str(numpy.array([1, 2, 3], dtype=numpy.int32).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_tolist3d.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    m = np.array('int32', [1, 2, 3, 4, 5, 6, 7, 8]).reshape([2, 2, 2])",
+                "    print(m.tolist())",
+                "    f = np.array('float64', [1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5]).reshape([2, 2, 2])",
+                "    print(f.tolist())",
+                "    print(np.array('int32', [1, 2, 3, 4]).reshape([2, 2]).tolist())",
+                "    print(np.array('int32', [1, 2, 3]).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

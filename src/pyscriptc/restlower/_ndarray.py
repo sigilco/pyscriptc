@@ -1384,9 +1384,7 @@ def _tolist(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
         elem = {"kind": "bool"}
     else:
         elem = {"kind": "float"}
-    out: dict[str, Any]
-    if _ndim_of(recv["type"]) <= 1:
-        out = {"kind": "list", "elem": elem}
-    else:
-        out = {"kind": "list", "elem": {"kind": "list", "elem": elem}}
+    out: dict[str, Any] = elem
+    for _ in range(max(1, _ndim_of(recv["type"]))):
+        out = {"kind": "list", "elem": out}
     return lo._abi_call("pyscriptc_ndarray", "tolist", [recv], out, "ps_nd_tolist", span)
