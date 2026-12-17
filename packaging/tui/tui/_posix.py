@@ -23,7 +23,7 @@ def enter_raw() -> None:
     # request is simply inert there.
     try:
         saved = termios.tcgetattr(0)
-    except OSError:
+    except (OSError, termios.error):
         return
     _state["saved"] = saved
     raw = termios.tcgetattr(0)
@@ -38,7 +38,7 @@ def exit_raw() -> None:
     if saved is not None:
         try:
             termios.tcsetattr(0, termios.TCSAFLUSH, saved)
-        except OSError:
+        except (OSError, termios.error):
             pass
 
 
