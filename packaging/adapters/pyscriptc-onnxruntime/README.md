@@ -22,4 +22,6 @@ linux+windows consume the official prebuilts (`python3 fetch_vendor.py`, pinned 
 
 ## Validation
 
-`python3 tests/test_two_worlds.py` — compile PASS, compiled run PASS, inference byte-identical both worlds on tiny.onnx (y = 2x), error paths (shape mismatch) surfacing as ValueError in both worlds.
+`python3 tests/test_two_worlds.py` — compile PASS, compiled run PASS, inference byte-identical both worlds. The receipts: tiny.onnx (y = 2x, the crossing), the two-layer Gemm/Relu classifier (multi-node), the mixed input_ids/scale model (i64 + multi-input), mnist-8 (a real published conv network) and the wide dtype model (f64/i32 multi-output).
+
+Setup for a fresh checkout: `python3 fetch_vendor.py` (the runtime library and headers), `sh build_shared.sh` (the ctypes twin's shared shim), then `ONNXIO_SHARED=$PWD/libort-shim.so python3 tests/test_two_worlds.py`. The compiled world needs no shim build — the ffi manifest links it statically.
