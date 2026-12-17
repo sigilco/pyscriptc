@@ -374,8 +374,10 @@ def test_fences_name_the_module() -> None:
 
 
 def test_fences_method_outside_subset() -> None:
+    # numpy's in-place `a.sort()` is the pin: the mutation story is its
+    # own slice, so the method stays outside the subset by design.
     _fence(
-        "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    a = np.zeros([2])\n    return a.argsort()\n",
+        "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    a = np.zeros([2])\n    a.sort()\n    return 0\n",
         "PS2001",
         "pyscriptc_ndarray",
     )
