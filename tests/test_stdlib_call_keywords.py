@@ -371,3 +371,74 @@ def test_bytes_of_tuple_matches_cpython(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_zip_strict_matches_cpython(tmp_path: Path) -> None:
+    # strict=True verifies at the loop's natural end, after partial iteration,
+    # with the positional range-compressed message table CPython spells.
+    _oracle(
+        tmp_path,
+        "zipstrict.py",
+        "\n".join(
+            [
+                "def probe(la: list[int], lb: list[int], lc: list[int]) -> None:",
+                "    try:",
+                "        for a, b, c in zip(la, lb, lc, strict=True):",
+                '            print("item", a, b, c)',
+                '        print("clean")',
+                "    except ValueError as e:",
+                '        print("err:", e)',
+                "",
+                "",
+                "def probe2(la: list[int], lb: list[int]) -> None:",
+                "    try:",
+                "        for a, b in zip(la, lb, strict=True):",
+                '            print("item2", a, b)',
+                '        print("clean2")',
+                "    except ValueError as e:",
+                '        print("err2:", e)',
+                "",
+                "",
+                "def run() -> int:",
+                "    probe2([1, 2], [3])",
+                "    probe2([1], [2, 3])",
+                "    probe([1], [1], [1, 2])",
+                "    probe([1], [1, 2], [1])",
+                "    probe([1, 2], [1], [1])",
+                "    probe([1, 2], [1, 2], [1])",
+                "    probe([1, 2], [1], [1, 2])",
+                "    probe([1], [1, 2], [1, 2])",
+                "    probe([1, 2, 3], [1, 2], [1])",
+                "    probe([1], [1, 2, 3], [1, 2])",
+                "    for a, b in zip([1, 2], [3, 4], strict=True):",
+                "        print(a, b)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_zip_strict_computed_flag_and_value_form(tmp_path: Path) -> None:
+    # The flag rides as a value so a computed bool works, and the iterator
+    # form of zip accepts the keyword the same way.
+    _oracle(
+        tmp_path,
+        "zipstrictval.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    pairs = zip([1, 2], [3, 4], strict=True)",
+                "    for p in pairs:",
+                "        print(p)",
+                "    flag = len([1]) > 0",
+                "    try:",
+                "        for a, b in zip([1, 2], [3], strict=flag):",
+                '            print("x", a, b)',
+                "    except ValueError as e:",
+                '        print("computed:", e)',
+                "    return 0",
+                "",
+            ]
+        ),
+    )

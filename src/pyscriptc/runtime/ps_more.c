@@ -398,6 +398,85 @@ int64_t ps_int_frombytes(int64_t blen, const char *b, int64_t olen, const char *
     return (int64_t)acc;
 }
 
+/* zip(strict=True): the post-loop length verification. The lowering hands
+   the lengths of every source as a list of int once the loop ends - the
+   exact point CPython's check runs, the exhaustion of the shortest. The
+   message table is positional: the first shorter argument is the subject
+   when a longer one precedes it, the first longer argument is the subject
+   otherwise, and the base compresses the consecutive equal-length run into
+   the hyphenated range CPython spells. */
+void ps_zip_strict_verify(PsSeq *lens, int64_t flag) {
+    if (!flag) {
+        return;
+    }
+    int64_t n = lens->len;
+    int64_t minlen = -1;
+    int64_t stop = -1;
+    int equal = 1;
+    for (int64_t i = 0; i < n; i++) {
+        int64_t len = *(int64_t *)ps_cell(lens, i);
+        if (minlen < 0 || len < minlen) {
+            minlen = len;
+        }
+    }
+    for (int64_t i = 0; i < n; i++) {
+        if (*(int64_t *)ps_cell(lens, i) != minlen) {
+            equal = 0;
+            break;
+        }
+    }
+    if (equal) {
+        return;
+    }
+    for (int64_t i = 0; i < n; i++) {
+        if (*(int64_t *)ps_cell(lens, i) == minlen) {
+            stop = i;
+            break;
+        }
+    }
+    /* the base run: the consecutive equal-minimal iterators starting at stop */
+    int64_t run_end = stop;
+    while (run_end + 1 < n && *(int64_t *)ps_cell(lens, run_end + 1) == minlen) {
+        run_end++;
+    }
+    char msg[256];
+    for (int64_t j = 0; j < n; j++) {
+        int64_t len = *(int64_t *)ps_cell(lens, j);
+        if (len == minlen) {
+            continue;
+        }
+        if (j < stop) {
+            if (stop == 1) {
+                snprintf(msg, sizeof(msg), "zip() argument %lld is shorter than argument 1", (long long)(stop + 1));
+            } else {
+                snprintf(
+                    msg,
+                    sizeof(msg),
+                    "zip() argument %lld is shorter than arguments 1-%lld",
+                    (long long)(stop + 1),
+                    (long long)stop
+                );
+            }
+        } else {
+            if (run_end == stop) {
+                snprintf(
+                    msg, sizeof(msg), "zip() argument %lld is longer than argument %lld", (long long)(j + 1), (long long)(stop + 1)
+                );
+            } else {
+                snprintf(
+                    msg,
+                    sizeof(msg),
+                    "zip() argument %lld is longer than arguments %lld-%lld",
+                    (long long)(j + 1),
+                    (long long)(stop + 1),
+                    (long long)(run_end + 1)
+                );
+            }
+        }
+        ps_raise_cstr(PS_VALUE, msg);
+    }
+}
+
 int64_t ps_int_is_integer(int64_t v) {
     (void)v;
     return 1;
