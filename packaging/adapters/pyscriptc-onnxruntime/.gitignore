@@ -1,0 +1,4 @@
+vendor/lib/
+vendor/include/*.h
+vendor/include/core/
+libort-shim.so
