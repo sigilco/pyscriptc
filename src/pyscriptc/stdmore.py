@@ -1652,6 +1652,10 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "is_dir": sig([], _B, "ps_path_isdir_p"),
         "is_symlink": sig([], _B, "ps_path_islink_p"),
         "is_absolute": sig([], _B, "ps_path_isabs_p"),
+        # open's row exists for routing only: the lowering special-cases
+        # every call (the mode picks TextIO or BytesIO), so the params and
+        # return here never bind.
+        "open": sig([], _S, "ps_path_open"),
         "read_text": sig([], _S, "ps_path_read_text"),
         "read_bytes": sig([], _BY, "ps_path_read_bytes"),
         "write_text": sig([_S], _I, "ps_path_write_text"),

@@ -1258,6 +1258,8 @@ class CallAttrMixin:
             return self._path_write_text(node, span, receiver)
         if class_name == "Path" and node.func.attr == "unlink" and node.keywords:
             return self._path_unlink(node, span, receiver)
+        if class_name == "Path" and node.func.attr == "open":
+            return self._path_open(node, span, receiver)
         if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
@@ -1309,6 +1311,82 @@ class CallAttrMixin:
         if _type_kind(size["type"]) != "int":
             self.fail(node, "PS1003", "read size is an int")
         return self._abi_call("io", f"{class_name}.read_n", [receiver, size], ret, "ps_io_read_n", span)
+
+    def _path_open(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`Path.open(mode, encoding=..., errors=..., newline=...)` is the
+        builtin open over the path the object carries. The mode word, codec
+        nibble and error bits are the same encoding the builtins open row
+        uses (restlower/_io.py); the runtime entries delegate to ps_io_open.
+        """
+        # The mode table and codec shifts mirror restlower/_io.py exactly;
+        # they encode the runtime's open-mode word, a stable ABI fact.
+        open_modes = {"r": 1, "w": 2, "rb": 3, "wb": 4, "a": 5, "ab": 6}
+        enc_shift = 4
+        err_shift = 8
+        open_errors = {"strict": 0, "replace": 1, "ignore": 2}
+        codecs = {"utf-8": 0, "utf8": 0, "ascii": 1, "latin-1": 2, "latin1": 2}
+        if len(node.args) > 1:
+            self.fail(node, "PS2003", "Path.open expects 0 or 1 positional argument(s)")
+        if any(kw.arg is None for kw in node.keywords):
+            self.fail(node, "PS2002", "**kwargs are not lowered")
+        mode_node: ast.expr | None = node.args[0] if node.args else None
+        codec = 0
+        errors = 0
+        encoding_seen = False
+        errors_seen = False
+        codec_expr: ast.expr | None = None
+        for kw in node.keywords:
+            if kw.arg == "encoding":
+                encoding_seen = True
+                found = codecs.get(kw.value.value) if isinstance(kw.value, ast.Constant) else None
+                if found is None:
+                    if not isinstance(kw.value, ast.Name):
+                        self.fail(kw, "PS2001", "Path.open encoding= is utf-8, ascii, or latin-1")
+                    codec_expr = kw.value
+                else:
+                    codec = found
+            elif kw.arg == "errors":
+                errors_seen = True
+                if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, str):
+                    self.fail(kw, "PS2001", "Path.open errors= takes a strict, replace, or ignore string literal")
+                found_errors = open_errors.get(kw.value.value.lower())
+                if found_errors is None:
+                    self.fail(kw, "PS2001", "Path.open errors= is strict, replace, or ignore")
+                errors = found_errors
+            elif kw.arg == "newline":
+                if not isinstance(kw.value, ast.Constant) or kw.value.value not in {"", "\n", None}:
+                    self.fail(kw, "PS2001", "Path.open newline= is the empty string; translation is not lowered")
+            elif kw.arg == "mode":
+                if mode_node is not None:
+                    self.fail(kw, "PS2003", "mode given more than once")
+                mode_node = kw.value
+            else:
+                self.fail(node, "PS2003", f"Path.open keyword {kw.arg} is not lowered")
+        mode = "r"
+        if mode_node is not None:
+            if not isinstance(mode_node, ast.Constant) or not isinstance(mode_node.value, str):
+                self.fail(node, "PS2001", "Path.open mode must be a string literal")
+            mode = mode_node.value
+        if mode not in open_modes:
+            self.fail(node, "PS2001", "Path.open mode is not lowered")
+        cls = "BytesIO" if "b" in mode else "TextIO"
+        if encoding_seen and "b" in mode:
+            self.fail(node, "PS2001", "binary mode doesn't take an encoding argument")
+        if errors_seen and "b" in mode:
+            self.fail(node, "PS2001", "binary mode doesn't take an errors argument")
+        if codec_expr is not None:
+            name = self._expr(codec_expr)
+            if type_key(name["type"]) != "str" and name["type"].get("kind") != "str":
+                self.fail(codec_expr, "PS2001", "Path.open encoding= is utf-8, ascii, or latin-1")
+            codec_value = self._abi_call("io", "codec", [name], {"kind": "int"}, "ps_io_codec", span)
+            code = _const_int(open_modes[mode], span)
+            err_value = _const_int(errors, span)
+            ret = {"kind": "class", "name": cls}
+            args = [receiver, code, codec_value, err_value]
+            return self._abi_call("pathlib", "Path.open", args, ret, "ps_path_open_enc", span)
+        code = _const_int(open_modes[mode] | (codec << enc_shift) | (errors << err_shift), span)
+        ret = {"kind": "class", "name": cls}
+        return self._abi_call("pathlib", "Path.open", [receiver, code], ret, "ps_path_open", span)
 
     def _path_read_text(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         if node.args:
