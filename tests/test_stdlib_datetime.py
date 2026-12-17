@@ -359,3 +359,30 @@ def test_strftime_time_of_day(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_print_and_str_of_the_datetime_family(tmp_path: Path) -> None:
+    # print(x) and str(x) of the datetime family are the isoformat spelling:
+    # the datetime with a space separator, the date and the time exactly,
+    # aware datetimes keeping the offset suffix (issue #1819).
+    _oracle(
+        tmp_path,
+        "print_str.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    print(datetime.datetime(2024, 1, 15, 10, 30))",
+                "    print(datetime.datetime(2024, 1, 15, 10, 30, 45, 123456))",
+                "    print(datetime.date(2024, 1, 15))",
+                "    print(datetime.time(10, 30, 45))",
+                "    print(datetime.datetime(2024, 1, 15, 10, 30).replace(tzinfo=datetime.timezone.utc))",
+                "    print(str(datetime.datetime(2024, 2, 3, 4, 5, 6)))",
+                "    d: datetime.datetime = datetime.datetime(2024, 1, 15, 10, 30)",
+                "    print(f'at {d}')",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

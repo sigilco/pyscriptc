@@ -1876,6 +1876,17 @@ class ExprMixin(ExprCompareMixin):
         if kind == "class":
             if expr["type"].get("name") == "Path":
                 return _builtin_call("str", [expr], {"kind": "str"}, span)
+            dtname = str(expr["type"].get("name"))
+            # str() of the datetime family is the isoformat spelling - the
+            # datetime with a space separator, the date and time exactly
+            # (issue #1819). The classes are closed, so no user dunder can
+            # answer first.
+            if dtname == "DateTime":
+                return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_dt_str", span)
+            if dtname == "Date":
+                return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_date_iso", span)
+            if dtname == "Time":
+                return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_tod_iso", span)
             called = self._dunder_call(node, expr, "__str__", [], span)
             if called is None:
                 called = self._dunder_call(node, expr, "__repr__", [], span)
