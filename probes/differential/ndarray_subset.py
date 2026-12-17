@@ -155,3 +155,11 @@ print(np.atan(px).tolist())
 print(np.sinh(px).tolist())
 print(np.cbrt(px).tolist())
 print(np.exp2(px).tolist())
+
+# pow/atan2/hypot: integer exponents wrap in the width (exact, the order
+# is fixed); the float forms are libm's and glibc is the oracle on both
+# sides for these.
+print(np.pow(np.array("int32", [2, 3, 5]), np.array("int32", [3, 2, 0])).tolist())
+print(np.pow(np.array("int32", [10]), np.array("int32", [10])).tolist())
+print(np.atan2(np.array("float64", [1.5, 2.25]), np.array("float64", [-0.5, 0.999])).tolist())
+print(np.hypot(np.array("int32", [3, 4]), np.array("int32", [4, 3])).tolist())

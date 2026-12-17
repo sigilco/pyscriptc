@@ -173,6 +173,19 @@ def _unary(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
     return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
 
 
+def _promote_pair(ld: str, rd: str) -> str:
+    """The multiplication-table promotion of two dtype labels: a float
+    either side floats the result (float32 only when both are float32),
+    an int64 either side widens to int64."""
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        return "float32" if ld == "float32" and rd == "float32" else "float64"
+    if ld == "int64" or rd == "int64":
+        return "int64"
+    return "int32"
+
+
 def _ndarray_call(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
 ) -> dict[str, Any]:
@@ -206,6 +219,21 @@ def _ndarray_call(
         if not _is_nd(recv["type"]):
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
         return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
+    if attr in {"pow", "power", "atan2", "hypot"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        out_dtype = _promote_pair(ld, rd)
+        if attr in {"atan2", "hypot"} and out_dtype in {"int32", "int64"}:
+            out_dtype = "float64"
+        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        symbol = "ps_nd_pow" if attr in {"pow", "power"} else f"ps_nd_{attr}"
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, symbol, span)
     if attr == "clip":
         if len(node.args) != 3 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.clip expects (array, min, max) with scalar bounds")

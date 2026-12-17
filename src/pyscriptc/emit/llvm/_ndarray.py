@@ -165,6 +165,8 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_maximum", "ps_nd_minimum"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_pow", "ps_nd_atan2", "ps_nd_hypot"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_eq", "ps_nd_ne", "ps_nd_lt", "ps_nd_le", "ps_nd_gt", "ps_nd_ge"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {

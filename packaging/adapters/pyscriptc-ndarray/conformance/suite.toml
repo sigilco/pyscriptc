@@ -467,3 +467,23 @@ name = "exp2_exact_powers"
 expr = "pyscriptc_ndarray.exp2(pyscriptc_ndarray.array('float64', [0.0, 1.0, 10.0, -1.0])).tolist()"
 expected = "[1.0, 2.0, 1024.0, 0.5]"
 compare = "stdout"
+
+# pow/atan2/hypot: the integer exponent wraps in width, the float forms
+# are oracle-exact.
+[[case]]
+name = "pow_int32_wraps"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('int32', [10]), pyscriptc_ndarray.array('int32', [10])).tolist()"
+expected = "[1410065408]"
+compare = "stdout"
+
+[[case]]
+name = "pow_float64_exact"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('float64', [2.0, 3.0]), pyscriptc_ndarray.array('float64', [3.0, 2.0])).tolist()"
+expected = "[8.0, 9.0]"
+compare = "stdout"
+
+[[case]]
+name = "hypot_integer_promotes"
+expr = "pyscriptc_ndarray.hypot(pyscriptc_ndarray.array('int32', [3, 4]), pyscriptc_ndarray.array('int32', [4, 3])).tolist()"
+expected = "[5.0, 5.0]"
+compare = "stdout"
