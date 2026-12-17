@@ -28,6 +28,7 @@ from pyscriptc.restlower._shared import (
 )
 from pyscriptc.stdlib_queue import MATH_CONSTANTS, MATH_FUNCTIONS, SPECIAL_FUNCTIONS, module_status, wave_function
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The arms of the dynamic value sum (issue #1226), by the runtime tag code
 # the cell carries. The tag codes are the PS_DYN_* enum in the runtime
@@ -91,11 +92,11 @@ def _isinstance_want(
     if _flag(operand, "optional"):
         # `isinstance(x, T)` on `T | None` is the tag: the value is exactly
         # its element type or it is None.
-        if lo._isinstance_holds(operand["elem"], want):
+        if lo._isinstance_holds(tacc(operand, "elem"), want):
             return _field(obj, "_tag", _t_leaf("bool"), span)
         return _const_bool(False, span)
-    uinfo = lo.classes.get(operand.get("name") or "") if _type_kind(operand) == "class" else None
-    if uinfo is not None and uinfo.get("union"):
+    uinfo = lo.classes.get(tget(operand, "name") or "") if _type_kind(operand) == "class" else None
+    if uinfo is not None and tget(uinfo, "union"):
         # Discriminated unions (issue #1677): the type test is the `_tag`
         # against the indices of every arm the target class matches. An arm
         # matches when it is the target or a subclass of it - the same
@@ -104,7 +105,7 @@ def _isinstance_want(
         # drops the union metadata in the typed-record round-trip.
         if _type_kind(want) != "class":
             lo.fail(node, "PS2001", "isinstance on a union takes a class")
-        matches = [index for index, arm in enumerate(uinfo.get("arms") or []) if lo._isinstance_holds(arm, want)]
+        matches = [index for index, arm in enumerate(tget(uinfo, "arms") or []) if lo._isinstance_holds(arm, want)]
         if not matches:
             return _const_bool(False, span)
         tag = _field(obj, "_tag", _t_leaf("int"), span)
@@ -120,7 +121,7 @@ def _isinstance_want(
         arm = _DYN_ARMS.get(_type_kind(want))
         if arm is None:
             lo.fail(node, "PS2001", "isinstance on a dynamic value is one of int, float, bool, str, list, dict")
-        if _type_name(want) == "list" and want.get("elem") is not None:
+        if _type_name(want) == "list" and tget(want, "elem") is not None:
             lo.fail(node, "PS2001", "isinstance on a dynamic value takes the bare list, not list[T]")
         return lo._abi_call("builtins", "dyn.is", [obj], _t_leaf("bool"), f"ps_dyn_is:{arm}", span)
     if _type_kind(operand) == "exc":
@@ -158,7 +159,7 @@ def _getattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return lo._lookup_attr(obj, name, span, node)
     if _type_kind(_node_type(obj)) == "class":
         info = lo.classes.get(_type_name(_node_type(obj)))
-        if info is not None and "__getattr__" in info.get("method_kind", {}):
+        if info is not None and thas(tget(info, "method_kind", {}), "__getattr__"):
             lo.fail(
                 node,
                 "PS2003",
@@ -337,10 +338,10 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if kind == "exc":
         return lo._abi_call("builtins", "exc.repr", [arg], _t_leaf("str"), "ps_exc_repr", span)
     if kind == "list":
-        if _node_type(arg).get("set"):
+        if tget(_node_type(arg), "set"):
             lo.fail(node, "PS2002", "repr of a set is not lowered")
-        elem_kind = _type_kind(_node_type(arg)["elem"])
-        if elem_kind in {"class", "list"} and elementwise_reprable(_node_type(arg)["elem"], lo.classes):
+        elem_kind = _type_kind(tacc(_node_type(arg), "elem"))
+        if elem_kind in {"class", "list"} and elementwise_reprable(tacc(_node_type(arg), "elem"), lo.classes):
             # A list of models reprs as the elementwise repr join
             # (issue #1895): `[` + the elements' own reprs joined on
             # ", " + `]`, which is exactly CPython's list repr. A nested
@@ -360,7 +361,7 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if kind == "dict":
         value_kinds = {"int", "float", "str", "bytes"}
         dtype = _node_type(arg)
-        if _type_kind(dtype["key"]) not in {"int", "str"} or _type_kind(_type_value(dtype)) not in value_kinds:
+        if _type_kind(tacc(dtype, "key")) not in {"int", "str"} or _type_kind(_type_value(dtype)) not in value_kinds:
             lo.fail(node, "PS2002", "repr needs scalar dict keys and values")
         style = "map"
     elif kind == "class":

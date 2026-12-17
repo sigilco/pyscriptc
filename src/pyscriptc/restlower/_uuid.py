@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def uuid_hex_attr(lo: Any, obj: dict[str, Any], name: str, span: dict[str, Any]) -> dict[str, Any] | None:
@@ -28,14 +29,14 @@ def uuid_hex_attr(lo: Any, obj: dict[str, Any], name: str, span: dict[str, Any])
     """
     if name != "hex":
         return None
-    callee = obj.get("callee") or {}
-    if callee.get("module") != "uuid" or callee.get("name") not in {"uuid1", "uuid4", "uuid5", "UUID"}:
+    callee = tget(obj, "callee") or {}
+    if tget(callee, "module") != "uuid" or tget(callee, "name") not in {"uuid1", "uuid4", "uuid5", "UUID"}:
         return None
     return lo._abi_call("uuid", "hex", [obj], {"kind": "str"}, "ps_uuid_hex", span)
 
 
 def _text_arg(lo: Any, node: ast.AST, value: dict[str, Any], what: str) -> dict[str, Any]:
-    if value["type"]["kind"] != "str":
+    if tacc(tacc(value, "type"), "kind") != "str":
         lo.fail(node, "PS1003", f"{what} argument is str")
     return value
 

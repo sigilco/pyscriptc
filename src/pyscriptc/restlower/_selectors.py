@@ -18,6 +18,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _class
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _SELECTOR = _class("DefaultSelector")
 _KEY = _class("SelectorKey")
@@ -54,7 +55,7 @@ def _selector_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
 
     def fd_arg(position: int, what: str) -> dict[str, Any]:
         arg = lo._expr(node.args[position])
-        if arg["type"]["kind"] != "int":
+        if tacc(tacc(arg, "type"), "kind") != "int":
             lo.fail(
                 node.args[position],
                 "PS1003",
@@ -67,7 +68,7 @@ def _selector_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
         if len(node.args) != 2:
             lo.fail(node, "PS2003", "DefaultSelector.register expects 2 argument(s)")
         events = lo._expr(node.args[1])
-        if events["type"]["kind"] != "int":
+        if tacc(tacc(events, "type"), "kind") != "int":
             lo.fail(node.args[1], "PS1003", "DefaultSelector.register events is an int mask")
         return call(_KEY, "ps_select_register", [fd_arg(0, "register"), events], "register")
     if attr == "unregister":
@@ -80,7 +81,7 @@ def _selector_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
         if len(node.args) != 2:
             lo.fail(node, "PS2003", "DefaultSelector.modify expects 2 argument(s)")
         events = lo._expr(node.args[1])
-        if events["type"]["kind"] != "int":
+        if tacc(tacc(events, "type"), "kind") != "int":
             lo.fail(node.args[1], "PS1003", "DefaultSelector.modify events is an int mask")
         return call(_KEY, "ps_select_modify", [fd_arg(0, "modify"), events], "modify")
     if attr == "select":
@@ -92,11 +93,11 @@ def _selector_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
         timeout: dict[str, Any]
         if node.args:
             arg = lo._expr(node.args[0])
-            if arg["type"]["kind"] == "int":
+            if tacc(tacc(arg, "type"), "kind") == "int":
                 arg = {"kind": "cast", "op": "int_to_float", "value": arg, "type": {"kind": "float"}, "span": span}
-            if arg["type"]["kind"] == "none":
+            if tacc(tacc(arg, "type"), "kind") == "none":
                 arg = {"kind": "const", "value": "-1.0", "type": {"kind": "float"}, "span": span}
-            if arg["type"]["kind"] != "float":
+            if tacc(tacc(arg, "type"), "kind") != "float":
                 lo.fail(node.args[0], "PS1003", "DefaultSelector.select timeout is a number or None")
             timeout = arg
         else:
@@ -111,7 +112,7 @@ def _selector_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
         fd = fd_arg(0, "get_key")
         opt_t = lo._opt_type(_KEY, node)
         res = lo._opt_box(None, opt_t, span)
-        dest = res["id"]
+        dest = tacc(res, "id")
         hit = lo._abi_call("selectors", "get_key.hit", [receiver, fd], {"kind": "bool"}, "ps_select_get_key_hit", span)
         made = lo._abi_call("selectors", "get_key.make", [receiver, fd], _KEY, "ps_select_get_key", span)
         lo.prelude.append(

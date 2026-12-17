@@ -22,6 +22,7 @@ import ast
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _call_builtin,
     _class,
@@ -44,7 +45,7 @@ def _argv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     arg_t = _node_type(arg)
     if _type_kind(arg_t) != "list" or _flag(arg_t, "set"):
         lo.fail(node, "PS1003", "subprocess takes a list of str")
-    if _type_kind(arg_t["elem"]) != "str":
+    if _type_kind(tacc(arg_t, "elem")) != "str":
         lo.fail(node, "PS1003", "subprocess takes a list of str")
     return arg
 

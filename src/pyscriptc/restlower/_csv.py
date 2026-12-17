@@ -7,6 +7,7 @@ from typing import Any
 
 from pyscriptc.lower._core import _const_str
 from pyscriptc.reflection import kwargs_call_note
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _class,
     _node_type,
@@ -50,7 +51,7 @@ def _csv_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[
         arg = lo._expr(node.args[0])
         typ = _node_type(arg)
         rows: dict[str, Any] = _t_list(_t_list(_t_leaf("str")))
-        if _type_kind(typ) == "list" and _type_kind(typ["elem"]) == "str":
+        if _type_kind(typ) == "list" and _type_kind(tacc(typ, "elem")) == "str":
             return lo._abi_call("csv", "reader", [arg, delim], rows, "ps_csv_read_lines", span)
         if _type_kind(typ) == "class" and _type_name(typ) == "TextIO":
             return lo._abi_call("csv", "reader", [arg, delim], rows, "ps_csv_read_io", span)
@@ -103,7 +104,7 @@ def _dict_reader(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
     arg = lo._expr(node.args[0])
     typ = _node_type(arg)
     rows: dict[str, Any] = _t_list(_row_type(lo, node))
-    if _type_kind(typ) == "list" and _type_kind(typ["elem"]) == "str":
+    if _type_kind(typ) == "list" and _type_kind(tacc(typ, "elem")) == "str":
         return lo._abi_call("csv", "DictReader", [arg, delim], rows, "ps_csv_dict_reader_lines", span)
     if _type_kind(typ) == "class" and _type_name(typ) == "TextIO":
         return lo._abi_call("csv", "DictReader", [arg, delim], rows, "ps_csv_dict_reader", span)
@@ -131,6 +132,6 @@ def _dict_writer(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS1003", "csv.DictWriter takes a text file")
     names = lo._expr(node.args[1])
     ntyp = _node_type(names)
-    if not (_type_kind(ntyp) == "list" and _type_kind(ntyp["elem"]) == "str"):
+    if not (_type_kind(ntyp) == "list" and _type_kind(tacc(ntyp, "elem")) == "str"):
         lo.fail(node, "PS1003", "csv.DictWriter fieldnames are a list[str]")
     return lo._abi_call("csv", "DictWriter", [handle, names], _class("CsvDictWriter"), "ps_csv_dict_writer", span)

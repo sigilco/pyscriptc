@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -52,8 +53,8 @@ def _commonpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "posixpath.commonpath expects 1 argument(s)")
     arg = lo._expr(node.args[0])
-    typ = arg.get("type", {})
-    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or typ.get("elem", {}).get("kind") != "str":
+    typ = tget(arg, "type", {})
+    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or tget(tget(typ, "elem", {}), "kind") != "str":
         lo.fail(node, "PS1003", "posixpath.commonpath takes a list of str")
     return lo._abi_call("posixpath", "commonpath", [arg], _t_leaf("str"), "ps_path_commonpath", span)
 

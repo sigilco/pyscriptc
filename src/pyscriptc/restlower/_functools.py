@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -51,7 +52,7 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     ):
         lo.fail(node, "PS2001", "functools.reduce function is (T, T) -> T")
     seq = lo._expr(node.args[1])
-    if _node_type_kind(seq) != "list" or not _same(_node_type(seq)["elem"], ret):
+    if _node_type_kind(seq) != "list" or not _same(tacc(_node_type(seq), "elem"), ret):
         lo.fail(node, "PS1003", "functools.reduce takes a list of the function's type")
     args = [seq]
     if len(node.args) == 3:
@@ -67,7 +68,7 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 def _reduce_add(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     seq = lo._expr(node.args[1])
     seq_t = _node_type(seq)
-    if _type_kind(seq_t) != "list" or _flag(seq_t, "set") or _type_kind(seq_t["elem"]) != "int":
+    if _type_kind(seq_t) != "list" or _flag(seq_t, "set") or _type_kind(tacc(seq_t, "elem")) != "int":
         lo.fail(node, "PS1003", "functools.reduce takes a list of int")
     int_t = _t_leaf("int")
     list_t = seq_t

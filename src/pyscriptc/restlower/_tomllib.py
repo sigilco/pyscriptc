@@ -10,6 +10,7 @@ from pyscriptc.lower._core import _mk_span, _mk_type, _show
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
 from pyscriptc.tirserde import dict_to_node, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _tomllib_call(
@@ -30,7 +31,7 @@ def _tomllib_call(
             lo.fail(node, "PS1001", "tomllib.load needs the result annotation")
         lo._json_type(node, expect, "tomllib.load")
         source = lo._expr(node.args[0])
-        if str(_node_type(source).get("name", "")) != "BytesIO":
+        if str(tget(_node_type(source), "name", "")) != "BytesIO":
             # CPython raises TypeError unless the file is binary; the
             # compile-native answer to a runtime type error is the fence.
             lo.fail(node, "PS1003", "tomllib.load file must be opened in binary mode")

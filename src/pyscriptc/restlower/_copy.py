@@ -6,6 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _node_type, _type_kind, _type_value
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _COPY_SCALARS = {"int", "float", "bool", "str", "bytes"}
 
@@ -15,7 +16,7 @@ def _copyable(typ: dict[str, Any]) -> bool:
     if kind in {"int", "float", "str", "bytes"}:
         return True
     if kind == "list":
-        return _copyable(typ["elem"])
+        return _copyable(tacc(typ, "elem"))
     if kind == "dict":
         return _copyable(_type_value(typ))
     return False

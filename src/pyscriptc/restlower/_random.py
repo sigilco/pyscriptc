@@ -18,6 +18,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.tirserde import node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # attr -> (parameter names, defaults as float text or None for required).
 _DRAWS: dict[str, tuple[list[str], list[str | None]]] = {
@@ -118,9 +119,9 @@ def _random_more(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> di
             return lo._abi_call("random", "choices", [pop, k], _node_type(pop), "ps_rand_choices", span)
         weights = lo._expr(slots[1])
         wt = _node_type(weights)
-        if _type_kind(wt) != "list" or _type_kind(wt["elem"]) not in {"int", "float"}:
+        if _type_kind(wt) != "list" or _type_kind(tacc(wt, "elem")) not in {"int", "float"}:
             lo.fail(node, "PS1003", "random.choices weights is list[int] or list[float]")
-        is_float = _const_int(1 if _type_kind(wt["elem"]) == "float" else 0, span)
+        is_float = _const_int(1 if _type_kind(tacc(wt, "elem")) == "float" else 0, span)
         return lo._abi_call(
             "random", "choices", [pop, weights, k, is_float], _node_type(pop), "ps_rand_choices_w", span
         )
@@ -193,7 +194,7 @@ def _random_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> di
         arg_t = _node_type(arg)
         kind = _type_kind(arg_t)
         if kind == "list":
-            elem = arg_t["elem"]
+            elem = tacc(arg_t, "elem")
         elif kind == "str":
             elem = _t_leaf("str")
         else:

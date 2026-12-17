@@ -34,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _try_stop(body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
@@ -74,7 +75,7 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
     cursor `next()`/`for`/`list()` advance. R24's eager model — the elements
     are computed up front; the record only tracks position."""
 
-    it_t = lo._iter_type(_node_type(seq)["elem"], node)
+    it_t = lo._iter_type(tacc(_node_type(seq), "elem"), node)
     itn = lo._temp("it")
     lo.locals[itn] = it_t
     made = node_to_dict(
@@ -108,7 +109,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "iter expects 1 argument(s)")
     source = lo._expr(node.args[0])
     src_t = _node_type(source)
-    if _type_kind(src_t) == "class" and lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) == "class" and tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         return source
     if _type_kind(src_t) == "class":
         called = lo._dunder_call(node, source, "__iter__", [], span)
@@ -117,7 +118,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if _type_kind(src_t) == "list":
         seq = source
     elif _type_kind(src_t) == "dict":
-        key_t = src_t["key"]
+        key_t = tacc(src_t, "key")
         if _type_kind(key_t) not in {"int", "str"}:
             lo.fail(node.args[0], "PS2002", "dict keys are int or str")
         # `iter(d)` is O(n) either way, so the materialized key list is the
@@ -147,7 +148,7 @@ def _dict_first_key(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     src_t = _node_type(src)
     if _type_kind(src_t) != "dict":
         return None
-    key_t = src_t["key"]
+    key_t = tacc(src_t, "key")
     if _type_kind(key_t) not in {"int", "str"}:
         return None
     opt_t = lo._opt_type(key_t, node)
@@ -189,7 +190,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             return fast
     source = lo._expr(node.args[0])
     src_t = _node_type(source)
-    if _type_kind(src_t) == "class" and not lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) == "class" and not tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         # A user class with __next__ is an iterator itself; the 2-arg form
         # catches its StopIteration for the default. A default of a different
         # type than the element boxes the result into the tagged optional
@@ -225,9 +226,9 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 )
             )
             return _nm(box_id, opt_t, span)
-    if _type_kind(src_t) != "class" or not lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) != "class" or not tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         lo.fail(node.args[0], "PS2002", "next takes an iterator value")
-    elem = src_t["elem"]
+    elem = tacc(src_t, "elem")
     itn = _pin(lo, source, span, "it")
     int_t = _t_leaf("int")
     seq_t = _t_list(elem)
@@ -362,7 +363,7 @@ def _reversed(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if _type_kind(src_t) == "list" and not _flag(src_t, "set"):
         seq = source
     elif _type_kind(src_t) == "dict":
-        key_t = src_t["key"]
+        key_t = tacc(src_t, "key")
         if _type_kind(key_t) not in {"int", "str"}:
             lo.fail(node.args[0], "PS2002", "dict keys are int or str")
         seq = lo._abi_call("builtins", "dict.keys", [source], _t_list(key_t), "ps_dict_keys", span)
@@ -371,7 +372,7 @@ def _reversed(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     else:
         lo.fail(node.args[0], "PS2002", "reversed takes a sequence")
         raise AssertionError("unreachable")
-    elem = _node_type(seq)["elem"]
+    elem = tacc(_node_type(seq), "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
     rev = lo._abi_call(

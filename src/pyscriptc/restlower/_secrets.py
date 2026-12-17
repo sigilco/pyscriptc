@@ -15,6 +15,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _const_int
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _count_arg(
@@ -24,7 +25,7 @@ def _count_arg(
     if slots[0] is None:
         return _const_int(32, span)
     arg = lo._expr(slots[0])
-    if arg["kind"] == "const" and arg["type"]["kind"] == "int":
+    if tacc(arg, "kind") == "const" and tacc(tacc(arg, "type"), "kind") == "int":
         return arg
     lo.fail(node, "PS1003", f"{what} count is a constant int")
     raise AssertionError("unreachable")
@@ -43,7 +44,7 @@ def _secrets_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> d
             lo.fail(node, "PS2003", "secrets.randbelow expects a bound argument")
         assert slots[0] is not None
         bound = lo._expr(slots[0])
-        if bound["type"]["kind"] != "int":
+        if tacc(tacc(bound, "type"), "kind") != "int":
             lo.fail(node, "PS1003", "secrets.randbelow bound is int")
         return lo._abi_call("secrets", "randbelow", [bound], {"kind": "int"}, "ps_secrets_randbelow", span)
     lo.fail(node, "PS2001", f"secrets.{attr} is not in the lowered subset of secrets")

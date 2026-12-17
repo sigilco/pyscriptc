@@ -44,6 +44,7 @@ from pyscriptc.restlower._shared import (
     _while_stmt,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The server handle: the runtime record pointer, the same shape the
 # stream handles use (the runtime owns the listening socket).
@@ -102,7 +103,7 @@ def _endpoint_host(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
     """The host argument: a str. CPython's `None` spelling (the loop
     default) is outside the closed three-arg form."""
     host = lo._expr(value)
-    if _type_kind(host["type"]) != "str":
+    if _type_kind(tacc(host, "type")) != "str":
         lo.fail(value, "PS1003", f"{what} host is str")
     return host
 
@@ -110,7 +111,7 @@ def _endpoint_host(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
 def _endpoint_port(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
     """The port argument: an int."""
     port = lo._expr(value)
-    if _type_kind(port["type"]) != "int":
+    if _type_kind(tacc(port, "type")) != "int":
         lo.fail(value, "PS1003", f"{what} port is int")
     return port
 
@@ -127,12 +128,12 @@ def _callback(lo: Any, node: ast.expr, span: dict[str, Any]) -> dict[str, Any]:
     ftype = _node_type(value)
     if _type_kind(ftype) != "func":
         lo.fail(node, "PS1003", "asyncio.start_server takes a callable")
-    params = ftype.get("params") or []
+    params = tget(ftype, "params") or []
     if len(params) != 2:
         lo.fail(node, "PS2003", "asyncio.start_server takes a callback of 2 argument(s)")
-    if _type_kind(params[0]) != "class" or params[0].get("name") != "StreamReader":
+    if _type_kind(params[0]) != "class" or tget(params[0], "name") != "StreamReader":
         lo.fail(node, "PS1003", "the asyncio.start_server callback takes a StreamReader")
-    if _type_kind(params[1]) != "class" or params[1].get("name") != "StreamWriter":
+    if _type_kind(params[1]) != "class" or tget(params[1], "name") != "StreamWriter":
         lo.fail(node, "PS1003", "the asyncio.start_server callback takes a StreamWriter")
     return value
 
@@ -201,9 +202,9 @@ def _callback_frame(cb_t: dict[str, Any]) -> str:
     loop turns into a task. A callback that returns None (a plain
     function) has no frame: the serve loop calls it and drops the answer.
     """
-    ret = cb_t.get("return") or {}
-    if ret.get("kind") == "class" and str(ret.get("name", "")).startswith("coro."):
-        return str(ret["name"])
+    ret = tget(cb_t, "return") or {}
+    if tget(ret, "kind") == "class" and str(tget(ret, "name", "")).startswith("coro."):
+        return str(tacc(ret, "name"))
     return ""
 
 
@@ -255,7 +256,7 @@ def _server_frame(lo: Any, receiver: dict[str, Any]) -> str:
     records the frame class name under the local the server was assigned
     to, and the method call reads it back.
     """
-    name = receiver.get("id")
+    name = tget(receiver, "id")
     if name is None:
         return ""
     return lo.server_callbacks.get(name, "")

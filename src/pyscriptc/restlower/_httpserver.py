@@ -65,6 +65,7 @@ from pyscriptc.restlower._shared import (
     _while_stmt,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _SERVER = _class("HTTPServer")
 _REQUEST = _class("HttpServerRequest")
@@ -157,9 +158,9 @@ def _handler_class(lo: Any, arg: ast.expr) -> str:
         info = _ast_handler_info(lo, name)
         if info is None:
             lo.fail(arg, "PS1003", "http.server.HTTPServer handler is a handler class")
-    if info.get("base") != HANDLER_BASE:
+    if tget(info, "base") != HANDLER_BASE:
         lo.fail(arg, "PS2002", "the http.server handler class extends BaseHTTPRequestHandler")
-    methods = info.get("methods", {})
+    methods = tget(info, "methods", {})
     if not any(method in methods for method in HANDLER_METHODS):
         lo.fail(arg, "PS2002", "the http.server handler class defines no do_ verb method")
     return name
@@ -259,7 +260,7 @@ def _serve_forever(
     if handler is None:
         lo.fail(node, "PS2002", "the http server has no handler class")
     info = lo.classes.get(handler, {})
-    methods = info.get("methods", {})
+    methods = tget(info, "methods", {})
     # The handler instance: an ordinary class instance, created here so the
     # method call has its `self`. The instance is one per serve_forever,
     # the way CPython's BaseHTTPRequestHandler is one per request with the
@@ -413,7 +414,7 @@ def _server_handler_class(lo: Any, receiver: dict[str, Any]) -> str | None:
     records the class name under the local the server was assigned to,
     and the method call reads it back.
     """
-    name = receiver.get("id")
+    name = tget(receiver, "id")
     if name is None:
         return None
     return lo.httpsrv_handlers.get(name)

@@ -61,6 +61,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The primitive constructors and the class each one lowers to, spelled at
 # the call site: a module-level record would be a call, and a module
@@ -137,7 +138,7 @@ def _prim_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
     return lo._abi_call(
         "asyncio",
         "Queue",
-        [_const_int(maxsize, span), _const_int(slot_size(expect["elem"]), span)],
+        [_const_int(maxsize, span), _const_int(slot_size(tacc(expect, "elem")), span)],
         expect,
         "ps_aqueue_new",
         span,
@@ -190,7 +191,7 @@ def _await_queue_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
     typ = _node_type(receiver)
     if "elem" not in typ:
         lo.fail(node, "PS2002", "this queue has no element type")
-    elem = typ["elem"]
+    elem = tacc(typ, "elem")
     if not enabled():
         lo.fail(node, "PS2001", "coroutines are not lowered")
     if lo._coro_current() is None:
@@ -396,12 +397,12 @@ def _to_thread(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
     if _type_kind(ftype) != "func":
         lo.fail(node, "PS1003", "asyncio.to_thread takes a callable")
     bound_nodes = list(node.args[1:])
-    if len(bound_nodes) > len(ftype["params"]):
-        lo.fail(node, "PS2003", f"asyncio.to_thread target expects {len(ftype['params'])} argument(s)")
+    if len(bound_nodes) > len(tacc(ftype, "params")):
+        lo.fail(node, "PS2003", f"asyncio.to_thread target expects {len(tacc(ftype, "params"))} argument(s)")
     bound: list[dict[str, Any]] = []
     values: list[dict[str, Any]] = []
     for index, arg_node in enumerate(bound_nodes):
-        expect_arg = ftype["params"][index]
+        expect_arg = tacc(ftype, "params")[index]
         value = lo._expr(arg_node, expect_arg)
         lo._expect(arg_node, _node_type(value), expect_arg, f"asyncio.to_thread argument {index + 1}")
         bound.append(expect_arg)
@@ -431,8 +432,8 @@ def _to_thread_frame(
         return hit
     from pyscriptc.emit._ir import _elem_size
 
-    ret = ftype["return"]
-    result_size = _elem_size(ret) if ret.get("kind") != "none" else 0
+    ret = tacc(ftype, "return")
+    result_size = _elem_size(ret) if tget(ret, "kind") != "none" else 0
     frame_t = _class(frame)
     threadcall = _class("ThreadCall")
     record_slot = ".ps_th_rec"
@@ -452,7 +453,7 @@ def _to_thread_frame(
     env.append(_ir.EnvItem(dict_to_node(_nm(record_slot, threadcall, span)), dict_to_type(threadcall)))
     made = _call_module("asyncio", "to_thread_new", "ps_to_thread_new", [], threadcall, span)
     made["thread"] = {"result": ret, "size": result_size}
-    remaining = ftype["params"][len(bound) :]
+    remaining = tacc(ftype, "params")[len(bound) :]
     pair = node_to_dict(
         _ir.closure(
             "ps.thread",

@@ -15,6 +15,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _const_text, _node_type_kind, _node_value
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The read modes: the runtime takes the mode text after the colon, so the
 # mode rides as written (CPython's `r:gz` and the bare `r` alias).
@@ -26,7 +27,7 @@ def _mode_arg(lo: Any, node: ast.Call, mode_node: ast.expr | None, what: str) ->
     if mode_node is None:
         return "r"
     arg = lo._expr(mode_node)
-    if arg["kind"] == "const" and _node_type_kind(arg) == "str":
+    if tacc(arg, "kind") == "const" and _node_type_kind(arg) == "str":
         mode = str(_node_value(arg))
         if mode in TAR_READ_MODES:
             return mode
@@ -109,7 +110,7 @@ def _archive_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dic
         lo.fail(node, "PS1003", "TarFile.extractfile name is str")
     opt_t = lo._opt_type({"kind": "class", "name": "BytesIO"}, node)
     res = lo._opt_box(None, opt_t, span)
-    dest = res["id"]
+    dest = tacc(res, "id")
     hit = lo._abi_call(
         "tarfile", "extractfile.hit", [receiver, name], {"kind": "bool"}, "ps_archive_extractfile_hit", span
     )

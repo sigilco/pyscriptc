@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The dtypes of this subset, in the order the runtime's dtype codes spell.
 _DTYPES: dict[str, int] = {
@@ -56,7 +57,7 @@ def _ndim_of(typ: dict[str, Any]) -> int:
 
 
 def _label_parts(typ: dict[str, Any]) -> tuple[str, int]:
-    label = str(typ.get("label", ""))
+    label = str(tget(typ, "label", ""))
     if not (label.startswith("ndarray[") and label.endswith("]")):
         return ("float64", 1)
     body = label[len("ndarray[") : -1]
@@ -69,7 +70,7 @@ def _label_parts(typ: dict[str, Any]) -> tuple[str, int]:
 
 
 def _is_nd(typ: dict[str, Any]) -> bool:
-    return typ.get("kind") == "class" and typ.get("name") == "ndarray"
+    return tget(typ, "kind") == "class" and tget(typ, "name") == "ndarray"
 
 
 def _ndarray_call(
@@ -176,9 +177,9 @@ def _array(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if dtype_node is not None:
         dtype = _dtype_arg(lo, node, dtype_node, dtype)
     data = lo._expr(data_node)
-    if data["type"]["kind"] != "list" or data["type"]["elem"]["kind"] not in {"int", "float"}:
+    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {"int", "float"}:
         lo.fail(node, "PS1003", "pyscriptc_ndarray.array data is a flat list of numbers")
-    is_int = data["type"]["elem"]["kind"] == "int"
+    is_int = tacc(tacc(tacc(data, "type"), "elem"), "kind") == "int"
     if dtype_node is None and is_int:
         # numpy's inference: a list of Python ints is an int64 array.
         dtype = "int64"
@@ -205,7 +206,7 @@ def _shape_args(lo: Any, node: ast.Call, span: dict[str, Any], what: str) -> lis
     if len(dims) > 4:
         lo.fail(node, "PS2003", f"pyscriptc_ndarray.{what} lowers up to 4 dimensions")
     for dim in dims:
-        if dim["type"]["kind"] != "int":
+        if tacc(tacc(dim, "type"), "kind") != "int":
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} shape is a list of ints")
     return dims
 
@@ -248,7 +249,7 @@ def _full(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         else:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.full keyword {keyword.arg} is not lowered")
     fill = lo._expr(node.args[1])
-    if fill["type"]["kind"] not in {"int", "float"}:
+    if tacc(tacc(fill, "type"), "kind") not in {"int", "float"}:
         lo.fail(node, "PS1003", "pyscriptc_ndarray.full value is a number")
     # A shape literal is a list of ints; the value is the last argument.
     if isinstance(node.args[0], ast.List):
@@ -262,10 +263,10 @@ def _full(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(dims) > 4:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.full lowers up to 4 dimensions")
     for dim in dims:
-        if dim["type"]["kind"] != "int":
+        if tacc(tacc(dim, "type"), "kind") != "int":
             lo.fail(node, "PS1003", "pyscriptc_ndarray.full shape is a list of ints")
     if dtype is None:
-        dtype = "int64" if fill["type"]["kind"] == "int" else "float64"
+        dtype = "int64" if tacc(tacc(fill, "type"), "kind") == "int" else "float64"
     ndim = len(dims)
     call_args = [
         {"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span},
@@ -300,11 +301,11 @@ def _arange(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     else:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.arange expects 1 to 3 arguments")
     for arg in (start, stop, step):
-        if arg["type"]["kind"] not in {"int", "float"}:
+        if tacc(tacc(arg, "type"), "kind") not in {"int", "float"}:
             lo.fail(node, "PS1003", "pyscriptc_ndarray.arange arguments are numbers")
     if dtype is None:
         # numpy's default: a float argument anywhere floats the range.
-        dtype = "float64" if any(arg["type"]["kind"] == "float" for arg in (start, stop, step)) else "int64"
+        dtype = "float64" if any(tacc(tacc(arg, "type"), "kind") == "float" for arg in (start, stop, step)) else "int64"
     call_args = [
         {"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span},
         start,
@@ -326,7 +327,7 @@ def _linspace(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.linspace expects (start, stop, num)")
     args = [lo._expr(arg) for arg in node.args]
     for arg in args:
-        if arg["type"]["kind"] not in {"int", "float"}:
+        if tacc(tacc(arg, "type"), "kind") not in {"int", "float"}:
             lo.fail(node, "PS1003", "pyscriptc_ndarray.linspace arguments are numbers")
     call_args = [{"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span}, *args]
     return lo._abi_call("pyscriptc_ndarray", "linspace", call_args, _nd_type(dtype), "ps_nd_linspace", span)
@@ -349,9 +350,9 @@ def _fromlist(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(args_nodes) == 2:
         dtype = _dtype_arg(lo, node, args_nodes[1], dtype)
     data = lo._expr(args_nodes[0])
-    if data["type"]["kind"] != "list" or data["type"]["elem"]["kind"] not in {"int", "float"}:
+    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {"int", "float"}:
         lo.fail(node, "PS1003", "pyscriptc_ndarray.fromlist data is a flat list of numbers")
-    is_int = data["type"]["elem"]["kind"] == "int"
+    is_int = tacc(tacc(tacc(data, "type"), "elem"), "kind") == "int"
     args = [
         {"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span},
         data,
@@ -372,11 +373,11 @@ def _pair(lo: Any, node: ast.Call, span: dict[str, Any], what: str, symbol: str)
         return _pair_direct(lo, node, span, what, symbol)
     left = lo._expr(arg.elts[0])
     right = lo._expr(arg.elts[1])
-    if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+    if not _is_nd(tacc(left, "type")) or not _is_nd(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arguments are arrays")
-    if _dtype_of(left["type"]) != _dtype_of(right["type"]):
+    if _dtype_of(tacc(left, "type")) != _dtype_of(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arrays have different dtypes")
-    out = left["type"] if what == "concatenate" else _nd_type(_dtype_of(left["type"]), _ndim_of(left["type"]) + 1)
+    out = tacc(left, "type") if what == "concatenate" else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
     return lo._abi_call("pyscriptc_ndarray", what, [left, right], out, symbol, span)
 
 
@@ -386,11 +387,11 @@ def _pair_direct(lo: Any, node: ast.Call, span: dict[str, Any], what: str, symbo
         lo.fail(node, "PS2003", f"pyscriptc_ndarray.{what} expects a list of two arrays")
     left = lo._expr(node.args[0])
     right = lo._expr(node.args[1])
-    if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+    if not _is_nd(tacc(left, "type")) or not _is_nd(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arguments are arrays")
-    if _dtype_of(left["type"]) != _dtype_of(right["type"]):
+    if _dtype_of(tacc(left, "type")) != _dtype_of(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arrays have different dtypes")
-    out = left["type"] if what == "concatenate" else _nd_type(_dtype_of(left["type"]), _ndim_of(left["type"]) + 1)
+    out = tacc(left, "type") if what == "concatenate" else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
     return lo._abi_call("pyscriptc_ndarray", what, [left, right], out, symbol, span)
 
 
@@ -437,14 +438,14 @@ _METHODS = frozenset(
 
 def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any], attr: str) -> dict[str, Any]:
     """The ndarray method calls."""
-    dtype = _dtype_of(recv["type"])
+    dtype = _dtype_of(tacc(recv, "type"))
     if attr in {"sum", "min", "max", "mean", "std", "var"}:
         return _reduce(lo, node, span, recv, attr, dtype)
     if attr in {"argmin", "argmax"}:
         return _arg_reduce(lo, node, span, recv, attr)
     if attr == "copy":
         _no_arguments(lo, node, attr)
-        return lo._abi_call("pyscriptc_ndarray", "copy", [recv], recv["type"], "ps_nd_copy", span)
+        return lo._abi_call("pyscriptc_ndarray", "copy", [recv], tacc(recv, "type"), "ps_nd_copy", span)
     if attr == "ravel":
         _no_arguments(lo, node, attr)
         out = _nd_type(dtype, 1)
@@ -454,7 +455,7 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
         # unchanged. The `axes` keyword numpy takes is outside the subset.
         _no_arguments(lo, node, attr)
         return lo._abi_call(
-            "pyscriptc_ndarray", "transpose", [recv], _nd_type(dtype, _ndim_of(recv["type"])), "ps_nd_transpose", span
+            "pyscriptc_ndarray", "transpose", [recv], _nd_type(dtype, _ndim_of(tacc(recv, "type"))), "ps_nd_transpose", span
         )
     if attr == "reshape":
         return _reshape(lo, node, span, recv, dtype)
@@ -508,7 +509,7 @@ def _reduce(
             {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span},
         ]
     else:
-        if axis["type"]["kind"] != "int":
+        if tacc(tacc(axis, "type"), "kind") != "int":
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} axis is an int")
         args = [recv, axis, {"kind": "const", "value": "1", "type": {"kind": "int"}, "span": span}]
     # The result type is the scalar the whole-array reduction produces, or
@@ -526,7 +527,7 @@ def _reduce(
     if axis is None:
         out = scalar
     else:
-        if _ndim_of(recv["type"]) < 2:
+        if _ndim_of(tacc(recv, "type")) < 2:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} axis needs an array of two dimensions or more")
         if attr in {"mean", "std", "var"}:
             reduce_dtype = "float64"
@@ -534,7 +535,7 @@ def _reduce(
             reduce_dtype = "int64"
         else:
             reduce_dtype = dtype
-        out = _nd_type(reduce_dtype, _ndim_of(recv["type"]) - 1)
+        out = _nd_type(reduce_dtype, _ndim_of(tacc(recv, "type")) - 1)
     return lo._abi_call("pyscriptc_ndarray", attr, args, out, f"ps_nd_{attr}", span)
 
 
@@ -563,11 +564,11 @@ def _arg_reduce(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, A
         axis = lo._expr(args_nodes[0])
     if axis is None:
         return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "int"}, f"ps_nd_{attr}", span)
-    if axis["type"]["kind"] != "int":
+    if tacc(tacc(axis, "type"), "kind") != "int":
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} axis is an int")
-    if _ndim_of(recv["type"]) < 2:
+    if _ndim_of(tacc(recv, "type")) < 2:
         lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} axis needs an array of two dimensions or more")
-    out = _nd_type("int64", _ndim_of(recv["type"]) - 1)
+    out = _nd_type("int64", _ndim_of(tacc(recv, "type")) - 1)
     return lo._abi_call("pyscriptc_ndarray", f"{attr}_axis", [recv, axis], out, f"ps_nd_{attr}_axis", span)
 
 
@@ -584,7 +585,7 @@ def _reshape(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any]
     if len(dims) > 4:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.reshape lowers up to 4 dimensions")
     for dim in dims:
-        if dim["type"]["kind"] != "int":
+        if tacc(tacc(dim, "type"), "kind") != "int":
             lo.fail(node, "PS1003", "pyscriptc_ndarray.reshape shape is a list of ints")
     args = [recv, {"kind": "const", "value": str(len(dims)), "type": {"kind": "int"}, "span": span}, *dims]
     # The arg count is the contract (the array, the ndim, one arg per
@@ -602,7 +603,7 @@ def _astype(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any])
     # The cast changes the dtype, not the rank: the result keeps the
     # receiver's shape.
     return lo._abi_call(
-        "pyscriptc_ndarray", "astype", args, _nd_type(dtype, _ndim_of(recv["type"])), "ps_nd_astype", span
+        "pyscriptc_ndarray", "astype", args, _nd_type(dtype, _ndim_of(tacc(recv, "type"))), "ps_nd_astype", span
     )
 
 
@@ -619,7 +620,7 @@ def _tolist(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
     else:
         elem = {"kind": "float"}
     out: dict[str, Any]
-    if _ndim_of(recv["type"]) <= 1:
+    if _ndim_of(tacc(recv, "type")) <= 1:
         out = {"kind": "list", "elem": elem}
     else:
         out = {"kind": "list", "elem": {"kind": "list", "elem": elem}}

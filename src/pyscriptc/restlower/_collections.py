@@ -19,6 +19,7 @@ from pyscriptc.restlower._shared import (
     _type_value,
 )
 from pyscriptc.stdmore import slot_size
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -27,7 +28,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     if not node.args:
         if expect is None or _type_name(expect) != "Deque" or "elem" not in expect:
             lo.fail(node, "PS1001", "deque() needs a deque annotation")
-        elem = expect["elem"]
+        elem = tacc(expect, "elem")
         if _type_kind(elem) == "bool":
             lo.fail(node, "PS2002", "list[bool] is not lowered")
         size = _const_int(slot_size(elem), span)
@@ -35,7 +36,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     arg = lo._expr(node.args[0])
     if _node_type_kind(arg) != "list":
         lo.fail(node, "PS1003", "deque() takes a list")
-    elem = _node_type(arg)["elem"]
+    elem = tacc(_node_type(arg), "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
     typ = _class_elem("Deque", elem)
@@ -68,11 +69,11 @@ def _counter(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, An
     if _type_kind(at) == "str":
         typ = _t_dict(_t_leaf("str"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_buf", span)
-    if _type_kind(at) == "list" and not _flag(at, "set") and _type_kind(at["elem"]) in {"int", "str"}:
-        typ = _t_dict(at["elem"], _t_leaf("int"), counter=True)
+    if _type_kind(at) == "list" and not _flag(at, "set") and _type_kind(tacc(at, "elem")) in {"int", "str"}:
+        typ = _t_dict(tacc(at, "elem"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_seq", span)
     if _type_kind(at) == "dict" and _type_kind(_type_value(at)) == "int":
-        typ = _t_dict(at["key"], _t_leaf("int"), counter=True)
+        typ = _t_dict(tacc(at, "key"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_map", span)
     lo.fail(node, "PS1003", "Counter takes a str, a list of int or str, or a dict of int values")
     raise AssertionError("unreachable")

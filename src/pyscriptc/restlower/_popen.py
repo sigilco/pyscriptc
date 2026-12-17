@@ -43,6 +43,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.restlower._subprocess import _cwd
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _POPEN = _class("Popen")
 _POPEN_TEXT = _class("PopenText")
@@ -82,7 +83,7 @@ def _argv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     arg_t = _node_type(arg)
     if _type_kind(arg_t) != "list" or _flag(arg_t, "set"):
         lo.fail(node, "PS1003", "subprocess.Popen takes a list of str")
-    if _type_kind(arg_t["elem"]) != "str":
+    if _type_kind(tacc(arg_t, "elem")) != "str":
         lo.fail(node, "PS1003", "subprocess.Popen takes a list of str")
     return arg
 
@@ -184,7 +185,7 @@ def _env(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any] | None
                 return None
             env = lo._expr(value)
             env_t = _node_type(env)
-            if _type_kind(env_t) != "dict" or _type_kind(env_t["key"]) != "str" or _type_kind(env_t["value"]) != "str":
+            if _type_kind(env_t) != "dict" or _type_kind(tacc(env_t, "key")) != "str" or _type_kind(tacc(env_t, "value")) != "str":
                 lo.fail(value, "PS1003", "subprocess.Popen env takes a dict[str, str]")
             return env
     return None
@@ -269,7 +270,7 @@ def _reaped_fill(lo: Any, obj: dict[str, Any], span: dict[str, Any], node: ast.A
 
     opt_t = lo._opt_type(_t_leaf("int"), node)
     res = lo._opt_box(None, opt_t, span)
-    dest = res["id"]
+    dest = tacc(res, "id")
     hit = lo._abi_call("subprocess", "Popen.poll.hit", [obj], _t_leaf("bool"), "ps_popen_reaped", span)
     got = lo._abi_call("subprocess", "Popen.poll.get", [obj], _t_leaf("int"), "ps_popen_poll", span)
     lo.prelude.append(_if_node(hit, _opt_fill(dest, opt_t, got, span), [], span))
@@ -330,7 +331,7 @@ def _pipe_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
     def call(what: str, typ: dict[str, Any], symbol: str, args: list[dict[str, Any]] | None = None) -> dict[str, Any]:
         return lo._abi_call("subprocess", what, [receiver, *(args or [])], typ, symbol, span)
 
-    text = receiver["type"]["name"] == "PopenPipeText"
+    text = tacc(tacc(receiver, "type"), "name") == "PopenPipeText"
     if attr == "read":
         lo._reject_keywords(node)
         n = _read_n(lo, node)

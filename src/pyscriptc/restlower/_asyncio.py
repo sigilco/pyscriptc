@@ -14,6 +14,7 @@ from typing import Any
 
 from pyscriptc.coro import GATHER_MARKER, SLEEP_MARKER, TASK_CLASS, WAIT_FOR_MARKER, enabled
 from pyscriptc.ir import types_equal
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _as_float,
     _asg,
@@ -116,7 +117,7 @@ def _asyncio_wait_for(
         task = lo._abi_call("asyncio", "create_task", [pinned], task_t, "ps_task_new", span)
         lo.prelude.append(_asg(task_slot, task, span))
     task_name = _nm(task_slot, task_t, span)
-    call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], task_t["elem"], span)
+    call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], tacc(task_t, "elem"), span)
     call["wait_for"] = True
     return call
 
@@ -188,7 +189,7 @@ def _task_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
     `cancelled()`."""
     assert isinstance(node.func, ast.Attribute)
     attr = node.func.attr
-    elem = _node_type(receiver)["elem"]
+    elem = tacc(_node_type(receiver), "elem")
 
     if attr == "done":
         lo._reject_keywords(node)

@@ -12,6 +12,7 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _CMP = {"eq": ast.Eq, "ne": ast.NotEq, "lt": ast.Lt, "le": ast.LtE, "gt": ast.Gt, "ge": ast.GtE}
 
@@ -38,7 +39,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
     """The kind tag of a type record. Type dispatch reads the record
     through this accessor instead of the raw dict key."""
 
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     return kind
 
 
@@ -46,7 +47,7 @@ def _node_kind(node: dict[str, Any]) -> str:
     """The kind tag of a dict-IR node. Node dispatch reads the record
     through this accessor instead of the raw dict key."""
 
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -64,7 +65,7 @@ def _node_type(node: dict[str, Any]) -> dict[str, Any]:
     """The type record a dict-IR node carries. A consumer of the node's
     type reads it through this accessor instead of the raw dict key."""
 
-    typ: dict[str, Any] = node["type"]
+    typ: dict[str, Any] = tacc(node, "type")
     return typ
 
 
@@ -77,70 +78,70 @@ def _node_type_kind(node: dict[str, Any]) -> str:
 def _node_op(node: dict[str, Any]) -> str:
     """The operator a binary, unary or compare node carries."""
 
-    op: str = node["op"]
+    op: str = tacc(node, "op")
     return op
 
 
 def _node_id(node: dict[str, Any]) -> str:
     """The identifier a name node carries."""
 
-    node_id: str = node["id"]
+    node_id: str = tacc(node, "id")
     return node_id
 
 
 def _node_elems(node: dict[str, Any]) -> list[dict[str, Any]]:
     """The element list a list node carries."""
 
-    elems: list[dict[str, Any]] = node["elems"]
+    elems: list[dict[str, Any]] = tacc(node, "elems")
     return elems
 
 
 def _node_value(node: dict[str, Any]) -> Any:
     """The payload a const node carries."""
 
-    value: Any = node["value"]
+    value: Any = tacc(node, "value")
     return value
 
 
 def _node_span(node: dict[str, Any]) -> dict[str, Any]:
     """The span record a dict-IR node carries."""
 
-    span: dict[str, Any] = node["span"]
+    span: dict[str, Any] = tacc(node, "span")
     return span
 
 
 def _type_value(typ: dict[str, Any]) -> dict[str, Any]:
     """The value type a dict type record carries."""
 
-    value: dict[str, Any] = typ["value"]
+    value: dict[str, Any] = tacc(typ, "value")
     return value
 
 
 def _type_elem(typ: dict[str, Any]) -> dict[str, Any]:
     """The element type a list type record carries."""
 
-    elem: dict[str, Any] = typ["elem"]
+    elem: dict[str, Any] = tacc(typ, "elem")
     return elem
 
 
 def _field_name(field: dict[str, Any]) -> str:
     """The name a class-field record carries."""
 
-    name: str = field["name"]
+    name: str = tacc(field, "name")
     return name
 
 
 def _field_type(field: dict[str, Any]) -> dict[str, Any]:
     """The type record a class-field record carries."""
 
-    typ: dict[str, Any] = field["type"]
+    typ: dict[str, Any] = tacc(field, "type")
     return typ
 
 
 def _type_name(typ: dict[str, Any]) -> str:
     """The class name a class type record carries, or "" when absent."""
 
-    name: str = typ.get("name") or ""
+    name: str = tget(typ, "name") or ""
     return name
 
 

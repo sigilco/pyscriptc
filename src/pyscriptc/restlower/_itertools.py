@@ -6,6 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._iterators import _elem_list, _fn_ref, _lambda_params, _mk_iter
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _asg,
     _bin,
@@ -39,8 +40,8 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
     `for` lowering (str, bytes, dict keys, files)."""
     typ = _node_type(source)
     name = _tname(lo, hint)
-    if _type_kind(typ) == "class" and lo.classes.get(_type_name(typ), {}).get("iterator"):
-        list_t = _t_list(typ["elem"])
+    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
+        list_t = _t_list(tacc(typ, "elem"))
         int_t = _t_leaf("int")
         itn = _pin(lo, source, span, hint)
         seq_r = _field(itn, "seq", list_t, span)
@@ -136,9 +137,9 @@ def _islice(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         )
     source = lo._expr(node.args[0])
     typ = _node_type(source)
-    if _type_kind(typ) == "class" and lo.classes.get(_type_name(typ), {}).get("iterator"):
+    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
         itn = _pin(lo, source, span, "sl")
-        elem = typ["elem"]
+        elem = tacc(typ, "elem")
         int_t = _t_leaf("int")
         list_t = _t_list(elem)
         seq_r = _field(itn, "seq", list_t, span)
@@ -267,7 +268,7 @@ def _accumulate(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         lo.fail(node, "PS2003", "itertools.accumulate takes an iterable and an optional function")
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "ac")
     pid = _node_id(pool)
-    elem = _node_type(pool)["elem"]
+    elem = tacc(_node_type(pool), "elem")
     out, acc, i, n = (_tname(lo, h) for h in ("aco", "acc", "aci", "acn"))
     lo.locals[out] = _t_list(elem)
     lo.locals[acc] = elem
@@ -315,7 +316,7 @@ def _ziplongest(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         lo.fail(node, "PS2003", "itertools.zip_longest takes at least two iterables")
     pools = [_pool(lo, node, lo._expr(arg), span, "zl") for arg in node.args]
     pids = [_node_id(p) for p in pools]
-    elems = [_node_type(p)["elem"] for p in pools]
+    elems = [tacc(_node_type(p), "elem") for p in pools]
     fill_expr = lo._expr(fill) if fill is not None else None
     if fill_expr is None or _node_type_kind(fill_expr) == "none":
         fields = [lo._opt_type(e, node) for e in elems]
@@ -368,9 +369,9 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     typ = _node_type(source)
     int_t = _t_leaf("int")
     itn = None
-    if _type_kind(typ) == "class" and lo.classes.get(_type_name(typ), {}).get("iterator"):
+    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
         itn = _pin(lo, source, span, "tw")
-        elem = typ["elem"]
+        elem = tacc(typ, "elem")
         list_t = _t_list(elem)
         seq_r = _field(itn, "seq", list_t, span)
         pool = _tname(lo, "twp")
@@ -399,7 +400,7 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     else:
         pool_nm = _pool(lo, node, source, span, "twp")
         pool = _node_id(pool_nm)
-        elem = _node_type(pool_nm)["elem"]
+        elem = tacc(_node_type(pool_nm), "elem")
     out, i, n, v = (_tname(lo, h) for h in ("two", "twi", "twn", "twv"))
     lo.locals[out] = _t_list(elem)
     lo.locals[i] = int_t
@@ -458,9 +459,9 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     typ = _node_type(source)
     int_t = _t_leaf("int")
     itn = None
-    if _type_kind(typ) == "class" and lo.classes.get(_type_name(typ), {}).get("iterator"):
+    if _type_kind(typ) == "class" and tget(lo.classes.get(_type_name(typ), {}), "iterator"):
         itn = _pin(lo, source, span, "dw")
-        elem = typ["elem"]
+        elem = tacc(typ, "elem")
         list_t = _t_list(elem)
         seq_r = _field(itn, "seq", list_t, span)
         pool = _tname(lo, "dwp")
@@ -489,7 +490,7 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     else:
         pool_nm = _pool(lo, node, source, span, "dwp")
         pool = _node_id(pool_nm)
-        elem = _node_type(pool_nm)["elem"]
+        elem = tacc(_node_type(pool_nm), "elem")
     out, i, n, v, skip = (_tname(lo, h) for h in ("dwo", "dwi", "dwn", "dwv", "dws"))
     lo.locals[out] = _t_list(elem)
     lo.locals[i] = int_t
@@ -583,7 +584,7 @@ def _batched(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(count, "PS2003", "itertools.batched count is a literal positive int")
     size = count.value
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "bt")
-    elem = _node_type(pool)["elem"]
+    elem = tacc(_node_type(pool), "elem")
     batch_t = _t_list(elem)
     out, i, n, j, b, v = (_tname(lo, h) for h in ("bto", "bti", "btn", "btj", "btb", "btv"))
     lo.locals[out] = _t_list(batch_t)
@@ -625,8 +626,8 @@ def _compress(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "itertools.compress takes data and selectors")
     data = _pool(lo, node, lo._expr(node.args[0]), span, "cd")
     selectors = _pool(lo, node, lo._expr(node.args[1]), span, "cs")
-    elem = _node_type(data)["elem"]
-    sel_t = _type_kind(_node_type(selectors)["elem"])
+    elem = tacc(_node_type(data), "elem")
+    sel_t = _type_kind(tacc(_node_type(selectors), "elem"))
     if sel_t not in {"int", "bool"}:
         lo.fail(node, "PS1003", "itertools.compress selectors are list[int] or list[bool]")
     out, i, n, m, v, s = (_tname(lo, h) for h in ("cso", "csi", "csn", "csm", "csv", "css"))
@@ -635,7 +636,7 @@ def _compress(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     lo.locals[n] = _t_leaf("int")
     lo.locals[m] = _t_leaf("int")
     lo.locals[v] = elem
-    lo.locals[s] = _node_type(selectors)["elem"]
+    lo.locals[s] = tacc(_node_type(selectors), "elem")
     _emit(
         lo,
         node,
@@ -672,7 +673,7 @@ def _tee(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     elif len(node.args) != 1:
         lo.fail(node, "PS2003", "itertools.tee takes an iterable and optional n=2")
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "te")
-    elem = _node_type(pool)["elem"]
+    elem = tacc(_node_type(pool), "elem")
     list_t = _t_list(elem)
     left, right, i, bound, v = (_tname(lo, h) for h in ("tel", "ter", "tei", "ten", "tev"))
     lo.locals[left] = list_t
@@ -766,7 +767,7 @@ def _groupby(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "itertools.groupby takes an iterable and an optional key function")
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "gb")
     pid = _node_id(pool)
-    elem = _node_type(pool)["elem"]
+    elem = tacc(_node_type(pool), "elem")
     v = _tname(lo, "gbv")
     if len(node.args) == 2:
         key = node.args[1]
@@ -786,7 +787,7 @@ def _groupby(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             ftype = _node_type(lo._expr(key))
             if _type_kind(ftype) != "func":
                 lo.fail(key, "PS2003", "itertools.groupby key is a function name or an inline lambda")
-            key_t = ftype["return"]
+            key_t = tacc(ftype, "return")
         pre, ktext, post, saves = _fn_call(lo, key, [v], [elem], span, "groupby")
     else:
         key_t = elem

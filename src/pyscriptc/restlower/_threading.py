@@ -25,6 +25,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The record types are spelled at the call site through the `_class` and
 # `_t_leaf` builders: a module-level record would be a call, and a module
@@ -158,7 +159,7 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
         lo.fail(args_node, "PS2002", "threading.Thread args takes at most 3 arguments")
     fields = [lo._expr(elt) for elt in args_node.elts]
     if _node_type_kind(target) == "func":
-        want = _node_type(target)["params"]
+        want = tacc(_node_type(target), "params")
         if len(want) != len(fields):
             lo.fail(args_node, "PS2003", f"threading.Thread target expects {len(want)} argument(s)")
         for field, expect in zip(fields, want, strict=True):
@@ -170,10 +171,10 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     # `functools.partial` binds them: the trampoline calls the pair with the
     # env, and the synthesized stub prepends the bound values.
     target_type = _node_type(target)
-    bound = target_type["params"][: len(fields)]
+    bound = tacc(target_type, "params")[: len(fields)]
     env: list[_ir.EnvItem] = [_ir.EnvItem(dict_to_node(field), dict_to_type(_node_type(field))) for field in fields]
     env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))
-    ret = target_type["return"]
+    ret = tacc(target_type, "return")
     call = lo._abi_call("threading", "Thread", [], _class("Thread"), "ps_thread_new", span)
     call["thread"] = {
         "daemon": 1 if daemon else 0,

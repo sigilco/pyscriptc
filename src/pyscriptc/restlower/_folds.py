@@ -14,6 +14,7 @@ import ast
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _const_int,
     _const_text,
@@ -147,7 +148,7 @@ def _static_len(arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | N
             return _const_int(len(elems), span)
         return None
     if _node_kind(arg) == "dict":
-        pairs: list[dict[str, Any]] = arg["pairs"]
+        pairs: list[dict[str, Any]] = tacc(arg, "pairs")
         if all(_pair_is_const(pair) for pair in pairs):
             return _const_int(len(pairs), span)
         return None
@@ -165,7 +166,7 @@ def _node_is_const(node: dict[str, Any]) -> bool:
 def _pair_is_const(pair: dict[str, Any]) -> bool:
     """True when both sides of a dict-literal pair are consts."""
 
-    key: dict[str, Any] = pair["key"]
+    key: dict[str, Any] = tacc(pair, "key")
     value: dict[str, Any] = _node_value(pair)
     return _node_is_const(key) and _node_is_const(value)
 

@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 from pyscriptc.restlower._shared import (
     _binary,
@@ -111,7 +112,7 @@ def _queue_call(
         lo.fail(node, "PS1003", f"queue.{attr} maxsize is a non-negative int")
     if expect is None or _type_name(expect) != "Queue" or "elem" not in expect:
         lo.fail(node, "PS1001", f"queue.{attr}() needs a queue annotation")
-    elem = expect["elem"]
+    elem = tacc(expect, "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
     from pyscriptc.stdmore import slot_size
@@ -238,4 +239,4 @@ def _get_call(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str,
     typ = _node_type(receiver)
     if "elem" not in typ:
         lo.fail(node, "PS2002", "this queue has no element type")
-    return lo._abi_call("queue", "get", [receiver, wait], typ["elem"], "ps_queue_get", span)
+    return lo._abi_call("queue", "get", [receiver, wait], tacc(typ, "elem"), "ps_queue_get", span)

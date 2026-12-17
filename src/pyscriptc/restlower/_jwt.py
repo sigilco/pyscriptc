@@ -16,6 +16,7 @@ import ast
 from typing import Any
 
 from pyscriptc.lower._core import _show
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _const_text,
     _flag,
@@ -47,7 +48,7 @@ def _jwt_call(
 def _dict_str(typ: dict[str, Any]) -> bool:
     if _type_kind(typ) != "dict":
         return False
-    return _type_kind(typ["key"]) == "str" and _type_kind(_type_value(typ)) == "str"
+    return _type_kind(tacc(typ, "key")) == "str" and _type_kind(_type_value(typ)) == "str"
 
 
 def _buf_arg(lo: Any, node: ast.Call, expr: ast.expr, what: str) -> dict[str, Any]:
@@ -98,7 +99,7 @@ def _decode(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any
     key = _buf_arg(lo, node, node.args[1], "jwt.decode key")
     algorithms = lo._expr(node.args[2])
     algorithms_t = _node_type(algorithms)
-    elem_t = algorithms_t.get("elem") if _type_kind(algorithms_t) == "list" else None
+    elem_t = tget(algorithms_t, "elem") if _type_kind(algorithms_t) == "list" else None
     if elem_t is None or _type_kind(elem_t) != "str" or _flag(elem_t, "optional"):
         lo.fail(node, "PS1003", "jwt.decode algorithms is " + _show(algorithms_t) + ", expected list[str]")
     args = [token, key, algorithms]

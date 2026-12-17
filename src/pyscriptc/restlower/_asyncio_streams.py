@@ -29,6 +29,7 @@ import ast
 from typing import Any
 
 from pyscriptc.coro import PRIM_MARKER, enabled
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -58,7 +59,7 @@ def _endpoint_host(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
     """The host argument: a str. CPython's `None` spelling (the loop
     default) is outside the closed two-arg form."""
     host = lo._expr(value)
-    if _type_kind(host["type"]) != "str":
+    if _type_kind(tacc(host, "type")) != "str":
         lo.fail(value, "PS1003", f"{what} host is str")
     return host
 
@@ -66,7 +67,7 @@ def _endpoint_host(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
 def _endpoint_port(lo: Any, value: ast.expr, what: str) -> dict[str, Any]:
     """The port argument: an int."""
     port = lo._expr(value)
-    if _type_kind(port["type"]) != "int":
+    if _type_kind(tacc(port, "type")) != "int":
         lo.fail(value, "PS1003", f"{what} port is int")
     return port
 
@@ -177,7 +178,7 @@ def _reader_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         mode = 3
         if node.args:
             arg = lo._expr(node.args[0])
-            if _type_kind(arg["type"]) != "int":
+            if _type_kind(tacc(arg, "type")) != "int":
                 lo.fail(node.args[0], "PS1003", "StreamReader.read n is int")
             size = arg
             mode = 0
@@ -194,7 +195,7 @@ def _reader_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         if len(node.args) != 1:
             lo.fail(node, "PS2003", "StreamReader.readexactly expects 1 argument(s)")
         n = lo._expr(node.args[0])
-        if _type_kind(n["type"]) != "int":
+        if _type_kind(tacc(n, "type")) != "int":
             lo.fail(node.args[0], "PS1003", "StreamReader.readexactly n is int")
         if not enabled():
             lo.fail(node, "PS2001", "coroutines are not lowered")
@@ -219,7 +220,7 @@ def _writer_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         if len(node.args) != 1:
             lo.fail(node, "PS2003", "StreamWriter.write expects 1 argument(s)")
         data = lo._expr(node.args[0])
-        if _type_kind(data["type"]) not in {"bytes", "str"}:
+        if _type_kind(tacc(data, "type")) not in {"bytes", "str"}:
             lo.fail(node.args[0], "PS1003", "StreamWriter.write data is bytes")
         return call(_NONE, "ps_stream_write_buf", [data], "write")
     if attr == "drain":

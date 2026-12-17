@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 from pyscriptc.restlower._shared import (
     _BIN,
@@ -22,7 +23,7 @@ def _bisect(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[st
         lo.fail(node, "PS2003", f"bisect.{attr} expects 2 argument(s)")
     seq = lo._expr(node.args[0])
     key = lo._expr(node.args[1])
-    if _node_type_kind(seq) != "list" or _type_kind(_node_type(seq)["elem"]) != "int":
+    if _node_type_kind(seq) != "list" or _type_kind(tacc(_node_type(seq), "elem")) != "int":
         lo.fail(node, "PS1003", f"bisect.{attr} takes a list[int]")
     if _node_type_kind(key) != "int":
         lo.fail(node, "PS1003", f"bisect.{attr} key is int")
