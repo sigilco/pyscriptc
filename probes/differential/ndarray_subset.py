@@ -171,3 +171,15 @@ print(np.bitwise_and(np.array("int32", [1, 0, 5, -1]), np.array("int32", [1, 1, 
 print(np.right_shift(np.array("int32", [16, -16]), np.array("int32", [2, 2])).tolist())
 print(np.left_shift(np.array("int32", [1]), np.array("int32", [32])).tolist())
 print(np.logical_not(np.array("float64", [0.0, 1.5])).tolist())
+
+# The operator spellings: the mask-composition idiom keeps the bool
+# dtype, `**` is pow, `~mask` is the logical not of a bool array.
+pa = np.array("float64", [1.0, 2.0, 3.0, 4.0])
+pmask = (pa > np.array("float64", [1.5, 1.5, 1.5, 1.5])) & (pa < np.array("float64", [3.5, 3.5, 3.5, 3.5]))
+print(pmask.tolist())
+print(pmask.dtype)
+pi = np.array("int32", [1, 0, 5, -1])
+pj = np.array("int32", [1, 1, 3, 1])
+print((pi & pj).tolist())
+print((pi**pj).tolist())
+print((~pmask).tolist())

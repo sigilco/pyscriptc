@@ -1647,3 +1647,77 @@ def test_logical_bitwise_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_bitwise_operators_match_numpy(tmp_path: Path) -> None:
+    """The operator spellings byte-match numpy: the mask composition
+    idiom `(a > x) & (a < y)` keeps the bool dtype, the integer bitwise
+     operators keep the widths, `**` is pow, and the unary spellings read
+     the way numpy does - `~mask` is the logical not of a bool array."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1.0, 2.0, 3.0, 4.0])
+    i = numpy.array([1, 0, 5, -1], dtype=numpy.int32)
+    j = numpy.array([1, 1, 3, 1], dtype=numpy.int32)
+    x = numpy.array([2.0, 3.0])
+    y = numpy.array([3.0, 2.0])
+    mask = (a > numpy.array([1.5] * 4)) & (a < numpy.array([3.5] * 4))
+    expected = (
+        "\n".join(
+            [
+                str(mask.tolist()),
+                str(mask.dtype),
+                str((i & j).tolist()),
+                str((i | j).tolist()),
+                str((i ^ j).tolist()),
+                str((i << j).tolist()),
+                str((i >> j).dtype),
+                str((i**j).tolist()),
+                str((x**y).tolist()),
+                str((mask | (a > numpy.array([3.9] * 4))).tolist()),
+                str((i ^ numpy.bitwise_not(numpy.array([0, 0, 0, 0], dtype=numpy.int32))).tolist()),
+                str((~(numpy.array([1.0, 2.0, 3.0]) > numpy.array([1.5] * 3))).tolist()),
+                str((~numpy.array([0, -1, 5], dtype=numpy.int32)).tolist()),
+                str((-i).tolist()),
+                str((+i).tolist()),
+                str((-numpy.array([1.5, -2.5])).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_operators.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0, 2.0, 3.0, 4.0])",
+                "    hi = np.array('float64', [3.5, 3.5, 3.5, 3.5])",
+                "    mask = (a > np.array('float64', [1.5, 1.5, 1.5, 1.5])) & (a < hi)",
+                "    print(mask.tolist())",
+                "    print(mask.dtype)",
+                "    i = np.array('int32', [1, 0, 5, -1])",
+                "    j = np.array('int32', [1, 1, 3, 1])",
+                "    print((i & j).tolist())",
+                "    print((i | j).tolist())",
+                "    print((i ^ j).tolist())",
+                "    print((i << j).tolist())",
+                "    print((i >> j).dtype)",
+                "    print((i ** j).tolist())",
+                "    x = np.array('float64', [2.0, 3.0])",
+                "    y = np.array('float64', [3.0, 2.0])",
+                "    print((x ** y).tolist())",
+                "    print((mask | (a > np.array('float64', [3.9, 3.9, 3.9, 3.9]))).tolist())",
+                "    print((i ^ np.bitwise_not(np.array('int32', [0, 0, 0, 0]))).tolist())",
+                "    a3 = np.array('float64', [1.0, 2.0, 3.0])",
+                "    print((~(a3 > np.array('float64', [1.5, 1.5, 1.5]))).tolist())",
+                "    print((~np.array('int32', [0, -1, 5])).tolist())",
+                "    print((-i).tolist())",
+                "    print((+i).tolist())",
+                "    print((-np.array('float64', [1.5, -2.5])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

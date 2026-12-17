@@ -24,7 +24,15 @@ _ARITH: dict[str, str] = {
     "/": "div",
     "//": "floordiv",
     "%": "mod",
+    "**": "pow",
+    "&": "bitwise_and",
+    "|": "bitwise_or",
+    "^": "bitwise_xor",
+    "<<": "left_shift",
+    ">>": "right_shift",
 }
+
+_BITWISE = {"&", "|", "^", "<<", ">>"}
 
 _COMPARE: dict[str, str] = {
     "==": "eq",
@@ -122,6 +130,17 @@ def _ndarray_binary(
     if left_is_arr and right_is_arr:
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
+        if op in _BITWISE:
+            for dtype in (ld, rd):
+                if dtype not in {"int32", "int64", "bool"}:
+                    lo.fail(node, "PS1003", f"{op} on a pyscriptc_ndarray array takes integer or bool arrays")
+            if ld == "bool" and rd == "bool":
+                # numpy keeps a bool pair bool: the mask composition.
+                out_dtype = "bool"
+            else:
+                out_dtype = _promote(ld if ld != "bool" else "int32", rd if rd != "bool" else "int32", op)
+            out = _nd_type(out_dtype, _ndim_of(left["type"]))
+            return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
         out = _nd_type(_promote(ld, rd, op), _ndim_of(left["type"]))
         return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
     arr, scalar, arr_first = (left, right, True) if left_is_arr else (right, left, False)
@@ -182,6 +201,29 @@ def _ndarray_compare(
     return lo._abi_call("pyscriptc_ndarray", symbol, [arr, scalar], out, f"ps_nd_{symbol}_{suffix}", span)
 
 
+def _ndarray_unary(
+    lo: Any, node: ast.UnaryOp, operand: dict[str, Any], span: dict[str, Any]
+) -> dict[str, Any]:
+    """The unary operators over an array: `-a` is negative, `+a` positive,
+    `~a` the bitwise invert of an integer array or the logical not of a
+    bool one - numpy's reading of the tilde over a mask."""
+    dtype = _dtype_of(operand["type"])
+    if isinstance(node.op, ast.USub):
+        return lo._abi_call("pyscriptc_ndarray", "negative", [operand], operand["type"], "ps_nd_negative", span)
+    if isinstance(node.op, ast.UAdd):
+        return lo._abi_call("pyscriptc_ndarray", "positive", [operand], operand["type"], "ps_nd_positive", span)
+    if isinstance(node.op, ast.Invert):
+        if dtype == "bool":
+            out = operand["type"]
+            return lo._abi_call("pyscriptc_ndarray", "logical_not", [operand], out, "ps_nd_logical_not", span)
+        if dtype in {"int32", "int64"}:
+            out = operand["type"]
+            return lo._abi_call("pyscriptc_ndarray", "bitwise_not", [operand], out, "ps_nd_bitwise_not", span)
+        lo.fail(node, "PS1003", "~ on a pyscriptc_ndarray array takes an integer or bool array")
+    lo.fail(node, "PS2004", f"unary {_op_text(node.op)} on a pyscriptc_ndarray array is not lowered")
+    raise AssertionError("unreachable")
+
+
 def _op_text(op: ast.AST) -> str:
     """The operator's spelling, for the fence message."""
     for name, cls in (
@@ -191,6 +233,12 @@ def _op_text(op: ast.AST) -> str:
         ("/", ast.Div),
         ("//", ast.FloorDiv),
         ("%", ast.Mod),
+        ("**", ast.Pow),
+        ("&", ast.BitAnd),
+        ("|", ast.BitOr),
+        ("^", ast.BitXor),
+        ("<<", ast.LShift),
+        (">>", ast.RShift),
         ("@", ast.MatMult),
     ):
         if isinstance(op, cls):

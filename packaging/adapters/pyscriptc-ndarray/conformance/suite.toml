@@ -506,3 +506,22 @@ name = "logical_and_bool_result"
 expr = "pyscriptc_ndarray.logical_and(pyscriptc_ndarray.array('int32', [1, 0]), pyscriptc_ndarray.array('int32', [1, 1])).tolist()"
 expected = "[True, False]"
 compare = "stdout"
+
+# The operator spellings: the mask composition and the pow operator.
+[[case]]
+name = "mask_composition_idiom"
+expr = "((pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]) > pyscriptc_ndarray.array('float64', [1.5, 1.5, 1.5, 1.5])) & (pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]) < pyscriptc_ndarray.array('float64', [3.5, 3.5, 3.5, 3.5]))).tolist()"
+expected = "[False, True, True, False]"
+compare = "stdout"
+
+[[case]]
+name = "pow_operator_int32"
+expr = "(pyscriptc_ndarray.array('int32', [2, 3]) ** pyscriptc_ndarray.array('int32', [3, 2])).tolist()"
+expected = "[8, 9]"
+compare = "stdout"
+
+[[case]]
+name = "invert_mask"
+expr = "(~(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5, 1.5, 1.5]))).tolist()"
+expected = "[True, False, False]"
+compare = "stdout"

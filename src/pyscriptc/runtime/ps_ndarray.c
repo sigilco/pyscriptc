@@ -799,8 +799,14 @@ static PsNd *ps_nd_bitwise_binary(PsNd *left, PsNd *right, int64_t which) {
     int64_t count = left->count;
     int64_t i;
     int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
-    int64_t width = out_dtype == PS_ND_INT32 ? 32 : 64;
+    int64_t width;
     PsNd *out;
+    if (left->dtype == PS_ND_BOOL && right->dtype == PS_ND_BOOL) {
+        /* numpy keeps a bool pair bool: the bitwise op is the logical one
+           over the bits. */
+        out_dtype = PS_ND_BOOL;
+    }
+    width = out_dtype == PS_ND_INT32 ? 32 : 64;
     if (left->count != right->count) {
         ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
     }
