@@ -193,3 +193,28 @@ def test_float_hex_is_the_exact_binary_decomposition(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
+
+
+@pytest.mark.linux_container
+def test_int_from_bytes_matches_cpython(tmp_path: Path) -> None:
+    # The inverse of to_bytes: byteorder and signed ride as runtime values,
+    # the empty input is zero, signed reads the two's-complement bias.
+    path = write_case(
+        tmp_path,
+        "frombytes.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                '    print(int.from_bytes(bytes([1, 0]), "big"), int.from_bytes(bytes([1, 0]), "little"))',
+                '    print(int.from_bytes(bytes([255]), "big", signed=True), int.from_bytes(bytes([255]), "big"))',
+                '    print(int.from_bytes(bytes(0), "big"))',
+                '    print(int.from_bytes(bytes([0, 1]), byteorder="big"))',
+                '    print(int.from_bytes(bytes([255, 255, 255]), "little", signed=True))',
+                '    print(int.from_bytes(bytes([128]), "little", signed=True))',
+                '    print(int.from_bytes(bytes([127]), "big", signed=True))',
+                "    return 0",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.stdout == oracle(path, "run")

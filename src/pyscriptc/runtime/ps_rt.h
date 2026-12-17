@@ -686,6 +686,7 @@ void ps_float_hex(double x, PsBuf *out);
 void ps_float_ratio(double x, int64_t *out);
 void ps_int_ratio(int64_t v, int64_t *out);
 void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp, int64_t sgn, PsBuf *out);
+int64_t ps_int_frombytes(int64_t blen, const char *b, int64_t olen, const char *order, int64_t sgn);
 int64_t ps_int_is_integer(int64_t v);
 int64_t ps_float_is_integer(double x);
 int64_t ps_seq_index_i64(PsSeq *s, int64_t needle);
