@@ -5,13 +5,9 @@
   "names": [
     "list"
   ],
-  "status": "partial",
+  "status": "full",
   "count": 1,
-  "unsupported": [
-    "list(str)"
-  ],
-  "fences": [
-    "PS2002"
-  ],
+  "unsupported": [],
+  "fences": [],
   "note": ""
 }

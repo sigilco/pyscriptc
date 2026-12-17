@@ -63,8 +63,7 @@ no = [["file= other than sys.stdout or sys.stderr", 'print(s, file=None)', "PS20
 
 [[builtin]]
 names = ["input"]
-ok = ['y: str = input()']
-no = [["prompt argument", 'y: str = input("p")', "PS2003"]]
+ok = ['y: str = input()', 'y: str = input("p")']
 
 [[builtin]]
 names = ["int"]
@@ -85,8 +84,7 @@ no = [["str of a user class", 'y: str = str(p)', "PS2003"], ["translate", 'y: st
 
 [[builtin]]
 names = ["list"]
-ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)', 'y: list[str] = list(d)']
-no = [["list(str)", 'y: list[str] = list(s)', "PS2002"]]
+ok = ['y: list[int] = list(xs)', 'y: list[str] = list(ss)', 'y: list[str] = list(d)', 'y: list[str] = list(s)']
 
 [[builtin]]
 names = ["min", "max"]

@@ -712,6 +712,7 @@ int64_t ps_stdout_write(int64_t n, const char *s);
 int64_t ps_stderr_write(int64_t n, const char *s);
 void *ps_stderr_stream(void);
 void ps_input_line(PsBuf *out);
+void ps_input_prompt(int64_t n, const char *s, PsBuf *out);
 /* `sys.stdin.readline()` reads one line (the trailing newline stays, like
    CPython) and returns "" at EOF; the flush helpers push the buffered
    bytes out to the peer. */

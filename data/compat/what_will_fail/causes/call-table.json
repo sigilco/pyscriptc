@@ -23,12 +23,6 @@
     },
     {
       "module": "builtins",
-      "construct": "`input()` with prompt",
-      "code": "PS2003",
-      "diagnostic": "input expects 0 argument(s)"
-    },
-    {
-      "module": "builtins",
       "construct": "call arity",
       "code": "PS2003",
       "diagnostic": "too many positional arguments"
@@ -37,7 +31,7 @@
       "module": "builtins",
       "construct": "call to unlowered function",
       "code": "PS2002",
-      "diagnostic": "call to printf is not lowered"
+      "diagnostic": "call to exit is not lowered"
     },
     {
       "module": "builtins",

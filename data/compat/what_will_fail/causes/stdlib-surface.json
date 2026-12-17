@@ -14,6 +14,18 @@
       "construct": "`itertools.product`",
       "code": "PS2001",
       "diagnostic": "itertools.product is not in the lowered subset of itertools"
+    },
+    {
+      "module": "pathlib",
+      "construct": "`p.is_dir`",
+      "code": "PS2001",
+      "diagnostic": "p.is_dir is not in the lowered subset of pathlib"
+    },
+    {
+      "module": "pathlib",
+      "construct": "`p.is_file`",
+      "code": "PS2001",
+      "diagnostic": "p.is_file is not in the lowered subset of pathlib"
     }
   ]
 }

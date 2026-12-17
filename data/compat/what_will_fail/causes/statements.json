@@ -17,9 +17,9 @@
     },
     {
       "module": "builtins",
-      "construct": "`global` statement",
-      "code": "PS2002",
-      "diagnostic": "global pw is not a module slot"
+      "construct": "`files.remove()`",
+      "code": "PS2001",
+      "diagnostic": "call of attribute is not lowered (files.remove)"
     },
     {
       "module": "builtins",
