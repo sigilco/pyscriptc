@@ -2950,3 +2950,39 @@ PsNd *ps_nd_slice_copy(PsNd *a, int64_t lo, int64_t hi) {
     }
     return out;
 }
+
+/* flatnonzero - the flat indices of the nonzero elements, in the flat
+   order, an int64 array. count_nonzero - their number as a scalar, the
+   same scan. Both exact memory-order work over any dtype: zero tests
+   read the element the way the dtype spells. */
+PsNd *ps_nd_flatnonzero(PsNd *a) {
+    int64_t count = 0;
+    int64_t i;
+    PsNd *out;
+    int64_t at = 0;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) != 0.0) {
+            count++;
+        }
+    }
+    out = ps_nd_alloc(count, 8, PS_ND_INT64, 1);
+    out->shape[0] = count;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) != 0.0) {
+            ((int64_t *)out->data)[at] = i;
+            at++;
+        }
+    }
+    return out;
+}
+
+int64_t ps_nd_count_nonzero(PsNd *a) {
+    int64_t count = 0;
+    int64_t i;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) != 0.0) {
+            count++;
+        }
+    }
+    return count;
+}

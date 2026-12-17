@@ -193,6 +193,11 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_split_indices":
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_flatnonzero":
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_count_nonzero":
+            self._abi_decl(symbol, "i64", ["ptr"])
+            return self._call_ret("i64", symbol, [f"ptr {values[0]}"])
         if symbol == "ps_nd_repeat_uniform":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_repeat_counts":

@@ -321,3 +321,7 @@ print(np.divide(np.array("int32", [3, 6]), np.array("float32", [1.5, 2.5])).toli
 # --- split ---
 print(np.split(np.array("int32", [1, 2, 3, 4, 5, 6]), 3)[1].tolist())
 print(np.split(np.array("int32", [1, 2, 3, 4, 5, 6]), np.array("int64", [2, 5]))[2].tolist())
+
+# --- flatnonzero, count_nonzero ---
+print(np.flatnonzero(np.array("int32", [0, 3, 0, 7])).tolist())
+print(np.count_nonzero(np.array("int32", [0, 3, 0, 7])))
