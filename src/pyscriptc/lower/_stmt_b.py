@@ -2916,7 +2916,9 @@ class StmtBMixin:
             # source's exhaustion - which is exactly CPython's check point.
             # The lengths read the pinned sources, so nothing re-evaluates,
             # and the flag rides as a value so a computed bool works.
-            len_elems = [_len_call(_name(seq, source["type"], span), span) for seq, source in zip(seqs, sources, strict=True)]
+            len_elems = [
+                _len_call(_name(seq, source["type"], span), span) for seq, source in zip(seqs, sources, strict=True)
+            ]
             lens = {"kind": "list", "elems": len_elems, "type": {"kind": "list", "elem": int_t}, "span": span}
             verify = self._abi_call(
                 "builtins", "zip.strict", [lens, zip_strict], {"kind": "none"}, "ps_zip_strict_verify", span
