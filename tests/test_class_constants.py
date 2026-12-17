@@ -181,7 +181,16 @@ def test_a_call_value_lowers_as_a_runtime_class_attribute() -> None:
     # initializer shape only survives for heap values: the list the call
     # builds must materialize once, as one mutable object every read shares.
     module = lower_source(
-        "def make(n: int) -> list[int]:\n    return [i * n for i in range(3)]\n\n\nclass C:\n    a = make(2)\n\n\ndef probe() -> int:\n    return len(C.a)\n",
+        "def make(n: int) -> list[int]:\n"
+        "    return [i * n for i in range(3)]\n"
+        "\n"
+        "\n"
+        "class C:\n"
+        "    a = make(2)\n"
+        "\n"
+        "\n"
+        "def probe() -> int:\n"
+        "    return len(C.a)\n",
         "case.py",
     )
     assert module["fences"] == [], module["fences"]
