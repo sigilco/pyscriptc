@@ -12,19 +12,19 @@
       "dist": "scipy",
       "imports": ["scipy"],
       "pack": null,
-      "note": "C and Fortran core."
+      "note": "Per-subpackage story (spike #2067): the only Fortran left in scipy 1.18 is odrpack. special (xsf), the integrate/optimize/interpolate cores and fft (ducc0) are vendorable C; linalg is a thin dispatcher over external BLAS/LAPACK - Class-A bindable. The sparse core stays curated-only."
     },
     {
       "dist": "pandas",
       "imports": ["pandas"],
       "pack": null,
-      "note": "Cython core; the Python layer is a wrapper."
+      "note": "Cython core; the Python layer is a wrapper. The dataframe-domain substitution is duckdb's standalone C API (duckdb.h) - not polars, which is pyo3-native with no stable C ABI (verified, spike #2072)."
     },
     {
       "dist": "polars",
       "imports": ["polars"],
       "pack": null,
-      "note": "Rust core."
+      "note": "Rust core, pyo3-native with no stable C ABI - no Class-A binding shape. The compile-native lane is the thin-Rust-shim pattern proven in spike #2066: a ~300-line shim over the polars crate, byte-identical both worlds."
     },
     {
       "dist": "pyarrow",
@@ -102,7 +102,7 @@
       "dist": "tomli-w",
       "imports": ["tomli_w"],
       "pack": null,
-      "note": "C extension; tomli is the pure-Python reader."
+      "note": "Pure Python - no C extension (the earlier note was wrong; spike #2072). The island routing stays until a compile probe verifies the import compiles native."
     },
     {
       "dist": "regex",
@@ -192,13 +192,13 @@
       "dist": "chardet",
       "imports": ["chardet"],
       "pack": null,
-      "note": "C extension for the charset detector."
+      "note": "Pure Python - there is no C extension in the distribution (the earlier note was wrong; spike #2072). The island routing stays until a compile probe verifies the import compiles native."
     },
     {
       "dist": "charset-normalizer",
       "imports": ["charset_normalizer"],
       "pack": null,
-      "note": "Rust core."
+      "note": "Dual-mode: the mypyc speedups are optional - the pure-Python twins (cd.py/md.py) carry the full detector (verified against the sdist, spike #2072). Not Rust-backed. The island routing stays until a compile probe verifies the pure-Python twin compiles native."
     },
     {
       "dist": "cffi",
@@ -216,7 +216,7 @@
       "dist": "markupsafe",
       "imports": ["markupsafe"],
       "pack": null,
-      "note": "C extension for the speedups."
+      "note": "Dual-mode: the C speedups are optional; the pure-Python fallback is complete (spike #2072). The island routing stays until a compile probe verifies the fallback compiles native."
     },
     {
       "dist": "xxhash",
