@@ -750,6 +750,115 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* The logical family: truth tests over any dtype - nonzero reads true,
+   nan counts, being nonzero - and the result is always a bool array. */
+static PsNd *ps_nd_logical_binary(PsNd *left, PsNd *right, int64_t which) {
+    int64_t count = left->count;
+    int64_t i;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out = ps_nd_alloc(count, 1, PS_ND_BOOL, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        int64_t a = ps_nd_get(left, i) != 0.0 ? 1 : 0;
+        int64_t b = ps_nd_get(right, i) != 0.0 ? 1 : 0;
+        int64_t bit;
+        if (which == 0) {
+            bit = a & b;
+        } else if (which == 1) {
+            bit = a | b;
+        } else {
+            bit = a ^ b;
+        }
+        ((uint8_t *)out->data)[i] = (uint8_t)bit;
+    }
+    return out;
+}
+
+PsNd *ps_nd_logical_and(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 0); }
+PsNd *ps_nd_logical_or(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 1); }
+PsNd *ps_nd_logical_xor(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 2); }
+
+PsNd *ps_nd_logical_not(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_alloc(count, 1, PS_ND_BOOL, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        ((uint8_t *)out->data)[i] = ps_nd_get(a, i) == 0.0 ? 1 : 0;
+    }
+    return out;
+}
+
+/* The bitwise family: integer arrays only, numpy refuses the floats.
+   The ops are width-exact bit manipulations. A shift count outside the
+   width answers zero, the way numpy's implementation reads it. */
+static PsNd *ps_nd_bitwise_binary(PsNd *left, PsNd *right, int64_t which) {
+    int64_t count = left->count;
+    int64_t i;
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    int64_t width = out_dtype == PS_ND_INT32 ? 32 : 64;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        uint64_t a = (uint64_t)ps_nd_get_i64(left, i);
+        uint64_t b = (uint64_t)ps_nd_get_i64(right, i);
+        uint64_t r = 0;
+        if (which == 0) {
+            r = a & b;
+        } else if (which == 1) {
+            r = a | b;
+        } else if (which == 2) {
+            r = a ^ b;
+        } else if (which == 3) {
+            if (b < (uint64_t)width && (int64_t)b >= 0) {
+                r = a << b;
+            }
+        } else {
+            if (b < (uint64_t)width && (int64_t)b >= 0) {
+                /* the arithmetic right shift: the sign bit replicates */
+                if (width == 32) {
+                    r = (uint64_t)(uint32_t)((int32_t)(uint32_t)a >> (int32_t)b);
+                } else {
+                    r = (uint64_t)((int64_t)a >> (int64_t)b);
+                }
+            }
+        }
+        if (width == 32) {
+            r = (uint64_t)(uint32_t)r;
+        }
+        ps_nd_set_i64(out, i, (int64_t)r);
+    }
+    return out;
+}
+
+PsNd *ps_nd_bitwise_and(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 0); }
+PsNd *ps_nd_bitwise_or(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 1); }
+PsNd *ps_nd_bitwise_xor(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 2); }
+PsNd *ps_nd_left_shift(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 3); }
+PsNd *ps_nd_right_shift(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 4); }
+
+PsNd *ps_nd_bitwise_not(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    int64_t width = a->dtype == PS_ND_INT32 ? 1 : 0;
+    PsNd *out = ps_nd_new_like(a, a->dtype);
+    for (i = 0; i < count; i++) {
+        uint64_t r = ~((uint64_t)ps_nd_get_i64(a, i));
+        if (width) {
+            r = (uint64_t)(uint32_t)r;
+        }
+        ps_nd_set_i64(out, i, (int64_t)r);
+    }
+    return out;
+}
+
 /* `pow`: elementwise exponentiation. Integer exponents multiply in the
    width's wrapping arithmetic - exact against numpy in every case since
    the order is fixed - and a negative integer exponent raises the way

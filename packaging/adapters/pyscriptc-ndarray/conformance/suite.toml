@@ -487,3 +487,22 @@ name = "hypot_integer_promotes"
 expr = "pyscriptc_ndarray.hypot(pyscriptc_ndarray.array('int32', [3, 4]), pyscriptc_ndarray.array('int32', [4, 3])).tolist()"
 expected = "[5.0, 5.0]"
 compare = "stdout"
+
+# The logical and bitwise families: bit-level, unconditional.
+[[case]]
+name = "bitwise_and_int32"
+expr = "pyscriptc_ndarray.bitwise_and(pyscriptc_ndarray.array('int32', [1, 0, 5, -1]), pyscriptc_ndarray.array('int32', [1, 1, 3, 1])).tolist()"
+expected = "[1, 0, 1, 1]"
+compare = "stdout"
+
+[[case]]
+name = "right_shift_sign_extends"
+expr = "pyscriptc_ndarray.right_shift(pyscriptc_ndarray.array('int32', [16, -16]), pyscriptc_ndarray.array('int32', [2, 2])).tolist()"
+expected = "[4, -4]"
+compare = "stdout"
+
+[[case]]
+name = "logical_and_bool_result"
+expr = "pyscriptc_ndarray.logical_and(pyscriptc_ndarray.array('int32', [1, 0]), pyscriptc_ndarray.array('int32', [1, 1])).tolist()"
+expected = "[True, False]"
+compare = "stdout"

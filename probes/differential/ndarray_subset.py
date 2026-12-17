@@ -163,3 +163,11 @@ print(np.pow(np.array("int32", [2, 3, 5]), np.array("int32", [3, 2, 0])).tolist(
 print(np.pow(np.array("int32", [10]), np.array("int32", [10])).tolist())
 print(np.atan2(np.array("float64", [1.5, 2.25]), np.array("float64", [-0.5, 0.999])).tolist())
 print(np.hypot(np.array("int32", [3, 4]), np.array("int32", [4, 3])).tolist())
+
+# The logical and bitwise families: bit-level operations, exact
+# unconditionally - the shift replicates the sign bit, a count outside
+# the width answers zero.
+print(np.bitwise_and(np.array("int32", [1, 0, 5, -1]), np.array("int32", [1, 1, 3, 1])).tolist())
+print(np.right_shift(np.array("int32", [16, -16]), np.array("int32", [2, 2])).tolist())
+print(np.left_shift(np.array("int32", [1]), np.array("int32", [32])).tolist())
+print(np.logical_not(np.array("float64", [0.0, 1.5])).tolist())

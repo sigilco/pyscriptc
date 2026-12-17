@@ -1559,3 +1559,91 @@ def test_pow_atan2_hypot_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_logical_bitwise_match_numpy(tmp_path: Path) -> None:
+    """The logical and bitwise families byte-match numpy: bit-level
+    operations, exact unconditionally. The logical family answers bool
+    arrays with nonzero-is-true - nan counts, being nonzero; the bitwise
+    family keeps the integer widths, the right shift replicates the sign
+    bit, and a shift count outside the width answers zero."""
+    numpy = pytest.importorskip("numpy")
+    i = numpy.array([1, 0, 5, -1], dtype=numpy.int32)
+    j = numpy.array([1, 1, 3, 1], dtype=numpy.int32)
+    b = numpy.array([1.0, 0.0, 2.0]) > numpy.array([0.5, 0.5, 3.0])
+    li = numpy.array([1, 0], dtype=numpy.int32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0]))
+    expected = (
+        "\n".join(
+            [
+                str(numpy.bitwise_and(i, j).tolist()),
+                str(numpy.bitwise_or(i, j).tolist()),
+                str(numpy.bitwise_xor(i, j).tolist()),
+                str(numpy.bitwise_not(numpy.array([0, -1, 5], dtype=numpy.int32)).tolist()),
+                str(numpy.invert(numpy.array([0, -1], dtype=numpy.int32)).tolist()),
+                str(
+                    numpy.left_shift(
+                        numpy.array([1, 2], dtype=numpy.int32), numpy.array([1, 3], dtype=numpy.int32)
+                    ).tolist()
+                ),
+                str(
+                    numpy.left_shift(numpy.array([1], dtype=numpy.int32), numpy.array([32], dtype=numpy.int32)).tolist()
+                ),
+                str(
+                    numpy.left_shift(numpy.array([1], dtype=numpy.int32), numpy.array([-1], dtype=numpy.int32)).tolist()
+                ),
+                str(
+                    numpy.right_shift(
+                        numpy.array([16, -16], dtype=numpy.int32), numpy.array([2, 2], dtype=numpy.int32)
+                    ).tolist()
+                ),
+                str(numpy.bitwise_and(i, j).dtype),
+                str(numpy.left_shift(numpy.array([1], dtype=numpy.int64), numpy.array([2], dtype=numpy.int32)).dtype),
+                str(numpy.logical_and(b, b).tolist()),
+                str(numpy.logical_or(b, numpy.logical_not(b)).tolist()),
+                str(numpy.logical_xor(b, b).tolist()),
+                str(numpy.logical_not(numpy.array([0.0, 1.5])).tolist()),
+                str(numpy.logical_and(li, numpy.array([1, 1], dtype=numpy.int32)).tolist()),
+                str(numpy.logical_and(li, numpy.array([1, 1], dtype=numpy.int32)).dtype),
+                str(numpy.logical_not(lg).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_bitwise.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    i = np.array('int32', [1, 0, 5, -1])",
+                "    j = np.array('int32', [1, 1, 3, 1])",
+                "    print(np.bitwise_and(i, j).tolist())",
+                "    print(np.bitwise_or(i, j).tolist())",
+                "    print(np.bitwise_xor(i, j).tolist())",
+                "    print(np.bitwise_not(np.array('int32', [0, -1, 5])).tolist())",
+                "    print(np.invert(np.array('int32', [0, -1])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1, 2]), np.array('int32', [1, 3])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1]), np.array('int32', [32])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1]), np.array('int32', [-1])).tolist())",
+                "    print(np.right_shift(np.array('int32', [16, -16]), np.array('int32', [2, 2])).tolist())",
+                "    print(np.bitwise_and(i, j).dtype)",
+                "    print(np.left_shift(np.array('int64', [1]), np.array('int32', [2])).dtype)",
+                "    b = np.array('float64', [1.0, 0.0, 2.0]) > np.array('float64', [0.5, 0.5, 3.0])",
+                "    print(np.logical_and(b, b).tolist())",
+                "    print(np.logical_or(b, np.logical_not(b)).tolist())",
+                "    print(np.logical_xor(b, b).tolist())",
+                "    print(np.logical_not(np.array('float64', [0.0, 1.5])).tolist())",
+                "    print(np.logical_and(np.array('int32', [1, 0]), np.array('int32', [1, 1])).tolist())",
+                "    print(np.logical_and(np.array('int32', [1, 0]), np.array('int32', [1, 1])).dtype)",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0]))",
+                "    print(np.logical_not(lg).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
