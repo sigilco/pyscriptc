@@ -283,7 +283,10 @@ int64_t ps_nd_promote(int64_t left, int64_t right) {
    `float32 / float32` is float32). */
 int64_t ps_nd_result_dtype(int64_t op, int64_t left, int64_t right) {
     if (op == PS_ND_DIV) {
-        if (left == PS_ND_FLOAT32 || right == PS_ND_FLOAT32) {
+        /* numpy's true divide: float32 only when both sides are float32;
+           a float64 or an integer on either side answers float64, since
+           the int32 width does not represent exactly in a float32. */
+        if (left == PS_ND_FLOAT32 && right == PS_ND_FLOAT32) {
             return PS_ND_FLOAT32;
         }
         return PS_ND_FLOAT64;

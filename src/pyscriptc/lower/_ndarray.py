@@ -86,7 +86,10 @@ def _promote(left: str, right: str, op: str) -> str:
     runtime enforces the same table; this copy exists so the IR names the
     result type the same way it names the call."""
     if op == "/":
-        if left == "float32" or right == "float32":
+        # numpy's true divide: float32 only when both sides are float32 -
+        # a float64 or an integer on either side answers float64, since
+        # the int32 width does not represent exactly in a float32.
+        if left == "float32" and right == "float32":
             return "float32"
         return "float64"
     lf = left in {"float32", "float64"}
@@ -206,9 +209,7 @@ def _ndarray_compare(
     return lo._abi_call("pyscriptc_ndarray", symbol, [arr, scalar], out, f"ps_nd_{symbol}_{suffix}", span)
 
 
-def _ndarray_unary(
-    lo: Any, node: ast.UnaryOp, operand: dict[str, Any], span: dict[str, Any]
-) -> dict[str, Any]:
+def _ndarray_unary(lo: Any, node: ast.UnaryOp, operand: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The unary operators over an array: `-a` is negative, `+a` positive,
     `~a` the bitwise invert of an integer array or the logical not of a
     bool one - numpy's reading of the tilde over a mask."""

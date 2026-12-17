@@ -2526,3 +2526,64 @@ def test_tolist_nests_to_full_rank(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_module_arithmetic_aliases_match_numpy(tmp_path: Path) -> None:
+    """np.add/subtract/multiply/divide/floor_divide/mod/remainder are the
+    module spellings of the operators, over the same runtime symbols and
+    the same promotion table. The divide promotion follows numpy exactly:
+    float32 only when both sides are float32 - a float64 or an integer on
+    either side answers float64, since the int32 width does not represent
+    exactly in a float32."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([10, 20, 30], dtype=numpy.int32)
+    b = numpy.array([1, 2, 4], dtype=numpy.int32)
+    f32 = numpy.array([1.5, 2.5], dtype=numpy.float32)
+    f32b = numpy.array([2.0, 2.0], dtype=numpy.float32)
+    f64 = numpy.array([2.0, 2.0])
+    expected_lines = [
+        str(numpy.add(a, b).tolist()),
+        str(numpy.subtract(a, b).tolist()),
+        str(numpy.multiply(a, b).tolist()),
+        str(numpy.floor_divide(a, b).tolist()),
+        str(numpy.mod(a, b).tolist()),
+        str(numpy.remainder(a, b).tolist()),
+        str(numpy.divide(a, b).tolist()),
+        str(numpy.add(a, 5).tolist()),
+        str(numpy.multiply(f32, f32b).tolist()),
+        str(numpy.divide(f32, f32b).dtype),
+        str((f32 / f64).dtype),
+        str((numpy.array([3, 6], dtype=numpy.int32) / f32).dtype),
+        str((numpy.array([3, 6], dtype=numpy.int32) / f32).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_aliases.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [10, 20, 30])",
+                "    b = np.array('int32', [1, 2, 4])",
+                "    print(np.add(a, b).tolist())",
+                "    print(np.subtract(a, b).tolist())",
+                "    print(np.multiply(a, b).tolist())",
+                "    print(np.floor_divide(a, b).tolist())",
+                "    print(np.mod(a, b).tolist())",
+                "    print(np.remainder(a, b).tolist())",
+                "    print(np.divide(a, b).tolist())",
+                "    print(np.add(a, 5).tolist())",
+                "    f32 = np.array('float32', [1.5, 2.5])",
+                "    print(np.multiply(f32, np.array('float32', [2.0, 2.0])).tolist())",
+                "    print(np.divide(f32, np.array('float32', [2.0, 2.0])).dtype)",
+                "    print((f32 / np.array('float64', [2.0, 2.0])).dtype)",
+                "    i32 = np.array('int32', [3, 6])",
+                "    print((i32 / f32).dtype)",
+                "    print((i32 / f32).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

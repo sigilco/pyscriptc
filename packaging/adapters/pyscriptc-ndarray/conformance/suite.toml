@@ -763,3 +763,9 @@ name = "tolist_3d"
 expr = "pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8]).reshape([2, 2, 2]).tolist()"
 expected = "[[[1, 2], [3, 4]], [[5, 6], [7, 8]]]"
 compare = "stdout"
+
+[[case]]
+name = "add_alias"
+expr = "pyscriptc_ndarray.add(pyscriptc_ndarray.array('int32', [10, 20, 30]), pyscriptc_ndarray.array('int32', [1, 2, 4])).tolist()"
+expected = "[11, 22, 34]"
+compare = "stdout"
