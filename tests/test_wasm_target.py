@@ -335,3 +335,54 @@ def test_wasi_p2_link_refuses_subprocess(tmp_path: Path, capsys: pytest.CaptureF
     err = capsys.readouterr().err
     assert "refuses ps_sub" in err
     assert "wasm32-wasi-musl" in err
+
+
+# --- the direct component lanes (wasm32-wasip2 / wasm32-wasip3) ----------
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+@pytest.mark.skipif(_wasmtime() is None, reason="wasmtime not on PATH (set PYSC_WASMTIME)")
+@pytest.mark.parametrize("triple", ["wasm32-wasip2", "wasm32-wasip3"])
+def test_wasi_direct_component_output_matches_native(tmp_path: Path, triple: str) -> None:
+    """wasm32-wasip2/3 link components directly through the pinned wasi-sdk,
+    no wasm-tools wrapper step; the output runs byte-identical to native."""
+    src = _write(DEMO, tmp_path)
+    from pyscriptc.cli import main
+
+    native = tmp_path / "demo-native"
+    direct = tmp_path / f"demo-{triple}"
+    assert main(["compile", str(src), "--emit", "bin", "--skip-check", "-o", str(native)]) == 0
+    assert main(["compile", str(src), "--emit", "bin", "--skip-check", "--target", triple, "-o", str(direct)]) == 0
+    data = (tmp_path / f"demo-{triple}.wasm").read_bytes()
+    # a component, linked by wasm-component-ld directly: magic plus version 0x000d
+    assert data[:8] == b"\x00asm\x0d\x00\x01\x00"
+    ran_native = subprocess.run([str(native)], capture_output=True, text=True)
+    ran = subprocess.run([_wasmtime(), str(tmp_path / f"demo-{triple}.wasm")], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == ran_native.stdout
+    assert ran.stdout.startswith("fib(10) = 55")
+
+
+@pytest.mark.skipif(shutil.which("zig") is None, reason="zig not on PATH")
+@pytest.mark.parametrize("triple", ["wasm32-wasip2", "wasm32-wasip3"])
+def test_wasi_direct_link_refuses_subprocess(tmp_path: Path, capsys: pytest.CaptureFixture[str], triple: str) -> None:
+    src = _write(SUBPROCESS, tmp_path)
+    from pyscriptc.cli import main
+
+    ret = main(
+        [
+            "compile",
+            str(src),
+            "--emit",
+            "bin",
+            "--skip-check",
+            "--target",
+            triple,
+            "-o",
+            str(tmp_path / "sub"),
+        ]
+    )
+    assert ret != 0
+    err = capsys.readouterr().err
+    assert "refuses ps_sub" in err
+    assert not (tmp_path / "sub.wasm").exists()
