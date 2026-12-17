@@ -30,6 +30,7 @@ _LLS: T = t_list(_LS)
 _DATE: T = t_class("Date")
 _DT: T = t_class("DateTime")
 _TOD: T = t_class("Time")
+_TZ: T = t_class("TimeZone")
 _DELTA: T = t_class("TimeDelta")
 _STM: T = t_class("StructTime")
 _PATH: T = t_class("Path")
@@ -1242,7 +1243,7 @@ ALWAYS_CLASSES: tuple[str, ...] = ("TextIO", "BytesIO")
 
 MODULE_CLASSES: dict[str, tuple[str, ...]] = {
     "pyscriptc_ndarray": ("ndarray",),
-    "datetime": ("Date", "DateTime", "Time", "TimeDelta"),
+    "datetime": ("Date", "DateTime", "Time", "TimeDelta", "TimeZone"),
     "time": ("StructTime",),
     "pathlib": ("Path", "Stat"),
     "os": ("Stat", "TerminalSize"),
@@ -1291,9 +1292,10 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
     # runtime's record, so the class has no fields.
     "ndarray": [],
     "Date": _plain_fields("year", "month", "day"),
-    "DateTime": _plain_fields("year", "month", "day", "hour", "minute", "second", "microsecond"),
+    "DateTime": _plain_fields("year", "month", "day", "hour", "minute", "second", "microsecond", "tzoff"),
     "Time": _plain_fields("hour", "minute", "second", "microsecond"),
     "TimeDelta": _plain_fields("days", "seconds", "microseconds"),
+    "TimeZone": _plain_fields("offset"),
     "StructTime": _plain_fields(
         "tm_year", "tm_mon", "tm_mday", "tm_hour", "tm_min", "tm_sec", "tm_wday", "tm_yday", "tm_isdst"
     ),
@@ -1469,6 +1471,8 @@ CLASS_CONSTANTS: dict[tuple[str, str], tuple[T, str]] = {
     ("datetime", "date.max"): (_DATE, "ps_date_max"),
     ("datetime", "datetime.min"): (_DT, "ps_dt_min"),
     ("datetime", "datetime.max"): (_DT, "ps_dt_max"),
+    ("datetime", "timezone.utc"): (t_class("TimeZone"), "ps_tz_utc"),
+    ("datetime", "UTC"): (t_class("TimeZone"), "ps_tz_utc"),
 }
 
 # The threading records are runtime pointers. A module-level binding keeps
@@ -1550,6 +1554,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("datetime", "datetime"): "DateTime",
     ("datetime", "time"): "Time",
     ("datetime", "timedelta"): "TimeDelta",
+    ("datetime", "timezone"): "TimeZone",
     ("pathlib", "Path"): "Path",
     ("collections", "deque"): "Deque",
     ("io", "StringIO"): "TextIO",
@@ -1635,6 +1640,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
         "date": sig([], _DATE, "ps_dt_date"),
         "time": sig([], _TOD, "ps_dt_time"),
         "timestamp": sig([], _F, "ps_dt_timestamp"),
+        "astimezone": sig([_TZ], _DT, "ps_dt_astimezone"),
         "strftime": sig([_S], _S, "ps_dt_strftime"),
     },
     "Time": {"isoformat": sig([], _S, "ps_tod_iso"), "strftime": sig([_S], _S, "ps_tod_strftime")},

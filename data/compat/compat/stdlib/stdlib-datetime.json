@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "timezone and tzinfo"
+    "tzinfo and utcoffset accessors"
   ],
   "fences": [
     "PS2001"

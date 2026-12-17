@@ -1197,10 +1197,20 @@ class AbiMixin(EmitterBase):
             self.line(f"{right_ptr} = getelementptr %cls.Path, ptr {right}, i32 0, i32 0")
             cmp = self._buf_cmp_cells(self._load("%ps.buf", left_ptr), self._load("%ps.buf", right_ptr))
         elif name in COMPARE_CLASSES:
-            fields: list[dict[str, Any]] = _class_fields(self.class_index[name])
-            count: int = len(fields)
-            self._abi_decl("ps_i64_lex", "i32", ["ptr", "ptr", "i64"])
-            cmp = self._call_ret("i32", "ps_i64_lex", [f"ptr {left}", f"ptr {right}", f"i64 {count}"])
+            if name == "DateTime":
+                # Awareness is a runtime property, so the lexicographic field
+                # order cannot implement CPython's semantics: ordering a naive
+                # and an aware datetime raises TypeError, their equality is
+                # simply false, and two aware values read as instants
+                # (issue #1819). The runtime answers all three.
+                symbol = "ps_dt_eqcmp" if op in {"==", "!="} else "ps_dt_cmp"
+                self._abi_decl(symbol, "i32", ["ptr", "ptr"])
+                cmp = self._call_ret("i32", symbol, [f"ptr {left}", f"ptr {right}"])
+            else:
+                fields: list[dict[str, Any]] = _class_fields(self.class_index[name])
+                count: int = len(fields)
+                self._abi_decl("ps_i64_lex", "i32", ["ptr", "ptr", "i64"])
+                cmp = self._call_ret("i32", "ps_i64_lex", [f"ptr {left}", f"ptr {right}", f"i64 {count}"])
         else:
             # A user class without __eq__ compares by identity in CPython.
             if op not in {"==", "!="}:

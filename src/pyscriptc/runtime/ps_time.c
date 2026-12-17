@@ -18,6 +18,8 @@ typedef struct {
     int64_t day;
 } PsDate;
 
+#define PS_TZ_NAIVE (-10000)
+
 typedef struct {
     int64_t year;
     int64_t month;
@@ -26,6 +28,7 @@ typedef struct {
     int64_t minute;
     int64_t second;
     int64_t microsecond;
+    int64_t tzoff;
 } PsDateTime;
 
 typedef struct {
@@ -228,6 +231,66 @@ void ps_dt_utcnow_fill(PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
+}
+
+/* The aware form: same local-or-UTC clock question as the naive form -
+   CPython's now(tz) is the current instant read in the tz's offset, and for
+   a fixed offset the instant is the same everywhere; only the wall reading
+   shifts. UTC is offset zero, so the wall reading is the gm split. */
+/* astimezone's rendering half: the wall reading of a given stamp in a fixed
+   offset (issue #1819). */
+void ps_dt_fromstamp_tz_fill(double stamp, int64_t offset, PsDateTime *out) {
+    double frac = stamp - floor(stamp);
+    double whole = floor(stamp) + (double)offset * 60.0;
+    PsStructTime st;
+    int64_t us;
+    if (frac < 0) {
+        frac = 0;
+    }
+    us = (int64_t)(frac * 1000000.0);
+    if (us < 0) {
+        us = 0;
+    }
+    if (us > 999999) {
+        us = 999999;
+    }
+    ps_gm(whole, &st);
+    out->year = st.tm_year;
+    out->month = st.tm_mon;
+    out->day = st.tm_mday;
+    out->hour = st.tm_hour;
+    out->minute = st.tm_min;
+    out->second = st.tm_sec;
+    out->microsecond = us;
+    out->tzoff = offset;
+}
+
+void ps_dt_now_tz_fill(int64_t offset, PsDateTime *out) {
+    double now = ps_time_time();
+    double whole = floor(now) + (double)offset * 60.0;
+    double frac = now - floor(now);
+    PsStructTime st;
+    int64_t us;
+    if (frac < 0) {
+        frac = 0;
+    }
+    us = (int64_t)(frac * 1000000.0);
+    if (us < 0) {
+        us = 0;
+    }
+    if (us > 999999) {
+        us = 999999;
+    }
+    ps_gm(whole, &st);
+    out->year = st.tm_year;
+    out->month = st.tm_mon;
+    out->day = st.tm_mday;
+    out->hour = st.tm_hour;
+    out->minute = st.tm_min;
+    out->second = st.tm_sec;
+    out->microsecond = us;
+    out->tzoff = offset;
 }
 
 void ps_dt_now_fill(PsDateTime *out) {
@@ -254,6 +317,7 @@ void ps_dt_now_fill(PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 /* datetime.fromtimestamp: the timestamp is read as local time, like CPython.
@@ -282,6 +346,7 @@ void ps_dt_fromtimestamp_fill(double ts, PsDateTime *out) {
     out->minute = st.tm_min;
     out->second = st.tm_sec;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 /* date.fromtimestamp: the same local-time split, without a time of day. */

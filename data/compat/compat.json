@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-16",
-  "commit": "174192efebf384cce11434c5d30302d96c8e606c",
+  "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-16",
-    "commit": "174192efebf384cce11434c5d30302d96c8e606c",
+    "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3330
+    "fences": 3329
   },
   "builtins": [
     {
@@ -643,7 +643,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "timezone and tzinfo"
+        "tzinfo and utcoffset accessors"
       ],
       "fences": [
         "PS2001"
@@ -2059,7 +2059,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 82,
+      "fences": 81,
       "definitions": 171,
       "fenced_definitions": 42,
       "top_families": [
@@ -2087,7 +2087,7 @@
         },
         {
           "code": "PS2001",
-          "count": 13
+          "count": 12
         }
       ],
       "pypi": "https://pypi.org/project/pyjwt/"
@@ -2821,7 +2821,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 404,
+      "count": 403,
       "packages": 17
     },
     {
@@ -2936,12 +2936,12 @@
     },
     {
       "date": "2026-12-16",
-      "commit": "174192efebf384cce11434c5d30302d96c8e606c",
+      "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3330
+      "fences": 3329
     }
   ]
 }

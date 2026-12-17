@@ -18,6 +18,12 @@ typedef struct {
     int64_t day;
 } PsDate;
 
+/* The timezone offset in minutes, PS_TZ_NAIVE when the datetime is naive.
+   Valid fixed offsets sit strictly inside +-1440, so the sentinel cannot
+   collide with a real offset. Aware arithmetic and comparison semantics
+   arrive step by step (issue #1819); the field is representation-only here. */
+#define PS_TZ_NAIVE (-10000)
+
 typedef struct {
     int64_t year;
     int64_t month;
@@ -26,6 +32,7 @@ typedef struct {
     int64_t minute;
     int64_t second;
     int64_t microsecond;
+    int64_t tzoff;
 } PsDateTime;
 
 typedef struct {
@@ -40,6 +47,13 @@ typedef struct {
     int64_t seconds;
     int64_t microseconds;
 } PsDelta;
+
+/* datetime.timezone: a fixed offset in minutes. UTC is offset zero; the
+   aware arithmetic reads the datetime's own tzoff copy, so the object only
+   carries the construction value. */
+typedef struct {
+    int64_t offset;
+} PsTimeZone;
 
 static const int64_t PS_DAY_US = 86400000000LL;
 
@@ -273,6 +287,12 @@ void ps_dt_new(int64_t y, int64_t m, int64_t d, int64_t h, int64_t mi, int64_t s
     out->minute = mi;
     out->second = s;
     out->microsecond = us;
+    out->tzoff = PS_TZ_NAIVE;
+}
+
+void ps_dt_now_tz(PsTimeZone *tz, PsDateTime *out) {
+    extern void ps_dt_now_tz_fill(int64_t offset, PsDateTime *out);
+    ps_dt_now_tz_fill(tz->offset, out);
 }
 
 void ps_dt_now(PsDateTime *out) {
@@ -297,6 +317,26 @@ void ps_date_fromtimestamp(double ts, PsDate *out) {
 
 void ps_dt_fromiso(int64_t n, const char *s, PsDateTime *out) {
     int64_t y, m, d, h = 0, mi = 0, sec = 0, us = 0;
+    int64_t base = n;
+    int64_t tzoff = PS_TZ_NAIVE;
+    /* The aware shapes (issue #1819): a `Z` or a +-HH:MM suffix after the
+       19- or 26-character wall reading. CPython accepts both since 3.11. */
+    if (n > 19 && s[n - 1] == 'Z') {
+        tzoff = 0;
+        base = n - 1;
+    } else if (n == 25 || n == 32) {
+        int64_t oh, om;
+        char signc = s[n - 6];
+        if ((signc == '+' || signc == '-') && s[n - 3] == ':' && ps_digits(s, n, n - 5, 2, &oh) &&
+            ps_digits(s, n, n - 2, 2, &om)) {
+            tzoff = oh * 60 + om;
+            if (signc == '-') {
+                tzoff = -tzoff;
+            }
+            base = n - 6;
+        }
+    }
+    n = base;
     if (n != 10 && n != 19 && n != 26) {
         ps_raise_cstr(PS_VALUE, "invalid isoformat datetime");
     }
@@ -316,6 +356,7 @@ void ps_dt_fromiso(int64_t n, const char *s, PsDateTime *out) {
         }
     }
     ps_dt_new(y, m, d, h, mi, sec, us, out);
+    out->tzoff = tzoff;
 }
 
 void ps_dt_iso(PsDateTime *d, PsBuf *out) {
@@ -336,6 +377,21 @@ void ps_dt_iso(PsDateTime *d, PsBuf *out) {
         buf[19] = '.';
         ps_pad(buf + 20, 6, d->microsecond);
         n = 26;
+    }
+    if (d->tzoff != PS_TZ_NAIVE) {
+        /* CPython writes the fixed offset as +HH:MM; aware isoformat keeps
+           it even when the offset is zero (+00:00 for UTC, issue #1819). */
+        int64_t off = d->tzoff;
+        char signc = '+';
+        if (off < 0) {
+            signc = '-';
+            off = -off;
+        }
+        buf[n] = signc;
+        ps_pad(buf + n + 1, 2, off / 60);
+        buf[n + 3] = ':';
+        ps_pad(buf + n + 4, 2, off % 60);
+        n += 6;
     }
     ps_buf_copy(out, buf, n);
 }
@@ -362,6 +418,7 @@ void ps_dt_min(PsDateTime *out) {
     out->minute = 0;
     out->second = 0;
     out->microsecond = 0;
+    out->tzoff = PS_TZ_NAIVE;
 }
 
 void ps_dt_max(PsDateTime *out) {
@@ -372,7 +429,27 @@ void ps_dt_max(PsDateTime *out) {
     out->minute = 59;
     out->second = 59;
     out->microsecond = 999999;
+    out->tzoff = PS_TZ_NAIVE;
 }
+
+/* The fixed-offset constructor: CPython bounds the offset strictly inside
+   +-24 hours. The timedelta carries microseconds; whole minutes are the
+   floor of the subset (CPython allows seconds too, but the representation
+   here is minutes - a sub-minute offset fences at construction). */
+void ps_tz_new(PsDelta *delta, PsTimeZone *out) {
+    __int128 us = ps_delta_us(delta);
+    int64_t minutes;
+    if (us % (60 * 1000000) != 0) {
+        ps_raise_cstr(PS_VALUE, "timezone offset must be a whole number of minutes");
+    }
+    minutes = (int64_t)(us / (60 * 1000000));
+    if (minutes <= -1440 || minutes >= 1440) {
+        ps_raise_cstr(PS_VALUE, "timezone offset must be strictly between -24 and +24 hours");
+    }
+    out->offset = minutes;
+}
+
+void ps_tz_utc(PsTimeZone *out) { out->offset = 0; }
 
 void ps_dt_combine(PsDate *d, PsTod *t, PsDateTime *out) {
     ps_dt_new(d->year, d->month, d->day, t->hour, t->minute, t->second, t->microsecond, out);
@@ -387,7 +464,10 @@ void ps_dt_strptime_entry(int64_t n, const char *text, int64_t flen, const char 
 }
 
 double ps_dt_timestamp(PsDateTime *d) {
-    /* A naive datetime is read as local time, like CPython. */
+    /* A naive datetime is read as local time, like CPython. An aware one
+       carries the wall reading of its fixed offset: the POSIX stamp is the
+       UTC calendar reading minus the offset, and no local-time question is
+       asked at all (issue #1819). */
     struct tm tm;
     time_t t;
     tm.tm_year = (int)(d->year - 1900);
@@ -397,11 +477,64 @@ double ps_dt_timestamp(PsDateTime *d) {
     tm.tm_min = (int)d->minute;
     tm.tm_sec = (int)d->second;
     tm.tm_isdst = -1;
+    if (d->tzoff != PS_TZ_NAIVE) {
+        int64_t ord = ps_ymd_ord(d->year, d->month, d->day) - ps_ymd_ord(1970, 1, 1);
+        double secs = (double)ord * 86400.0 + (double)(d->hour * 3600 + d->minute * 60 + d->second)
+                      - (double)d->tzoff * 60.0;
+        return secs + (double)d->microsecond / 1000000.0;
+    }
     t = mktime(&tm);
     if (t == (time_t)-1) {
         ps_raise_cstr(PS_VALUE, "timestamp out of range");
     }
     return (double)t + (double)d->microsecond / 1000000.0;
+}
+
+/* datetime.replace: a copy with the keyword fields overridden (issue
+   #1819). A negative override keeps the receiver's field - every valid
+   field value is non-negative, so the sentinel cannot collide. The tzoff
+   question is the lowering's: it picks the keep, strip or set symbol. */
+static void ps_dt_replace_fields(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi,
+                                 int64_t s, int64_t us, PsDateTime *out) {
+    *out = *d;
+    if (y >= 0) out->year = y;
+    if (m >= 0) out->month = m;
+    if (dd >= 0) out->day = dd;
+    if (h >= 0) out->hour = h;
+    if (mi >= 0) out->minute = mi;
+    if (s >= 0) out->second = s;
+    if (us >= 0) out->microsecond = us;
+    /* CPython validates the overridden combination, same as construction. */
+    if (!ps_valid_ymd(out->year, out->month, out->day)) {
+        ps_raise_cstr(PS_VALUE, "date out of range");
+    }
+    ps_check_tod(out->hour, out->minute, out->second, out->microsecond);
+}
+
+void ps_dt_replace(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                   int64_t us, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+}
+
+void ps_dt_replace_strip(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                         int64_t us, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+    out->tzoff = PS_TZ_NAIVE;
+}
+
+void ps_dt_replace_tz(PsDateTime *d, int64_t y, int64_t m, int64_t dd, int64_t h, int64_t mi, int64_t s,
+                      int64_t us, PsTimeZone *tz, PsDateTime *out) {
+    ps_dt_replace_fields(d, y, m, dd, h, mi, s, us, out);
+    out->tzoff = tz->offset;
+}
+
+/* astimezone renders the same instant in the target fixed offset (issue
+   #1819). The stamp question is timestamp()'s - local time for naive, the
+   offset arithmetic for aware - and the wall reading is the gm split of the
+   stamp shifted into the target offset. */
+void ps_dt_astimezone(PsDateTime *d, PsTimeZone *tz, PsDateTime *out) {
+    extern void ps_dt_fromstamp_tz_fill(double stamp, int64_t offset, PsDateTime *out);
+    ps_dt_fromstamp_tz_fill(ps_dt_timestamp(d), tz->offset, out);
 }
 
 void ps_dt_time(PsDateTime *d, PsTod *out) {
@@ -445,13 +578,75 @@ void ps_dt_add(PsDateTime *a, PsDelta *delta, int32_t sign, PsDateTime *out) {
     rem %= 60000000LL;
     out->second = (int64_t)(rem / 1000000LL);
     out->microsecond = (int64_t)(rem % 1000000LL);
+    out->tzoff = a->tzoff;
+}
+
+/* The instant of a datetime in microseconds on the ordinal scale: the wall
+   reading shifted back by its fixed offset for aware values (issue #1819).
+   The offset shift can cross midnight; the unnormalized sum stays monotonic
+   because the ordinal term absorbs it. */
+static int64_t ps_dt_instant_us(PsDateTime *d) {
+    int64_t ord = ps_ymd_ord(d->year, d->month, d->day);
+    int64_t us = ((int64_t)d->hour * 3600 + d->minute * 60 + d->second) * 1000000 + d->microsecond;
+    if (d->tzoff != PS_TZ_NAIVE) {
+        us -= d->tzoff * 60 * 1000000;
+    }
+    return ord * 86400000000LL + us;
+}
+
+/* CPython comparison semantics (issue #1819). Ordering comparisons of a
+   naive and an aware datetime raise TypeError; equality between them is
+   simply false, never an error. */
+int32_t ps_dt_cmp(PsDateTime *a, PsDateTime *b) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
+    int64_t ai, bi;
+    if (a_naive != b_naive) {
+        ps_raise_cstr(PS_TYPEERROR, "can't compare offset-naive and offset-aware datetimes");
+    }
+    ai = ps_dt_instant_us(a);
+    bi = ps_dt_instant_us(b);
+    if (ai < bi) {
+        return -1;
+    }
+    if (ai > bi) {
+        return 1;
+    }
+    return 0;
+}
+
+int32_t ps_dt_eqcmp(PsDateTime *a, PsDateTime *b) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
+    int64_t ai, bi;
+    if (a_naive != b_naive) {
+        return 1;
+    }
+    ai = ps_dt_instant_us(a);
+    bi = ps_dt_instant_us(b);
+    if (ai < bi) {
+        return -1;
+    }
+    if (ai > bi) {
+        return 1;
+    }
+    return 0;
 }
 
 void ps_dt_diff(PsDateTime *a, PsDateTime *b, PsDelta *out) {
+    int a_naive = a->tzoff == PS_TZ_NAIVE;
+    int b_naive = b->tzoff == PS_TZ_NAIVE;
     int64_t oa, ob;
     __int128 ua, ub;
+    if (a_naive != b_naive) {
+        ps_raise_cstr(PS_TYPEERROR, "can't subtract offset-naive and offset-aware datetimes");
+    }
     ps_dt_parts(a, &oa, &ua);
     ps_dt_parts(b, &ob, &ub);
+    if (!a_naive) {
+        ua -= (__int128)a->tzoff * 60 * 1000000;
+        ub -= (__int128)b->tzoff * 60 * 1000000;
+    }
     ps_delta_norm(((__int128)oa - ob) * PS_DAY_US + (ua - ub), out);
 }
 
