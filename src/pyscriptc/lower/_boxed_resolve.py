@@ -17,6 +17,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.lower._core import Fence, _maybe_type_kind, _type_kind
 from pyscriptc.lower._stmt import _always_returns
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 # boxed:begin
@@ -335,11 +336,11 @@ class BoxedResolveMixin:
         except KeyError:
             return True
         for param in params:
-            kind = _type_kind(param["type"])
-            elem = param["type"].get("elem") or {}
-            if kind in {"list", "dict"} or param["type"].get("set"):
+            kind = _type_kind(tacc(param, "type"))
+            elem = tget(tacc(param, "type"), "elem") or {}
+            if kind in {"list", "dict"} or tget(tacc(param, "type"), "set"):
                 return True
-            if param["type"].get("optional") and _maybe_type_kind(elem) in {"list", "dict"}:
+            if tget(tacc(param, "type"), "optional") and _maybe_type_kind(elem) in {"list", "dict"}:
                 return True
         return False
 
@@ -433,7 +434,7 @@ class BoxedResolveMixin:
                 self.fn_nonlocals = set()
                 self.captures = {}
                 params, ret = self._coro_body_sig(fn.name)
-                self.locals = {param["name"]: param["type"] for param in params}
+                self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
                 self.frozen_names = set()
                 self.opt_unwrap = {}
                 self.dyn_narrow = {}
@@ -460,23 +461,23 @@ class BoxedResolveMixin:
             except Fence as exc:
                 sink.append(exc)
             finally:
-                self.locals = saved["locals"]
-                self.prelude = saved["prelude"]
-                self.temp_n = saved["temp"]
-                self.island_modules = saved["modules"]
-                self.island_class_handles = saved["class_handles"]
-                self.fn_globals = saved["globals"]
-                self.fn_nonlocals = saved["nonlocals"]
-                self.captures = saved["captures"]
-                self.frozen_names = saved["frozen"]
-                self.opt_unwrap = saved["unwrap"]
-                self.dyn_narrow = saved["dyn_narrow"]
-                self.boxed_names = saved["boxed"]
-                self.fn_body = saved["fn_body"]
-                self.handle_locals = saved["handle_locals"]
-                self.consumed_handles = saved["consumed"]
-                self.returned_handles = saved["returned"]
-                self.borrowed_handles = saved["borrowed"]
+                self.locals = tacc(saved, "locals")
+                self.prelude = tacc(saved, "prelude")
+                self.temp_n = tacc(saved, "temp")
+                self.island_modules = tacc(saved, "modules")
+                self.island_class_handles = tacc(saved, "class_handles")
+                self.fn_globals = tacc(saved, "globals")
+                self.fn_nonlocals = tacc(saved, "nonlocals")
+                self.captures = tacc(saved, "captures")
+                self.frozen_names = tacc(saved, "frozen")
+                self.opt_unwrap = tacc(saved, "unwrap")
+                self.dyn_narrow = tacc(saved, "dyn_narrow")
+                self.boxed_names = tacc(saved, "boxed")
+                self.fn_body = tacc(saved, "fn_body")
+                self.handle_locals = tacc(saved, "handle_locals")
+                self.consumed_handles = tacc(saved, "consumed")
+                self.returned_handles = tacc(saved, "returned")
+                self.borrowed_handles = tacc(saved, "borrowed")
         finally:
             self.caught = []
 
@@ -540,11 +541,11 @@ class BoxedResolveMixin:
                     continue
                 self.global_slots[name] = {"type": typ, "active": False}
                 slot = self.global_slots[name]
-            elif slot.get("island"):
+            elif tget(slot, "island"):
                 continue
             else:
-                typ = slot.get("type")
-                if slot.get("active") or not self._boxed_unboxable_global(typ):
+                typ = tget(slot, "type")
+                if tget(slot, "active") or not self._boxed_unboxable_global(typ):
                     continue
             try:
                 self._activate_slot(name, stmt)
@@ -555,20 +556,20 @@ class BoxedResolveMixin:
             slot["island"] = True
             kind = _type_kind(typ)
             if kind == "list":
-                pad = self._boxed_island_pad_code(typ["elem"])
+                pad = self._boxed_island_pad_code(tacc(typ, "elem"))
                 globals_out[name] = f"5:{pad}"
             else:
                 globals_out[name] = str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind])
         for slot_name, slot in self.global_slots.items():
-            if not slot.get("active") or slot.get("island"):
+            if not tget(slot, "active") or tget(slot, "island"):
                 continue
-            typ = slot.get("type")
+            typ = tget(slot, "type")
             if not self._boxed_unboxable_global(typ):
                 continue
             slot["island"] = True
             kind = _type_kind(typ)
             if kind == "list":
-                pad = self._boxed_island_pad_code(typ["elem"])
+                pad = self._boxed_island_pad_code(tacc(typ, "elem"))
                 globals_out[slot_name] = f"5:{pad}"
             else:
                 globals_out[slot_name] = str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind])
@@ -666,7 +667,7 @@ class BoxedResolveMixin:
             if root in exports or target in exports:
                 module = target if target in exports else root
                 bucket = exports.get(module) or {}
-                if any(item.get("island") for item in bucket.values()):
+                if any(tget(item, "island") for item in bucket.values()):
                     continue
                 return False
             # Not a program module (stdlib): the island import machinery
@@ -759,14 +760,14 @@ class BoxedResolveMixin:
 
         if not isinstance(typ, dict):
             return False
-        if typ.get("island") or typ.get("optional"):
+        if tget(typ, "island") or tget(typ, "optional"):
             return False
         kind = _maybe_type_kind(typ)
         if kind in {"bool", "int", "str", "bytes"}:
             return True
         if kind == "list":
-            elem = typ.get("elem") or {}
-            return not elem.get("optional") and _maybe_type_kind(elem) in {"bool", "int", "float", "str", "bytes"}
+            elem = tget(typ, "elem") or {}
+            return not tget(elem, "optional") and _maybe_type_kind(elem) in {"bool", "int", "float", "str", "bytes"}
         return False
 
     def _boxed_cross_module_island(self) -> bool:

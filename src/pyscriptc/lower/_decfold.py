@@ -41,6 +41,7 @@ import copy
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate_ast, execute_function
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 _SCALAR_TYPES = {"str": str, "int": int, "float": float, "bool": bool}
 
@@ -498,7 +499,7 @@ def _fold_one(
         lowered = lower_source(probe_src, "<ctfe-decfold>")
     except Exception:
         return None
-    fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
+    fns = {tacc(f, "name"): ([tacc(p, "name") for p in tacc(f, "params")], tacc(f, "body")) for f in tacc(lowered, "functions")}
     if rewritten.name not in fns:
         return None
     globals_table: dict[str, Any] = {name: copy.deepcopy(live[name]) for name in tables}

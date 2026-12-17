@@ -31,6 +31,7 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import MODULE_CLASSES, class_constant, member_callable, module_constant
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class StdlibBindMixin:
@@ -64,7 +65,7 @@ class StdlibBindMixin:
             if key != "default":
                 return "island" if lane == "island" else ("refuse" if lane == "refuse" else "fence")
         entry = dep_lanes().get(head)
-        if entry is not None and entry.get("lane") == "refuse":
+        if entry is not None and tget(entry, "lane") == "refuse":
             return "refuse"
         return "island" if island_lane(name) else "fence"
 
@@ -305,7 +306,7 @@ class StdlibBindMixin:
                 self.bindings[local] = Binding("func", module, alias.name, True)
                 continue
             if module == "math" and math_function(alias.name) is not None:
-                self.bindings[local] = Binding("func", module, alias.name, False, math_function(alias.name)["return"])
+                self.bindings[local] = Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return"))
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:
                 self.bindings[local] = Binding("const", module, alias.name, False, {"kind": "float"})
@@ -540,7 +541,7 @@ class StdlibBindMixin:
         handler_methods` spells them after the base and the subclass both
         exist.
         """
-        if self.classes.get("BaseHTTPRequestHandler") is not None:
+        if tget(self.classes, "BaseHTTPRequestHandler") is not None:
             return
         fields = [
             {"name": "path", "type": {"kind": "str"}},
@@ -579,8 +580,8 @@ def _dep_lane_hint(module: str, message: str) -> str:
     entry = lanes.get(head)
     if entry is None:
         return message
-    if entry.get("importNames") == "unknown":
-        return f"{message} ({entry['distribution']} is locked, on the {entry['lane']} lane: {entry['hint']})"
-    if entry.get("ambiguous"):
-        return f"{message} ({entry['ambiguous']} both provide {head}; lock only one)"
-    return f"{message} ({entry['distribution']} provides {head}, on the {entry['lane']} lane: {entry['hint']})"
+    if tget(entry, "importNames") == "unknown":
+        return f"{message} ({tacc(entry, "distribution")} is locked, on the {tacc(entry, "lane")} lane: {tacc(entry, "hint")})"
+    if tget(entry, "ambiguous"):
+        return f"{message} ({tacc(entry, "ambiguous")} both provide {head}; lock only one)"
+    return f"{message} ({tacc(entry, "distribution")} provides {head}, on the {tacc(entry, "lane")} lane: {tacc(entry, "hint")})"

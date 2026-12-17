@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The operator names the runtime symbols spell.
 _ARITH: dict[str, str] = {
@@ -37,7 +38,7 @@ _COMPARE: dict[str, str] = {
 
 
 def _is_ndarray(typ: dict[str, Any]) -> bool:
-    return typ.get("kind") == "class" and typ.get("name") == "ndarray"
+    return tget(typ, "kind") == "class" and tget(typ, "name") == "ndarray"
 
 
 def _nd_type(dtype: str, ndim: int = 1) -> dict[str, Any]:
@@ -57,7 +58,7 @@ def _ndim_of(typ: dict[str, Any]) -> int:
 
 
 def _label_parts(typ: dict[str, Any]) -> tuple[str, int]:
-    label = str(typ.get("label", ""))
+    label = str(tget(typ, "label", ""))
     if not (label.startswith("ndarray[") and label.endswith("]")):
         return ("float64", 1)
     body = label[len("ndarray[") : -1]
@@ -100,22 +101,22 @@ def _ndarray_binary(
     symbol = _ARITH.get(op)
     if symbol is None:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")
-    left_is_arr = _is_ndarray(left["type"])
-    right_is_arr = _is_ndarray(right["type"])
+    left_is_arr = _is_ndarray(tacc(left, "type"))
+    right_is_arr = _is_ndarray(tacc(right, "type"))
     if left_is_arr and right_is_arr:
-        ld = _dtype_of(left["type"])
-        rd = _dtype_of(right["type"])
-        out = _nd_type(_promote(ld, rd, op), _ndim_of(left["type"]))
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        out = _nd_type(_promote(ld, rd, op), _ndim_of(tacc(left, "type")))
         return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
     arr, scalar, arr_first = (left, right, True) if left_is_arr else (right, left, False)
     if not left_is_arr and not right_is_arr:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")
-    if scalar["type"]["kind"] not in {"int", "float"}:
+    if tacc(tacc(scalar, "type"), "kind") not in {"int", "float"}:
         lo.fail(node, "PS1003", f"{op} on a pyscriptc_ndarray array and a number")
     # The scalar's strength decides the runtime path: a Python int is weak
     # (the array's dtype wins), a Python float lifts an integer array.
-    suffix = "f" if scalar["type"]["kind"] == "float" else "s"
-    arr_dtype = _dtype_of(arr["type"])
+    suffix = "f" if tacc(tacc(scalar, "type"), "kind") == "float" else "s"
+    arr_dtype = _dtype_of(tacc(arr, "type"))
     if op == "/":
         out_dtype = "float32" if arr_dtype == "float32" else "float64"
     elif suffix == "f" and arr_dtype in {"int32", "int64"}:
@@ -130,7 +131,7 @@ def _ndarray_binary(
         # the runtime's sub path does not model. That spelling stays
         # fenced rather than approximated.
         lo.fail(node, "PS2004", f"{op} with the array on the right is not lowered")
-    out = _nd_type(out_dtype, _ndim_of(arr["type"]))
+    out = _nd_type(out_dtype, _ndim_of(tacc(arr, "type")))
     return lo._abi_call("pyscriptc_ndarray", symbol, args, out, f"ps_nd_{symbol}_{suffix}", span)
 
 
@@ -146,22 +147,22 @@ def _ndarray_compare(
     symbol = _COMPARE.get(op)
     if symbol is None:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")
-    left_is_arr = _is_ndarray(left["type"])
-    right_is_arr = _is_ndarray(right["type"])
+    left_is_arr = _is_ndarray(tacc(left, "type"))
+    right_is_arr = _is_ndarray(tacc(right, "type"))
     if left_is_arr and right_is_arr:
-        if _dtype_of(left["type"]) != _dtype_of(right["type"]):
+        if _dtype_of(tacc(left, "type")) != _dtype_of(tacc(right, "type")):
             lo.fail(node, "PS1003", "the two arrays have different dtypes")
-        out = _nd_type("bool", _ndim_of(left["type"]))
+        out = _nd_type("bool", _ndim_of(tacc(left, "type")))
         return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
     if not left_is_arr and not right_is_arr:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")
     arr, scalar, arr_first = (left, right, True) if left_is_arr else (right, left, False)
-    out = _nd_type("bool", _ndim_of(arr["type"]))
-    if scalar["type"]["kind"] not in {"int", "float"}:
+    out = _nd_type("bool", _ndim_of(tacc(arr, "type")))
+    if tacc(tacc(scalar, "type"), "kind") not in {"int", "float"}:
         lo.fail(node, "PS1003", f"{op} on a pyscriptc_ndarray array and a number")
     if not arr_first:
         lo.fail(node, "PS2004", f"{op} with the array on the right is not lowered")
-    suffix = "f" if scalar["type"]["kind"] == "float" else "s"
+    suffix = "f" if tacc(tacc(scalar, "type"), "kind") == "float" else "s"
     return lo._abi_call("pyscriptc_ndarray", symbol, [arr, scalar], out, f"ps_nd_{symbol}_{suffix}", span)
 
 

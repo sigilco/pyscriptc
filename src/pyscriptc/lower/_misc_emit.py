@@ -35,6 +35,7 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class _CompTargetRenamer(ast.NodeTransformer):
@@ -183,7 +184,7 @@ class MiscEmitMixin:
         if class_name not in self.classes:
             return
         info = self.classes[class_name]
-        if info.get("method_kind", {}).get(target.attr) == "property":
+        if tget(info, "method_kind", {}).get(target.attr) == "property":
             self.fail(
                 target,
                 "PS2002",
@@ -219,13 +220,13 @@ class MiscEmitMixin:
         if name in self.locals or name in self.captures:
             return None
         slot = self.global_slots.get(name)
-        if slot is not None and slot.get("active"):
+        if slot is not None and tget(slot, "active"):
             return None
         found = self.constants.get(name)
-        if found is None or found.get("frozen"):
+        if found is None or tget(found, "frozen"):
             return None
-        if found.get("kind") in {"list", "dict"}:
-            return name, found["type"]
+        if tget(found, "kind") in {"list", "dict"}:
+            return name, tacc(found, "type")
         return None
 
     def _fill_multiply(self, node: ast.expr) -> tuple[ast.expr, ast.expr, bool] | None:
@@ -271,7 +272,7 @@ class MiscEmitMixin:
             slc = target.slice
             container = self._expr(target.value)
             kind = _node_type_kind(container)
-            if kind == "list" and container["type"].get("set"):
+            if kind == "list" and tget(tacc(container, "type"), "set"):
                 self.fail(target, "PS2002", "a set has no item assignment")
             if kind != "list":
                 self.fail(target, "PS2002", "slice assignment targets a list")
@@ -286,14 +287,14 @@ class MiscEmitMixin:
                 # binop's own order so side effects observe the same sequence.
                 elt_node, count_node, elt_first = fill
                 if elt_first:
-                    elt = self._expr(elt_node, container["type"]["elem"])
+                    elt = self._expr(elt_node, tacc(tacc(container, "type"), "elem"))
                     count = self._expr(count_node, {"kind": "int"})
                 else:
                     count = self._expr(count_node, {"kind": "int"})
-                    elt = self._expr(elt_node, container["type"]["elem"])
+                    elt = self._expr(elt_node, tacc(tacc(container, "type"), "elem"))
                 if _node_type_kind(count) != "int":
                     self.fail(stmt, "PS1003", "slice assignment takes a list of the same element type")
-                self._expect(stmt, elt["type"], container["type"]["elem"], "list item")
+                self._expect(stmt, tacc(elt, "type"), tacc(tacc(container, "type"), "elem"), "list item")
                 start, has_start = self._slice_bound(slc.lower, span)
                 stop, has_stop = self._slice_bound(slc.upper, span)
                 flags = [
@@ -310,7 +311,7 @@ class MiscEmitMixin:
                 )
                 return _expr_node(call, span)
             value = self._expr(stmt.value)
-            if _node_type_kind(value) != "list" or not types_equal(value["type"]["elem"], container["type"]["elem"]):
+            if _node_type_kind(value) != "list" or not types_equal(tacc(tacc(value, "type"), "elem"), tacc(tacc(container, "type"), "elem")):
                 self.fail(stmt, "PS1003", "slice assignment takes a list of the same element type")
             start, has_start = self._slice_bound(slc.lower, span)
             stop, has_stop = self._slice_bound(slc.upper, span)
@@ -334,10 +335,10 @@ class MiscEmitMixin:
         # type (`d["a", None] = 1` against `dict[tuple[str, str | None],
         # int]` boxes the None arm into the key tuple's field optional).
         index_expect = None
-        if kind == "dict" and self._tuple_key_ok(container["type"]["key"]):
-            index_expect = container["type"]["key"]
+        if kind == "dict" and self._tuple_key_ok(tacc(tacc(container, "type"), "key")):
+            index_expect = tacc(tacc(container, "type"), "key")
         index = self._expr(target.slice, index_expect)
-        if _nd_is_ndarray(container["type"]):
+        if _nd_is_ndarray(tacc(container, "type")):
             # `a[i] = v` on an ndarray (issue #496): the element write. The
             # runtime converts the value to the array's dtype.
             if _node_type_kind(index) != "int":
@@ -349,17 +350,17 @@ class MiscEmitMixin:
                 "pyscriptc_ndarray", "setitem", [container, index, value], {"kind": "none"}, "ps_nd_setitem", span
             )
             return _expr_node(call, span)
-        if kind == "list" and container["type"].get("set"):
+        if kind == "list" and tget(tacc(container, "type"), "set"):
             self.fail(target, "PS2002", "a set has no item assignment")
         if kind == "list":
             if _node_type_kind(index) != "int":
                 self.fail(target, "PS1003", "a list index is int")
-            value = self._expr(stmt.value, container["type"]["elem"])
-            self._expect(stmt, value["type"], container["type"]["elem"], "list item")
+            value = self._expr(stmt.value, tacc(tacc(container, "type"), "elem"))
+            self._expect(stmt, tacc(value, "type"), tacc(tacc(container, "type"), "elem"), "list item")
         elif kind == "dict":
-            self._expect(target, index["type"], container["type"]["key"], "dict key")
-            value = self._expr(stmt.value, container["type"]["value"])
-        elif kind == "class" and container["type"].get("name") == "EmailMessage":
+            self._expect(target, tacc(index, "type"), tacc(tacc(container, "type"), "key"), "dict key")
+            value = self._expr(stmt.value, tacc(tacc(container, "type"), "value"))
+        elif kind == "class" and tget(tacc(container, "type"), "name") == "EmailMessage":
             # `msg[name] = value`: the header store (issue #1268). The name
             # and the value are both str; the runtime owns the header list.
             if _node_type_kind(index) != "str":
@@ -376,17 +377,17 @@ class MiscEmitMixin:
                 span,
             )
             return _expr_node(call, span)
-        elif kind == "class" and not container["type"].get("island"):
+        elif kind == "class" and not tget(tacc(container, "type"), "island"):
             # The container resolution (decision 2026-11-23, O3b): a class
             # operand with a `__setitem__` definer takes the index and the
             # value; the value type is the definer's second parameter.
-            value_t = self._setitem_value_type(container["type"], "__setitem__")
+            value_t = self._setitem_value_type(tacc(container, "type"), "__setitem__")
             if value_t is not None:
                 value = self._expr(stmt.value, value_t)
                 called = self._setitem_dispatch(stmt, container, index, value, span)
                 if called is not None:
                     return _expr_node(called, span)
-            self.fail(target, "PS2002", f"{container['type']['name']} has no item assignment")
+            self.fail(target, "PS2002", f"{tacc(tacc(container, "type"), "name")} has no item assignment")
         else:
             self.fail(target, "PS2002", "item assignment targets a list or dict")
         return _setitem_node(container, index, value, span)
@@ -403,16 +404,16 @@ class MiscEmitMixin:
         obj = self._expr(target.value)
         if _node_type_kind(obj) != "class":
             self.fail(target, "PS2001", f"attribute assignment is not lowered ({_dotted(target)})")
-        if obj["type"].get("optional") and _type_kind(obj["type"].get("elem", {})) == "class":
+        if tget(tacc(obj, "type"), "optional") and _type_kind(tget(tacc(obj, "type"), "elem", {})) == "class":
             # `x.f = v` on a `T | None` cell: CPython raises AttributeError
             # when the tag is unset; a set tag writes through `_val`.
             obj = self._opt_payload(obj, target.attr, span)
-        class_name = obj["type"]["name"]
+        class_name = tacc(tacc(obj, "type"), "name")
         # boxed:begin
         # An island handle is opaque, and the seam carries values one way:
         # a compiled attribute write would have to carry the value back into
         # the island, so it fences instead of reaching a native field table.
-        if obj["type"].get("island"):
+        if tget(tacc(obj, "type"), "island"):
             self.fail(
                 target,
                 "PS2001",
@@ -426,7 +427,7 @@ class MiscEmitMixin:
             # no record here. The read path fences the same shape; the
             # write path fences too instead of crashing on the lookup.
             self.fail(target, "PS2002", f"{class_name} did not lower")
-        if info.get("namedtuple"):
+        if tget(info, "namedtuple"):
             self.fail(target, "PS2002", f"{class_name}.{target.attr} is read-only on a namedtuple")
         hook = self._setattr_hook(class_name)
         if hook is not None and not (
@@ -445,9 +446,9 @@ class MiscEmitMixin:
             # when the name is a property (the hook stands for CPython's
             # `object.__setattr__`, the descriptor bypass).
             owner, (hook_params, hook_ret) = hook
-            want = hook_params[2]["type"]
+            want = tacc(hook_params[2], "type")
             value = self._expr(value_node, want)
-            self._expect(report, value["type"], want, target.attr)
+            self._expect(report, tacc(value, "type"), want, target.attr)
             return _expr_node(
                 self._setattr_hook_call(hook, obj, target.attr, value, span, report),
                 span,
@@ -461,9 +462,9 @@ class MiscEmitMixin:
             owner, params, ret = setter
             if len(params) != 2:
                 self.fail(target, "PS2002", f"{class_name}.{target.attr} setter takes one value")
-            want = params[1]["type"]
+            want = tacc(params[1], "type")
             value = self._expr(value_node, want)
-            self._expect(report, value["type"], want, target.attr)
+            self._expect(report, tacc(value, "type"), want, target.attr)
             emit = self._setter_emit_owner(class_name, target.attr)
             return _expr_node(_function_call(f"cls.{emit}.{target.attr}.__set__", [obj, value], ret, span), span)
         runtime = self._class_runtime_attr(class_name, target.attr)
@@ -478,9 +479,9 @@ class MiscEmitMixin:
             )
             if dispatched is not None:
                 return dispatched
-        field = next((item for item in info["fields"] if item["name"] == target.attr), None)
+        field = next((item for item in tacc(info, "fields") if tacc(item, "name") == target.attr), None)
         if field is None:
-            if info.get("method_kind", {}).get(target.attr) == "cached_property":
+            if tget(info, "method_kind", {}).get(target.attr) == "cached_property":
                 # A write to a cached property (issue #440): CPython writes
                 # into the instance `__dict__`, which shadows the descriptor.
                 # pyscriptc has no instance dictionary, so the write has no
@@ -491,14 +492,14 @@ class MiscEmitMixin:
                     f"{class_name}.{target.attr} is a cached property: the value lives in the "
                     "instance slot, and an instance-dictionary write is not lowered",
                 )
-            if info.get("method_kind", {}).get(target.attr) == "property":
+            if tget(info, "method_kind", {}).get(target.attr) == "property":
                 # A getter without a setter is CPython's AttributeError at
                 # compile time: the write site names the property (D4a,
                 # issue #439).
                 self.fail(target, "PS2001", f"{class_name}.{target.attr} is a read-only property")
             self.fail(target, "PS2001", f"{class_name}.{target.attr} is not a field")
-        value = self._expr(value_node, field["type"])
-        self._expect(report, value["type"], field["type"], target.attr)
+        value = self._expr(value_node, tacc(field, "type"))
+        self._expect(report, tacc(value, "type"), tacc(field, "type"), target.attr)
         return _setattr_node(obj, target.attr, value, span)
 
     def _opt_payload(self, obj: dict[str, Any], attr: str, span: dict[str, Any]) -> dict[str, Any]:
@@ -509,7 +510,7 @@ class MiscEmitMixin:
         non-name object pins to a temp so the guard and the read see one
         evaluation.
         """
-        typ = obj["type"]
+        typ = tacc(obj, "type")
         if _node_kind(obj) != "name":
             temp = self._temp("optattr")
             self.locals[temp] = typ
@@ -522,7 +523,7 @@ class MiscEmitMixin:
             _ir.raise_stmt("AttributeError", _mk_span(span), -1, dict_to_node(_const_str(message, span)))
         )
         self.prelude.append(node_to_dict(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span))))
-        return _attr(obj, "_val", typ["elem"], span)
+        return _attr(obj, "_val", tacc(typ, "elem"), span)
 
     def _bool_cond_of(self, node: ast.expr, want: dict[str, Any]) -> dict[str, Any]:
         """A condition whose expected type rides down (the `__getattr__` hook)."""
@@ -532,12 +533,12 @@ class MiscEmitMixin:
         kind = _node_type_kind(cond)
         if kind == "bool":
             return cond
-        if kind == "class" and not cond["type"].get("optional") and not cond["type"].get("island"):
+        if kind == "class" and not tget(tacc(cond, "type"), "optional") and not tget(tacc(cond, "type"), "island"):
             dispatched = self._truthy_dispatch(node, cond, span_of(node, self.filename))
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span_of(node, self.filename))
-        if kind in _TRUTHY or cond["type"].get("optional"):
+        if kind in _TRUTHY or tget(tacc(cond, "type"), "optional"):
             return self._truthy(cond, span_of(node, self.filename))
         self.fail(node, "PS2004", "condition must be a bool, not a truthy value")
         raise AssertionError("unreachable")
@@ -547,13 +548,13 @@ class MiscEmitMixin:
             self.fail(node, "PS1001", "an empty set needs a set annotation")
         if any(isinstance(elt, ast.Starred) for elt in node.elts):
             self.fail(node, "PS2002", "set unpacking is not lowered")
-        elem_expect = expect["elem"] if expect and expect.get("set") else None
+        elem_expect = tacc(expect, "elem") if expect and tget(expect, "set") else None
         first = self._expr(node.elts[0], elem_expect)
-        elem = first["type"]
+        elem = tacc(first, "type")
         if _type_kind(elem) not in {"int", "str"}:
             self.fail(node, "PS2002", "set elements are int or str")
         typ = node_to_dict(_ir.t_list(dict_to_type(elem), set_=True))
-        if expect and expect.get("set"):
+        if expect and tget(expect, "set"):
             self._expect(node, typ, expect, "set")
         dest = self._temp("set")
         self.locals[dest] = typ
@@ -561,7 +562,7 @@ class MiscEmitMixin:
         self.prelude.extend(self._set_insert_stmts(_name(dest, typ, span), typ, first, span))
         for elt in node.elts[1:]:
             value = self._expr(elt, elem)
-            if not types_equal(value["type"], elem):
+            if not types_equal(tacc(value, "type"), elem):
                 self.fail(node, "PS1003", "set elements have one type")
             self.prelude.extend(self._set_insert_stmts(_name(dest, typ, span), typ, value, span))
         return _name(dest, typ, span)
@@ -678,7 +679,7 @@ class MiscEmitMixin:
             if _node_kind(value) != "const":
                 self.fail(stmt, "PS2002", "a module assignment must be a constant")
             elems.append(value)
-        typ = self._tuple_type([elem["type"] for elem in elems], node)
+        typ = self._tuple_type([tacc(elem, "type") for elem in elems], node)
         self._store_constant(name, {"kind": "tuple-const", "elems": elems, "type": typ}, stmt)
 
     def _is_none(self, node: ast.Compare, span: dict[str, Any], negated: bool) -> dict[str, Any]:
@@ -701,7 +702,7 @@ class MiscEmitMixin:
         if not isinstance(node, ast.Name) or node.id in self.locals:
             return None
         slot = self.global_slots.get(node.id)
-        if slot is None or not slot.get("active"):
+        if slot is None or not tget(slot, "active"):
             return None
         return node.id
 
@@ -712,21 +713,21 @@ class MiscEmitMixin:
         them where the constant is read so a list of tuples can re-emit inside
         a function body without dangling module-scope temporaries.
         """
-        kind = value.get("kind")
+        kind = tget(value, "kind")
         if kind == "tuple-const":
-            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            elems = [self._reify_module_constant(elem, span) for elem in tacc(value, "elems")]
             return {**value, "elems": elems, "span": span}
         if kind == "list":
-            elems = [self._reify_module_constant(elem, span) for elem in value["elems"]]
+            elems = [self._reify_module_constant(elem, span) for elem in tacc(value, "elems")]
             return {**value, "elems": elems, "span": span}
         if kind == "dict":
             pairs = [
                 {
                     **pair,
-                    "key": self._reify_module_constant(pair["key"], span),
-                    "value": self._reify_module_constant(pair["value"], span),
+                    "key": self._reify_module_constant(tacc(pair, "key"), span),
+                    "value": self._reify_module_constant(tacc(pair, "value"), span),
                 }
-                for pair in value["pairs"]
+                for pair in tacc(value, "pairs")
             ]
             return {**value, "pairs": pairs, "span": span}
         return {**value, "span": span}
@@ -734,7 +735,7 @@ class MiscEmitMixin:
     def _materialize_tuple(
         self, elems: list[dict[str, Any]], span: dict[str, Any], node: ast.AST | None = None
     ) -> dict[str, Any]:
-        typ = self._tuple_type([elem["type"] for elem in elems], node or ast.Pass())
+        typ = self._tuple_type([tacc(elem, "type") for elem in elems], node or ast.Pass())
         temp = self._temp("tuple")
         self.locals[temp] = typ
         self.prelude.extend(_tuple_assign(temp, typ, elems, span))

@@ -34,6 +34,7 @@ from pyscriptc.lower._stmt import _is_docstring
 from pyscriptc.restlower import alias_name
 from pyscriptc.restlower._httpserver import HANDLER_BASE
 from pyscriptc.tirserde import dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The enum bases the subset lowers (issue #451): the plain and integer
 # ones the subset always carried, plus StrEnum and the two flag bases.
@@ -566,11 +567,11 @@ class ClassesMoreMixin:
         site proves its own type."""
         if _type_kind(want) != "class" or _type_kind(got) != "class":
             return self._accepts_protocol_value(want, got)
-        want_name = want.get("name")
-        got_name = got.get("name")
+        want_name = tget(want, "name")
+        got_name = tget(got, "name")
         if not isinstance(want_name, str) or not isinstance(got_name, str):
             return False
-        if self.classes.get(want_name, {}).get("aiter") and want.get("elem") is not None:
+        if tget(self.classes.get(want_name, {}), "aiter") and tget(want, "elem") is not None:
             # The async protocol type accepts an async generator frame whose
             # yield element matches: the frame IS the value crossing the
             # boundary, and its pinned prefix is exactly the layout the
@@ -578,37 +579,37 @@ class ClassesMoreMixin:
             # the consume flag through the annotation's type. The frame's
             # element is its `.ps_result` field type.
             frame = self.classes.get(got_name)
-            if frame is None or frame.get("coro") != "async_generator":
+            if frame is None or tget(frame, "coro") != "async_generator":
                 return False
-            elem = frame.get("coro_elem")
-            if elem is None or not types_equal(elem, want["elem"]):
+            elem = tget(frame, "coro_elem")
+            if elem is None or not types_equal(elem, tacc(want, "elem")):
                 return False
-            if self.classes[want_name].get("agen"):
+            if tget(self.classes[want_name], "agen"):
                 # The `AsyncGenerator[Y, S]` synthetic: the consumer may write
                 # the send slot at the pinned index, so the frame's send type
                 # must be exactly the annotation's — anything looser and the
                 # write would corrupt the slot the live yield reads. The
                 # frame's `asend` method parameter carries its send type.
-                asend = frame.get("methods", {}).get("asend")
+                asend = tget(tget(frame, "methods", {}), "asend")
                 if asend is None:
                     return False
-                frame_send = asend[0][-1]["type"]
-                want_send = self.classes[want_name].get("send")
+                frame_send = tacc(asend[0][-1], "type")
+                want_send = tget(self.classes[want_name], "send")
                 return want_send is not None and types_equal(frame_send, want_send)
             return True
-        if self.classes.get(want_name, {}).get("iterator") and want.get("elem") is not None:
+        if tget(self.classes.get(want_name, {}), "iterator") and tget(want, "elem") is not None:
             if not got_name.startswith("gen."):
                 return False
             frame = self.classes.get(got_name)
-            if frame is None or frame.get("coro") != "generator":
+            if frame is None or tget(frame, "coro") != "generator":
                 return False
-            next_ret = frame["methods"].get("__next__", (None, None))[1]
-            return next_ret is not None and types_equal(next_ret, want["elem"])
+            next_ret = tget(tacc(frame, "methods"), "__next__", (None, None))[1]
+            return next_ret is not None and types_equal(next_ret, tacc(want, "elem"))
         if want_name == "CompletedProcess" and got_name == "CompletedProcessText":
             # The text-mode run record: the annotation names the stdlib
             # class, the value is the str-field variant (issue #680).
             return True
-        if not self.classes.get(want_name, {}).get("protocol"):
+        if not tget(self.classes.get(want_name, {}), "protocol"):
             return False
         return self._is_subclass_name(got_name, want_name)
 
@@ -621,19 +622,19 @@ class ClassesMoreMixin:
         iterator-shaped annotation: the cursor layout would make the
         caller's `for` read the frame's fields as a list cell.
         """
-        got = frame_t.get("return")
+        got = tget(frame_t, "return")
         if not isinstance(got, dict) or _type_kind(got) != "class":
             return ret
-        got_name = got.get("name")
+        got_name = tget(got, "name")
         if not isinstance(got_name, str):
             return ret
         frame = self.classes.get(got_name)
-        if frame is None or frame.get("coro") != "generator":
+        if frame is None or tget(frame, "coro") != "generator":
             return ret
-        if _type_kind(ret) != "class" or not self.classes.get(ret.get("name", ""), {}).get("iterator"):
+        if _type_kind(ret) != "class" or not tget(self.classes.get(tget(ret, "name", ""), {}), "iterator"):
             return ret
-        next_ret = frame["methods"].get("__next__", (None, None))[1]
-        elem = ret.get("elem")
+        next_ret = tget(tacc(frame, "methods"), "__next__", (None, None))[1]
+        elem = tget(ret, "elem")
         if next_ret is None or elem is None or not types_equal(next_ret, elem):
             return ret
         return dict(got)
@@ -650,15 +651,15 @@ class ClassesMoreMixin:
         """
         if _type_kind(want) != "func" or _type_kind(got) != "func":
             return _any_accepts(want, got)
-        want_params = want.get("params")
-        got_params = got.get("params")
+        want_params = tget(want, "params")
+        got_params = tget(got, "params")
         if not isinstance(want_params, list) or not isinstance(got_params, list):
             return False
         if len(want_params) != len(got_params):
             return False
         if not all(types_equal(a, b) for a, b in zip(want_params, got_params, strict=True)):
             return False
-        return self._accepts_protocol(want.get("return", {}), got.get("return", {}))
+        return self._accepts_protocol(tget(want, "return", {}), tget(got, "return", {}))
 
     def _generator_return_type(
         self, fn: ast.FunctionDef | ast.AsyncFunctionDef, want: dict[str, Any]
@@ -677,10 +678,10 @@ class ClassesMoreMixin:
         it through `_accepts_protocol`'s iterator arm, which proves the
         frame's element against the annotation's element.
         """
-        if _type_kind(want) != "class" or want.get("elem") is None:
+        if _type_kind(want) != "class" or tget(want, "elem") is None:
             return None
-        want_name = want.get("name")
-        if not isinstance(want_name, str) or not self.classes.get(want_name, {}).get("iterator"):
+        want_name = tget(want, "name")
+        if not isinstance(want_name, str) or not tget(self.classes.get(want_name, {}), "iterator"):
             return None
         found: set[str] = set()
         for node in ast.walk(fn):
@@ -694,10 +695,10 @@ class ClassesMoreMixin:
             return None
         frame_name = found.pop()
         frame = self.classes.get(frame_name)
-        if frame is None or frame.get("coro") != "generator":
+        if frame is None or tget(frame, "coro") != "generator":
             return None
-        next_ret = frame["methods"].get("__next__", (None, None))[1]
-        if next_ret is None or not types_equal(next_ret, want["elem"]):
+        next_ret = tget(tacc(frame, "methods"), "__next__", (None, None))[1]
+        if next_ret is None or not types_equal(next_ret, tacc(want, "elem")):
             return None
         return {"kind": "class", "name": frame_name}
 
@@ -733,17 +734,17 @@ class ClassesMoreMixin:
         """
         if _maybe_type_kind(want) != "class" or _maybe_type_kind(got) != "class":
             return False
-        want_name = want.get("name")
-        got_name = got.get("name")
+        want_name = tget(want, "name")
+        got_name = tget(got, "name")
         if not isinstance(want_name, str) or not isinstance(got_name, str):
             return False
-        if not self.classes.get(want_name, {}).get("iterator"):
+        if not tget(self.classes.get(want_name, {}), "iterator"):
             return False
         frame = self.classes.get(got_name)
-        if frame is None or frame.get("coro") != "generator":
+        if frame is None or tget(frame, "coro") != "generator":
             return False
-        next_ret = frame["methods"].get("__next__", (None, None))[1]
-        return next_ret is not None and types_equal(next_ret, want.get("elem"))
+        next_ret = tget(tacc(frame, "methods"), "__next__", (None, None))[1]
+        return next_ret is not None and types_equal(next_ret, tget(want, "elem"))
 
     def _resolve_base(self, node: ast.expr) -> dict[str, str]:
         enum = self._enum_base_name(node)
@@ -769,20 +770,20 @@ class ClassesMoreMixin:
         # boxed:end
         if isinstance(node, ast.Name) and node.id in self.classes:
             info = self.classes[node.id]
-            if info.get("synthetic"):
+            if tget(info, "synthetic"):
                 self.fail_base(node, "PS2002", "subclassing a stdlib type is not lowered", node)
-            if info.get("enum"):
+            if tget(info, "enum"):
                 # An enum base lowers only in CPython's own shape: the base
                 # enum carries no member yet, so the subclass is the first
                 # one to fill it (issue #1314). A base with members keeps
                 # the fence: CPython refuses that subclass outright. The
                 # integer and flag bases carry the same shape (issue #451).
-                if info["base"] not in {"IntEnum", "int", "StrEnum", "Flag", "IntFlag"} or info["members"]:
+                if tacc(info, "base") not in {"IntEnum", "int", "StrEnum", "Flag", "IntFlag"} or tacc(info, "members"):
                     self.fail_base(node, "PS2002", "an enum is not a base", node)
                 if node.id in self.enum_subclasses:
                     self.fail_base(node, "PS2002", f"duplicate enum subclass {node.id}", node)
                 self.enum_subclasses.add(node.id)
-                return _enum_base(str(info["base"]), node.id)
+                return _enum_base(str(tacc(info, "base")), node.id)
             return _class_type(node.id)
         # The http.server handler base (issue #1270): the spelling is the
         # module attribute (`http.server.BaseHTTPRequestHandler`) or the
@@ -825,7 +826,7 @@ class ClassesMoreMixin:
         info = self.classes.get(class_name)
         if info is None:
             return False
-        return info.get("base") == HANDLER_BASE
+        return tget(info, "base") == HANDLER_BASE
 
     def _enum_base_name(self, node: ast.expr) -> str | None:
         if isinstance(node, ast.Name):
@@ -961,16 +962,16 @@ class ClassesMoreMixin:
         for stmt, kind in methods:
             try:
                 sig = self._signature(stmt, node.name, kind)
-                if kind in {"method", "property"} and sig[0] and sig[0][0]["name"] == "self":
+                if kind in {"method", "property"} and sig[0] and tacc(sig[0][0], "name") == "self":
                     sig = ([{"name": "self", "type": {"kind": value_kind}}, *sig[0][1:]], sig[1])
             except Fence as exc:
                 self.caught.append(exc)
                 continue
             if sig is None:
                 continue
-            info["methods"][stmt.name] = sig
-            info["method_kind"][stmt.name] = kind
-            info["method_owner"][stmt.name] = node.name
+            tacc(info, "methods")[stmt.name] = sig
+            tacc(info, "method_kind")[stmt.name] = kind
+            tacc(info, "method_owner")[stmt.name] = node.name
 
     def _enum_member_of(self, node: ast.expr) -> tuple[str, str, int | str] | None:
         """The enum member a node spells, as (enum class, member name, value).
@@ -985,9 +986,9 @@ class ClassesMoreMixin:
         if class_name is None or class_name not in self.classes:
             return None
         info = self.classes[class_name]
-        if not info.get("enum"):
+        if not tget(info, "enum"):
             return None
-        value = info["members"].get(node.attr)
+        value = tacc(info, "members").get(node.attr)
         if value is None:
             return None
         return class_name, node.attr, value
@@ -1011,19 +1012,19 @@ class ClassesMoreMixin:
         if node.attr == "name":
             return _const_of(member_name, "str", span)
         info = self.classes[class_name]
-        if info["method_kind"].get(node.attr) == "property":
+        if tacc(info, "method_kind").get(node.attr) == "property":
             # A property on the enum class (issue #451): CPython reads it off
             # the member, and the lowered member is the value, so the
             # property's getter runs with the member bound as `self`.
-            sig = info["methods"][node.attr]
-            owner = info.get("method_owner", {}).get(node.attr, class_name)
+            sig = tacc(info, "methods")[node.attr]
+            owner = tget(info, "method_owner", {}).get(node.attr, class_name)
             self_arg = _const_of(str(value), self._enum_value_kind(class_name), span)
             return _function_call_node(f"cls.{owner}.{node.attr}", [self_arg], sig[1], span)
         return None
 
     def _enum_value_kind(self, class_name: str) -> str:
         """The kind an enum class's member values answer: int or str."""
-        base = self.classes.get(class_name, {}).get("base")
+        base = tget(self.classes.get(class_name, {}), "base")
         return "str" if base == "StrEnum" else "int"
 
     def _enum_member_call(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any] | None:
@@ -1040,10 +1041,10 @@ class ClassesMoreMixin:
         class_name, _member_name, value = found
         info = self.classes[class_name]
         method = node.func.attr
-        sig = info["methods"].get(method)
+        sig = tacc(info, "methods").get(method)
         if sig is None:
             self.fail(node, "PS2001", f"{class_name}.{method} is not a method")
-        kind = info["method_kind"].get(method, "method")
+        kind = tacc(info, "method_kind").get(method, "method")
         if kind == "property":
             self.fail(node, "PS2002", "a property is not called")
         if kind not in {"method", "static", "class"}:
@@ -1053,11 +1054,11 @@ class ClassesMoreMixin:
             # The receiver is the member: the value rides as the `self`
             # argument the emitted method takes.
             self_arg = _const_of(str(value), self._enum_value_kind(class_name), span)
-            params = [param for param in params if param["name"] != "self"]
+            params = [param for param in params if tacc(param, "name") != "self"]
             args = [self_arg, *self._fill_args(node, params, f"{class_name}.{method}")]
         else:
             args = self._fill_args(node, params, f"{class_name}.{method}")
-        owner = info.get("method_owner", {}).get(method, class_name)
+        owner = tget(info, "method_owner", {}).get(method, class_name)
         return _function_call_node(f"cls.{owner}.{method}", args, sig[1], span)
 
     def _enum_auto(self, value: ast.expr) -> bool | None:
@@ -1099,7 +1100,7 @@ class ClassesMoreMixin:
             node.id in self.classes or node.id in self.class_aliases or node.id in EXCEPTIONS
         ):
             name = self.class_aliases.get(node.id, node.id)
-            if self.classes.get(name, {}).get("protocol"):
+            if tget(self.classes.get(name, {}), "protocol"):
                 self.fail(node, "PS2001", "isinstance on a Protocol is not lowered")
             return _class_type(name)
         if isinstance(node, ast.Name):
@@ -1118,7 +1119,7 @@ class ClassesMoreMixin:
         raise AssertionError("unreachable")
 
     def _isinstance_holds(self, got: dict[str, Any], want: dict[str, Any]) -> bool:
-        if want.get("bare"):
+        if tget(want, "bare"):
             if _type_kind(got) == _type_kind(want):
                 return True
             # A bare list/dict target the kind check missed is a definite
@@ -1128,8 +1129,8 @@ class ClassesMoreMixin:
         if _type_kind(want) == "int" and _type_kind(got) == "bool":
             return True
         if _type_kind(want) == "class" and _type_kind(got) == "class":
-            got_name = got.get("name")
-            want_name = want.get("name")
+            got_name = tget(got, "name")
+            want_name = tget(want, "name")
             if isinstance(got_name, str) and isinstance(want_name, str) and self._is_subclass_name(got_name, want_name):
                 return True
         return types_equal(got, want)
@@ -1148,8 +1149,8 @@ class ClassesMoreMixin:
 
         if _type_kind(want) != "class" or _type_kind(got) != "class":
             return None
-        want_name = want.get("name")
-        got_name = got.get("name")
+        want_name = tget(want, "name")
+        got_name = tget(got, "name")
         if not isinstance(want_name, str) or not isinstance(got_name, str) or want_name == got_name:
             return None
         if want_name not in self.classes or got_name not in self.classes:
@@ -1158,16 +1159,16 @@ class ClassesMoreMixin:
         got_info = self.classes[got_name]
         # Structural markers are not nominal bases: a Protocol or a
         # synthetic record has no nominal-subclass relation to check.
-        if want_info.get("protocol") or want_info.get("synthetic") or got_info.get("synthetic"):
+        if tget(want_info, "protocol") or tget(want_info, "synthetic") or tget(got_info, "synthetic"):
             return None
         if not self._is_subclass_name(got_name, want_name):
             return None
-        own = got_info.get("own_fields", got_info.get("fields", []))
-        want_fields = {field["name"]: field["type"] for field in want_info["fields"]}
+        own = tget(got_info, "own_fields", tget(got_info, "fields", []))
+        want_fields = {tacc(field, "name"): tacc(field, "type") for field in tacc(want_info, "fields")}
         for field in own:
-            prior = want_fields.get(field["name"])
-            if prior is None or not types_equal(prior, field["type"]):
-                return field["name"]
+            prior = want_fields.get(tacc(field, "name"))
+            if prior is None or not types_equal(prior, tacc(field, "type")):
+                return tacc(field, "name")
         return None
 
     def _covariant_slot_type(self, want: dict[str, Any], got: dict[str, Any]) -> dict[str, Any] | None:
@@ -1188,8 +1189,8 @@ class ClassesMoreMixin:
             return None
         if _type_kind(want) != "class" or _type_kind(got) != "class":
             return None
-        want_name = want.get("name")
-        got_name = got.get("name")
+        want_name = tget(want, "name")
+        got_name = tget(got, "name")
         if not isinstance(want_name, str) or not isinstance(got_name, str) or want_name == got_name:
             return None
         if not self._is_subclass_name(got_name, want_name):
@@ -1235,7 +1236,7 @@ class ClassesMoreMixin:
 
         if _type_kind(want) != "class":
             return None
-        want_name = want.get("name")
+        want_name = tget(want, "name")
         if not isinstance(want_name, str) or want_name not in self.classes:
             return None
         found = self._covariant_return_names(fn, want_name)
@@ -1266,7 +1267,7 @@ class ClassesMoreMixin:
         info = self.classes.get(got)
         if info is None:
             return False
-        mro = info.get("mro")
+        mro = tget(info, "mro")
         if mro is not None:
             return want in mro
         current: str | None = got
@@ -1278,7 +1279,7 @@ class ClassesMoreMixin:
             info = self.classes.get(current)
             if info is None:
                 return False
-            parent = info.get("base")
+            parent = tget(info, "base")
             current = parent if isinstance(parent, str) else None
         return False
 
@@ -1289,14 +1290,14 @@ class ClassesMoreMixin:
         that class's own code; the runtime resolves the chain from there.
         """
 
-        if base is not None and base.get("kind") == "exception":
-            return EXCEPTIONS[base["name"]]
+        if base is not None and tget(base, "kind") == "exception":
+            return EXCEPTIONS[tacc(base, "name")]
         if parent_name is not None:
             info = self.classes.get(parent_name)
-            code = info.get("exc_code") if info is not None else None
+            code = tget(info, "exc_code") if info is not None else None
             if isinstance(code, int):
                 return code
-        return EXCEPTIONS["Exception"]
+        return tacc(EXCEPTIONS, "Exception")
 
     def _exception_code_of(self, name: str) -> int | None:
         """The code of one exception class, without its subclasses."""
@@ -1306,7 +1307,7 @@ class ClassesMoreMixin:
         if name in RESERVED_EXCEPTIONS:
             return RESERVED_EXCEPTIONS[name]
         info = self.classes.get(name)
-        code = info.get("exc_code") if info is not None else None
+        code = tget(info, "exc_code") if info is not None else None
         return code if isinstance(code, int) else None
 
     def _exception_codes(self, name: str, node: ast.AST | None = None) -> list[int]:
@@ -1330,11 +1331,11 @@ class ClassesMoreMixin:
             found.append(RESERVED_EXCEPTIONS[name])
         else:
             info = self.classes.get(name)
-            code = info.get("exc_code") if info is not None else None
+            code = tget(info, "exc_code") if info is not None else None
             if isinstance(code, int):
                 found.append(code)
         for class_name, info in self.classes.items():
-            code = info.get("exc_code")
+            code = tget(info, "exc_code")
             if class_name == name or not isinstance(code, int):
                 continue
             if self._is_subclass_name(class_name, name):

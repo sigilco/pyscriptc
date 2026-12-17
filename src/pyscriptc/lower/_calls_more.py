@@ -39,6 +39,7 @@ from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.stdlib_queue import math_function
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class CallsMoreMixin:
@@ -46,10 +47,10 @@ class CallsMoreMixin:
         spec = math_function(attr)
         if spec is None:
             self.fail(node, "PS2001", f"math.{attr} is not in the lowered subset of math")
-        if len(node.args) != len(spec["params"]):
-            self.fail(node, "PS2003", f"math.{attr} expects {len(spec['params'])} argument(s)")
+        if len(node.args) != len(tacc(spec, "params")):
+            self.fail(node, "PS2003", f"math.{attr} expects {len(tacc(spec, "params"))} argument(s)")
         args = []
-        for arg_node, want in zip(node.args, spec["params"], strict=True):
+        for arg_node, want in zip(node.args, tacc(spec, "params"), strict=True):
             arg = self._expr(arg_node)
             if _type_kind(want) == "float" and _node_type_kind(arg) == "int":
                 if attr in {"floor", "ceil", "trunc"}:
@@ -59,12 +60,12 @@ class CallsMoreMixin:
                     args.append(arg)
                     continue
                 arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
-            if not types_equal(arg["type"], want):
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(arg['type'])}, expected {_show(want)}")
+            if not types_equal(tacc(arg, "type"), want):
+                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected {_show(want)}")
             args.append(arg)
         if attr in {"floor", "ceil", "trunc"} and _node_type_kind(args[0]) == "int":
             return args[0]
-        return _mod_call("math", attr, args, spec["return"], span)
+        return _mod_call("math", attr, args, tacc(spec, "return"), span)
 
     def _math_fenced(self, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
         """The deliberately fenced tail: named for the issue (#493) row."""
@@ -85,7 +86,7 @@ class CallsMoreMixin:
             if _node_type_kind(first) == "int":
                 first = node_to_dict(_ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span)))
             if _node_type_kind(first) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(first['type'])}, expected float")
+                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, "type"))}, expected float")
             return self._abi_call("math", attr, [first], _t_leaf("float"), f"ps_math_{attr}", span)
         want_n = 3 if attr == "fma" else 2
         if len(node.args) != want_n:
@@ -94,11 +95,11 @@ class CallsMoreMixin:
         if _node_type_kind(first) == "int":
             first = node_to_dict(_ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span)))
         if _node_type_kind(first) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(first['type'])}, expected float")
+            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, "type"))}, expected float")
         if attr == "ldexp":
             second = self._expr(node.args[1])
             if _node_type_kind(second) != "int":
-                self.fail(node, "PS1003", f"math.ldexp argument is {_show(second['type'])}, expected int")
+                self.fail(node, "PS1003", f"math.ldexp argument is {_show(tacc(second, "type"))}, expected int")
             return self._abi_call("math", "ldexp", [first, second], _t_leaf("float"), "ps_math_ldexp", span)
         rest = [first]
         for arg_node in node.args[1:]:
@@ -106,7 +107,7 @@ class CallsMoreMixin:
             if _node_type_kind(arg) == "int":
                 arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
             if _node_type_kind(arg) != "float":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(arg['type'])}, expected float")
+                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected float")
             rest.append(arg)
         return self._abi_call("math", attr, rest, _t_leaf("float"), f"ps_math_{attr}", span)
 
@@ -118,7 +119,7 @@ class CallsMoreMixin:
         if _node_type_kind(arg) == "int":
             arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
         if _node_type_kind(arg) != "float":
-            self.fail(node, "PS1003", f"math.{attr} argument is {_show(arg['type'])}, expected float")
+            self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected float")
         first = self._abi_call("math", f"{attr}.first", [arg], _t_leaf("float"), f"ps_math_{attr}_first", span)
         second_kind = "int" if attr == "frexp" else "float"
         second = self._abi_call("math", f"{attr}.second", [arg], _t_leaf(second_kind), f"ps_math_{attr}_second", span)
@@ -132,10 +133,10 @@ class CallsMoreMixin:
         for arg_node in node.args:
             arg = self._expr(arg_node)
             typ = _node_type(arg)
-            if _type_kind(typ) != "list" or _type_kind(typ.get("elem", {})) not in {"int", "float"}:
+            if _type_kind(typ) != "list" or _type_kind(tget(typ, "elem", {})) not in {"int", "float"}:
                 self.fail(node, "PS2003", f"math.{attr} takes lists of int or float")
             args.append(arg)
-            kinds.append(_type_kind(typ["elem"]))
+            kinds.append(_type_kind(tacc(typ, "elem")))
         if kinds[0] != kinds[1]:
             self.fail(node, "PS2003", f"math.{attr} takes two lists of the same element kind")
         return self._abi_call("math", attr, args, ret, f"{symbol}_i64" if kinds[0] == "int" else f"{symbol}_f64", span)
@@ -149,10 +150,10 @@ class CallsMoreMixin:
         for arg_node in node.args:
             arg = self._expr(arg_node)
             typ = _node_type(arg)
-            if _type_kind(typ) != "list" or _type_kind(typ.get("elem", {})) not in {"int", "float"}:
+            if _type_kind(typ) != "list" or _type_kind(tget(typ, "elem", {})) not in {"int", "float"}:
                 self.fail(node, "PS2003", "math.sumprod takes lists of int or float")
             args.append(arg)
-            kinds.append(_type_kind(typ["elem"]))
+            kinds.append(_type_kind(tacc(typ, "elem")))
         if kinds[0] != kinds[1]:
             self.fail(node, "PS2003", "math.sumprod takes two lists of the same element kind")
         if kinds[0] == "int":
@@ -175,7 +176,7 @@ class CallsMoreMixin:
             if _node_type_kind(arg) == "int":
                 arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
             if _node_type_kind(arg) != "float":
-                self.fail(node, "PS1003", f"math.log argument is {_show(arg['type'])}, expected float")
+                self.fail(node, "PS1003", f"math.log argument is {_show(tacc(arg, "type"))}, expected float")
             args.append(arg)
         return self._abi_call("math", "log", args, _t_leaf("float"), "ps_math_log_base", span)
 
@@ -187,7 +188,7 @@ class CallsMoreMixin:
         typ = _node_type(arg)
         if _type_kind(typ) != "list":
             self.fail(node, "PS2003", f"math.{attr} takes a list of int or float")
-        return arg, _type_kind(typ["elem"])
+        return arg, _type_kind(tacc(typ, "elem"))
 
     def _math_fsum(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         """`fsum(xs)`: the exact partials sum over a list of numbers."""
@@ -218,7 +219,7 @@ class CallsMoreMixin:
         args = [self._expr(arg_node) for arg_node in node.args]
         for arg in args:
             if _node_type_kind(arg) != "int":
-                self.fail(node, "PS1003", f"math.{attr} argument is {_show(arg['type'])}, expected int")
+                self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected int")
         return self._abi_call("math", attr, args, _t_leaf("int"), f"ps_math_{attr}", span)
 
     def _math_gcd(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -227,7 +228,7 @@ class CallsMoreMixin:
         args = [self._expr(arg_node) for arg_node in node.args]
         for arg in args:
             if _node_type_kind(arg) != "int":
-                self.fail(node, "PS1003", f"math.gcd argument is {_show(arg['type'])}, expected int")
+                self.fail(node, "PS1003", f"math.gcd argument is {_show(tacc(arg, "type"))}, expected int")
         return self._abi_call("math", "gcd", args, _t_leaf("int"), "ps_math_gcd", span)
 
     def _math_isclose(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -250,7 +251,7 @@ class CallsMoreMixin:
             if _node_type_kind(arg) == "int":
                 arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
             if _node_type_kind(arg) != "float":
-                self.fail(node, "PS1003", f"math.isclose argument is {_show(arg['type'])}, expected float")
+                self.fail(node, "PS1003", f"math.isclose argument is {_show(tacc(arg, "type"))}, expected float")
             args.append(arg)
         for index, name in enumerate(defaults, start=2):
             if args[index] is None:
@@ -260,12 +261,12 @@ class CallsMoreMixin:
     def _fixed_call(
         self, node: ast.Call, span: dict[str, Any], module: str, attr: str, spec: dict[str, Any]
     ) -> dict[str, Any]:
-        params: list[dict[str, Any]] = spec["params"]
-        names: list[str] | None = spec.get("names")
-        minimum = int(spec.get("min", len(params)))
+        params: list[dict[str, Any]] = tacc(spec, "params")
+        names: list[str] | None = tget(spec, "names")
+        minimum = int(tget(spec, "min", len(params)))
         if names:
             named: list[dict[str, Any]] = []
-            defaults: list[str] = spec.get("defaults", [])
+            defaults: list[str] = tget(spec, "defaults", [])
             for index, want in enumerate(params):
                 param: dict[str, Any] = {"name": names[index], "type": want}
                 if index >= minimum:
@@ -273,28 +274,28 @@ class CallsMoreMixin:
                     param["default"] = node_to_dict(_ir.const_node(_ir.P_STR, default, _mk_type(want), _mk_span(span)))
                 named.append(param)
             args = self._fill_args(node, named, f"{module}.{attr}")
-            expr = _mod_call(module, attr, args, spec["return"], span)
-            if "symbol" in spec:
-                expr["symbol"] = spec["symbol"]
+            expr = _mod_call(module, attr, args, tacc(spec, "return"), span)
+            if thas(spec, "symbol"):
+                expr["symbol"] = tacc(spec, "symbol")
             return expr
         if node.keywords:
             self.fail(node, "PS2003", "keyword arguments are not lowered")
         if len(node.args) < minimum or len(node.args) > len(params):
             self.fail(node, "PS2003", f"{module}.{attr} expects {minimum} argument(s)")
         args: list[dict[str, Any]] = []
-        defaults: list[str] = spec.get("defaults", [])
+        defaults: list[str] = tget(spec, "defaults", [])
         for index, want in enumerate(params):
             if index >= len(node.args):
                 default = defaults[index - minimum]
                 args.append(_const_str(str(default), span))
                 continue
             arg = self._expr(node.args[index])
-            self._expect_wave(node, arg["type"], want, f"{module}.{attr}")
+            self._expect_wave(node, tacc(arg, "type"), want, f"{module}.{attr}")
             args.append(arg)
-        expr = _mod_call(module, attr, args, spec["return"], span)
-        if "symbol" in spec:
-            self.mobile_symbol_guard(node, spec["symbol"])
-            expr["symbol"] = spec["symbol"]
+        expr = _mod_call(module, attr, args, tacc(spec, "return"), span)
+        if thas(spec, "symbol"):
+            self.mobile_symbol_guard(node, tacc(spec, "symbol"))
+            expr["symbol"] = tacc(spec, "symbol")
         return expr
 
     def _expect_wave(self, node: ast.AST, got: dict[str, Any], want: dict[str, Any], what: str) -> None:
@@ -339,10 +340,10 @@ class CallsMoreMixin:
             )
         expect = self._annotation(model_arg)
         probe = expect
-        if _type_kind(probe) == "list" and not probe.get("optional"):
-            probe = probe.get("elem") or {}
-        if probe.get("optional"):
-            probe = probe.get("elem") or {}
+        if _type_kind(probe) == "list" and not tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
+        if tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
         scalar_root = _type_kind(probe) in {"int", "str", "float", "bool"}
         if not scalar_root and (_type_kind(probe) != "class" or (_type_kind(expect) != "class" and not list_root)):
             self.fail(
@@ -355,16 +356,16 @@ class CallsMoreMixin:
         self._json_type(node, expect, "parse", root=True)
         text = self._expr(node.args[1])
         if _node_type_kind(text) not in {"str", "bytes"}:
-            self.fail(node, "PS1003", "parse document is " + _show(text["type"]) + ", expected str or bytes")
+            self.fail(node, "PS1003", "parse document is " + _show(tacc(text, "type")) + ", expected str or bytes")
         parse = _mod_call("json", "loads", [text], expect, span)
         named = expect
-        if _type_kind(named) == "list" and not named.get("optional"):
-            named = named.get("elem") or {}
-        record = self.classes.get(str(named.get("name") or "")) if _type_kind(named) == "class" else None
+        if _type_kind(named) == "list" and not tget(named, "optional"):
+            named = tget(named, "elem") or {}
+        record = self.classes.get(str(tget(named, "name") or "")) if _type_kind(named) == "class" else None
         validated = False
-        for field in (record or {}).get("fields", []):
-            for entry in field.get("annotated") or []:
-                if isinstance(entry, dict) and str(entry.get("name") or "").rsplit(".", 1)[-1] == "AfterValidator":
+        for field in tget(record or {}, "fields", []):
+            for entry in tget(field, "annotated") or []:
+                if isinstance(entry, dict) and str(tget(entry, "name") or "").rsplit(".", 1)[-1] == "AfterValidator":
                     validated = True
         if not validated:
             return parse
@@ -386,22 +387,22 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "dump expects 1 argument(s): the model instance")
         arg = self._expr(node.args[0])
-        probe = arg["type"]
-        if _type_kind(probe) == "list" and not probe.get("optional"):
-            probe = probe.get("elem") or {}
-        if probe.get("optional"):
-            probe = probe.get("elem") or {}
+        probe = tacc(arg, "type")
+        if _type_kind(probe) == "list" and not tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
+        if tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
         if _type_kind(probe) not in {"class", "int", "str", "float", "bool"}:
             self.fail(
                 node,
                 "PS1003",
                 "dump argument is "
-                + _show(arg["type"])
+                + _show(tacc(arg, "type"))
                 + ", expected a model instance, a scalar, or a list of one",
             )
-        self._json_type(node, arg["type"], "dump", root=True)
+        self._json_type(node, tacc(arg, "type"), "dump", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
-        filters = self._dump_filters(node, arg["type"])
+        filters = self._dump_filters(node, tacc(arg, "type"))
         if filters is not None:
             exclude, include, exclude_none = filters
             if exclude:
@@ -428,12 +429,12 @@ class CallsMoreMixin:
         if not node.keywords:
             return None
         probe = typ
-        if _type_kind(probe) == "list" and not probe.get("optional"):
-            probe = probe.get("elem") or {}
-        if probe.get("optional"):
-            probe = probe.get("elem") or {}
-        record = self.classes.get(str(probe.get("name") or "")) if _type_kind(probe) == "class" else None
-        field_names = {str(field.get("name") or "") for field in (record or {}).get("fields", [])}
+        if _type_kind(probe) == "list" and not tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
+        if tget(probe, "optional"):
+            probe = tget(probe, "elem") or {}
+        record = self.classes.get(str(tget(probe, "name") or "")) if _type_kind(probe) == "class" else None
+        field_names = {str(tget(field, "name") or "") for field in tget(record or {}, "fields", [])}
         exclude: frozenset[str] = frozenset()
         include: frozenset[str] = frozenset()
         exclude_none = False
@@ -458,7 +459,7 @@ class CallsMoreMixin:
                     keyword.value,
                     "PS2003",
                     f"dump {keyword.arg} names {sorted(unknown)[0]}, "
-                    + f"which is not a field of {probe.get('name')}",
+                    + f"which is not a field of {tget(probe, "name")}",
                 )
             if keyword.arg == "exclude":
                 exclude = names
@@ -503,11 +504,11 @@ class CallsMoreMixin:
             return {"kind": "dynval"}
         expect = self._json_codec_type(expect)
         root = expect
-        if _type_kind(root) == "list" and not root.get("optional"):
-            root = root.get("elem") or {}
+        if _type_kind(root) == "list" and not tget(root, "optional"):
+            root = tget(root, "elem") or {}
         if _type_kind(root) == "class":
-            bare = str(root.get("name") or "Model")
-            name = f"list[{bare}]" if _type_kind(expect) == "list" and not expect.get("optional") else bare
+            bare = str(tget(root, "name") or "Model")
+            name = f"list[{bare}]" if _type_kind(expect) == "list" and not tget(expect, "optional") else bare
             self.fail(
                 node,
                 "PS2002",
@@ -523,12 +524,12 @@ class CallsMoreMixin:
         when the class is a dataclass-shaped model; a plain class keeps the
         ordinary fence, since dump would not lower it either."""
         root = typ
-        if _type_kind(root) == "list" and not root.get("optional"):
-            root = root.get("elem") or {}
-        if _type_kind(root) == "class" and str(root.get("name") or "") not in {"TextIO", "BytesIO"}:
-            name = str(root.get("name") or "")
+        if _type_kind(root) == "list" and not tget(root, "optional"):
+            root = tget(root, "elem") or {}
+        if _type_kind(root) == "class" and str(tget(root, "name") or "") not in {"TextIO", "BytesIO"}:
+            name = str(tget(root, "name") or "")
             info = self.classes.get(name) or {}
-            if info.get("generated_init") != "dataclass":
+            if tget(info, "generated_init") != "dataclass":
                 self.fail(node, "PS2001", f"{what} does not lower {name}")
             self.fail(
                 node,
@@ -549,7 +550,7 @@ class CallsMoreMixin:
         arg = self._expr(node.args[0])
         kind = _node_type_kind(arg)
         if kind not in {"str", "bytes"}:
-            self.fail(node, "PS1003", "json.loads argument is " + _show(arg["type"]) + ", expected str or bytes")
+            self.fail(node, "PS1003", "json.loads argument is " + _show(tacc(arg, "type")) + ", expected str or bytes")
         return _mod_call("json", "loads", [arg], expect, span)
 
     def _json_load(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -566,9 +567,9 @@ class CallsMoreMixin:
         expect = self._json_plain_expect(node, expect, "json.load")
         self._json_type(node, expect, "json.load", root=True)
         handle = self._expr(node.args[0])
-        if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
+        if _node_type_kind(handle) != "class" or _type_name(tacc(handle, "type")) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.load argument is a file handle (TextIO or BytesIO)")
-        kind = _t_leaf("bytes") if handle["type"]["name"] == "BytesIO" else _t_leaf("str")
+        kind = _t_leaf("bytes") if tacc(tacc(handle, "type"), "name") == "BytesIO" else _t_leaf("str")
         text = self._abi_call("io", "read", [handle], kind, "ps_io_read", span)
         return _mod_call("json", "loads", [text], expect, span)
 
@@ -585,10 +586,10 @@ class CallsMoreMixin:
         if len(node.args) != 2:
             self.fail(node, "PS2003", "json.dump expects 2 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_plain_write_gate(node, arg["type"], "json.dump")
-        self._json_type(node, arg["type"], "json.dump", root=True)
+        self._json_plain_write_gate(node, tacc(arg, "type"), "json.dump")
+        self._json_type(node, tacc(arg, "type"), "json.dump", root=True)
         handle = self._expr(node.args[1])
-        if _node_type_kind(handle) != "class" or _type_name(handle["type"]) not in {"TextIO", "BytesIO"}:
+        if _node_type_kind(handle) != "class" or _type_name(tacc(handle, "type")) not in {"TextIO", "BytesIO"}:
             self.fail(node, "PS1003", "json.dump argument is a file handle (TextIO or BytesIO)")
         text = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)
@@ -602,8 +603,8 @@ class CallsMoreMixin:
         if len(node.args) != 1:
             self.fail(node, "PS2003", "json.dumps expects 1 argument(s)")
         arg = self._expr(node.args[0])
-        self._json_plain_write_gate(node, arg["type"], "json.dumps")
-        self._json_type(node, arg["type"], "json.dumps", root=True)
+        self._json_plain_write_gate(node, tacc(arg, "type"), "json.dumps")
+        self._json_type(node, tacc(arg, "type"), "json.dumps", root=True)
         expr = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)
         if flags:
@@ -673,12 +674,12 @@ class CallsMoreMixin:
         kind = _type_kind(typ)
         if kind == "any":
             return {"kind": "dynval"}
-        if typ.get("optional"):
-            return {**typ, "elem": self._json_codec_type(typ["elem"])}
+        if tget(typ, "optional"):
+            return {**typ, "elem": self._json_codec_type(tacc(typ, "elem"))}
         if kind == "list":
-            return {**typ, "elem": self._json_codec_type(typ["elem"])}
+            return {**typ, "elem": self._json_codec_type(tacc(typ, "elem"))}
         if kind == "dict":
-            return {**typ, "value": self._json_codec_type(typ["value"])}
+            return {**typ, "value": self._json_codec_type(tacc(typ, "value"))}
         return typ
 
     def _json_type(self, node: ast.AST, typ: dict[str, Any], what: str, root: bool = False) -> None:
@@ -690,30 +691,30 @@ class CallsMoreMixin:
             # every JSON value fits: the parser assigns the arm instead of
             # checking one (the `PS_JSON_DYN` table entry, `ps_json_loads_dyn`).
             return
-        if typ.get("optional"):
-            self._json_type(node, typ["elem"], what)
+        if tget(typ, "optional"):
+            self._json_type(node, tacc(typ, "elem"), what)
             return
         if kind == "list":
-            if _type_kind(typ["elem"]) == "bool":
+            if _type_kind(tacc(typ, "elem")) == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
-            if root and _type_kind(typ["elem"]) == "class" and not typ["elem"].get("optional"):
+            if root and _type_kind(tacc(typ, "elem")) == "class" and not tget(tacc(typ, "elem"), "optional"):
                 # The root list-of-models shape (`response_model=list[X]`,
                 # issue #1666's follow-up): the array parses elementwise
                 # straight into fresh structs and serializes off the same
                 # table. The model gate is the element's own; a class in a
                 # deeper container position keeps the fence.
-                self._json_model_type(node, typ["elem"], what)
+                self._json_model_type(node, tacc(typ, "elem"), what)
                 return
-            self._json_type(node, typ["elem"], what)
+            self._json_type(node, tacc(typ, "elem"), what)
             return
         if kind == "dict":
-            if _type_kind(typ["key"]) != "str":
+            if _type_kind(tacc(typ, "key")) != "str":
                 self.fail(node, "PS2001", "JSON object keys are str")
-            if _type_kind(typ["value"]) == "dynval":
+            if _type_kind(tacc(typ, "value")) == "dynval":
                 return
-            if _type_kind(typ["value"]) == "bool":
+            if _type_kind(tacc(typ, "value")) == "bool":
                 self.fail(node, "PS2002", "dict values of bool are not lowered")
-            self._json_type(node, typ["value"], what)
+            self._json_type(node, tacc(typ, "value"), what)
             return
         if kind == "class" and root:
             # The typed-parse model (issue #1666): the root of a loads call
@@ -733,23 +734,23 @@ class CallsMoreMixin:
         compile-time constants of the numeric kinds or the factory list.
         The class is a plain record — not a tuple, iterator, or exception
         shape. Unions and the deeper compositions are the next slices."""
-        self._json_model_gate(node, str(typ.get("name") or ""), what, set())
+        self._json_model_gate(node, str(tget(typ, "name") or ""), what, set())
 
     def _json_union_gate(self, node: ast.AST, name: str, what: str, seen: set[str]) -> None:
         """Validate the discriminator shape of a union model field (issue #1677)."""
         info = self.classes.get(name)
         assert info is not None
-        arms = info.get("arms") or []
+        arms = tget(info, "arms") or []
         discrim: str | None = None
         tags: set[Any] = set()
         for arm in arms:
-            aname = str(arm.get("name") or "")
+            aname = str(tget(arm, "name") or "")
             ainfo = self.classes.get(aname) or {}
             candidates = []
-            for afield in ainfo.get("fields", []):
-                values = afield.get("literal")
+            for afield in tget(ainfo, "fields", []):
+                values = tget(afield, "literal")
                 if values and len(values) == 1 and isinstance(values[0], str):
-                    candidates.append((str(afield.get("name") or ""), values[0]))
+                    candidates.append((str(tget(afield, "name") or ""), values[0]))
             if not candidates:
                 self.fail(
                     node,
@@ -786,14 +787,14 @@ class CallsMoreMixin:
         if info is None:
             self.fail(node, "PS2001", f"{what} does not lower {name}")
         assert info is not None
-        if info.get("tuple") or info.get("iterator") or info.get("exception") or info.get("synthetic"):
+        if tget(info, "tuple") or tget(info, "iterator") or tget(info, "exception") or tget(info, "synthetic"):
             self.fail(node, "PS2002", f"{what} does not parse the synthetic class {name}")
-        if info.get("generated_init") != "dataclass":
+        if tget(info, "generated_init") != "dataclass":
             # The oracle raises TypeError serializing any instance; the model
             # spelling extends json to dataclasses only (divergence 118), so
             # a plain class keeps the fence rather than silently widening.
             self.fail(node, "PS2001", f"{what} does not lower {name}")
-        fields = info.get("fields", [])
+        fields = tget(info, "fields", [])
         if not fields:
             self.fail(node, "PS2002", f"{what} model {name} has no fields to parse into")
         if len(fields) > 255:
@@ -802,85 +803,85 @@ class CallsMoreMixin:
         for field in fields:
             wire = _json_wire_key(field)
             owner = wire_names.get(wire)
-            if owner is not None and owner != str(field["name"]):
+            if owner is not None and owner != str(tacc(field, "name")):
                 self.fail(
                     node,
                     "PS2002",
-                    f"{what} model {name} keys {owner} and {field['name']} share the wire name '{wire}' (issue #1838)",
+                    f"{what} model {name} keys {owner} and {tacc(field, "name")} share the wire name '{wire}' (issue #1838)",
                 )
-            wire_names[wire] = str(field["name"])
+            wire_names[wire] = str(tacc(field, "name"))
         for field in fields:
-            ftype = field["type"]
+            ftype = tacc(field, "type")
             fkind = _type_kind(ftype)
-            if fkind == "class" and ftype.get("optional"):
+            if fkind == "class" and tget(ftype, "optional"):
                 # The optional arm (issue #1666 slice 2): the cell shape the
                 # runtime writes is the opt record the emitter already lays
                 # out. The element is the scalar - or the nested model of
                 # the optional-composition slice, validated against the same
                 # gate with the None default the only one it carries.
-                if _type_kind(ftype["elem"]) == "class":
-                    default = field.get("default")
-                    if field.get("factory") is not None or (
-                        default is not None and default.get("type", {}).get("kind") != "none"
+                if _type_kind(tacc(ftype, "elem")) == "class":
+                    default = tget(field, "default")
+                    if tget(field, "factory") is not None or (
+                        default is not None and tget(tget(default, "type", {}), "kind") != "none"
                     ):
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} is an optional nested model "
+                            f"{what} model field {tacc(field, "name")} is an optional nested model "
                             "with a non-None default (issue #1666)",
                         )
-                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen, nested=True)
+                    self._json_model_gate(node, str(tget(tacc(ftype, "elem"), "name") or ""), what, seen, nested=True)
                     continue
-                fkind = _type_kind(ftype["elem"])
-            elif fkind == "class" and (self.classes.get(ftype.get("name") or "") or {}).get("union"):
+                fkind = _type_kind(tacc(ftype, "elem"))
+            elif fkind == "class" and tget(self.classes.get(tget(ftype, "name") or "") or {}, "union"):
                 # The discriminated-union field (issue #1677 slice 2): every
                 # arm is a model of its own sharing one discriminator field -
                 # a same-named field in every arm carrying exactly one Literal
                 # value, distinct across arms. The parse scans the object for
                 # the key and dispatches on it.
-                if field.get("default") is not None or field.get("factory") is not None:
+                if tget(field, "default") is not None or tget(field, "factory") is not None:
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} is a union with a default (issue #1677)",
+                        f"{what} model field {tacc(field, "name")} is a union with a default (issue #1677)",
                     )
-                self._json_union_gate(node, str(ftype.get("name") or ""), what, seen)
+                self._json_union_gate(node, str(tget(ftype, "name") or ""), what, seen)
                 continue
             elif fkind == "class":
                 # The nested model arm (issue #1666 slice 4): the child is
                 # a model of its own, validated against the same gate.
-                if field.get("default") is not None or field.get("factory") is not None:
+                if tget(field, "default") is not None or tget(field, "factory") is not None:
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} is a nested model with a default (issue #1666)",
+                        f"{what} model field {tacc(field, "name")} is a nested model with a default (issue #1666)",
                     )
-                self._json_model_gate(node, str(ftype.get("name") or ""), what, seen, nested=True)
+                self._json_model_gate(node, str(tget(ftype, "name") or ""), what, seen, nested=True)
                 continue
             elif fkind == "list":
                 # The list-of-scalar arm (issue #1666 slice 3): the array
                 # parses type-directed into the seq. bool elements stay
                 # fenced with the rest of the json list[bool] surface.
-                ek = _type_kind(ftype["elem"])
+                ek = _type_kind(tacc(ftype, "elem"))
                 if ek == "bool":
-                    self.fail(node, "PS2002", f"{what} model field {field['name']} is list[bool], which is not lowered")
+                    self.fail(node, "PS2002", f"{what} model field {tacc(field, "name")} is list[bool], which is not lowered")
                 if ek == "class":
                     # The list-of-model arm: every element recurses into the
                     # child walk. Optional elements and class composition
                     # beyond the plain model stay fenced.
-                    if ftype["elem"].get("optional"):
+                    if tget(tacc(ftype, "elem"), "optional"):
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} is a list of an optional model (issue #1666)",
+                            f"{what} model field {tacc(field, "name")} is a list of an optional model (issue #1666)",
                         )
-                    self._json_model_gate(node, str(ftype["elem"].get("name") or ""), what, seen, nested=True)
+                    self._json_model_gate(node, str(tget(tacc(ftype, "elem"), "name") or ""), what, seen, nested=True)
                     fkind = "str"  # pass the scalar gate below
                 elif ek not in {"str", "int", "float"}:
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} is {_show(ftype)}; "
+                        f"{what} model field {tacc(field, "name")} is {_show(ftype)}; "
                         "list elements are flat scalars or models (issue #1666)",
                     )
                 else:
@@ -889,48 +890,48 @@ class CallsMoreMixin:
                 self.fail(
                     node,
                     "PS2002",
-                    f"{what} model field {field['name']} is {_show(field['type'])}; "
+                    f"{what} model field {tacc(field, "name")} is {_show(tacc(field, "type"))}; "
                     "the typed parse is scalars, optional scalars, scalar lists and nested models (issue #1666)",
                 )
-            for entry in field.get("annotated") or []:
+            for entry in tget(field, "annotated") or []:
                 # The constraint slice of the annotated seam: the forms the
                 # generator reads are the pydantic Field kwargs and the bare
                 # Ge/Gt/Le/Lt objects over constant arguments. Anything else
                 # fences rather than validating too leniently (epic #1659).
-                if not isinstance(entry, dict) or entry.get("form") != "call":
+                if not isinstance(entry, dict) or tget(entry, "form") != "call":
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} carries annotated metadata the constraint "
+                        f"{what} model field {tacc(field, "name")} carries annotated metadata the constraint "
                         "generator cannot read statically (issue #1666)",
                     )
-                short = str(entry.get("name") or "").rsplit(".", 1)[-1]
+                short = str(tget(entry, "name") or "").rsplit(".", 1)[-1]
                 if short == "Field":
                     known = {"ge", "gt", "le", "lt", "min_length", "max_length", "pattern", "alias"}
-                    for key in entry.get("kwargs", {}):
+                    for key in tget(entry, "kwargs", {}):
                         if key not in known:
                             self.fail(
                                 node,
                                 "PS2002",
-                                f"{what} model field {field['name']} carries the Field constraint {key}, "
+                                f"{what} model field {tacc(field, "name")} carries the Field constraint {key}, "
                                 "which is not lowered; the constraint slice covers ge/gt/le/lt, the "
                                 "length bounds and pattern (issue #1666)",
                             )
-                    alias = entry.get("kwargs", {}).get("alias")
+                    alias = tget(tget(entry, "kwargs", {}), "alias")
                     if alias is not None and not (isinstance(alias, str) and alias):
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} carries an alias that is not a non-empty "
+                            f"{what} model field {tacc(field, "name")} carries an alias that is not a non-empty "
                             "str constant (issue #1838)",
                         )
                 elif short in {"Ge", "Gt", "Le", "Lt"}:
-                    for carg in entry.get("args") or []:
+                    for carg in tget(entry, "args") or []:
                         if isinstance(carg, dict):
                             self.fail(
                                 node,
                                 "PS2002",
-                                f"{what} model field {field['name']} carries a {short} constraint over a name "
+                                f"{what} model field {tacc(field, "name")} carries a {short} constraint over a name "
                                 "reference; the bound is a constant (issue #1666)",
                             )
                 elif short == "AfterValidator":
@@ -944,50 +945,50 @@ class CallsMoreMixin:
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} carries an AfterValidator on a nested model; "
+                            f"{what} model field {tacc(field, "name")} carries an AfterValidator on a nested model; "
                             "the weave covers the root model (issue #1838)",
                         )
-                    vargs = entry.get("args") or []
+                    vargs = tget(entry, "args") or []
                     if len(vargs) != 1 or not isinstance(vargs[0], dict) or "$ref" not in vargs[0]:
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} carries an AfterValidator whose argument "
+                            f"{what} model field {tacc(field, "name")} carries an AfterValidator whose argument "
                             "is not one bare function name (issue #1838)",
                         )
                     if "." in str(vargs[0]["$ref"]):
                         self.fail(
                             node,
                             "PS2002",
-                            f"{what} model field {field['name']} carries an AfterValidator over a dotted "
+                            f"{what} model field {tacc(field, "name")} carries an AfterValidator over a dotted "
                             "reference; the validator is a bare module function (issue #1838)",
                         )
                 else:
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} carries annotated metadata '{entry.get('name')}' "
+                        f"{what} model field {tacc(field, "name")} carries annotated metadata '{tget(entry, "name")}' "
                         "the constraint generator does not lower (issue #1666)",
                     )
-            factory = field.get("factory")
-            if factory is not None and factory.get("name") != "list":
+            factory = tget(field, "factory")
+            if factory is not None and tget(factory, "name") != "list":
                 self.fail(
                     node,
                     "PS2002",
-                    f"{what} model field {field['name']} has a {factory.get('name')} factory default; "
+                    f"{what} model field {tacc(field, "name")} has a {tget(factory, "name")} factory default; "
                     "only list is lowered (issue #1666)",
                 )
-            default = field.get("default")
+            default = tget(field, "default")
             if default is not None:
-                if default.get("type", {}).get("kind") == "none":
+                if tget(tget(default, "type", {}), "kind") == "none":
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
                     continue
-                if not isinstance(default, dict) or default.get("kind") != "const":
+                if not isinstance(default, dict) or tget(default, "kind") != "const":
                     self.fail(
                         node,
                         "PS2002",
-                        f"{what} model field {field['name']} has a non-constant default (issue #1666)",
+                        f"{what} model field {tacc(field, "name")} has a non-constant default (issue #1666)",
                     )
 
     def _json_validator_weave(self, target: str, value: dict[str, Any], stmt: ast.stmt) -> list[dict[str, Any]]:
@@ -1000,31 +1001,31 @@ class CallsMoreMixin:
         statement path, so the validator's type checking, the call's own
         lowering and the slot's memory semantics are the language's own.
         """
-        if value.get("kind") != "call":
+        if tget(value, "kind") != "call":
             return []
-        callee = value.get("callee") or {}
+        callee = tget(value, "callee") or {}
         if (
-            callee.get("kind") != "module"
-            or callee.get("module") not in {"json", "orjson"}
-            or callee.get("name") not in {"loads", "load"}
+            tget(callee, "kind") != "module"
+            or tget(callee, "module") not in {"json", "orjson"}
+            or tget(callee, "name") not in {"loads", "load"}
         ):
             return []
-        vtype = value.get("type") or {}
-        if vtype.get("kind") != "class":
+        vtype = tget(value, "type") or {}
+        if tget(vtype, "kind") != "class":
             return []
-        record = self.classes.get(str(vtype.get("name") or ""))
+        record = self.classes.get(str(tget(vtype, "name") or ""))
         if record is None:
             return []
         pairs: list[tuple[str, str]] = []
-        for field in record.get("fields", []):
-            for entry in field.get("annotated") or []:
-                if not isinstance(entry, dict) or entry.get("form") != "call":
+        for field in tget(record, "fields", []):
+            for entry in tget(field, "annotated") or []:
+                if not isinstance(entry, dict) or tget(entry, "form") != "call":
                     continue
-                if str(entry.get("name") or "").rsplit(".", 1)[-1] != "AfterValidator":
+                if str(tget(entry, "name") or "").rsplit(".", 1)[-1] != "AfterValidator":
                     continue
-                vargs = entry.get("args") or []
+                vargs = tget(entry, "args") or []
                 if len(vargs) == 1 and isinstance(vargs[0], dict) and "$ref" in vargs[0]:
-                    pairs.append((str(field["name"]), str(vargs[0]["$ref"])))
+                    pairs.append((str(tacc(field, "name")), str(vargs[0]["$ref"])))
         out: list[dict[str, Any]] = []
         for fname, fnname in pairs:
             # Built as nodes, not parsed text: the target may be a compiler
@@ -1156,21 +1157,21 @@ def _json_wire_key(field: dict[str, Any]) -> str:
     `Field(alias=)` spelling renames the key both directions; without it
     the key is the field name."""
 
-    for entry in field.get("annotated") or []:
-        if not isinstance(entry, dict) or entry.get("form") != "call":
+    for entry in tget(field, "annotated") or []:
+        if not isinstance(entry, dict) or tget(entry, "form") != "call":
             continue
-        if str(entry.get("name") or "").rsplit(".", 1)[-1] != "Field":
+        if str(tget(entry, "name") or "").rsplit(".", 1)[-1] != "Field":
             continue
-        alias = entry.get("kwargs", {}).get("alias")
+        alias = tget(tget(entry, "kwargs", {}), "alias")
         if isinstance(alias, str) and alias:
             return alias
-    return str(field["name"])
+    return str(tacc(field, "name"))
 
 
 def _type_name(typ: dict[str, Any]) -> str:
     """The class name of a class-typed type record."""
 
-    name: str = typ["name"]
+    name: str = tacc(typ, "name")
     return name
 
 

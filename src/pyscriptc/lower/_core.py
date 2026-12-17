@@ -15,6 +15,7 @@ from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _mk_span(span: dict[str, Any]) -> Any:
@@ -40,7 +41,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
     dict, class, exc, func, any or none. Every type dispatch reads the
     record through this accessor instead of the raw dict key."""
 
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     return kind
 
 
@@ -51,7 +52,7 @@ def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
 
     if "kind" not in typ:
         return None
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     return kind
 
 
@@ -60,7 +61,7 @@ def _node_kind(node: dict[str, Any]) -> str:
     and expression dispatch reads the node through this accessor instead of
     the raw dict key."""
 
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -71,7 +72,7 @@ def _maybe_node_kind(node: dict[str, Any]) -> str | None:
 
     if "kind" not in node:
         return None
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -79,7 +80,7 @@ def _node_type(node: dict[str, Any]) -> dict[str, Any]:
     """The type record a dict-IR node carries. A consumer of the node's
     type reads it through this accessor instead of the raw dict key."""
 
-    typ: dict[str, Any] = node["type"]
+    typ: dict[str, Any] = tacc(node, "type")
     return typ
 
 
@@ -133,7 +134,7 @@ def _list_field(record: dict[str, Any], name: str) -> list[dict[str, Any]]:
 def _const_str_value(node: dict[str, Any]) -> str:
     """The text payload of a str const node."""
 
-    value: str = node["value"]
+    value: str = tacc(node, "value")
     return value
 
 
@@ -165,9 +166,9 @@ class Fence(Exception):
         out["function"] = self.function
         out["span"] = self.span
         if self.base is not None:
-            out["baseExpression"] = self.base.get("expression", "")
-            out["baseModule"] = self.base.get("module", "")
-            out["baseKind"] = self.base.get("kind", "")
+            out["baseExpression"] = tget(self.base, "expression", "")
+            out["baseModule"] = tget(self.base, "module", "")
+            out["baseKind"] = tget(self.base, "kind", "")
         return out
 
 
@@ -238,16 +239,16 @@ def _const_list_concat(left: dict[str, Any], right: dict[str, Any], span: dict[s
         return None
     if _flag(ltyp, "set") or _flag(rtyp, "set"):
         return None
-    lelem: dict[str, Any] = ltyp["elem"]
-    relem: dict[str, Any] = rtyp["elem"]
+    lelem: dict[str, Any] = tacc(ltyp, "elem")
+    relem: dict[str, Any] = tacc(rtyp, "elem")
     if not types_equal(lelem, relem):
         return None
     # The direct dict shape, same as `_list_node` in `_expr`: the elements
     # embed unchanged either way (issue #1922).
     return {
         "kind": "list",
-        "elems": [*left["elems"], *right["elems"]],
-        "type": {"kind": "list", "elem": left["type"]["elem"]},
+        "elems": [*tacc(left, "elems"), *tacc(right, "elems")],
+        "type": {"kind": "list", "elem": tacc(tacc(left, "type"), "elem")},
         "span": span,
     }
 
@@ -269,13 +270,13 @@ def _int_text(value: str) -> bool:
 
 
 def _static_int(expr: dict[str, Any]) -> int | None:
-    if _maybe_node_kind(expr) == "const" and _maybe_node_type_kind(expr) == "int" and "value" in expr:
-        value: str = expr["value"]
+    if _maybe_node_kind(expr) == "const" and _maybe_node_type_kind(expr) == "int" and thas(expr, "value"):
+        value: str = tacc(expr, "value")
         if isinstance(value, str) and _int_text(value):
             return int(value)
-    if _maybe_node_kind(expr) == "unary" and "op" in expr and "operand" in expr:
-        op: str = expr["op"]
-        operand: dict[str, Any] = expr["operand"]
+    if _maybe_node_kind(expr) == "unary" and thas(expr, "op") and thas(expr, "operand"):
+        op: str = tacc(expr, "op")
+        operand: dict[str, Any] = tacc(expr, "operand")
         if op == "-" and isinstance(operand, dict):
             inner = _static_int(operand)
             if inner is not None:
@@ -299,25 +300,25 @@ def _const_truthy(value: dict[str, Any] | None) -> bool | None:
     if kind == "const":
         typ = _node_type_kind(value)
         if typ == "bool":
-            payload: bool = value["value"]
+            payload: bool = tacc(value, "value")
             return bool(payload)
         if typ == "int":
-            itext: str = value["value"]
+            itext: str = tacc(value, "value")
             return int(itext) != 0
         if typ == "float":
-            ftext: str = value["value"]
+            ftext: str = tacc(value, "value")
             return float(ftext) != 0.0
         if typ in {"str", "bytes"}:
-            stext: str = value["value"]
+            stext: str = tacc(value, "value")
             return len(stext) > 0
         if typ == "none":
             return False
         return None
     if kind == "list":
-        elems: list[dict[str, Any]] = value["elems"]
+        elems: list[dict[str, Any]] = tacc(value, "elems")
         return len(elems) > 0
     if kind == "dict":
-        pairs: list[dict[str, Any]] = value["pairs"]
+        pairs: list[dict[str, Any]] = tacc(value, "pairs")
         return len(pairs) > 0
     return None
 
@@ -334,7 +335,7 @@ def _reads_stdin(value: Any) -> bool:
     the assignment lowers inside the entry instead.
     """
     if isinstance(value, dict):
-        if value.get("symbol") in _STDIN_READS:
+        if tget(value, "symbol") in _STDIN_READS:
             return True
         return any(_reads_stdin(child) for child in value.values())
     if isinstance(value, list):
@@ -353,7 +354,7 @@ def _const_has_name(value: Any) -> bool:
     double-runs it.
     """
     if isinstance(value, dict):
-        if value.get("kind") in {"name", "function", "call"}:
+        if tget(value, "kind") in {"name", "function", "call"}:
             return True
         return any(_const_has_name(child) for child in value.values())
     if isinstance(value, list):
@@ -374,9 +375,9 @@ def _const_pure(value: dict[str, Any]) -> bool:
     if kind == "const":
         return True
     if kind in {"list", "tuple-const"}:
-        return all(_const_pure(elem) for elem in value["elems"])
+        return all(_const_pure(elem) for elem in tacc(value, "elems"))
     if kind == "dict":
-        return all(_const_pure(pair["key"]) and _const_pure(pair["value"]) for pair in value["pairs"])
+        return all(_const_pure(tacc(pair, "key")) and _const_pure(tacc(pair, "value")) for pair in tacc(value, "pairs"))
     return False
 
 
@@ -400,17 +401,17 @@ def _module_closed(value: dict[str, Any]) -> bool:
     if _reads_stdin(value):
         return False
     if kind in {"list", "tuple-const"}:
-        elems: list[dict[str, Any]] = value["elems"]
+        elems: list[dict[str, Any]] = tacc(value, "elems")
         return all(_module_closed(elem) for elem in elems)
     if kind == "dict":
-        pairs: list[dict[str, Any]] = value["pairs"]
-        return all(_module_closed(pair["key"]) and _module_closed(pair["value"]) for pair in pairs)
+        pairs: list[dict[str, Any]] = tacc(value, "pairs")
+        return all(_module_closed(tacc(pair, "key")) and _module_closed(tacc(pair, "value")) for pair in pairs)
     return True
 
 
 def _uses_temp_names(value: dict[str, Any], names: set[str]) -> bool:
     """Whether a lowered value references one of the temporary names."""
-    if value.get("kind") == "name" and value.get("id") in names:
+    if tget(value, "kind") == "name" and tget(value, "id") in names:
         return True
     for child in value.values():
         if isinstance(child, dict) and _uses_temp_names(child, names):
@@ -489,17 +490,17 @@ def _show(typ: dict[str, Any]) -> str:
     kind = _type_kind(typ)
     if kind == "list":
         head = "set" if _flag(typ, "set") else "list"
-        elem: dict[str, Any] = typ["elem"]
+        elem: dict[str, Any] = tacc(typ, "elem")
         return f"{head}[{_show(elem)}]"
     if kind == "dict":
-        key: dict[str, Any] = typ["key"]
-        val: dict[str, Any] = typ["value"]
+        key: dict[str, Any] = tacc(typ, "key")
+        val: dict[str, Any] = tacc(typ, "value")
         return f"dict[{_show(key)}, {_show(val)}]"
     if kind == "class":
-        if "label" in typ:
-            label: str = typ["label"]
+        if thas(typ, "label"):
+            label: str = tacc(typ, "label")
             return str(label)
-        name: str = typ["name"]
+        name: str = tacc(typ, "name")
         return str(name)
     if kind == "any":
         return "Any"
@@ -582,14 +583,14 @@ def _peek_annotated_params(lowerer: Any, fn: ast.FunctionDef | ast.AsyncFunction
             table[arg.arg] = _peek_annotation(arg.annotation)
         elif index >= missing:
             default = lowerer._infer_type_of(fn.args.defaults[index - missing])
-            if default is not None and default["kind"] not in {"none", "func"}:
+            if default is not None and tacc(default, "kind") not in {"none", "func"}:
                 table[arg.arg] = default
     for arg, default_node in zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True):
         if arg.annotation is not None:
             table[arg.arg] = _peek_annotation(arg.annotation)
         elif default_node is not None:
             default = lowerer._infer_type_of(default_node)
-            if default is not None and default["kind"] not in {"none", "func"}:
+            if default is not None and tacc(default, "kind") not in {"none", "func"}:
                 table[arg.arg] = default
     return table
 
@@ -623,12 +624,12 @@ def _peek_annotation(node: ast.AST) -> dict[str, Any]:
         elem = _peek_annotation(node.slice) if not isinstance(node.slice, ast.Tuple) else None
         if node.value.id == "list" and elem is not None:
             return {"kind": "list", "elem": elem}
-        if node.value.id == "set" and elem is not None and elem["kind"] in {"int", "str"}:
+        if node.value.id == "set" and elem is not None and tacc(elem, "kind") in {"int", "str"}:
             return {"kind": "list", "elem": elem, "set": True}
         if node.value.id == "dict" and isinstance(node.slice, ast.Tuple) and len(node.slice.elts) == 2:
             key = _peek_annotation(node.slice.elts[0])
             value = _peek_annotation(node.slice.elts[1])
-            if key["kind"] in {"int", "str"}:
+            if tacc(key, "kind") in {"int", "str"}:
                 return {"kind": "dict", "key": key, "value": value}
         if node.value.id == "tuple":
             # A fixed-arity tuple lowers as a synthetic class keyed by its
@@ -791,7 +792,7 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         # The definite-assignment zero for a fresh loop target: an empty
         # record, unobservable in a conforming program (the loop rebinds
         # before any read) and never a crash if a zero-trip read escapes.
-        return node_to_dict(_ir.excmake("Exception", _mk_span(span), EXCEPTIONS["Exception"], None, dict_to_type(typ)))
+        return node_to_dict(_ir.excmake("Exception", _mk_span(span), tacc(EXCEPTIONS, "Exception"), None, dict_to_type(typ)))
     return node_to_dict(_ir.const_node(P_STR, "", dict_to_type(typ), _mk_span(span)))
 
 
@@ -826,10 +827,10 @@ _MISSING: dict[str, Any] = {}
 
 
 def _raw_const(value: dict[str, Any] | None) -> Any:
-    if not isinstance(value, dict) or value.get("kind") != "const":
+    if not isinstance(value, dict) or tget(value, "kind") != "const":
         return _MISSING
-    typ = value.get("type", {}).get("kind")
-    val = value.get("value")
+    typ = tget(tget(value, "type", {}), "kind")
+    val = tget(value, "value")
     if typ == "int":
         return int(val)
     if typ == "float":
@@ -1001,7 +1002,7 @@ def _sig_typevars(types: list[dict[str, Any]]) -> list[str]:
 
     def walk(typ: dict[str, Any]) -> None:
         if _type_kind(typ) == "typevar":
-            name: str = typ["name"]
+            name: str = tacc(typ, "name")
             if name not in found:
                 found.append(name)
             return
@@ -1025,7 +1026,7 @@ def _subst_type(typ: dict[str, Any], mapping: dict[str, dict[str, Any]]) -> dict
     """Replace `{"kind": "typevar"}` placeholders by the mapped concrete type."""
     kind = _type_kind(typ)
     if kind == "typevar":
-        name: str = typ["name"]
+        name: str = tacc(typ, "name")
         return mapping.get(name, typ)
     tail_elem = _dict_field(typ, "elem")
     template = _list_field(typ, "tuple_template")
@@ -1034,19 +1035,19 @@ def _subst_type(typ: dict[str, Any], mapping: dict[str, dict[str, Any]]) -> dict
     out: dict[str, Any] = {}
     out.update(typ)
     if kind == "list":
-        out["elem"] = _subst_type(typ["elem"], mapping)
+        out["elem"] = _subst_type(tacc(typ, "elem"), mapping)
     elif kind == "dict":
-        out["key"] = _subst_type(typ["key"], mapping)
-        out["value"] = _subst_type(typ["value"], mapping)
+        out["key"] = _subst_type(tacc(typ, "key"), mapping)
+        out["value"] = _subst_type(tacc(typ, "value"), mapping)
     elif kind == "func":
-        params: list[dict[str, Any]] = typ["params"]
+        params: list[dict[str, Any]] = tacc(typ, "params")
         out["params"] = [_subst_type(param, mapping) for param in params]
-        out["return"] = _subst_type(typ["return"], mapping)
+        out["return"] = _subst_type(tacc(typ, "return"), mapping)
     elif template:
         # The tuple template carries its substituted fields; `_concrete_opt`
         # re-forms the concrete tuple class once every field is bound.
         out["tuple_template"] = [_subst_type(field, mapping) for field in template]
-    elif typ.get("iterator_template") is not None:
+    elif tget(typ, "iterator_template") is not None:
         # The `Iterator[T]` template (issue #1432): `_concrete_opt` re-forms
         # the concrete cursor class once the element is bound.
         out["elem"] = _subst_type(tail_elem, mapping)

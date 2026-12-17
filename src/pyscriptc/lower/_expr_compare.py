@@ -40,6 +40,7 @@ from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_compare
 from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class ExprCompareMixin:
@@ -62,15 +63,15 @@ class ExprCompareMixin:
             # the list representation is the shape the comparison means, so
             # the non-literal side lowers first and the literal follows.
             right = self._expr(node.comparators[0])
-            left_expect = right["type"] if right["type"]["kind"] == "list" else None
+            left_expect = tacc(right, "type") if tacc(tacc(right, "type"), "kind") == "list" else None
             left = self._expr(node.left, left_expect)
         else:
             left = self._expr(node.left)
-            right_expect = {"kind": "dynval"} if left["type"]["kind"] == "dynval" else None
-            if right_expect is None and left["type"]["kind"] == "list" and isinstance(node.comparators[0], ast.Tuple):
+            right_expect = {"kind": "dynval"} if tacc(tacc(left, "type"), "kind") == "dynval" else None
+            if right_expect is None and tacc(tacc(left, "type"), "kind") == "list" and isinstance(node.comparators[0], ast.Tuple):
                 # The mirror shape on the right (issue #2014): the literal
                 # carries the homogeneous sequence the list means.
-                right_expect = left["type"]
+                right_expect = tacc(left, "type")
             right = self._empty_display_like(node.comparators[0], left, span) or self._expr(
                 node.comparators[0], right_expect
             )
@@ -87,12 +88,12 @@ class ExprCompareMixin:
         whose other side is not a plain list or dict, returns None so the
         caller lowers the node the usual way.
         """
-        typ = like["type"]
-        if typ.get("optional") or typ.get("set"):
+        typ = tacc(like, "type")
+        if tget(typ, "optional") or tget(typ, "set"):
             return None
-        if isinstance(display, ast.List) and not display.elts and typ["kind"] in {"list", "dynval"}:
+        if isinstance(display, ast.List) and not display.elts and tacc(typ, "kind") in {"list", "dynval"}:
             return self._list(display, span, typ)
-        if isinstance(display, ast.Dict) and not display.keys and typ["kind"] in {"dict", "dynval"}:
+        if isinstance(display, ast.Dict) and not display.keys and tacc(typ, "kind") in {"dict", "dynval"}:
             return self._dict(display, span, typ)
         return None
 
@@ -110,26 +111,26 @@ class ExprCompareMixin:
         types recurse through the same dispatch. `node` is only the
         fence-reporting anchor; recursion hands back the original compare.
         """
-        if left["type"].get("ordered") or right["type"].get("ordered"):
+        if tget(tacc(left, "type"), "ordered") or tget(tacc(right, "type"), "ordered"):
             self.fail(node, "PS2004", "OrderedDict equality is not lowered")
-        left_kind = left["type"]["kind"]
-        right_kind = right["type"]["kind"]
-        if _nd_is_ndarray(left["type"]) or _nd_is_ndarray(right["type"]):
+        left_kind = tacc(tacc(left, "type"), "kind")
+        right_kind = tacc(tacc(right, "type"), "kind")
+        if _nd_is_ndarray(tacc(left, "type")) or _nd_is_ndarray(tacc(right, "type")):
             # The ndarray comparison (issue #496): two arrays of the same
             # shape, or an array and a number. The result is a bool array.
             return _ndarray_compare(self, node, op, left, right, span)
         same_class = (
-            left_kind == "class" and right_kind == "class" and left["type"].get("name") == right["type"].get("name")
+            left_kind == "class" and right_kind == "class" and tget(tacc(left, "type"), "name") == tget(tacc(right, "type"), "name")
         )
-        if same_class and left["type"].get("name") in COMPARE_CLASSES:
+        if same_class and tget(tacc(left, "type"), "name") in COMPARE_CLASSES:
             return _compare(op, left, right, span)
-        if same_class and left["type"].get("name") == "TimeZone" and op in {"==", "!="}:
+        if same_class and tget(tacc(left, "type"), "name") == "TimeZone" and op in {"==", "!="}:
             # A timezone is the fixed-offset record, so CPython's equality
             # is structural on the offset: `timezone.utc == timezone(timedelta(0))`
             # holds. Ordering still raises TypeError there, so only the
             # equality pair lowers (issue #2040).
             return _compare(op, left, right, span)
-        if left["type"].get("optional") or right["type"].get("optional"):
+        if tget(tacc(left, "type"), "optional") or tget(tacc(right, "type"), "optional"):
             return self._opt_compare(node, op, left, right, span)
         if op in {"==", "!="} and (left_kind == "dynval" or right_kind == "dynval"):
             # The tagged dynamic sum has one equality domain. Scalars box
@@ -144,26 +145,26 @@ class ExprCompareMixin:
             return _unary_node("not", eq, {"kind": "bool"}, span) if op == "!=" else eq
         if op in {"==", "!="}:
             if same_class:
-                info = self.classes.get(str(left["type"]["name"]))
-                if info is not None and "__eq__" in info["methods"]:
+                info = self.classes.get(str(tacc(tacc(left, "type"), "name")))
+                if info is not None and thas(tacc(info, "methods"), "__eq__"):
                     called = self._dunder_call(node, left, "__eq__", [right], span)
                     if called is not None:
                         if op == "!=":
                             return _unary_node("not", called, {"kind": "bool"}, span)
                         return called
-                if info is not None and info.get("tuple"):
+                if info is not None and tget(info, "tuple"):
                     return self._tuple_eq(node, left, right, span, negated=op == "!=")
                 if info is not None:
                     # No __eq__ on a user class: CPython falls back to identity.
                     return _compare(op, left, right, span)
-            tuple_l = self.classes.get(str(left["type"].get("name")), {}).get("tuple")
-            tuple_r = self.classes.get(str(right["type"].get("name")), {}).get("tuple")
+            tuple_l = tget(self.classes.get(str(tget(tacc(left, "type"), "name")), {}), "tuple")
+            tuple_r = tget(self.classes.get(str(tget(tacc(right, "type"), "name")), {}), "tuple")
             if left_kind == "class" and right_kind == "class" and not tuple_l and not tuple_r:
                 dispatched = self._compare_dispatch(node, op, left, right, span)
                 if dispatched is not None:
                     return dispatched
-                lname = str(left["type"]["name"])
-                rname = str(right["type"]["name"])
+                lname = str(tacc(tacc(left, "type"), "name"))
+                rname = str(tacc(tacc(right, "type"), "name"))
                 related = self._class_in_chain(lname, rname) or self._class_in_chain(rname, lname)
                 if related:
                     # One inheritance chain, one layout prefix: the pointer
@@ -173,12 +174,12 @@ class ExprCompareMixin:
                 # identical, and CPython's NotImplemented fall-through is the
                 # fenced case (decision 2026-11-23, divergence 97).
                 return _const_bool(op == "!=", span)
-            if types_equal(left["type"], right["type"]):
-                if left["type"]["kind"] == "list":
+            if types_equal(tacc(left, "type"), tacc(right, "type")):
+                if tacc(tacc(left, "type"), "kind") == "list":
                     return self._seq_eq(node, left, right, span, negated=op == "!=")
-                if left["type"]["kind"] == "dict":
+                if tacc(tacc(left, "type"), "kind") == "dict":
                     return self._dict_eq(node, left, right, span, negated=op == "!=")
-            if _numeric_lists(left["type"], right["type"]):
+            if _numeric_lists(tacc(left, "type"), tacc(right, "type")):
                 # `list[float] == list[int]` compares element-wise; each pair
                 # goes through the int/float compare, which is exact.
                 return self._seq_eq(node, left, right, span, negated=op == "!=")
@@ -189,10 +190,10 @@ class ExprCompareMixin:
             # a user class whose __eq__ could intercept the comparison.
             other = right if left_kind == "none" else left
             other_info = {}
-            if other["type"]["kind"] == "class":
-                other_info = self.classes.get(str(other["type"].get("name")), {})
-            if "__eq__" not in other_info.get("methods", {}):
-                if other["type"]["kind"] == "none":
+            if tacc(tacc(other, "type"), "kind") == "class":
+                other_info = self.classes.get(str(tget(tacc(other, "type"), "name")), {})
+            if "__eq__" not in tget(other_info, "methods", {}):
+                if tacc(tacc(other, "type"), "kind") == "none":
                     return _const_bool(op == "==", span)
                 return _const_bool(op == "!=", span)
         if left_kind == "class" and right_kind == "class" and op in {"<", "<=", ">", ">="}:
@@ -202,7 +203,7 @@ class ExprCompareMixin:
             self.fail(
                 node,
                 "PS2004",
-                f"{op} on {left['type']['name']} and {right['type']['name']} cannot decide the dunder",
+                f"{op} on {tacc(tacc(left, "type"), "name")} and {tacc(tacc(right, "type"), "name")} cannot decide the dunder",
             )
         if left_kind != right_kind or left_kind not in {
             "int",
@@ -237,8 +238,8 @@ class ExprCompareMixin:
         """
         left = self._expr(node.left)
         right = self._expr(node.comparators[0])
-        lk = left["type"]["kind"]
-        rk = right["type"]["kind"]
+        lk = tacc(tacc(left, "type"), "kind")
+        rk = tacc(tacc(right, "type"), "kind")
         if lk != rk:
             return _const_bool(negated, span)
         if lk in {"int", "float", "bool"}:
@@ -292,7 +293,7 @@ class ExprCompareMixin:
     def _chain_pin(self, expr: ast.expr) -> ast.Name:
         value = self._expr(expr)
         temp = self._temp("cmp")
-        self.locals[temp] = value["type"]
+        self.locals[temp] = tacc(value, "type")
         pinned = ast.Name(id=temp, ctx=ast.Load())
         ast.copy_location(pinned, expr)
         self.prelude.append(_assign_node(temp, value, span_of(expr, self.filename)))
@@ -325,25 +326,25 @@ class ExprCompareMixin:
         b = self._temp("eqb")
         res = self._temp("eqr")
         idx = self._temp("eqi")
-        self.locals[a] = left["type"]
-        self.locals[b] = right["type"]
+        self.locals[a] = tacc(left, "type")
+        self.locals[b] = tacc(right, "type")
         self.locals[res] = bool_t
         self.locals[idx] = int_t
-        a_n = _name(a, left["type"], span)
-        b_n = _name(b, right["type"], span)
+        a_n = _name(a, tacc(left, "type"), span)
+        b_n = _name(b, tacc(right, "type"), span)
         res_n = _name(res, bool_t, span)
         idx_n = _name(idx, int_t, span)
         self.prelude.append(_assign_node(a, left, span))
         self.prelude.append(_assign_node(b, right, span))
         self.prelude.append(_assign_node(res, _compare("==", _len_call(a_n, span), _len_call(b_n, span), span), span))
         self.prelude.append(_assign_node(idx, _const_int(0, span), span))
-        elem = left["type"]["elem"]
+        elem = tacc(tacc(left, "type"), "elem")
         sub_a = _subscript_node(a_n, idx_n, elem, span)
-        if left["type"].get("set"):
+        if tget(tacc(left, "type"), "set"):
             pair: dict[str, Any] = _contains_node(b_n, sub_a, span, negated=False)
             inner: list[dict[str, Any]] = []
         else:
-            sub_b = _subscript_node(b_n, idx_n, right["type"]["elem"], span)
+            sub_b = _subscript_node(b_n, idx_n, tacc(tacc(right, "type"), "elem"), span)
             saved = self.prelude
             self.prelude = []
             try:
@@ -388,22 +389,22 @@ class ExprCompareMixin:
         """
         bool_t: dict[str, Any] = {"kind": "bool"}
         int_t: dict[str, Any] = {"kind": "int"}
-        key_t = left["type"]["key"]
-        val_t = left["type"]["value"]
+        key_t = tacc(tacc(left, "type"), "key")
+        val_t = tacc(tacc(left, "type"), "value")
         a = self._temp("eqa")
         b = self._temp("eqb")
         ks = self._temp("eqk")
         res = self._temp("eqr")
         idx = self._temp("eqi")
         key = self._temp("eqq")
-        self.locals[a] = left["type"]
-        self.locals[b] = right["type"]
+        self.locals[a] = tacc(left, "type")
+        self.locals[b] = tacc(right, "type")
         self.locals[ks] = {"kind": "list", "elem": key_t}
         self.locals[res] = bool_t
         self.locals[idx] = int_t
         self.locals[key] = key_t
-        a_n = _name(a, left["type"], span)
-        b_n = _name(b, right["type"], span)
+        a_n = _name(a, tacc(left, "type"), span)
+        b_n = _name(b, tacc(right, "type"), span)
         ks_n = _name(ks, self.locals[ks], span)
         res_n = _name(res, bool_t, span)
         idx_n = _name(idx, int_t, span)
@@ -472,24 +473,24 @@ class ExprCompareMixin:
         `_compare_values`, so a field that is itself a container still works.
         """
         bool_t: dict[str, Any] = {"kind": "bool"}
-        name = str(left["type"]["name"])
-        fields = self.classes[name]["fields"]
+        name = str(tacc(tacc(left, "type"), "name"))
+        fields = tacc(self.classes[name], "fields")
         a = self._temp("eqa")
         b = self._temp("eqb")
         res = self._temp("eqr")
-        self.locals[a] = left["type"]
-        self.locals[b] = right["type"]
+        self.locals[a] = tacc(left, "type")
+        self.locals[b] = tacc(right, "type")
         self.locals[res] = bool_t
         res_n = _name(res, bool_t, span)
-        a_n = _name(a, left["type"], span)
-        b_n = _name(b, right["type"], span)
+        a_n = _name(a, tacc(left, "type"), span)
+        b_n = _name(b, tacc(right, "type"), span)
         self.prelude.append(_assign_node(a, left, span))
         self.prelude.append(_assign_node(b, right, span))
         self.prelude.append(_assign_node(res, _const_bool(True, span), span))
         field_stmts: list[dict[str, Any]] = []
         for field in fields:
-            f_a = _attr_node(a_n, field["name"], field["type"], span)
-            f_b = _attr_node(b_n, field["name"], field["type"], span)
+            f_a = _attr_node(a_n, tacc(field, "name"), tacc(field, "type"), span)
+            f_b = _attr_node(b_n, tacc(field, "name"), tacc(field, "type"), span)
             saved = self.prelude
             self.prelude = []
             try:
@@ -509,7 +510,7 @@ class ExprCompareMixin:
             return folded
         if self._is_environ(node.comparators[0]):
             needle = self._expr(node.left)
-            if needle["type"]["kind"] != "str":
+            if tacc(tacc(needle, "type"), "kind") != "str":
                 self.fail(node, "PS1003", "in on os.environ takes str")
             call = self._abi_call("os", "environ.contains", [needle], {"kind": "bool"}, "ps_env_has", span)
             if negated:
@@ -520,37 +521,37 @@ class ExprCompareMixin:
         # unifies with the dict's key type, so the needle lowers under that
         # type.
         needle_expect = None
-        if hay["type"]["kind"] == "dict" and self._tuple_key_ok(hay["type"]["key"]):
-            needle_expect = hay["type"]["key"]
+        if tacc(tacc(hay, "type"), "kind") == "dict" and self._tuple_key_ok(tacc(tacc(hay, "type"), "key")):
+            needle_expect = tacc(tacc(hay, "type"), "key")
         needle = self._expr(node.left, needle_expect)
-        hay_kind = hay["type"]["kind"]
-        if hay_kind == "class" and not hay["type"].get("island"):
+        hay_kind = tacc(tacc(hay, "type"), "kind")
+        if hay_kind == "class" and not tget(tacc(hay, "type"), "island"):
             # The container resolution (decision 2026-11-23, O3b): a class
             # operand with a `__contains__` definer answers the membership
             # test; without one the family falls through to the iteration
             # resolver (the element-wise `==` scan). A synthetic tuple
             # class keeps the old fence: it is a tuple display, not a
             # user container.
-            if not self.classes.get(str(hay["type"].get("name")), {}).get("tuple"):
+            if not tget(self.classes.get(str(tget(tacc(hay, "type"), "name")), {}), "tuple"):
                 called = self._contains_dispatch(node, needle, hay, span, negated)
                 if called is not None:
                     return called
                 scanned = self._class_iteration_contains(node, needle, hay, span, negated)
                 if scanned is not None:
                     return scanned
-                self.fail(node, "PS2002", f"in on {hay['type'].get('name')} needs __contains__ or __iter__")
+                self.fail(node, "PS2002", f"in on {tget(tacc(hay, "type"), "name")} needs __contains__ or __iter__")
         if hay_kind in {"str", "bytes"}:
-            if needle["type"]["kind"] != hay_kind:
+            if tacc(tacc(needle, "type"), "kind") != hay_kind:
                 self.fail(node, "PS1003", f"in on {hay_kind} takes {hay_kind}")
         elif hay_kind == "list":
-            if hay["type"]["elem"]["kind"] not in _SCALAR or not types_equal(needle["type"], hay["type"]["elem"]):
+            if tacc(tacc(tacc(hay, "type"), "elem"), "kind") not in _SCALAR or not types_equal(tacc(needle, "type"), tacc(tacc(hay, "type"), "elem")):
                 self.fail(node, "PS1003", "in on a list takes an element of that list")
         elif hay_kind == "dict":
-            if not types_equal(needle["type"], hay["type"]["key"]):
+            if not types_equal(tacc(needle, "type"), tacc(tacc(hay, "type"), "key")):
                 self.fail(node, "PS1003", "in on a dict takes a key")
         else:
             self.fail(node, "PS2002", "in is lowered for str, bytes, list, and dict")
-        if hay_kind == "list" and not hay["type"].get("set") and hay["type"]["elem"]["kind"] == "float":
+        if hay_kind == "list" and not tget(tacc(hay, "type"), "set") and tacc(tacc(tacc(hay, "type"), "elem"), "kind") == "float":
             return self._float_list_membership(needle, hay, span, negated)
         return _contains_node(hay, needle, span, negated=negated)
 
@@ -571,7 +572,7 @@ class ExprCompareMixin:
         found = self._temp("fhas")
         item = self._temp("felt")
         self.locals[held] = float_t
-        self.locals[src] = hay["type"]
+        self.locals[src] = tacc(hay, "type")
         self.locals[idx] = int_t
         self.locals[length] = int_t
         self.locals[found] = bool_t
@@ -580,7 +581,7 @@ class ExprCompareMixin:
             [
                 _assign_node(held, needle, span),
                 _assign_node(src, hay, span),
-                _assign_node(length, _len_call(_name(src, hay["type"], span), span), span),
+                _assign_node(length, _len_call(_name(src, tacc(hay, "type"), span), span), span),
                 _assign_node(idx, _const_int(0, span), span),
                 _assign_node(found, _const_bool(False, span), span),
                 _while_node(
@@ -588,7 +589,7 @@ class ExprCompareMixin:
                     [
                         _assign_node(
                             item,
-                            _subscript_node(_name(src, hay["type"], span), _name(idx, int_t, span), float_t, span),
+                            _subscript_node(_name(src, tacc(hay, "type"), span), _name(idx, int_t, span), float_t, span),
                             span,
                         ),
                         _if_node(
@@ -626,12 +627,12 @@ class ExprCompareMixin:
             self.prelude.append(_expr_stmt_node(needle, span))
             return _const_bool(negated, span)
         elem = kinds[0]
-        if needle["type"]["kind"] != elem:
+        if tacc(tacc(needle, "type"), "kind") != elem:
             if len(hay.elts) < 2:
                 self.fail(hay, "PS2002", "tuples need at least two fields")
             self.fail(node, "PS2002", "in is lowered for str, bytes, list, and dict")
         temp = self._temp("in")
-        self.locals[temp] = needle["type"]
+        self.locals[temp] = tacc(needle, "type")
         self.prelude.append(_assign_node(temp, needle, span))
         compares: list[ast.expr] = []
         for elt in hay.elts:
@@ -667,22 +668,22 @@ class ExprCompareMixin:
         bool_t = {"kind": "bool"}
         if op not in {"==", "!="}:
             self.fail(node, "PS2004", "ordering an optional is not lowered")
-        if left["type"].get("optional") and right["type"].get("optional"):
+        if tget(tacc(left, "type"), "optional") and tget(tacc(right, "type"), "optional"):
             return self._opt_opt_eq(node, left, right, span, negated=op == "!=")
-        side, other = (left, right) if left["type"].get("optional") else (right, left)
-        if other["type"]["kind"] == "none":
+        side, other = (left, right) if tget(tacc(left, "type"), "optional") else (right, left)
+        if tacc(tacc(other, "type"), "kind") == "none":
             tag = _attr(side, "_tag", bool_t, span)
             if op == "!=":
                 return tag
             return _unary_node("not", tag, bool_t, span)
-        if not types_equal(other["type"], side["type"]["elem"]):
+        if not types_equal(tacc(other, "type"), tacc(tacc(side, "type"), "elem")):
             return _const_bool(op == "!=", span)
         o = self._temp("optcmp")
-        self.locals[o] = side["type"]
+        self.locals[o] = tacc(side, "type")
         self.prelude.append(_assign_node(o, side, span))
-        oname = _name(o, side["type"], span)
+        oname = _name(o, tacc(side, "type"), span)
         tag = _attr(oname, "_tag", bool_t, span)
-        val = _attr(oname, "_val", side["type"]["elem"], span)
+        val = _attr(oname, "_val", tacc(tacc(side, "type"), "elem"), span)
         saved = self.prelude
         self.prelude = []
         inner = self._compare_values(node, "==", val, other, span)
@@ -711,22 +712,22 @@ class ExprCompareMixin:
         bool_t = {"kind": "bool"}
         la = self._temp("optcmp")
         lb = self._temp("optcmp")
-        self.locals[la] = left["type"]
-        self.locals[lb] = right["type"]
+        self.locals[la] = tacc(left, "type")
+        self.locals[lb] = tacc(right, "type")
         self.prelude.append(_assign_node(la, left, span))
         self.prelude.append(_assign_node(lb, right, span))
-        aname = _name(la, left["type"], span)
-        bname = _name(lb, right["type"], span)
+        aname = _name(la, tacc(left, "type"), span)
+        bname = _name(lb, tacc(right, "type"), span)
         tag_a = _attr(aname, "_tag", bool_t, span)
         tag_b = _attr(bname, "_tag", bool_t, span)
-        if types_equal(left["type"]["elem"], right["type"]["elem"]):
+        if types_equal(tacc(tacc(left, "type"), "elem"), tacc(tacc(right, "type"), "elem")):
             saved = self.prelude
             self.prelude = []
             val_eq = self._compare_values(
                 node,
                 "==",
-                _attr(aname, "_val", left["type"]["elem"], span),
-                _attr(bname, "_val", right["type"]["elem"], span),
+                _attr(aname, "_val", tacc(tacc(left, "type"), "elem"), span),
+                _attr(bname, "_val", tacc(tacc(right, "type"), "elem"), span),
                 span,
             )
             val_pre = self.prelude
@@ -760,12 +761,12 @@ def _is_empty_display(node: ast.expr) -> bool:
 
 def _numeric_lists(left: dict[str, Any], right: dict[str, Any]) -> bool:
     """Two plain lists whose elements are int and float (either way round)."""
-    if left.get("kind") != "list" or right.get("kind") != "list":
+    if tget(left, "kind") != "list" or tget(right, "kind") != "list":
         return False
-    if left.get("set") or right.get("set") or left.get("optional") or right.get("optional"):
+    if tget(left, "set") or tget(right, "set") or tget(left, "optional") or tget(right, "optional"):
         return False
-    lk = left["elem"]["kind"]
-    rk = right["elem"]["kind"]
+    lk = tacc(tacc(left, "elem"), "kind")
+    rk = tacc(tacc(right, "elem"), "kind")
     return lk in _NUMERIC and rk in _NUMERIC and lk != rk
 
 
@@ -781,7 +782,7 @@ def _mk_type(typ: dict[str, Any]) -> _ir.T:
 
 def dict_to_span_local(span: dict[str, Any]) -> _ir.Span:
     """The typed span one dict-IR span spells."""
-    return _ir.Span(span["file"], span["line"], span["col"], span["endLine"], span["endCol"])
+    return _ir.Span(tacc(span, "file"), tacc(span, "line"), tacc(span, "col"), tacc(span, "endLine"), tacc(span, "endCol"))
 
 
 def _compare_node(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

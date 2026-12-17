@@ -18,6 +18,7 @@ from pyscriptc.lower._stdlib_shared import _ERASED_MODULES, _module_assigned, _r
 from pyscriptc.lower._stmt import _is_docstring, _is_main_guard
 from pyscriptc.stdlib_queue import PACK_MODULES, canonical_module, module_status
 from pyscriptc.target import TARGET_VERSION_INFO
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _closed_literal_ast(node: ast.expr) -> bool:
@@ -167,7 +168,7 @@ class EntryMixin:
                 if name in self.constants:
                     continue
                 slot = self.global_slots.get(name)
-                if slot is not None and slot.get("call"):
+                if slot is not None and tget(slot, "call"):
                     continue
                 if self._entry_invisible_read(name, live):
                     try:
@@ -195,7 +196,7 @@ class EntryMixin:
             if not isinstance(target, ast.Name) or stmt.value is None:
                 continue
             slot = self.global_slots.get(target.id)
-            if slot is None or not slot.get("call"):
+            if slot is None or not tget(slot, "call"):
                 continue
             for node in ast.walk(stmt.value):
                 if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Load):
@@ -337,7 +338,7 @@ class EntryMixin:
         own still needs one when it binds a slot.
         """
         name = self._ir_name("__init__")
-        body = [{"kind": "expr", "expr": init, "span": init.get("span", {})} for init in inits]
+        body = [{"kind": "expr", "expr": init, "span": tget(init, "span", {})} for init in inits]
         return {
             "name": name,
             "params": [],

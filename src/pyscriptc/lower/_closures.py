@@ -15,6 +15,7 @@ from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import Fence, _assign, _mk_span, _mk_type, _name
 from pyscriptc.lower._stmt import _always_returns
 from pyscriptc.tirserde import dict_to_node, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _pass_stmt(span: dict[str, Any]) -> dict[str, Any]:
@@ -32,9 +33,9 @@ def _func_type(param_types: list[dict[str, Any]], ret: dict[str, Any]) -> dict[s
 def _env_item(entry: dict[str, Any]) -> _ir.EnvItem:
     """The EnvItem record one dict-IR env entry spells."""
 
-    if "init" in entry:
-        return _ir.EnvItem(dict_to_node(entry["init"]), _mk_type(entry["type"]), "")
-    return _ir.EnvItem(None, _mk_type(entry["type"]), entry["name"])
+    if thas(entry, "init"):
+        return _ir.EnvItem(dict_to_node(tacc(entry, "init")), _mk_type(tacc(entry, "type")), "")
+    return _ir.EnvItem(None, _mk_type(tacc(entry, "type")), tacc(entry, "name"))
 
 
 def _closure_node(
@@ -91,7 +92,7 @@ class ClosuresMixin:
         if lifted is not None:
             return self._nested_generator_def(fn, span)
         params, ret = self._signature(fn, None, "static")
-        ftype = _func_type([param["type"] for param in params], ret)
+        ftype = _func_type([tacc(param, "type") for param in params], ret)
         # Bind the name before building the env so the def can capture itself
         # (self-recursion reads its own stack slot through the env pointer).
         self.locals[fn.name] = ftype
@@ -130,10 +131,10 @@ class ClosuresMixin:
         # `outer.inner`); the active plan makes every yield in the body plan
         # through the frame (`_coro_current` matches on the plan's function).
         frame_t: dict[str, Any] = {"kind": "class", "name": plan.frame}
-        ftype = _func_type([param["type"] for param in plan.params], frame_t)
+        ftype = _func_type([tacc(param, "type") for param in plan.params], frame_t)
         self.locals[fn.name] = ftype
         self.local_sigs[id(ftype)] = (ftype, plan.params)
-        saved_active = self.__dict__.get("_coro_active")
+        saved_active = tget(self.__dict__, "_coro_active")
         self.__dict__["_coro_active"] = plan
         try:
             built = self._build_callable(fn.name, plan.params, {"kind": "none"}, fn.body, fn)
@@ -160,7 +161,7 @@ class ClosuresMixin:
                 # #1306): the nested def keeps its own type and no wrap runs.
                 continue
             value = self._apply_decorator(dec, _name(fn.name, self.locals[fn.name], span), span)
-            self.locals[fn.name] = value["type"]
+            self.locals[fn.name] = tacc(value, "type")
             stmts.append(_assign(fn.name, value, span))
         return stmts
 
@@ -201,7 +202,7 @@ class ClosuresMixin:
             dec_expr = self._expr(dec)
         except Fence:
             pass
-        if dec_expr is None or dec_expr["type"].get("kind") != "func":
+        if dec_expr is None or tget(tacc(dec_expr, "type"), "kind") != "func":
             # A decorator expression the pass cannot type as a lowered func (a
             # class instance with `__call__`, an island value, an untyped name)
             # carries no `params` key: name the fence instead of reading one
@@ -211,11 +212,11 @@ class ClosuresMixin:
                 "PS2006",
                 f"decorator {ast.unparse(dec)} is not a lowered callable",
             )
-        params = dec_expr["type"]["params"]
-        result: dict[str, Any] = dec_expr["type"]["return"]
-        if len(params) != 1 or dec_expr["type"]["return"]["kind"] != "func":
+        params = tacc(tacc(dec_expr, "type"), "params")
+        result: dict[str, Any] = tacc(tacc(dec_expr, "type"), "return")
+        if len(params) != 1 or tacc(tacc(tacc(dec_expr, "type"), "return"), "kind") != "func":
             self.fail(dec, "PS2002", "user decorators are not lowered")
-        if not types_equal(params[0], value["type"]):
+        if not types_equal(params[0], tacc(value, "type")):
             # G3b (issue #442): a pass-through decorator's parameter spells
             # the iterator annotation (`Callable[[int], Iterator[int]]`),
             # while the value it wraps is the generator's frame-returning
@@ -226,18 +227,18 @@ class ClosuresMixin:
             # the same callable back, and a `for` over a call to the bound
             # name dispatches on the frame's real `__iter__`/`__next__`.
             param_t = params[0]
-            value_t = value["type"]
+            value_t = tacc(value, "type")
             same_params = (
-                isinstance(param_t.get("params"), list)
-                and isinstance(value_t.get("params"), list)
-                and len(param_t["params"]) == len(value_t["params"])
-                and all(types_equal(a, b) for a, b in zip(param_t["params"], value_t["params"], strict=True))
+                isinstance(tget(param_t, "params"), list)
+                and isinstance(tget(value_t, "params"), list)
+                and len(tacc(param_t, "params")) == len(tacc(value_t, "params"))
+                and all(types_equal(a, b) for a, b in zip(tacc(param_t, "params"), tacc(value_t, "params"), strict=True))
             )
             if not (
-                param_t.get("kind") == "func"
-                and value_t.get("kind") == "func"
+                tget(param_t, "kind") == "func"
+                and tget(value_t, "kind") == "func"
                 and same_params
-                and self._narrows_to_generator(param_t.get("return", {}), value_t.get("return", {}))
+                and self._narrows_to_generator(tget(param_t, "return", {}), tget(value_t, "return", {}))
             ):
                 self.fail(dec, "PS2002", "user decorators are not lowered")
             result = value_t
@@ -269,20 +270,20 @@ class ClosuresMixin:
         if not node.args:
             self.fail(node, "PS2001", "functools.partial is not lowered")
         target = self._expr(node.args[0])
-        ftype = target["type"]
-        if ftype["kind"] != "func":
+        ftype = tacc(target, "type")
+        if tacc(ftype, "kind") != "func":
             self.fail(node, "PS2001", "functools.partial is not lowered")
         bound = list(node.args[1:])
-        if len(bound) > len(ftype["params"]):
+        if len(bound) > len(tacc(ftype, "params")):
             self.fail(node, "PS2001", "functools.partial is not lowered")
         env: list[dict[str, Any]] = []
         for index, arg in enumerate(bound):
-            expect = ftype["params"][index]
+            expect = tacc(ftype, "params")[index]
             value = self._expr(arg, expect)
-            self._expect(arg, value["type"], expect, f"functools.partial argument {index + 2}")
+            self._expect(arg, tacc(value, "type"), expect, f"functools.partial argument {index + 2}")
             env.append({"init": value, "type": expect})
         env.append({"init": target, "type": ftype})
-        result = _func_type(ftype["params"][len(bound) :], ftype["return"])
+        result = _func_type(tacc(ftype, "params")[len(bound) :], tacc(ftype, "return"))
         typed_env = [_env_item(item) for item in env]
         return node_to_dict(
             _closure_node(
@@ -292,8 +293,8 @@ class ClosuresMixin:
                 span,
                 _ir.Stub(
                     [item.type for item in typed_env[:-1]],
-                    [_mk_type(param) for param in result["params"]],
-                    _mk_type(result["return"]),
+                    [_mk_type(param) for param in tacc(result, "params")],
+                    _mk_type(tacc(result, "return")),
                 ),
             )
         )
@@ -302,13 +303,13 @@ class ClosuresMixin:
         """The func type a bare name carries, from any scope, else None."""
         if name in self.sigs and name not in self.generic_fns:
             params, ret = self.sigs[name]
-            return _func_type([param["type"] for param in params], ret)
+            return _func_type([tacc(param, "type") for param in params], ret)
         ftype = self.locals.get(name, self.captures.get(name))
-        if ftype is not None and ftype["kind"] == "func":
+        if ftype is not None and tacc(ftype, "kind") == "func":
             return ftype
         slot = self.global_slots.get(name)
-        if slot is not None and slot.get("active") and slot["type"]["kind"] == "func":
-            return slot["type"]
+        if slot is not None and tget(slot, "active") and tacc(tacc(slot, "type"), "kind") == "func":
+            return tacc(slot, "type")
         return None
 
     def _nonlocal(self, stmt: ast.Nonlocal, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -320,17 +321,17 @@ class ClosuresMixin:
     def _lambda(self, node: ast.Lambda, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         """`f: Callable[[int], int] = lambda x: x + 1`. Parameter types come from
         the annotation; the body is a single return."""
-        if expect is None or expect["kind"] != "func":
+        if expect is None or tacc(expect, "kind") != "func":
             self.fail(node, "PS1001", "a lambda needs a Callable[[args], ret] annotation")
         args = node.args
         if args.vararg or args.kwarg or args.kwonlyargs or args.defaults or args.posonlyargs:
             self.fail(node, "PS2002", "lambda arguments beyond plain parameters are not lowered")
-        if len(args.args) != len(expect["params"]):
+        if len(args.args) != len(tacc(expect, "params")):
             self.fail(node, "PS1003", "the lambda does not match its Callable annotation")
-        params = [{"name": arg.arg, "type": typ} for arg, typ in zip(args.args, expect["params"], strict=True)]
+        params = [{"name": arg.arg, "type": typ} for arg, typ in zip(args.args, tacc(expect, "params"), strict=True)]
         ret_stmt = ast.Return(value=node.body)
         ast.copy_location(ret_stmt, node.body)
-        built = self._build_callable("lam", params, expect["return"], [ret_stmt], node)
+        built = self._build_callable("lam", params, tacc(expect, "return"), [ret_stmt], node)
         if built is None:
             self.fail(node, "PS2002", "the lambda body is not lowered")
         name, env, _ = built
@@ -343,7 +344,7 @@ class ClosuresMixin:
 
         def note(typ: dict[str, Any] | None) -> None:
             nonlocal found, conflict
-            if typ is None or typ.get("kind") in {"none", "any"}:
+            if typ is None or tget(typ, "kind") in {"none", "any"}:
                 return
             if found is None:
                 found = typ
@@ -368,11 +369,11 @@ class ClosuresMixin:
             elif isinstance(node, ast.For) and isinstance(node.target, ast.Name) and node.target.id == name:
                 iter_typ = self._infer_type_of(node.iter)
                 if iter_typ is not None:
-                    kind = iter_typ.get("kind")
+                    kind = tget(iter_typ, "kind")
                     if kind in {"list", "set"}:
-                        note(iter_typ.get("elem"))
+                        note(tget(iter_typ, "elem"))
                     elif kind == "dict":
-                        note(iter_typ.get("key"))
+                        note(tget(iter_typ, "key"))
                     elif kind == "class":
                         fields = self._tuple_fields_of(iter_typ)
                         if fields and all(types_equal(fields[0], field) for field in fields):
@@ -412,10 +413,10 @@ class ClosuresMixin:
                     # storage, not an alloca. A forward local is boxed before
                     # its assignment statement binds the name.
                     self.boxed_names.add(free)
-        ftype = _func_type([param["type"] for param in params], ret)
+        ftype = _func_type([tacc(param, "type") for param in params], ret)
         saved = {field: getattr(self, field) for field in _FN_STATE}
-        self.locals = {param["name"]: param["type"] for param in params}
-        self.captures = {item["name"]: item["type"] for item in env}
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
+        self.captures = {tacc(item, "name"): tacc(item, "type") for item in env}
         self.function = qname
         self.fn_globals = self._globals_for(list(body))
         # Nonlocal may sit inside an if/while; nested defs keep their own set.
@@ -462,7 +463,7 @@ class ClosuresMixin:
             if len(self.caught) == mark:
                 lowered = self._scope_exit_frees(lowered, span_of(fn, self.filename))
             # boxed:end
-            if len(self.caught) == mark and ret["kind"] != "none" and not _always_returns(lowered):
+            if len(self.caught) == mark and tacc(ret, "kind") != "none" and not _always_returns(lowered):
                 self.fail(fn, "PS1004", f"{name} can fall off the end and return None")
             if len(self.caught) == mark:
                 record = {

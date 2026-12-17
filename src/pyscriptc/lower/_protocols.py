@@ -41,6 +41,7 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._expr_compare import _assign_node, _if_node, _unary_node, _while_node
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class ProtocolsMixin:
@@ -62,11 +63,11 @@ class ProtocolsMixin:
         synthetic shape has no user dunder to resolve: the family keeps
         its existing behavior there.
         """
-        if not typ or typ.get("kind") != "class":
+        if not typ or tget(typ, "kind") != "class":
             return None
-        if typ.get("island") or typ.get("optional"):
+        if tget(typ, "island") or tget(typ, "optional"):
             return None
-        cname = str(typ.get("name"))
+        cname = str(tget(typ, "name"))
         if cname not in self.classes:  # type: ignore[attr-defined]
             return None
         return self._definer(cname, name)  # type: ignore[attr-defined]
@@ -83,7 +84,7 @@ class ProtocolsMixin:
         The index expression is checked against the declared parameter
         (`PS1003`) and the result type is the definer's return type.
         """
-        typ = value["type"]
+        typ = tacc(value, "type")
         if self._class_dunder(typ, "__getitem__") is None:
             return None
         called = self._dunder_call(node, value, "__getitem__", [index], span)  # type: ignore[attr-defined]
@@ -104,14 +105,14 @@ class ProtocolsMixin:
         The definer returns None; the call is a statement, so the value is
         discarded.
         """
-        typ = value["type"]
+        typ = tacc(value, "type")
         if self._class_dunder(typ, "__setitem__") is None:
             return None
         called = self._dunder_call(node, value, "__setitem__", [index, item], span)  # type: ignore[attr-defined]
         if called is None:
             return None
-        if called["type"]["kind"] != "none":
-            self.fail(node, "PS1003", f"{typ['name']}.__setitem__ returns {_show(called['type'])}, not None")  # type: ignore[attr-defined]
+        if tacc(tacc(called, "type"), "kind") != "none":
+            self.fail(node, "PS1003", f"{tacc(typ, "name")}.__setitem__ returns {_show(tacc(called, "type"))}, not None")  # type: ignore[attr-defined]
         return called
 
     def _setitem_value_type(self, typ: dict[str, Any], name: str) -> dict[str, Any] | None:
@@ -123,13 +124,13 @@ class ProtocolsMixin:
         definer = self._class_dunder(typ, "__setitem__")
         if definer is None:
             return None
-        sig = self.classes[definer]["methods"].get("__setitem__")  # type: ignore[attr-defined]
+        sig = tget(tacc(self.classes[definer], "methods"), "__setitem__")  # type: ignore[attr-defined]
         if sig is None:
             return None
         params = sig[0]
         if len(params) != 3:
             return None
-        return params[2]["type"]
+        return tacc(params[2], "type")
 
     def _delitem_dispatch(
         self,
@@ -139,14 +140,14 @@ class ProtocolsMixin:
         span: dict[str, Any],
     ) -> dict[str, Any] | None:
         """`del x[i]` on a class operand: the `__delitem__` definer."""
-        typ = value["type"]
+        typ = tacc(value, "type")
         if self._class_dunder(typ, "__delitem__") is None:
             return None
         called = self._dunder_call(node, value, "__delitem__", [index], span)  # type: ignore[attr-defined]
         if called is None:
             return None
-        if called["type"]["kind"] != "none":
-            self.fail(node, "PS1003", f"{typ['name']}.__delitem__ returns {_show(called['type'])}, not None")  # type: ignore[attr-defined]
+        if tacc(tacc(called, "type"), "kind") != "none":
+            self.fail(node, "PS1003", f"{tacc(typ, "name")}.__delitem__ returns {_show(tacc(called, "type"))}, not None")  # type: ignore[attr-defined]
         return called
 
     def _len_dispatch(
@@ -161,7 +162,7 @@ class ProtocolsMixin:
         CPython raises `ValueError("__len__() should return >= 0")` for a
         negative result.
         """
-        typ = value["type"]
+        typ = tacc(value, "type")
         if self._class_dunder(typ, "__len__") is None:
             return None
         called = self._dunder_call(node, value, "__len__", [], span)  # type: ignore[attr-defined]
@@ -200,7 +201,7 @@ class ProtocolsMixin:
         sequence protocol (iteration through `__getitem__`) is a recorded
         non-goal and stays refused.
         """
-        typ = hay["type"]
+        typ = tacc(hay, "type")
         if self._class_dunder(typ, "__contains__") is None:
             return None
         called = self._dunder_call(node, hay, "__contains__", [needle], span)  # type: ignore[attr-defined]
@@ -243,7 +244,7 @@ class ProtocolsMixin:
             # A list, dict, str or bytes result: the materialized list
             # membership test answers the scan.
             return self._materialized_contains(node, needle, resolved, elem, span, negated)
-        it_t = resolved["type"]
+        it_t = tacc(resolved, "type")
         itn = self._temp("it")
         self.locals[itn] = it_t
         flag = self._temp("itr")
@@ -251,7 +252,7 @@ class ProtocolsMixin:
         found = self._temp("has")
         self.locals[found] = {"kind": "bool"}
         held = self._temp("needle")
-        self.locals[held] = needle["type"]
+        self.locals[held] = tacc(needle, "type")
         item = self._temp("item")
         self.locals[item] = elem
         step = self._dunder_call(node, _name(itn, it_t, span), "__next__", [], span)
@@ -268,7 +269,7 @@ class ProtocolsMixin:
         body = [
             _assign_node(item, step, span),
             _if_node(
-                self._compare_values(node, "==", _name(item, elem, span), _name(held, needle["type"], span), span),
+                self._compare_values(node, "==", _name(item, elem, span), _name(held, tacc(needle, "type"), span), span),
                 [_assign_node(found, _const_bool(True, span), span)],
                 [],
                 span,
@@ -299,9 +300,9 @@ class ProtocolsMixin:
         from pyscriptc.lower._expr_compare import _contains_node
 
         if _node_type_kind(haystack) == "list":
-            if elem["kind"] not in _SCALAR and elem["kind"] != "class":
+            if tacc(elem, "kind") not in _SCALAR and tacc(elem, "kind") != "class":
                 return None
-            if not types_equal(needle["type"], elem):
+            if not types_equal(tacc(needle, "type"), elem):
                 return None
         return _contains_node(haystack, needle, span, negated=negated)
 
@@ -329,7 +330,7 @@ class ProtocolsMixin:
             return keys
         if kind != "class":
             return None
-        it_t = resolved["type"]
+        it_t = tacc(resolved, "type")
         itn = self._temp("it")
         self.locals[itn] = it_t
         flag = self._temp("itr")
@@ -412,7 +413,7 @@ class ProtocolsMixin:
         Returns None when the class has no `__iter__` definer, which means
         "this is not an iterable class": the caller keeps its own fence.
         """
-        typ = iterable["type"]
+        typ = tacc(iterable, "type")
         if self._class_dunder(typ, "__iter__") is None:
             return None
         called = self._dunder_call(node, iterable, "__iter__", [], span)  # type: ignore[attr-defined]
@@ -427,25 +428,25 @@ class ProtocolsMixin:
         return type; a list, dict, set, str, bytes or range yields its own
         element type.
         """
-        typ = resolved["type"]
+        typ = tacc(resolved, "type")
         kind = _node_type_kind(resolved)
         if kind == "class":
-            cname = str(typ.get("name"))
+            cname = str(tget(typ, "name"))
             info = self.classes.get(cname, {})  # type: ignore[attr-defined]
-            if info.get("iterator"):
-                elem = typ.get("elem")
+            if tget(info, "iterator"):
+                elem = tget(typ, "elem")
                 return elem if elem is not None else None
             nextdef = self._definer(cname, "__next__")  # type: ignore[attr-defined]
             if nextdef is None:
                 return None
-            sig = self.classes[nextdef]["methods"].get("__next__")  # type: ignore[attr-defined]
+            sig = tget(tacc(self.classes[nextdef], "methods"), "__next__")  # type: ignore[attr-defined]
             if sig is None:
                 return None
             return sig[1]
         if kind == "list":
-            return typ["elem"]
+            return tacc(typ, "elem")
         if kind == "dict":
-            return typ["key"]
+            return tacc(typ, "key")
         if kind == "str":
             return {"kind": "str"}
         if kind == "bytes":
@@ -486,9 +487,9 @@ class ProtocolsMixin:
                 # the ones it can.
                 out.append(None)
                 continue
-            slot = erased["carrier"]
+            slot = tacc(erased, "carrier")
             elem: dict[str, Any] = {"kind": "exc"} if slot == "exc_value" else {"kind": "str"}
-            out.append(self._opt_type(elem, fn) if erased["optional"] else elem)
+            out.append(self._opt_type(elem, fn) if tacc(erased, "optional") else elem)
         if all(entry is None for entry in out):
             return None
         return out
@@ -575,9 +576,9 @@ def _exit_returns_bool(ret: dict[str, Any]) -> bool:
     `bool` suppresses by value, `bool | None` keeps the tagged optional
     (None never suppresses), and a plain `None` return never suppresses.
     """
-    kind = ret.get("kind")
+    kind = tget(ret, "kind")
     if kind == "bool":
         return True
     if kind == "none":
         return True
-    return bool(ret.get("optional")) and ret.get("elem", {}).get("kind") == "bool"
+    return bool(tget(ret, "optional")) and tget(tget(ret, "elem", {}), "kind") == "bool"

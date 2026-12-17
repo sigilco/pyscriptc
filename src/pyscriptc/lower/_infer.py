@@ -13,6 +13,7 @@ import ast
 from typing import Any, NoReturn
 
 from pyscriptc.ir import types_equal
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.lower._core import (
     Fence,
     _has_typevar,
@@ -203,7 +204,7 @@ class TypeInferMixin:
                 return None
             if self.caught:
                 return None
-            return value["type"]
+            return tacc(value, "type")
 
     def _infer_type_known(self, node: ast.expr) -> dict[str, Any] | None:
         """The type of a call to a `def` this module already signed, or None.
@@ -247,10 +248,10 @@ class TypeInferMixin:
 
         if not isinstance(typ, dict) or _maybe_type_kind(typ) != "class":
             return None
-        info = self.classes.get(typ["name"])
-        if info is None or not info.get("tuple") or not info.get("synthetic"):
+        info = self.classes.get(tacc(typ, "name"))
+        if info is None or not tget(info, "tuple") or not tget(info, "synthetic"):
             return None
-        return [field["type"] for field in info["fields"]]
+        return [tacc(field, "type") for field in tacc(info, "fields")]
 
     def _infer_signature(self, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> dict[str, Any] | None:
         """The return type the function's own body proves, or None.
@@ -444,20 +445,20 @@ class TypeInferMixin:
             return None
         kind = _maybe_type_kind(typ)
         if kind == "list":
-            return typ["elem"]
+            return tacc(typ, "elem")
         if kind == "dict":
-            return typ["key"]
+            return tacc(typ, "key")
         if kind == "str":
             return {"kind": "str"}
         if kind == "bytes":
             return {"kind": "int"}
         if kind == "class":
-            name = typ.get("name")
+            name = tget(typ, "name")
             info = self.classes.get(name) if isinstance(name, str) else None
-            if info is not None and info.get("iterator") and typ.get("elem") is not None:
-                return typ["elem"]
-            if info is not None and info.get("coro") and info.get("coro_elem") is not None:
-                return info["coro_elem"]
+            if info is not None and tget(info, "iterator") and tget(typ, "elem") is not None:
+                return tacc(typ, "elem")
+            if info is not None and tget(info, "coro") and tget(info, "coro_elem") is not None:
+                return tacc(info, "coro_elem")
         return None
 
     def _yield_bind_locals(self, body: list[ast.stmt]) -> None:
@@ -498,9 +499,9 @@ class TypeInferMixin:
                             fields is None
                             and isinstance(value_type, dict)
                             and _maybe_type_kind(value_type) == "list"
-                            and not value_type.get("set")
+                            and not tget(value_type, "set")
                         ):
-                            fields = [value_type["elem"]] * len(item.targets[0].elts)
+                            fields = [tacc(value_type, "elem")] * len(item.targets[0].elts)
                         if fields is not None and len(fields) == len(item.targets[0].elts):
                             for elt, field in zip(item.targets[0].elts, fields, strict=True):
                                 _bind(elt.id, field)
@@ -600,7 +601,7 @@ class TypeInferMixin:
         if not returns:
             # A def with no value return returns None; the checker must
             # have proved None too.
-            return proven["kind"] == "none"
+            return tacc(proven, "kind") == "none"
         for value in returns:
             fact = self.bridge.inferred_type(value, self.classes)
             if fact is None:
@@ -650,7 +651,7 @@ class TypeInferMixin:
         fields = peek_namespace_fields(self, body)
         if fields is None:
             return None
-        info = self.classes.get("Namespace")
+        info = tget(self.classes, "Namespace")
         if info is None:
             return None
         # The peek's Namespace layout is the registered one. The real
@@ -834,7 +835,7 @@ class TypeInferMixin:
                 through the field table the add_argument scan built.
                 """
 
-                if self.classes.get("Namespace", {}).get("fields"):
+                if tget(tget(self.classes, "Namespace", {}), "fields"):
                     return _type_rt({"kind": "class", "name": "Namespace"})
                 return None
 
@@ -873,9 +874,9 @@ class TypeInferMixin:
                             fields is None
                             and isinstance(value_type, dict)
                             and _maybe_type_kind(value_type) == "list"
-                            and not value_type.get("set")
+                            and not tget(value_type, "set")
                         ):
-                            fields = [value_type["elem"]] * len(item.targets[0].elts)
+                            fields = [tacc(value_type, "elem")] * len(item.targets[0].elts)
                         if fields is not None and len(fields) == len(item.targets[0].elts):
                             for elt, field in zip(item.targets[0].elts, fields, strict=True):
                                 _bind(elt.id, field)
@@ -890,7 +891,7 @@ class TypeInferMixin:
                     if isinstance(item, ast.For) and isinstance(item.target, ast.Name):
                         iter_typ = self._infer_type_of(item.iter)
                         if iter_typ is not None and _maybe_type_kind(iter_typ) in {"list", "dict"}:
-                            elem = iter_typ["elem"] if _type_kind(iter_typ) == "list" else iter_typ["key"]
+                            elem = tacc(iter_typ, "elem") if _type_kind(iter_typ) == "list" else tacc(iter_typ, "key")
                             _bind(item.target.id, elem)
                     if isinstance(item, ast.If):
                         _visit(item.body)
@@ -899,7 +900,7 @@ class TypeInferMixin:
                         if isinstance(item, ast.For) and isinstance(item.target, ast.Name):
                             iter_typ = self._infer_type_of(item.iter)
                             if iter_typ is not None and _maybe_type_kind(iter_typ) in {"list", "dict"}:
-                                elem = iter_typ["elem"] if _type_kind(iter_typ) == "list" else iter_typ["key"]
+                                elem = tacc(iter_typ, "elem") if _type_kind(iter_typ) == "list" else tacc(iter_typ, "key")
                                 _bind(item.target.id, elem)
                         _visit(item.body)
                         _visit(item.orelse)
@@ -1024,23 +1025,23 @@ class TypeInferMixin:
         kind = _maybe_type_kind(typ)
         if kind in {"int", "float", "bool", "str", "bytes"}:
             return ast.Name(id=kind, ctx=ast.Load())
-        if kind == "list" and typ.get("set"):
+        if kind == "list" and tget(typ, "set"):
             return ast.Subscript(
                 value=ast.Name(id="set", ctx=ast.Load()), slice=ast.Name(id="int", ctx=ast.Load()), ctx=ast.Load()
             )
         if kind == "list":
-            elem = self._pin_annotation(typ["elem"])
+            elem = self._pin_annotation(tacc(typ, "elem"))
             return ast.Subscript(value=ast.Name(id="list", ctx=ast.Load()), slice=elem, ctx=ast.Load())
         if kind == "dict":
-            key = self._pin_annotation(typ["key"])
-            value = self._pin_annotation(typ["value"])
+            key = self._pin_annotation(tacc(typ, "key"))
+            value = self._pin_annotation(tacc(typ, "value"))
             return ast.Subscript(
                 value=ast.Name(id="dict", ctx=ast.Load()),
                 slice=ast.Tuple(elts=[key, value], ctx=ast.Load()),
                 ctx=ast.Load(),
             )
         if kind == "class":
-            return ast.Name(id=typ["name"], ctx=ast.Load())
+            return ast.Name(id=tacc(typ, "name"), ctx=ast.Load())
         return ast.Name(id="__pin_unsupported__", ctx=ast.Load())
 
     def _infer_widened_none_type(self, stmt: ast.Assign | ast.AnnAssign, target: str) -> dict[str, Any] | None:
@@ -1230,8 +1231,8 @@ class TypeInferMixin:
         value_type = self._infer_type_known(stmt.value) or self._infer_type_of(stmt.value)
         fields = self._tuple_fields_of(value_type)
         if fields is None and isinstance(value_type, dict) and _maybe_type_kind(value_type) == "list":
-            if not value_type.get("set"):
-                fields = [value_type["elem"]] * len(stmt.targets[0].elts)
+            if not tget(value_type, "set"):
+                fields = [tacc(value_type, "elem")] * len(stmt.targets[0].elts)
         if fields is None:
             return
         for elt, field in zip(stmt.targets[0].elts, fields, strict=True):
