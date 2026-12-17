@@ -938,7 +938,10 @@ def test_where_matches_numpy(tmp_path: Path) -> None:
 
 
 def test_where_fences() -> None:
-    """The scalar forms and the one-argument nonzero form stay fenced."""
+    """The both-scalars form answers numpy's zero-dimensional array the
+    subset does not spell; the one-argument nonzero form returns a tuple
+    of index arrays the abi cannot name. Both stay fenced; the one-sided
+    scalar forms compile."""
     _fence(
         "\n".join(
             [
@@ -946,13 +949,12 @@ def test_where_fences() -> None:
                 "",
                 "def run() -> int:",
                 "    c = np.array('int32', [1, 0, 1])",
-                "    x = np.array('int32', [1, 2, 3])",
-                "    print(np.where(c, x, 5).tolist())",
+                "    print(np.where(c, 1, 5).tolist())",
                 "    return 0",
             ]
         ),
         "PS1003",
-        "arguments are arrays",
+        "arrays or scalars",
     )
     _fence(
         "\n".join(
@@ -1969,6 +1971,45 @@ def test_misc_exact_remainder_matches_numpy(tmp_path: Path) -> None:
                 "    print(np.gcd(np.array('int32', [12, 7, -12]), np.array('int32', [18, 0, 18])).tolist())",
                 "    print(np.lcm(np.array('int64', [4, 7]), np.array('int64', [6, 0])).tolist())",
                 "    print(np.nextafter(np.array('float32', [1.0]), np.array('float32', [2.0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_where_scalar_forms_match_numpy(tmp_path: Path) -> None:
+    """where with a Python scalar in a value position byte-matches
+    numpy's weak promotion: the int scalar keeps the array dtype, the
+    float scalar lifts an integer array to float64 but keeps a float
+    array's width. The fabrication is a count-one array broadcasting
+    replicates, so the scalar forms compose with the broadcast shapes."""
+    numpy = pytest.importorskip("numpy")
+    m = numpy.array([1.0, 2.0, 3.0]) > numpy.array([1.5])
+    expected_lines = [
+        str(numpy.where(m, numpy.array([1.5, 2.5, 3.5]), 0).tolist()),
+        str(numpy.where(m, numpy.array([1, 2, 3], dtype=numpy.int32), 0).tolist()),
+        str(numpy.where(m, numpy.array([1, 2, 3], dtype=numpy.int32), 0.5).tolist()),
+        str(numpy.where(m, numpy.array([1.5, 2.5, 3.5], dtype=numpy.float32), 0.5).tolist()),
+        str(numpy.where(m, 7, numpy.array([1, 2, 3], dtype=numpy.int64)).tolist()),
+        str(numpy.where(m, 1.25, numpy.array([1.0, 2.0, 3.0])).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_where_scalar.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    m = np.array('float64', [1.0, 2.0, 3.0]) > np.array('float64', [1.5])",
+                "    print(np.where(m, np.array('float64', [1.5, 2.5, 3.5]), 0).tolist())",
+                "    print(np.where(m, np.array('int32', [1, 2, 3]), 0).tolist())",
+                "    print(np.where(m, np.array('int32', [1, 2, 3]), 0.5).tolist())",
+                "    print(np.where(m, np.array('float32', [1.5, 2.5, 3.5]), 0.5).tolist())",
+                "    print(np.where(m, 7, np.array('int64', [1, 2, 3])).tolist())",
+                "    print(np.where(m, 1.25, np.array('float64', [1.0, 2.0, 3.0])).tolist())",
                 "    return 0",
             ]
         ),

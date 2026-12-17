@@ -232,3 +232,13 @@ print(np.ldexp(np.array("float32", [1.5, 0.1]), np.array("int32", [2, -1])).toli
 print(np.nextafter(np.array("float64", [1.0, 0.0]), np.array("float64", [2.0, -1.0])).tolist())
 print(np.gcd(np.array("int32", [12, 7, -12]), np.array("int32", [18, 0, 18])).tolist())
 print(np.lcm(np.array("int64", [4, 7]), np.array("int64", [6, 0])).tolist())
+
+# --- where scalar forms ---
+# A Python scalar in a value position rides the weak promotion: the int
+# scalar keeps the array dtype, the float scalar lifts an integer array
+# to float64 but keeps a float array's width.
+_ws_m = np.array("float64", [1.0, 2.0, 3.0]) > np.array("float64", [1.5])
+print(np.where(_ws_m, np.array("float64", [1.5, 2.5, 3.5]), 0).tolist())
+print(np.where(_ws_m, np.array("int32", [1, 2, 3]), 0).tolist())
+print(np.where(_ws_m, np.array("int32", [1, 2, 3]), 0.5).tolist())
+print(np.where(_ws_m, 7, np.array("int64", [1, 2, 3])).tolist())

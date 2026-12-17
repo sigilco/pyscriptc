@@ -611,3 +611,17 @@ name = "lcm_zero"
 expr = "pyscriptc_ndarray.lcm(pyscriptc_ndarray.array('int64', [4, 7]), pyscriptc_ndarray.array('int64', [6, 0])).tolist()"
 expected = "[12, 0]"
 compare = "stdout"
+
+# where scalar forms: the weak promotion numpy gives a Python scalar in
+# a value position. numpy-computed expectations.
+[[case]]
+name = "where_int_scalar"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5]), pyscriptc_ndarray.array('int32', [1, 2, 3]), 0).tolist()"
+expected = "[0, 2, 3]"
+compare = "stdout"
+
+[[case]]
+name = "where_float_scalar_lifts"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5]), pyscriptc_ndarray.array('int32', [1, 2, 3]), 0.5).tolist()"
+expected = "[0.5, 2.0, 3.0]"
+compare = "stdout"

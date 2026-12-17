@@ -1149,6 +1149,21 @@ static uint64_t ps_nd_pow_uint(uint64_t base, uint64_t exponent) {
     return result;
 }
 
+/* A count-one array carrying one scalar - the weak-scalar fabrication
+   of `where`: numpy reads a Python scalar in a value position as the
+   array dtype when it can (weak), so the lowering picks the fabrication
+   dtype and broadcasting replicates the cell. */
+PsNd *ps_nd_fill1(int64_t dtype, double value) {
+    PsNd *out = ps_nd_alloc(1, ps_nd_width(dtype), dtype, 1);
+    out->shape[0] = 1;
+    if (dtype == PS_ND_INT32 || dtype == PS_ND_INT64 || dtype == PS_ND_BOOL) {
+        ps_nd_set_i64(out, 0, (int64_t)value);
+    } else {
+        ps_nd_set(out, 0, value);
+    }
+    return out;
+}
+
 /* ldexp - the exact exponent scale x * 2**y, the float family reading:
    an integer x promotes to float64, float32 stays float32 when both
    sides spell it. y is the integer exponent array. ldexp is bit
