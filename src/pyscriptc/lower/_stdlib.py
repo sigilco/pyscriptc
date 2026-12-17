@@ -1758,7 +1758,11 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     # boxes it into the tagged cell.
                     value = self._expr(stmt.value, None if typ.get("optional") else typ)
                 if (typ["kind"] == "class" and typ.get("name") in PTR_CLASSES) or (
-                    module_needs_slot(value) and (_module_closed(value) or self.prelude)
+                    (
+                        module_needs_slot(value)
+                        or isinstance(stmt.value, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
+                    )
+                    and (_module_closed(value) or self.prelude)
                 ):
                     # A runtime-pointer record (threading, queue) or a
                     # container (list, dict) must keep its identity: a stored
@@ -1957,7 +1961,10 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     self._bind_island_global(target, value, stmt)
                     return
                 # boxed:end
-                if module_needs_slot(value) and self._script_line is None:
+                if (
+                    module_needs_slot(value)
+                    or isinstance(stmt.value, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
+                ) and self._script_line is None:
                     # A definition-only module binds a container or parser the
                     # threading way: the slot keeps one pointer for the
                     # process (#512). A script leaves it: the assignment
