@@ -120,11 +120,16 @@ class NdArrayMixin:
             "ps_nd_ceil",
             "ps_nd_trunc",
             "ps_nd_round",
+            "ps_nd_negative",
+            "ps_nd_positive",
+            "ps_nd_square",
         }:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_astype":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol in {"ps_nd_add", "ps_nd_sub", "ps_nd_mul", "ps_nd_div", "ps_nd_floordiv", "ps_nd_mod"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_maximum", "ps_nd_minimum"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_eq", "ps_nd_ne", "ps_nd_lt", "ps_nd_le", "ps_nd_gt", "ps_nd_ge"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])

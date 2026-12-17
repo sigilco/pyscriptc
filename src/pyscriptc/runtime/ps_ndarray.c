@@ -43,6 +43,12 @@ static int64_t ps_nd_int_op(int64_t op, int64_t a, int64_t b, int64_t width) {
         case PS_ND_FLOORDIV:
             r = y == 0 ? 0 : (int64_t)(x / y);
             break;
+        case PS_ND_MAXIMUM:
+            r = (int64_t)(x > y ? x : y);
+            break;
+        case PS_ND_MINIMUM:
+            r = (int64_t)(x < y ? x : y);
+            break;
         default:
             r = y == 0 ? 0 : (int64_t)(x % y);
             break;
@@ -60,6 +66,12 @@ static int64_t ps_nd_int_op(int64_t op, int64_t a, int64_t b, int64_t width) {
             break;
         case PS_ND_FLOORDIV:
             r = b == 0 ? 0 : (int64_t)(a / b);
+            break;
+        case PS_ND_MAXIMUM:
+            r = a > b ? a : b;
+            break;
+        case PS_ND_MINIMUM:
+            r = a < b ? a : b;
             break;
         default:
             r = b == 0 ? 0 : (int64_t)(a % b);
@@ -88,6 +100,13 @@ static double ps_nd_float_op(int64_t op, double a, double b, int64_t is32) {
         break;
     case PS_ND_FLOORDIV:
         r = floor(a / b);
+        break;
+    case PS_ND_MAXIMUM:
+        /* numpy's maximum propagates nan: either nan in, nan out. */
+        r = isnan(a) ? a : (isnan(b) ? b : (a > b ? a : b));
+        break;
+    case PS_ND_MINIMUM:
+        r = isnan(a) ? a : (isnan(b) ? b : (a < b ? a : b));
         break;
     default:
         r = fmod(a, b);
@@ -229,6 +248,8 @@ static PsNd *ps_nd_binop_scalar(int64_t op, const PsNd *left, double scalar, int
 /* The public entry points the emitter calls. The array/array and
    array/scalar cases are separate symbols so the emitter picks one
    without a runtime branch. */
+PsNd *ps_nd_maximum(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_MAXIMUM, left, right); }
+PsNd *ps_nd_minimum(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_MINIMUM, left, right); }
 PsNd *ps_nd_add(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_ADD, left, right); }
 PsNd *ps_nd_sub(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_SUB, left, right); }
 PsNd *ps_nd_mul(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_MUL, left, right); }
@@ -345,6 +366,12 @@ static double ps_nd_unary_preserving_float(int64_t op, double x, int64_t is32) {
             return (double)ceilf(f);
         case PS_ND_U_TRUNC:
             return (double)truncf(f);
+        case PS_ND_U_NEGATIVE:
+            return (double)(-f);
+        case PS_ND_U_POSITIVE:
+            return (double)f;
+        case PS_ND_U_SQUARE:
+            return (double)(f * f);
         default:
             /* numpy's round is half-to-even, which is what rint computes
                in the default rounding mode. */
@@ -362,6 +389,12 @@ static double ps_nd_unary_preserving_float(int64_t op, double x, int64_t is32) {
         return ceil(x);
     case PS_ND_U_TRUNC:
         return trunc(x);
+    case PS_ND_U_NEGATIVE:
+        return -x;
+    case PS_ND_U_POSITIVE:
+        return x;
+    case PS_ND_U_SQUARE:
+        return x * x;
     default:
         return rint(x);
     }
@@ -380,6 +413,22 @@ static int64_t ps_nd_unary_preserving_int(int64_t op, int64_t x, int64_t width) 
     }
     if (op == PS_ND_U_SIGN) {
         return x > 0 ? 1 : (x < 0 ? -1 : 0);
+    }
+    if (op == PS_ND_U_NEGATIVE) {
+        /* The negation wraps in the width: int32's minimum negates to
+           itself, the way numpy's int32 does. The unsigned arithmetic
+           keeps the wrap defined. */
+        if (width == 4) {
+            return (int64_t)(int32_t)(0U - (uint32_t)x);
+        }
+        return (int64_t)(0ULL - (uint64_t)x);
+    }
+    if (op == PS_ND_U_SQUARE) {
+        if (width == 4) {
+            uint32_t v = (uint32_t)(int32_t)x;
+            return (int64_t)(int32_t)(v * v);
+        }
+        return (int64_t)((uint64_t)x * (uint64_t)x);
     }
     return x;
 }
@@ -432,6 +481,9 @@ PsNd *ps_nd_floor(PsNd *a) { return ps_nd_unary(PS_ND_U_FLOOR, a); }
 PsNd *ps_nd_ceil(PsNd *a) { return ps_nd_unary(PS_ND_U_CEIL, a); }
 PsNd *ps_nd_trunc(PsNd *a) { return ps_nd_unary(PS_ND_U_TRUNC, a); }
 PsNd *ps_nd_round(PsNd *a) { return ps_nd_unary(PS_ND_U_ROUND, a); }
+PsNd *ps_nd_negative(PsNd *a) { return ps_nd_unary(PS_ND_U_NEGATIVE, a); }
+PsNd *ps_nd_positive(PsNd *a) { return ps_nd_unary(PS_ND_U_POSITIVE, a); }
+PsNd *ps_nd_square(PsNd *a) { return ps_nd_unary(PS_ND_U_SQUARE, a); }
 
 /* `where(cond, x, y)`: the elementwise selection. The condition reads as
    a boolean the way numpy reads it (nonzero is true); the result dtype
