@@ -101,3 +101,12 @@ print(np.sort(sa).tolist())
 print(np.argsort(sa).tolist())
 print(np.sort(np.array("float64", [3.5, -1.5, 2.25, 0.5])).tolist())
 print(np.argsort(np.array("int64", [9007199254740993, -5, 0])).tolist())
+
+# cumsum/cumprod: a scan's order is fixed by definition, so these are
+# exact against the oracle in every dtype - the float32 absorption
+# rounding and the int64 widening both pin.
+ca = np.array("int32", [1, 2, 3, 4])
+print(np.cumsum(ca).tolist())
+print(np.cumprod(ca).tolist())
+print(np.cumsum(np.array("float32", [100000000.0, 1.0, 1.0])).tolist())
+print(np.cumsum(np.array("float64", [0.1, 0.2, 0.3])).tolist())

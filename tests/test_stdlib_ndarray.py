@@ -1027,3 +1027,62 @@ def test_sort_argsort_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_cumsum_cumprod_match_numpy(tmp_path: Path) -> None:
+    """The scans byte-match numpy in every dtype: the integers widen to
+    int64 like the sum reduction and overflow in that width, the floats
+    keep their width and round step by step in the one order a scan
+    has - so the scans are exact against numpy unconditionally, no
+    BLAS-ordering water at all."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3, 4], dtype=numpy.int32)
+    f32 = numpy.array([0.5, 0.25, 1.5], dtype=numpy.float32)
+    f = numpy.array([0.1, 0.2, 0.3])
+    big = numpy.array([2147483647, 1, 1], dtype=numpy.int32)
+    v = numpy.array([1e8, 1.0, 1.0], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.cumsum(a).tolist()),
+                str(numpy.cumprod(a).tolist()),
+                str(numpy.cumsum(a).dtype),
+                str(a.cumsum().tolist()),
+                str(numpy.cumsum(f32).tolist()),
+                str(numpy.cumsum(f32).dtype),
+                str(numpy.cumsum(f).tolist()),
+                str(numpy.cumprod(f).tolist()),
+                str(numpy.cumsum(big).tolist()),
+                str(numpy.cumsum(v).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_scan.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3, 4])",
+                "    print(np.cumsum(a).tolist())",
+                "    print(np.cumprod(a).tolist())",
+                "    print(np.cumsum(a).dtype)",
+                "    print(a.cumsum().tolist())",
+                "    f32 = np.array('float32', [0.5, 0.25, 1.5])",
+                "    print(np.cumsum(f32).tolist())",
+                "    print(np.cumsum(f32).dtype)",
+                "    f = np.array('float64', [0.1, 0.2, 0.3])",
+                "    print(np.cumsum(f).tolist())",
+                "    print(np.cumprod(f).tolist())",
+                "    big = np.array('int32', [2147483647, 1, 1])",
+                "    print(np.cumsum(big).tolist())",
+                "    v = np.array('float32', [100000000.0, 1.0, 1.0])",
+                "    print(np.cumsum(v).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
