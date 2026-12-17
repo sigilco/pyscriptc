@@ -2639,3 +2639,47 @@ def test_split_matches_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_flatnonzero_count_nonzero_match_numpy(tmp_path: Path) -> None:
+    """flatnonzero and count_nonzero byte-match numpy: the flat indices
+    of the nonzero elements in the flat order, and their number. The
+    common 1-D use of nonzero without the tuple the abi cannot spell;
+    nan counts as nonzero, negative zero as zero, the IEEE way."""
+    numpy = pytest.importorskip("numpy")
+    arr = numpy.array([0, 3, 0, 7, 0, 0, 2], dtype=numpy.int32)
+    farr = numpy.array([0.0, 1.5, 0.0, 2.5])
+    m = numpy.array([0, 1, 0, 1, 1, 0], dtype=numpy.int32).reshape(2, 3)
+    idx = numpy.flatnonzero(numpy.array([0, 3, 0, 7], dtype=numpy.int32))
+    expected_lines = [
+        str(numpy.flatnonzero(arr).tolist()),
+        str(numpy.flatnonzero(farr).tolist()),
+        str(numpy.count_nonzero(arr)),
+        str(numpy.count_nonzero(farr)),
+        str(numpy.take(numpy.array([10, 20, 30, 40], dtype=numpy.int32), idx).tolist()),
+        str(numpy.flatnonzero(m).tolist()),
+        str(numpy.count_nonzero(m)),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_flatnonzero.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.flatnonzero(np.array('int32', [0, 3, 0, 7, 0, 0, 2])).tolist())",
+                "    print(np.flatnonzero(np.array('float64', [0.0, 1.5, 0.0, 2.5])).tolist())",
+                "    print(np.count_nonzero(np.array('int32', [0, 3, 0, 7, 0, 0, 2])))",
+                "    print(np.count_nonzero(np.array('float64', [0.0, 1.5, 0.0, 2.5])))",
+                "    idx = np.flatnonzero(np.array('int32', [0, 3, 0, 7]))",
+                "    print(np.take(np.array('int32', [10, 20, 30, 40]), idx).tolist())",
+                "    m = np.array('int32', [0, 1, 0, 1, 1, 0]).reshape([2, 3])",
+                "    print(np.flatnonzero(m).tolist())",
+                "    print(np.count_nonzero(m))",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

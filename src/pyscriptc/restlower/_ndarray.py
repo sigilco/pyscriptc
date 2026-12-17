@@ -387,6 +387,23 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "flatnonzero":
+        # The flat indices of the nonzero elements: the common 1-D use
+        # of nonzero without the tuple the abi cannot spell.
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.flatnonzero expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.flatnonzero argument is an array")
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, "ps_nd_flatnonzero", span)
+    if attr == "count_nonzero":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.count_nonzero expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.count_nonzero argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "int"}, "ps_nd_count_nonzero", span)
     if attr == "split":
         # The 1-D division into pieces, answering the list of subarrays.
         # The equal-sections form takes an int, the cut form the index
