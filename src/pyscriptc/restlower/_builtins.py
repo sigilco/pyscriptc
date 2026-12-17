@@ -116,8 +116,8 @@ def _getattr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     # runtime fact - so that shape keeps refusing rather than guess.
     if lo._has_attr(obj, name):
         return lo._lookup_attr(obj, name, span, node)
-    if _type_kind(obj["type"]) == "class":
-        info = lo.classes.get(obj["type"]["name"])
+    if _type_kind(_node_type(obj)) == "class":
+        info = lo.classes.get(_type_name(_node_type(obj)))
         if info is not None and "__getattr__" in info.get("method_kind", {}):
             lo.fail(
                 node,

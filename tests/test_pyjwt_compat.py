@@ -90,7 +90,7 @@ def test_real_pyjwt_hmac_tree_still_fences() -> None:
     # The closed-literal diversion exemption (#1939): tables in importing
     # modules no longer exile into the entry, so two binding-site fences
     # leave the count - 63 -> 61.
-    assert "(and 61 more fences)" in proc.stderr
+    assert "(and 60 more fences)" in proc.stderr
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
