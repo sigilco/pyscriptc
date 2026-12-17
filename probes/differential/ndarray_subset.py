@@ -250,3 +250,14 @@ print(np.fmod(np.array("float64", [-7.5, 7.5]), np.array("float64", [2.0, -2.0])
 print(np.fmod(np.array("int32", [-7, 7]), np.array("int32", [2, -2])).tolist())
 print(np.fmax(np.array("float64", [1.0, 1.0]), np.array("float64", [0.5, 2.0])).tolist())
 print(np.heaviside(np.array("float64", [-1.0, 0.0, 1.0]), np.array("float64", [0.5, 0.5, 0.5])).tolist())
+
+# --- scalar forms across the binaries ---
+# np.maximum(x, 0) reads the Python scalar the way the operator
+# spellings do: int keeps the array dtype, float lifts an integer array
+# but keeps a float width. The ldexp exponent scalar is always integer.
+print(np.maximum(np.array("int32", [1, -2, 3]), 0).tolist())
+print(np.minimum(np.array("int32", [1, 2]), 0.5).tolist())
+print(np.ldexp(np.array("float64", [1.5, 0.1]), 2).tolist())
+print(np.gcd(np.array("int32", [12, 7]), 18).tolist())
+print(np.bitwise_and(np.array("int32", [7, 8]), 3).tolist())
+print(np.maximum(2, np.array("int32", [1, 5])).tolist())
