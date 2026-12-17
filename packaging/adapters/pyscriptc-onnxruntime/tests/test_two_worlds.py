@@ -37,6 +37,11 @@ def main() -> int:
         err = 1
         print("shape mismatch surfaces:", str(exc)[:40])
     print("error path:", err)
+    with open("classifier.onnx", "rb") as fh2:
+        cmodel = fh2.read()
+    csess = onnxio.InferenceSession(cmodel)
+    cout = csess.run([onnxio.input_f32("input", [0.5, -1.0, 2.0, 0.25, -0.75, 1.5, 0.0, 3.0], [2, 4])])
+    print("classifier:", cout[0].shape, [round(v, 4) for v in cout[0].f32_values])
     return 0
 
 
@@ -69,6 +74,10 @@ def main() -> None:
         model = fh.read()
     with open(os.path.join(prog, "tiny.onnx"), "wb") as fh:
         fh.write(model)
+    with open(os.path.join(HERE, "classifier.onnx"), "rb") as fh:
+        cmodel = fh.read()
+    with open(os.path.join(prog, "classifier.onnx"), "wb") as fh:
+        fh.write(cmodel)
 
     binary = os.path.join(work, "prog.bin")
     compiler = os.path.join(repo, ".venv", "bin", "python")
@@ -116,6 +125,9 @@ def main() -> None:
         sess.run([onnxio.input_f32("x", [1.0], [1])])
     except ValueError as exc:
         lines.append("shape mismatch surfaces: " + str(exc)[:40])
+    csess = onnxio.InferenceSession(cmodel)
+    cout = csess.run([onnxio.input_f32("input", [0.5, -1.0, 2.0, 0.25, -0.75, 1.5, 0.0, 3.0], [2, 4])])
+    lines.append("classifier: " + str(cout[0].shape) + " " + str([round(v, 4) for v in cout[0].f32_values]))
     interp = "\n".join(lines) + "\n"
 
     compiled_lines = compiled.strip().split("\n")
@@ -126,6 +138,17 @@ def main() -> None:
         sys.exit(1)
     if "[3.0, -6.0, 14.0]" not in compiled:
         print("WRONG ANSWER:", compiled[:200])
+        sys.exit(1)
+    if len(compiled_lines) > 3 and compiled_lines[-1] != lines[-1]:
+        print("CLASSIFIER DIVERGED")
+        print("compiled:", compiled_lines[-1])
+        print("interp:", lines[-1])
+        sys.exit(1)
+    oracle_want = [-0.4726, 0.0722, 0.2358, 0.1267, -0.351, 0.3076]
+    tail = compiled_lines[-1]
+    vals = [float(x) for x in tail.split("[")[2].split("]")[0].split(",")]
+    if len(vals) != 6 or any(abs(a - b) > 0.001 for a, b in zip(vals, oracle_want)):
+        print("ORACLE MISMATCH:", tail, "want", oracle_want)
         sys.exit(1)
     print("inference byte-identical both worlds: PASS")
     print("two-world validation PASS")
