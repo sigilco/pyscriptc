@@ -423,7 +423,9 @@ def test_self_census_ballpark() -> None:
     # the ceiling moves to 119k.
     # The recipe triggers and the explain overlay (#1863) measure 118,037,
     # riding inside the same ceiling.
-    assert 11_000 <= census["lines"] <= 121_000
+    # The dead-guard-aware reach scan and the program-unit cataloguing
+    # (#1865) measure 121,028, so the ceiling moves to 122k.
+    assert 11_000 <= census["lines"] <= 122_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

@@ -52,8 +52,17 @@ from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.log import emit_event
 from pyscriptc.lower import Lowerer
 from pyscriptc.lower._core import _negated_type_checking_guard, _type_checking_guard
+from pyscriptc.lower._entry import _absolute_import_modules, _is_import_error_handler, _is_probe_guard_stmt
+from pyscriptc.lower._stdlib_shared import _ERASED_MODULES
 from pyscriptc.roots import RootSet, roots_for_directory
-from pyscriptc.stdlib_queue import dependency_lanes, ffi_modules, staged_resources
+from pyscriptc.stdlib_queue import (
+    PACK_MODULES,
+    canonical_module,
+    dependency_lanes,
+    ffi_modules,
+    module_status,
+    staged_resources,
+)
 from pyscriptc.stdmore import PTR_CLASSES
 
 # Issue #665: the staged data root of the running program-island compile.
@@ -127,6 +136,8 @@ def lower_directory(
     if dep_fences:
         return _fenced_module(root, dep_fences), ""
     kept, catalogued, pruned = _prune_unreached(units, dep_units, program=program, entry=entry)
+    units, program_catalogued = _catalog_dead_branch_units(units, dep_units, program=program, entry=entry)
+    catalogued = [*catalogued, *program_catalogued]
     root_set = roots_for_directory(root)
     merged, notes = _lower_units(
         [*units, *kept],
@@ -158,6 +169,46 @@ def lower_directory(
     if notes:
         merged["_notes"] = notes
     return merged, ""
+
+
+def _catalog_dead_branch_units(
+    units: list[tuple[str, Path, bool]],
+    dep_units: list[tuple[str, Path, bool]],
+    *,
+    program: bool,
+    entry: str | None,
+) -> tuple[list[tuple[str, Path, bool]], list[tuple[str, Path, bool]]]:
+    """Move program units reachable only through statically dead guard branches to the catalogue.
+
+    The whole-tree rule of issue #424 stays for code the user wrote: a
+    program unit the naive import scan cannot reach still lowers and still
+    fences. The one exception is exact, not heuristic: when every import
+    that reaches a unit sits inside the statically dead branch of a
+    compile-time-foldable optional-import guard (issue #1337), the unit is
+    provably never imported — the dead branch does not exist in the compiled
+    binary — so it takes the catalogue treatment a dependency unit would:
+    it stays in the export table, does not lower, and its fences do not
+    refuse. This is what lets a both-worlds package ship a pure-python
+    fallback module inside its own tree: the compiled world binds the
+    intrinsic branch and the fallback file is inert cargo, while the
+    interpreted world imports it for real.
+    """
+
+    if not units:
+        return units, []
+    combined: list[tuple[str, Path, bool]] = [*units, *dep_units]
+    seeds = _program_seeds(units, program=program, entry=entry)
+    naive = _reachable_modules(combined, seeds)
+    live = _reachable_modules(combined, seeds, dead_aware=True)
+    kept: list[tuple[str, Path, bool]] = []
+    catalogued: list[tuple[str, Path, bool]] = []
+    for unit in units:
+        name = unit[0]
+        if name in naive and name not in live:
+            catalogued.append(unit)
+        else:
+            kept.append(unit)
+    return kept, catalogued
 
 
 def _prune_unreached(
@@ -209,8 +260,8 @@ def _prune_unreached(
     seed_names: list[str] = []
     for name, _path, _is_package in units:
         seed_names.append(name)
-    reached = _reachable_modules(combined, _program_seeds(units, program=program, entry=entry))
-    referenced = _reachable_modules(combined, seed_names)
+    reached = _reachable_modules(combined, _program_seeds(units, program=program, entry=entry), dead_aware=True)
+    referenced = _reachable_modules(combined, seed_names, dead_aware=True)
     kept: list[tuple[str, Path, bool]] = []
     catalogued: list[tuple[str, Path, bool]] = []
     pruned: list[tuple[str, Path, bool]] = []
@@ -1003,6 +1054,7 @@ def _program_seeds(units: list[tuple[str, Path, bool]], *, program: bool, entry:
 def _reachable_modules(
     units: list[tuple[str, Path, bool]],
     seeds: list[str],
+    dead_aware: bool = False,
 ) -> set[str]:
     """The module names the import graph reaches from the seeds.
 
@@ -1043,7 +1095,7 @@ def _reachable_modules(
         return found
 
     def edges_of(name: str) -> list[str]:
-        found: list[str] = _program_imports(trees[name], exports, name, name in package_names)
+        found: list[str] = _program_imports(trees[name], exports, name, name in package_names, dead_aware=dead_aware)
         edges: list[str] = []
         for target in found:
             if target not in exports:
@@ -1483,6 +1535,7 @@ def _program_imports(
     exports: dict[str, dict[str, dict[str, Any]]],
     module: str = "",
     is_package: bool = False,
+    dead_aware: bool = False,
 ) -> list[str]:
     """The program's own modules that this module imports, in source order.
 
@@ -1521,7 +1574,7 @@ def _program_imports(
                     targets.append(base_name)
         return targets
 
-    for node in _import_time_nodes(tree):
+    for node in _import_time_nodes(tree, exports if dead_aware else None):
         if isinstance(node, ast.Import):
             for alias in node.names:
                 if alias.name in exports:
@@ -1553,7 +1606,63 @@ def _program_imports(
     return found
 
 
-def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
+def _scan_closed_module(name: str, exports: dict[str, Any]) -> bool:
+    """The reach scan's closed-table answer for one imported module.
+
+    A conservative mirror of the lowerer's `_closed_import_module`: ffi and
+    bridged modules count as open here, so a guard the scan cannot prove
+    folds the way it always did — both branches walk. Scan-closed is a
+    subset of lowering-closed, so a branch the scan calls dead is dead in
+    lowering too, and pruning on its answer is sound.
+    """
+
+    if name == "__future__" or name in _ERASED_MODULES:
+        return True
+    root = name.split(".", 1)[0]
+    if root in _ERASED_MODULES:
+        return True
+    if name in exports or root in exports:
+        return True
+    return canonical_module(name) in PACK_MODULES or module_status(name) is not None
+
+
+def _guard_live_statements(stmt: ast.Try, exports: dict[str, Any]) -> list[ast.stmt] | None:
+    """The statements of a compile-time-foldable optional-import guard that run.
+
+    None when the shape is not a foldable guard (issue #1337). Mirrors the
+    lowerer's `_bind_optional_import_try`: the probe answer is compile-time
+    fixed because the import table is closed. When one try import misses the
+    table, the imports before it ran, the failing import raised, and the
+    rest of the try body is dead — the handler runs instead.
+    """
+
+    if stmt.orelse or stmt.finalbody or len(stmt.handlers) != 1:
+        return None
+    handler = stmt.handlers[0]
+    if not _is_import_error_handler(handler.type):
+        return None
+    if not stmt.body or not handler.body:
+        return None
+    if not all(_is_probe_guard_stmt(part) for part in stmt.body):
+        return None
+    if not all(_is_probe_guard_stmt(part) for part in handler.body):
+        return None
+    if _absolute_import_modules(stmt.body) is None:
+        return None
+    prefix: list[ast.stmt] = []
+    missing = False
+    for part in stmt.body:
+        part_modules = _absolute_import_modules([part]) or []
+        if any(not _scan_closed_module(name, exports) for name in part_modules):
+            missing = True
+            break
+        prefix.append(part)
+    if missing:
+        return [*prefix, *handler.body]
+    return list(stmt.body)
+
+
+def _import_time_nodes(tree: ast.Module, exports: dict[str, Any] | None = None) -> list[ast.AST]:
     """The import statements that run when the module body runs.
 
     A module body runs its top-level statements in order, so an import
@@ -1561,6 +1670,10 @@ def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
     time too. A function or method body does not: its imports run at call
     time, after the importing module's body has finished, so they cannot
     close an import-time cycle .
+
+    With `exports` the scan is dead-guard aware: the statically dead branch
+    of a compile-time-foldable optional-import guard (issue #1337) does not
+    contribute edges, exactly as `TYPE_CHECKING` branches do not.
     """
 
     found: list[ast.AST] = []
@@ -1584,6 +1697,11 @@ def _import_time_nodes(tree: ast.Module) -> list[ast.AST]:
                 walk(stmt.orelse)
                 continue
             if isinstance(stmt, ast.Try):
+                if exports is not None:
+                    live = _guard_live_statements(stmt, exports)
+                    if live is not None:
+                        walk(live)
+                        continue
                 walk(stmt.body)
                 walk(stmt.orelse)
                 walk(stmt.finalbody)

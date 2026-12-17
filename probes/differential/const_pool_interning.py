@@ -4,6 +4,7 @@ Exercises the interning path - duplicate strings/ints/floats/bools must
 behave exactly as literals regardless of pool slot reuse (issue #1922).
 """
 
+
 def describe() -> str:
     parts: list[str] = []
     for word in ["alpha", "beta", "alpha", "gamma", "beta", "alpha"]:
@@ -20,6 +21,7 @@ def describe() -> str:
         if bools[i]:
             flags += 1
     return ",".join(parts) + "|" + str(total) + "|" + str(acc) + "|" + str(flags)
+
 
 print(describe())
 print(len(["k" + str(i) for i in range(40)]))
