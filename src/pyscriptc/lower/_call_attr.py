@@ -451,6 +451,29 @@ class CallAttrMixin:
         kind = receiver["type"]["kind"]
         if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
+            if attr in {"split", "rsplit"} and node.keywords:
+                # split(sep, maxsplit): the keyword spellings reorder into the
+                # positional slots the lowering already carries. `maxsplit`
+                # alone asks for the whitespace form with a cap, which the
+                # positional spelling cannot express either - it stays fenced.
+                names = ["sep", "maxsplit"]
+                slots: list[ast.expr | None] = list(node.args)  # type: ignore[misc]
+                for keyword in node.keywords:
+                    if keyword.arg not in names:
+                        self.fail(node, "PS2003", f"{kind}.{attr} keyword {keyword.arg} is not lowered")
+                    pos = names.index(str(keyword.arg))
+                    while len(slots) <= pos:
+                        slots.append(None)
+                    if pos < len(node.args) or slots[pos] is not None:
+                        self.fail(node, "PS2003", f"{kind}.{attr} got multiple values for argument '{keyword.arg}'")
+                    slots[pos] = keyword.value
+                if any(slot is None for slot in slots) or not slots or slots[0] is None:
+                    self.fail(node, "PS2003", f"{kind}.{attr} keyword spelling needs sep")
+                rewritten = ast.copy_location(
+                    ast.Call(func=node.func, args=[slot for slot in slots if slot is not None], keywords=[]), node
+                )
+                ast.fix_missing_locations(rewritten)
+                return self._expr(rewritten, expect)
             if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
                 # s.startswith((a, b)) is a or-chain of scalar calls; the empty
                 # tuple is constant False per CPython.

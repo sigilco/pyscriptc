@@ -300,3 +300,19 @@ def test_equality_and_membership(tmp_path: Path) -> None:
             f"print('{CAFE}' in 'x{CAFE}y')",
         ],
     )
+
+
+def test_split_maxsplit_keyword_byte_identical(tmp_path: Path) -> None:
+    # split(sep, maxsplit=) - the keyword reorders into the positional slot
+    # the lowering already carries; rsplit caps from the right.
+    _diff(
+        tmp_path,
+        "splitkw.py",
+        [
+            's: str = "a,b,c,d"',
+            'print(s.split(",", maxsplit=1))',
+            'print(s.split(sep=",", maxsplit=2))',
+            'print(s.rsplit(",", maxsplit=1))',
+            'print(s.split(","))',
+        ],
+    )
