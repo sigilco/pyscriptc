@@ -1,0 +1,257 @@
+"""Typed-or-dict transparent IR access (R3 migration scaffolding).
+
+One access layer for the migration's middle state: consumers written
+against it read typed `_irnode` records and residual raw-dict nodes
+interchangeably, in the exact spelling the dict IR carries. Every key
+reads through the same absence rules `tirserde._nd_key` owns, so a
+consumer converted to `tacc`/`thas` behaves identically on both tree
+shapes and the boundary can flip without a consumer-side flag day.
+
+When the trees are fully typed this module retires: each `tacc(x, "k")`
+is the attribute read `_nd_key` already documents.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+from pyscriptc._irnode import (
+    F_BARE,
+    F_FROZEN,
+    F_IDENTITY,
+    F_NEGATED,
+    F_RERAISE,
+    F_SET,
+    F_TMARK_COUNTER,
+    F_TMARK_DEFAULTDICT,
+    F_TMARK_HANDLE,
+    F_TMARK_ISLAND,
+    F_TMARK_ORDERED,
+    F_TMARK_VARTUPLE,
+    F_TOPT,
+    F_TSET,
+    P_BOOL,
+    P_NONE,
+)
+
+_ABSENT = object()
+
+_TYPE_FLAG_KEYS = {
+    "optional": F_TOPT,
+    "set": F_TSET,
+    "handle": F_TMARK_HANDLE,
+    "island": F_TMARK_ISLAND,
+    "counter": F_TMARK_COUNTER,
+    "defaultdict": F_TMARK_DEFAULTDICT,
+    "ordered": F_TMARK_ORDERED,
+    "vartuple": F_TMARK_VARTUPLE,
+}
+
+_NODE_FLAG_KEYS = {
+    "negated": F_NEGATED,
+    "set": F_SET,
+    "identity": F_IDENTITY,
+    "reraise": F_RERAISE,
+    "bare": F_BARE,
+    "frozen": F_FROZEN,
+}
+
+
+def _const_value(node: Any) -> Any:
+    """The JSON value the dict IR stores for this const payload."""
+    if node.ptag == P_BOOL:
+        return node.svalue == "true"
+    if node.ptag == P_NONE:
+        return None
+    return node.svalue
+
+
+def _type_key(typ: Any, key: str) -> Any:
+    if key == "kind":
+        return typ.kind
+    if key == "elem":
+        return typ.elem if typ.elem is not None else _ABSENT
+    if key == "key":
+        return typ.key if typ.key is not None else _ABSENT
+    if key == "value":
+        return typ.value if typ.value is not None else _ABSENT
+    if key == "params":
+        return typ.params if typ.params is not None else []
+    if key == "return":
+        return typ.ret if typ.ret is not None else _ABSENT
+    if key == "name":
+        if typ.kind == "class" or (typ.kind in {"typevar", "exc"} and typ.name != ""):
+            return typ.name
+        return _ABSENT
+    if key == "label":
+        return typ.label if typ.label != "" else _ABSENT
+    bit = _TYPE_FLAG_KEYS.get(key)
+    if bit is not None:
+        return True if typ.flags & bit else _ABSENT
+    return _ABSENT
+
+
+def _node_key(node: Any, key: str) -> Any:
+    """One dict-IR key of a typed node: the value, or _ABSENT.
+
+    Mirrors `tirserde._nd_key`; kept local so the migration's consumers
+    never import the serializer.
+    """
+    kind = node.kind
+    if key == "kind":
+        return kind
+    if key == "span":
+        return node.span if node.span is not None else _ABSENT
+    if key == "type":
+        return node.type if node.type is not None else _ABSENT
+    if key == "value":
+        if kind == "const":
+            return _const_value(node)
+        return node.value if node.value is not None else _ABSENT
+    if key == "else":
+        return node.else_ if node.else_ is not None else _ABSENT
+    if key == "tuple":
+        return node.tuple_ if node.tuple_ != "" else _ABSENT
+    if key == "negated":
+        # The dict IR always spells negated on contains.
+        return bool(node.flags & F_NEGATED)
+    bit = _NODE_FLAG_KEYS.get(key)
+    if bit is not None and key != "negated":
+        return True if node.flags & bit else _ABSENT
+    if key == "message":
+        return node.message  # None is a spelled value on raise/excmake.
+    if key == "code":
+        return node.code if node.code != -1 else _ABSENT
+    if key == "format_kwnames":
+        return node.format_kwnames if node.format_kwnames != -1 else _ABSENT
+    if key == "format_style":
+        return node.format_style if node.format_style != "" else _ABSENT
+    if key == "target" and kind == "value":
+        return node.target_node if node.target_node is not None else _ABSENT
+    if key == "container":
+        return node.object if node.object is not None else _ABSENT
+    if key in (
+        "args",
+        "elems",
+        "then",
+        "body",
+        "orelse",
+        "finalbody",
+        "env",
+        "pairs",
+        "handlers",
+        "stub",
+        "thread_stub",
+        "thread",
+        "cause",
+        "payload",
+        "cond",
+        "expr",
+        "object",
+        "callee",
+        "operand",
+        "left",
+        "right",
+        "hay",
+        "needle",
+        "index",
+        "target_node",
+    ):
+        child = getattr(node, key, None)
+        return child if child is not None else _ABSENT
+    # str / int scalars: absent at the empty spelling.
+    text = getattr(node, key, "")
+    if isinstance(text, str):
+        return text if text != "" else _ABSENT
+    return text
+
+
+def _is_type_record(value: Any) -> bool:
+    return hasattr(value, "params") and hasattr(value, "ret") and not hasattr(value, "span")
+
+
+def _small_record_key(node: Any, key: str) -> Any:
+    """A key of a small record (Pair, EnvItem, Handler, Stub, ThreadMeta,
+    Span): the field of the same name, with the flag-word spellings the
+    dict IR carries on handlers."""
+    if key in ("bare", "star") and hasattr(node, "flags"):
+        bit = F_BARE if key == "bare" else 64  # F_STAR
+        return True if node.flags & bit else _ABSENT
+    if key == "codes" and hasattr(node, "codes"):
+        # The with-open/io close handlers spell no "codes" key at all; the
+        # try spelling carries the empty list. None marks the absence.
+        return node.codes if node.codes is not None else _ABSENT
+    val = getattr(node, key, _ABSENT)
+    # The dict spelling omits empty str scalars and empty-string defaults.
+    if isinstance(val, str) and val == "":
+        return _ABSENT
+    return val
+
+
+def tacc(node: Any, key: str) -> Any:
+    """`node[key]` in the dict-IR spelling, on typed records or raw dicts.
+
+    Raises KeyError where the dict access would: a key the kind does not
+    carry. Children come back typed, so chained access stays in this
+    module.
+    """
+    if isinstance(node, dict):
+        return node[key]
+    if _is_type_record(node):
+        val = _type_key(node, key)
+    elif not hasattr(node, "kind"):
+        val = _small_record_key(node, key)
+    else:
+        val = _node_key(node, key)
+    if val is _ABSENT:
+        raise KeyError(key)
+    return val
+
+
+def tget(node: Any, key: str, default: Any = None) -> Any:
+    """`node.get(key, default)` in the dict-IR spelling."""
+    if isinstance(node, dict):
+        return node.get(key, default)
+    if _is_type_record(node):
+        val = _type_key(node, key)
+    elif not hasattr(node, "kind"):
+        val = _small_record_key(node, key)
+    else:
+        val = _node_key(node, key)
+    return default if val is _ABSENT else val
+
+
+def thas(node: Any, key: str) -> bool:
+    """`key in node` in the dict-IR spelling."""
+    if isinstance(node, dict):
+        return key in node
+    if _is_type_record(node):
+        return _type_key(node, key) is not _ABSENT
+    if not hasattr(node, "kind"):
+        return _small_record_key(node, key) is not _ABSENT
+    return _node_key(node, key) is not _ABSENT
+
+
+def tisnode(value: Any) -> bool:
+    """The walker test: a dict-IR node or a typed record (not a list/scalar)."""
+    return isinstance(value, dict) or hasattr(value, "kind") or hasattr(value, "body") and hasattr(value, "exc")
+
+
+# dataclass field name -> dict-IR key spelling exceptions
+_FIELD_KEYS = {"else_": "else", "tuple_": "tuple"}
+
+
+def titems(node: Any) -> Any:
+    """(key, value) pairs of a node in the dict spelling, for structural
+    walks. Dicts pass through; typed records yield their carried fields
+    (None/empty spellings skipped, matching what the dict omits)."""
+    if isinstance(node, dict):
+        return list(node.items())
+    out: list[tuple[str, Any]] = []
+    for fname in node.__dataclass_fields__:
+        value = getattr(node, fname)
+        if value is None or value == "" or value == 0:
+            continue
+        key = _FIELD_KEYS.get(fname, fname)
+        out.append((key, value))
+    return out

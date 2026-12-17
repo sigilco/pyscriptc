@@ -55,6 +55,9 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from pyscriptc.tacc import tacc, thas, tisnode, titems
+from pyscriptc.tirserde import dict_to_node
+
 from pyscriptc.mir import (
     MIR_ADDD,
     MIR_ADDW,
@@ -318,26 +321,26 @@ def supported_type(typ: Dict[str, Any]) -> bool:
     `tuple_N_*` unpacking classes and user classes whose constructor
     arguments and fields stay in the slice.
     """
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     if kind in ("int", "float", "bool", "str"):
         return True
     if kind == "class":
-        return "name" in typ
+        return thas(typ, "name")
     if kind == "dict":
-        key: Dict[str, Any] = typ["key"]
-        value: Dict[str, Any] = typ["value"]
-        kkind: str = key["kind"]
+        key: Dict[str, Any] = tacc(typ, "key")
+        value: Dict[str, Any] = tacc(typ, "value")
+        kkind: str = tacc(key, "kind")
         return kkind in ("int", "str") and supported_type(value)
     if kind != "list":
         return False
-    return _supported_seq_elem(typ["elem"])
+    return _supported_seq_elem(tacc(typ, "elem"))
 
 
 def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
     """The element types a sequence value may carry: int, float and str
     at the leaves, and lists of those recursively (the ABI is one pointer
     tag either way; the element semantics stay in HIR)."""
-    ekind: str = elem["kind"]
+    ekind: str = tacc(elem, "kind")
     if ekind in ("int", "float", "str", "bool"):
         return True
     if ekind == "list":
@@ -346,12 +349,12 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
 
 
 def _is_supported_list(typ: Dict[str, Any]) -> bool:
-    tkind: str = typ["kind"]
+    tkind: str = tacc(typ, "kind")
     return tkind == "list" and supported_type(typ)
 
 
 def _is_supported_class(typ: Dict[str, Any]) -> bool:
-    tkind: str = typ["kind"]
+    tkind: str = tacc(typ, "kind")
     return tkind == "class" and supported_type(typ)
 
 
@@ -363,7 +366,7 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
     slice does not emit here, `none` fields are placeholder bytes, and
     the pointer containers stay out until their own slice lands.
     """
-    fkind: str = typ["kind"]
+    fkind: str = tacc(typ, "kind")
     if fkind in ("int", "float", "bool"):
         return True
     if fkind == "class":
@@ -373,96 +376,96 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
 
 def supported_expr(expr: Dict[str, Any]) -> bool:
     """The slice test for one expression node, recursive over its children."""
-    kind: str = expr["kind"]
+    kind: str = tacc(expr, "kind")
     if kind not in _EXPR_KINDS:
         return False
     if kind == "call":
         return _supported_call(expr)
     if kind == "const":
-        typ: Dict[str, Any] = expr["type"]
-        tkind: str = typ["kind"]
+        typ: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(typ, "kind")
         if tkind not in ("int", "float", "bool", "str"):
             return False
         if tkind == "int":
-            raw: str = expr["value"]
+            raw: str = tacc(expr, "value")
             if not _fits_i64(int(raw)):
                 return False
         return True
     if kind == "name":
-        return supported_type(expr["type"])
+        return supported_type(tacc(expr, "type"))
     if kind == "list":
-        if not _is_supported_list(expr["type"]):
+        if not _is_supported_list(tacc(expr, "type")):
             return False
-        elems: list[Dict[str, Any]] = expr["elems"]
+        elems: list[Dict[str, Any]] = tacc(expr, "elems")
         for elem in elems:
             if not supported_expr(elem):
                 return False
         return True
     if kind == "dict":
-        if not supported_type(expr["type"]):
+        if not supported_type(tacc(expr, "type")):
             return False
-        pairs: list[Dict[str, Any]] = expr["pairs"]
+        pairs: list[Dict[str, Any]] = tacc(expr, "pairs")
         for pair in pairs:
-            if not supported_expr(pair["key"]) or not supported_expr(pair["value"]):
+            if not supported_expr(tacc(pair, "key")) or not supported_expr(tacc(pair, "value")):
                 return False
         return True
     if kind == "subscript":
-        value: Dict[str, Any] = expr["value"]
-        index: Dict[str, Any] = expr["index"]
-        vkind: str = _type_kind(value["type"])
+        value: Dict[str, Any] = tacc(expr, "value")
+        index: Dict[str, Any] = tacc(expr, "index")
+        vkind: str = _type_kind(tacc(value, "type"))
         if vkind == "str":
             # `s[i]`: the direct path's `ps_str_get` buffer-out call; the
             # index must be an int and the result a one-character str.
-            itype: Dict[str, Any] = index["type"]
-            ikind: str = itype["kind"]
+            itype: Dict[str, Any] = tacc(index, "type")
+            ikind: str = tacc(itype, "kind")
             if ikind != "int":
                 return False
-            rtype: Dict[str, Any] = expr["type"]
-            rkind: str = rtype["kind"]
+            rtype: Dict[str, Any] = tacc(expr, "type")
+            rkind: str = tacc(rtype, "kind")
             if rkind != "str":
                 return False
             return supported_expr(value) and supported_expr(index)
         if vkind == "dict":
             # A dict load: the key kind must match the dict's key type
             # and the loaded value must stay inside the slice's types.
-            vtype: Dict[str, Any] = value["type"]
+            vtype: Dict[str, Any] = tacc(value, "type")
             if not supported_type(vtype):
                 return False
-            if _type_kind(index["type"]) != _type_kind(vtype["key"]):
+            if _type_kind(tacc(index, "type")) != _type_kind(tacc(vtype, "key")):
                 return False
-            if not supported_type(expr["type"]):
+            if not supported_type(tacc(expr, "type")):
                 return False
             return supported_expr(value) and supported_expr(index)
-        if not _is_supported_list(value["type"]):
+        if not _is_supported_list(tacc(value, "type")):
             return False
-        itype = index["type"]
-        ikind = itype["kind"]
+        itype = tacc(index, "type")
+        ikind = tacc(itype, "kind")
         if ikind != "int":
             return False
         return supported_expr(value) and supported_expr(index)
     if kind == "attr":
         # A field read off a tuple-class value: the object must be an
         # in-slice class and the field's type one the attr ops carry.
-        value = expr["value"]
-        vtyp: Dict[str, Any] = value["type"]
+        value = tacc(expr, "value")
+        vtyp: Dict[str, Any] = tacc(value, "type")
         if not _is_supported_class(vtyp):
             return False
-        if not _supported_field_type(expr["type"]):
+        if not _supported_field_type(tacc(expr, "type")):
             return False
         return supported_expr(value)
     if kind == "unary":
-        typ = expr["type"]
-        tkind = typ["kind"]
+        typ = tacc(expr, "type")
+        tkind = tacc(typ, "kind")
         if tkind not in ("int", "float", "bool"):
             return False
-        op: str = expr["op"]
+        op: str = tacc(expr, "op")
         if op == "not":
-            return tkind == "bool" and supported_expr(expr["operand"])
+            return tkind == "bool" and supported_expr(tacc(expr, "operand"))
         if op == "~":
-            return tkind == "int" and supported_expr(expr["operand"])
+            return tkind == "int" and supported_expr(tacc(expr, "operand"))
         if op != "-":
             return False
-        return tkind in ("int", "float") and supported_expr(expr["operand"])
+        return tkind in ("int", "float") and supported_expr(tacc(expr, "operand"))
     if kind == "binary":
         return _supported_binary(expr)
     if kind == "compare":
@@ -482,16 +485,16 @@ def _supported_cast(expr: Dict[str, Any]) -> bool:
     operand must be an in-slice int and the result a float. Anything
     else stays outside.
     """
-    op: str = expr["op"]
+    op: str = tacc(expr, "op")
     if op != "int_to_float":
         return False
-    typ: Dict[str, Any] = expr["type"]
-    tkind: str = typ["kind"]
+    typ: Dict[str, Any] = tacc(expr, "type")
+    tkind: str = tacc(typ, "kind")
     if tkind != "float":
         return False
-    value: Dict[str, Any] = expr["value"]
-    vtyp: Dict[str, Any] = value["type"]
-    vkind: str = vtyp["kind"]
+    value: Dict[str, Any] = tacc(expr, "value")
+    vtyp: Dict[str, Any] = tacc(value, "type")
+    vkind: str = tacc(vtyp, "kind")
     if vkind != "int":
         return False
     return supported_expr(value)
@@ -505,23 +508,23 @@ def _supported_print(expr: Dict[str, Any]) -> bool:
     the builtin's name, the kwargs are out (the sep/end walk is not in
     the slice), and every argument is a scalar or str in the slice.
     """
-    etype: Dict[str, Any] = expr["type"]
-    ekind: str = etype["kind"]
+    etype: Dict[str, Any] = tacc(expr, "type")
+    ekind: str = tacc(etype, "kind")
     if ekind != "none":
         return False
-    if "sep" in expr or "end" in expr:
+    if thas(expr, "sep") or thas(expr, "end"):
         return False
-    if "file" in expr:
-        stream: str = expr["file"]
+    if thas(expr, "file"):
+        stream: str = tacc(expr, "file")
         if stream != "stdout":
             # `file=sys.stderr` rides the expr as the stream tag; the
             # slice emits stdout only, so anything but the default
             # stream stays out.
             return False
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     for arg in args:
-        atyp: Dict[str, Any] = arg["type"]
-        akind: str = atyp["kind"]
+        atyp: Dict[str, Any] = tacc(arg, "type")
+        akind: str = tacc(atyp, "kind")
         if akind not in ("int", "float", "bool", "str"):
             return False
         if not supported_expr(arg):
@@ -545,13 +548,13 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
     `MIR_INITCALL` form). Everything else (other builtins, other module
     members, methods, value callees) stays outside.
     """
-    callee: Dict[str, Any] = expr["callee"]
-    ckind: str = callee["kind"]
+    callee: Dict[str, Any] = tacc(expr, "callee")
+    ckind: str = tacc(callee, "kind")
     if ckind == "value":
         # A call through a variable target carries `target`, not `name`,
         # and is outside the slice either way.
         return False
-    cname: str = callee["name"]
+    cname: str = tacc(callee, "name")
     # The str builtins admit first; a `len` of a list falls through to
     # the list arm below, and the `builtins` module's bin/hex/oct admit
     # before `list.append`'s own arm (`builtins.int` rides the rt-call
@@ -559,14 +562,14 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
     if ckind == "builtin" and _supported_builtin_call(cname, expr):
         return True
     if ckind == "module":
-        bmodule: str = callee["module"]
+        bmodule: str = tacc(callee, "module")
         if bmodule == "builtins" and _supported_module_call(expr):
             return True
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if ckind == "function":
         for arg in args:
-            atyp: Dict[str, Any] = arg["type"]
-            akind: str = atyp["kind"]
+            atyp: Dict[str, Any] = tacc(arg, "type")
+            akind: str = tacc(atyp, "kind")
             if (
                 akind not in ("int", "float", "bool", "str")
                 and not _is_supported_list(atyp)
@@ -583,8 +586,8 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
         # after the call). Every other class call is the user-class
         # constructor (`MIR_INITCALL`): each argument must be in the
         # slice and the result a class value.
-        cname: str = callee["name"]
-        rtype: Dict[str, Any] = expr["type"]
+        cname: str = tacc(callee, "name")
+        rtype: Dict[str, Any] = tacc(expr, "type")
         if not _is_supported_class(rtype):
             return False
         if cname.startswith("tuple_"):
@@ -596,39 +599,39 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
     if ckind == "method":
         return _supported_method_call(callee, expr)
     if ckind == "builtin":
-        cname: str = callee["name"]
+        cname: str = tacc(callee, "name")
         if cname == "print":
             return _supported_print(expr)
         if cname == "len" and len(args) == 1:
             arg: Dict[str, Any] = args[0]
-            atype: Dict[str, Any] = arg["type"]
+            atype: Dict[str, Any] = tacc(arg, "type")
             ak: str = _type_kind(atype)
             if _is_supported_list(atype) or (ak == "dict" and supported_type(atype)):
                 return supported_expr(arg)
             return False
         return False
     if ckind == "module":
-        cmodule: str = callee["module"]
-        mname: str = callee["name"]
+        cmodule: str = tacc(callee, "module")
+        mname: str = tacc(callee, "name")
         if cmodule == "builtins" and mname == "list.append":
-            symbol: str = expr["symbol"]
+            symbol: str = tacc(expr, "symbol")
             if symbol == "ps_list_push" and len(args) == 2:
                 seq_arg: Dict[str, Any] = args[0]
                 elem_arg: Dict[str, Any] = args[1]
                 return (
-                    _is_supported_list(seq_arg["type"])
-                    and supported_type(elem_arg["type"])
+                    _is_supported_list(tacc(seq_arg, "type"))
+                    and supported_type(tacc(elem_arg, "type"))
                     and supported_expr(seq_arg)
                     and supported_expr(elem_arg)
                 )
         if cmodule == "builtins" and mname == "dict.keys" and len(args) == 1:
             arg: Dict[str, Any] = args[0]
-            atype: Dict[str, Any] = arg["type"]
+            atype: Dict[str, Any] = tacc(arg, "type")
             if (
                 _type_kind(atype) == "dict"
                 and supported_type(atype)
-                and _is_supported_list(expr["type"])
-                and "symbol" in expr
+                and _is_supported_list(tacc(expr, "type"))
+                and thas(expr, "symbol")
                 and _expr_symbol(expr) == "ps_dict_keys"
                 and supported_expr(arg)
             ):
@@ -657,32 +660,32 @@ def _supported_container_repr(expr: Dict[str, Any]) -> bool:
     a byte size, so the element type rides the call as text), the int
     const `is_set` tag on the seq form, and a str result.
     """
-    if "symbol" not in expr:
+    if not thas(expr, "symbol"):
         return False
     symbol: str = _expr_symbol(expr)
-    args: list[Dict[str, Any]] = expr["args"]
-    if _type_kind(expr["type"]) != "str":
+    args: list[Dict[str, Any]] = tacc(expr, "args")
+    if _type_kind(tacc(expr, "type")) != "str":
         return False
     if symbol == "ps_seq_repr":
         if len(args) != 3:
             return False
         first: Dict[str, Any] = args[0]
-        if _type_kind(first["type"]) != "list":
+        if _type_kind(tacc(first, "type")) != "list":
             return False
         spec_arg, tag_args = args[1], args[2:]
     elif symbol == "ps_map_repr":
         if len(args) != 2:
             return False
         first = args[0]
-        if _type_kind(first["type"]) != "dict":
+        if _type_kind(tacc(first, "type")) != "dict":
             return False
         spec_arg, tag_args = args[1], args[1:1]
     else:
         return False
-    if spec_arg["kind"] != "const" or _type_kind(spec_arg["type"]) != "str":
+    if tacc(spec_arg, "kind") != "const" or _type_kind(tacc(spec_arg, "type")) != "str":
         return False
     for tag_arg in tag_args:
-        if tag_arg["kind"] != "const" or _type_kind(tag_arg["type"]) != "int":
+        if tacc(tag_arg, "kind") != "const" or _type_kind(tacc(tag_arg, "type")) != "int":
             return False
     return supported_expr(first)
 
@@ -695,32 +698,32 @@ def _supported_format(expr: Dict[str, Any]) -> bool:
     covers those two kinds), no keyword names and a str result. The
     style rides the call marker since MIR carries no expr payload.
     """
-    if "symbol" not in expr or _expr_symbol(expr) != "ps_str_format":
+    if not thas(expr, "symbol") or _expr_symbol(expr) != "ps_str_format":
         return False
-    if "format_kwnames" in expr:
-        nkw: int = expr["format_kwnames"]
+    if thas(expr, "format_kwnames"):
+        nkw: int = tacc(expr, "format_kwnames")
         if nkw != 0:
             return False
     style: str = "percent"
-    if "format_style" in expr:
+    if thas(expr, "format_style"):
         style = _opt_str(expr, "format_style")
     if style != "percent" and style != "dot":
         return False
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if len(args) < 2:
         return False
     fmt_arg: Dict[str, Any] = args[0]
-    if _type_kind(fmt_arg["type"]) != "str":
+    if _type_kind(tacc(fmt_arg, "type")) != "str":
         return False
     if not supported_expr(fmt_arg):
         return False
     for arg in args[1:]:
-        akind: str = _type_kind(arg["type"])
+        akind: str = _type_kind(tacc(arg, "type"))
         if akind != "int" and akind != "float":
             return False
         if not supported_expr(arg):
             return False
-    return _type_kind(expr["type"]) == "str"
+    return _type_kind(tacc(expr, "type")) == "str"
 
 
 def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool:
@@ -732,10 +735,10 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
     and an optional int maxsplit, with a `list[str]` result. Every
     other method stays outside.
     """
-    if "receiver" not in callee or callee["receiver"] != "str":
+    if not thas(callee, "receiver") or tacc(callee, "receiver") != "str":
         return False
-    name: str = callee["name"]
-    args: list[Dict[str, Any]] = expr["args"]
+    name: str = tacc(callee, "name")
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
     if name != "join":
@@ -744,12 +747,12 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         return False
     sep: Dict[str, Any] = args[0]
     seq: Dict[str, Any] = args[1]
-    if _type_kind(sep["type"]) != "str":
+    if _type_kind(tacc(sep, "type")) != "str":
         return False
-    seq_type: Dict[str, Any] = seq["type"]
-    if _type_kind(seq_type) != "list" or _type_kind(seq_type["elem"]) != "str":
+    seq_type: Dict[str, Any] = tacc(seq, "type")
+    if _type_kind(seq_type) != "list" or _type_kind(tacc(seq_type, "elem")) != "str":
         return False
-    if _type_kind(expr["type"]) != "str":
+    if _type_kind(tacc(expr, "type")) != "str":
         return False
     return supported_expr(sep) and supported_expr(seq)
 
@@ -761,46 +764,46 @@ def _supported_str_split(expr: Dict[str, Any]) -> bool:
     separator and `args[2]` the optional int maxsplit, the arities the
     direct `ps_str_split_m` arm renders. The result is `list[str]`.
     """
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if len(args) < 1 or len(args) > 3:
         return False
     recv: Dict[str, Any] = args[0]
-    if _type_kind(recv["type"]) != "str" or not supported_expr(recv):
+    if _type_kind(tacc(recv, "type")) != "str" or not supported_expr(recv):
         return False
-    rtype: Dict[str, Any] = expr["type"]
-    if _type_kind(rtype) != "list" or _type_kind(rtype["elem"]) != "str":
+    rtype: Dict[str, Any] = tacc(expr, "type")
+    if _type_kind(rtype) != "list" or _type_kind(tacc(rtype, "elem")) != "str":
         return False
     if len(args) >= 2:
         sep: Dict[str, Any] = args[1]
-        if _type_kind(sep["type"]) != "str" or not supported_expr(sep):
+        if _type_kind(tacc(sep, "type")) != "str" or not supported_expr(sep):
             return False
     if len(args) == 3:
         maxsplit: Dict[str, Any] = args[2]
-        if _type_kind(maxsplit["type"]) != "int" or not supported_expr(maxsplit):
+        if _type_kind(tacc(maxsplit, "type")) != "int" or not supported_expr(maxsplit):
             return False
     return True
 
 
 def _opt_str(expr: Dict[str, Any], key: str) -> str:
     """An optional str payload on an expr record; `""` when absent."""
-    if key not in expr:
+    if not thas(expr, key):
         return ""
-    val: str = expr[key]
+    val: str = tacc(expr, key)
     return val
 
 
 def _expr_symbol(expr: Dict[str, Any]) -> str:
     """The `symbol` payload of a call expr; `""` when the key is absent."""
-    if "symbol" not in expr:
+    if not thas(expr, "symbol"):
         return ""
-    symbol: str = expr["symbol"]
+    symbol: str = tacc(expr, "symbol")
     return symbol
 
 
 def _type_kind(typ: Dict[str, Any]) -> str:
     """The `kind` string of an IR type record; the record binds to a
     concrete container first so the element read stays typed."""
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     return kind
 
 
@@ -813,49 +816,49 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
     carries a `symbol`. The argument and result types must stay inside
     the scalar/list slice; everything else stays outside.
     """
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if cmodule == "math" and mname == "sqrt":
         # `math.sqrt` is not an `_abi_call`, so the IR carries no symbol;
         # the emitter's `_emit_math` spells `ps_math_sqrt` for it.
-        if "symbol" in expr:
+        if thas(expr, "symbol"):
             return False
-        if len(args) != 1 or _type_kind(expr["type"]) != "float":
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) != "float":
             return False
         arg: Dict[str, Any] = args[0]
-        return _type_kind(arg["type"]) == "float" and supported_expr(arg)
-    if "symbol" not in expr:
+        return _type_kind(tacc(arg, "type")) == "float" and supported_expr(arg)
+    if not thas(expr, "symbol"):
         return False
-    symbol: str = expr["symbol"]
+    symbol: str = tacc(expr, "symbol")
     if cmodule == "builtins" and mname == "sum":
         if symbol != "ps_sum_i64" and symbol != "ps_sum_f64":
             return False
-        if len(args) != 1 or _type_kind(expr["type"]) not in ("int", "float"):
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) not in ("int", "float"):
             return False
         sum_arg: Dict[str, Any] = args[0]
-        return _is_supported_list(sum_arg["type"]) and supported_expr(sum_arg)
+        return _is_supported_list(tacc(sum_arg, "type")) and supported_expr(sum_arg)
     if cmodule == "builtins" and mname == "repeat":
         if symbol != "ps_seq_repeat" or len(args) != 2:
             return False
-        if not _is_supported_list(expr["type"]):
+        if not _is_supported_list(tacc(expr, "type")):
             return False
         seq_arg: Dict[str, Any] = args[0]
         count_arg: Dict[str, Any] = args[1]
         return (
-            _is_supported_list(seq_arg["type"])
-            and _type_kind(count_arg["type"]) == "int"
+            _is_supported_list(tacc(seq_arg, "type"))
+            and _type_kind(tacc(count_arg, "type")) == "int"
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
-    if cmodule == "builtins" and mname == "int" and _type_kind(expr["type"]) == "int":
+    if cmodule == "builtins" and mname == "int" and _type_kind(tacc(expr, "type")) == "int":
         if symbol == "ps_int_from_bytes" and len(args) == 1:
             text_arg: Dict[str, Any] = args[0]
-            return _type_kind(text_arg["type"]) == "str" and supported_expr(text_arg)
+            return _type_kind(tacc(text_arg, "type")) == "str" and supported_expr(text_arg)
         if symbol == "ps_int_from_base" and len(args) == 2:
             first: Dict[str, Any] = args[0]
             second: Dict[str, Any] = args[1]
             return (
-                _type_kind(first["type"]) == "str"
-                and _type_kind(second["type"]) == "int"
+                _type_kind(tacc(first, "type")) == "str"
+                and _type_kind(tacc(second, "type")) == "int"
                 and supported_expr(first)
                 and supported_expr(second)
             )
@@ -869,16 +872,16 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         if len(args) != 1:
             return False
-        rkind: str = _type_kind(expr["type"])
+        rkind: str = _type_kind(tacc(expr, "type"))
         if symbol == "ps_global_get_i64":
             if rkind != "int":
                 return False
         elif rkind in ("int", "float", "bool", "str", "none"):
             return False
-        if not supported_type(expr["type"]):
+        if not supported_type(tacc(expr, "type")):
             return False
         key_arg: Dict[str, Any] = args[0]
-        return _type_kind(key_arg["type"]) == "str" and supported_expr(key_arg)
+        return _type_kind(tacc(key_arg, "type")) == "str" and supported_expr(key_arg)
     return False
 
 
@@ -890,8 +893,8 @@ def _rt_args_order_ok(args: list[Dict[str, Any]]) -> bool:
     items: list[Dict[str, Any]] = args
     seen: bool = False
     for arg in items:
-        akind: str = arg["kind"]
-        atype: Dict[str, Any] = arg["type"]
+        akind: str = tacc(arg, "kind")
+        atype: Dict[str, Any] = tacc(arg, "type")
         if seen and akind != "const":
             return False
         if akind == "const" and _type_kind(atype) == "str":
@@ -909,9 +912,9 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     """
     if cmodule == "math" and mname == "sqrt":
         return "ps_math_sqrt"
-    if "symbol" not in expr:
+    if not thas(expr, "symbol"):
         return ""
-    symbol: str = expr["symbol"]
+    symbol: str = tacc(expr, "symbol")
     if cmodule == "builtins" and mname == "sum":
         return symbol
     if cmodule == "builtins" and mname == "repeat":
@@ -946,12 +949,12 @@ _MODULE_CALL_RESULTS = {"bin": "str", "hex": "str", "oct": "str", "chr": "str", 
 
 def _supported_builtin_call(name: str, expr: Dict[str, Any]) -> bool:
     """The slice test for one admitted builtin call (`len`/`str`/`int`)."""
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if len(args) != 1:
         return False
     arg: Dict[str, Any] = args[0]
-    atyp: Dict[str, Any] = arg["type"]
-    akind: str = atyp["kind"]
+    atyp: Dict[str, Any] = tacc(arg, "type")
+    akind: str = tacc(atyp, "kind")
     if f"{name}:{akind}" not in _BUILTIN_CALL_ARGS:
         return False
     return supported_expr(arg)
@@ -963,29 +966,29 @@ def _supported_module_call(expr: Dict[str, Any]) -> bool:
     The abi path needs the runtime symbol the IR resolved onto the call
     record; without it there is no spelling to emit.
     """
-    callee: Dict[str, Any] = expr["callee"]
-    name: str = callee["name"]
-    if "symbol" not in expr:
+    callee: Dict[str, Any] = tacc(expr, "callee")
+    name: str = tacc(callee, "name")
+    if not thas(expr, "symbol"):
         return False
-    args: list[Dict[str, Any]] = expr["args"]
+    args: list[Dict[str, Any]] = tacc(expr, "args")
     if len(args) != 1:
         return False
     arg: Dict[str, Any] = args[0]
-    atyp: Dict[str, Any] = arg["type"]
-    akind: str = atyp["kind"]
+    atyp: Dict[str, Any] = tacc(arg, "type")
+    akind: str = tacc(atyp, "kind")
     if f"{name}:{akind}" not in _MODULE_CALL_ARGS:
         return False
     expected: str = _MODULE_CALL_RESULTS[name]
-    rkind: str = _type_kind(expr["type"])
+    rkind: str = _type_kind(tacc(expr, "type"))
     if rkind != expected:
         return False
     return supported_expr(arg)
 
 
 def _supported_binary(expr: Dict[str, Any]) -> bool:
-    typ: Dict[str, Any] = expr["type"]
-    tkind: str = typ["kind"]
-    op: str = expr["op"]
+    typ: Dict[str, Any] = tacc(expr, "type")
+    tkind: str = tacc(typ, "kind")
+    op: str = tacc(expr, "op")
     if tkind == "str":
         if op != "+":
             return False
@@ -999,27 +1002,27 @@ def _supported_binary(expr: Dict[str, Any]) -> bool:
         pass
     else:
         return False
-    left: Dict[str, Any] = expr["left"]
-    ltyp: Dict[str, Any] = left["type"]
-    lkind: str = ltyp["kind"]
+    left: Dict[str, Any] = tacc(expr, "left")
+    ltyp: Dict[str, Any] = tacc(left, "type")
+    lkind: str = tacc(ltyp, "kind")
     if lkind not in ("int", "float", "bool", "str"):
         return False
-    right: Dict[str, Any] = expr["right"]
-    rtyp: Dict[str, Any] = right["type"]
-    rkind: str = rtyp["kind"]
+    right: Dict[str, Any] = tacc(expr, "right")
+    rtyp: Dict[str, Any] = tacc(right, "type")
+    rkind: str = tacc(rtyp, "kind")
     if lkind != rkind:
         return False
     return supported_expr(left) and supported_expr(right)
 
 
 def _supported_compare(expr: Dict[str, Any]) -> bool:
-    op: str = expr["op"]
-    left: Dict[str, Any] = expr["left"]
-    ltyp: Dict[str, Any] = left["type"]
-    lkind: str = ltyp["kind"]
-    right: Dict[str, Any] = expr["right"]
-    rtyp: Dict[str, Any] = right["type"]
-    rkind: str = rtyp["kind"]
+    op: str = tacc(expr, "op")
+    left: Dict[str, Any] = tacc(expr, "left")
+    ltyp: Dict[str, Any] = tacc(left, "type")
+    lkind: str = tacc(ltyp, "kind")
+    right: Dict[str, Any] = tacc(expr, "right")
+    rtyp: Dict[str, Any] = tacc(right, "type")
+    rkind: str = tacc(rtyp, "kind")
     if lkind != rkind:
         return False
     if lkind == "str":
@@ -1041,22 +1044,22 @@ def _supported_contains(expr: Dict[str, Any]) -> bool:
     Only the str hay/needle pair lowers: the direct path's
     `ps_str_find` sequence is the one the MIR helper copy renders.
     """
-    typ: Dict[str, Any] = expr["type"]
-    tkind: str = typ["kind"]
+    typ: Dict[str, Any] = tacc(expr, "type")
+    tkind: str = tacc(typ, "kind")
     if tkind != "bool":
         return False
-    hay: Dict[str, Any] = expr["hay"]
-    needle: Dict[str, Any] = expr["needle"]
-    haytype: Dict[str, Any] = hay["type"]
-    haykind: str = haytype["kind"]
-    ntype: Dict[str, Any] = needle["type"]
-    nkind: str = ntype["kind"]
+    hay: Dict[str, Any] = tacc(expr, "hay")
+    needle: Dict[str, Any] = tacc(expr, "needle")
+    haytype: Dict[str, Any] = tacc(hay, "type")
+    haykind: str = tacc(haytype, "kind")
+    ntype: Dict[str, Any] = tacc(needle, "type")
+    nkind: str = tacc(ntype, "kind")
     if haykind == "dict":
         # A dict membership test: the needle kind must match the dict's
         # key type and the dict type must stay inside the slice.
         if not supported_type(haytype):
             return False
-        if nkind != _type_kind(haytype["key"]):
+        if nkind != _type_kind(tacc(haytype, "key")):
             return False
         return supported_expr(hay) and supported_expr(needle)
     if haykind != "str" or nkind != "str":
@@ -1066,7 +1069,7 @@ def _supported_contains(expr: Dict[str, Any]) -> bool:
 
 def supported_stmt(stmt: Dict[str, Any]) -> bool:
     """The slice test for one statement, recursive into nested bodies."""
-    kind: str = stmt["kind"]
+    kind: str = tacc(stmt, "kind")
     if kind not in _STMT_KINDS:
         return False
     if kind == "assign":
@@ -1074,11 +1077,11 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # runtime value): a const or a name read assigns nothing. A
         # None-typed call is the void-call form: it lowers when its callee
         # is in the slice (the module-level callee test runs later).
-        value: Dict[str, Any] = stmt["value"]
-        vtyp: Dict[str, Any] = value["type"]
-        vkind: str = vtyp["kind"]
+        value: Dict[str, Any] = tacc(stmt, "value")
+        vtyp: Dict[str, Any] = tacc(value, "type")
+        vkind: str = tacc(vtyp, "kind")
         if vkind == "none":
-            vnode: str = value["kind"]
+            vnode: str = tacc(value, "kind")
             if vnode == "const" or vnode == "name":
                 return True
             if vnode == "call":
@@ -1095,18 +1098,18 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # discarded, and the MIR lane emits no instruction for a const,
         # so admitting it would drop those lines and shift every later
         # `@ps.str.N` index.
-        expr: Dict[str, Any] = stmt["expr"]
-        etyp: Dict[str, Any] = expr["type"]
-        ekind: str = etyp["kind"]
+        expr: Dict[str, Any] = tacc(stmt, "expr")
+        etyp: Dict[str, Any] = tacc(expr, "type")
+        ekind: str = tacc(etyp, "kind")
         if ekind == "none":
-            enode: str = expr["kind"]
+            enode: str = tacc(expr, "kind")
             if enode == "const":
                 return True
             if enode == "call":
                 return _supported_call(expr)
             return False
         if ekind == "str":
-            str_node: str = expr["kind"]
+            str_node: str = tacc(expr, "kind")
             if str_node == "const":
                 return False
         return supported_expr(expr)
@@ -1115,11 +1118,11 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # skips the None const the IR carries (`return None` and bare
         # `return` lower to the same node). A None-typed call as the
         # returned value is a void call followed by the void ret.
-        rvalue: Dict[str, Any] = stmt["value"]
-        rtyp: Dict[str, Any] = rvalue["type"]
-        rkind: str = rtyp["kind"]
+        rvalue: Dict[str, Any] = tacc(stmt, "value")
+        rtyp: Dict[str, Any] = tacc(rvalue, "type")
+        rkind: str = tacc(rtyp, "kind")
         if rkind == "none":
-            rnode: str = rvalue["kind"]
+            rnode: str = tacc(rvalue, "kind")
             if rnode == "const" or rnode == "name":
                 return True
             if rnode == "call":
@@ -1127,48 +1130,48 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
             return False
         return supported_expr(rvalue)
     if kind == "setitem":
-        container: Dict[str, Any] = stmt["container"]
-        index_node: Dict[str, Any] = stmt["index"]
-        item_value: Dict[str, Any] = stmt["value"]
-        ckind: str = _type_kind(container["type"])
+        container: Dict[str, Any] = tacc(stmt, "container")
+        index_node: Dict[str, Any] = tacc(stmt, "index")
+        item_value: Dict[str, Any] = tacc(stmt, "value")
+        ckind: str = _type_kind(tacc(container, "type"))
         if ckind == "dict":
             # A dict store: the key kind must match the dict's key type
             # and the stored value must stay inside the slice's types.
-            ctype: Dict[str, Any] = container["type"]
+            ctype: Dict[str, Any] = tacc(container, "type")
             if not supported_type(ctype):
                 return False
-            if _type_kind(index_node["type"]) != _type_kind(ctype["key"]):
+            if _type_kind(tacc(index_node, "type")) != _type_kind(tacc(ctype, "key")):
                 return False
-            if not supported_type(item_value["type"]):
+            if not supported_type(tacc(item_value, "type")):
                 return False
             return supported_expr(container) and supported_expr(index_node) and supported_expr(item_value)
-        if not _is_supported_list(container["type"]):
+        if not _is_supported_list(tacc(container, "type")):
             return False
-        itype: Dict[str, Any] = index_node["type"]
-        ikind: str = itype["kind"]
-        if ikind != "int" or not supported_type(item_value["type"]):
+        itype: Dict[str, Any] = tacc(index_node, "type")
+        ikind: str = tacc(itype, "kind")
+        if ikind != "int" or not supported_type(tacc(item_value, "type")):
             return False
         return supported_expr(container) and supported_expr(index_node) and supported_expr(item_value)
     if kind == "setattr":
         # A field write on a tuple-class value: the object must be an
         # in-slice class and the stored value's type one the attr ops
         # carry (the field record's type matches it; the IR verified).
-        object_node: Dict[str, Any] = stmt["object"]
-        otyp: Dict[str, Any] = object_node["type"]
+        object_node: Dict[str, Any] = tacc(stmt, "object")
+        otyp: Dict[str, Any] = tacc(object_node, "type")
         if not _is_supported_class(otyp):
             return False
-        value_node: Dict[str, Any] = stmt["value"]
-        if not _supported_field_type(value_node["type"]):
+        value_node: Dict[str, Any] = tacc(stmt, "value")
+        if not _supported_field_type(tacc(value_node, "type")):
             return False
         return supported_expr(object_node) and supported_expr(value_node)
     if kind == "if":
-        if not supported_expr(stmt["cond"]):
+        if not supported_expr(tacc(stmt, "cond")):
             return False
-        then_body: list[Dict[str, Any]] = stmt["then"]
+        then_body: list[Dict[str, Any]] = tacc(stmt, "then")
         for s in then_body:
             if not supported_stmt(s):
                 return False
-        else_body: list[Dict[str, Any]] = stmt["else"]
+        else_body: list[Dict[str, Any]] = tacc(stmt, "else")
         for s in else_body:
             if not supported_stmt(s):
                 return False
@@ -1179,9 +1182,9 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # is leaf statements; a `while ... else` stays out of the slice
         # (the desugared shape carries no `orelse` key on the while, so
         # an else on the source loop never reaches this walk).
-        if not supported_expr(stmt["cond"]):
+        if not supported_expr(tacc(stmt, "cond")):
             return False
-        body: list[Dict[str, Any]] = stmt["body"]
+        body: list[Dict[str, Any]] = tacc(stmt, "body")
         for s in body:
             if not supported_stmt(s):
                 return False
@@ -1195,27 +1198,27 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         # present" (`_nd_key` drops a None message/cause and a
         # non-raising reraise), spelled as membership tests to keep `Any`
         # out of the locals.
-        exc: str = stmt["exc"]
+        exc: str = tacc(stmt, "exc")
         if exc != "ValueError" and exc != "AssertionError" and exc != "AttributeError":
             return False
         raw_message: Dict[str, Any] | None = None
-        if "message" in stmt:
-            raw_message = stmt["message"]
+        if thas(stmt, "message"):
+            raw_message = tacc(stmt, "message")
         if raw_message is not None:
             if exc != "AttributeError":
                 return False
-            mnode: str = raw_message["kind"]
-            mtyp: Dict[str, Any] = raw_message["type"]
+            mnode: str = tacc(raw_message, "kind")
+            mtyp: Dict[str, Any] = tacc(raw_message, "type")
             if mnode != "const" or _type_kind(mtyp) != "str":
                 return False
         elif exc == "AttributeError":
             return False
-        if "cause" in stmt:
-            cause: Dict[str, Any] | None = stmt["cause"]
+        if thas(stmt, "cause"):
+            cause: Dict[str, Any] | None = tacc(stmt, "cause")
             if cause is not None:
                 return False
-        if "reraise" in stmt:
-            reraise: bool = stmt["reraise"]
+        if thas(stmt, "reraise"):
+            reraise: bool = tacc(stmt, "reraise")
             if reraise:
                 return False
         return True
@@ -1240,7 +1243,7 @@ def supported_stmt(stmt: Dict[str, Any]) -> bool:
         if orelse_body:
             return False
         for flag in ("brk", "cont"):
-            if flag in stmt and stmt[flag] is not None:
+            if thas(stmt, flag) and tacc(stmt, flag) is not None:
                 return False
         handlers: list[Dict[str, Any]] = _mir_items(stmt, "handlers")
         for handler in handlers:
@@ -1264,9 +1267,9 @@ def _supported_try_handler(handler: Dict[str, Any]) -> bool:
     fold through `or`. The slice admits exactly one name check and no
     user-code checks.
     """
-    if "bare" in handler and handler["bare"]:
+    if thas(handler, "bare") and tacc(handler, "bare"):
         return False
-    if "excslot" in handler and handler["excslot"] is not None:
+    if thas(handler, "excslot") and tacc(handler, "excslot") is not None:
         return False
     checks: int = 0
     names: list[str] = _mir_items(handler, "exc")
@@ -1283,33 +1286,33 @@ def _supported_try_handler(handler: Dict[str, Any]) -> bool:
 def _mir_items(node: Dict[str, Any], key: str) -> list[Dict[str, Any]]:
     """A list field of an IR record, or [] when absent (the `_items`
     spelling, kept local per the closed import table)."""
-    if key not in node:
+    if not thas(node, key):
         return []
-    items: list[Dict[str, Any]] = node[key]
+    items: list[Dict[str, Any]] = tacc(node, key)
     return items
 
 
 def supported_fn(fn: Dict[str, Any]) -> bool:
     """The slice test for one function: scalar params, scalar or None return, in-slice body."""
-    if "env" in fn:
-        env: str = fn["env"]
+    if thas(fn, "env"):
+        env: str = tacc(fn, "env")
         if env is not None:
             return False
-    rt: Dict[str, Any] = fn["returnType"]
-    rtk: str = rt["kind"]
+    rt: Dict[str, Any] = tacc(fn, "returnType")
+    rtk: str = tacc(rt, "kind")
     if rtk != "none" and not supported_type(rt):
         return False
-    params: list[Dict[str, Any]] = fn["params"]
+    params: list[Dict[str, Any]] = tacc(fn, "params")
     for param in params:
-        if not supported_type(param["type"]):
+        if not supported_type(tacc(param, "type")):
             return False
-    locals_list: list[Dict[str, Any]] = fn["locals"]
+    locals_list: list[Dict[str, Any]] = tacc(fn, "locals")
     for local in locals_list:
-        ltyp: Dict[str, Any] = local["type"]
-        lk: str = ltyp["kind"]
+        ltyp: Dict[str, Any] = tacc(local, "type")
+        lk: str = tacc(ltyp, "kind")
         if lk != "none" and not supported_type(ltyp):
             return False
-    body: list[Dict[str, Any]] = fn["body"]
+    body: list[Dict[str, Any]] = tacc(fn, "body")
     for stmt in body:
         if not supported_stmt(stmt):
             return False
@@ -1332,7 +1335,7 @@ def supported_module_fn(
     """
     if not supported_fn(fn):
         return False
-    body: list[Dict[str, Any]] = fn["body"]
+    body: list[Dict[str, Any]] = tacc(fn, "body")
     return _calls_in_slice(body, callees, module_fns)
 
 
@@ -1355,47 +1358,47 @@ def _calls_in_slice(
 def _calls_in_slice_stmt(
     stmt: Dict[str, Any], callees: Dict[str, Dict[str, Any]], module_fns: Dict[str, Dict[str, Any]]
 ) -> bool:
-    kind: str = stmt["kind"]
+    kind: str = tacc(stmt, "kind")
     if kind == "assign":
-        value: Dict[str, Any] = stmt["value"]
+        value: Dict[str, Any] = tacc(stmt, "value")
         return _calls_in_slice_expr(value, callees, module_fns)
     if kind == "expr":
-        expr: Dict[str, Any] = stmt["expr"]
+        expr: Dict[str, Any] = tacc(stmt, "expr")
         return _calls_in_slice_expr(expr, callees, module_fns)
     if kind == "return":
-        rvalue: Dict[str, Any] = stmt["value"]
+        rvalue: Dict[str, Any] = tacc(stmt, "value")
         return _calls_in_slice_expr(rvalue, callees, module_fns)
     if kind == "setitem":
-        set_container: Dict[str, Any] = stmt["container"]
-        set_index: Dict[str, Any] = stmt["index"]
-        set_value: Dict[str, Any] = stmt["value"]
+        set_container: Dict[str, Any] = tacc(stmt, "container")
+        set_index: Dict[str, Any] = tacc(stmt, "index")
+        set_value: Dict[str, Any] = tacc(stmt, "value")
         if not _calls_in_slice_expr(set_container, callees, module_fns):
             return False
         if not _calls_in_slice_expr(set_index, callees, module_fns):
             return False
         return _calls_in_slice_expr(set_value, callees, module_fns)
     if kind == "setattr":
-        set_object: Dict[str, Any] = stmt["object"]
-        set_value = stmt["value"]
+        set_object: Dict[str, Any] = tacc(stmt, "object")
+        set_value = tacc(stmt, "value")
         if not _calls_in_slice_expr(set_object, callees, module_fns):
             return False
         return _calls_in_slice_expr(set_value, callees, module_fns)
     if kind == "if":
-        if not _calls_in_slice_expr(stmt["cond"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(stmt, "cond"), callees, module_fns):
             return False
-        then_body: list[Dict[str, Any]] = stmt["then"]
+        then_body: list[Dict[str, Any]] = tacc(stmt, "then")
         for s in then_body:
             if not _calls_in_slice_stmt(s, callees, module_fns):
                 return False
-        else_body: list[Dict[str, Any]] = stmt["else"]
+        else_body: list[Dict[str, Any]] = tacc(stmt, "else")
         for s in else_body:
             if not _calls_in_slice_stmt(s, callees, module_fns):
                 return False
         return True
     if kind == "while":
-        if not _calls_in_slice_expr(stmt["cond"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(stmt, "cond"), callees, module_fns):
             return False
-        body: list[Dict[str, Any]] = stmt["body"]
+        body: list[Dict[str, Any]] = tacc(stmt, "body")
         for s in body:
             if not _calls_in_slice_stmt(s, callees, module_fns):
                 return False
@@ -1418,22 +1421,22 @@ def _calls_in_slice_stmt(
 def _calls_in_slice_expr(
     expr: Dict[str, Any], callees: Dict[str, Dict[str, Any]], module_fns: Dict[str, Dict[str, Any]]
 ) -> bool:
-    kind: str = expr["kind"]
+    kind: str = tacc(expr, "kind")
     if kind == "call":
-        callee: Dict[str, Any] = expr["callee"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         for arg in args:
             if not _calls_in_slice_expr(arg, callees, module_fns):
                 return False
-        ckind: str = callee["kind"]
+        ckind: str = tacc(callee, "kind")
         if ckind != "function":
             # `len(list)` and `list.append` are runtime-helper calls the
             # emitter renders directly; they have no same-module callee to
             # admit.
             return True
-        name: str = callee["name"]
-        ckind: str = callee["kind"]
-        args: list[Dict[str, Any]] = expr["args"]
+        name: str = tacc(callee, "name")
+        ckind: str = tacc(callee, "kind")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         if ckind == "builtin" and name == "print":
             # The void builtin form: no module-level callee to check, only
             # the arguments' own shape.
@@ -1449,52 +1452,52 @@ def _calls_in_slice_expr(
             # name the module does define but the slice rejected keeps
             # the caller out through the fixpoint.
             return name not in module_fns
-        params: list[Dict[str, Any]] = target["params"]
+        params: list[Dict[str, Any]] = tacc(target, "params")
         if len(args) != len(params):
             return False
         return True
     if kind == "binary":
-        if not _calls_in_slice_expr(expr["left"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(expr, "left"), callees, module_fns):
             return False
-        return _calls_in_slice_expr(expr["right"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "right"), callees, module_fns)
     if kind == "compare":
-        if not _calls_in_slice_expr(expr["left"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(expr, "left"), callees, module_fns):
             return False
-        return _calls_in_slice_expr(expr["right"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "right"), callees, module_fns)
     if kind == "unary":
-        return _calls_in_slice_expr(expr["operand"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "operand"), callees, module_fns)
     if kind == "cast":
-        return _calls_in_slice_expr(expr["value"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "value"), callees, module_fns)
     if kind == "list":
-        elems: list[Dict[str, Any]] = expr["elems"]
+        elems: list[Dict[str, Any]] = tacc(expr, "elems")
         for elem in elems:
             if not _calls_in_slice_expr(elem, callees, module_fns):
                 return False
         return True
     if kind == "subscript":
-        if not _calls_in_slice_expr(expr["value"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(expr, "value"), callees, module_fns):
             return False
-        return _calls_in_slice_expr(expr["index"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "index"), callees, module_fns)
     if kind == "attr":
-        return _calls_in_slice_expr(expr["value"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "value"), callees, module_fns)
     if kind == "contains":
-        if not _calls_in_slice_expr(expr["hay"], callees, module_fns):
+        if not _calls_in_slice_expr(tacc(expr, "hay"), callees, module_fns):
             return False
-        return _calls_in_slice_expr(expr["needle"], callees, module_fns)
+        return _calls_in_slice_expr(tacc(expr, "needle"), callees, module_fns)
     return True
 
 
 def _is_str_const(expr: Dict[str, Any]) -> bool:
     """A str const node: the map cell stashes it as a `%ps.buf` prefix."""
-    ekind: str = expr["kind"]
+    ekind: str = tacc(expr, "kind")
     if ekind != "const":
         return False
-    etyp: Dict[str, Any] = expr["type"]
+    etyp: Dict[str, Any] = tacc(expr, "type")
     return _type_kind(etyp) == "str"
 
 
 def _elem_size(typ: Dict[str, Any]) -> int:
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, "kind")
     if kind in ("int", "float"):
         return 8
     if kind in ("str", "bytes"):
@@ -1517,8 +1520,8 @@ def _param_tag(kind: str) -> int:
 
 
 def _fn_result_tag(fn: Dict[str, Any]) -> int:
-    rt: Dict[str, Any] = fn["returnType"]
-    kind: str = rt["kind"]
+    rt: Dict[str, Any] = tacc(fn, "returnType")
+    kind: str = tacc(rt, "kind")
     if kind == "none":
         return MIR_VOID
     return _param_tag(kind)
@@ -1541,35 +1544,34 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
         if isinstance(node, list):
             stack.extend(node)
             continue
-        if not isinstance(node, dict):
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
             continue
         kind: str | None = None
-        if "kind" in node:
-            kind = node["kind"]
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
         if kind == "name":
-            names[node["id"]] = 1
+            names[tacc(node, "id")] = 1
             continue
         if kind == "assign" or kind == "annassign" or kind == "augassign":
-            names[node["target"]] = 1
+            names[tacc(node, "target")] = 1
         elif kind == "for" or kind == "with":
             target_name: str = ""
-            if "target" in node:
-                target_name = node["target"]
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
             names[target_name] = 1
-        elif kind is None and "excslot" in node:
+        elif kind is None and thas(node, "excslot"):
             # An except handler: its excslot stores the bound record at
             # the callsite, so the slot must be packed even when no
             # statement names it.
             slot: str | None = None
-            if node["excslot"] is not None:
-                slot = node["excslot"]
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
             if slot is not None:
                 names[slot] = 1
-        for key in node:
-            value: Any = node[key]
+        for key, value in titems(node):
             if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
                 continue
-            if isinstance(value, dict) or isinstance(value, list):
+            if tisnode(value) or isinstance(value, list):
                 stack.append(value)
     if "" in names:
         del names[""]
@@ -1580,13 +1582,13 @@ def _mir_node_cost(node: Any) -> int:
     """Outline count one IR node contributes, recursing lists and dicts."""
     if isinstance(node, list):
         return _mir_list_cost(node)
-    if not isinstance(node, dict):
+    if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
         return 0
-    if "kind" in node:
+    if thas(node, "kind"):
         return _mir_stmt_cost(node)
     total: int = 0
-    for key in node:
-        total = total + _mir_node_cost(node[key])
+    for key, value in titems(node):
+        total = total + _mir_node_cost(value)
     return total
 
 
@@ -1600,11 +1602,11 @@ def _mir_list_cost(items: list[Dict[str, Any]]) -> int:
 def _mir_stmt_cost(stmt: Dict[str, Any]) -> int:
     """Outline count one statement contributes when the direct emitter
     walks it, in any function context (callsite or inside an outline)."""
-    if stmt["kind"] == "try":
+    if tacc(stmt, "kind") == "try":
         return _mir_try_cost(stmt)
     total: int = 0
-    for key in stmt:
-        total = total + _mir_node_cost(stmt[key])
+    for key, value in titems(stmt):
+        total = total + _mir_node_cost(value)
     return total
 
 
@@ -1695,7 +1697,7 @@ class _FnLowerer:
         module_fns: Dict[str, Dict[str, Any]] | None = None,
     ) -> None:
         self.fn = fn
-        self.builder = MirBuilder(fn["name"])
+        self.builder = MirBuilder(tacc(fn, "name"))
         self.callees = callees
         self.module_fns = module_fns
         self.slots = {}
@@ -1769,42 +1771,42 @@ class _FnLowerer:
         # Parameters first, in IR order: their value ids seed the space the
         # body reads. The IR mirrors each parameter into `locals`, so the
         # locals walk skips the names the params already took.
-        params: list[Dict[str, Any]] = self.fn["params"]
+        params: list[Dict[str, Any]] = tacc(self.fn, "params")
         for param in params:
-            ptyp: Dict[str, Any] = param["type"]
-            pname: str = param["name"]
-            pk: str = ptyp["kind"]
+            ptyp: Dict[str, Any] = tacc(param, "type")
+            pname: str = tacc(param, "name")
+            pk: str = tacc(ptyp, "kind")
             self.slots[pname] = builder.add_param(_param_tag(pk))
         # Every name (parameters included) gets one slot value id, in
         # locals order: the id the emitter renders as an alloca, stores
         # write, and pre-store reads load from. Parameters keep their
         # parameter ids for the prologue store; the slot id is the memory.
-        fn_locals: list[Dict[str, Any]] = self.fn["locals"]
+        fn_locals: list[Dict[str, Any]] = tacc(self.fn, "locals")
         extra_locals: list[Dict[str, Any]] = []
         for loc in fn_locals:
             # A None-typed local is the singleton, no runtime value, so it
             # takes no slot: the direct path registers it with no alloca,
             # and the emitter's slot walk must not see one here.
-            loc_type: Dict[str, Any] = loc["type"]
-            loc_kind: str = loc_type["kind"]
+            loc_type: Dict[str, Any] = tacc(loc, "type")
+            loc_kind: str = tacc(loc_type, "kind")
             if loc_kind == "none":
                 continue
             extra_locals.append(loc)
         for local in extra_locals:
             vid: int = builder.next_vid
             builder.next_vid = vid + 1
-            lname: str = local["name"]
+            lname: str = tacc(local, "name")
             self.slot_vids[lname] = vid
-            ltyp: Dict[str, Any] = local["type"]
-            self.local_types[lname] = ltyp["kind"]
+            ltyp: Dict[str, Any] = tacc(local, "type")
+            self.local_types[lname] = tacc(ltyp, "kind")
         builder.start_block()
         # The prologue: every parameter stores into its slot value, the
         # direct path's `store i64 %a, ptr %tN` per parameter. Later reads
         # of the parameter's name read the slot, not the raw parameter.
         for param in params:
-            pname: str = param["name"]
+            pname: str = tacc(param, "name")
             self.store(pname, self.slots[pname])
-        body: list[Dict[str, Any]] = self.fn["body"]
+        body: list[Dict[str, Any]] = tacc(self.fn, "body")
         self.emit_body(body)
         # A body that falls off the end returns None: the checker refuses a
         # non-None function that can (PS1004), so reaching here with an open
@@ -1816,7 +1818,7 @@ class _FnLowerer:
             # can fall through is refused upstream (PS1004), so the only
             # non-void fall-off the lane sees is a try merge, which the
             # direct path renders `unreachable`.
-            rt_kind: str = self.fn["returnType"]["kind"]
+            rt_kind: str = tacc(tacc(self.fn, "returnType"), "kind")
             if rt_kind == "none":
                 builder.emit_ret_void()
             else:
@@ -1824,12 +1826,12 @@ class _FnLowerer:
         return builder.finish()
 
     def kind_of(self, name: str) -> str:
-        params: list[Dict[str, Any]] = self.fn["params"]
+        params: list[Dict[str, Any]] = tacc(self.fn, "params")
         for param in params:
-            pname: str = param["name"]
+            pname: str = tacc(param, "name")
             if pname == name:
-                ptyp: Dict[str, Any] = param["type"]
-                pk: str = ptyp["kind"]
+                ptyp: Dict[str, Any] = tacc(param, "type")
+                pk: str = tacc(ptyp, "kind")
                 return pk
         return self.local_types[name]
 
@@ -1844,18 +1846,18 @@ class _FnLowerer:
             self.emit_stmt(stmt)
 
     def emit_stmt(self, stmt: Dict[str, Any]) -> None:
-        kind: str = stmt["kind"]
+        kind: str = tacc(stmt, "kind")
         if kind == "pass":
             return
         if kind == "assign":
-            target: str = stmt["target"]
-            value_expr: Dict[str, Any] = stmt["value"]
+            target: str = tacc(stmt, "target")
+            value_expr: Dict[str, Any] = tacc(stmt, "value")
             if self.is_none(value_expr):
                 # A None-typed value binds nothing: the None singleton has
                 # no runtime value, so there is no slot write. A void call
                 # still emits (its effects are the call itself), the way
                 # the direct path emits the call then skips the store.
-                vnode: str = value_expr["kind"]
+                vnode: str = tacc(value_expr, "kind")
                 if vnode == "call":
                     self.emit_call_expr(value_expr)
                 return
@@ -1867,10 +1869,10 @@ class _FnLowerer:
             # stashes the value cell and calls `ps_seq_set`; the MIR keeps
             # the same order and parks the stored value in `arg3`. A dict
             # store rides `MIR_MAP_PUT` the same way (`ps_map_put`).
-            container = self.emit_expr(stmt["container"])
-            index = self.emit_expr(stmt["index"])
-            item = self.emit_expr(stmt["value"])
-            if _type_kind(stmt["container"]["type"]) == "dict":
+            container = self.emit_expr(tacc(stmt, "container"))
+            index = self.emit_expr(tacc(stmt, "index"))
+            item = self.emit_expr(tacc(stmt, "value"))
+            if _type_kind(tacc(tacc(stmt, "container"), "type")) == "dict":
                 self.builder.emit(MIR_MAP_PUT, -1, container, index, item)
                 return
             self.builder.emit(MIR_SEQSET, -1, container, index, item)
@@ -1879,11 +1881,11 @@ class _FnLowerer:
             self.emit_setattr(stmt)
             return
         if kind == "expr":
-            expr: Dict[str, Any] = stmt["expr"]
+            expr: Dict[str, Any] = tacc(stmt, "expr")
             if self.is_none(expr):
                 # The direct path skips a None const expression statement;
                 # a void call emits.
-                enode: str = expr["kind"]
+                enode: str = tacc(expr, "kind")
                 if enode == "call":
                     self.emit_call_expr(expr)
                 return
@@ -1894,9 +1896,9 @@ class _FnLowerer:
             # rides it, the way the direct path renders `ret void` at the
             # same point in the flow. A void call as the returned value
             # emits first, then the void ret.
-            rvalue: Dict[str, Any] = stmt["value"]
+            rvalue: Dict[str, Any] = tacc(stmt, "value")
             if self.is_none(rvalue):
-                rnode: str = rvalue["kind"]
+                rnode: str = tacc(rvalue, "kind")
                 if rnode == "call":
                     self.emit_call_expr(rvalue)
                 self.builder.emit_ret_void()
@@ -1915,12 +1917,12 @@ class _FnLowerer:
             # bare `ps_raise_code` for ValueError/AssertionError, and
             # `ps_raise_msg` for AttributeError's str const message, the
             # direct path's `emit_raise` arms.
-            exc_name: str = stmt["exc"]
+            exc_name: str = tacc(stmt, "exc")
             exc_code: int = _MIR_EXC[exc_name]
             code = self.builder.const_w(exc_code)
             raw_message: Dict[str, Any] | None = None
-            if "message" in stmt:
-                raw_message = stmt["message"]
+            if thas(stmt, "message"):
+                raw_message = tacc(stmt, "message")
             if raw_message is None:
                 self.builder.emit_raise(code)
             else:
@@ -1946,7 +1948,7 @@ class _FnLowerer:
         are rewritten once the real ids are final.
         """
         builder = self.builder
-        cond = self.emit_expr(stmt["cond"])
+        cond = self.emit_expr(tacc(stmt, "cond"))
         then_lid = self.reserve_label()
         else_lid = self.reserve_label()
         merge_lid = self.reserve_label()
@@ -1954,7 +1956,7 @@ class _FnLowerer:
         builder.emit_br(cond, then_id, -1, [], [])
         self._record_terminator()
         builder.start_block(hint="then", label_id=then_lid)
-        then_body: list[Dict[str, Any]] = stmt["then"]
+        then_body: list[Dict[str, Any]] = tacc(stmt, "then")
         self.emit_body(then_body)
         then_dead = builder.terminated
         # The arm's jump to the join lives in the arm's last block: a
@@ -1967,7 +1969,7 @@ class _FnLowerer:
         else_id = len(builder.fn.blocks)
         self.patch_br_false(then_id - 1, else_id)
         builder.start_block(hint="else", label_id=else_lid)
-        else_body: list[Dict[str, Any]] = stmt["else"]
+        else_body: list[Dict[str, Any]] = tacc(stmt, "else")
         self.emit_body(else_body)
         else_dead = builder.terminated
         else_last: int = builder.current_bid()
@@ -1983,8 +1985,8 @@ class _FnLowerer:
             self.patch_jmp(else_last, merge_id)
         builder.start_block(hint="merge", label_id=merge_lid)
         orelse: list[Dict[str, Any]] = []
-        if "orelse" in stmt:
-            orelse = stmt["orelse"]
+        if thas(stmt, "orelse"):
+            orelse = tacc(stmt, "orelse")
         self.emit_body(orelse)
 
     def emit_while(self, stmt: Dict[str, Any]) -> None:
@@ -2009,11 +2011,11 @@ class _FnLowerer:
         builder.emit_jmp(cond_id)
         self._record_terminator()
         builder.start_block(hint="while.cond", label_id=cond_lid)
-        cond = self.emit_expr(stmt["cond"])
+        cond = self.emit_expr(tacc(stmt, "cond"))
         builder.emit_br(cond, body_id, -1, [], [])
         self._record_terminator()
         builder.start_block(hint="while.body", label_id=body_lid)
-        body: list[Dict[str, Any]] = stmt["body"]
+        body: list[Dict[str, Any]] = tacc(stmt, "body")
         self.emit_body(body)
         if not builder.terminated:
             builder.emit_jmp(cond_id)
@@ -2050,6 +2052,9 @@ class _FnLowerer:
         `use of undefined value` for any try inside a finally body.
         """
         name: str = "ps.try." + str(self.next_outline)
+        import os as _os
+        if _os.environ.get("PYSC_OUTLINE_DEBUG"):
+            print(f"[outline] mint {name} advance={advance} cost={_mir_try_cost(stmt) if advance is None else 'n/a'} fn={getattr(self, 'fn', {})}")
         self.next_outline = self.next_outline + (advance if advance is not None else _mir_try_cost(stmt))
         return name
 
@@ -2090,7 +2095,7 @@ class _FnLowerer:
         lines at the top level (`_emit_propagated_return` and
         `_emit_propagated_suspend` coincide outside an outline)."""
         builder: MirBuilder = self.builder
-        rt_kind: str = self.fn["returnType"]["kind"]
+        rt_kind: str = tacc(tacc(self.fn, "returnType"), "kind")
         if rt_kind == "none":
             builder.emit_ret_void()
             return
@@ -2194,14 +2199,14 @@ class _FnLowerer:
             "kind": "try",
             "body": _mir_items(stmt, "body"),
             "handlers": _mir_items(stmt, "handlers"),
-            "span": stmt["span"] if "span" in stmt else {},
+            "span": tacc(stmt, "span") if thas(stmt, "span") else {},
         }
         orelse: list[Dict[str, Any]] = _mir_items(stmt, "orelse")
         if orelse:
             inner["orelse"] = orelse
         for flag in ("brk", "cont"):
-            if flag in stmt and stmt[flag] is not None:
-                inner[flag] = stmt[flag]
+            if thas(stmt, flag) and tacc(stmt, flag) is not None:
+                inner[flag] = tacc(stmt, flag)
         env_names: list[str] = self._try_env_names([inner])
         env: int = self._try_pack(env_names)
         code: int = self._try_call(env, outline)
@@ -2305,11 +2310,11 @@ class _FnLowerer:
         return copied
 
     def emit_expr(self, expr: Dict[str, Any]) -> int:
-        kind: str = expr["kind"]
+        kind: str = tacc(expr, "kind")
         if kind == "const":
             return self.emit_const(expr)
         if kind == "name":
-            return self.load_slot(expr["id"])
+            return self.load_slot(tacc(expr, "id"))
         if kind == "binary":
             return self.emit_binary(expr)
         if kind == "compare":
@@ -2341,19 +2346,19 @@ class _FnLowerer:
         result tag is the callee's return kind (`MIR_VOID` for a None
         return). A void call returns -1: the direct path binds nothing.
         """
-        callee: Dict[str, Any] = expr["callee"]
-        ckind: str = callee["kind"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        ckind: str = tacc(callee, "kind")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         if ckind == "class":
-            class_name: str = callee["name"]
+            class_name: str = tacc(callee, "name")
             if class_name.startswith("tuple_") and len(args) == 0:
                 return self.emit_newobj(expr)
             return self.emit_initcall(expr)
         if ckind == "builtin":
-            cname: str = callee["name"]
+            cname: str = tacc(callee, "name")
             if cname == "len" and len(args) == 1:
                 arg0: Dict[str, Any] = args[0]
-                arg0_type: Dict[str, Any] = arg0["type"]
+                arg0_type: Dict[str, Any] = tacc(arg0, "type")
                 if _is_supported_list(arg0_type):
                     seq = self.emit_expr(arg0)
                     return self.builder.emit_val(MIR_SEQLEN, seq, -1, MIR_W)
@@ -2364,10 +2369,10 @@ class _FnLowerer:
         if ckind == "method":
             return self.emit_method_call(expr)
         if ckind == "module":
-            cmodule: str = callee["module"]
-            mname: str = callee["name"]
+            cmodule: str = tacc(callee, "module")
+            mname: str = tacc(callee, "name")
             if cmodule == "builtins" and mname == "list.append":
-                symbol: str = expr["symbol"]
+                symbol: str = tacc(expr, "symbol")
                 if symbol == "ps_list_push":
                     seq = self.emit_expr(args[0])
                     item = self.emit_expr(args[1])
@@ -2385,15 +2390,15 @@ class _FnLowerer:
                 rargs: list[int] = []
                 for arg in args:
                     rargs.append(self.emit_expr(arg))
-                rtype: Dict[str, Any] = expr["type"]
-                rkind: str = rtype["kind"]
+                rtype: Dict[str, Any] = tacc(expr, "type")
+                rkind: str = tacc(rtype, "kind")
                 rtag: int = MIR_VOID
                 if rkind != "none":
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
                 return self.builder.emit_call(rt_vid, rargs, rtag)
-        name: str = callee["name"]
-        ckind: str = callee["kind"]
+        name: str = tacc(callee, "name")
+        ckind: str = tacc(callee, "kind")
         if ckind == "builtin" and name == "print":
             return self.emit_print(expr)
         if ckind == "builtin" and name in _BUILTIN_CALLS:
@@ -2418,8 +2423,8 @@ class _FnLowerer:
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
-        typ: Dict[str, Any] = expr["type"]
-        tkind: str = typ["kind"]
+        typ: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(typ, "kind")
         if tkind == "none":
             self.builder.emit_call(callee_vid, values, MIR_VOID)
             return -1
@@ -2431,13 +2436,13 @@ class _FnLowerer:
     def emit_list(self, expr: Dict[str, Any]) -> int:
         """A list literal: evaluate the elements, `MIR_NEWSEQ`, then one
         `MIR_SEQSET` per element, the direct path's order."""
-        elems: list[Dict[str, Any]] = expr["elems"]
+        elems: list[Dict[str, Any]] = tacc(expr, "elems")
         values: list[int] = []
         for elem in elems:
             values.append(self.emit_expr(elem))
-        list_type: Dict[str, Any] = expr["type"]
-        elem_type: Dict[str, Any] = list_type["elem"]
-        ekind: str = elem_type["kind"]
+        list_type: Dict[str, Any] = tacc(expr, "type")
+        elem_type: Dict[str, Any] = tacc(list_type, "elem")
+        ekind: str = tacc(elem_type, "kind")
         # The stride mirrors the direct emitter's `_elem_size`: pointer
         # elements (nested lists) are 8 bytes like the scalars, str cells
         # are the 16-byte `%ps.buf` prefix, bool is one byte.
@@ -2458,8 +2463,8 @@ class _FnLowerer:
         name interned as a `MIR_S` constant the emitter reads without
         materializing. The slice admits only the no-argument form (the
         IR writes fields through `setattr` after the bare alloc)."""
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
         return self.builder.emit_val(MIR_NEWOBJ, self.builder.const_s(name), -1, MIR_P)
 
     def emit_initcall(self, expr: Dict[str, Any]) -> int:
@@ -2472,9 +2477,9 @@ class _FnLowerer:
         `%cls.<name>` struct and runs `cls.<name>.__init__` when the
         class defines one, the direct `emit_constructor`'s shape.
         """
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
@@ -2485,36 +2490,36 @@ class _FnLowerer:
     def emit_setattr(self, stmt: Dict[str, Any]) -> None:
         """A field write: object then value (the direct order), then
         `MIR_SETATTR` keyed by a `<class>.<field>` `MIR_S` constant."""
-        obj = self.emit_expr(stmt["object"])
-        value = self.emit_expr(stmt["value"])
-        object_node: Dict[str, Any] = stmt["object"]
-        otyp: Dict[str, Any] = object_node["type"]
-        cls_name: str = otyp["name"]
-        field: str = stmt["name"]
+        obj = self.emit_expr(tacc(stmt, "object"))
+        value = self.emit_expr(tacc(stmt, "value"))
+        object_node: Dict[str, Any] = tacc(stmt, "object")
+        otyp: Dict[str, Any] = tacc(object_node, "type")
+        cls_name: str = tacc(otyp, "name")
+        field: str = tacc(stmt, "name")
         key: int = self.builder.const_s(cls_name + "." + field)
         self.builder.emit(MIR_SETATTR, -1, obj, value, key)
 
     def emit_attr(self, expr: Dict[str, Any]) -> int:
         """A field read: `MIR_GETATTR` keyed the same way, the field's
         type tag riding `arg3` (the `MIR_SEQGET` convention)."""
-        obj = self.emit_expr(expr["value"])
-        value_node: Dict[str, Any] = expr["value"]
-        vtyp: Dict[str, Any] = value_node["type"]
-        cls_name: str = vtyp["name"]
-        field: str = expr["name"]
+        obj = self.emit_expr(tacc(expr, "value"))
+        value_node: Dict[str, Any] = tacc(expr, "value")
+        vtyp: Dict[str, Any] = tacc(value_node, "type")
+        cls_name: str = tacc(vtyp, "name")
+        field: str = tacc(expr, "name")
         key: int = self.builder.const_s(cls_name + "." + field)
-        rkind: str = _type_kind(expr["type"])
+        rkind: str = _type_kind(tacc(expr, "type"))
         tag: int = _param_tag(rkind)
         return self.builder.emit_val3(MIR_GETATTR, obj, key, tag, tag)
 
     def emit_dict(self, expr: Dict[str, Any]) -> int:
         """A dict literal: evaluate pairs, `ps_map_new`, then `MIR_MAP_PUT`s."""
-        pairs: list[Dict[str, Any]] = expr["pairs"]
+        pairs: list[Dict[str, Any]] = tacc(expr, "pairs")
         keys: list[int] = []
         vals: list[int] = []
         for pair in pairs:
-            key_node: Dict[str, Any] = pair["key"]
-            val_node: Dict[str, Any] = pair["value"]
+            key_node: Dict[str, Any] = tacc(pair, "key")
+            val_node: Dict[str, Any] = tacc(pair, "value")
             key = self.emit_expr(key_node)
             val = self.emit_expr(val_node)
             if _is_str_const(key_node):
@@ -2523,9 +2528,9 @@ class _FnLowerer:
                 val = self.builder.emit_copy(val, MIR_S)
             keys.append(key)
             vals.append(val)
-        typ: Dict[str, Any] = expr["type"]
-        key_t: Dict[str, Any] = typ["key"]
-        val_t: Dict[str, Any] = typ["value"]
+        typ: Dict[str, Any] = tacc(expr, "type")
+        key_t: Dict[str, Any] = tacc(typ, "key")
+        val_t: Dict[str, Any] = tacc(typ, "value")
         key_kind: int = 1 if _type_kind(key_t) == "int" else 2
         reg: int = self._map_new(key_kind, _elem_size(key_t), _elem_size(val_t), len(keys))
         for index in range(len(keys)):
@@ -2553,21 +2558,21 @@ class _FnLowerer:
         the string, then the index — is the abi walk's, not the seq
         op's.
         """
-        value_node: Dict[str, Any] = expr["value"]
-        vkind: str = _type_kind(value_node["type"])
+        value_node: Dict[str, Any] = tacc(expr, "value")
+        vkind: str = _type_kind(tacc(value_node, "type"))
         if vkind == "str":
             seq = self.emit_expr(value_node)
-            index = self.emit_expr(expr["index"])
+            index = self.emit_expr(tacc(expr, "index"))
             callee_vid: int = self.builder.add_callee("strget")
             dst: int = self.builder.emit_call(callee_vid, [seq, index], MIR_S)
             self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "strget"
             return dst
         value = self.emit_expr(value_node)
-        index = self.emit_expr(expr["index"])
-        result_type: Dict[str, Any] = expr["type"]
-        rkind: str = result_type["kind"]
+        index = self.emit_expr(tacc(expr, "index"))
+        result_type: Dict[str, Any] = tacc(expr, "type")
+        rkind: str = tacc(result_type, "kind")
         tag: int = _param_tag(rkind)
-        if _type_kind(expr["value"]["type"]) == "dict":
+        if _type_kind(tacc(tacc(expr, "value"), "type")) == "dict":
             return self.builder.emit_val3(MIR_MAP_GET, value, index, tag, tag)
         return self.builder.emit_val3(MIR_SEQGET, value, index, tag, tag)
 
@@ -2583,7 +2588,7 @@ class _FnLowerer:
         `_emit_call`'s first loop, before the dispatch the `print` arm
         reads, so the order matches.
         """
-        args: list[Dict[str, Any]] = expr["args"]
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
@@ -2605,17 +2610,17 @@ class _FnLowerer:
         the value unchanged — so the lowerer binds the argument itself
         and emits nothing.
         """
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         arg: Dict[str, Any] = args[0]
-        atyp: Dict[str, Any] = arg["type"]
-        akind: str = atyp["kind"]
+        atyp: Dict[str, Any] = tacc(arg, "type")
+        akind: str = tacc(atyp, "kind")
         value: int = self.emit_expr(arg)
         if name == "str" and akind == "str":
             return value
-        etype: Dict[str, Any] = expr["type"]
-        tkind: str = etype["kind"]
+        etype: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(etype, "kind")
         tag: int = MIR_S if tkind == "str" else MIR_W
         callee_vid: int = self.builder.add_callee(name)
         dst: int = self.builder.emit_call(callee_vid, [value], tag)
@@ -2630,10 +2635,10 @@ class _FnLowerer:
         call record has no expr payload for `format_style`.
         """
         style: str = "percent"
-        if "format_style" in expr:
+        if thas(expr, "format_style"):
             style = _opt_str(expr, "format_style")
         style_code: int = 1 if style == "dot" else 0
-        args: list[Dict[str, Any]] = expr["args"]
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
@@ -2653,9 +2658,9 @@ class _FnLowerer:
         `builtin:`/`abi ` use. `join` returns a str (`MIR_S`); the split
         family returns `list[str]` (`MIR_P`).
         """
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
@@ -2678,10 +2683,10 @@ class _FnLowerer:
         convention `emit_module_call` uses for the `bin`/`hex`/`oct`
         forms, and the result is the str the `_buf_out` ABI produces.
         """
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
-        symbol: str = expr["symbol"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
+        symbol: str = tacc(expr, "symbol")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
@@ -2699,14 +2704,14 @@ class _FnLowerer:
         the call's return kind (`MIR_S` for the str-returning forms,
         `MIR_W` for `int`).
         """
-        callee: Dict[str, Any] = expr["callee"]
-        name: str = callee["name"]
-        symbol: str = expr["symbol"]
-        args: list[Dict[str, Any]] = expr["args"]
+        callee: Dict[str, Any] = tacc(expr, "callee")
+        name: str = tacc(callee, "name")
+        symbol: str = tacc(expr, "symbol")
+        args: list[Dict[str, Any]] = tacc(expr, "args")
         arg: Dict[str, Any] = args[0]
         value: int = self.emit_expr(arg)
-        etype: Dict[str, Any] = expr["type"]
-        tkind: str = etype["kind"]
+        etype: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(etype, "kind")
         tag: int = MIR_S if tkind == "str" else MIR_W
         callee_vid: int = self.builder.add_callee(name)
         dst: int = self.builder.emit_call(callee_vid, [value], tag)
@@ -2720,27 +2725,27 @@ class _FnLowerer:
         None const and reads no slot for a None local, so the slice skips
         the same nodes.
         """
-        typ: Dict[str, Any] = expr["type"]
-        kind: str = typ["kind"]
+        typ: Dict[str, Any] = tacc(expr, "type")
+        kind: str = tacc(typ, "kind")
         return kind == "none"
 
     def emit_const(self, expr: Dict[str, Any]) -> int:
-        typ: Dict[str, Any] = expr["type"]
-        tkind: str = typ["kind"]
+        typ: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(typ, "kind")
         # The IR's const payload is the source spell: int and float consts
         # carry a str, bool consts a bool, so each arm reads the payload at
         # its own proven type and converts where the pool wants a number.
         if tkind == "int":
-            raw: str = expr["value"]
+            raw: str = tacc(expr, "value")
             return self.builder.const_w(int(raw))
         if tkind == "float":
-            raw: str = expr["value"]
+            raw: str = tacc(expr, "value")
             return self.builder.const_d(float(raw))
         if tkind == "bool":
-            bval: bool = expr["value"]
+            bval: bool = tacc(expr, "value")
             return self.builder.const_b(1 if bval else 0)
         if tkind == "str":
-            sval: str = expr["value"]
+            sval: str = tacc(expr, "value")
             # A str constant materializes through a copy instruction, not
             # a bare pool reference: the copy sits in the instruction
             # stream at the point the direct emitter's `emit_expr` ran,
@@ -2753,11 +2758,11 @@ class _FnLowerer:
         raise MirLowerError(f"the MIR leaf slice cannot lower a {tkind} constant")
 
     def emit_binary(self, expr: Dict[str, Any]) -> int:
-        left = self.emit_expr(expr["left"])
-        right = self.emit_expr(expr["right"])
-        typ: Dict[str, Any] = expr["type"]
-        tkind: str = typ["kind"]
-        op: str = expr["op"]
+        left = self.emit_expr(tacc(expr, "left"))
+        right = self.emit_expr(tacc(expr, "right"))
+        typ: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(typ, "kind")
+        op: str = tacc(expr, "op")
         if tkind == "int":
             mir_op = _W_BINOPS.get(op)
             if mir_op is not None:
@@ -2781,10 +2786,10 @@ class _FnLowerer:
         The emitter renders it as `sitofp i64 <operand> to double`, the
         direct path's spelling for the same node.
         """
-        op: str = expr["op"]
+        op: str = tacc(expr, "op")
         if op != "int_to_float":
             raise MirLowerError(f"the MIR leaf slice cannot lower cast {op}")
-        operand = self.emit_expr(expr["value"])
+        operand = self.emit_expr(tacc(expr, "value"))
         return self.builder.emit_val(MIR_EXTWD, operand, -1, MIR_D)
 
     def emit_helper(self, helper: str, tag: int, left: int, right: int) -> int:
@@ -2805,12 +2810,12 @@ class _FnLowerer:
         return vid
 
     def emit_compare(self, expr: Dict[str, Any]) -> int:
-        left = self.emit_expr(expr["left"])
-        right = self.emit_expr(expr["right"])
-        lexpr: Dict[str, Any] = expr["left"]
-        ltyp: Dict[str, Any] = lexpr["type"]
-        kind: str = ltyp["kind"]
-        okey: str = expr["op"]
+        left = self.emit_expr(tacc(expr, "left"))
+        right = self.emit_expr(tacc(expr, "right"))
+        lexpr: Dict[str, Any] = tacc(expr, "left")
+        ltyp: Dict[str, Any] = tacc(lexpr, "type")
+        kind: str = tacc(ltyp, "kind")
+        okey: str = tacc(expr, "op")
         if kind == "str":
             # `ps_str_cmp` returns an i32 ordering; the direct path
             # compares it to 0 with `icmp`. The helper copy's name
@@ -2831,10 +2836,10 @@ class _FnLowerer:
         operands carry (hay, needle) and its name carries the negation,
         the same out-of-band convention the compare helpers use.
         """
-        needle: int = self.emit_expr(expr["needle"])
-        hay: int = self.emit_expr(expr["hay"])
-        negated: bool = expr["negated"]
-        if _type_kind(expr["hay"]["type"]) == "dict":
+        needle: int = self.emit_expr(tacc(expr, "needle"))
+        hay: int = self.emit_expr(tacc(expr, "hay"))
+        negated: bool = tacc(expr, "negated")
+        if _type_kind(tacc(tacc(expr, "hay"), "type")) == "dict":
             # A dict membership test: `MIR_MAP_HAS` reads (hay, needle)
             # and produces the bool flag; `not in` folds through
             # `MIR_NOTB`, the direct path's `xor i1` tail.
@@ -2855,10 +2860,10 @@ class _FnLowerer:
         return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)
 
     def emit_unary(self, expr: Dict[str, Any]) -> int:
-        operand = self.emit_expr(expr["operand"])
-        op: str = expr["op"]
-        typ: Dict[str, Any] = expr["type"]
-        tkind: str = typ["kind"]
+        operand = self.emit_expr(tacc(expr, "operand"))
+        op: str = tacc(expr, "op")
+        typ: Dict[str, Any] = tacc(expr, "type")
+        tkind: str = tacc(typ, "kind")
         if op == "not":
             return self.builder.emit_val(MIR_NOTB, operand, -1, MIR_B)
         if op == "-" and tkind == "int":
@@ -2914,14 +2919,27 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
     recursion) stay admitted while a caller of a function that is out of
     the slice by its own shape is still dragged out.
     """
-    fns: list[Dict[str, Any]] = module["functions"]
+    # The typed-HIR boundary: bodies arrive as dict IR and become typed
+    # records here, once per compile. The shells stay dicts (the migration
+    # types them upstream); tacc reads both spellings, so the lane below
+    # is representation-blind. Shallow copies: the module dict is shared
+    # with the direct emitter, which still reads dict bodies.
+    typed: Dict[str, Any] = dict(module)
+    typed_fns: list[Dict[str, Any]] = []
+    for _fn in typed["functions"]:
+        _fn_copy: Dict[str, Any] = dict(_fn)
+        _fn_copy["body"] = dict_to_node(_fn["body"])
+        typed_fns.append(_fn_copy)
+    typed["functions"] = typed_fns
+    module = typed
+    fns: list[Dict[str, Any]] = tacc(module, "functions")
     # Pass one: plain-shape candidates by name. A later def shadows an
     # earlier one only if names repeat, which the lowerer refuses
     # upstream; the dict keeps the first.
     by_name: Dict[str, Dict[str, Any]] = {}
     module_fns: Dict[str, Dict[str, Any]] = {}
     for fn in fns:
-        fname: str = fn["name"]
+        fname: str = tacc(fn, "name")
         if fname not in module_fns:
             module_fns[fname] = fn
         if fname not in by_name and supported_fn(fn):
@@ -2937,7 +2955,7 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
         kept: Dict[str, Dict[str, Any]] = {}
         for fname in admitted:
             fn = admitted[fname]
-            if _calls_in_slice(fn["body"], admitted, module_fns):
+            if _calls_in_slice(tacc(fn, "body"), admitted, module_fns):
                 kept[fname] = fn
             else:
                 settling = True
@@ -2949,15 +2967,15 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
     # the next function's first try names its symbol.
     outline_base: int = 0
     for fn in fns:
-        fname2: str = fn["name"]
+        fname2: str = tacc(fn, "name")
         fn_admitted: Dict[str, Any] | None = admitted.get(fname2)
         if fn_admitted is not None and supported_module_fn(fn, admitted, module_fns):
             functions.append(_FnLowerer(fn, admitted, outline_base, module_fns).run())
         else:
             skipped.append(fname2)
         outline_base = outline_base + _mir_list_cost(_mir_items(fn, "body"))
-    source: str = module["sourceFile"]
-    entry: str = module["entry"]
+    source: str = tacc(module, "sourceFile")
+    entry: str = tacc(module, "entry")
     mir_module: MirModule = MirModule(source_file=source, functions=functions, entry=entry)
     mir_module.skipped = skipped
     return mir_module
