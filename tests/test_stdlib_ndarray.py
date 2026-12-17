@@ -2186,3 +2186,38 @@ def test_matmul_vector_vector_fences() -> None:
         "PS2004",
         "scalar",
     )
+
+
+def test_eye_identity_match_numpy(tmp_path: Path) -> None:
+    """eye and identity byte-match numpy: the diagonal of ones in a zero
+    matrix, the k offset shifting it, identity the square case, the dtype
+    keyword spelling the width."""
+    numpy = pytest.importorskip("numpy")
+    expected_lines = [
+        str(numpy.eye(3).tolist()),
+        str(numpy.eye(2, 3).tolist()),
+        str(numpy.eye(3, dtype=numpy.float32).tolist()),
+        str(numpy.identity(2).tolist()),
+        str(numpy.eye(3, k=1).tolist()),
+        str(numpy.eye(3, k=-1).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_eye.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.eye(3).tolist())",
+                "    print(np.eye(2, 3).tolist())",
+                "    print(np.eye(3, dtype='float32').tolist())",
+                "    print(np.identity(2).tolist())",
+                "    print(np.eye(3, k=1).tolist())",
+                "    print(np.eye(3, k=-1).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

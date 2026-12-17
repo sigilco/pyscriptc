@@ -291,6 +291,37 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr in {"eye", "identity"}:
+        dtype = "float64"
+        positional = [lo._expr(arg) for arg in node.args]
+        kws = {}
+        for keyword in node.keywords:
+            if keyword.arg == "dtype":
+                dtype = _dtype_arg(lo, node, keyword.value, dtype)
+            elif keyword.arg in {"k", "m"}:
+                kws[keyword.arg] = lo._expr(keyword.value)
+            else:
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} keyword {keyword.arg} is not lowered")
+        if attr == "identity":
+            if len(positional) != 1 or "m" in kws or "k" in kws:
+                lo.fail(node, "PS2003", "pyscriptc_ndarray.identity expects exactly one extent")
+            n = positional[0]
+            m = positional[0]
+            k = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        else:
+            if not 1 <= len(positional) <= 2:
+                lo.fail(node, "PS2003", "pyscriptc_ndarray.eye expects the extents")
+            n = positional[0]
+            if len(positional) == 2:
+                m = positional[1]
+            elif "m" in kws:
+                m = kws["m"]
+            else:
+                m = positional[0]
+            k = kws.get("k", {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span})
+        tag = {"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span}
+        out = _nd_type(dtype, 2)
+        return lo._abi_call("pyscriptc_ndarray", attr, [tag, n, m, k], out, "ps_nd_eye", span)
     if attr == "linspace":
         return _linspace(lo, node, span)
     if attr == "concatenate":

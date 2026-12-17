@@ -1164,6 +1164,30 @@ PsNd *ps_nd_fill1(int64_t dtype, double value) {
     return out;
 }
 
+/* eye - the identity matrix: zeros everywhere bar the diagonal, which
+   the k offset shifts. identity is the square case, the same lowering. */
+PsNd *ps_nd_eye(int64_t dtype, int64_t n, int64_t m, int64_t k) {
+    int64_t count = n * m;
+    int64_t i;
+    int64_t j;
+    int64_t width = ps_nd_width(dtype);
+    PsNd *out = ps_nd_alloc(count, width, dtype, 2);
+    out->shape[0] = n;
+    out->shape[1] = m;
+    memset(out->data, 0, (size_t)(count * width));
+    for (i = 0; i < n; i++) {
+        j = i + k;
+        if (j >= 0 && j < m) {
+            if (dtype == PS_ND_INT32 || dtype == PS_ND_INT64 || dtype == PS_ND_BOOL) {
+                ps_nd_set_i64(out, i * m + j, 1);
+            } else {
+                ps_nd_set(out, i * m + j, 1.0);
+            }
+        }
+    }
+    return out;
+}
+
 /* ldexp - the exact exponent scale x * 2**y, the float family reading:
    an integer x promotes to float64, float32 stays float32 when both
    sides spell it. y is the integer exponent array. ldexp is bit

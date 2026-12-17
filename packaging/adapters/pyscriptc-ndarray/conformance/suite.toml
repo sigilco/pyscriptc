@@ -671,3 +671,15 @@ name = "matmul_vec_mat"
 expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0]) @ pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])).tolist()"
 expected = "[9.0, 12.0, 15.0]"
 compare = "stdout"
+
+[[case]]
+name = "eye_square"
+expr = "pyscriptc_ndarray.eye(2).tolist()"
+expected = "[[1.0, 0.0], [0.0, 1.0]]"
+compare = "stdout"
+
+[[case]]
+name = "eye_offset"
+expr = "pyscriptc_ndarray.eye(3, k=1).tolist()"
+expected = "[[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]]"
+compare = "stdout"
