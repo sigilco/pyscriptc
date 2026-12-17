@@ -658,3 +658,16 @@ name = "scalar_reversed"
 expr = "pyscriptc_ndarray.maximum(2, pyscriptc_ndarray.array('int32', [1, 5])).tolist()"
 expected = "[2, 5]"
 compare = "stdout"
+
+# matmul vector forms: the matrix-vector products drop the promoted dim.
+[[case]]
+name = "matmul_mat_vec"
+expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]) @ pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0])).tolist()"
+expected = "[14.0, 32.0]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_vec_mat"
+expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0]) @ pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])).tolist()"
+expected = "[9.0, 12.0, 15.0]"
+compare = "stdout"

@@ -842,8 +842,8 @@ def test_matmul_matches_numpy(tmp_path: Path) -> None:
 
 
 def test_matmul_fences() -> None:
-    """The non-2-D forms numpy supports stay fenced at compile time, and
-    the scalar operand spells the type fence."""
+    """The vector-vector form answers numpy's scalar the subset does not
+    spell, and the scalar operand spells the type fence."""
     _fence(
         "\n".join(
             [
@@ -857,7 +857,7 @@ def test_matmul_fences() -> None:
             ]
         ),
         "PS2004",
-        "2-D product",
+        "scalar",
     )
     _fence(
         "\n".join(
@@ -2117,3 +2117,72 @@ def test_scalar_forms_across_binaries_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_matmul_vector_forms_match_numpy(tmp_path: Path) -> None:
+    """The matrix-vector products byte-match numpy: the vector on the
+    right reads as the column, the vector on the left as the row, and
+    the answer drops the promoted dim - the output rank is statically
+    one. The exact-accumulation water of the 2-D product carries:
+    integers are bit-exact, floats pin exactly-representable values."""
+    numpy = pytest.importorskip("numpy")
+    m = numpy.array([1.0, 2, 3, 4, 5, 6]).reshape(2, 3)
+    v = numpy.array([1.0, 2, 3])
+    w = numpy.array([1.0, 2])
+    mi = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32).reshape(2, 3)
+    vi = numpy.array([1, 2, 3], dtype=numpy.int32)
+    mf = numpy.array([1.0, 2, 3, 4, 5, 6], dtype=numpy.float32).reshape(2, 3)
+    vf = numpy.array([1.0, 2, 3], dtype=numpy.float32)
+    expected_lines = [
+        str((m @ v).tolist()),
+        str((w @ m).tolist()),
+        str(numpy.matmul(m, v).tolist()),
+        str((mi @ vi).tolist()),
+        str((mf @ vf).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_matmul_vector.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    m = np.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])",
+                "    v = np.array('float64', [1.0, 2.0, 3.0])",
+                "    w = np.array('float64', [1.0, 2.0])",
+                "    print((m @ v).tolist())",
+                "    print((w @ m).tolist())",
+                "    print(np.matmul(m, v).tolist())",
+                "    mi = np.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3])",
+                "    vi = np.array('int32', [1, 2, 3])",
+                "    print((mi @ vi).tolist())",
+                "    mf = np.array('float32', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])",
+                "    vf = np.array('float32', [1.0, 2.0, 3.0])",
+                "    print((mf @ vf).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_matmul_vector_vector_fences() -> None:
+    """The vector-vector product answers numpy's scalar, a shape the
+    subset's ndarray does not spell - fenced at compile time since the
+    ranks are static."""
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    v = np.array('float64', [1.0, 2.0])",
+                "    print((v @ v).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS2004",
+        "scalar",
+    )

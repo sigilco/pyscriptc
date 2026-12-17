@@ -261,3 +261,13 @@ print(np.ldexp(np.array("float64", [1.5, 0.1]), 2).tolist())
 print(np.gcd(np.array("int32", [12, 7]), 18).tolist())
 print(np.bitwise_and(np.array("int32", [7, 8]), 3).tolist())
 print(np.maximum(2, np.array("int32", [1, 5])).tolist())
+
+# --- matmul vector forms ---
+# The vector on the right reads as the column, the vector on the left
+# as the row, the answer drops the promoted dim.
+_mv_m = np.array("float64", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])
+_mv_v = np.array("float64", [1.0, 2.0, 3.0])
+_mv_w = np.array("float64", [1.0, 2.0])
+print((_mv_m @ _mv_v).tolist())
+print((_mv_w @ _mv_m).tolist())
+print((np.array("int32", [1, 2, 3, 4, 5, 6]).reshape([2, 3]) @ np.array("int32", [1, 2, 3])).tolist())
