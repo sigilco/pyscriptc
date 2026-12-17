@@ -367,6 +367,37 @@ void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp
     free(q);
 }
 
+/* int.from_bytes: the inverse accumulation of to_bytes, byteorder validated
+   with the same words. The exact range is eight bytes; past it the value
+   needs arbitrary precision, so the accumulation wraps the way the rest of
+   the int64 arithmetic does (documented). signed=True reads the two's
+   complement interpretation: for fewer than eight bytes the sign bit sits
+   inside the accumulated value and the bias subtracts; at eight the bit
+   pattern already is the signed value. */
+int64_t ps_int_frombytes(int64_t blen, const char *b, int64_t olen, const char *order, int64_t sgn) {
+    int big;
+    if (olen == 3 && memcmp(order, "big", 3) == 0) {
+        big = 1;
+    } else if (olen == 6 && memcmp(order, "little", 6) == 0) {
+        big = 0;
+    } else {
+        ps_raise_cstr(PS_VALUEERROR, "byteorder must be either 'little' or 'big'");
+        return 0;
+    }
+    uint64_t acc = 0;
+    for (int64_t i = 0; i < blen; i++) {
+        unsigned char byte = (unsigned char)(big ? b[i] : b[blen - 1 - i]);
+        acc = (acc << 8) | byte;
+    }
+    if (sgn && blen > 0 && blen < 8) {
+        uint64_t sign_bit = 1ULL << (8 * blen - 1);
+        if (acc & sign_bit) {
+            return (int64_t)(acc - (sign_bit << 1));
+        }
+    }
+    return (int64_t)acc;
+}
+
 int64_t ps_int_is_integer(int64_t v) {
     (void)v;
     return 1;

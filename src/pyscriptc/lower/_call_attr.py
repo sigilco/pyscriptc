@@ -220,6 +220,37 @@ class CallAttrMixin:
             return None
         attr = node.func.attr
         assert isinstance(node.func, ast.Attribute)
+        if (type_name, attr) == ("int", "from_bytes"):
+            # from_bytes(bytes, byteorder='big', *, signed=False): the inverse
+            # of int.to_bytes. byteorder and signed ride as runtime values so
+            # a bad order raises CPython's ValueError instead of fencing, and
+            # the keyword spellings land in their positional slots.
+            slots: list[ast.expr | None] = [None, None, None]  # bytes, byteorder, signed
+            for i, arg in enumerate(node.args):
+                if i > 2:
+                    self.fail(node, "PS2003", "int.from_bytes takes at most 2 positional arguments")
+                slots[i] = arg
+            for keyword in node.keywords:
+                if keyword.arg is None:
+                    self.fail(node, "PS2003", "int.from_bytes **kwargs are not lowered")
+                idx = {"byteorder": 1, "signed": 2}.get(keyword.arg or "")
+                if idx is None:
+                    self.fail(node, "PS2003", f"int.from_bytes has no keyword '{keyword.arg}'")
+                if slots[idx] is not None:
+                    self.fail(node, "PS2003", f"int.from_bytes got multiple values for '{keyword.arg}'")
+                slots[idx] = keyword.value
+            if slots[0] is None:
+                self.fail(node, "PS2003", "int.from_bytes missing the bytes argument")
+            bytes_e = self._expr(slots[0])
+            order_e = _const_str("big", span) if slots[1] is None else self._expr(slots[1])
+            signed_e = _const_bool(False, span) if slots[2] is None else self._expr(slots[2])
+            if bytes_e["type"]["kind"] != "bytes":
+                self.fail(node, "PS1003", "int.from_bytes argument is bytes")
+            self._expect(node, order_e["type"], {"kind": "str"}, "int.from_bytes byteorder")
+            self._expect(node, signed_e["type"], {"kind": "bool"}, "int.from_bytes signed")
+            return self._abi_call(
+                "int", "from_bytes", [bytes_e, order_e, signed_e], {"kind": "int"}, "ps_int_frombytes", span
+            )
         if (type_name, attr) == ("bytes", "fromhex"):
             self._reject_keywords(node)
             if len(node.args) != 1:
