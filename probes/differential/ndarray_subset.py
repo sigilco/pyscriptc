@@ -271,3 +271,9 @@ _mv_w = np.array("float64", [1.0, 2.0])
 print((_mv_m @ _mv_v).tolist())
 print((_mv_w @ _mv_m).tolist())
 print((np.array("int32", [1, 2, 3, 4, 5, 6]).reshape([2, 3]) @ np.array("int32", [1, 2, 3])).tolist())
+
+# --- eye and identity ---
+print(np.eye(3).tolist())
+print(np.eye(2, 3).tolist())
+print(np.eye(3, k=1).tolist())
+print(np.identity(2).tolist())
