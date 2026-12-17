@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-17",
-  "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
+  "commit": "81d899ae56a4ae1f6cd4aed9df23782021e9e647",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-17",
-    "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
+    "commit": "81d899ae56a4ae1f6cd4aed9df23782021e9e647",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3318
+    "fences": 3311
   },
   "builtins": [
     {
@@ -2049,25 +2049,25 @@
       "island": "runs",
       "plane": {
         "definitions": 171,
-        "native": 122,
+        "native": 123,
         "island": 0,
-        "blocked": 49
+        "blocked": 48
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 81,
+      "fences": 80,
       "definitions": 171,
-      "fenced_definitions": 42,
+      "fenced_definitions": 41,
       "top_families": [
         {
           "family": "unlowered-type-name",
           "count": 18
         },
         {
-          "family": "construct-other",
-          "count": 5
+          "family": "name-resolution",
+          "count": 4
         },
         {
-          "family": "name-resolution",
+          "family": "construct-other",
           "count": 4
         }
       ],
@@ -2082,7 +2082,7 @@
         },
         {
           "code": "PS2001",
-          "count": 12
+          "count": 11
         }
       ],
       "pypi": "https://pypi.org/project/pyjwt/"
@@ -2095,19 +2095,15 @@
       "island": "runs",
       "plane": {
         "definitions": 12,
-        "native": 5,
+        "native": 6,
         "island": 0,
-        "blocked": 7
+        "blocked": 6
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 23,
+      "fences": 17,
       "definitions": 12,
-      "fenced_definitions": 6,
+      "fenced_definitions": 5,
       "top_families": [
-        {
-          "family": "call-arity",
-          "count": 5
-        },
         {
           "family": "construct-other",
           "count": 2
@@ -2115,19 +2111,23 @@
         {
           "family": "unlowered-type-name",
           "count": 2
+        },
+        {
+          "family": "operator",
+          "count": 2
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 13
-        },
-        {
-          "code": "PS2003",
-          "count": 5
+          "count": 10
         },
         {
           "code": "PS1106",
+          "count": 2
+        },
+        {
+          "code": "PS2004",
           "count": 2
         }
       ],
@@ -2810,13 +2810,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1675,
+      "count": 1672,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 403,
+      "count": 402,
       "packages": 17
     },
     {
@@ -2852,7 +2852,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 59,
+      "count": 56,
       "packages": 12
     },
     {
@@ -2940,12 +2940,12 @@
     },
     {
       "date": "2026-12-17",
-      "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
+      "commit": "81d899ae56a4ae1f6cd4aed9df23782021e9e647",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3318
+      "fences": 3311
     }
   ]
 }

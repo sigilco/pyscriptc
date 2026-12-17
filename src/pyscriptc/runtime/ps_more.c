@@ -367,6 +367,116 @@ void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp
     free(q);
 }
 
+/* int.from_bytes: the inverse accumulation of to_bytes, byteorder validated
+   with the same words. The exact range is eight bytes; past it the value
+   needs arbitrary precision, so the accumulation wraps the way the rest of
+   the int64 arithmetic does (documented). signed=True reads the two's
+   complement interpretation: for fewer than eight bytes the sign bit sits
+   inside the accumulated value and the bias subtracts; at eight the bit
+   pattern already is the signed value. */
+int64_t ps_int_frombytes(int64_t blen, const char *b, int64_t olen, const char *order, int64_t sgn) {
+    int big;
+    if (olen == 3 && memcmp(order, "big", 3) == 0) {
+        big = 1;
+    } else if (olen == 6 && memcmp(order, "little", 6) == 0) {
+        big = 0;
+    } else {
+        ps_raise_cstr(PS_VALUEERROR, "byteorder must be either 'little' or 'big'");
+        return 0;
+    }
+    uint64_t acc = 0;
+    for (int64_t i = 0; i < blen; i++) {
+        unsigned char byte = (unsigned char)(big ? b[i] : b[blen - 1 - i]);
+        acc = (acc << 8) | byte;
+    }
+    if (sgn && blen > 0 && blen < 8) {
+        uint64_t sign_bit = 1ULL << (8 * blen - 1);
+        if (acc & sign_bit) {
+            return (int64_t)(acc - (sign_bit << 1));
+        }
+    }
+    return (int64_t)acc;
+}
+
+/* zip(strict=True): the post-loop length verification. The lowering hands
+   the lengths of every source as a list of int once the loop ends - the
+   exact point CPython's check runs, the exhaustion of the shortest. The
+   message table is positional: the first shorter argument is the subject
+   when a longer one precedes it, the first longer argument is the subject
+   otherwise, and the base compresses the consecutive equal-length run into
+   the hyphenated range CPython spells. */
+void ps_zip_strict_verify(PsSeq *lens, int64_t flag) {
+    if (!flag) {
+        return;
+    }
+    int64_t n = lens->len;
+    int64_t minlen = -1;
+    int64_t stop = -1;
+    int equal = 1;
+    for (int64_t i = 0; i < n; i++) {
+        int64_t len = *(int64_t *)ps_cell(lens, i);
+        if (minlen < 0 || len < minlen) {
+            minlen = len;
+        }
+    }
+    for (int64_t i = 0; i < n; i++) {
+        if (*(int64_t *)ps_cell(lens, i) != minlen) {
+            equal = 0;
+            break;
+        }
+    }
+    if (equal) {
+        return;
+    }
+    for (int64_t i = 0; i < n; i++) {
+        if (*(int64_t *)ps_cell(lens, i) == minlen) {
+            stop = i;
+            break;
+        }
+    }
+    /* the base run: the consecutive equal-minimal iterators starting at stop */
+    int64_t run_end = stop;
+    while (run_end + 1 < n && *(int64_t *)ps_cell(lens, run_end + 1) == minlen) {
+        run_end++;
+    }
+    char msg[256];
+    for (int64_t j = 0; j < n; j++) {
+        int64_t len = *(int64_t *)ps_cell(lens, j);
+        if (len == minlen) {
+            continue;
+        }
+        if (j < stop) {
+            if (stop == 1) {
+                snprintf(msg, sizeof(msg), "zip() argument %lld is shorter than argument 1", (long long)(stop + 1));
+            } else {
+                snprintf(
+                    msg,
+                    sizeof(msg),
+                    "zip() argument %lld is shorter than arguments 1-%lld",
+                    (long long)(stop + 1),
+                    (long long)stop
+                );
+            }
+        } else {
+            if (run_end == stop) {
+                snprintf(
+                    msg, sizeof(msg), "zip() argument %lld is longer than argument %lld", (long long)(j + 1), (long long)(stop + 1)
+                );
+            } else {
+                snprintf(
+                    msg,
+                    sizeof(msg),
+                    "zip() argument %lld is longer than arguments %lld-%lld",
+                    (long long)(j + 1),
+                    (long long)(stop + 1),
+                    (long long)(run_end + 1)
+                );
+            }
+        }
+        ps_raise_cstr(PS_VALUE, msg);
+    }
+}
+
 int64_t ps_int_is_integer(int64_t v) {
     (void)v;
     return 1;

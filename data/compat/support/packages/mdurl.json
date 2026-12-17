@@ -2,7 +2,7 @@
   "name": "mdurl",
   "version": "0.1.2",
   "status": "🟡",
-  "ratio": "6/12",
-  "blocking": "call-arity (5), construct-other (2), unlowered-type-name (2)",
-  "codes": "PS2002, PS2003, PS1106"
+  "ratio": "5/12",
+  "blocking": "construct-other (2), unlowered-type-name (2), operator (2)",
+  "codes": "PS2002, PS1106, PS2004"
 }

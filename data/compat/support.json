@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-17",
-  "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
+  "commit": "81d899ae56a4ae1f6cd4aed9df23782021e9e647",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -1014,17 +1014,17 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "🟡",
-      "ratio": "42/171",
-      "blocking": "unlowered-type-name (18), construct-other (5), name-resolution (4)",
+      "ratio": "41/171",
+      "blocking": "unlowered-type-name (18), name-resolution (4), construct-other (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
       "name": "mdurl",
       "version": "0.1.2",
       "status": "🟡",
-      "ratio": "6/12",
-      "blocking": "call-arity (5), construct-other (2), unlowered-type-name (2)",
-      "codes": "PS2002, PS2003, PS1106"
+      "ratio": "5/12",
+      "blocking": "construct-other (2), unlowered-type-name (2), operator (2)",
+      "codes": "PS2002, PS1106, PS2004"
     },
     {
       "name": "packaging",

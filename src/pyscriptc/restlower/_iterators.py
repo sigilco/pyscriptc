@@ -438,7 +438,11 @@ def _zip_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`z = zip(a, b)` as a value: an iterator record over the materialized
     pairs the for-loop form yields."""
 
-    lo._reject_keywords(node)
+    for keyword in node.keywords:
+        # strict rides the desugared comprehension: the iteration machinery
+        # of the materializing loop reads the same call node.
+        if keyword.arg != "strict":
+            lo._reject_keywords(node)
     names = [lo._temp("zv") for _ in node.args]
     comp = ast.ListComp(
         elt=ast.Tuple(elts=[ast.Name(id=n, ctx=ast.Load()) for n in names], ctx=ast.Load()),
