@@ -140,3 +140,35 @@ def _datetime_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
         lo.fail(node, "PS1003", "datetime tzinfo is a timezone or None")
     replace_args = [base] + [_const_int(-1, span) for _ in range(7)] + [tz]
     return lo._abi_call("datetime", "datetime.replace", replace_args, _class("DateTime"), "ps_dt_replace_tz", span)
+
+
+def _fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`datetime.fromtimestamp(ts)` and `fromtimestamp(ts, tz)` (issue #1819 tail).
+
+    The bare form is the naive local wall reading it always was. The tz
+    form renders the same instant in the fixed offset's wall clock - the
+    gm split of the stamp shifted by the offset, the microsecond rounding
+    exactly the naive fill's - and stamps the offset on the record. CPython
+    takes the tz positionally or by keyword; both spellings ride one path.
+    """
+
+    tz_node: ast.expr | None = None
+    rest_args = list(node.args)
+    for keyword in node.keywords:
+        if keyword.arg == "tz":
+            tz_node = keyword.value
+        else:
+            lo.fail(node, "PS2003", "datetime.datetime.fromtimestamp takes only the tz keyword")
+    if tz_node is None and len(rest_args) == 2:
+        tz_node = rest_args.pop()
+    if len(rest_args) != 1:
+        lo.fail(node, "PS2003", "datetime.datetime.fromtimestamp expects 1 or 2 argument(s)")
+    ts = lo._expr(rest_args[0])
+    if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
+        return lo._abi_call("datetime", "datetime.fromtimestamp", [ts], _class("DateTime"), "ps_dt_fromtimestamp", span)
+    tz = lo._expr(tz_node)
+    if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+        lo.fail(node, "PS1003", "datetime.fromtimestamp tz is a timezone")
+    return lo._abi_call(
+        "datetime", "datetime.fromtimestamp", [ts, tz], _class("DateTime"), "ps_dt_fromtimestamp_tz", span
+    )

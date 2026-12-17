@@ -310,6 +310,11 @@ void ps_dt_fromtimestamp(double ts, PsDateTime *out) {
     ps_dt_fromtimestamp_fill(ts, out);
 }
 
+void ps_dt_fromtimestamp_tz(double ts, PsTimeZone *tz, PsDateTime *out) {
+    extern void ps_dt_fromtimestamp_tz_fill(double ts, int64_t offset, PsDateTime *out);
+    ps_dt_fromtimestamp_tz_fill(ts, tz->offset, out);
+}
+
 void ps_date_fromtimestamp(double ts, PsDate *out) {
     extern void ps_date_fromtimestamp_fill(double ts, PsDate *out);
     ps_date_fromtimestamp_fill(ts, out);

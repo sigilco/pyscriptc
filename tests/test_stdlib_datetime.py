@@ -604,3 +604,34 @@ def test_datetime_constructor_tzinfo_keyword_and_positional(tmp_path: Path) -> N
             ]
         ),
     )
+
+
+def test_fromtimestamp_with_tz_keyword_and_positional(tmp_path: Path) -> None:
+    # `datetime.fromtimestamp(ts, tz)` - the hermes wire shape - renders the
+    # instant in the fixed offset's wall clock: the gm split of the shifted
+    # stamp, the microsecond rounding exactly the naive fill's, keyword or
+    # positional, and the bare or explicit-None forms stay naive (issue
+    # #1819 tail).
+    _oracle(
+        tmp_path,
+        "fromts.py",
+        "\n".join(
+            [
+                "from datetime import datetime, timezone, timedelta, UTC",
+                "",
+                "def run() -> int:",
+                "    dt: datetime = datetime.fromtimestamp(1704110400.0, tz=timezone.utc)",
+                "    print(dt.isoformat())",
+                "    dt2: datetime = datetime.fromtimestamp(1704110400.0, UTC)",
+                "    print(dt2.isoformat())",
+                "    dt3: datetime = datetime.fromtimestamp(1704110400.5, tz=timezone(timedelta(hours=-5)))",
+                "    print(dt3.isoformat())",
+                "    dt4: datetime = datetime.fromtimestamp(1704110400.9999999, tz=timezone.utc)",
+                "    print(dt4.isoformat())",
+                "    print(dt.timestamp())",
+                "    print(dt == datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

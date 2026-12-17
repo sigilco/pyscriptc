@@ -57,7 +57,7 @@ from pyscriptc.restlower._copy import _copy_call
 from pyscriptc.restlower._csv import _csv_call
 from pyscriptc.restlower._ctypes import _sizeof
 from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_replace
-from pyscriptc.restlower._datetime import _datetime_ctor, _ints, _now, _timedelta, _timezone_ctor
+from pyscriptc.restlower._datetime import _datetime_ctor, _fromtimestamp, _ints, _now, _timedelta, _timezone_ctor
 from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
@@ -180,6 +180,9 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # 0-arg is the naive local datetime it always was; the tz form reads
     # the fixed offset into the datetime tzoff field (issue #1819).
     ("datetime", "datetime.now"): lambda lo, node, span, expect, attr: _now(lo, node, span),
+    # The bare form is the naive local wall reading; the tz form renders
+    # the instant in the fixed offset, keyword or positional (issue #1819 tail).
+    ("datetime", "datetime.fromtimestamp"): lambda lo, node, span, expect, attr: _fromtimestamp(lo, node, span),
     ("datetime", "timezone"): lambda lo, node, span, expect, attr: _timezone_ctor(lo, node, span),
     # The 1-arg form returns the tagged `str | None`; the 2-arg form returns the default instead.
     ("os", "getenv"): lambda lo, node, span, expect, attr: _getenv(lo, node, span),
