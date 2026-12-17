@@ -322,6 +322,51 @@ static const char *io_names_core(int64_t handle, int64_t *out_len) {
     return finish_frame(&f, out_len);
 }
 
+
+/* The dtype vocabulary of the frame format: 1 float32, 2 int64, 3 float64,
+   4 int32, 5 bool. The width is the byte count per element. */
+static size_t ps_ort_width(uint32_t dtype) {
+    switch (dtype) {
+    case 1:
+    case 4:
+        return 4;
+    case 3:
+    case 2:
+        return 8;
+    case 5:
+        return 1;
+    }
+    return 8;
+}
+
+static ONNXTensorElementDataType ps_ort_onnx_dtype(uint32_t dtype) {
+    switch (dtype) {
+    case 1:
+        return ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT;
+    case 3:
+        return ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE;
+    case 4:
+        return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32;
+    case 5:
+        return ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL;
+    }
+    return ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64;
+}
+
+static uint32_t ps_ort_frame_dtype(ONNXTensorElementDataType elem_type) {
+    switch (elem_type) {
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
+        return 1;
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE:
+        return 3;
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32:
+        return 4;
+    case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL:
+        return 5;
+    }
+    return 2;
+}
+
 /* desc parsing cursor. */
 typedef struct {
     const char *buf;
@@ -387,7 +432,7 @@ static const char *run_core(int64_t handle, int64_t desc_len, const char *desc,
             shape[d] = cur_i64(&c);
             elems *= (size_t)shape[d];
         }
-        bytes = elems * (dtype == 1 ? 4 : 8);
+        bytes = elems * ps_ort_width(dtype);
         if (data_off + bytes > (size_t)data_len) {
             free(shape);
             set_error("onnxruntime: input data shorter than the desc implies");
@@ -398,7 +443,7 @@ static const char *run_core(int64_t handle, int64_t desc_len, const char *desc,
         input_names[i][namelen] = 0;
         status = ort->CreateTensorWithDataAsOrtValue(
             ort_meminfo, (void *)(data + data_off), bytes, shape, ndim,
-            dtype == 1 ? ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT : ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
+            ps_ort_onnx_dtype(dtype),
             &tensor);
         free(shape);
         if (status) {
@@ -454,14 +499,14 @@ static const char *run_core(int64_t handle, int64_t desc_len, const char *desc,
         ort->GetDimensions(info, dims, ndim);
         ort->GetTensorElementType(info, &elem_type);
         ort->ReleaseTensorTypeAndShapeInfo(info);
-        frame_u32(&f, elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ? 1 : 2);
+        frame_u32(&f, ps_ort_frame_dtype(elem_type));
         frame_u32(&f, (uint32_t)ndim);
         for (d = 0; d < ndim; d++) {
             frame_i64(&f, dims[d]);
             elems *= (size_t)dims[d];
         }
         free(dims);
-        width = elem_type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT ? 4 : 8;
+        width = ps_ort_width(ps_ort_frame_dtype(elem_type));
         bytes = elems * width;
         frame_u64(&f, (uint64_t)bytes);
         status = ort->GetTensorMutableData(outputs[i], &tensor_data);
