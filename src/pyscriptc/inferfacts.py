@@ -112,9 +112,14 @@ def _tree_has_unannotated_params(root: Path, only: Path | None) -> bool:
     `only` narrows the walk to one module (the single-file case).
     """
 
-    for path in sorted(root.rglob("*.py")):
-        if only is not None and path != only:
-            continue
+    if only is not None:
+        # The single-file compile reads exactly that file: walking the
+        # parent tree only to discard every other path prices the compile
+        # by the size of a directory the answer never reads.
+        paths = [only]
+    else:
+        paths = sorted(root.rglob("*.py"))
+    for path in paths:
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError, UnicodeDecodeError):
