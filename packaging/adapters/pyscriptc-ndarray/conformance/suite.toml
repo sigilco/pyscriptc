@@ -625,3 +625,16 @@ name = "where_float_scalar_lifts"
 expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5]), pyscriptc_ndarray.array('int32', [1, 2, 3]), 0.5).tolist()"
 expected = "[0.5, 2.0, 3.0]"
 compare = "stdout"
+
+# The fmod family: truncated remainder, nan-ignoring extrema, the step.
+[[case]]
+name = "fmod_truncated"
+expr = "pyscriptc_ndarray.fmod(pyscriptc_ndarray.array('float64', [-7.5, 7.5]), pyscriptc_ndarray.array('float64', [2.0, -2.0])).tolist()"
+expected = "[-1.5, 1.5]"
+compare = "stdout"
+
+[[case]]
+name = "heaviside_step"
+expr = "pyscriptc_ndarray.heaviside(pyscriptc_ndarray.array('float64', [-1.0, 0.0, 1.0]), pyscriptc_ndarray.array('float64', [0.5, 0.5, 0.5])).tolist()"
+expected = "[0.0, 0.5, 1.0]"
+compare = "stdout"

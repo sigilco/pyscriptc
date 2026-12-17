@@ -2015,3 +2015,53 @@ def test_where_scalar_forms_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_fmod_fminmax_heaviside_match_numpy(tmp_path: Path) -> None:
+    """fmod, fmax, fmin and heaviside byte-match numpy: fmod is the
+    truncated remainder where mod is the floor one - exact arithmetic
+    in both widths, the float zero divisor answering nan and the
+    integer one zero; fmax and fmin ignore the nan where maximum and
+    minimum propagate it; heaviside answers float64 always, the exact
+    zero reading the second operand."""
+    numpy = pytest.importorskip("numpy")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected_lines = [
+            str(numpy.fmod(numpy.array([-7.5, 7.5]), numpy.array([2.0, -2.0])).tolist()),
+            str(numpy.fmod(numpy.array([-7, 7], dtype=numpy.int32), numpy.array([2, -2], dtype=numpy.int32)).tolist()),
+            str(numpy.fmax(numpy.array([numpy.nan, 1.0]), numpy.array([1.0, 2.0])).tolist()),
+            str(numpy.fmin(numpy.array([numpy.nan, numpy.nan]), numpy.array([1.0, 2.0])).tolist()),
+            str(numpy.fmod(numpy.array([7.0]), numpy.array([0.0])).tolist()),
+            str(numpy.fmod(numpy.array([7], dtype=numpy.int32), numpy.array([0], dtype=numpy.int32)).tolist()),
+            str(numpy.heaviside(numpy.array([-1.0, 0.0, 1.0]), numpy.array([0.5, 0.5, 0.5])).tolist()),
+            str(numpy.heaviside(numpy.array([-1, 0, 1], dtype=numpy.int32), numpy.array([0.5, 0.5, 0.5])).tolist()),
+        ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_fmod_family.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.fmod(np.array('float64', [-7.5, 7.5]), np.array('float64', [2.0, -2.0])).tolist())",
+                "    print(np.fmod(np.array('int32', [-7, 7]), np.array('int32', [2, -2])).tolist())",
+                "    z = np.array('float64', [0.0])",
+                "    nan = (z - z) / z",
+                "    one = np.array('float64', [1.0])",
+                "    two = np.array('float64', [2.0])",
+                "    print(np.fmax(np.concatenate([nan, one]), np.concatenate([one, two])).tolist())",
+                "    print(np.fmin(np.concatenate([nan, nan]), np.concatenate([one, two])).tolist())",
+                "    print(np.fmod(np.array('float64', [7.0]), z).tolist())",
+                "    print(np.fmod(np.array('int32', [7]), np.array('int32', [0])).tolist())",
+                "    hv = np.array('float64', [-1.0, 0.0, 1.0])",
+                "    hh = np.array('float64', [0.5, 0.5, 0.5])",
+                "    print(np.heaviside(hv, hh).tolist())",
+                "    print(np.heaviside(np.array('int32', [-1, 0, 1]), np.array('float64', [0.5, 0.5, 0.5])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

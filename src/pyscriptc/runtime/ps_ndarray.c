@@ -1225,6 +1225,134 @@ PsNd *ps_nd_nextafter(PsNd *left_in, PsNd *right_in) {
     return out;
 }
 
+/* fmod - the truncated remainder, C semantics where % is floor-mod:
+   exact arithmetic in both widths, integers ride the width-wrapping
+   truncated division remainder, zero divisor answers nan for the float
+   family (numpy's invalid-value warning path) and zero for integers -
+   the hardware remainder of the wrapped division, the same reading the
+   mod operator already gives. */
+static PsNd *ps_nd_fmod_pair(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    if (out_dtype == PS_ND_FLOAT32 || out_dtype == PS_ND_FLOAT64) {
+        for (i = 0; i < count; i++) {
+            double a = ps_nd_get(left, i);
+            double b = ps_nd_get(right, i);
+            double v = is32 ? (double)fmodf((float)a, (float)b) : fmod(a, b);
+            ps_nd_set(out, i, v);
+        }
+    } else {
+        int64_t width32 = out_dtype == PS_ND_INT32;
+        for (i = 0; i < count; i++) {
+            int64_t a = ps_nd_get_i64(left, i);
+            int64_t b = ps_nd_get_i64(right, i);
+            int64_t v;
+            if (b == 0) {
+                v = 0;
+            } else if (width32) {
+                v = (int32_t)a % (int32_t)b;
+            } else {
+                v = a % b;
+            }
+            ps_nd_set_i64(out, i, v);
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_fmod(PsNd *left, PsNd *right) { return ps_nd_fmod_pair(left, right); }
+
+/* fmax/fmin - the nan-ignoring maximum and minimum: where maximum
+   propagates the nan, fmax answers the other side; both nan stays nan. */
+static PsNd *ps_nd_fminmax(PsNd *left_in, PsNd *right_in, int64_t which) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    if (out_dtype == PS_ND_FLOAT32 || out_dtype == PS_ND_FLOAT64) {
+        for (i = 0; i < count; i++) {
+            double a = ps_nd_get(left, i);
+            double b = ps_nd_get(right, i);
+            int an = a != a;
+            int bn = b != b;
+            double v;
+            if (an && bn) {
+                v = a;
+            } else if (an) {
+                v = b;
+            } else if (bn) {
+                v = a;
+            } else {
+                v = which == 0 ? (a > b ? a : b) : (a < b ? a : b);
+            }
+            ps_nd_set(out, i, v);
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            int64_t a = ps_nd_get_i64(left, i);
+            int64_t b = ps_nd_get_i64(right, i);
+            ps_nd_set_i64(out, i, which == 0 ? (a > b ? a : b) : (a < b ? a : b));
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_fmax(PsNd *left, PsNd *right) { return ps_nd_fminmax(left, right, 0); }
+PsNd *ps_nd_fmin(PsNd *left, PsNd *right) { return ps_nd_fminmax(left, right, 1); }
+
+/* heaviside - the step: negative answers zero, positive answers one,
+   exact zero answers the second operand, nan answers nan. The answer is
+   always float64, numpy's reading. */
+PsNd *ps_nd_heaviside(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out = ps_nd_alloc(count, 8, PS_ND_FLOAT64, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double a = ps_nd_get(left, i);
+        double v;
+        if (a != a) {
+            v = a;
+        } else if (a < 0.0) {
+            v = 0.0;
+        } else if (a > 0.0) {
+            v = 1.0;
+        } else {
+            v = ps_nd_get(right, i);
+        }
+        ps_nd_set(out, i, v);
+    }
+    return out;
+}
+
 /* gcd/lcm over integer arrays, the width-wrapping reading numpy gives:
    the arithmetic rides the width's two's-complement wrap, the gcd answer
    is sign-normalized positive - bar the INT_MIN edge whose negation
