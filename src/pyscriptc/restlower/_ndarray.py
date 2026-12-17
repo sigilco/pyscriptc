@@ -178,6 +178,13 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr in {"all", "any"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
     if attr == "clip":
         if len(node.args) != 3 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.clip expects (array, min, max) with scalar bounds")
@@ -626,6 +633,8 @@ _METHODS = frozenset(
         "argsort",
         "cumsum",
         "cumprod",
+        "all",
+        "any",
     }
 )
 
@@ -635,6 +644,10 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
     dtype = _dtype_of(recv["type"])
     if attr in {"sum", "min", "max", "mean", "std", "var"}:
         return _reduce(lo, node, span, recv, attr, dtype)
+    if attr in {"all", "any"}:
+        if node.args or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} lowers the whole-array form only")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
     if attr in {"argmin", "argmax"}:
         return _arg_reduce(lo, node, span, recv, attr)
     if attr == "copy":

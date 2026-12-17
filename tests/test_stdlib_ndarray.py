@@ -1351,3 +1351,61 @@ def test_clip_matches_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_all_any_match_numpy(tmp_path: Path) -> None:
+    """all/any byte-match numpy: nonzero reads true - nan counts, being
+    nonzero - and the method and module forms agree. The empty-array
+    identity (true for all, false for any) falls out of the loop shape."""
+    numpy = pytest.importorskip("numpy")
+    b = numpy.array([1.0, 2.0]) > numpy.array([0.5, 3.0])
+    z = numpy.zeros(3)
+    i = numpy.array([1, 2, 3], dtype=numpy.int32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0]))
+    expected = (
+        "\n".join(
+            str(x)
+            for x in [
+                b.all(),
+                b.any(),
+                numpy.all(b),
+                numpy.any(b),
+                z.any(),
+                z.all(),
+                i.all(),
+                i.any(),
+                lg.any(),
+                lg.all(),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_allany.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    b = np.array('float64', [1.0, 2.0]) > np.array('float64', [0.5, 3.0])",
+                "    print(b.all())",
+                "    print(b.any())",
+                "    print(np.all(b))",
+                "    print(np.any(b))",
+                "    z = np.zeros([3])",
+                "    print(z.any())",
+                "    print(z.all())",
+                "    i = np.array('int32', [1, 2, 3])",
+                "    print(i.all())",
+                "    print(i.any())",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0]))",
+                "    print(lg.any())",
+                "    print(lg.all())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

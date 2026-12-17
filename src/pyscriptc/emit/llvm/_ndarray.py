@@ -103,6 +103,14 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {"ps_nd_isnan", "ps_nd_isinf", "ps_nd_isfinite"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_all", "ps_nd_any"}:
+            # The truth reductions answer an int64 zero or one; the bool
+            # scalar of the lowering is the i1 narrowing of it.
+            self._abi_decl(symbol, "i64", ["ptr"])
+            wide = self._call_ret("i64", symbol, [f"ptr {values[0]}"])
+            reg = self.tmp()
+            self.line(f"{reg} = trunc i64 {wide} to i1")
+            return reg
         if symbol in {"ps_nd_signbit", "ps_nd_reciprocal"}:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_copysign":

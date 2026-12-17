@@ -695,6 +695,30 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* `all` / `any`: the truth reduction over the whole array. numpy reads
+   nonzero as true - nan counts, being nonzero - and the empty array
+   answers the identity: true for all, false for any. The result rides
+   as an int64 zero or one; the emitter narrows it to the bool. */
+int64_t ps_nd_all(PsNd *a) {
+    int64_t i;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) == 0.0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int64_t ps_nd_any(PsNd *a) {
+    int64_t i;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) != 0.0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
 /* `clip(a, min, max)`: clamping to scalar bounds. The bound scalars ride
    as doubles with the result dtype decided at lowering time - numpy's
    weak-scalar rule: python ints never upcast the array, python floats

@@ -139,3 +139,9 @@ print(np.reciprocal(np.array("float64", [2.0, 4.0])).tolist())
 print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0, 4).tolist())
 print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0.5, 2).dtype)
 print(np.clip(np.array("float32", [1.5, 5.0]), 0.5, 2.5).dtype)
+
+# all/any: the truth reduction - nan counts as true, being nonzero.
+pb = np.array("float64", [1.0, 2.0]) > np.array("float64", [0.5, 3.0])
+print(pb.all())
+print(np.any(pb))
+print(np.log(np.array("float64", [-1.0, 1.0])).any())
