@@ -505,7 +505,7 @@ class CallsMoreMixin:
         root = expect
         if _type_kind(root) == "list" and not root.get("optional"):
             root = root.get("elem") or {}
-        if _type_kind(root) == "class":
+        if _type_kind(root) == "class" and not root.get("optional"):
             bare = str(root.get("name") or "Model")
             name = f"list[{bare}]" if _type_kind(expect) == "list" and not expect.get("optional") else bare
             self.fail(
@@ -525,7 +525,7 @@ class CallsMoreMixin:
         root = typ
         if _type_kind(root) == "list" and not root.get("optional"):
             root = root.get("elem") or {}
-        if _type_kind(root) == "class" and str(root.get("name") or "") not in {"TextIO", "BytesIO"}:
+        if _type_kind(root) == "class" and not root.get("optional") and str(root.get("name") or "") not in {"TextIO", "BytesIO"}:
             name = str(root.get("name") or "")
             info = self.classes.get(name) or {}
             if info.get("generated_init") != "dataclass":
