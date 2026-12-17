@@ -6,18 +6,18 @@
   "island": "unmeasured",
   "plane": {
     "definitions": 617,
-    "native": 392,
+    "native": 393,
     "island": 2,
-    "blocked": 223
+    "blocked": 222
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 522,
+  "fences": 521,
   "definitions": 617,
-  "fenced_definitions": 208,
+  "fenced_definitions": 207,
   "top_families": [
     {
       "family": "construct-other",
-      "count": 67
+      "count": 66
     },
     {
       "family": "unlowered-type-name",
@@ -31,7 +31,7 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 315
+      "count": 314
     },
     {
       "code": "PS1106",

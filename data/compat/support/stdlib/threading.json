@@ -2,11 +2,10 @@
   "label": "`threading`",
   "status": "🟡",
   "count": 1,
-  "missing": "main_thread, Thread target is a callable, Timer, Lock in `with`",
+  "missing": "main_thread, Thread target is a callable, Timer",
   "codes": [
     "PS1003",
     "PS1106",
-    "PS2001",
-    "PS2002"
+    "PS2001"
   ]
 }

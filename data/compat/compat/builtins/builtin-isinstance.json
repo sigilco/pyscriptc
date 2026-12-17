@@ -5,13 +5,9 @@
   "names": [
     "isinstance"
   ],
-  "status": "partial",
+  "status": "full",
   "count": 1,
-  "unsupported": [
-    "tuple of types"
-  ],
-  "fences": [
-    "PS2001"
-  ],
+  "unsupported": [],
+  "fences": [],
   "note": ""
 }
