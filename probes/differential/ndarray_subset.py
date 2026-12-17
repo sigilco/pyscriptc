@@ -301,3 +301,8 @@ print(np.array("int32", [2, 3, 4]).prod())
 print(np.take(np.array("int32", [10, 20, 30]), np.array("int64", [2, 0])).tolist())
 print(np.pad(np.array("int32", [1, 2]), [1, 2]).tolist())
 print(np.pad(np.array("int32", [1, 2, 3, 4]).reshape([2, 2]), 1).tolist())
+
+# --- concatenate, vstack, hstack ---
+print(np.concatenate([np.array("int32", [1, 2, 3]), np.array("int32", [4, 5])]).tolist())
+print(np.vstack([np.array("int32", [1, 2, 3]), np.array("int32", [1, 2, 3])]).tolist())
+print(np.hstack([np.array("int32", [1, 2, 3]), np.array("int32", [4, 5])]).tolist())

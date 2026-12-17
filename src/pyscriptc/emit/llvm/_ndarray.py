@@ -183,6 +183,10 @@ class NdArrayMixin:
             slot = self._nd_shape_slot(values[2:], len(values) - 2)
             self._abi_decl(symbol, "ptr", ["ptr", "i64", "ptr"])
             return self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"i64 {values[1]}", f"ptr {slot}"])
+        if symbol in {"ps_nd_vstack", "ps_nd_hstack"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_concat2":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "i64"])
         if symbol == "ps_nd_repeat_uniform":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_repeat_counts":
