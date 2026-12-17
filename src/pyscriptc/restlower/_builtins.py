@@ -7,6 +7,7 @@ from typing import Any
 
 from pyscriptc.lower._core import _compare, _const_bool
 from pyscriptc.reflection import getattr_note, type_read_note, type_synthesis_note
+from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
 from pyscriptc.restlower._folds import _STATIC_MISSING, _static_builtin_fold, _static_scalar
 from pyscriptc.restlower._shared import (
     _binary,
@@ -299,7 +300,19 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if kind == "list":
         if _node_type(arg).get("set"):
             lo.fail(node, "PS2002", "repr of a set is not lowered")
-        if _type_kind(_node_type(arg)["elem"]) not in {"int", "float", "str", "bytes"}:
+        elem_kind = _type_kind(_node_type(arg)["elem"])
+        if elem_kind in {"class", "list"} and elementwise_reprable(_node_type(arg)["elem"], lo.classes):
+            # A list of models reprs as the elementwise repr join
+            # (issue #1895): `[` + the elements' own reprs joined on
+            # ", " + `]`, which is exactly CPython's list repr. A nested
+            # list element recurses through the same rewrite one level
+            # down, and the types are finite depth, so the lowering
+            # terminates. The spelling
+            # is a comprehension over the original iterable expression -
+            # evaluated once, in place - and `repr` of each element
+            # dispatches to the model's own dunder.
+            return lo._expr(elementwise_repr_ast(node.args[0]))
+        if elem_kind not in {"int", "float", "str", "bytes"}:
             lo.fail(node, "PS2002", "repr needs scalar list elements")
         fmt = _const_text("%r", "str", span)
         expr = lo._abi_call("builtins", "format", [fmt, arg], _t_leaf("str"), "ps_str_format", span)

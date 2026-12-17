@@ -64,6 +64,7 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._expr import _builtin_call
 from pyscriptc.reflection import kwargs_call_note, typing_note
+from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
 from pyscriptc.restlower import _static_builtin_fold, builtin_call
 from pyscriptc.restlower._dataclasses import container_factory, factory_value
 from pyscriptc.restlower._folds import _static_scalar
@@ -279,6 +280,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if ctype.get("set"):
                     self.fail(node, "PS2002", "str of a set is not lowered")
                 if _node_type_kind(args[0]) == "list":
+                    if _type_kind(ctype["elem"]) in {"class", "list"} and elementwise_reprable(
+                        ctype["elem"], self.classes
+                    ):
+                        # str() of a list of models is the elementwise repr
+                        # join (issue #1895) - the list str IS the repr -
+                        # and a nested list element recurses through the
+                        # same rewrite.
+                        return self._expr(elementwise_repr_ast(node.args[0]))
                     if _type_kind(ctype["elem"]) not in {"int", "float", "str", "bytes"}:
                         self.fail(node, "PS2002", "str needs scalar list elements")
                 else:

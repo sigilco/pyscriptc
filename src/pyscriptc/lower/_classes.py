@@ -2881,20 +2881,28 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return None
         span = span_of(node, self.filename)
         self_type = _class_type(node.name)
+        params = [_self_param(node.name)]
+        self.locals = {param["name"]: param["type"] for param in params}
         parts: list[dict[str, Any]] = [_const_str_node(f"{node.name}(", span)]
+        prelude_stmts: list[dict[str, Any]] = []
         for index, field in enumerate(fields):
             if index > 0:
                 parts.append(_const_str_node(", ", span))
             parts.append(_const_str_node(f"{field['name']}=", span))
             read = _attr_node(_name("self", self_type, span), field["name"], field["type"], span)
-            rendered = self._field_repr(read, field["type"], node, span)
+            saved = self.prelude
+            self.prelude = []
+            try:
+                rendered = self._field_repr(read, field["type"], node, span, field["name"])
+            finally:
+                inner = self.prelude
+                self.prelude = saved
             if rendered is None:
                 return None
+            prelude_stmts.extend(inner)
             parts.append(rendered)
         parts.append(_const_str_node(")", span))
-        body = [_return_node(_concat_str(parts, span), span)]
-        params = [_self_param(node.name)]
-        self.locals = {param["name"]: param["type"] for param in params}
+        body = [*prelude_stmts, _return_node(_concat_str(parts, span), span)]
         info["methods"]["__repr__"] = (params, _leaf_type("str"))
         info["method_kind"]["__repr__"] = "method"
         info["method_owner"]["__repr__"] = node.name
@@ -3035,7 +3043,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         return all(self._reprable_field(field["type"], nested) for field in info.get("own_fields", []))
 
     def _field_repr(
-        self, read: dict[str, Any], typ: dict[str, Any], node: ast.AST, span: dict[str, Any]
+        self, read: dict[str, Any], typ: dict[str, Any], node: ast.AST, span: dict[str, Any], field_name: str = ""
     ) -> dict[str, Any] | None:
         """One field's repr text: the scalars ride `%r`, containers ride the
         `ps_seq_repr`/`ps_map_repr` rows, a nested dataclass rides its own
@@ -3056,6 +3064,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return expr
         if kind == "list":
             elem = typ.get("elem")
+            if elem is not None and _type_kind(elem) == "class" and not typ.get("set"):
+                # A list of models reprs as the elementwise repr join
+                # (issue #1895): `[` + the elements' own reprs joined on
+                # ", " + `]`, which is exactly CPython's list repr. The
+                # comprehension spelling goes through the ordinary
+                # expression lowering, so the loop lands in the prelude
+                # the caller splices ahead of the return, and `repr` of
+                # each element dispatches to the model's own generated
+                # or written dunder.
+                template = f'"[" + ", ".join([repr(__elem) for __elem in self.{field_name}]) + "]"'
+                tree = ast.parse(template, mode="eval").body
+                return self._expr(tree)
             spec = type_spec(elem, self.classes) if elem is not None else None
             if spec is None:
                 return None
