@@ -577,6 +577,10 @@ class ExprMixin(ExprCompareMixin):
                 else:
                     found = module_constant(binding.module, binding.attr)
                     if found is None:
+                        class_const = class_constant(binding.module, binding.attr)
+                        if class_const is not None:
+                            ctyp, symbol = class_const
+                            return self._abi_call(binding.module, binding.attr, [], type_to_dict(ctyp), symbol, span)
                         self.fail(node, "PS2001", f"{binding.module}.{binding.attr} is not a constant")
                     value, typ = found
                 return _const_node(value, typ, span)

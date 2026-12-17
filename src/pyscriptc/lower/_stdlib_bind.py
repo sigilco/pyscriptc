@@ -18,6 +18,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import handle_type, type_ir
 from pyscriptc.lower._core import _FUTURE_OK, Binding, Fence, _package_base
 from pyscriptc.lower._stdlib_shared import _ERASED_MODULES
+from pyscriptc.sigrec import type_to_dict
 from pyscriptc.stdlib_queue import (
     MATH_CONSTANTS,
     PACK_MODULES,
@@ -29,7 +30,7 @@ from pyscriptc.stdlib_queue import (
     module_status,
     wave_function,
 )
-from pyscriptc.stdmore import MODULE_CLASSES, member_callable, module_constant
+from pyscriptc.stdmore import MODULE_CLASSES, class_constant, member_callable, module_constant
 
 
 class StdlibBindMixin:
@@ -318,6 +319,13 @@ class StdlibBindMixin:
             constant = module_constant(module, alias.name)
             if constant is not None:
                 self.bindings[local] = Binding("const", module, alias.name, False, constant[1])
+                continue
+            class_const = class_constant(module, alias.name)
+            if class_const is not None:
+                # A class-typed constant value (`from datetime import UTC`):
+                # the read is the runtime record accessor, exactly the
+                # attribute spelling `datetime.UTC` lowers to.
+                self.bindings[local] = Binding("const", module, alias.name, False, type_to_dict(class_const[0]))
                 continue
             if member_callable(module, alias.name):
                 self.bindings[local] = Binding("func", module, alias.name, False)

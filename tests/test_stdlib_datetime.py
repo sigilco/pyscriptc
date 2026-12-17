@@ -386,3 +386,46 @@ def test_print_and_str_of_the_datetime_family(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_from_import_of_the_class_constant_utc(tmp_path: Path) -> None:
+    # `from datetime import UTC` binds the class-typed constant value: the
+    # bare name inside a function reads the runtime record exactly like the
+    # attribute spelling `datetime.UTC`, including the singleton identity.
+    _oracle(
+        tmp_path,
+        "fromimport.py",
+        "\n".join(
+            [
+                "from datetime import UTC, datetime",
+                "",
+                "def utc_year() -> int:",
+                "    return datetime.now(UTC).year",
+                "",
+                "def run() -> int:",
+                "    print(datetime.now(UTC).isoformat().endswith('+00:00'))",
+                "    print(datetime.now(UTC).timestamp() > 1700000000.0)",
+                "    print(utc_year() >= 2024)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_from_import_of_utc_aliased(tmp_path: Path) -> None:
+    _oracle(
+        tmp_path,
+        "fromimportalias.py",
+        "\n".join(
+            [
+                "from datetime import UTC as utc",
+                "from datetime import datetime",
+                "",
+                "def run() -> int:",
+                "    print(datetime.now(utc).isoformat().endswith('+00:00'))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
