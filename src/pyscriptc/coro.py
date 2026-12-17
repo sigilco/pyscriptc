@@ -1661,16 +1661,6 @@ def _nested_blocks(node: Any) -> list[list[Any]]:
 
 def lower_resumables(module: dict[str, Any], plans: dict[str, FramePlan]) -> dict[str, Any]:
     """Rewrite every planned function into a frame class and a wrapper."""
-    # boundary pin: the frame machinery writes out-of-schema resume metadata
-    # (suspend/recv/recvType/codeExpr/sleep_*) onto the nodes it copies, so it
-    # operates on flattened bodies; downstream consumers read either spelling.
-    module = dict(module)
-    flattened: list[dict[str, Any]] = []
-    for _fn in _module_functions(module):
-        _copy = dict(_fn)
-        _copy["body"] = node_to_dict(tacc(_fn, "body"))
-        flattened.append(_copy)
-    module["functions"] = flattened
     functions: list[dict[str, Any]] = []
     classes = list(_module_classes(module))
     fences = list(_module_fences(module))
@@ -2448,7 +2438,7 @@ class _Frame:
             _if(
                 _compare("!=", _name(hit, _INT, span), _const(0, _INT, span), span),
                 [
-                    node_to_dict(_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None))
+                    _ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)
                 ],
                 [],
                 span,
@@ -2607,7 +2597,7 @@ class _Frame:
                 _attr_set(
                     target,
                     TASK,
-                    node_to_dict(_ir.closure(f"{self.plan.frame}.resume", [], _mk_type(_RESUME_FUNC), _mk_span(span))),
+                    _ir.closure(f"{self.plan.frame}.resume", [], _mk_type(_RESUME_FUNC), _mk_span(span)),
                     span,
                 )
             )
@@ -3027,11 +3017,13 @@ class _Frame:
         setjmp catches it, and the callsite dispatches to the same handler.
         """
         slot = self._exc_slot()
-        reraised = node_to_dict(_ir.raise_stmt("Exception", _mk_span(span), -1, None, True, slot))
+        reraised = _ir.raise_stmt("Exception", _mk_span(span), -1, None, True, slot)
         # The re-raise dict spells no message key (the bare-raise convention
-        # `lower/_stmt_b._raise_node` documents), so the explicit null the
-        # serializer adds comes back off.
-        reraised.pop("message", None)
+        # `lower/_stmt_b._raise_node` documents); the typed node carries
+        # message=None as that same state natively, so only a dict spelling
+        # needs the explicit null back off.
+        if isinstance(reraised, dict):
+            reraised.pop("message", None)
         return [
             _assign(slot, self.field_get(EXC, _EXC, span), span),
             reraised,
@@ -3255,7 +3247,7 @@ class _Frame:
         cancelled = _if(
             _compare("==", _name(status, _INT, span), _const(CANCELLED, _INT, span), span),
             [
-                node_to_dict(_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None))
+                _ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)
             ],
             [],
             span,
@@ -3322,7 +3314,7 @@ class _Frame:
             *self._cancel_at_point(span),
             _if(
                 _compare("==", outcome, _const(1, _INT, span), span),
-                [node_to_dict(_ir.raise_stmt("TimeoutError", _mk_span(span), -1, None))],
+                [_ir.raise_stmt("TimeoutError", _mk_span(span), -1, None)],
                 [],
                 span,
             ),
@@ -3416,7 +3408,7 @@ class _Frame:
             _if(
                 _compare("==", _name(status, _INT, span), _const(CANCELLED, _INT, span), span),
                 [
-                    node_to_dict(_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None))
+                    _ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)
                 ],
                 [],
                 span,
@@ -3450,11 +3442,11 @@ class _Frame:
                 )
                 for slot, task_t in operands
             ]
-        display = node_to_dict(_ir.list_lit(
+        display = _ir.list_lit(
                 [dict_to_node(read) if isinstance(read, dict) else read for read in reads],
-                node_to_dict(_ir.t_list(dict_to_type(elem))),
+                _ir.t_list(dict_to_type(elem)),
                 _mk_span(span),
-            ))
+            )
         return [
             _if(self.fresh(span), leave, arrive, span),
             _assign(result, display, span),
@@ -3717,17 +3709,17 @@ class _Frame:
             if isinstance(stmt, dict):
                 return {**stmt, "then": then, "else": other}
             else_ = None if stmt.else_ is None else [dict_to_node(s) for s in other]
-            return node_to_dict(_ir.if_stmt(
+            return _ir.if_stmt(
                     stmt.cond,
                     [dict_to_node(s) for s in then],
                     else_,
                     _mk_span(span),
-                ))
+                )
         if kind == "while":
             body = [self._plain(s) for s in _node_body(stmt)]
             if isinstance(stmt, dict):
                 return {**stmt, "body": body}
-            return node_to_dict(_ir.while_stmt(stmt.cond, [dict_to_node(s) for s in body], _mk_span(span)))
+            return _ir.while_stmt(stmt.cond, [dict_to_node(s) for s in body], _mk_span(span))
         if kind == "try" and _contains_kind(stmt, "return"):
             raise CoroError("return inside try or with in a resumable is not lowered yet", span)
         return node_to_dict(stmt) if isinstance(stmt, IrNode) else stmt
@@ -3818,7 +3810,7 @@ def _mk_type(typ: dict[str, Any]) -> Any:
 
 
 def _name(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.name_expr(name, _mk_type(typ), _mk_span(span)))
+    return _ir.name_expr(name, _mk_type(typ), _mk_span(span))
 
 
 def _const(value: Any, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -3838,27 +3830,27 @@ def _const(value: Any, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, A
         ptag, svalue = _ir.P_STR, "" if value is None else str(value)
     else:
         ptag, svalue = _ir.P_STR, value
-    return node_to_dict(_ir.const_node(ptag, svalue, _mk_type(typ), _mk_span(span)))
+    return _ir.const_node(ptag, svalue, _mk_type(typ), _mk_span(span))
 
 
 def _const_str(value: str, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(_ir.P_STR, value, node_to_dict(_ir.t_leaf("str")), _mk_span(span)))
+    return _ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span))
 
 
 def _assign(target: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.assign(target, dict_to_node(value), _mk_span(span)))
+    return _ir.assign(target, dict_to_node(value), _mk_span(span))
 
 
 def _compare(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.compare(op, dict_to_node(left), dict_to_node(right), node_to_dict(_ir.t_leaf("bool")), _mk_span(span)))
+    return _ir.compare(op, dict_to_node(left), dict_to_node(right), _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _attr_expr(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span)))
+    return _ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span))
 
 
 def _attr_set(target: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.setattr_stmt(dict_to_node(target), name, dict_to_node(value), _mk_span(span)))
+    return _ir.setattr_stmt(dict_to_node(target), name, dict_to_node(value), _mk_span(span))
 
 
 def _await_result_name(slot: str) -> str:
@@ -3874,12 +3866,12 @@ def _await_result_name(slot: str) -> str:
 def _if(
     cond: dict[str, Any], then: list[dict[str, Any]], other: list[dict[str, Any]], span: dict[str, Any]
 ) -> dict[str, Any]:
-    out = node_to_dict(_ir.if_stmt(
+    out = _ir.if_stmt(
             dict_to_node(cond),
             [dict_to_node(item) for item in then],
             [dict_to_node(item) for item in other],
             _mk_span(span),
-        ))
+        )
     _restamp(tget(out, "then") or [], then)
     _restamp(tget(out, "else") or [], other)
     return out
@@ -3895,16 +3887,18 @@ def _restamp(out: Any, orig: Any) -> None:
     (2026-11-07) is to omit the extra keys from the typed nodes: no schema
     change, no new key on `_irnode` or `tirserde`.
     """
+    out_is_node = isinstance(out, dict) or hasattr(out, "__dataclass_fields__")
+    orig_is_node = isinstance(orig, dict) or hasattr(orig, "__dataclass_fields__")
     if isinstance(out, list) and isinstance(orig, list):
         for item, orig_item in zip(out, orig, strict=True):
             _restamp(item, orig_item)
-    elif isinstance(out, dict) and isinstance(orig, dict):
+    elif out_is_node and orig_is_node:
         for key in ("suspend", "recv", "recvType", "codeExpr", "sleep_slot", "sleep_result"):
-            if key in orig and key not in out:
-                tset(out, key, orig[key])
-        for key, value in out.items():
-            if key in orig:
-                _restamp(value, orig[key])
+            if thas(orig, key) and not thas(out, key):
+                tset(out, key, tacc(orig, key))
+        for key, value in titems(out):
+            if thas(orig, key):
+                _restamp(value, tacc(orig, key))
 
 
 # The statement-level builders the mixin markers, the manager class and the
@@ -3922,7 +3916,7 @@ def _call_node(
     symbol: str = "",
 ) -> dict[str, Any]:
     """A `call` node built typed; `symbol` spells the runtime-symbol key."""
-    return node_to_dict(_ir.call(
+    return _ir.call(
             dict_to_node(callee),
             [dict_to_node(arg) for arg in args],
             _mk_type(typ),
@@ -3930,22 +3924,22 @@ def _call_node(
             symbol,
             "",
             -1,
-        ))
+        )
 
 
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """An `expr` statement wrapping one expression node."""
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _return_node(value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """A `return` statement carrying one expression node."""
-    return node_to_dict(_ir.return_stmt(dict_to_node(value), _mk_span(span)))
+    return _ir.return_stmt(dict_to_node(value), _mk_span(span))
 
 
 def _raise_node(exc: str, span: dict[str, Any], message: dict[str, Any] | None = None) -> dict[str, Any]:
     """A `raise` statement; `message` None spells the explicit null key."""
-    return node_to_dict(_ir.raise_stmt(exc, _mk_span(span), -1, dict_to_node(message)))
+    return _ir.raise_stmt(exc, _mk_span(span), -1, dict_to_node(message))
 
 
 def _raise_code_node(code: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -3971,10 +3965,10 @@ def _try_node(
     finalbody: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A `try` statement; handler records stay the dict `{"exc", "body"}` shape."""
-    return node_to_dict(_ir.try_stmt(
+    return _ir.try_stmt(
             [dict_to_node(item) for item in body],
             [dict_to_node(item) for item in handlers],
             _mk_span(span),
             None if orelse is None else [dict_to_node(item) for item in orelse],
             None if finalbody is None else [dict_to_node(item) for item in finalbody],
-        ))
+        )
