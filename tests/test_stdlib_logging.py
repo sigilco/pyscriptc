@@ -387,3 +387,33 @@ def test_math_isfinite_matches_cpython(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "run")
     assert got.stdout.splitlines()[0] == "1001"
+
+
+def test_logger_percent_s_of_an_exception(tmp_path: Path) -> None:
+    # `log.warning("with %s", exc)` — the printf-logging idiom — stringifies
+    # the exception exactly like str(exc): the `%s` conversion consumes
+    # verbatim text, so the rewrite is byte-exact. Mixed positions and
+    # width-specified `%s` spellings included.
+    native, oracle = _run_both(
+        tmp_path,
+        "logexc.py",
+        [
+            "import logging",
+            "",
+            "",
+            "def run() -> int:",
+            "    log: logging.Logger = logging.getLogger('x')",
+            "    try:",
+            "        raise ValueError('boom')",
+            "    except ValueError as exc:",
+            "        log.warning('with %s', exc)",
+            "        log.warning('mixed %s and %s', 'a', exc)",
+            "        log.warning('%5s', exc)",
+            "    return 0",
+            "",
+            'if __name__ == "__main__":',
+            "    run()",
+        ],
+    )
+    assert native == oracle
+    assert "with boom" in native
