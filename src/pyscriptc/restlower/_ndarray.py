@@ -178,6 +178,16 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr in {"cumsum", "cumprod"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        in_dtype = _dtype_of(recv["type"])
+        scan_dtype = "int64" if in_dtype in {"int32", "int64"} else in_dtype
+        out = _nd_type(scan_dtype, 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr == "sort":
         if len(node.args) != 1 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.sort expects exactly one array")
@@ -533,6 +543,8 @@ _METHODS = frozenset(
         "tolist",
         "tobytes",
         "argsort",
+        "cumsum",
+        "cumprod",
     }
 )
 
@@ -551,6 +563,11 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
         _no_arguments(lo, node, attr)
         out = _nd_type("int64", 1)
         return lo._abi_call("pyscriptc_ndarray", "argsort", [recv], out, "ps_nd_argsort", span)
+    if attr in {"cumsum", "cumprod"}:
+        _no_arguments(lo, node, attr)
+        scan_dtype = "int64" if dtype in {"int32", "int64"} else dtype
+        out = _nd_type(scan_dtype, 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr == "ravel":
         _no_arguments(lo, node, attr)
         out = _nd_type(dtype, 1)

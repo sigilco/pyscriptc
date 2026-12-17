@@ -587,6 +587,62 @@ PsNd *ps_nd_argsort(PsNd *a) {
     return out;
 }
 
+/* `cumsum` / `cumprod` over the flat array: the running total or
+   product, in the dtype numpy answers - the integer scans widen to
+   int64 like the sum reduction does, the float scans keep the array's
+   width. A scan's order is fixed by definition, so the result is exact
+   against numpy's in every dtype: the integers wrap in the output
+   width (modular arithmetic, order-free), the floats round step by
+   step in the one order there is. */
+static PsNd *ps_nd_scan(PsNd *a, int is_product) {
+    int64_t n = a->count;
+    int64_t i;
+    int64_t out_dtype;
+    PsNd *out;
+    if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+        out_dtype = PS_ND_INT64;
+    } else {
+        out_dtype = a->dtype;
+    }
+    out = ps_nd_alloc(n, ps_nd_width(out_dtype), out_dtype, 1);
+    out->shape[0] = n;
+    if (out_dtype == PS_ND_INT64) {
+        int64_t acc = is_product ? 1 : 0;
+        for (i = 0; i < n; i++) {
+            if (is_product) {
+                acc = (int64_t)((uint64_t)acc * (uint64_t)ps_nd_get_i64(a, i));
+            } else {
+                acc = (int64_t)((uint64_t)acc + (uint64_t)ps_nd_get_i64(a, i));
+            }
+            ((int64_t *)out->data)[i] = acc;
+        }
+    } else if (out_dtype == PS_ND_FLOAT32) {
+        float acc = is_product ? 1.0f : 0.0f;
+        for (i = 0; i < n; i++) {
+            if (is_product) {
+                acc = acc * (float)ps_nd_get(a, i);
+            } else {
+                acc = acc + (float)ps_nd_get(a, i);
+            }
+            ((float *)out->data)[i] = acc;
+        }
+    } else {
+        double acc = is_product ? 1.0 : 0.0;
+        for (i = 0; i < n; i++) {
+            if (is_product) {
+                acc = acc * ps_nd_get(a, i);
+            } else {
+                acc = acc + ps_nd_get(a, i);
+            }
+            ((double *)out->data)[i] = acc;
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
+PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
+
 /* ------------------------------------------------------------------ */
 /* matmul                                                              */
 /* ------------------------------------------------------------------ */
