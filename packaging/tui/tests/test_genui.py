@@ -77,7 +77,7 @@ def oracle_check() -> bool:
 
     spec = (
         '{"elements": ['
-        '{"id": "root", "type": "box", "parent": "", "props": ' 
+        '{"id": "root", "type": "box", "parent": "", "props": '
         '[{"key": "title", "value": "dash"}, {"key": "pad", "value": "1"}]},'
         '{"id": "t1", "type": "text", "parent": "root", "props": [{"key": "text", "value": "hello"}]}'
         "]}"
