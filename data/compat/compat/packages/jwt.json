@@ -6,25 +6,25 @@
   "island": "runs",
   "plane": {
     "definitions": 171,
-    "native": 122,
+    "native": 123,
     "island": 0,
-    "blocked": 49
+    "blocked": 48
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 81,
+  "fences": 80,
   "definitions": 171,
-  "fenced_definitions": 42,
+  "fenced_definitions": 41,
   "top_families": [
     {
       "family": "unlowered-type-name",
       "count": 18
     },
     {
-      "family": "construct-other",
-      "count": 5
+      "family": "name-resolution",
+      "count": 4
     },
     {
-      "family": "name-resolution",
+      "family": "construct-other",
       "count": 4
     }
   ],
@@ -39,7 +39,7 @@
     },
     {
       "code": "PS2001",
-      "count": 12
+      "count": 11
     }
   ],
   "pypi": "https://pypi.org/project/pyjwt/"
