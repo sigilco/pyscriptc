@@ -216,6 +216,46 @@ def _broadcast_ndim(left: dict[str, Any], right: dict[str, Any]) -> int:
     return max(_ndim_of(left["type"]), _ndim_of(right["type"]))
 
 
+def _scalar_operand(lo: Any, scalar: dict[str, Any], arr_dtype: str, span: dict[str, Any]) -> dict[str, Any]:
+    """The weak-scalar fabrication: an int scalar rides the array dtype,
+    a float scalar lifts an integer array to float64 but keeps a float
+    array width. The count-one array broadcasting replicates."""
+    kind = scalar["type"]["kind"]
+    if kind == "int":
+        fab_dtype = arr_dtype
+    elif arr_dtype in {"int32", "int64", "bool"}:
+        fab_dtype = "float64"
+    else:
+        fab_dtype = arr_dtype
+    tag = {"kind": "const", "value": str(_DTYPES[fab_dtype]), "type": {"kind": "int"}, "span": span}
+    return lo._abi_call("pyscriptc_ndarray", "fill1", [tag, scalar], _nd_type(fab_dtype, 1), "ps_nd_fill1", span)
+
+
+def _binary_operands(
+    lo: Any, node: ast.Call, span: dict[str, Any], attr: str
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The two operands of an elementwise binary module function: arrays,
+    or a Python scalar riding the weak promotion as a fabricated count-one
+    array - numpy reads np.maximum(x, 0) the way the operator spellings
+    read x + 0. The both-scalars form answers a zero-dimensional array the
+    subset does not spell and stays fenced."""
+    left = lo._expr(node.args[0])
+    right = lo._expr(node.args[1])
+    l_arr = _is_nd(left["type"])
+    r_arr = _is_nd(right["type"])
+    if not l_arr and not r_arr:
+        lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
+    for side, is_arr in ((left, l_arr), (right, r_arr)):
+        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
+    arr_dtype = _dtype_of(left["type"]) if l_arr else _dtype_of(right["type"])
+    if not l_arr:
+        left = _scalar_operand(lo, left, arr_dtype, span)
+    if not r_arr:
+        right = _scalar_operand(lo, right, arr_dtype, span)
+    return left, right
+
+
 def _promote_pair(ld: str, rd: str) -> str:
     """The multiplication-table promotion of two dtype labels: a float
     either side floats the result (float32 only when both are float32),
@@ -282,10 +322,7 @@ def _ndarray_call(
     if attr in {"logical_and", "logical_or", "logical_xor"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         out = _nd_type("bool", _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
     if attr == "logical_not":
@@ -299,10 +336,7 @@ def _ndarray_call(
     if attr in {"bitwise_and", "bitwise_or", "bitwise_xor", "left_shift", "right_shift"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         for dtype in (ld, rd):
@@ -328,10 +362,7 @@ def _ndarray_call(
     if attr in {"pow", "power", "atan2", "hypot"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         out_dtype = _promote_pair(ld, rd)
@@ -369,10 +400,7 @@ def _ndarray_call(
     if attr == "copysign":
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.copysign expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", "pyscriptc_ndarray.copysign arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         lf = ld in {"float32", "float64"}
@@ -386,10 +414,7 @@ def _ndarray_call(
     if attr in {"fmod", "fmax", "fmin"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         lf = ld in {"float32", "float64"}
@@ -405,20 +430,25 @@ def _ndarray_call(
     if attr == "heaviside":
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.heaviside expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", "pyscriptc_ndarray.heaviside arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         # numpy answers float64 whatever the inputs spell.
         out = _nd_type("float64", _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", "heaviside", [left, right], out, "ps_nd_heaviside", span)
     if attr in {"ldexp", "nextafter"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        if attr == "ldexp" and _dtype_of(right["type"]) not in {"int32", "int64"}:
+            # The exponent scalar is always an integer in numpy's reading:
+            # a Python int in the exponent position fabricates as int32
+            # whatever the value side spells - the generic weak fabrication
+            # would ride the float dtype and refuse below.
+            right_orig = lo._expr(node.args[1])
+            if not _is_nd(right_orig["type"]) and right_orig["type"]["kind"] == "int":
+                tag = {"kind": "const", "value": str(_DTYPES["int32"]), "type": {"kind": "int"}, "span": span}
+                right = lo._abi_call(
+                    "pyscriptc_ndarray", "fill1", [tag, right_orig], _nd_type("int32", 1), "ps_nd_fill1", span
+                )
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         if attr == "ldexp":
@@ -438,10 +468,7 @@ def _ndarray_call(
     if attr in {"gcd", "lcm"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         if ld in {"float32", "float64"} or rd in {"float32", "float64"}:
@@ -471,10 +498,7 @@ def _ndarray_call(
     if attr in {"maximum", "minimum"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
-        left = lo._expr(node.args[0])
-        right = lo._expr(node.args[1])
-        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
-            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        left, right = _binary_operands(lo, node, span, attr)
         ld = _dtype_of(left["type"])
         rd = _dtype_of(right["type"])
         lf = ld in {"float32", "float64"}

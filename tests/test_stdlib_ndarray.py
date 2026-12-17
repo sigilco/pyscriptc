@@ -2065,3 +2065,55 @@ def test_fmod_fminmax_heaviside_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_scalar_forms_across_binaries_match_numpy(tmp_path: Path) -> None:
+    """The scalar forms of the elementwise binaries byte-match numpy's
+    weak promotion: np.maximum(x, 0) reads the Python scalar the way the
+    operator spellings do - int keeps the array dtype, float lifts an
+    integer array but keeps a float width. The ldexp exponent scalar is
+    always integer; the reversed-operand case fabricates against the
+    array on the other side."""
+    numpy = pytest.importorskip("numpy")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected_lines = [
+            str(numpy.maximum(numpy.array([1, -2, 3], dtype=numpy.int32), 0).tolist()),
+            str(numpy.maximum(numpy.array([1.5, -2.5], dtype=numpy.float32), 0).tolist()),
+            str(numpy.minimum(numpy.array([1, 2], dtype=numpy.int32), 0.5).tolist()),
+            str(numpy.ldexp(numpy.array([1.5, 0.1]), 2).tolist()),
+            str(numpy.gcd(numpy.array([12, 7], dtype=numpy.int32), 18).tolist()),
+            str(numpy.heaviside(numpy.array([0.0, 1.0]), 0.5).tolist()),
+            str(numpy.copysign(numpy.array([1.5, -2.5], dtype=numpy.float32), -1).tolist()),
+            str(numpy.fmod(numpy.array([-7.5, 7.5]), 2.0).tolist()),
+            str(numpy.bitwise_and(numpy.array([7, 8], dtype=numpy.int32), 3).tolist()),
+            str(numpy.power(numpy.array([2, 3], dtype=numpy.int32), 3).tolist()),
+            str(numpy.fmax(numpy.array([1.0, 5.0]), 2).tolist()),
+            str(numpy.maximum(2, numpy.array([1, 5], dtype=numpy.int32)).tolist()),
+        ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_scalar_forms.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.maximum(np.array('int32', [1, -2, 3]), 0).tolist())",
+                "    print(np.maximum(np.array('float32', [1.5, -2.5]), 0).tolist())",
+                "    print(np.minimum(np.array('int32', [1, 2]), 0.5).tolist())",
+                "    print(np.ldexp(np.array('float64', [1.5, 0.1]), 2).tolist())",
+                "    print(np.gcd(np.array('int32', [12, 7]), 18).tolist())",
+                "    print(np.heaviside(np.array('float64', [0.0, 1.0]), 0.5).tolist())",
+                "    print(np.copysign(np.array('float32', [1.5, -2.5]), -1).tolist())",
+                "    print(np.fmod(np.array('float64', [-7.5, 7.5]), 2.0).tolist())",
+                "    print(np.bitwise_and(np.array('int32', [7, 8]), 3).tolist())",
+                "    print(np.power(np.array('int32', [2, 3]), 3).tolist())",
+                "    print(np.fmax(np.array('float64', [1.0, 5.0]), 2).tolist())",
+                "    print(np.maximum(2, np.array('int32', [1, 5])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
