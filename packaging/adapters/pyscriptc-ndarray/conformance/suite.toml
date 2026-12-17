@@ -447,3 +447,62 @@ name = "any_module_form"
 expr = "str(pyscriptc_ndarray.any(pyscriptc_ndarray.zeros([3])))"
 expected = "False"
 compare = "stdout"
+
+# The inverse-trig/hyperbolic tier: exact where glibc is the oracle on
+# both sides; tanh stays fenced over the compiler-rt ulp water.
+[[case]]
+name = "asin_float64"
+expr = "pyscriptc_ndarray.asin(pyscriptc_ndarray.array('float64', [0.5, -0.5, 0.999])).tolist()"
+expected = "[0.5235987755982989, -0.5235987755982989, 1.526071239626163]"
+compare = "stdout"
+
+[[case]]
+name = "cbrt_negative"
+expr = "pyscriptc_ndarray.cbrt(pyscriptc_ndarray.array('float64', [8.0, -27.0, 1.0])).tolist()"
+expected = "[2.0, -3.0000000000000004, 1.0]"
+compare = "stdout"
+
+[[case]]
+name = "exp2_exact_powers"
+expr = "pyscriptc_ndarray.exp2(pyscriptc_ndarray.array('float64', [0.0, 1.0, 10.0, -1.0])).tolist()"
+expected = "[1.0, 2.0, 1024.0, 0.5]"
+compare = "stdout"
+
+# pow/atan2/hypot: the integer exponent wraps in width, the float forms
+# are oracle-exact.
+[[case]]
+name = "pow_int32_wraps"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('int32', [10]), pyscriptc_ndarray.array('int32', [10])).tolist()"
+expected = "[1410065408]"
+compare = "stdout"
+
+[[case]]
+name = "pow_float64_exact"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('float64', [2.0, 3.0]), pyscriptc_ndarray.array('float64', [3.0, 2.0])).tolist()"
+expected = "[8.0, 9.0]"
+compare = "stdout"
+
+[[case]]
+name = "hypot_integer_promotes"
+expr = "pyscriptc_ndarray.hypot(pyscriptc_ndarray.array('int32', [3, 4]), pyscriptc_ndarray.array('int32', [4, 3])).tolist()"
+expected = "[5.0, 5.0]"
+compare = "stdout"
+
+# The logical and bitwise families: bit-level, unconditional.
+[[case]]
+name = "bitwise_and_int32"
+expr = "pyscriptc_ndarray.bitwise_and(pyscriptc_ndarray.array('int32', [1, 0, 5, -1]), pyscriptc_ndarray.array('int32', [1, 1, 3, 1])).tolist()"
+expected = "[1, 0, 1, 1]"
+compare = "stdout"
+
+[[case]]
+name = "right_shift_sign_extends"
+expr = "pyscriptc_ndarray.right_shift(pyscriptc_ndarray.array('int32', [16, -16]), pyscriptc_ndarray.array('int32', [2, 2])).tolist()"
+expected = "[4, -4]"
+compare = "stdout"
+
+[[case]]
+name = "logical_and_bool_result"
+expr = "pyscriptc_ndarray.logical_and(pyscriptc_ndarray.array('int32', [1, 0]), pyscriptc_ndarray.array('int32', [1, 1])).tolist()"
+expected = "[True, False]"
+compare = "stdout"

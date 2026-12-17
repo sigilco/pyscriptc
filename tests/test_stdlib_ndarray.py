@@ -1409,3 +1409,241 @@ def test_all_any_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_transcendental_tier_matches_numpy(tmp_path: Path) -> None:
+    """The inverse-trig, hyperbolic, cbrt and exp2 entries byte-match
+    numpy across both widths. tanh stays fenced: it diverges one ulp
+    through the compiler-rt libm override (issue #2104), the same water
+    that already keeps exp out of the probe - the honest fence is the
+    divergence surfacing at compile time rather than in the bits."""
+    numpy = pytest.importorskip("numpy")
+    x = numpy.array([0.5, 1.5, 2.25, -0.75, 0.1, 3.7])
+    y = numpy.array([0.5, -0.5, 0.999, -0.999, 0.0, 1.0])
+    acosh_in = numpy.array([1.0, 1.5, 10.0, 100.0])
+    atanh_in = numpy.array([0.0, 0.5, -0.5, 0.99])
+    f32 = numpy.array([0.5, -0.5, 0.999], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.asin(y).tolist()),
+                str(numpy.acos(y).tolist()),
+                str(numpy.atan(x).tolist()),
+                str(numpy.sinh(x).tolist()),
+                str(numpy.cosh(x).tolist()),
+                str(numpy.asinh(x).tolist()),
+                str(numpy.acosh(acosh_in).tolist()),
+                str(numpy.atanh(atanh_in).tolist()),
+                str(numpy.cbrt(x).tolist()),
+                str(numpy.exp2(x).tolist()),
+                str(numpy.asin(f32).tolist()),
+                str(numpy.sinh(f32).tolist()),
+                str(numpy.cbrt(f32).tolist()),
+                str(numpy.exp2(f32).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_transcendental.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    x = np.array('float64', [0.5, 1.5, 2.25, -0.75, 0.1, 3.7])",
+                "    y = np.array('float64', [0.5, -0.5, 0.999, -0.999, 0.0, 1.0])",
+                "    print(np.asin(y).tolist())",
+                "    print(np.acos(y).tolist())",
+                "    print(np.atan(x).tolist())",
+                "    print(np.sinh(x).tolist())",
+                "    print(np.cosh(x).tolist())",
+                "    print(np.asinh(x).tolist())",
+                "    print(np.acosh(np.array('float64', [1.0, 1.5, 10.0, 100.0])).tolist())",
+                "    print(np.atanh(np.array('float64', [0.0, 0.5, -0.5, 0.99])).tolist())",
+                "    print(np.cbrt(x).tolist())",
+                "    print(np.exp2(x).tolist())",
+                "    f32 = np.array('float32', [0.5, -0.5, 0.999])",
+                "    print(np.asin(f32).tolist())",
+                "    print(np.sinh(f32).tolist())",
+                "    print(np.cbrt(f32).tolist())",
+                "    print(np.exp2(f32).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_tanh_fenced_over_the_ulp_water() -> None:
+    # tanh diverges one ulp through the compiler-rt libm override
+    # (issue #2104), so it stays outside the subset until the oracle
+    # implementations land - the divergence surfaces at compile time.
+    _fence(
+        (
+            "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n"
+            "    print(np.tanh(np.array('float64', [1.0])).tolist())\n    return 0\n"
+        ),
+        "PS2001",
+        "pyscriptc_ndarray",
+    )
+
+
+def test_pow_atan2_hypot_match_numpy(tmp_path: Path) -> None:
+    """pow/atan2/hypot byte-match numpy. The integer exponents multiply
+    in the width's wrapping arithmetic - exact unconditionally since the
+    order is fixed, including the int32 overflow - and the float forms
+    are libm's, ulp-exact where glibc is the oracle on both sides. A
+    negative integer exponent raises at runtime, the way numpy does."""
+    numpy = pytest.importorskip("numpy")
+    xi = numpy.array([2, 3, 5], dtype=numpy.int32)
+    yi = numpy.array([3, 2, 0], dtype=numpy.int32)
+    x = numpy.array([0.5, 1.5, 2.25, 0.1, 3.7])
+    y = numpy.array([2.0, -0.5, 0.999, 0.0, 1.5])
+    f32 = numpy.array([2.0, 3.0], dtype=numpy.float32)
+    g32 = numpy.array([3.0, 2.0], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.power(xi, yi).tolist()),
+                str(numpy.power(xi, yi).dtype),
+                str(numpy.power(numpy.array([10], dtype=numpy.int32), numpy.array([10], dtype=numpy.int32)).tolist()),
+                str(numpy.power(x, y).tolist()),
+                str(numpy.arctan2(x, y).tolist()),
+                str(numpy.hypot(x, y).tolist()),
+                str(
+                    numpy.arctan2(numpy.array([1, 2], dtype=numpy.int32), numpy.array([1, 0], dtype=numpy.int32)).dtype
+                ),
+                str(
+                    numpy.hypot(numpy.array([3, 4], dtype=numpy.int32), numpy.array([4, 3], dtype=numpy.int32)).tolist()
+                ),
+                str(numpy.power(f32, g32).dtype),
+                str(numpy.power(f32, g32).tolist()),
+                str(numpy.arctan2(f32, g32).dtype),
+                str(numpy.power(numpy.array([0.0]), numpy.array([0.0])).tolist()),
+                str(numpy.power(numpy.array([0], dtype=numpy.int32), numpy.array([0], dtype=numpy.int32)).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_pow.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    xi = np.array('int32', [2, 3, 5])",
+                "    yi = np.array('int32', [3, 2, 0])",
+                "    print(np.pow(xi, yi).tolist())",
+                "    print(np.pow(xi, yi).dtype)",
+                "    print(np.pow(np.array('int32', [10]), np.array('int32', [10])).tolist())",
+                "    x = np.array('float64', [0.5, 1.5, 2.25, 0.1, 3.7])",
+                "    y = np.array('float64', [2.0, -0.5, 0.999, 0.0, 1.5])",
+                "    print(np.pow(x, y).tolist())",
+                "    print(np.atan2(x, y).tolist())",
+                "    print(np.hypot(x, y).tolist())",
+                "    print(np.atan2(np.array('int32', [1, 2]), np.array('int32', [1, 0])).dtype)",
+                "    print(np.hypot(np.array('int32', [3, 4]), np.array('int32', [4, 3])).tolist())",
+                "    f32 = np.array('float32', [2.0, 3.0])",
+                "    g32 = np.array('float32', [3.0, 2.0])",
+                "    print(np.pow(f32, g32).dtype)",
+                "    print(np.power(f32, g32).tolist())",
+                "    print(np.atan2(f32, g32).dtype)",
+                "    print(np.pow(np.array('float64', [0.0]), np.array('float64', [0.0])).tolist())",
+                "    print(np.pow(np.array('int32', [0]), np.array('int32', [0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_logical_bitwise_match_numpy(tmp_path: Path) -> None:
+    """The logical and bitwise families byte-match numpy: bit-level
+    operations, exact unconditionally. The logical family answers bool
+    arrays with nonzero-is-true - nan counts, being nonzero; the bitwise
+    family keeps the integer widths, the right shift replicates the sign
+    bit, and a shift count outside the width answers zero."""
+    numpy = pytest.importorskip("numpy")
+    i = numpy.array([1, 0, 5, -1], dtype=numpy.int32)
+    j = numpy.array([1, 1, 3, 1], dtype=numpy.int32)
+    b = numpy.array([1.0, 0.0, 2.0]) > numpy.array([0.5, 0.5, 3.0])
+    li = numpy.array([1, 0], dtype=numpy.int32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0]))
+    expected = (
+        "\n".join(
+            [
+                str(numpy.bitwise_and(i, j).tolist()),
+                str(numpy.bitwise_or(i, j).tolist()),
+                str(numpy.bitwise_xor(i, j).tolist()),
+                str(numpy.bitwise_not(numpy.array([0, -1, 5], dtype=numpy.int32)).tolist()),
+                str(numpy.invert(numpy.array([0, -1], dtype=numpy.int32)).tolist()),
+                str(
+                    numpy.left_shift(
+                        numpy.array([1, 2], dtype=numpy.int32), numpy.array([1, 3], dtype=numpy.int32)
+                    ).tolist()
+                ),
+                str(
+                    numpy.left_shift(numpy.array([1], dtype=numpy.int32), numpy.array([32], dtype=numpy.int32)).tolist()
+                ),
+                str(
+                    numpy.left_shift(numpy.array([1], dtype=numpy.int32), numpy.array([-1], dtype=numpy.int32)).tolist()
+                ),
+                str(
+                    numpy.right_shift(
+                        numpy.array([16, -16], dtype=numpy.int32), numpy.array([2, 2], dtype=numpy.int32)
+                    ).tolist()
+                ),
+                str(numpy.bitwise_and(i, j).dtype),
+                str(numpy.left_shift(numpy.array([1], dtype=numpy.int64), numpy.array([2], dtype=numpy.int32)).dtype),
+                str(numpy.logical_and(b, b).tolist()),
+                str(numpy.logical_or(b, numpy.logical_not(b)).tolist()),
+                str(numpy.logical_xor(b, b).tolist()),
+                str(numpy.logical_not(numpy.array([0.0, 1.5])).tolist()),
+                str(numpy.logical_and(li, numpy.array([1, 1], dtype=numpy.int32)).tolist()),
+                str(numpy.logical_and(li, numpy.array([1, 1], dtype=numpy.int32)).dtype),
+                str(numpy.logical_not(lg).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_bitwise.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    i = np.array('int32', [1, 0, 5, -1])",
+                "    j = np.array('int32', [1, 1, 3, 1])",
+                "    print(np.bitwise_and(i, j).tolist())",
+                "    print(np.bitwise_or(i, j).tolist())",
+                "    print(np.bitwise_xor(i, j).tolist())",
+                "    print(np.bitwise_not(np.array('int32', [0, -1, 5])).tolist())",
+                "    print(np.invert(np.array('int32', [0, -1])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1, 2]), np.array('int32', [1, 3])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1]), np.array('int32', [32])).tolist())",
+                "    print(np.left_shift(np.array('int32', [1]), np.array('int32', [-1])).tolist())",
+                "    print(np.right_shift(np.array('int32', [16, -16]), np.array('int32', [2, 2])).tolist())",
+                "    print(np.bitwise_and(i, j).dtype)",
+                "    print(np.left_shift(np.array('int64', [1]), np.array('int32', [2])).dtype)",
+                "    b = np.array('float64', [1.0, 0.0, 2.0]) > np.array('float64', [0.5, 0.5, 3.0])",
+                "    print(np.logical_and(b, b).tolist())",
+                "    print(np.logical_or(b, np.logical_not(b)).tolist())",
+                "    print(np.logical_xor(b, b).tolist())",
+                "    print(np.logical_not(np.array('float64', [0.0, 1.5])).tolist())",
+                "    print(np.logical_and(np.array('int32', [1, 0]), np.array('int32', [1, 1])).tolist())",
+                "    print(np.logical_and(np.array('int32', [1, 0]), np.array('int32', [1, 1])).dtype)",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0]))",
+                "    print(np.logical_not(lg).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

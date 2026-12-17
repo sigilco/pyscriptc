@@ -322,8 +322,30 @@ static double ps_nd_unary_float_op(int64_t op, double x, int64_t is32) {
             return (double)sinf(f);
         case PS_ND_U_COS:
             return (double)cosf(f);
-        default:
+        case PS_ND_U_TAN:
             return (double)tanf(f);
+        case PS_ND_U_ASIN:
+            return (double)asinf(f);
+        case PS_ND_U_ACOS:
+            return (double)acosf(f);
+        case PS_ND_U_ATAN:
+            return (double)atanf(f);
+        case PS_ND_U_SINH:
+            return (double)sinhf(f);
+        case PS_ND_U_COSH:
+            return (double)coshf(f);
+        case PS_ND_U_TANH:
+            return (double)tanhf(f);
+        case PS_ND_U_ASINH:
+            return (double)asinhf(f);
+        case PS_ND_U_ACOSH:
+            return (double)acoshf(f);
+        case PS_ND_U_ATANH:
+            return (double)atanhf(f);
+        case PS_ND_U_CBRT:
+            return (double)cbrtf(f);
+        default:
+            return (double)exp2f(f);
         }
     }
     switch (op) {
@@ -345,8 +367,30 @@ static double ps_nd_unary_float_op(int64_t op, double x, int64_t is32) {
         return sin(x);
     case PS_ND_U_COS:
         return cos(x);
-    default:
+    case PS_ND_U_TAN:
         return tan(x);
+    case PS_ND_U_ASIN:
+        return asin(x);
+    case PS_ND_U_ACOS:
+        return acos(x);
+    case PS_ND_U_ATAN:
+        return atan(x);
+    case PS_ND_U_SINH:
+        return sinh(x);
+    case PS_ND_U_COSH:
+        return cosh(x);
+    case PS_ND_U_TANH:
+        return tanh(x);
+    case PS_ND_U_ASINH:
+        return asinh(x);
+    case PS_ND_U_ACOSH:
+        return acosh(x);
+    case PS_ND_U_ATANH:
+        return atanh(x);
+    case PS_ND_U_CBRT:
+        return cbrt(x);
+    default:
+        return exp2(x);
     }
 }
 
@@ -440,7 +484,7 @@ static int64_t ps_nd_unary_preserving_int(int64_t op, int64_t x, int64_t width) 
 static PsNd *ps_nd_unary(int64_t op, const PsNd *a) {
     int64_t count = a->count;
     int64_t i;
-    int is_float_family = op <= PS_ND_U_TAN;
+    int is_float_family = op <= PS_ND_U_TAN || op >= PS_ND_U_ASIN;
     int64_t out_dtype;
     int64_t is32;
     PsNd *out;
@@ -466,6 +510,17 @@ static PsNd *ps_nd_unary(int64_t op, const PsNd *a) {
 }
 
 PsNd *ps_nd_sqrt(PsNd *a) { return ps_nd_unary(PS_ND_U_SQRT, a); }
+PsNd *ps_nd_asin(PsNd *a) { return ps_nd_unary(PS_ND_U_ASIN, a); }
+PsNd *ps_nd_acos(PsNd *a) { return ps_nd_unary(PS_ND_U_ACOS, a); }
+PsNd *ps_nd_atan(PsNd *a) { return ps_nd_unary(PS_ND_U_ATAN, a); }
+PsNd *ps_nd_sinh(PsNd *a) { return ps_nd_unary(PS_ND_U_SINH, a); }
+PsNd *ps_nd_cosh(PsNd *a) { return ps_nd_unary(PS_ND_U_COSH, a); }
+PsNd *ps_nd_tanh(PsNd *a) { return ps_nd_unary(PS_ND_U_TANH, a); }
+PsNd *ps_nd_asinh(PsNd *a) { return ps_nd_unary(PS_ND_U_ASINH, a); }
+PsNd *ps_nd_acosh(PsNd *a) { return ps_nd_unary(PS_ND_U_ACOSH, a); }
+PsNd *ps_nd_atanh(PsNd *a) { return ps_nd_unary(PS_ND_U_ATANH, a); }
+PsNd *ps_nd_cbrt(PsNd *a) { return ps_nd_unary(PS_ND_U_CBRT, a); }
+PsNd *ps_nd_exp2(PsNd *a) { return ps_nd_unary(PS_ND_U_EXP2, a); }
 PsNd *ps_nd_exp(PsNd *a) { return ps_nd_unary(PS_ND_U_EXP, a); }
 PsNd *ps_nd_expm1(PsNd *a) { return ps_nd_unary(PS_ND_U_EXPM1, a); }
 PsNd *ps_nd_log(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG, a); }
@@ -694,6 +749,207 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
+
+/* The logical family: truth tests over any dtype - nonzero reads true,
+   nan counts, being nonzero - and the result is always a bool array. */
+static PsNd *ps_nd_logical_binary(PsNd *left, PsNd *right, int64_t which) {
+    int64_t count = left->count;
+    int64_t i;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out = ps_nd_alloc(count, 1, PS_ND_BOOL, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        int64_t a = ps_nd_get(left, i) != 0.0 ? 1 : 0;
+        int64_t b = ps_nd_get(right, i) != 0.0 ? 1 : 0;
+        int64_t bit;
+        if (which == 0) {
+            bit = a & b;
+        } else if (which == 1) {
+            bit = a | b;
+        } else {
+            bit = a ^ b;
+        }
+        ((uint8_t *)out->data)[i] = (uint8_t)bit;
+    }
+    return out;
+}
+
+PsNd *ps_nd_logical_and(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 0); }
+PsNd *ps_nd_logical_or(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 1); }
+PsNd *ps_nd_logical_xor(PsNd *left, PsNd *right) { return ps_nd_logical_binary(left, right, 2); }
+
+PsNd *ps_nd_logical_not(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_alloc(count, 1, PS_ND_BOOL, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        ((uint8_t *)out->data)[i] = ps_nd_get(a, i) == 0.0 ? 1 : 0;
+    }
+    return out;
+}
+
+/* The bitwise family: integer arrays only, numpy refuses the floats.
+   The ops are width-exact bit manipulations. A shift count outside the
+   width answers zero, the way numpy's implementation reads it. */
+static PsNd *ps_nd_bitwise_binary(PsNd *left, PsNd *right, int64_t which) {
+    int64_t count = left->count;
+    int64_t i;
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    int64_t width = out_dtype == PS_ND_INT32 ? 32 : 64;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        uint64_t a = (uint64_t)ps_nd_get_i64(left, i);
+        uint64_t b = (uint64_t)ps_nd_get_i64(right, i);
+        uint64_t r = 0;
+        if (which == 0) {
+            r = a & b;
+        } else if (which == 1) {
+            r = a | b;
+        } else if (which == 2) {
+            r = a ^ b;
+        } else if (which == 3) {
+            if (b < (uint64_t)width && (int64_t)b >= 0) {
+                r = a << b;
+            }
+        } else {
+            if (b < (uint64_t)width && (int64_t)b >= 0) {
+                /* the arithmetic right shift: the sign bit replicates */
+                if (width == 32) {
+                    r = (uint64_t)(uint32_t)((int32_t)(uint32_t)a >> (int32_t)b);
+                } else {
+                    r = (uint64_t)((int64_t)a >> (int64_t)b);
+                }
+            }
+        }
+        if (width == 32) {
+            r = (uint64_t)(uint32_t)r;
+        }
+        ps_nd_set_i64(out, i, (int64_t)r);
+    }
+    return out;
+}
+
+PsNd *ps_nd_bitwise_and(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 0); }
+PsNd *ps_nd_bitwise_or(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 1); }
+PsNd *ps_nd_bitwise_xor(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 2); }
+PsNd *ps_nd_left_shift(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 3); }
+PsNd *ps_nd_right_shift(PsNd *left, PsNd *right) { return ps_nd_bitwise_binary(left, right, 4); }
+
+PsNd *ps_nd_bitwise_not(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    int64_t width = a->dtype == PS_ND_INT32 ? 1 : 0;
+    PsNd *out = ps_nd_new_like(a, a->dtype);
+    for (i = 0; i < count; i++) {
+        uint64_t r = ~((uint64_t)ps_nd_get_i64(a, i));
+        if (width) {
+            r = (uint64_t)(uint32_t)r;
+        }
+        ps_nd_set_i64(out, i, (int64_t)r);
+    }
+    return out;
+}
+
+/* `pow`: elementwise exponentiation. Integer exponents multiply in the
+   width's wrapping arithmetic - exact against numpy in every case since
+   the order is fixed - and a negative integer exponent raises the way
+   numpy does. The float form is libm's pow, ulp-exact where glibc is
+   the oracle on both sides. */
+static uint64_t ps_nd_pow_uint(uint64_t base, uint64_t exponent) {
+    uint64_t result = 1;
+    while (exponent != 0) {
+        if (exponent & 1) {
+            result *= base;
+        }
+        base *= base;
+        exponent >>= 1;
+    }
+    return result;
+}
+
+PsNd *ps_nd_pow(PsNd *left, PsNd *right) {
+    int64_t count = left->count;
+    int64_t i;
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    int64_t is32 = out_dtype == PS_ND_FLOAT32;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        int64_t width = out_dtype == PS_ND_INT32 ? 4 : 8;
+        for (i = 0; i < count; i++) {
+            int64_t b = ps_nd_get_i64(left, i);
+            int64_t e = ps_nd_get_i64(right, i);
+            uint64_t r;
+            if (e < 0) {
+                ps_raise_cstr(PS_VALUE, "Integers to negative integer powers are not allowed.");
+            }
+            r = ps_nd_pow_uint((uint64_t)b, (uint64_t)e);
+            if (width == 4) {
+                r = (uint64_t)(uint32_t)r;
+            }
+            ps_nd_set_i64(out, i, (int64_t)r);
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            double x = ps_nd_get(left, i);
+            double y = ps_nd_get(right, i);
+            double r = pow(x, y);
+            if (is32) {
+                r = (double)(float)powf((float)x, (float)y);
+            }
+            ps_nd_set(out, i, r);
+        }
+    }
+    return out;
+}
+
+/* `atan2` / `hypot`: the float-family binaries - integer inputs promote
+   to float64, the way numpy's family reads them. */
+static PsNd *ps_nd_float_binary(PsNd *left, PsNd *right, int64_t which) {
+    int64_t count = left->count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        out_dtype = PS_ND_FLOAT64;
+    }
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double a = ps_nd_get(left, i);
+        double b = ps_nd_get(right, i);
+        double r;
+        if (which == 0) {
+            r = is32 ? (double)atan2f((float)a, (float)b) : atan2(a, b);
+        } else {
+            r = is32 ? (double)hypotf((float)a, (float)b) : hypot(a, b);
+        }
+        ps_nd_set(out, i, r);
+    }
+    return out;
+}
+
+PsNd *ps_nd_atan2(PsNd *left, PsNd *right) { return ps_nd_float_binary(left, right, 0); }
+PsNd *ps_nd_hypot(PsNd *left, PsNd *right) { return ps_nd_float_binary(left, right, 1); }
 
 /* `all` / `any`: the truth reduction over the whole array. numpy reads
    nonzero as true - nan counts, being nonzero - and the empty array

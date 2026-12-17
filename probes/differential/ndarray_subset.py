@@ -145,3 +145,29 @@ pb = np.array("float64", [1.0, 2.0]) > np.array("float64", [0.5, 3.0])
 print(pb.all())
 print(np.any(pb))
 print(np.log(np.array("float64", [-1.0, 1.0])).any())
+
+# The inverse-trig/hyperbolic/cbrt/exp2 tier: byte-exact against numpy
+# across both widths. tanh is absent for the same reason as exp: the
+# compiler-rt libm override costs it one ulp (issue #2104).
+px = np.array("float64", [0.5, 1.5, 2.25, -0.75, 0.1, 3.7])
+print(np.asin(np.array("float64", [0.5, -0.5, 0.999])).tolist())
+print(np.atan(px).tolist())
+print(np.sinh(px).tolist())
+print(np.cbrt(px).tolist())
+print(np.exp2(px).tolist())
+
+# pow/atan2/hypot: integer exponents wrap in the width (exact, the order
+# is fixed); the float forms are libm's and glibc is the oracle on both
+# sides for these.
+print(np.pow(np.array("int32", [2, 3, 5]), np.array("int32", [3, 2, 0])).tolist())
+print(np.pow(np.array("int32", [10]), np.array("int32", [10])).tolist())
+print(np.atan2(np.array("float64", [1.5, 2.25]), np.array("float64", [-0.5, 0.999])).tolist())
+print(np.hypot(np.array("int32", [3, 4]), np.array("int32", [4, 3])).tolist())
+
+# The logical and bitwise families: bit-level operations, exact
+# unconditionally - the shift replicates the sign bit, a count outside
+# the width answers zero.
+print(np.bitwise_and(np.array("int32", [1, 0, 5, -1]), np.array("int32", [1, 1, 3, 1])).tolist())
+print(np.right_shift(np.array("int32", [16, -16]), np.array("int32", [2, 2])).tolist())
+print(np.left_shift(np.array("int32", [1]), np.array("int32", [32])).tolist())
+print(np.logical_not(np.array("float64", [0.0, 1.5])).tolist())

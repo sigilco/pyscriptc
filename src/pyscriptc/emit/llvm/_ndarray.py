@@ -147,6 +147,16 @@ class NdArrayMixin:
             "ps_nd_negative",
             "ps_nd_positive",
             "ps_nd_square",
+            "ps_nd_asin",
+            "ps_nd_acos",
+            "ps_nd_atan",
+            "ps_nd_sinh",
+            "ps_nd_cosh",
+            "ps_nd_asinh",
+            "ps_nd_acosh",
+            "ps_nd_atanh",
+            "ps_nd_cbrt",
+            "ps_nd_exp2",
         }:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_astype":
@@ -155,6 +165,21 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_maximum", "ps_nd_minimum"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_pow", "ps_nd_atan2", "ps_nd_hypot"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {
+            "ps_nd_logical_and",
+            "ps_nd_logical_or",
+            "ps_nd_logical_xor",
+            "ps_nd_bitwise_and",
+            "ps_nd_bitwise_or",
+            "ps_nd_bitwise_xor",
+            "ps_nd_left_shift",
+            "ps_nd_right_shift",
+        }:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_logical_not", "ps_nd_bitwise_not"}:
+            return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {"ps_nd_eq", "ps_nd_ne", "ps_nd_lt", "ps_nd_le", "ps_nd_gt", "ps_nd_ge"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {
