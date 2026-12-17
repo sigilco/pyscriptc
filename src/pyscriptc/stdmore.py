@@ -2036,7 +2036,7 @@ REST_MODULES = frozenset(
         "tomllib",
         "html",
         "dotenv",
-        "tui",
+        "_tui",
         "yaml",
         "urllib.request",
         "jwt",
@@ -2380,7 +2380,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "dotenv" and member in {"dotenv_values", "load_dotenv"}:
         return True
-    if module == "tui" and member in {"enter_raw", "exit_raw", "width", "height", "read_key"}:
+    if module == "_tui" and member in {"enter_raw", "exit_raw", "width", "height", "read_key"}:
         return True
     if module == "yaml" and member == "safe_load":
         return True
