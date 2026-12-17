@@ -160,3 +160,29 @@ def probe() -> int:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+def test_module_scope_annotated_assignment_byte_identical(tmp_path: Path) -> None:
+    # `X: tuple[T, ...] = (literal)` at module scope: the fold would freeze
+    # the literal as the fixed-width record its elements happen to make,
+    # so the expression lowering - the one the annotation coerces - takes
+    # it instead. The constant reads back as the homogeneous sequence
+    # everywhere CPython's tuple does.
+    source = """\
+EFFORTS: tuple[str, ...] = ("none", "low", "medium", "high")
+PAIRS: tuple[tuple[str, int], ...] = (("a", 1), ("b", 2))
+
+
+def probe() -> int:
+    print(len(EFFORTS), len(PAIRS))
+    print(EFFORTS[0], EFFORTS[3])
+    print(PAIRS[1][0], PAIRS[1][1])
+    print("low" in EFFORTS, "x" in EFFORTS)
+    for e in EFFORTS:
+        print(e)
+    return 0
+"""
+    path = write_case(tmp_path, "modvar.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
