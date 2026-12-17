@@ -337,7 +337,8 @@ static double ps_nd_unary_preserving_float(int64_t op, double x, int64_t is32) {
         case PS_ND_U_ABS:
             return (double)fabsf(f);
         case PS_ND_U_SIGN:
-            return (double)(isnan(f) ? f : (f > 0.0f ? 1.0f : (f < 0.0f ? -1.0f : f)));
+            /* numpy's sign of a zero is the positive zero, either sign in. */
+            return (double)(isnan(f) ? f : (f > 0.0f ? 1.0f : (f < 0.0f ? -1.0f : 0.0f)));
         case PS_ND_U_FLOOR:
             return (double)floorf(f);
         case PS_ND_U_CEIL:
@@ -354,7 +355,7 @@ static double ps_nd_unary_preserving_float(int64_t op, double x, int64_t is32) {
     case PS_ND_U_ABS:
         return fabs(x);
     case PS_ND_U_SIGN:
-        return isnan(x) ? x : (x > 0.0 ? 1.0 : (x < 0.0 ? -1.0 : x));
+        return isnan(x) ? x : (x > 0.0 ? 1.0 : (x < 0.0 ? -1.0 : 0.0));
     case PS_ND_U_FLOOR:
         return floor(x);
     case PS_ND_U_CEIL:

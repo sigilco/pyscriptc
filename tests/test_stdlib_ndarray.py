@@ -660,6 +660,7 @@ def test_elementwise_unary_matches_numpy(tmp_path: Path) -> None:
                 str(numpy.trunc(a).tolist()),
                 str(numpy.round(a).tolist()),
                 str(numpy.sign(a).tolist()),
+                str(numpy.sign(numpy.array([-0.0, 0.0, -2.5])).tolist()),
                 str(numpy.sqrt(f).tolist()),
                 str(numpy.floor(f).tolist()),
                 str(numpy.abs(i).tolist()),
@@ -696,6 +697,8 @@ def test_elementwise_unary_matches_numpy(tmp_path: Path) -> None:
                 "    print(np.trunc(a).tolist())",
                 "    print(np.round(a).tolist())",
                 "    print(np.sign(a).tolist())",
+                # numpy's sign of a zero is the positive zero, either sign in.
+                "    print(np.sign(np.array('float64', [-0.0, 0.0, -2.5])).tolist())",
                 "    f = np.array('float32', vals)",
                 "    print(np.sqrt(f).tolist())",
                 "    print(np.floor(f).tolist())",
