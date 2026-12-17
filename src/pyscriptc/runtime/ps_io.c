@@ -771,6 +771,15 @@ void ps_stderr_flush(void) {
     fflush(stderr);
 }
 
+/* `input(prompt)` writes the prompt to stdout with no newline and flushes
+before the read - CPython's exact ordering, so a pipe peer sees the prompt
+before the program blocks. */
+void ps_input_prompt(int64_t n, const char *s, PsBuf *out) {
+    (void)ps_stdout_write(n, s);
+    ps_stdout_flush();
+    ps_input_line(out);
+}
+
 /* `input()` reads one stdin line and drops the trailing newline. A first EOF
 is RuntimeError standing in for EOFError, which the exception table lacks. */
 void ps_input_line(PsBuf *out) {

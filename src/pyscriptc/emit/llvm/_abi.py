@@ -1054,6 +1054,29 @@ class AbiMixin(EmitterBase):
         self._call_void("ps_seq_push", [f"ptr {seq}", f"ptr {slot}"])
         return ""
 
+    def _emit_seq_fill_splice(self, expr: dict[str, Any], values: list[str]) -> str:
+        """`xs[a:b] = [v] * k` without the materialized multiply: the element
+        crosses by pointer like the push path, the runtime fills it into each
+        slot of the spliced window (issue #2059)."""
+        seq, start, stop, has_start, has_stop, _elt_val, count = values
+        all_args: list[dict[str, Any]] = _node_args(expr)
+        elt_arg: dict[str, Any] = all_args[5]
+        slot = self._stash_cell(_arg_type(elt_arg), values[5])
+        self._abi_decl("ps_seq_fill_splice", "void", ["ptr", "i64", "i64", "i64", "i64", "ptr", "i64"])
+        self._call_void(
+            "ps_seq_fill_splice",
+            [
+                f"ptr {seq}",
+                f"i64 {start}",
+                f"i64 {stop}",
+                f"i64 {has_start}",
+                f"i64 {has_stop}",
+                f"ptr {slot}",
+                f"i64 {count}",
+            ],
+        )
+        return ""
+
     def _emit_atexit(self, expr: dict[str, Any]) -> str:
         all_args: list[dict[str, Any]] = _node_args(expr)
         name: str = _const_text(all_args[0])
