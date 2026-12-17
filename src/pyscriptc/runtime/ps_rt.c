@@ -3739,11 +3739,16 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
         memcpy(held, items->data, (size_t)add * (size_t)s->elem);
         src = held;
     }
-    memmove(
-        (char *)s->data + (size_t)(lo + add) * (size_t)s->elem,
-        (char *)s->data + (size_t)hi * (size_t)s->elem,
-        (size_t)(s->len - hi) * (size_t)s->elem
-    );
+    /* A same-length replacement leaves the tail exactly where it sits:
+       the memmove would copy it onto itself, so the splice of a window
+       inside a long list costs the window, not the list (issue #1947). */
+    if (drop != add) {
+        memmove(
+            (char *)s->data + (size_t)(lo + add) * (size_t)s->elem,
+            (char *)s->data + (size_t)hi * (size_t)s->elem,
+            (size_t)(s->len - hi) * (size_t)s->elem
+        );
+    }
     if (add > 0) {
         memcpy((char *)s->data + (size_t)lo * (size_t)s->elem, src, (size_t)add * (size_t)s->elem);
     }
