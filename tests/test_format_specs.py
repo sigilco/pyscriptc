@@ -87,3 +87,76 @@ def test_format_kwargs_unpack_stays_fenced(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
     assert got.returncode == 3, got.stderr
     assert "PS2003" in got.stderr, got.stderr
+
+
+def test_percent_s_of_an_exception_matches_cpython(tmp_path: Path) -> None:
+    # `%s` of an exception is str(exc) exactly: the conversion consumes
+    # verbatim text, so rewriting the argument through the ordinary str
+    # lowering keeps the output byte-exact. Positions, widths and mixed
+    # arguments included; `%r` keeps its honest fence.
+    path = write_case(
+        tmp_path,
+        "percent_exc.py",
+        "\n".join(
+            [
+                "def probe() -> str:",
+                "    try:",
+                "        raise ValueError('boom')",
+                "    except ValueError as exc:",
+                "        a: str = '%s' % exc",
+                "        b: str = 'mid %s end' % exc",
+                "        c: str = '%s and %s' % ('x', exc)",
+                "        d: str = '%5s|%-8s.' % (exc, exc)",
+                "        return a + '/' + b + '/' + c + '/' + d",
+                "    return 'unreachable'",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe"), got.stdout
+
+
+def test_percent_s_of_a_path_matches_cpython(tmp_path: Path) -> None:
+    # `%s` of a Path is str(path) exactly: the conversion the engine
+    # applies to a string is the identity, so the rewrite stays
+    # byte-exact. `%r` keeps its honest fence.
+    path = write_case(
+        tmp_path,
+        "percent_path.py",
+        "\n".join(
+            [
+                "from pathlib import Path",
+                "",
+                "def run() -> int:",
+                "    p: Path = Path('/tmp/x/y.txt')",
+                "    print('%s' % p)",
+                "    print('pre %s post' % p)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run"), got.stdout
+
+
+def test_percent_r_of_an_exception_stays_fenced(tmp_path: Path) -> None:
+    # `%r` of the pre-stringified form would double-repr: the engine applies
+    # its own conversion to whatever the argument is, so the correct fix
+    # wants runtime-level support and the fence stays honest meanwhile.
+    path = write_case(
+        tmp_path,
+        "percent_repr_exc.py",
+        "def probe() -> str:\n"
+        "    try:\n"
+        "        raise ValueError('x')\n"
+        "    except ValueError as exc:\n"
+        "        return '%r' % exc\n"
+        "    return ''\n",
+    )
+    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "x.ll"))
+    assert got.returncode == 3, got.stderr
+    assert "PS2004" in got.stderr, got.stderr

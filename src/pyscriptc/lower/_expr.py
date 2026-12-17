@@ -224,6 +224,52 @@ def _raise_node(exc: str, span: dict[str, Any]) -> dict[str, Any]:
     return node_to_dict(_ir.raise_stmt(exc, _mk_span(span), -1))
 
 
+def _percent_conversions(fmt: dict[str, Any]) -> list[str] | None:
+    """The conversion letters of a constant percent format string, in the
+    order the arguments are consumed, or None when the format is not a
+    constant or carries a shape the positional reading does not cover (a
+    `%(name)` mapping key, a `*` width). `%%` consumes no argument.
+    """
+
+    if fmt.get("kind") != "const" or not isinstance(fmt.get("value"), str):
+        return None
+    text = fmt["value"]
+    out: list[str] = []
+    index = 0
+    size = len(text)
+    while index < size:
+        if text[index] != "%":
+            index += 1
+            continue
+        index += 1
+        if index >= size:
+            return None
+        if text[index] == "%":
+            index += 1
+            continue
+        if text[index] == "(":
+            return None
+        while index < size and text[index] in "#0- +":
+            index += 1
+        if index < size and text[index] == "*":
+            return None
+        while index < size and text[index].isdigit():
+            index += 1
+        if index < size and text[index] == ".":
+            index += 1
+            if index < size and text[index] == "*":
+                return None
+            while index < size and text[index].isdigit():
+                index += 1
+        while index < size and text[index] in "hlL":
+            index += 1
+        if index >= size:
+            return None
+        out.append(text[index])
+        index += 1
+    return out
+
+
 class ExprMixin(ExprCompareMixin):
     def _expr(self, node: ast.expr, expect: dict[str, Any] | None = None) -> dict[str, Any]:
         value = self._expr_any(node, expect)
@@ -1960,6 +2006,18 @@ class ExprMixin(ExprCompareMixin):
         self.fail(node, "PS2002", f"formatting {_show(expr['type'])} is not lowered")
         raise AssertionError("unreachable")
 
+    def _str_around(self, elt: ast.expr) -> ast.Call:
+        """The synthesized `str(<elt>)` call: the exception arg of a `%s`
+        conversion rewrites through the ordinary str lowering, the exact
+        machinery the source spelling uses."""
+
+        tree = ast.copy_location(
+            ast.Call(func=ast.Name(id="str", ctx=ast.Load()), args=[elt], keywords=[]),
+            elt,
+        )
+        ast.fix_missing_locations(tree)
+        return tree
+
     def _percent(self, node: ast.BinOp, span: dict[str, Any]) -> dict[str, Any]:
         fmt = self._expr(node.left)
         if fmt["type"]["kind"] != "str":
@@ -1967,7 +2025,8 @@ class ExprMixin(ExprCompareMixin):
         elts = list(node.right.elts) if isinstance(node.right, ast.Tuple) else [node.right]
         args = [fmt]
         style = "percent"
-        for elt in elts:
+        conversions = _percent_conversions(fmt)
+        for position, elt in enumerate(elts):
             arg = self._expr(elt)
             kind = arg["type"]["kind"]
             if kind == "dict":
@@ -1981,6 +2040,24 @@ class ExprMixin(ExprCompareMixin):
                     self.fail(node, "PS2002", "% formatting of a set is not lowered")
                 if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
                     self.fail(node, "PS2002", "% formatting needs scalar list elements")
+            elif kind == "exc" or (kind == "class" and arg["type"].get("name") == "Path"):
+                # `%s` of an exception or a Path is the str() of the value
+                # exactly, and the str form consumed by `%s` is verbatim
+                # text - the conversion the engine would apply is the
+                # identity on a string, so the rewrite keeps the output
+                # byte-exact (the pre-stringify trap only bites the
+                # re-converting `%r`). Any other conversion, or a format
+                # string the compiler cannot parse positionally, keeps the
+                # honest fence.
+                if (
+                    conversions is not None
+                    and len(conversions) == len(elts)
+                    and conversions[position] == "s"
+                    and style != "map"
+                ):
+                    arg = self._expr(self._str_around(elt))
+                else:
+                    self.fail(node, "PS2004", f"% formatting of {_show(arg['type'])} is not lowered")
             elif kind not in {"int", "float", "str", "bool", "bytes"}:
                 self.fail(node, "PS2004", f"% formatting of {_show(arg['type'])} is not lowered")
             args.append(arg)

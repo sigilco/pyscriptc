@@ -1,7 +1,7 @@
 {
   "schema": "2",
-  "generated": "2026-12-16",
-  "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
+  "generated": "2026-12-17",
+  "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -17,13 +17,13 @@
     "measured": 18,
     "packages": 18,
     "runs": 18,
-    "date": "2026-12-16",
-    "commit": "180b33a110efdd38ef350b7271973158925c8bbb",
+    "date": "2026-12-17",
+    "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
-    "builtins_full": 7,
-    "builtins_partial": 10,
+    "builtins_full": 8,
+    "builtins_partial": 9,
     "builtins_none": 1,
     "stdlib_full": 1,
     "stdlib_partial": 73,
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3329
+    "fences": 3328
   },
   "builtins": [
     {
@@ -230,14 +230,10 @@
       "names": [
         "isinstance"
       ],
-      "status": "partial",
+      "status": "full",
       "count": 1,
-      "unsupported": [
-        "tuple of types"
-      ],
-      "fences": [
-        "PS2001"
-      ],
+      "unsupported": [],
+      "fences": [],
       "note": ""
     },
     {
@@ -952,13 +948,12 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "main_thread, Thread target is a callable, Timer, Lock in `with`"
+        "main_thread, Thread target is a callable, Timer"
       ],
       "fences": [
         "PS1003",
         "PS1106",
-        "PS2001",
-        "PS2002"
+        "PS2001"
       ],
       "note": ""
     },
@@ -2472,18 +2467,18 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 617,
-        "native": 392,
+        "native": 393,
         "island": 2,
-        "blocked": 223
+        "blocked": 222
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 522,
+      "fences": 521,
       "definitions": 617,
-      "fenced_definitions": 208,
+      "fenced_definitions": 207,
       "top_families": [
         {
           "family": "construct-other",
-          "count": 67
+          "count": 66
         },
         {
           "family": "unlowered-type-name",
@@ -2497,7 +2492,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 315
+          "count": 314
         },
         {
           "code": "PS1106",
@@ -2815,7 +2810,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1687,
+      "count": 1686,
       "packages": 18
     },
     {
@@ -2942,6 +2937,15 @@
       "packages_partial": 11,
       "packages_none": 8,
       "fences": 3329
+    },
+    {
+      "date": "2026-12-17",
+      "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
+      "weighted_pass": 958.1,
+      "packages_full": 2,
+      "packages_partial": 11,
+      "packages_none": 8,
+      "fences": 3328
     }
   ]
 }

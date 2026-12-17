@@ -187,3 +187,93 @@ def test_thread_creation_stays_fenced(tmp_path: Path) -> None:
         )
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert text in got.stderr, f"{name}\n{got.stderr}"
+
+
+def test_with_lock_context_manager(tmp_path: Path) -> None:
+    # `with lock:` is the acquire/release desugar: the release runs on the
+    # normal, the raised, the break and the early-return path, and the `as`
+    # target binds the acquire result (True for the blocking form).
+    path = write_case(
+        tmp_path,
+        "withlock.py",
+        "\n".join(
+            [
+                "import threading",
+                "",
+                "lock = threading.Lock()",
+                "shared: int = 0",
+                "",
+                "def bump() -> None:",
+                "    global shared",
+                "    with lock:",
+                "        shared = shared + 1",
+                "",
+                "def with_as() -> bool:",
+                "    with lock as got:",
+                "        if got:",
+                "            return True",
+                "    return False",
+                "",
+                "def early_break() -> int:",
+                "    with lock:",
+                "        for i in range(3):",
+                "            if i == 2:",
+                "                break",
+                "    print(lock.locked())",
+                "    return 1",
+                "",
+                "def raise_inside() -> int:",
+                "    try:",
+                "        with lock:",
+                "            raise ValueError('x')",
+                "    except ValueError:",
+                "        pass",
+                "    print(lock.locked())",
+                "    return 0",
+                "",
+                "def early_return() -> int:",
+                "    with lock:",
+                "        return 7",
+                "",
+                "def run() -> int:",
+                "    bump()",
+                "    bump()",
+                "    print(shared)",
+                "    print(with_as())",
+                "    print(early_break())",
+                "    print(raise_inside())",
+                "    print(early_return())",
+                "    print(lock.locked())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run"), got.stdout
+
+
+def test_with_semaphore_context_manager(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "withsema.py",
+        "\n".join(
+            [
+                "import threading",
+                "",
+                "sema = threading.Semaphore(2)",
+                "",
+                "def run() -> int:",
+                "    with sema:",
+                "        print(1)",
+                "    with sema as got:",
+                "        print(got)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run"), got.stdout

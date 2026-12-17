@@ -429,3 +429,56 @@ def test_from_import_of_utc_aliased(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_timedelta_full_constructor_surface(tmp_path: Path) -> None:
+    # `timedelta` takes the full CPython constructor: weeks, hours, minutes
+    # and milliseconds fold into the base three units exactly CPython's own
+    # normalization, keyword and positional spellings alike.
+    _oracle(
+        tmp_path,
+        "tdfull.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    print(datetime.timedelta(hours=1).total_seconds())",
+                "    print(datetime.timedelta(1, 2, 3, 4, 5, 6, 7).total_seconds())",
+                "    print(datetime.timedelta(weeks=2, hours=3, minutes=4, milliseconds=5).total_seconds())",
+                "    print(datetime.timedelta(days=1, hours=25).total_seconds())",
+                "    print(datetime.timedelta(minutes=-90).total_seconds())",
+                "    print(datetime.timedelta(hours=1) == datetime.timedelta(minutes=60))",
+                "    print(datetime.timedelta(milliseconds=1).total_seconds())",
+                "    d: datetime.timedelta = datetime.timedelta(hours=2)",
+                "    print(d.days, d.seconds, d.microseconds)",
+                "    x: int = 3",
+                "    print(datetime.timedelta(hours=x).total_seconds())",
+                "    print(datetime.timedelta(0, x, 0, 0, x, x, 0).total_seconds())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_timedelta_float_unit_fences(tmp_path: Path) -> None:
+    # A float unit is outside the int-only subset the constructor lowers;
+    # the fence names the parameter and the type rather than miscompiling.
+    path = write_case(
+        tmp_path,
+        "tdfloat.py",
+        "\n".join(
+            [
+                "import datetime",
+                "",
+                "def run() -> int:",
+                "    print(datetime.timedelta(hours=1.5).total_seconds())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode != 0
+    assert "wrong type" in got.stderr
