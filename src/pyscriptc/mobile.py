@@ -227,6 +227,10 @@ MOBILE_EXCLUDED_SYMBOLS: dict[str, str] = {
     "ps_sock_peer_host": "sock",
     "ps_sock_peer_port": "sock",
     "ps_sock_connect": "sock",
+    # The nonblocking-connect pair (issue #177): the same socket story,
+    # the same excluded file.
+    "ps_sock_connect_nb": "sock",
+    "ps_sock_connect_done": "sock",
     "ps_sock_recv": "sock",
     "ps_sock_send": "sock",
     "ps_sock_sendall": "sock",
@@ -238,6 +242,7 @@ MOBILE_EXCLUDED_SYMBOLS: dict[str, str] = {
     # file's socket: every helper lives in ps_stream.c, and the open
     # connection is a socket story an app sandbox does not carry either.
     "ps_stream_open": "sock",
+    "ps_stream_connect_park": "sock",
     "ps_stream_park": "sock",
     "ps_stream_want": "sock",
     "ps_stream_read": "sock",
