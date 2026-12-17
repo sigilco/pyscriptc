@@ -55,7 +55,14 @@ from pyscriptc.lower._core import _negated_type_checking_guard, _type_checking_g
 from pyscriptc.lower._entry import _absolute_import_modules, _is_import_error_handler, _is_probe_guard_stmt
 from pyscriptc.lower._stdlib_shared import _ERASED_MODULES
 from pyscriptc.roots import RootSet, roots_for_directory
-from pyscriptc.stdlib_queue import PACK_MODULES, canonical_module, dependency_lanes, ffi_modules, module_status, staged_resources
+from pyscriptc.stdlib_queue import (
+    PACK_MODULES,
+    canonical_module,
+    dependency_lanes,
+    ffi_modules,
+    module_status,
+    staged_resources,
+)
 from pyscriptc.stdmore import PTR_CLASSES
 
 # Issue #665: the staged data root of the running program-island compile.
