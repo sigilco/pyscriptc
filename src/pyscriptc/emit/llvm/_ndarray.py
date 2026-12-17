@@ -193,7 +193,7 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_split_indices":
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
-        if symbol == "ps_nd_flatnonzero":
+        if symbol in {"ps_nd_flatnonzero", "ps_nd_unique"}:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_count_nonzero":
             self._abi_decl(symbol, "i64", ["ptr"])
