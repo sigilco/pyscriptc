@@ -147,6 +147,16 @@ class NdArrayMixin:
             "ps_nd_negative",
             "ps_nd_positive",
             "ps_nd_square",
+            "ps_nd_asin",
+            "ps_nd_acos",
+            "ps_nd_atan",
+            "ps_nd_sinh",
+            "ps_nd_cosh",
+            "ps_nd_asinh",
+            "ps_nd_acosh",
+            "ps_nd_atanh",
+            "ps_nd_cbrt",
+            "ps_nd_exp2",
         }:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_astype":

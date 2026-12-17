@@ -76,7 +76,28 @@ def _is_nd(typ: dict[str, Any]) -> bool:
 # entries). The float family promotes an integer input to float64 and keeps
 # float32 in float32; the preserving family keeps the array's dtype, both
 # exactly numpy's rules (probe-verified against numpy 2.x).
-_UNARY_FLOAT_FAMILY = {"sqrt", "exp", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan"}
+_UNARY_FLOAT_FAMILY = {
+    "sqrt",
+    "exp",
+    "expm1",
+    "log",
+    "log2",
+    "log10",
+    "log1p",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "cbrt",
+    "exp2",
+}
 _UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round", "negative", "positive", "square"}
 
 

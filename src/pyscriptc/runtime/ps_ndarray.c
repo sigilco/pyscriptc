@@ -322,8 +322,30 @@ static double ps_nd_unary_float_op(int64_t op, double x, int64_t is32) {
             return (double)sinf(f);
         case PS_ND_U_COS:
             return (double)cosf(f);
-        default:
+        case PS_ND_U_TAN:
             return (double)tanf(f);
+        case PS_ND_U_ASIN:
+            return (double)asinf(f);
+        case PS_ND_U_ACOS:
+            return (double)acosf(f);
+        case PS_ND_U_ATAN:
+            return (double)atanf(f);
+        case PS_ND_U_SINH:
+            return (double)sinhf(f);
+        case PS_ND_U_COSH:
+            return (double)coshf(f);
+        case PS_ND_U_TANH:
+            return (double)tanhf(f);
+        case PS_ND_U_ASINH:
+            return (double)asinhf(f);
+        case PS_ND_U_ACOSH:
+            return (double)acoshf(f);
+        case PS_ND_U_ATANH:
+            return (double)atanhf(f);
+        case PS_ND_U_CBRT:
+            return (double)cbrtf(f);
+        default:
+            return (double)exp2f(f);
         }
     }
     switch (op) {
@@ -345,8 +367,30 @@ static double ps_nd_unary_float_op(int64_t op, double x, int64_t is32) {
         return sin(x);
     case PS_ND_U_COS:
         return cos(x);
-    default:
+    case PS_ND_U_TAN:
         return tan(x);
+    case PS_ND_U_ASIN:
+        return asin(x);
+    case PS_ND_U_ACOS:
+        return acos(x);
+    case PS_ND_U_ATAN:
+        return atan(x);
+    case PS_ND_U_SINH:
+        return sinh(x);
+    case PS_ND_U_COSH:
+        return cosh(x);
+    case PS_ND_U_TANH:
+        return tanh(x);
+    case PS_ND_U_ASINH:
+        return asinh(x);
+    case PS_ND_U_ACOSH:
+        return acosh(x);
+    case PS_ND_U_ATANH:
+        return atanh(x);
+    case PS_ND_U_CBRT:
+        return cbrt(x);
+    default:
+        return exp2(x);
     }
 }
 
@@ -440,7 +484,7 @@ static int64_t ps_nd_unary_preserving_int(int64_t op, int64_t x, int64_t width) 
 static PsNd *ps_nd_unary(int64_t op, const PsNd *a) {
     int64_t count = a->count;
     int64_t i;
-    int is_float_family = op <= PS_ND_U_TAN;
+    int is_float_family = op <= PS_ND_U_TAN || op >= PS_ND_U_ASIN;
     int64_t out_dtype;
     int64_t is32;
     PsNd *out;
@@ -466,6 +510,17 @@ static PsNd *ps_nd_unary(int64_t op, const PsNd *a) {
 }
 
 PsNd *ps_nd_sqrt(PsNd *a) { return ps_nd_unary(PS_ND_U_SQRT, a); }
+PsNd *ps_nd_asin(PsNd *a) { return ps_nd_unary(PS_ND_U_ASIN, a); }
+PsNd *ps_nd_acos(PsNd *a) { return ps_nd_unary(PS_ND_U_ACOS, a); }
+PsNd *ps_nd_atan(PsNd *a) { return ps_nd_unary(PS_ND_U_ATAN, a); }
+PsNd *ps_nd_sinh(PsNd *a) { return ps_nd_unary(PS_ND_U_SINH, a); }
+PsNd *ps_nd_cosh(PsNd *a) { return ps_nd_unary(PS_ND_U_COSH, a); }
+PsNd *ps_nd_tanh(PsNd *a) { return ps_nd_unary(PS_ND_U_TANH, a); }
+PsNd *ps_nd_asinh(PsNd *a) { return ps_nd_unary(PS_ND_U_ASINH, a); }
+PsNd *ps_nd_acosh(PsNd *a) { return ps_nd_unary(PS_ND_U_ACOSH, a); }
+PsNd *ps_nd_atanh(PsNd *a) { return ps_nd_unary(PS_ND_U_ATANH, a); }
+PsNd *ps_nd_cbrt(PsNd *a) { return ps_nd_unary(PS_ND_U_CBRT, a); }
+PsNd *ps_nd_exp2(PsNd *a) { return ps_nd_unary(PS_ND_U_EXP2, a); }
 PsNd *ps_nd_exp(PsNd *a) { return ps_nd_unary(PS_ND_U_EXP, a); }
 PsNd *ps_nd_expm1(PsNd *a) { return ps_nd_unary(PS_ND_U_EXPM1, a); }
 PsNd *ps_nd_log(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG, a); }

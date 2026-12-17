@@ -223,7 +223,18 @@ enum {
     PS_ND_U_ROUND = 15,
     PS_ND_U_NEGATIVE = 16,
     PS_ND_U_POSITIVE = 17,
-    PS_ND_U_SQUARE = 18
+    PS_ND_U_SQUARE = 18,
+    PS_ND_U_ASIN = 19,
+    PS_ND_U_ACOS = 20,
+    PS_ND_U_ATAN = 21,
+    PS_ND_U_SINH = 22,
+    PS_ND_U_COSH = 23,
+    PS_ND_U_TANH = 24,
+    PS_ND_U_ASINH = 25,
+    PS_ND_U_ACOSH = 26,
+    PS_ND_U_ATANH = 27,
+    PS_ND_U_CBRT = 28,
+    PS_ND_U_EXP2 = 29
 };
 
 /* The numpy promotion rules, restricted to the four dtypes of this subset

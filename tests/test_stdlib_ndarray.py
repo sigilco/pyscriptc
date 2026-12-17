@@ -1409,3 +1409,79 @@ def test_all_any_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_transcendental_tier_matches_numpy(tmp_path: Path) -> None:
+    """The inverse-trig, hyperbolic, cbrt and exp2 entries byte-match
+    numpy across both widths. tanh stays fenced: it diverges one ulp
+    through the compiler-rt libm override (issue #2104), the same water
+    that already keeps exp out of the probe - the honest fence is the
+    divergence surfacing at compile time rather than in the bits."""
+    numpy = pytest.importorskip("numpy")
+    x = numpy.array([0.5, 1.5, 2.25, -0.75, 0.1, 3.7])
+    y = numpy.array([0.5, -0.5, 0.999, -0.999, 0.0, 1.0])
+    acosh_in = numpy.array([1.0, 1.5, 10.0, 100.0])
+    atanh_in = numpy.array([0.0, 0.5, -0.5, 0.99])
+    f32 = numpy.array([0.5, -0.5, 0.999], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.asin(y).tolist()),
+                str(numpy.acos(y).tolist()),
+                str(numpy.atan(x).tolist()),
+                str(numpy.sinh(x).tolist()),
+                str(numpy.cosh(x).tolist()),
+                str(numpy.asinh(x).tolist()),
+                str(numpy.acosh(acosh_in).tolist()),
+                str(numpy.atanh(atanh_in).tolist()),
+                str(numpy.cbrt(x).tolist()),
+                str(numpy.exp2(x).tolist()),
+                str(numpy.asin(f32).tolist()),
+                str(numpy.sinh(f32).tolist()),
+                str(numpy.cbrt(f32).tolist()),
+                str(numpy.exp2(f32).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_transcendental.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    x = np.array('float64', [0.5, 1.5, 2.25, -0.75, 0.1, 3.7])",
+                "    y = np.array('float64', [0.5, -0.5, 0.999, -0.999, 0.0, 1.0])",
+                "    print(np.asin(y).tolist())",
+                "    print(np.acos(y).tolist())",
+                "    print(np.atan(x).tolist())",
+                "    print(np.sinh(x).tolist())",
+                "    print(np.cosh(x).tolist())",
+                "    print(np.asinh(x).tolist())",
+                "    print(np.acosh(np.array('float64', [1.0, 1.5, 10.0, 100.0])).tolist())",
+                "    print(np.atanh(np.array('float64', [0.0, 0.5, -0.5, 0.99])).tolist())",
+                "    print(np.cbrt(x).tolist())",
+                "    print(np.exp2(x).tolist())",
+                "    f32 = np.array('float32', [0.5, -0.5, 0.999])",
+                "    print(np.asin(f32).tolist())",
+                "    print(np.sinh(f32).tolist())",
+                "    print(np.cbrt(f32).tolist())",
+                "    print(np.exp2(f32).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_tanh_fenced_over_the_ulp_water() -> None:
+    # tanh diverges one ulp through the compiler-rt libm override
+    # (issue #2104), so it stays outside the subset until the oracle
+    # implementations land - the divergence surfaces at compile time.
+    _fence(
+        "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    print(np.tanh(np.array('float64', [1.0])).tolist())\n    return 0\n",
+        "PS2001",
+        "pyscriptc_ndarray",
+    )

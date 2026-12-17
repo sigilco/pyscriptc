@@ -145,3 +145,13 @@ pb = np.array("float64", [1.0, 2.0]) > np.array("float64", [0.5, 3.0])
 print(pb.all())
 print(np.any(pb))
 print(np.log(np.array("float64", [-1.0, 1.0])).any())
+
+# The inverse-trig/hyperbolic/cbrt/exp2 tier: byte-exact against numpy
+# across both widths. tanh is absent for the same reason as exp: the
+# compiler-rt libm override costs it one ulp (issue #2104).
+px = np.array("float64", [0.5, 1.5, 2.25, -0.75, 0.1, 3.7])
+print(np.asin(np.array("float64", [0.5, -0.5, 0.999])).tolist())
+print(np.atan(px).tolist())
+print(np.sinh(px).tolist())
+print(np.cbrt(px).tolist())
+print(np.exp2(px).tolist())
