@@ -318,3 +318,58 @@ def test_a_reached_dependency_fence_still_refuses_the_cli_compile(fake: dict[str
     )
     code = cli.main(["compile", str(clean), "--skip-check", "--emit", "ir", "-o", str(tmp_path / "clean.ir.json")])
     assert code == 0, "the unreached fence must not refuse"
+
+
+# -------------------------------------------- dead guard branches (issue #1337 + the both-worlds fallback shape)
+
+GUARD_INIT = (
+    "try:\n"
+    "    import json as _seam\n"
+    "\n"
+    "    COMPILED = True\n"
+    "except ImportError:\n"
+    "    import pkg._fallback as _seam\n"
+    "\n"
+    "    COMPILED = False\n"
+)
+
+GUARD_INIT_OPEN_PROBE = GUARD_INIT.replace("import json as _seam", "import nonexistent_probe_xyz as _seam")
+
+
+def fallback_tree(tmp_path: Path, init: str, extra: dict[str, str] | None = None) -> Path:
+    files = {
+        "__main__.py": "import pkg\n\nprint(pkg.COMPILED)\n",
+        "pkg/__init__.py": init,
+        "pkg/_fallback.py": FENCED,
+    }
+    files.update(extra or {})
+    return write_tree(tmp_path, "prog", files)
+
+
+def test_a_program_unit_reached_only_through_a_dead_guard_branch_does_not_block(tmp_path: Path) -> None:
+    """The both-worlds fallback shape: the probe is in the closed table, so the
+    try branch binds statically and the fallback module is provably never
+    imported — it is catalogued, not lowered, and its fence stays a note."""
+    root = fallback_tree(tmp_path, GUARD_INIT)
+    module, _source = lower_directory(root)
+    assert module["fences"] == []
+    names = {fn["name"] for fn in module["functions"]}
+    assert not any("_fallback" in name for name in names)
+
+
+def test_a_fallback_reached_through_a_live_guard_branch_still_refuses(tmp_path: Path) -> None:
+    """When the probe misses the closed table the handler binds instead: the
+    fallback is real runtime text in the compiled world too, so its fence
+    still refuses the compile."""
+    root = fallback_tree(tmp_path, GUARD_INIT_OPEN_PROBE)
+    module, _source = lower_directory(root)
+    assert module["fences"], "the live fallback's fence must refuse"
+
+
+def test_a_never_imported_program_unit_still_fences(tmp_path: Path) -> None:
+    """The #424 whole-tree rule is unchanged: a stray program file that no
+    import reaches at all — dead branches included — still lowers and still
+    fences."""
+    root = fallback_tree(tmp_path, GUARD_INIT, {"_stray.py": FENCED})
+    module, _source = lower_directory(root)
+    assert module["fences"], "the stray file's fence must still refuse"
