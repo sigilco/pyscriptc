@@ -18,6 +18,8 @@ import subprocess
 import sysconfig
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 
 PROBE = r"""
@@ -71,6 +73,7 @@ int main(void) {
 """
 
 
+@pytest.mark.linux_container  # shells out to clang; the unstarved lane carries it
 def test_sha_ni_matches_the_portable_block_function(tmp_path: Path) -> None:
     probe_c = tmp_path / "ni_probe.c"
     probe_c.write_text(PROBE, encoding="utf-8")
