@@ -249,14 +249,22 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 def _input(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`input()` reads one stdin line without the trailing newline.
 
-    A prompt argument stays fenced; CPython writes it to stdout without a
-    newline, which the simple stdin read here does not model. EOF raises
-    RuntimeError in place of EOFError, which is not in the exception table.
+    A str prompt writes to stdout without a newline and flushes before the
+    read, CPython's exact ordering (issue #1863's census: the prompt form is
+    the dominant spelling in real scripts). A non-str prompt stays fenced -
+    CPython str()s it, and the coercion belongs to the print machinery.
+    EOF raises RuntimeError in place of EOFError, which is not in the
+    exception table.
     """
     if node.keywords:
         lo._reject_keywords(node)
+    if len(node.args) > 1:
+        lo.fail(node, "PS2003", "input expects at most 1 argument(s)")
     if node.args:
-        lo.fail(node, "PS2003", "input expects 0 argument(s)")
+        prompt = lo._expr(node.args[0])
+        if _node_type(prompt).get("kind") != "str":
+            lo.fail(node.args[0], "PS1003", "input's prompt is a str")
+        return _call_module("builtins", "input", "ps_input_prompt", [prompt], _t_leaf("str"), span)
     return _call_module("builtins", "input", "ps_input_line", [], _t_leaf("str"), span)
 
 

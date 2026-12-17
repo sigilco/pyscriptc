@@ -142,6 +142,9 @@ class EmitterBase:
     def _emit_list_push(self, expr: dict[str, Any], values: list[str]) -> str:
         raise NotImplementedError
 
+    def _emit_seq_fill_splice(self, expr: dict[str, Any], values: list[str]) -> str:
+        raise NotImplementedError
+
     def _emit_atexit(self, expr: dict[str, Any]) -> str:
         raise NotImplementedError
 

@@ -336,6 +336,8 @@ class CallsMixin(EmitterBase):
                 return self._emit_to_thread_start(expr, values)
             if symbol == "ps_list_push":
                 return self._emit_list_push(expr, values)
+            if symbol == "ps_seq_fill_splice":
+                return self._emit_seq_fill_splice(expr, values)
             if symbol.startswith("ps_exc_isa_value:"):
                 # isinstance(e, Exc): the wanted code rides in the symbol name;
                 # the runtime walks the parent chain off the caught value.
