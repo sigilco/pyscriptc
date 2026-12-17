@@ -295,3 +295,9 @@ print(np.tile(_sm_a, 2).tolist())
 print(np.tile(np.array("int32", [1, 2, 3, 4, 5, 6]).reshape([2, 3]), [2, 2]).tolist())
 print(np.repeat(_sm_a, 2).tolist())
 print(np.repeat(_sm_a, np.array("int64", [1, 2, 3])).tolist())
+
+# --- prod, take, pad ---
+print(np.array("int32", [2, 3, 4]).prod())
+print(np.take(np.array("int32", [10, 20, 30]), np.array("int64", [2, 0])).tolist())
+print(np.pad(np.array("int32", [1, 2]), [1, 2]).tolist())
+print(np.pad(np.array("int32", [1, 2, 3, 4]).reshape([2, 2]), 1).tolist())

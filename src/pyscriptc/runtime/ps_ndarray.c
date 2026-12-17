@@ -1496,6 +1496,164 @@ PsNd *ps_nd_repeat_counts(PsNd *a, PsNd *counts) {
     return out;
 }
 
+int64_t ps_nd_reduce_dtype(int64_t dtype);
+int64_t ps_nd_axis(const PsNd *a, int64_t axis);
+
+/* prod - the multiplicative reduction over the whole array or one
+   axis, the same promotion and accumulation water as sum: integers
+   widen to int64, the float widths accumulate in double and narrow. */
+PsNd *ps_nd_prod(PsNd *a, int64_t axis, int64_t has_axis) {
+    int64_t out_dtype = ps_nd_reduce_dtype(a->dtype);
+    int64_t is32 = out_dtype == PS_ND_FLOAT32;
+    if (!has_axis) {
+        int64_t i;
+        PsNd *out = ps_nd_alloc(1, ps_nd_width(out_dtype), out_dtype, 0);
+        if (out_dtype == PS_ND_INT64) {
+            int64_t total = 1;
+            for (i = 0; i < a->count; i++) {
+                total = (int64_t)((uint64_t)total * (uint64_t)ps_nd_get_i64(a, i));
+            }
+            ((int64_t *)out->data)[0] = total;
+        } else {
+            double total = 1.0;
+            for (i = 0; i < a->count; i++) {
+                total = total * ps_nd_get(a, i);
+            }
+            if (is32) {
+                total = (double)(float)total;
+            }
+            if (out_dtype == PS_ND_FLOAT32) {
+                ((float *)out->data)[0] = (float)total;
+            } else {
+                ((double *)out->data)[0] = total;
+            }
+        }
+        return out;
+    }
+    axis = ps_nd_axis(a, axis);
+    {
+        int64_t outer = 1;
+        int64_t inner = 1;
+        int64_t i;
+        int64_t j;
+        int64_t k;
+        int64_t dim = a->shape[axis];
+        PsNd *out;
+        for (i = 0; i < axis; i++) {
+            outer *= a->shape[i];
+        }
+        for (i = axis + 1; i < a->ndim; i++) {
+            inner *= a->shape[i];
+        }
+        out = ps_nd_alloc(outer * inner, ps_nd_width(out_dtype), out_dtype, a->ndim - 1);
+        for (i = 0; i < a->ndim; i++) {
+            if (i < axis) {
+                out->shape[i] = a->shape[i];
+            } else if (i > axis) {
+                out->shape[i - 1] = a->shape[i];
+            }
+        }
+        for (i = 0; i < outer; i++) {
+            for (j = 0; j < inner; j++) {
+                if (out_dtype == PS_ND_INT64) {
+                    int64_t total = 1;
+                    for (k = 0; k < dim; k++) {
+                        total = (int64_t)((uint64_t)total * (uint64_t)ps_nd_get_i64(a, (i * dim + k) * inner + j));
+                    }
+                    ((int64_t *)out->data)[i * inner + j] = total;
+                } else {
+                    double total = 1.0;
+                    for (k = 0; k < dim; k++) {
+                        total = total * ps_nd_get(a, (i * dim + k) * inner + j);
+                    }
+                    if (is32) {
+                        total = (double)(float)total;
+                    }
+                    if (out_dtype == PS_ND_FLOAT32) {
+                        ((float *)out->data)[i * inner + j] = (float)total;
+                    } else {
+                        ((double *)out->data)[i * inner + j] = total;
+                    }
+                }
+            }
+        }
+        return out;
+    }
+}
+
+/* take - the index-array selection along the flat order, negative
+   indices wrapping the way numpy does. */
+PsNd *ps_nd_take(PsNd *a, PsNd *indices) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t i;
+    PsNd *out = ps_nd_alloc(indices->count, width, a->dtype, indices->ndim);
+    memcpy(out->shape, indices->shape, sizeof out->shape);
+    for (i = 0; i < indices->count; i++) {
+        int64_t idx = ps_nd_get_i64(indices, i);
+        if (idx < 0) {
+            idx += a->count;
+        }
+        memcpy((char *)out->data + i * width, (const char *)a->data + idx * width, (size_t)width);
+    }
+    return out;
+}
+
+/* pad - the constant zero border. The widths arrive one per dim pair
+   (before, after) flattened; the output shape grows each dim by both.
+   The odometer maps output positions back to source positions, zero
+   outside. */
+PsNd *ps_nd_pad(PsNd *a, const int64_t *widths) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t ndim = a->ndim;
+    int64_t in_strides[4];
+    int64_t out_shape[4] = {1, 1, 1, 1};
+    int64_t idx[4] = {0, 0, 0, 0};
+    int64_t count = 1;
+    int64_t d;
+    int64_t i;
+    int64_t src;
+    PsNd *out;
+    ps_nd_shape_strides(a->shape, ndim, in_strides);
+    for (d = 0; d < ndim; d++) {
+        out_shape[d] = a->shape[d] + widths[2 * d] + widths[2 * d + 1];
+        count *= out_shape[d];
+    }
+    out = ps_nd_alloc(count, width, a->dtype, ndim);
+    memset(out->data, 0, (size_t)(count * width));
+    for (d = 0; d < 4; d++) {
+        out->shape[d] = d < ndim ? out_shape[d] : 0;
+    }
+    src = 0;
+    {
+        int64_t spos[4] = {0, 0, 0, 0};
+        int inside = 1;
+        for (i = 0; i < count; i++) {
+            inside = 1;
+            src = 0;
+            for (d = 0; d < ndim; d++) {
+                int64_t in_idx = idx[d] - widths[2 * d];
+                if (in_idx < 0 || in_idx >= a->shape[d]) {
+                    inside = 0;
+                    break;
+                }
+                spos[d] = in_idx;
+                src += in_idx * in_strides[d];
+            }
+            if (inside) {
+                memcpy((char *)out->data + i * width, (const char *)a->data + src * width, (size_t)width);
+            }
+            for (d = ndim - 1; d >= 0; d--) {
+                idx[d]++;
+                if (idx[d] < out_shape[d]) {
+                    break;
+                }
+                idx[d] = 0;
+            }
+        }
+    }
+    return out;
+}
+
 /* ldexp - the exact exponent scale x * 2**y, the float family reading:
    an integer x promotes to float64, float32 stays float32 when both
    sides spell it. y is the integer exponent array. ldexp is bit

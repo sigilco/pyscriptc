@@ -56,7 +56,7 @@ class NdArrayMixin:
         symbol = expr.get("symbol", "")
         if symbol == "ps_nd_tobytes":
             return self._nd_tobytes(values)
-        if symbol in {"ps_nd_sum", "ps_nd_min", "ps_nd_max", "ps_nd_mean", "ps_nd_std", "ps_nd_var"}:
+        if symbol in {"ps_nd_sum", "ps_nd_min", "ps_nd_max", "ps_nd_mean", "ps_nd_std", "ps_nd_var", "ps_nd_prod"}:
             return self._nd_reduce(expr, values, symbol)
         if symbol in {"ps_nd_argmin", "ps_nd_argmax"}:
             return self._nd_argreduce(expr, values, symbol)
@@ -171,6 +171,12 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_fmod", "ps_nd_fmax", "ps_nd_fmin", "ps_nd_heaviside"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_take":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_pad":
+            slot = self._nd_shape_slot(values[1:], len(values) - 1)
+            self._abi_decl(symbol, "ptr", ["ptr", "ptr"])
+            return self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"ptr {slot}"])
         if symbol in {"ps_nd_expand_dims", "ps_nd_squeeze_axis"}:
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_tile":

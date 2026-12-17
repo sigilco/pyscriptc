@@ -727,3 +727,15 @@ name = "repeat_counts"
 expr = "pyscriptc_ndarray.repeat(pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int64', [1, 2, 3])).tolist()"
 expected = "[1, 2, 2, 3, 3, 3]"
 compare = "stdout"
+
+[[case]]
+name = "pad_border"
+expr = "pyscriptc_ndarray.pad(pyscriptc_ndarray.array('int32', [1, 2]), [1, 2]).tolist()"
+expected = "[0, 1, 2, 0, 0]"
+compare = "stdout"
+
+[[case]]
+name = "take_select"
+expr = "pyscriptc_ndarray.take(pyscriptc_ndarray.array('int32', [10, 20, 30]), pyscriptc_ndarray.array('int64', [2, 0])).tolist()"
+expected = "[30, 10]"
+compare = "stdout"

@@ -291,6 +291,49 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "take":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.take expects the array and the indices")
+        recv = lo._expr(node.args[0])
+        indices = lo._expr(node.args[1])
+        if not _is_nd(recv["type"]) or not _is_nd(indices["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.take arguments are arrays")
+        out = _nd_type(_dtype_of(recv["type"]), _ndim_of(indices["type"]))
+        return lo._abi_call("pyscriptc_ndarray", "take", [recv, indices], out, "ps_nd_take", span)
+    if attr == "pad":
+        # The constant zero border. The width spells: an int pads every
+        # dim both sides, a [before, after] pair the 1-D case.
+        constant = None
+        for keyword in node.keywords:
+            if keyword.arg == "constant_values":
+                constant = lo._expr(keyword.value)
+            else:
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.pad keyword {keyword.arg} is not lowered")
+        if constant is not None:
+            lo.fail(node, "PS2001", "pyscriptc_ndarray.pad constant_values is not yet lowered")
+        if len(node.args) != 2:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.pad expects the array and the width")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.pad argument is an array")
+        ndim = _ndim_of(recv["type"])
+        width_node = node.args[1]
+        if isinstance(width_node, ast.Constant) and isinstance(width_node.value, int):
+            w = lo._expr(width_node)
+            widths = []
+            for _ in range(ndim):
+                widths.append(w)
+                widths.append(w)
+        elif isinstance(width_node, ast.List) and len(width_node.elts) == 2 and ndim == 1:
+            widths = [lo._expr(elt) for elt in width_node.elts]
+        else:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.pad width is an int or the 1-D [before, after] pair",
+            )
+        out = recv["type"]
+        return lo._abi_call("pyscriptc_ndarray", "pad", [recv, *widths], out, "ps_nd_pad", span)
     if attr == "expand_dims":
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.expand_dims expects the array and the axis")
@@ -1031,6 +1074,7 @@ def _ndarray_method(
 _METHODS = frozenset(
     {
         "sum",
+        "prod",
         "min",
         "max",
         "mean",
@@ -1057,7 +1101,7 @@ _METHODS = frozenset(
 def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any], attr: str) -> dict[str, Any]:
     """The ndarray method calls."""
     dtype = _dtype_of(recv["type"])
-    if attr in {"sum", "min", "max", "mean", "std", "var"}:
+    if attr in {"sum", "min", "max", "mean", "std", "var", "prod"}:
         return _reduce(lo, node, span, recv, attr, dtype)
     if attr in {"all", "any"}:
         if node.args or node.keywords:
@@ -1148,7 +1192,7 @@ def _reduce(
     # computes the value; the emitter reads the number only when the
     # lowering named a scalar.
     scalar: dict[str, Any]
-    if attr == "sum":
+    if attr in {"sum", "prod"}:
         scalar = {"kind": "int"} if dtype in {"int32", "int64"} else {"kind": "float"}
     elif attr in {"mean", "std", "var"}:
         scalar = {"kind": "float"}
@@ -1162,7 +1206,7 @@ def _reduce(
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} axis needs an array of two dimensions or more")
         if attr in {"mean", "std", "var"}:
             reduce_dtype = "float64"
-        elif attr == "sum" and dtype in {"int32", "int64"}:
+        elif attr in {"sum", "prod"} and dtype in {"int32", "int64"}:
             reduce_dtype = "int64"
         else:
             reduce_dtype = dtype

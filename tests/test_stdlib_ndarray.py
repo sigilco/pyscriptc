@@ -2346,3 +2346,51 @@ def test_squeeze_bare_fences() -> None:
         "PS2003",
         "shape-dependent",
     )
+
+
+def test_prod_take_pad_match_numpy(tmp_path: Path) -> None:
+    """prod, take and pad byte-match numpy. prod is the multiplicative
+    reduction with the sum widening and accumulation water, the scalar
+    answer for the whole array and the dropped axis for the axis form.
+    take selects along the flat order, negative indices wrapping. pad
+    writes the constant zero border, the int width padding every dim
+    both sides and the pair spelling the 1-D before and after."""
+    numpy = pytest.importorskip("numpy")
+    m = numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2)
+    expected_lines = [
+        str(numpy.array([2, 3, 4], dtype=numpy.int32).prod()),
+        str(numpy.array([1.5, 2.0]).prod()),
+        str(numpy.take(numpy.array([10, 20, 30], dtype=numpy.int32), numpy.array([2, 0], dtype=numpy.int64)).tolist()),
+        str(numpy.take(numpy.array([10, 20, 30], dtype=numpy.int32), numpy.array([-1], dtype=numpy.int64)).tolist()),
+        str(numpy.pad(numpy.array([1, 2], dtype=numpy.int32), 1).tolist()),
+        str(numpy.pad(numpy.array([1, 2], dtype=numpy.int32), [1, 2]).tolist()),
+        str(numpy.pad(m, 1).tolist()),
+        str(numpy.pad(numpy.array([1.5, 2.5]), [2, 1]).tolist()),
+        str(m.prod(axis=0).tolist()),
+        str(m.prod(axis=1).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_prod_take_pad.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.array('int32', [2, 3, 4]).prod())",
+                "    print(np.array('float64', [1.5, 2.0]).prod())",
+                "    print(np.take(np.array('int32', [10, 20, 30]), np.array('int64', [2, 0])).tolist())",
+                "    print(np.take(np.array('int32', [10, 20, 30]), np.array('int64', [-1])).tolist())",
+                "    print(np.pad(np.array('int32', [1, 2]), 1).tolist())",
+                "    print(np.pad(np.array('int32', [1, 2]), [1, 2]).tolist())",
+                "    m = np.array('int32', [1, 2, 3, 4]).reshape([2, 2])",
+                "    print(np.pad(m, 1).tolist())",
+                "    print(np.pad(np.array('float64', [1.5, 2.5]), [2, 1]).tolist())",
+                "    print(m.prod(axis=0).tolist())",
+                "    print(m.prod(axis=1).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
