@@ -1429,7 +1429,17 @@ void ps_path_read_text(PsPath *path, PsBuf *out) { ps_read_file(path->path.len, 
 void ps_path_read_bytes(PsPath *path, PsBuf *out) { ps_read_file(path->path.len, path->path.data, out); }
 
 int64_t ps_path_write_text(PsPath *path, int64_t n, const char *s) {
-    return ps_write_file(path->path.len, path->path.data, n, s);
+    /* CPython answers the character count, not the bytes: the utf-8 write
+       counts the bytes that open a sequence, exactly the len() of the
+       string the caller passed. */
+    ps_write_file(path->path.len, path->path.data, n, s);
+    int64_t chars = 0;
+    for (int64_t i = 0; i < n; i++) {
+        if (((unsigned char)s[i] & 0xC0) != 0x80) {
+            chars++;
+        }
+    }
+    return chars;
 }
 
 int64_t ps_path_write_bytes(PsPath *path, int64_t n, const char *s) {

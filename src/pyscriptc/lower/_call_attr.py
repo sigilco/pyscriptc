@@ -1180,6 +1180,8 @@ class CallAttrMixin:
         class_name = receiver["type"]["name"]
         if class_name == "Path" and node.func.attr == "read_text" and node.keywords:
             return self._path_read_text(node, span, receiver)
+        if class_name == "Path" and node.func.attr == "write_text" and node.keywords:
+            return self._path_write_text(node, span, receiver)
         if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
@@ -1245,6 +1247,29 @@ class CallAttrMixin:
         if spec is None:
             self.fail(node, "PS2001", "Path.read_text is not lowered")
         return self._abi_call("pathlib", "Path.read_text", [receiver], {"kind": "str"}, spec["symbol"], span)
+
+    def _path_write_text(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`Path.write_text(text, encoding=...)` - the keyword accepts exactly
+        the utf-8 spellings, where it is the no-op the subset's only encoding
+        makes it. ascii and latin-1 stay fenced on purpose: CPython would
+        raise on a character outside the codec where the native write is the
+        utf-8 bytes regardless, so accepting them would diverge on exactly
+        the input the encoding names.
+        """
+        if len(node.args) != 1:
+            self.fail(node, "PS2003", "Path.write_text expects 1 argument(s)")
+        if len(node.keywords) != 1 or node.keywords[0].arg != "encoding":
+            self.fail(node, "PS2003", "Path.write_text accepts only encoding")
+        encoding = node.keywords[0].value
+        if not isinstance(encoding, ast.Constant) or encoding.value not in {"utf-8", "utf8"}:
+            self.fail(node, "PS2001", "Path.write_text encoding is utf-8")
+        spec = synth_method("Path", "write_text")
+        if spec is None:
+            self.fail(node, "PS2001", "Path.write_text is not lowered")
+        arg = self._expr(node.args[0])
+        if arg["type"]["kind"] != "str":
+            self.fail(node, "PS1003", "Path.write_text argument has the wrong type")
+        return self._abi_call("pathlib", "Path.write_text", [receiver, arg], {"kind": "int"}, spec["symbol"], span)
 
     def _path_scan(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         """`Path.iterdir()` / `Path.glob(pat)` are R24 iterator values: the

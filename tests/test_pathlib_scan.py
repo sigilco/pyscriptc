@@ -50,3 +50,28 @@ def test_pathlib_scan_matches_cpython(tmp_path: Path) -> None:
     assert "rglob ['top.txt', 'x/y/f.txt']" in got.stdout
     assert "listd ['b', 'a']" in got.stdout
     assert "sortedd ['a', 'b']" in got.stdout
+
+
+def test_write_text_encoding_keyword_and_character_count(tmp_path: Path) -> None:
+    # `write_text(text, encoding="utf-8")` - the keyword is the no-op the
+    # subset's only encoding makes it, accepted in both utf spellings.
+    # The return is CPython's character count, not the utf-8 byte count:
+    # a multibyte string answers its len() exactly.
+    source = """\
+from pathlib import Path
+
+
+def probe() -> int:
+    p = Path("/tmp/wtenc-probe-out.txt")
+    n: int = p.write_text("hello\\n", encoding="utf-8")
+    print(n)
+    n2: int = p.write_text("unicode-ñ", encoding="utf8")
+    print(n2, len(p.read_text(encoding="utf-8")))
+    n3: int = p.write_text("plain")
+    print(n3)
+    return 0
+"""
+    path = write_case(tmp_path, "wtenc.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
