@@ -708,3 +708,22 @@ name = "roll_rotation"
 expr = "pyscriptc_ndarray.roll(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]), 1).tolist()"
 expected = "[4, 1, 2, 3]"
 compare = "stdout"
+
+# The shape manipulation batch: expand_dims, tile, repeat.
+[[case]]
+name = "tile_flat"
+expr = "pyscriptc_ndarray.tile(pyscriptc_ndarray.array('int32', [1, 2, 3]), 2).tolist()"
+expected = "[1, 2, 3, 1, 2, 3]"
+compare = "stdout"
+
+[[case]]
+name = "tile_matrix"
+expr = "pyscriptc_ndarray.tile(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3]), [2, 2]).tolist()"
+expected = "[[1, 2, 3, 1, 2, 3], [4, 5, 6, 4, 5, 6], [1, 2, 3, 1, 2, 3], [4, 5, 6, 4, 5, 6]]"
+compare = "stdout"
+
+[[case]]
+name = "repeat_counts"
+expr = "pyscriptc_ndarray.repeat(pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int64', [1, 2, 3])).tolist()"
+expected = "[1, 2, 2, 3, 3, 3]"
+compare = "stdout"

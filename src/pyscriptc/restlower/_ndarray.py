@@ -291,6 +291,79 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "expand_dims":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.expand_dims expects the array and the axis")
+        recv = lo._expr(node.args[0])
+        axis = lo._expr(node.args[1])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.expand_dims argument is an array")
+        out = _nd_type(_dtype_of(recv["type"]), _ndim_of(recv["type"]) + 1)
+        return lo._abi_call("pyscriptc_ndarray", "expand_dims", [recv, axis], out, "ps_nd_expand_dims", span)
+    if attr == "squeeze":
+        # The bare squeeze drops every dim of one, a rank the runtime
+        # shape decides - not spellable in the static type label. The
+        # axis form drops the one named dim and the rank is static.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.squeeze lowers the axis form: the bare squeeze answer rank is shape-dependent",
+            )
+        recv = lo._expr(node.args[0])
+        axis = lo._expr(node.args[1])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.squeeze argument is an array")
+        if _ndim_of(recv["type"]) < 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.squeeze takes a multi-dimensional array")
+        out = _nd_type(_dtype_of(recv["type"]), _ndim_of(recv["type"]) - 1)
+        return lo._abi_call("pyscriptc_ndarray", "squeeze", [recv, axis], out, "ps_nd_squeeze_axis", span)
+    if attr == "tile":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.tile expects the array and the reps")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.tile argument is an array")
+        reps_node = node.args[1]
+        in_ndim = _ndim_of(recv["type"])
+        if isinstance(reps_node, ast.List):
+            reps = [lo._expr(elt) for elt in reps_node.elts]
+            out_ndim = max(in_ndim, len(reps))
+        elif isinstance(reps_node, ast.Constant) and isinstance(reps_node.value, int):
+            reps = [lo._expr(reps_node)]
+            out_ndim = in_ndim
+        else:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.tile reps are a literal int or list: the output rank is static",
+            )
+        # numpy left-pads the shorter of the shape and the reps; the
+        # runtime reads one entry per output dim, packed the way the
+        # creation extents pack.
+        padded = [
+            {"kind": "const", "value": "1", "type": {"kind": "int"}, "span": span}
+        ] * (out_ndim - len(reps)) + reps
+        data = {"kind": "const", "value": str(out_ndim), "type": {"kind": "int"}, "span": span}
+        out = _nd_type(_dtype_of(recv["type"]), out_ndim)
+        return lo._abi_call("pyscriptc_ndarray", "tile", [recv, data, *padded], out, "ps_nd_tile", span)
+    if attr == "repeat":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.repeat expects the array and the count or counts")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat argument is an array")
+        counts = lo._expr(node.args[1])
+        out = _nd_type(_dtype_of(recv["type"]), 1)
+        if _is_nd(counts["type"]):
+            return lo._abi_call(
+                "pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_counts", span
+            )
+        if counts["type"]["kind"] == "int":
+            return lo._abi_call(
+                "pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_uniform", span
+            )
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat count is an int or an integer array")
     if attr in {"triu", "tril", "diag"}:
         if not 1 <= len(node.args) <= 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects the array and optionally the offset")

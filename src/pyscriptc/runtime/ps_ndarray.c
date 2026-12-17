@@ -1353,6 +1353,149 @@ PsNd *ps_nd_roll(PsNd *a, int64_t shift) {
     return out;
 }
 
+/* expand_dims - the new axis of one inserted at the position, the data
+   flat-identical. squeeze_axis - the dim of one dropped, the same flat
+   data; a dim that is not one raises the way numpy does. Both are shape
+   bookkeeping only - no element ever moves. */
+PsNd *ps_nd_expand_dims(PsNd *a, int64_t axis) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t ndim = a->ndim + 1;
+    int64_t d;
+    PsNd *out = ps_nd_alloc(a->count, width, a->dtype, ndim);
+    if (axis < 0) {
+        axis += ndim;
+    }
+    for (d = 0; d < ndim; d++) {
+        if (d < axis) {
+            out->shape[d] = a->shape[d];
+        } else if (d == axis) {
+            out->shape[d] = 1;
+        } else {
+            out->shape[d] = a->shape[d - 1];
+        }
+    }
+    memcpy(out->data, a->data, (size_t)(a->count * width));
+    return out;
+}
+
+PsNd *ps_nd_squeeze_axis(PsNd *a, int64_t axis) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t ndim = a->ndim - 1;
+    int64_t d;
+    PsNd *out;
+    if (axis < 0) {
+        axis += a->ndim;
+    }
+    if (axis < 0 || axis >= a->ndim || a->shape[axis] != 1) {
+        ps_raise_cstr(PS_VALUE, "cannot select an axis to squeeze out which has size not equal to one");
+    }
+    out = ps_nd_alloc(a->count, width, a->dtype, ndim);
+    for (d = 0; d < ndim; d++) {
+        out->shape[d] = d < axis ? a->shape[d] : a->shape[d + 1];
+    }
+    memcpy(out->data, a->data, (size_t)(a->count * width));
+    return out;
+}
+
+/* tile - the whole-array replication. The reps array (one entry per
+   output dim, the shapes left-padded the numpy way) arrives as the
+   count and the entries; the output rank is the larger of the input
+   rank and the reps length. The odometer walk maps the output position
+   back to the source position modulo the input dims. */
+PsNd *ps_nd_tile(PsNd *a, int64_t out_ndim, const int64_t *reps) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t in_shape[4] = {1, 1, 1, 1};
+    int64_t in_strides_raw[4];
+    int64_t in_strides[4] = {0, 0, 0, 0};
+    int64_t out_shape[4] = {1, 1, 1, 1};
+    int64_t idx[4] = {0, 0, 0, 0};
+    int64_t count = 1;
+    int64_t pad = out_ndim - a->ndim;
+    int64_t d;
+    int64_t i;
+    int64_t src;
+    PsNd *out;
+    ps_nd_shape_strides(a->shape, a->ndim, in_strides_raw);
+    for (d = 0; d < out_ndim; d++) {
+        int64_t adim = d < pad ? 1 : a->shape[d - pad];
+        in_shape[d] = adim;
+        out_shape[d] = adim * reps[d];
+        count *= out_shape[d];
+        in_strides[d] = d < pad ? 0 : in_strides_raw[d - pad];
+    }
+    out = ps_nd_alloc(count, width, a->dtype, out_ndim);
+    for (d = 0; d < 4; d++) {
+        out->shape[d] = d < out_ndim ? out_shape[d] : 0;
+    }
+    {
+        int64_t srcpos[4] = {0, 0, 0, 0};
+        for (i = 0; i < count; i++) {
+            /* The source position within each dim wraps at the input
+               extent - the tile boundary - independently per dim; the
+               output extents are exact multiples, so the wraps align. */
+            src = 0;
+            for (d = 0; d < out_ndim; d++) {
+                src += srcpos[d] * in_strides[d];
+            }
+            memcpy((char *)out->data + i * width, (const char *)a->data + src * width, (size_t)width);
+            for (d = out_ndim - 1; d >= 0; d--) {
+                idx[d]++;
+                srcpos[d]++;
+                if (srcpos[d] == in_shape[d]) {
+                    srcpos[d] = 0;
+                }
+                if (idx[d] < out_shape[d]) {
+                    break;
+                }
+                idx[d] = 0;
+                srcpos[d] = 0;
+            }
+        }
+    }
+    return out;
+}
+
+/* repeat - the element-wise repetition along the flat order, either a
+   uniform count or the per-element counts. */
+PsNd *ps_nd_repeat_uniform(PsNd *a, int64_t n) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t count = a->count * n;
+    int64_t i;
+    int64_t r;
+    int64_t idx = 0;
+    PsNd *out = ps_nd_alloc(count, width, a->dtype, 1);
+    out->shape[0] = count;
+    for (i = 0; i < a->count; i++) {
+        for (r = 0; r < n; r++) {
+            memcpy((char *)out->data + idx * width, (const char *)a->data + i * width, (size_t)width);
+            idx++;
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_repeat_counts(PsNd *a, PsNd *counts) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t count = 0;
+    int64_t i;
+    int64_t r;
+    int64_t idx = 0;
+    PsNd *out;
+    for (i = 0; i < a->count; i++) {
+        count += ps_nd_get_i64(counts, i);
+    }
+    out = ps_nd_alloc(count, width, a->dtype, 1);
+    out->shape[0] = count;
+    for (i = 0; i < a->count; i++) {
+        int64_t n = ps_nd_get_i64(counts, i);
+        for (r = 0; r < n; r++) {
+            memcpy((char *)out->data + idx * width, (const char *)a->data + i * width, (size_t)width);
+            idx++;
+        }
+    }
+    return out;
+}
+
 /* ldexp - the exact exponent scale x * 2**y, the float family reading:
    an integer x promotes to float64, float32 stays float32 when both
    sides spell it. y is the integer exponent array. ldexp is bit
