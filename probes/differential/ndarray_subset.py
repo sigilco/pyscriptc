@@ -92,3 +92,12 @@ print(
         np.array("int32", [2, 1]) > 1, np.array("int64", [9007199254740993, 2]), np.array("int64", [5, 6])
     ).tolist()
 )
+
+# sort/argsort over distinct values: the sorted values are a byte-exact
+# contract; the permutation of ties is implementation-defined on both
+# sides, so this probe pins distinct values only.
+sa = np.array("int32", [3, 1, 2, -5, 100])
+print(np.sort(sa).tolist())
+print(np.argsort(sa).tolist())
+print(np.sort(np.array("float64", [3.5, -1.5, 2.25, 0.5])).tolist())
+print(np.argsort(np.array("int64", [9007199254740993, -5, 0])).tolist())

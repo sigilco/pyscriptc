@@ -178,6 +178,21 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr == "sort":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.sort expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.sort argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "sort", [recv], recv["type"], "ps_nd_sort", span)
+    if attr == "argsort":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.argsort expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.argsort argument is an array")
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", "argsort", [recv], out, "ps_nd_argsort", span)
     if attr in _UNARY_FLOAT_FAMILY or attr in _UNARY_PRESERVING_FAMILY:
         return _unary(lo, node, span, attr)
     lo.fail(node, "PS2001", f"pyscriptc_ndarray.{attr} is not in the lowered subset of pyscriptc_ndarray")
@@ -517,6 +532,7 @@ _METHODS = frozenset(
         "astype",
         "tolist",
         "tobytes",
+        "argsort",
     }
 )
 
@@ -531,6 +547,10 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
     if attr == "copy":
         _no_arguments(lo, node, attr)
         return lo._abi_call("pyscriptc_ndarray", "copy", [recv], recv["type"], "ps_nd_copy", span)
+    if attr == "argsort":
+        _no_arguments(lo, node, attr)
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", "argsort", [recv], out, "ps_nd_argsort", span)
     if attr == "ravel":
         _no_arguments(lo, node, attr)
         out = _nd_type(dtype, 1)
