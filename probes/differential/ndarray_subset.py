@@ -313,3 +313,7 @@ print(np.stack([np.array("int32", [1, 2]), np.array("int32", [3, 4]), np.array("
 
 # --- tolist full rank ---
 print(np.array("int32", [1, 2, 3, 4, 5, 6, 7, 8]).reshape([2, 2, 2]).tolist())
+
+# --- module arithmetic aliases ---
+print(np.add(np.array("int32", [10, 20, 30]), np.array("int32", [1, 2, 4])).tolist())
+print(np.divide(np.array("int32", [3, 6]), np.array("float32", [1.5, 2.5])).tolist())

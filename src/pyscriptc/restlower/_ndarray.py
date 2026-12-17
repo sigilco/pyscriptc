@@ -798,6 +798,35 @@ def _ndarray_call(
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
         out = _nd_type("bool", _ndim_of(recv["type"]))
         return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr in {"add", "subtract", "multiply", "divide", "true_divide", "floor_divide", "mod", "remainder"}:
+        # The module spellings of the arithmetic operators, over the same
+        # runtime symbols and the same promotion table. The scalar forms
+        # ride the weak fabrication the way np.maximum(x, 0) does.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        symbol = {
+            "add": "add",
+            "subtract": "sub",
+            "multiply": "mul",
+            "divide": "div",
+            "true_divide": "div",
+            "floor_divide": "floordiv",
+            "mod": "mod",
+            "remainder": "mod",
+        }[attr]
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        if symbol == "div":
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld in {"float32", "float64"} or rd in {"float32", "float64"}:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{symbol}", span)
     if attr in {"maximum", "minimum"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
