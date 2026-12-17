@@ -1,0 +1,7 @@
+package pyscriptc:itest@0.1.0;
+
+world caller {
+    import pyscriptc:island/types@0.1.0;
+    import pyscriptc:island/ops@0.1.0;
+    export run: func();
+}

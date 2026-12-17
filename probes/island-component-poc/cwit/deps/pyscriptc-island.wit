@@ -1,0 +1,53 @@
+package pyscriptc:island@0.1.0;
+
+interface types {
+    resource pyobject;
+
+    variant scalar {
+        int(s64),
+        flt(f64),
+        text(string),
+        truth(bool),
+        bytes(list<u8>),
+    }
+
+    variant value {
+        int(s64),
+        flt(f64),
+        text(string),
+        truth(bool),
+        bytes(list<u8>),
+        ints(list<s64>),
+        flts(list<f64>),
+        texts(list<string>),
+        obj(own<pyobject>),
+    }
+
+    record error-info {
+        class-name: string,
+        message: string,
+    }
+}
+
+interface ops {
+    use types.{pyobject, value, error-info};
+
+    exec-module: func(name: string, source: string) -> result<_, error-info>;
+    call: func(module: string, name: string, args: list<value>, kwargs: list<tuple<string, value>>) -> result<value, error-info>;
+    getattr: func(obj: borrow<pyobject>, name: string) -> result<value, error-info>;
+    getitem: func(obj: borrow<pyobject>, key: value) -> result<value, error-info>;
+    repr-str: func(obj: borrow<pyobject>) -> result<string, error-info>;
+    ping: func(x: s64) -> s64;
+    probe-list: func(xs: list<s64>) -> s64;
+    probe-tuple: func(t: tuple<string, s64>) -> s64;
+    probe-variant: func(v: value) -> s64;
+    probe-varlist: func(vs: list<value>) -> s64;
+    probe-retvar: func(x: s64) -> value;
+    probe-resvar: func(x: s64) -> result<value, error-info>;
+    probe-resint: func(x: s64) -> result<s64, error-info>;
+}
+
+world island {
+    export types;
+    export ops;
+}
