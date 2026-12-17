@@ -78,6 +78,8 @@ def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[st
         )
         arg = lo._expr(_span_to(node, keys_call))
         arg_type = _node_type(arg)
+    if _type_kind(arg_type) in {"str", "bytes"}:
+        arg, arg_type = _sorted_list_input(lo, node, arg, span)
     elem_ok = _type_kind(arg_type["elem"]) in _SORT_ELEM if _type_kind(arg_type) == "list" else False
     if _type_kind(arg_type) != "list" or (key is None and not elem_ok):
         lo.fail(node, "PS2003", f"{name} takes a list of int, float, str, or bytes")
@@ -276,7 +278,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         arg = lo._expr(node.args[0])
         kind = _node_type_kind(arg)
         arg_type = _node_type(arg)
-        if kind == "list" and arg_type.get("set"):
+        if (kind == "list" and arg_type.get("set")) or kind in {"str", "bytes"}:
             arg, arg_type = _sorted_list_input(lo, node, arg, span)
             kind = "list"
         if kind == "dict":
@@ -428,7 +430,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         )
         arg = lo._expr(_span_to(node, keys_call))
         arg_type = _node_type(arg)
-    if _type_kind(arg_type) == "list" and arg_type.get("set"):
+    if (_type_kind(arg_type) == "list" and arg_type.get("set")) or _type_kind(arg_type) in {"str", "bytes"}:
         arg, arg_type = _sorted_list_input(lo, node, arg, span)
     if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in _SORT_ELEM:
         lo.fail(node, "PS2003", "sorted takes a list of int, float, str, or bytes")
