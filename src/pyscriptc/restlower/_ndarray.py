@@ -383,6 +383,35 @@ def _ndarray_call(
             out_dtype = "float64"
         out = _nd_type(out_dtype, _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", "copysign", [left, right], out, "ps_nd_copysign", span)
+    if attr in {"fmod", "fmax", "fmin"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr == "heaviside":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.heaviside expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.heaviside arguments are arrays")
+        # numpy answers float64 whatever the inputs spell.
+        out = _nd_type("float64", _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", "heaviside", [left, right], out, "ps_nd_heaviside", span)
     if attr in {"ldexp", "nextafter"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
