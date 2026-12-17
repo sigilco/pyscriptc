@@ -268,6 +268,28 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if len(args) == 0:
                     empty = [_const_int(0, span)]
                     return self._abi_call("builtins", "bytes", empty, _t_leaf("bytes"), "ps_bytes_zero", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "class":
+                    # The tuple form (issue #2045): fixed tuples are record
+                    # classes with positional fields, so the byte values
+                    # unroll into the list the runtime helper reads. The
+                    # argument pins once and the fields read the pin, keeping
+                    # the evaluation count honest for side-effecting arguments.
+                    cls = self.classes.get(args[0]["type"].get("name", ""), {})
+                    if cls.get("tuple"):
+                        fields = cls.get("fields", [])
+                        if any(_type_kind(field["type"]) != "int" for field in fields):
+                            self.fail(node, "PS2003", "bytes takes a tuple of int")
+                        pin = self._temp("btup")
+                        self.locals[pin] = args[0]["type"]
+                        self.prelude.append(_assign(pin, args[0], span))
+                        elems = [
+                            _attr(_name(pin, args[0]["type"], span), field["name"], {"kind": "int"}, span)
+                            for field in fields
+                        ]
+                        listlit = _list_node(elems, {"kind": "list", "elem": {"kind": "int"}}, span)
+                        return self._abi_call(
+                            "builtins", "bytes", [listlit], _t_leaf("bytes"), "ps_bytes_from_ints", span
+                        )
                 if len(args) == 1 and _node_type_kind(args[0]) == "list" and not args[0]["type"].get("set"):
                     if _type_kind(args[0]["type"]["elem"]) != "int":
                         self.fail(node, "PS2003", "bytes takes a list of int")
