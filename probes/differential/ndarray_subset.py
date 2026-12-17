@@ -110,3 +110,12 @@ print(np.cumsum(ca).tolist())
 print(np.cumprod(ca).tolist())
 print(np.cumsum(np.array("float32", [100000000.0, 1.0, 1.0])).tolist())
 print(np.cumsum(np.array("float64", [0.1, 0.2, 0.3])).tolist())
+
+# The unconditionally exact batch: negative/positive/square wrap in the
+# array's own width, maximum/minimum propagate nan - no libm, no
+# accumulation ordering.
+ea = np.array("int32", [3, -2, 0])
+print(np.negative(ea).tolist())
+print(np.square(np.array("int32", [2147483647, -2147483648])).tolist())
+print(np.maximum(np.array("int32", [1, 5, 3]), np.array("int32", [2, 4, 6])).tolist())
+print(np.minimum(np.array("float64", [1.5, 2.5]), np.array("float64", [2.5, 1.5])).tolist())

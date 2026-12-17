@@ -15,6 +15,7 @@ PS100x/PS200x of the arguments outside the subset.
 from __future__ import annotations
 
 import math
+import warnings
 from pathlib import Path
 
 import pytest
@@ -1081,6 +1082,86 @@ def test_cumsum_cumprod_match_numpy(tmp_path: Path) -> None:
                 "    print(np.cumsum(big).tolist())",
                 "    v = np.array('float32', [100000000.0, 1.0, 1.0])",
                 "    print(np.cumsum(v).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_exact_unary_and_extrema_match_numpy(tmp_path: Path) -> None:
+    """negative/positive/square and maximum/minimum byte-match numpy:
+    the integer ops wrap in the array's own width (INT32_MIN negates to
+    itself, the square overflows), maximum/minimum propagate nan, and
+    the dtype lattice follows the multiplication promotion table. These
+    are the unconditionally exact operations - no libm, no ordering."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([3, -2, 0], dtype=numpy.int32)
+    big = numpy.array([2147483647, -2147483648], dtype=numpy.int32)
+    f32 = numpy.array([1.5, -0.0], dtype=numpy.float32)
+    x = numpy.array([1, 5, 3], dtype=numpy.int32)
+    y = numpy.array([2, 4, 6], dtype=numpy.int32)
+    xf = numpy.array([1.5, 2.5, 3.5])
+    yf = numpy.array([2.5, 1.5, 0.5])
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 4.0]))
+    zz = numpy.array([0.0, 0.0])
+    x64 = numpy.array([1, 2], dtype=numpy.int64)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.negative(a).tolist()),
+                str(numpy.positive(a).tolist()),
+                str(numpy.square(a).tolist()),
+                str(numpy.negative(a).dtype),
+                str(numpy.negative(big).tolist()),
+                str(numpy.square(big).tolist()),
+                str(numpy.negative(f32).tolist()),
+                str(numpy.square(f32).dtype),
+                str(numpy.maximum(x, y).tolist()),
+                str(numpy.maximum(x, y).dtype),
+                str(numpy.minimum(x, y).tolist()),
+                str(numpy.maximum(xf, yf).tolist()),
+                str(numpy.minimum(xf, yf).tolist()),
+                str(numpy.maximum(x[:2], x64).dtype),
+                str(numpy.maximum(lg, zz).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_exact.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [3, -2, 0])",
+                "    print(np.negative(a).tolist())",
+                "    print(np.positive(a).tolist())",
+                "    print(np.square(a).tolist())",
+                "    print(np.negative(a).dtype)",
+                "    big = np.array('int32', [2147483647, -2147483648])",
+                "    print(np.negative(big).tolist())",
+                "    print(np.square(big).tolist())",
+                "    f32 = np.array('float32', [1.5, -0.0])",
+                "    print(np.negative(f32).tolist())",
+                "    print(np.square(f32).dtype)",
+                "    x = np.array('int32', [1, 5, 3])",
+                "    y = np.array('int32', [2, 4, 6])",
+                "    print(np.maximum(x, y).tolist())",
+                "    print(np.maximum(x, y).dtype)",
+                "    print(np.minimum(x, y).tolist())",
+                "    xf = np.array('float64', [1.5, 2.5, 3.5])",
+                "    yf = np.array('float64', [2.5, 1.5, 0.5])",
+                "    print(np.maximum(xf, yf).tolist())",
+                "    print(np.minimum(xf, yf).tolist())",
+                "    x64 = np.array('int64', [1, 2])",
+                "    print(np.maximum(np.array('int32', [1, 5]), x64).dtype)",
+                "    lg = np.log(np.array('float64', [-1.0, 4.0]))",
+                "    print(np.maximum(lg, np.array('float64', [0.0, 0.0])).tolist())",
                 "    return 0",
             ]
         ),

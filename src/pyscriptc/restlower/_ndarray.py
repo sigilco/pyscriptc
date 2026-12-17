@@ -77,7 +77,7 @@ def _is_nd(typ: dict[str, Any]) -> bool:
 # float32 in float32; the preserving family keeps the array's dtype, both
 # exactly numpy's rules (probe-verified against numpy 2.x).
 _UNARY_FLOAT_FAMILY = {"sqrt", "exp", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan"}
-_UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round"}
+_UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round", "negative", "positive", "square"}
 
 
 def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -178,6 +178,25 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr in {"maximum", "minimum"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
     if attr in {"cumsum", "cumprod"}:
         if len(node.args) != 1 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")

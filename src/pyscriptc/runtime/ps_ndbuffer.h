@@ -190,6 +190,8 @@ enum {
     PS_ND_DIV = 3,
     PS_ND_FLOORDIV = 4,
     PS_ND_MOD = 5,
+    PS_ND_MAXIMUM = 6,
+    PS_ND_MINIMUM = 7,
     PS_ND_EQ = 10,
     PS_ND_NE = 11,
     PS_ND_LT = 12,
@@ -218,7 +220,10 @@ enum {
     PS_ND_U_FLOOR = 12,
     PS_ND_U_CEIL = 13,
     PS_ND_U_TRUNC = 14,
-    PS_ND_U_ROUND = 15
+    PS_ND_U_ROUND = 15,
+    PS_ND_U_NEGATIVE = 16,
+    PS_ND_U_POSITIVE = 17,
+    PS_ND_U_SQUARE = 18
 };
 
 /* The numpy promotion rules, restricted to the four dtypes of this subset

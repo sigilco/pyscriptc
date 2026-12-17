@@ -351,3 +351,28 @@ name = "cumsum_method_form"
 expr = "pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).cumsum().tolist()"
 expected = "[1, 3, 6, 10]"
 compare = "stdout"
+
+# The exact batch: no libm, no ordering - unconditional.
+[[case]]
+name = "negative_int32_min_wraps"
+expr = "pyscriptc_ndarray.negative(pyscriptc_ndarray.array('int32', [2147483647, -2147483648])).tolist()"
+expected = "[-2147483647, -2147483648]"
+compare = "stdout"
+
+[[case]]
+name = "square_int32_wraps"
+expr = "pyscriptc_ndarray.square(pyscriptc_ndarray.array('int32', [2147483647, -2147483648])).tolist()"
+expected = "[1, 0]"
+compare = "stdout"
+
+[[case]]
+name = "maximum_int32"
+expr = "pyscriptc_ndarray.maximum(pyscriptc_ndarray.array('int32', [1, 5, 3]), pyscriptc_ndarray.array('int32', [2, 4, 6])).tolist()"
+expected = "[2, 5, 6]"
+compare = "stdout"
+
+[[case]]
+name = "minimum_float64"
+expr = "pyscriptc_ndarray.minimum(pyscriptc_ndarray.array('float64', [1.5, 2.5]), pyscriptc_ndarray.array('float64', [2.5, 1.5])).tolist()"
+expected = "[1.5, 1.5]"
+compare = "stdout"
