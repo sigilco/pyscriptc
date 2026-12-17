@@ -91,6 +91,8 @@ class InferenceSession:
     _handle: int
     _inputs: list[str]
     _outputs: list[str]
+    _input_info: list[Tensor]
+    _output_info: list[Tensor]
 
     def __init__(self, model: bytes) -> None:
         frame = onnxio_low.open_session(model)
@@ -107,18 +109,43 @@ class InferenceSession:
         nout, pos = _read_u32(names_frame, pos)
         self._inputs: list[str] = []
         self._outputs: list[str] = []
+        self._input_info: list[Tensor] = []
+        self._output_info: list[Tensor] = []
         for _ in range(nin):
             name, pos = _read_name(names_frame, pos)
             self._inputs.append(name)
+            dtype, pos = _read_u32(names_frame, pos)
+            ndim, pos = _read_u32(names_frame, pos)
+            shape: list[int] = []
+            for _ in range(ndim):
+                dim, pos = _read_i64(names_frame, pos)
+                shape.append(dim)
+            self._input_info.append(Tensor(name=name, shape=shape, dtype=dtype))
         for _ in range(nout):
             name, pos = _read_name(names_frame, pos)
             self._outputs.append(name)
+            dtype, pos = _read_u32(names_frame, pos)
+            ndim, pos = _read_u32(names_frame, pos)
+            shape2: list[int] = []
+            for _ in range(ndim):
+                dim, pos = _read_i64(names_frame, pos)
+                shape2.append(dim)
+            self._output_info.append(Tensor(name=name, shape=shape2, dtype=dtype))
 
     def input_names(self) -> list[str]:
         return list(self._inputs)
 
     def output_names(self) -> list[str]:
         return list(self._outputs)
+
+    def input_info(self) -> list[Tensor]:
+        """The model's expected inputs as metadata rows: name, shape and
+        dtype of each, symbolic dimensions answering -1."""
+        return list(self._input_info)
+
+    def output_info(self) -> list[Tensor]:
+        """The model's outputs as metadata rows, same shape as input_info."""
+        return list(self._output_info)
 
     def run(self, inputs: list[Tensor]) -> list[Tensor]:
         """Run the model once. inputs are the Tensor rows in any order -

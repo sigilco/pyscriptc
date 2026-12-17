@@ -147,7 +147,7 @@ def main() -> None:
     oracle_want = [-0.4726, 0.0722, 0.2358, 0.1267, -0.351, 0.3076]
     tail = compiled_lines[-1]
     vals = [float(x) for x in tail.split("[")[2].split("]")[0].split(",")]
-    if len(vals) != 6 or any(abs(a - b) > 0.001 for a, b in zip(vals, oracle_want)):
+    if len(vals) != 6 or any(abs(a - b) > 0.001 for a, b in zip(vals, oracle_want, strict=True)):
         print("ORACLE MISMATCH:", tail, "want", oracle_want)
         sys.exit(1)
     print("inference byte-identical both worlds: PASS")
