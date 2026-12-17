@@ -354,6 +354,14 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             if found_errors is None:
                 lo.fail(kw, "PS2001", "open errors= is strict, replace, or ignore")
             errors = found_errors
+        elif kw.arg == "newline":
+            # The csv-idiom spelling: newline="" (or "\n") asks for exactly
+            # the no translation the subset's streams already perform, and
+            # None is the default either way. The translating spellings
+            # ("\r", "\r\n") would rewrite bytes on write, which the
+            # streams never do - those stay fenced rather than diverge.
+            if not isinstance(kw.value, ast.Constant) or kw.value.value not in {"", "\n", None}:
+                lo.fail(kw, "PS2001", "open newline= is the empty string; translation is not lowered")
         elif kw.arg == "mode":
             if slots[1] is not None:
                 lo.fail(kw, "PS2003", "mode given more than once")

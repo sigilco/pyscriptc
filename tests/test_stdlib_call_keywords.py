@@ -274,3 +274,41 @@ def test_enumerate_unknown_forms_fence_with_named_codes() -> None:
     _fence("for i, x in enumerate(['a'], 1, start=2):\n    pass\n", "PS2003", "enumerate start given more than once")
     _fence("for i, x in enumerate(['a'], step=1):\n    pass\n", "PS2003", "enumerate keyword step is not lowered")
     _fence("for i, x in enumerate(['a'], start='bad'):\n    pass\n", "PS1003", "enumerate start is int")
+
+
+def test_open_newline_keyword_matches_cpython(tmp_path: Path) -> None:
+    # newline="" - the csv-idiom spelling - asks for exactly the no
+    # translation the streams already perform; newline=None is the default.
+    _oracle(
+        tmp_path,
+        "nlkw.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                '    with open("/tmp/nlkw-probe.csv", "w", newline="") as f:',
+                '        f.write("a,b\\n")',
+                '    with open("/tmp/nlkw-probe.csv", newline="") as f:',
+                "        print(f.read())",
+                '    with open("/tmp/nlkw-probe.csv", newline=None) as f:',
+                "        print(len(f.read()))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_open_newline_translating_spelling_fences() -> None:
+    _fence(
+        "\n".join(
+            [
+                "def run() -> int:",
+                '    with open("/tmp/x", "w", newline="\\r\\n") as f:',
+                '        f.write("a\\n")',
+                "    return 0",
+                "",
+            ]
+        ),
+        "PS2001",
+        "translation is not lowered",
+    )
