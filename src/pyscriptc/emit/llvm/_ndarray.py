@@ -187,6 +187,8 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol == "ps_nd_concat2":
             return self._nd_plain(symbol, values, ["ptr", "ptr", "i64"])
+        if symbol == "ps_nd_stack_flat":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "i64", "i64"])
         if symbol == "ps_nd_repeat_uniform":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol == "ps_nd_repeat_counts":

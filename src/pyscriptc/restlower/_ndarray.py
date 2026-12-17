@@ -115,14 +115,14 @@ def _stack(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
         lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list of arrays")
     first = node.args[0]
     if len(node.args) > 1:
-        if attr == "concatenate":
+        if attr in {"concatenate", "stack"}:
             if len(node.args) != 2:
-                lo.fail(node, "PS2003", "pyscriptc_ndarray.concatenate takes the list and the axis")
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list and the axis")
             axis = lo._expr(node.args[1])
         else:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list of arrays only")
     for keyword in node.keywords:
-        if keyword.arg == "axis" and attr == "concatenate":
+        if keyword.arg == "axis" and attr in {"concatenate", "stack"}:
             if axis is not None:
                 lo.fail(node, "PS2003", "pyscriptc_ndarray.concatenate takes the axis once")
             axis = lo._expr(keyword.value)
@@ -145,11 +145,27 @@ def _stack(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
     out_ndim = ndim
     if attr == "vstack" and ndim == 1:
         out_ndim = 2
+    if attr == "stack":
+        out_ndim = ndim + 1
     acc = arrays[0]
     acc_dtype = dtype
     for arr in arrays[1:]:
         acc_dtype = _promote_pair(acc_dtype, _dtype_of(arr["type"]))
-        if attr == "concatenate":
+        if attr == "stack":
+            # The inputs fold through the flat concatenation in input
+            # order; one re-striding pass inserts the new axis. Exact for
+            # any count, unlike the pairwise new-axis join, which does
+            # not compose: each fold would insert an axis of its own.
+            zero = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+            acc = lo._abi_call(
+                "pyscriptc_ndarray",
+                "concat2",
+                [acc, arr, zero],
+                _nd_type(acc_dtype, ndim),
+                "ps_nd_concat2",
+                span,
+            )
+        elif attr == "concatenate":
             axis_arg = axis
             if axis_arg is None:
                 axis_arg = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
@@ -169,6 +185,19 @@ def _stack(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
             acc = lo._abi_call(
                 "pyscriptc_ndarray", "hstack", [acc, arr], _nd_type(acc_dtype, out_ndim), "ps_nd_hstack", span
             )
+    if attr == "stack":
+        axis_arg = axis
+        if axis_arg is None:
+            axis_arg = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        count = {"kind": "const", "value": str(len(arrays)), "type": {"kind": "int"}, "span": span}
+        acc = lo._abi_call(
+            "pyscriptc_ndarray",
+            "stack_flat",
+            [arrays[0], acc, count, axis_arg],
+            _nd_type(acc_dtype, out_ndim),
+            "ps_nd_stack_flat",
+            span,
+        )
     return acc
 
 
@@ -358,7 +387,7 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
-    if attr in {"concatenate", "vstack", "hstack"}:
+    if attr in {"concatenate", "vstack", "hstack", "stack"}:
         return _stack(lo, node, span, attr)
     if attr == "take":
         if len(node.args) != 2 or node.keywords:
