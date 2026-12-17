@@ -804,6 +804,34 @@ class ExprMixin(ExprCompareMixin):
             and types_equal(left["type"]["elem"], right["type"]["elem"])
         ):
             return self._set_algebra(span, left, right, which)
+        if (
+            isinstance(node.op, ast.BitOr)
+            and left_kind == "dict"
+            and right_kind == "dict"
+            and types_equal(left["type"]["key"], right["type"]["key"])
+            and types_equal(left["type"]["value"], right["type"]["value"])
+        ):
+            # `a | b` is the fresh-dict union the splat display spells:
+            # both operands already evaluated exactly once, the entries
+            # apply left to right with the right overriding, exactly the
+            # py3.9 operator. `|=` is the mutating update instead - the
+            # augmented-assign path never reaches here.
+            typ = left["type"]
+            acc = self._temp("dictunion")
+            self.locals[acc] = typ
+            self.prelude.append(_assign(acc, _dict_node([], typ, span), span))
+            for source in (left, right):
+                call = self._abi_call(
+                    "builtins",
+                    "dict.update",
+                    [_name_node(acc, typ, span), source],
+                    {"kind": "none"},
+                    "ps_map_update",
+                    span,
+                )
+                self.prelude.append(_expr_stmt_node(call, span))
+            return _name_node(acc, typ, span)
+
         op_type = type(node.op)
         if left_kind in _NUMERIC and right_kind in _NUMERIC:
             if left_kind == "int" and right_kind == "int" and op_type in _INT_BIN:

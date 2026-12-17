@@ -75,3 +75,19 @@ def test_non_dict_source_fences():
         )
         assert proc.returncode != 0
         assert b"dict unpacking takes a dict" in proc.stderr
+
+
+def test_dict_union_operator(tmp_path):
+    # `a | b` is the fresh-dict union the splat display spells: the right
+    # overrides, the originals stay, the key order is left-then-right-only.
+    src = (
+        'x: dict[str, int] = {"a": 1, "shared": 10}\n'
+        'y: dict[str, int] = {"b": 2, "shared": 99}\n'
+        "z: dict[str, int] = x | y\n"
+        'print(z["a"], z["b"], z["shared"], len(z))\n'
+        'print(len(x), len(y), x["shared"])\n'
+        "for k in z:\n"
+        "    print(k)\n"
+    )
+    out, _, rc = compile_and_run(tmp_path, "dunion", src)
+    assert rc == 0 and out == b"1 2 99 3\n2 2 10\na\nshared\nb\n"
