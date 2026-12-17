@@ -2780,8 +2780,20 @@ class StmtBMixin:
     def _for_zip(self, stmt: ast.For, span: dict[str, Any]) -> list[dict[str, Any]]:
         call = stmt.iter
         assert isinstance(call, ast.Call)
-        if call.keywords or len(call.args) < 2:
+        strict_node = None
+        for keyword in call.keywords:
+            if keyword.arg != "strict" or keyword.arg is None:
+                self.fail(call, "PS2003", "zip takes no keywords but strict")
+            if strict_node is not None:
+                self.fail(call, "PS2003", "zip got multiple values for 'strict'")
+            strict_node = keyword.value
+        if len(call.args) < 2:
             self.fail(call, "PS2003", "zip takes at least 2 lists")
+        strict = None
+        if strict_node is not None:
+            strict = self._expr(strict_node)
+            if _node_type_kind(strict) != "bool":
+                self.fail(call, "PS1003", "zip strict is bool")
         sources = [self._expr(arg) for arg in call.args]
         elems: list[dict[str, Any]] = []
         resolved: list[dict[str, Any]] = []
@@ -2789,7 +2801,7 @@ class StmtBMixin:
             got, elem = self._pair_source(call, source, "zip")
             resolved.append(got)
             elems.append(elem)
-        return self._for_pairs(stmt, span, resolved, elems, None, "zip")
+        return self._for_pairs(stmt, span, resolved, elems, None, "zip", strict)
 
     def _pair_source(self, call: ast.Call, source: dict[str, Any], what: str) -> tuple[dict[str, Any], dict[str, Any]]:
         """The source an enumerate/zip loop reads, with its element type.
@@ -2824,6 +2836,7 @@ class StmtBMixin:
         elems: list[dict[str, Any]],
         enum_start: dict[str, Any] | None,
         what: str,
+        zip_strict: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         int_t = {"kind": "int"}
         fields = ([{"kind": "int"}, *elems]) if enum_start is not None else elems
@@ -2898,6 +2911,17 @@ class StmtBMixin:
                 span,
             )
         )
+        if zip_strict is not None:
+            # strict=True verifies at the loop's natural end - the shortest
+            # source's exhaustion - which is exactly CPython's check point.
+            # The lengths read the pinned sources, so nothing re-evaluates,
+            # and the flag rides as a value so a computed bool works.
+            len_elems = [_len_call(_name(seq, source["type"], span), span) for seq, source in zip(seqs, sources, strict=True)]
+            lens = {"kind": "list", "elems": len_elems, "type": {"kind": "list", "elem": int_t}, "span": span}
+            verify = self._abi_call(
+                "builtins", "zip.strict", [lens, zip_strict], {"kind": "none"}, "ps_zip_strict_verify", span
+            )
+            prefix.append(node_to_dict(_ir.expr_stmt(dict_to_node(verify), _mk_span_of(span))))
         if what not in {"enumerate", "zip"}:
             self.fail(stmt, "PS2002", f"{what} is not lowered")
         return prefix
