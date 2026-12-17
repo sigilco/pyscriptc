@@ -739,3 +739,15 @@ name = "take_select"
 expr = "pyscriptc_ndarray.take(pyscriptc_ndarray.array('int32', [10, 20, 30]), pyscriptc_ndarray.array('int64', [2, 0])).tolist()"
 expected = "[30, 10]"
 compare = "stdout"
+
+[[case]]
+name = "concatenate_join"
+expr = "pyscriptc_ndarray.concatenate([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [4, 5])]).tolist()"
+expected = "[1, 2, 3, 4, 5]"
+compare = "stdout"
+
+[[case]]
+name = "vstack_rows"
+expr = "pyscriptc_ndarray.vstack([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [1, 2, 3])]).tolist()"
+expected = "[[1, 2, 3], [1, 2, 3]]"
+compare = "stdout"

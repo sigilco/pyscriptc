@@ -2682,3 +2682,86 @@ PsNd *ps_nd_arg_axis(PsNd *a, int64_t axis, int want_max) {
 PsNd *ps_nd_argmin_axis(PsNd *a, int64_t axis) { return ps_nd_arg_axis(a, axis, 0); }
 
 PsNd *ps_nd_argmax_axis(PsNd *a, int64_t axis) { return ps_nd_arg_axis(a, axis, 1); }
+
+/* concatenate - the joining of two same-rank arrays along one axis. The
+   result dtype is the pairwise promotion, the copy exact memory layout:
+   the row-major blocks decompose into outer/axisdim/inner, each outer
+   block copying the left segment then the right. */
+PsNd *ps_nd_concat2(PsNd *a, PsNd *b, int64_t axis) {
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
+    int64_t i;
+    axis = ps_nd_axis(a, axis);
+    {
+        int64_t outer = 1;
+        int64_t inner = 1;
+        int64_t adim = a->shape[axis];
+        int64_t bdim = b->shape[axis];
+        int64_t odim = adim + bdim;
+        int64_t o;
+        int64_t j;
+        int64_t k;
+        PsNd *out;
+        for (i = 0; i < a->ndim; i++) {
+            if (i != axis && a->shape[i] != b->shape[i]) {
+                ps_raise_cstr(PS_VALUE, "concatenate dimension mismatch");
+            }
+        }
+        for (i = 0; i < axis; i++) {
+            outer *= a->shape[i];
+        }
+        for (i = axis + 1; i < a->ndim; i++) {
+            inner *= a->shape[i];
+        }
+        out = ps_nd_alloc(outer * odim * inner, ps_nd_width(out_dtype), out_dtype, a->ndim);
+        for (i = 0; i < a->ndim; i++) {
+            out->shape[i] = i == axis ? odim : a->shape[i];
+        }
+        for (o = 0; o < outer; o++) {
+            for (j = 0; j < adim; j++) {
+                for (k = 0; k < inner; k++) {
+                    ps_nd_set(out, (o * odim + j) * inner + k, ps_nd_get(a, (o * adim + j) * inner + k));
+                }
+            }
+            for (j = 0; j < bdim; j++) {
+                for (k = 0; k < inner; k++) {
+                    ps_nd_set(out, (o * odim + adim + j) * inner + k, ps_nd_get(b, (o * bdim + j) * inner + k));
+                }
+            }
+        }
+        return out;
+    }
+}
+
+/* vstack - the row stacking. 1-D inputs promote to single rows, so the
+   answer is always one rank above the flat input; 2-D inputs join along
+   axis zero. */
+PsNd *ps_nd_vstack(PsNd *a, PsNd *b) {
+    if (a->ndim == 1) {
+        int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
+        int64_t an = a->shape[0];
+        int64_t bn = b->shape[0];
+        int64_t i;
+        PsNd *out;
+        if (an != bn) {
+            ps_raise_cstr(PS_VALUE, "vstack dimension mismatch");
+        }
+        out = ps_nd_alloc(2 * an, ps_nd_width(out_dtype), out_dtype, 2);
+        out->shape[0] = 2;
+        out->shape[1] = an;
+        for (i = 0; i < an; i++) {
+            ps_nd_set(out, i, ps_nd_get(a, i));
+            ps_nd_set(out, an + i, ps_nd_get(b, i));
+        }
+        return out;
+    }
+    return ps_nd_concat2(a, b, 0);
+}
+
+/* hstack - the column stacking: the flat concatenation for 1-D inputs,
+   the axis-one join for 2-D. */
+PsNd *ps_nd_hstack(PsNd *a, PsNd *b) {
+    if (a->ndim == 1) {
+        return ps_nd_concat2(a, b, 0);
+    }
+    return ps_nd_concat2(a, b, 1);
+}

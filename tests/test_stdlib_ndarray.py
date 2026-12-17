@@ -2394,3 +2394,50 @@ def test_prod_take_pad_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_concatenate_vstack_hstack_match_numpy(tmp_path: Path) -> None:
+    """concatenate, vstack and hstack byte-match numpy. concatenate joins
+    same-rank arrays along one axis, folded pairwise over the list; vstack
+    promotes 1-D inputs to single rows; hstack of 1-D inputs is the flat
+    concatenation. The promotion lattice of the pairwise folds is the
+    lattice of the whole join."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3], dtype=numpy.int32)
+    b = numpy.array([4, 5], dtype=numpy.int32)
+    m = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32).reshape(2, 3)
+    n = numpy.array([7, 8, 9], dtype=numpy.int32).reshape(1, 3)
+    expected_lines = [
+        str(numpy.concatenate([a, b]).tolist()),
+        str(numpy.concatenate([m, n], axis=0).tolist()),
+        str(numpy.concatenate([m, m], axis=1).tolist()),
+        str(numpy.vstack([a, a]).tolist()),
+        str(numpy.hstack([a, b]).tolist()),
+        str(numpy.hstack([m, m]).tolist()),
+        str(numpy.concatenate([a.astype(numpy.int32), numpy.array([1.5, 2.5])]).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_concat.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3])",
+                "    b = np.array('int32', [4, 5])",
+                "    print(np.concatenate([a, b]).tolist())",
+                "    m = np.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3])",
+                "    n = np.array('int32', [7, 8, 9]).reshape([1, 3])",
+                "    print(np.concatenate([m, n], axis=0).tolist())",
+                "    print(np.concatenate([m, m], axis=1).tolist())",
+                "    print(np.vstack([a, a]).tolist())",
+                "    print(np.hstack([a, b]).tolist())",
+                "    print(np.hstack([m, m]).tolist())",
+                "    print(np.concatenate([a, np.array('float64', [1.5, 2.5])]).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
