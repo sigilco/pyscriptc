@@ -168,8 +168,12 @@ class Parser:
             if self.state == STATE_GROUND:
                 start: int = pos
                 while pos < n:
-                    ch: str = data[pos]
-                    if " " <= ch and ch <= "~":
+                    # ord plus integer comparison is the fast shape in both
+                    # worlds: indexing already materializes the one-character
+                    # str either way, and comparing it as an integer skips the
+                    # string-compare machinery (measured 1.5x compiled, #1947).
+                    o: int = ord(data[pos])
+                    if 32 <= o and o <= 126:
                         pos += 1
                     else:
                         break
