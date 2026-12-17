@@ -278,3 +278,57 @@ def test_the_handler_binding_is_deleted_at_the_handler_end(tmp_path: Path) -> No
     assert got.returncode == 3, got.stderr
     assert "PS2002" in got.stderr
     assert "deleted by the except handler" in got.stderr
+
+
+def test_isinstance_tuple_of_types_matches_cpython(tmp_path: Path) -> None:
+    # `isinstance(x, (A, B))` is the short-circuiting or-chain of the
+    # per-type tests: scalars, the bool-int subclass, bare containers,
+    # nested tuples, the empty tuple, class inheritance and the exception
+    # parent chain all answer exactly CPython's table, and the object
+    # expression evaluates exactly once.
+    path = write_case(
+        tmp_path,
+        "isinst_tuple.py",
+        "\n".join(
+            [
+                "class Base:",
+                "    pass",
+                "",
+                "class Child(Base):",
+                "    pass",
+                "",
+                "calls: int = 0",
+                "",
+                "def produce() -> int:",
+                "    global calls",
+                "    calls = calls + 1",
+                "    return 5",
+                "",
+                "def run() -> int:",
+                "    print(isinstance(5, (int, float)))",
+                "    print(isinstance(5.0, (int, float)))",
+                "    print(isinstance('s', (int, float)))",
+                "    print(isinstance(True, (int, float)))",
+                "    xs: list[int] = []",
+                "    print(isinstance(xs, (list, dict)))",
+                "    d: dict[str, int] = {}",
+                "    print(isinstance(d, (list, dict)))",
+                "    print(isinstance(1, (str, (int, bytes))))",
+                "    print(isinstance(1, ()))",
+                "    b: Child = Child()",
+                "    print(isinstance(b, (str, Base)))",
+                "    print(isinstance(produce(), (str, int)))",
+                "    print(calls)",
+                "    try:",
+                "        raise ValueError('x')",
+                "    except ValueError as e:",
+                "        print(isinstance(e, (KeyError, ValueError)))",
+                "        print(isinstance(e, (KeyError, IndexError)))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run"), got.stdout

@@ -47,7 +47,46 @@ def _isinstance(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     if len(node.args) != 2:
         lo.fail(node, "PS2003", "isinstance expects 2 argument(s)")
     obj = lo._expr(node.args[0])
+    if isinstance(node.args[1], ast.Tuple):
+        # `isinstance(x, (A, B))` is the or-chain of the per-type tests,
+        # short-circuiting exactly like CPython. The object pins once into
+        # a prelude local so its evaluation never repeats, and the chain
+        # itself re-lowers as an ordinary `or` over synthesized isinstance
+        # calls - each with a single type argument, so a nested tuple
+        # recurses through this same expansion and every element resolves
+        # through the same machinery the single-type spelling uses. The
+        # empty tuple is False, like CPython.
+        elts = list(node.args[1].elts)
+        if not elts:
+            return _const_bool(False, span)
+        if isinstance(node.args[0], ast.Name):
+            obj_source = node.args[0]
+        else:
+            pinned = _pin(lo, obj, span, "ii")
+            obj_source = ast.copy_location(ast.Name(id=pinned["id"], ctx=ast.Load()), node.args[0])
+            ast.fix_missing_locations(obj_source)
+
+        def one(elt: ast.expr) -> ast.Call:
+            tree = ast.copy_location(
+                ast.Call(func=node.func, args=[obj_source, elt], keywords=[]),
+                node,
+            )
+            ast.fix_missing_locations(tree)
+            return tree
+
+        chain = ast.copy_location(
+            ast.BoolOp(op=ast.Or(), values=[one(elt) for elt in elts]),
+            node,
+        )
+        ast.fix_missing_locations(chain)
+        return lo._expr(chain)
     want = lo._isinstance_type(node.args[1])
+    return _isinstance_want(lo, node, obj, want, span)
+
+
+def _isinstance_want(
+    lo: Any, node: ast.Call, obj: dict[str, Any], want: dict[str, Any], span: dict[str, Any]
+) -> dict[str, Any]:
     operand = _node_type(obj)
     if _flag(operand, "optional"):
         # `isinstance(x, T)` on `T | None` is the tag: the value is exactly
