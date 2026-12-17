@@ -387,6 +387,23 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "unique":
+        # The sorted unique values, the bare form. The tuple-returning
+        # keyword forms (return_index and company) stay fenced: the abi
+        # cannot spell the tuple. nan collapses to one the numpy way.
+        if len(node.args) != 1:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.unique expects exactly one array")
+        for keyword in node.keywords:
+            lo.fail(
+                node, "PS2001", f"pyscriptc_ndarray.unique keyword {keyword.arg} answers a tuple the abi cannot spell"
+            )
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.unique argument is an array")
+        if _ndim_of(recv["type"]) != 1:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.unique is lowered for 1-D arrays")
+        out = _nd_type(_dtype_of(recv["type"]), 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, "ps_nd_unique", span)
     if attr == "flatnonzero":
         # The flat indices of the nonzero elements: the common 1-D use
         # of nonzero without the tuple the abi cannot spell.

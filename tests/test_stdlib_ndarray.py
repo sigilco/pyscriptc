@@ -2683,3 +2683,38 @@ def test_flatnonzero_count_nonzero_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_unique_matches_numpy(tmp_path: Path) -> None:
+    """unique byte-matches numpy: the sorted unique values, the sort
+    riding the sort machinery so the nan ordering is its own. nan
+    collapses to a single nan the numpy way, the integer comparison
+    reads the width exactly past the double precision water. The
+    tuple-returning keyword forms stay fenced."""
+    numpy = pytest.importorskip("numpy")
+    expected_lines = [
+        str(numpy.unique(numpy.array([3, 1, 2, 1, 3, 2, 2], dtype=numpy.int32)).tolist()),
+        str(numpy.unique(numpy.array([1.5, 0.5, 1.5, 2.5, 0.5])).tolist()),
+        str(numpy.unique(numpy.array([9007199254740993, 1, 9007199254740993], dtype=numpy.int64)).tolist()),
+        str(numpy.unique(numpy.array([5], dtype=numpy.int32)).tolist()),
+        str(numpy.unique(numpy.array([2.0, 1.0, 2.0])).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_unique.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.unique(np.array('int32', [3, 1, 2, 1, 3, 2, 2])).tolist())",
+                "    print(np.unique(np.array('float64', [1.5, 0.5, 1.5, 2.5, 0.5])).tolist())",
+                "    print(np.unique(np.array('int64', [9007199254740993, 1, 9007199254740993])).tolist())",
+                "    print(np.unique(np.array('int32', [5])).tolist())",
+                "    print(np.unique(np.array('float64', [2.0, 1.0, 2.0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

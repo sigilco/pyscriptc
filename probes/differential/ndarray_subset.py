@@ -325,3 +325,6 @@ print(np.split(np.array("int32", [1, 2, 3, 4, 5, 6]), np.array("int64", [2, 5]))
 # --- flatnonzero, count_nonzero ---
 print(np.flatnonzero(np.array("int32", [0, 3, 0, 7])).tolist())
 print(np.count_nonzero(np.array("int32", [0, 3, 0, 7])))
+
+# --- unique ---
+print(np.unique(np.array("int32", [3, 1, 2, 1, 3])).tolist())

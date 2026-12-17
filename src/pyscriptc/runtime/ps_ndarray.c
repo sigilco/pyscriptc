@@ -2986,3 +2986,61 @@ int64_t ps_nd_count_nonzero(PsNd *a) {
     }
     return count;
 }
+
+/* unique - the sorted unique values. The sort rides the same machinery
+   as ps_nd_sort, so the nan ordering and the dtype water are the
+   sort own; the scan keeps the first of each run. Exact memory work. */
+PsNd *ps_nd_unique(PsNd *a) {
+    PsNd *sorted = ps_nd_sort(a);
+    int64_t count = 0;
+    int64_t i;
+    PsNd *out;
+    int64_t at = 0;
+    if (sorted->count == 0) {
+        return sorted;
+    }
+    count = 1;
+    for (i = 1; i < sorted->count; i++) {
+        double prev = ps_nd_get(sorted, i - 1);
+        double cur = ps_nd_get(sorted, i);
+        int64_t prev_i = ps_nd_get_i64(sorted, i - 1);
+        int64_t cur_i = ps_nd_get_i64(sorted, i);
+        int same;
+        if (sorted->dtype == PS_ND_INT32 || sorted->dtype == PS_ND_INT64 || sorted->dtype == PS_ND_BOOL) {
+            same = prev_i == cur_i;
+        } else {
+            same = prev == cur || (prev != prev && cur != cur);
+        }
+        if (!same) {
+            count++;
+        }
+    }
+    out = ps_nd_alloc(count, ps_nd_width(sorted->dtype), sorted->dtype, 1);
+    out->shape[0] = count;
+    ps_nd_set(out, 0, ps_nd_get(sorted, 0));
+    if (sorted->dtype == PS_ND_INT32 || sorted->dtype == PS_ND_INT64 || sorted->dtype == PS_ND_BOOL) {
+        ps_nd_set_i64(out, 0, ps_nd_get_i64(sorted, 0));
+    }
+    at = 1;
+    for (i = 1; i < sorted->count; i++) {
+        double prev = ps_nd_get(sorted, i - 1);
+        double cur = ps_nd_get(sorted, i);
+        int64_t prev_i = ps_nd_get_i64(sorted, i - 1);
+        int64_t cur_i = ps_nd_get_i64(sorted, i);
+        int same;
+        if (sorted->dtype == PS_ND_INT32 || sorted->dtype == PS_ND_INT64 || sorted->dtype == PS_ND_BOOL) {
+            same = prev_i == cur_i;
+        } else {
+            same = prev == cur || (prev != prev && cur != cur);
+        }
+        if (!same) {
+            if (sorted->dtype == PS_ND_INT32 || sorted->dtype == PS_ND_INT64 || sorted->dtype == PS_ND_BOOL) {
+                ps_nd_set_i64(out, at, cur_i);
+            } else {
+                ps_nd_set(out, at, cur);
+            }
+            at++;
+        }
+    }
+    return out;
+}
