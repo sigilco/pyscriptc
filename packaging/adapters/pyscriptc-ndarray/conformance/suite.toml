@@ -294,3 +294,29 @@ name = "where_int64_passthrough"
 expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('int32', [2, 1]) > 1, pyscriptc_ndarray.array('int64', [9007199254740993, 2]), pyscriptc_ndarray.array('int64', [5, 6])).tolist()"
 expected = "[9007199254740993, 6]"
 compare = "stdout"
+
+# sort/argsort: numpy-computed over distinct values; the tie permutation
+# is implementation-defined on both sides.
+[[case]]
+name = "sort_int32"
+expr = "pyscriptc_ndarray.sort(pyscriptc_ndarray.array('int32', [3, 1, 2, -5, 100])).tolist()"
+expected = "[-5, 1, 2, 3, 100]"
+compare = "stdout"
+
+[[case]]
+name = "argsort_int32"
+expr = "pyscriptc_ndarray.argsort(pyscriptc_ndarray.array('int32', [3, 1, 2, -5, 100])).tolist()"
+expected = "[3, 1, 2, 0, 4]"
+compare = "stdout"
+
+[[case]]
+name = "sort_float64"
+expr = "pyscriptc_ndarray.sort(pyscriptc_ndarray.array('float64', [3.5, -1.5, 2.25, 0.5])).tolist()"
+expected = "[-1.5, 0.5, 2.25, 3.5]"
+compare = "stdout"
+
+[[case]]
+name = "argsort_method_form"
+expr = "pyscriptc_ndarray.array('int64', [9007199254740993, -5, 0]).argsort().tolist()"
+expected = "[1, 2, 0]"
+compare = "stdout"

@@ -464,6 +464,130 @@ PsNd *ps_nd_where(PsNd *cond, PsNd *x, PsNd *y) {
 }
 
 /* ------------------------------------------------------------------ */
+/* sort                                                                */
+/* ------------------------------------------------------------------ */
+
+/* The comparison numpy's sort answers: ascending, nan past the end,
+   negative zero equal to positive zero. qsort is not stable, and neither
+   is numpy's default quicksort - the order of equal elements is
+   implementation-defined on both sides, so only the sorted values are a
+   byte-exact contract, never the permutation of ties. */
+static int ps_nd_cmp_i32(const void *pa, const void *pb) {
+    int32_t a = *(const int32_t *)pa;
+    int32_t b = *(const int32_t *)pb;
+    return (a > b) - (a < b);
+}
+
+static int ps_nd_cmp_i64(const void *pa, const void *pb) {
+    int64_t a = *(const int64_t *)pa;
+    int64_t b = *(const int64_t *)pb;
+    return (a > b) - (a < b);
+}
+
+static int ps_nd_cmp_f32(const void *pa, const void *pb) {
+    float a = *(const float *)pa;
+    float b = *(const float *)pb;
+    if (isnan(a)) {
+        return isnan(b) ? 0 : 1;
+    }
+    if (isnan(b)) {
+        return -1;
+    }
+    return (a > b) - (a < b);
+}
+
+static int ps_nd_cmp_f64(const void *pa, const void *pb) {
+    double a = *(const double *)pa;
+    double b = *(const double *)pb;
+    if (isnan(a)) {
+        return isnan(b) ? 0 : 1;
+    }
+    if (isnan(b)) {
+        return -1;
+    }
+    return (a > b) - (a < b);
+}
+
+/* `sort` over the flat array: a fresh array of the same dtype and shape,
+   the elements ascending. */
+PsNd *ps_nd_sort(PsNd *a) {
+    PsNd *out = ps_nd_new_like(a, a->dtype);
+    memcpy(out->data, a->data, (size_t)a->count * (size_t)ps_nd_width(a->dtype));
+    switch (a->dtype) {
+    case PS_ND_INT32:
+        qsort(out->data, (size_t)a->count, 4, ps_nd_cmp_i32);
+        break;
+    case PS_ND_INT64:
+        qsort(out->data, (size_t)a->count, 8, ps_nd_cmp_i64);
+        break;
+    case PS_ND_FLOAT32:
+        qsort(out->data, (size_t)a->count, 4, ps_nd_cmp_f32);
+        break;
+    default:
+        qsort(out->data, (size_t)a->count, 8, ps_nd_cmp_f64);
+        break;
+    }
+    return out;
+}
+
+/* `argsort` over the flat array: the int64 indices that would sort it.
+   A bottom-up merge sort, stable - the stability is a deterministic
+   answer numpy's unstable quicksort does not give, so ties order by
+   position here and by implementation luck there; the tests pin distinct
+   values only. The comparison is the sort comparison: nan past the end. */
+static int ps_nd_value_less(const PsNd *a, int64_t x, int64_t y) {
+    if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+        return ps_nd_get_i64(a, x) < ps_nd_get_i64(a, y);
+    }
+    {
+        double fa = ps_nd_get(a, x);
+        double fb = ps_nd_get(a, y);
+        if (isnan(fa)) {
+            return 0;
+        }
+        if (isnan(fb)) {
+            return 1;
+        }
+        return fa < fb;
+    }
+}
+
+PsNd *ps_nd_argsort(PsNd *a) {
+    int64_t n = a->count;
+    int64_t i;
+    int64_t width;
+    int64_t pos;
+    PsNd *out = ps_nd_alloc(n, 8, PS_ND_INT64, 1);
+    int64_t *idx = (int64_t *)out->data;
+    int64_t *tmp = (int64_t *)ps_alloc((n > 0 ? n : 1) * (int64_t)sizeof(int64_t));
+    out->shape[0] = n;
+    for (i = 0; i < n; i++) {
+        idx[i] = i;
+    }
+    for (width = 1; width < n; width *= 2) {
+        for (pos = 0; pos < n; pos += 2 * width) {
+            int64_t left = pos;
+            int64_t mid = pos + width < n ? pos + width : n;
+            int64_t right = pos + 2 * width < n ? pos + 2 * width : n;
+            int64_t x = left;
+            int64_t y = mid;
+            int64_t t;
+            for (t = left; t < right; t++) {
+                if (x < mid && (y >= right || !ps_nd_value_less(a, idx[y], idx[x]))) {
+                    tmp[t] = idx[x];
+                    x++;
+                } else {
+                    tmp[t] = idx[y];
+                    y++;
+                }
+            }
+        }
+        memcpy(idx, tmp, (size_t)n * sizeof(int64_t));
+    }
+    return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* matmul                                                              */
 /* ------------------------------------------------------------------ */
 

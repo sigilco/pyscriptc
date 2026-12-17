@@ -965,3 +965,63 @@ def test_where_fences() -> None:
         "PS2003",
         "condition and two value arrays",
     )
+
+
+def test_sort_argsort_match_numpy(tmp_path: Path) -> None:
+    """The flat sort and the argsort byte-match numpy over distinct
+    values: ascending, nan past the end, int64 indices. The permutation
+    of ties is implementation-defined on both sides (neither qsort nor
+    numpy's quicksort is stable), so the fixture pins distinct values
+    only; the argsort's own merge sort is stable, a deterministic answer
+    numpy does not give."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([3, 1, 2, -5, 100], dtype=numpy.int32)
+    f = numpy.array([3.5, -1.5, 2.25, 0.5])
+    f32 = numpy.array([3.5, 1.0, 2.5], dtype=numpy.float32)
+    big = numpy.array([9007199254740993, -5, 0], dtype=numpy.int64)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.sort(a).tolist()),
+                str(numpy.argsort(a).tolist()),
+                str(a.argsort().tolist()),
+                str(numpy.sort(a).dtype),
+                str(numpy.argsort(a).dtype),
+                str(numpy.sort(f).tolist()),
+                str(numpy.argsort(f).tolist()),
+                str(numpy.sort(f32).tolist()),
+                str(numpy.sort(f32).dtype),
+                str(numpy.sort(big).tolist()),
+                str(numpy.argsort(big).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_sort.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [3, 1, 2, -5, 100])",
+                "    print(np.sort(a).tolist())",
+                "    print(np.argsort(a).tolist())",
+                "    print(a.argsort().tolist())",
+                "    print(np.sort(a).dtype)",
+                "    print(np.argsort(a).dtype)",
+                "    f = np.array('float64', [3.5, -1.5, 2.25, 0.5])",
+                "    print(np.sort(f).tolist())",
+                "    print(np.argsort(f).tolist())",
+                "    f32 = np.array('float32', [3.5, 1.0, 2.5])",
+                "    print(np.sort(f32).tolist())",
+                "    print(np.sort(f32).dtype)",
+                "    big = np.array('int64', [9007199254740993, -5, 0])",
+                "    print(np.sort(big).tolist())",
+                "    print(np.argsort(big).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
