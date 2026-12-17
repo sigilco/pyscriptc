@@ -123,6 +123,12 @@ class ExprCompareMixin:
         )
         if same_class and left["type"].get("name") in COMPARE_CLASSES:
             return _compare(op, left, right, span)
+        if same_class and left["type"].get("name") == "TimeZone" and op in {"==", "!="}:
+            # A timezone is the fixed-offset record, so CPython's equality
+            # is structural on the offset: `timezone.utc == timezone(timedelta(0))`
+            # holds. Ordering still raises TypeError there, so only the
+            # equality pair lowers (issue #2040).
+            return _compare(op, left, right, span)
         if left["type"].get("optional") or right["type"].get("optional"):
             return self._opt_compare(node, op, left, right, span)
         if op in {"==", "!="} and (left_kind == "dynval" or right_kind == "dynval"):

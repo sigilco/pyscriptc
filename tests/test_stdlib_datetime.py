@@ -523,3 +523,54 @@ def test_str_and_print_of_timedelta_and_timezone(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_timezone_equality_is_structural_on_the_offset(tmp_path: Path) -> None:
+    # `timezone.utc == timezone(timedelta(0))` holds in CPython: the
+    # equality is structural on the offset record, not the identity of
+    # the object (issue #2040). Ordering still raises TypeError there,
+    # so `<` keeps its honest fence.
+    _oracle(
+        tmp_path,
+        "tzeq.py",
+        "\n".join(
+            [
+                "from datetime import timezone, timedelta",
+                "",
+                "def run() -> int:",
+                "    print(timezone.utc == timezone(timedelta(0)))",
+                "    print(timezone.utc != timezone(timedelta(0)))",
+                "    print(timezone(timedelta(hours=1)) == timezone(timedelta(minutes=60)))",
+                "    print(timezone(timedelta(hours=-1)) == timezone(timedelta(minutes=60)))",
+                "    a: timezone = timezone.utc",
+                "    b: timezone = timezone.utc",
+                "    print(a == b)",
+                "    print(a != b)",
+                "    print(timezone.utc == timezone(timedelta(hours=1)))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_timezone_ordering_stays_fenced(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tzord.py",
+        "\n".join(
+            [
+                "from datetime import timezone",
+                "",
+                "def run() -> int:",
+                "    print(timezone.utc < timezone.utc)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    # The ordering must not compile: CPython raises TypeError there, so the
+    # subset keeps its fence - the checker preflight rejects it before the
+    # lowering even reads it, and either layer is the honest refusal.
+    assert got.returncode != 0

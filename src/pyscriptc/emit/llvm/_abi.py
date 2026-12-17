@@ -1196,7 +1196,10 @@ class AbiMixin(EmitterBase):
             self.line(f"{left_ptr} = getelementptr %cls.Path, ptr {left}, i32 0, i32 0")
             self.line(f"{right_ptr} = getelementptr %cls.Path, ptr {right}, i32 0, i32 0")
             cmp = self._buf_cmp_cells(self._load("%ps.buf", left_ptr), self._load("%ps.buf", right_ptr))
-        elif name in COMPARE_CLASSES:
+        elif name in COMPARE_CLASSES or name == "TimeZone":
+            # TimeZone reaches here only for `==`/`!=` - the lowering fences
+            # ordering - and the single int64 field compares exactly through
+            # the generic lex walk (issue #2040).
             if name == "DateTime":
                 # Awareness is a runtime property, so the lexicographic field
                 # order cannot implement CPython's semantics: ordering a naive
