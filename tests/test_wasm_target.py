@@ -352,9 +352,7 @@ def test_wasi_direct_component_output_matches_native(tmp_path: Path, triple: str
     native = tmp_path / "demo-native"
     direct = tmp_path / f"demo-{triple}"
     assert main(["compile", str(src), "--emit", "bin", "--skip-check", "-o", str(native)]) == 0
-    assert (
-        main(["compile", str(src), "--emit", "bin", "--skip-check", "--target", triple, "-o", str(direct)]) == 0
-    )
+    assert main(["compile", str(src), "--emit", "bin", "--skip-check", "--target", triple, "-o", str(direct)]) == 0
     data = (tmp_path / f"demo-{triple}.wasm").read_bytes()
     # a component, linked by wasm-component-ld directly: magic plus version 0x000d
     assert data[:8] == b"\x00asm\x0d\x00\x01\x00"
