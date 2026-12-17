@@ -276,6 +276,52 @@ static const char *last_error_core(int64_t *out_len) {
     return errbuf;
 }
 
+
+static uint32_t ps_ort_frame_dtype(ONNXTensorElementDataType elem_type);
+
+/* The shape frame of one input or output: dtype u32, ndim u32, ndim x i64
+   dims, symbolic or unknown dimensions answering -1. */
+static void ps_ort_shape_frame(Frame *f, OrtSession *session, size_t index, int is_input) {
+    OrtTypeInfo *type_info = 0;
+    OrtTensorTypeAndShapeInfo *tensor_info = 0;
+    ONNXTensorElementDataType elem_type;
+    size_t ndim = 0, d;
+    int64_t *dims;
+    OrtStatus *status;
+    if (is_input) {
+        status = ort->SessionGetInputTypeInfo(session, index, &type_info);
+    } else {
+        status = ort->SessionGetOutputTypeInfo(session, index, &type_info);
+    }
+    if (status) {
+        ort->ReleaseStatus(status);
+        frame_u32(f, 0);
+        frame_u32(f, 0);
+        return;
+    }
+    status = ort->CastTypeInfoToTensorInfo(type_info, (const OrtTensorTypeAndShapeInfo **)&tensor_info);
+    if (status || !tensor_info) {
+        if (status) {
+            ort->ReleaseStatus(status);
+        }
+        ort->ReleaseTypeInfo(type_info);
+        frame_u32(f, 0);
+        frame_u32(f, 0);
+        return;
+    }
+    ort->GetTensorElementType(tensor_info, &elem_type);
+    ort->GetDimensionsCount(tensor_info, &ndim);
+    dims = (int64_t *)calloc(ndim ? ndim : 1, sizeof(int64_t));
+    ort->GetDimensions(tensor_info, dims, ndim);
+    frame_u32(f, ps_ort_frame_dtype(elem_type));
+    frame_u32(f, (uint32_t)ndim);
+    for (d = 0; d < ndim; d++) {
+        frame_i64(f, dims[d]);
+    }
+    free(dims);
+    ort->ReleaseTypeInfo(type_info);
+}
+
 static const char *io_names_core(int64_t handle, int64_t *out_len) {
     OrtSession *session = session_of(handle);
     size_t nin = 0, nout = 0, i;
@@ -307,6 +353,7 @@ static const char *io_names_core(int64_t handle, int64_t *out_len) {
             frame_name(&f, name);
             ort->AllocatorFree(ort_alloc, name);
         }
+        ps_ort_shape_frame(&f, session, i, 1);
     }
     for (i = 0; i < nout; i++) {
         char *name = 0;
@@ -318,6 +365,7 @@ static const char *io_names_core(int64_t handle, int64_t *out_len) {
             frame_name(&f, name);
             ort->AllocatorFree(ort_alloc, name);
         }
+        ps_ort_shape_frame(&f, session, i, 0);
     }
     return finish_frame(&f, out_len);
 }
