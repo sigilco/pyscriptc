@@ -50,12 +50,14 @@ Generators lower natively, so the infinite itertools trio respells byte-exactly:
 ```python
 from typing import Iterator
 
+
 # itertools.count(start, step)
 def count(start: int, step: int) -> Iterator[int]:
     n = start
     while True:
         yield n
         n = n + step
+
 
 # itertools.cycle(seq) - the sequence is captured once, then replayed
 def cycle(seq: list[str]) -> Iterator[str]:
@@ -66,6 +68,7 @@ def cycle(seq: list[str]) -> Iterator[str]:
     while saved:
         for x in saved:
             yield x
+
 
 # itertools.repeat(x) / repeat(x, n)
 def repeat(x: str, n: int) -> Iterator[str]:
