@@ -37,12 +37,12 @@ def _tomllib_call(
         # The file expression lowers exactly once here - the read, the
         # decode and the parse chain all consume the one evaluation, so an
         # inlined `tomllib.load(open(path, "rb"))` opens the file once.
-        read_ir = lo._abi_call("io", "BytesIO.read", [source], {"kind": "bytes"}, "ps_io_read", span)
+        read_ir = lo._abi_call("io", "BytesIO.read", [source], _t_leaf("bytes"), "ps_io_read", span)
         text_ir = node_to_dict(
             _ir.call(
                 _ir.method_callee("bytes", "decode"),
                 [dict_to_node(read_ir)],
-                _mk_type({"kind": "str"}),
+                _mk_type(_t_leaf("str")),
                 _mk_span(span),
                 "",
                 "",

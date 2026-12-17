@@ -123,15 +123,13 @@ def greet(name: str = "world") -> str:
 
 
 ISLAND_EXPORT_SOURCE = """
-from pyscriptc._annotations import island
+class Holder:
+    def __init__(self) -> None:
+        self.v = 1
 
 
-@island
-def secret(x: int) -> int:
-    return x + 1
-
-
-X: int = secret(1)
+H = Holder()
+X: int = H.v
 
 
 def add(a: int, b: int) -> int:
