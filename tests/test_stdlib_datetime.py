@@ -482,3 +482,44 @@ def test_timedelta_float_unit_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode != 0
     assert "wrong type" in got.stderr
+
+
+def test_str_and_print_of_timedelta_and_timezone(tmp_path: Path) -> None:
+    # str/print/f-string of a timedelta is CPython's `D day[s], H:MM:SS`
+    # spelling exactly - hours unpadded, minutes and seconds zero-padded,
+    # the microseconds appended only when nonzero, the floor-normalized
+    # negative form carrying the sign on the days. A timezone prints UTC
+    # or the fixed-offset `UTC+HH:MM` form.
+    _oracle(
+        tmp_path,
+        "tdstr.py",
+        "\n".join(
+            [
+                "from datetime import timedelta, timezone",
+                "",
+                "def run() -> int:",
+                "    print(str(timedelta(hours=2)))",
+                "    print(str(timedelta(days=1, seconds=4)))",
+                "    print(str(timedelta(microseconds=5)))",
+                "    print(str(timedelta(seconds=-1)))",
+                "    print(str(timedelta(days=2, hours=3, minutes=4, seconds=5, microseconds=6)))",
+                "    print(str(timedelta(0)))",
+                "    print(str(timedelta(days=-2, seconds=1)))",
+                "    print(str(timedelta(minutes=90)))",
+                "    print(str(timedelta(seconds=86399)))",
+                "    print(str(timedelta(days=-1)))",
+                "    print(str(timedelta(hours=15, microseconds=999999)))",
+                "    print(str(timezone.utc))",
+                "    print(str(timezone(timedelta(hours=1))))",
+                "    print(str(timezone(timedelta(hours=-5, minutes=-30))))",
+                "    print(str(timezone(timedelta(hours=5, minutes=30))))",
+                "    td: timedelta = timedelta(days=1, hours=2)",
+                "    print(td)",
+                "    print(f'elapsed {td}!')",
+                "    tz: timezone = timezone.utc",
+                "    print(f'tz {tz}')",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

@@ -401,6 +401,73 @@ void ps_dt_iso(PsDateTime *d, PsBuf *out) { ps_dt_iso_sep(d, 'T', out); }
 /* str(datetime) is the isoformat with a space separator, per CPython. */
 void ps_dt_str(PsDateTime *d, PsBuf *out) { ps_dt_iso_sep(d, ' ', out); }
 
+/* str(timedelta): CPython's `[+]D day[s], H:MM:SS[.ffffff]` spelling, days
+   plural unless exactly 1 or -1, the clock fields zero-padded, the
+   microseconds appended as six digits only when nonzero. The normalized
+   representation (floor division, seconds and microseconds non-negative)
+   does the sign work already: a negative duration is a negative day count
+   plus a positive remainder. */
+void ps_td_str(PsDelta *d, PsBuf *out) {
+    char buf[80];
+    int n = 0;
+    int64_t days = d->days;
+    int64_t rem;
+    int64_t h;
+    int64_t m;
+    int64_t s;
+    if (days != 0) {
+        int64_t v = days;
+        char tmp[24];
+        int tn = 0;
+        int neg = 0;
+        if (v < 0) {
+            neg = 1;
+            v = -v;
+        }
+        while (v != 0 || tn == 0) {
+            tmp[tn++] = (char)('0' + (v % 10));
+            v /= 10;
+        }
+        if (neg) {
+            buf[n++] = '-';
+        }
+        while (tn > 0) {
+            buf[n++] = tmp[--tn];
+        }
+        buf[n++] = ' ';
+        buf[n++] = 'd';
+        buf[n++] = 'a';
+        buf[n++] = 'y';
+        if (days != 1 && days != -1) {
+            buf[n++] = 's';
+        }
+        buf[n++] = ',';
+        buf[n++] = ' ';
+    }
+    rem = d->seconds;
+    h = rem / 3600;
+    m = (rem / 60) % 60;
+    s = rem % 60;
+    /* The hours are not zero-padded in CPython's spelling, only the
+       minutes and seconds are. */
+    if (h >= 10) {
+        buf[n++] = (char)('0' + (h / 10) % 10);
+    }
+    buf[n++] = (char)('0' + (h % 10));
+    buf[n++] = ':';
+    ps_pad(buf + n, 2, m);
+    n += 2;
+    buf[n++] = ':';
+    ps_pad(buf + n, 2, s);
+    n += 2;
+    if (d->microseconds != 0) {
+        buf[n++] = '.';
+        ps_pad(buf + n, 6, d->microseconds);
+        n += 6;
+    }
+    ps_buf_copy(out, buf, n);
+}
+
 void ps_dt_date(PsDateTime *d, PsDate *out) { ps_date_ymd(d->year, d->month, d->day, out); }
 
 void ps_date_min(PsDate *out) {
@@ -455,6 +522,49 @@ void ps_tz_new(PsDelta *delta, PsTimeZone *out) {
 }
 
 void ps_tz_utc(PsTimeZone *out) { out->offset = 0; }
+
+/* str(timezone): `UTC` for the zero offset, else `UTC+HH:MM[:SS]` with the
+   sign of the offset and the seconds field only when nonzero - CPython's
+   spelling exactly. */
+void ps_tz_str(PsTimeZone *tz, PsBuf *out) {
+    char buf[32];
+    int n = 0;
+    int64_t off = tz->offset;
+    int64_t h;
+    int64_t m;
+    int64_t s;
+    buf[n++] = 'U';
+    buf[n++] = 'T';
+    buf[n++] = 'C';
+    if (off == 0) {
+        ps_buf_copy(out, buf, n);
+        return;
+    }
+    if (off < 0) {
+        buf[n++] = '-';
+        off = -off;
+    } else {
+        buf[n++] = '+';
+    }
+    /* The record carries minutes (ps_tz_new raises for a sub-minute
+       offset); widening it to seconds later turns the seconds field on
+       without a format change. */
+    off = off * 60;
+    h = off / 3600;
+    m = (off / 60) % 60;
+    s = off % 60;
+    ps_pad(buf + n, 2, h);
+    n += 2;
+    buf[n++] = ':';
+    ps_pad(buf + n, 2, m);
+    n += 2;
+    if (s != 0) {
+        buf[n++] = ':';
+        ps_pad(buf + n, 2, s);
+        n += 2;
+    }
+    ps_buf_copy(out, buf, n);
+}
 
 void ps_dt_combine(PsDate *d, PsTod *t, PsDateTime *out) {
     ps_dt_new(d->year, d->month, d->day, t->hour, t->minute, t->second, t->microsecond, out);

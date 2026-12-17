@@ -323,9 +323,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                             # exactly. The classes are closed, so no user
                             # dunder can answer first.
                             dtname = str(args[0]["type"].get("name"))
-                            dtsymbol = {"DateTime": "ps_dt_str", "Date": "ps_date_iso", "Time": "ps_tod_iso"}.get(
-                                dtname
-                            )
+                            dtsymbol = {
+                                "DateTime": "ps_dt_str",
+                                "Date": "ps_date_iso",
+                                "Time": "ps_tod_iso",
+                                "TimeDelta": "ps_td_str",
+                                "TimeZone": "ps_tz_str",
+                            }.get(dtname)
                             if dtsymbol is not None:
                                 return self._abi_call("datetime", "str", args, {"kind": "str"}, dtsymbol, span)
                 hashable = args and _node_type_kind(args[0]) == "class" and not args[0]["type"].get("island")
