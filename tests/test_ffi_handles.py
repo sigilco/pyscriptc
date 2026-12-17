@@ -118,6 +118,64 @@ def test_handle_return_is_a_ptr_not_a_class_record() -> None:
     assert "alloca %cls.Resource" not in ll
 
 
+def test_a_handle_return_marshals_off_the_type_mark_not_the_symbol_name(tmp_path: Path) -> None:
+    """Issue #2085: a handle-returning thunk named anything but ps_ffi_* used
+    to fall through to the class-allocation path and die at the link. The
+    marshalling now follows the type mark, so the symbol prefix is free."""
+    import textwrap
+
+    manifest_text = textwrap.dedent(
+        """\
+        [manifest]
+        module = "ffx"
+        ps_abi = 1
+        format = 1
+
+        [[handle]]
+        name = "Resource"
+        c_type = "FfxResource *"
+        frees = "free"
+
+        [[fn]]
+        name = "open"
+        py = "(name: str) -> Resource"
+        c_symbol = "calloc"
+        abi = "ps_polars_open_frame"
+
+        [[fn]]
+        name = "use"
+        py = "(res: Resource, n: int) -> int"
+        c_symbol = "res->uses"
+        abi = "ps_polars_use_frame"
+        borrows = ["res"]
+
+        [[fn]]
+        name = "close"
+        py = "(res: Resource) -> None"
+        c_symbol = "free"
+        abi = "ps_polars_close_frame"
+        consumes = ["res"]
+        """
+    )
+    manifest_path = tmp_path / "ffx_renamed.toml"
+    manifest_path.write_text(manifest_text)
+    manifest = load_manifest(manifest_path)
+    source = (
+        "import ffx\n"
+        "\n"
+        "def main() -> int:\n"
+        "    r: ffx.Resource = ffx.open('x')\n"
+        "    return ffx.use(r, 2)\n"
+    )
+    with ffi_modules([manifest]):
+        module = lower_source(source, "ffx_demo.py")
+    assert module["fences"] == []
+    ll = emit_llvm(module, standalone=True)
+    # The raw ptr return path answers the handle, whatever the thunk is named.
+    assert "call ptr @ps_polars_open_frame(" in ll
+    assert "alloca %cls.Resource" not in ll
+
+
 def test_use_after_consume_is_a_stable_compile_error() -> None:
     source = (
         "import ffx\n"

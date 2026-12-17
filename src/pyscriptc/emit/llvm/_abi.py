@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from pyscriptc._irnode import F_TMARK_HANDLE, F_TMARK_ISLAND
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.emit._ir import (
     _arg_type,
@@ -879,6 +880,12 @@ class AbiMixin(EmitterBase):
                 # boxed:begin
                 or symbol.startswith("ps_island_")
                 # boxed:end
+                # Issue #2085: the prefix was the only signal, so a
+                # handle-returning thunk named anything else (the spike's
+                # ps_polars_*) fell through to the class-allocation path
+                # and died at the link. The type itself carries the mark:
+                # the marshalling follows the type, not the symbol name.
+                or (self._type_flags(ret) & (F_TMARK_HANDLE | F_TMARK_ISLAND)) != 0
             )
         ):
             self._abi_decl(symbol, "ptr", types)
