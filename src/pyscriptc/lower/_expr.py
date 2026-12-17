@@ -67,6 +67,7 @@ from pyscriptc.lower._ndarray import _dtype_of as _nd_dtype_of
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_binary
 from pyscriptc.reflection import inspect_note, typing_note
+from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable
 from pyscriptc.restlower._argparse import path_attribute
 from pyscriptc.restlower._shared import _const_text
 from pyscriptc.sigrec import type_to_dict
@@ -1770,6 +1771,22 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(
                     value.format_spec, "PS2004", f"f-string format spec is not supported for {_show(arg['type'])}"
                 )
+            if (
+                not converted
+                and arg["type"]["kind"] == "list"
+                and not arg["type"].get("set")
+                and arg["type"]["elem"]["kind"] in {"class", "list"}
+                and elementwise_reprable(arg["type"]["elem"], self.classes)
+                and value.format_spec is None
+                and value.conversion in {-1, ord("s"), ord("r")}
+            ):
+                # A list of models interpolates as the elementwise repr
+                # join (issue #1895): str() and repr() of a list are the
+                # one spelling, so the field stringifies eagerly the way
+                # the class dunders above do; a nested list element
+                # recurses through the same rewrite.
+                args.append(self._expr(elementwise_repr_ast(value.value)))
+                converted = True
             if not converted:
                 args.append(self._fstring_arg(arg, value))
         field = ["{", str(len(args) - 1)]
@@ -1909,6 +1926,17 @@ class ExprMixin(ExprCompareMixin):
             ctype = expr["type"]
             if ctype.get("set"):
                 self.fail(node, "PS2002", "formatting a set is not lowered")
+            if (
+                kind == "list"
+                and ctype["elem"]["kind"] in {"class", "list"}
+                and elementwise_reprable(ctype["elem"], self.classes)
+                and isinstance(node, ast.FormattedValue)
+            ):
+                # A list of models interpolates as the elementwise repr
+                # join (issue #1895): str() and repr() of a list are the
+                # one spelling, and a nested list element recurses
+                # through the same rewrite.
+                return self._expr(elementwise_repr_ast(node.value))
             if kind == "list":
                 ok = ctype["elem"]["kind"] in {"int", "float", "str", "bytes"}
             else:

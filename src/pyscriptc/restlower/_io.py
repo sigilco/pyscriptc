@@ -6,7 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.reprspec import type_spec
+from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable, type_spec
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -208,6 +208,16 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             container = _container_repr(lo, arg, span)
             if container is not None:
                 args[index] = container
+                continue
+            if (
+                _node_type_kind(arg) == "list"
+                and _type_kind(_type_elem(_node_type(arg))) in {"class", "list"}
+                and elementwise_reprable(_type_elem(_node_type(arg)), lo.classes)
+            ):
+                # A list of models prints as the elementwise repr join
+                # (issue #1895), exactly CPython's list repr; a nested
+                # list element recurses through the same rewrite.
+                args[index] = lo._expr(elementwise_repr_ast(expanded[index]))
                 continue
             lo.fail(
                 node,

@@ -31,6 +31,7 @@ class that is not a synthetic tuple has no spec.
 
 from __future__ import annotations
 
+import ast
 from typing import Any
 
 from pyscriptc._irnode import F_TMARK_DEFAULTDICT, F_TMARK_ORDERED, F_TMARK_VARTUPLE, F_TSET, T
@@ -120,3 +121,44 @@ def type_spec(typ: dict[str, Any], classes: dict[str, Any] | None = None) -> str
     """The repr spec for `typ`, or None when it is not printable."""
 
     return _dict_spec(typ, classes)
+
+
+def elementwise_repr_ast(iter_ast: ast.expr) -> ast.expr:
+    """The comprehension spelling of a list repr over the given iterable
+    expression: `"[" + ", ".join([repr(__elem) for __elem in <iter>]) + "]"`.
+
+    A list whose elements carry no scalar spec - models, or nested lists
+    of them - reprs elementwise in CPython, and the join is exactly the
+    list repr: brackets, the elements' own reprs joined on ", ". The
+    iterable expression sits inside the comprehension, so it evaluates
+    once, in place, and `repr` of each element dispatches to the element
+    type's own spelling - a model's dunder, or a nested list recursing
+    through the same rewrite (issue #1895).
+    """
+    template = ast.parse('"[" + ", ".join([repr(__elem) for __elem in __iter]) + "]"', mode="eval").body
+    comp = next(sub for sub in ast.walk(template) if isinstance(sub, ast.ListComp))
+    comp.generators[0].iter = iter_ast
+    return template
+
+
+def elementwise_reprable(elem: dict, classes: dict) -> bool:
+    """Whether a list element type reprs through the elementwise join.
+
+    A user class element does: `repr` of the instance dispatches to the
+    class's own written or generated dunder. The synthetic classes do not
+    carry one (an optional box, a synthetic tuple, the regex Match), and
+    an optional element's None arm has no lowering either, so those keep
+    the caller's original fence. A nested list element always qualifies -
+    its own elements are decided one level down, inside the rewrite.
+    """
+    if not isinstance(elem, dict):
+        return False
+    kind = elem.get("kind")
+    if kind == "list":
+        return not elem.get("set")
+    if kind != "class":
+        return False
+    if elem.get("optional"):
+        return False
+    info = classes.get(elem.get("name"), {})
+    return not info.get("synthetic")
