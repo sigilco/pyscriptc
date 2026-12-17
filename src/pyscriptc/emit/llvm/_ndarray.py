@@ -171,6 +171,18 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_fmod", "ps_nd_fmax", "ps_nd_fmin", "ps_nd_heaviside"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_diag":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_triu", "ps_nd_tril"}:
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_flip"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_roll":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_trace", "ps_nd_trace_i64"}:
+            ret = "double" if symbol == "ps_nd_trace" else "i64"
+            self._abi_decl(symbol, ret, ["ptr", "i64"])
+            return self._call_ret(ret, symbol, [f"ptr {values[0]}", f"i64 {values[1]}"])
         if symbol == "ps_nd_eye":
             return self._nd_plain(symbol, values, ["i64", "i64", "i64", "i64"])
         if symbol == "ps_nd_fill1":

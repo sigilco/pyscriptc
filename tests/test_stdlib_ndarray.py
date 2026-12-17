@@ -2221,3 +2221,60 @@ def test_eye_identity_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_manipulation_batch_matches_numpy(tmp_path: Path) -> None:
+    """diag, trace, triu, tril, flip and roll byte-match numpy: diag is
+    the diagonal in both directions - extraction from 2-D, creation from
+    1-D padded to n + |k|; trace answers the scalar sum with the integer
+    widening; the triangle masks keep one side of the k-offset diagonal;
+    flip is the reversal row-major makes flat; roll is the flat rotation."""
+    numpy = pytest.importorskip("numpy")
+    m = numpy.array([1, 2, 3, 4, 5, 6, 7, 8, 9], dtype=numpy.int32).reshape(3, 3)
+    fm = numpy.array([1.0, 2.0, 3.0, 4.0]).reshape(2, 2)
+    expected_lines = [
+        str(numpy.diag(m).tolist()),
+        str(numpy.diag(numpy.array([1, 2, 3], dtype=numpy.int32)).tolist()),
+        str(numpy.diag(m, 1).tolist()),
+        str(numpy.diag(numpy.array([1, 2], dtype=numpy.int32), -1).tolist()),
+        str(numpy.trace(m)),
+        str(numpy.trace(m, 1)),
+        str(numpy.triu(m).tolist()),
+        str(numpy.tril(m, -1).tolist()),
+        str(numpy.flip(numpy.array([1, 2, 3], dtype=numpy.int32)).tolist()),
+        str(numpy.flip(m).tolist()),
+        str(numpy.roll(numpy.array([1, 2, 3, 4], dtype=numpy.int32), 1).tolist()),
+        str(numpy.roll(m, 1).tolist()),
+        str(numpy.trace(fm)),
+        str(numpy.diag(fm).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_manipulation.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    m = np.array('int32', [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])",
+                "    print(np.diag(m).tolist())",
+                "    print(np.diag(np.array('int32', [1, 2, 3])).tolist())",
+                "    print(np.diag(m, 1).tolist())",
+                "    print(np.diag(np.array('int32', [1, 2]), -1).tolist())",
+                "    print(np.trace(m))",
+                "    print(np.trace(m, 1))",
+                "    print(np.triu(m).tolist())",
+                "    print(np.tril(m, -1).tolist())",
+                "    print(np.flip(np.array('int32', [1, 2, 3])).tolist())",
+                "    print(np.flip(m).tolist())",
+                "    print(np.roll(np.array('int32', [1, 2, 3, 4]), 1).tolist())",
+                "    print(np.roll(m, 1).tolist())",
+                "    fm = np.array('float64', [1.0, 2.0, 3.0, 4.0]).reshape([2, 2])",
+                "    print(np.trace(fm))",
+                "    print(np.diag(fm).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

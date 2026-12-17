@@ -277,3 +277,13 @@ print(np.eye(3).tolist())
 print(np.eye(2, 3).tolist())
 print(np.eye(3, k=1).tolist())
 print(np.identity(2).tolist())
+
+# --- manipulation batch ---
+_mm = np.array("int32", [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])
+print(np.diag(_mm).tolist())
+print(np.diag(np.array("int32", [1, 2, 3])).tolist())
+print(np.trace(_mm))
+print(np.triu(_mm).tolist())
+print(np.tril(_mm, -1).tolist())
+print(np.flip(np.array("int32", [1, 2, 3])).tolist())
+print(np.roll(np.array("int32", [1, 2, 3, 4]), 1).tolist())

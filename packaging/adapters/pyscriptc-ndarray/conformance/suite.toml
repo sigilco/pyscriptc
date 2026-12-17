@@ -683,3 +683,28 @@ name = "eye_offset"
 expr = "pyscriptc_ndarray.eye(3, k=1).tolist()"
 expected = "[[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]]"
 compare = "stdout"
+
+# The manipulation batch: diag, trace, the triangle masks, flip, roll.
+[[case]]
+name = "diag_extract"
+expr = "pyscriptc_ndarray.diag(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])).tolist()"
+expected = "[1, 5, 9]"
+compare = "stdout"
+
+[[case]]
+name = "diag_create"
+expr = "pyscriptc_ndarray.diag(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
+expected = "[[1, 0, 0], [0, 2, 0], [0, 0, 3]]"
+compare = "stdout"
+
+[[case]]
+name = "triu_mask"
+expr = "pyscriptc_ndarray.triu(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])).tolist()"
+expected = "[[1, 2, 3], [0, 5, 6], [0, 0, 9]]"
+compare = "stdout"
+
+[[case]]
+name = "roll_rotation"
+expr = "pyscriptc_ndarray.roll(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]), 1).tolist()"
+expected = "[4, 1, 2, 3]"
+compare = "stdout"

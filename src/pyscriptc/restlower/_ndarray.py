@@ -291,6 +291,64 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr in {"triu", "tril", "diag"}:
+        if not 1 <= len(node.args) <= 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects the array and optionally the offset")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if len(node.args) == 2:
+            k = lo._expr(node.args[1])
+        else:
+            k = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        ndim = _ndim_of(recv["type"])
+        if attr == "diag":
+            if ndim == 1:
+                out = _nd_type(_dtype_of(recv["type"]), 2)
+            elif ndim == 2:
+                out = _nd_type(_dtype_of(recv["type"]), 1)
+            else:
+                lo.fail(node, "PS2004", "pyscriptc_ndarray.diag takes a 1-D or 2-D array")
+        else:
+            if ndim != 2:
+                lo.fail(node, "PS2004", f"pyscriptc_ndarray.{attr} takes a 2-D array")
+            out = recv["type"]
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv, k], out, f"ps_nd_{attr}", span)
+    if attr == "trace":
+        if not 1 <= len(node.args) <= 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.trace expects the array and optionally the offset")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.trace argument is an array")
+        if _ndim_of(recv["type"]) != 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.trace takes a 2-D array")
+        if len(node.args) == 2:
+            offset = lo._expr(node.args[1])
+        else:
+            offset = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        dt = _dtype_of(recv["type"])
+        if dt in {"float32", "float64"}:
+            return lo._abi_call(
+                "pyscriptc_ndarray", "trace", [recv, offset], {"kind": "float"}, "ps_nd_trace", span
+            )
+        return lo._abi_call(
+            "pyscriptc_ndarray", "trace", [recv, offset], {"kind": "int"}, "ps_nd_trace_i64", span
+        )
+    if attr == "flip":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.flip expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.flip argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "flip", [recv], recv["type"], "ps_nd_flip", span)
+    if attr == "roll":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.roll expects the array and the shift")
+        recv = lo._expr(node.args[0])
+        shift = lo._expr(node.args[1])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.roll argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "roll", [recv, shift], recv["type"], "ps_nd_roll", span)
     if attr in {"eye", "identity"}:
         dtype = "float64"
         positional = [lo._expr(arg) for arg in node.args]
