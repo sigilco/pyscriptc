@@ -450,8 +450,15 @@ def test_argparse_keeps_the_closed_surface() -> None:
         "parser: argparse.ArgumentParser = argparse.ArgumentParser()\n"
         "parser.add_argument('--meta', metavar='M')\n"
     )
+    assert not mod["fences"], "metavar lowers: it is display text the compile-time help replay renders"
+
+    mod = lower_source(
+        "import argparse\n"
+        "parser: argparse.ArgumentParser = argparse.ArgumentParser()\n"
+        "parser.add_argument('--meta', metavar=4)\n"
+    )
     assert mod["fences"]
-    assert "argparse.add_argument keyword metavar is not lowered" in mod["fences"][0]["message"]
+    assert "argparse metavar is a str constant" in mod["fences"][0]["message"]
     assert mod["fences"][0]["code"] == "PS2003"
 
     mod = lower_source(
@@ -474,8 +481,11 @@ def test_argparse_keeps_the_closed_surface() -> None:
     assert mod["fences"][0]["code"] == "PS2003"
 
     mod = lower_source("import argparse\nparser: argparse.ArgumentParser = argparse.ArgumentParser(usage='foo')\n")
+    assert not mod["fences"], "usage lowers: the compile-time help replay prints it verbatim"
+
+    mod = lower_source("import argparse\nparser: argparse.ArgumentParser = argparse.ArgumentParser(usage=4)\n")
     assert mod["fences"]
-    assert "argparse.ArgumentParser keyword usage is not lowered" in mod["fences"][0]["message"]
+    assert "argparse.ArgumentParser usage is a str constant" in mod["fences"][0]["message"]
     assert mod["fences"][0]["code"] == "PS2003"
 
 

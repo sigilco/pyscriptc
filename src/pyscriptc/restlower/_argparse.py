@@ -366,6 +366,7 @@ class ArgparseState:
         self.prog: str = ""
         self.description: str = ""
         self.epilog: str = ""
+        self.usage: str = ""
         # Group 0 is the top parser; each add_parser call adds one child.
         self.groups: list[ArgGroup] = [ArgGroup("", None)]
         # Which group a call or a binding name stands for, so add_argument
@@ -534,10 +535,11 @@ def _parser(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     prog = ""
     description = ""
     epilog = ""
+    usage = ""
     for keyword in node.keywords:
         if keyword.arg is None:
             lo.fail(node, "PS2002", kwargs_call_note())
-        if keyword.arg not in {"prog", "description", "epilog"}:
+        if keyword.arg not in {"prog", "description", "epilog", "usage"}:
             lo.fail(node, "PS2003", f"argparse.ArgumentParser keyword {keyword.arg} is not lowered")
         if keyword.arg == "prog":
             text = _text(keyword.value)
@@ -554,6 +556,11 @@ def _parser(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             if text is None:
                 lo.fail(node, "PS2003", "argparse.ArgumentParser epilog is a str constant")
             epilog = text
+        elif keyword.arg == "usage":
+            text = _text(keyword.value)
+            if text is None:
+                lo.fail(node, "PS2003", "argparse.ArgumentParser usage is a str constant")
+            usage = text
     if node.args:
         if len(node.args) != 1:
             lo.fail(node, "PS2003", "argparse.ArgumentParser expects 0 or 1 argument(s)")
@@ -566,6 +573,7 @@ def _parser(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     state.prog = prog
     state.description = description
     state.epilog = epilog
+    state.usage = usage
     expr = lo._abi_call(
         "argparse",
         "ArgumentParser",
@@ -625,6 +633,7 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
     type_name = "str"
     required = is_positional
     help_text: str | None = None
+    metavar: str | None = None
     nargs = ""
     raw_const: Any = None
     has_default = False
@@ -695,6 +704,11 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
             if text is None:
                 lo.fail(node, "PS2003", "argparse help is a str constant")
             help_text = text
+        elif name == "metavar":
+            text = _text(keyword.value)
+            if text is None:
+                lo.fail(node, "PS2003", "argparse metavar is a str constant")
+            metavar = text
         else:
             lo.fail(node, "PS2003", f"argparse.add_argument keyword {name} is not lowered")
 
@@ -767,11 +781,12 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
         "type_name": type_name,
         "required": required,
         "help": help_text,
+        "metavar": metavar,
         "nargs": nargs,
         "raw_const": raw_const,
     }
     slot = state.add(dest, {"name": dest, "type": field_type}, kind, arg_meta, _receiver_group(lo, node))
-    spec = "|".join([dest, action, const, default, ",".join(flags), req_str, str(slot), nargs])
+    spec = "|".join([dest, action, const, default, ",".join(flags), req_str, str(slot), nargs, metavar or ""])
     if type_name == "Path":
         state.path_dests.add(dest)
     lo.classes["Namespace"]["fields"] = list(state.fields)
@@ -996,6 +1011,8 @@ def _replay(hp: Any, args: list[dict[str, Any]]) -> None:
                 kwargs.update({"type": probe_type})
             if arg["raw_default"] is not None:
                 kwargs["default"] = arg["raw_default"]
+            if arg.get("metavar"):
+                kwargs["metavar"] = arg["metavar"]
             try:
                 hp.add_argument(arg["dest"], **kwargs)
             except _c_argparse.ArgumentError:
@@ -1016,6 +1033,8 @@ def _replay(hp: Any, args: list[dict[str, Any]]) -> None:
                 kwargs["required"] = True
             if arg["raw_default"] is not None:
                 kwargs["default"] = arg["raw_default"]
+            if arg.get("metavar"):
+                kwargs["metavar"] = arg["metavar"]
             try:
                 hp.add_argument(*arg["flags"], **kwargs)
             except _c_argparse.ArgumentError:
@@ -1101,6 +1120,7 @@ def _parse_args(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[st
         prog=state.prog or prog_sentinel,
         description=state.description or None,
         epilog=state.epilog or None,
+        usage=state.usage or None,
     )
     # The help probe replays each parser level's registered arguments into a
     # fresh CPython parser to synthesize the help text the runtime prints
