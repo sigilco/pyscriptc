@@ -2765,3 +2765,108 @@ PsNd *ps_nd_hstack(PsNd *a, PsNd *b) {
     }
     return ps_nd_concat2(a, b, 1);
 }
+
+/* stack - the joining along a new axis. The inputs share the shape; the
+   answer inserts the axis dimension of size two for the pairwise fold.
+   The flat layout interleaves in blocks of the inner extent: each outer
+   repetition copies the whole left block then the whole right block. */
+PsNd *ps_nd_stack2(PsNd *a, PsNd *b, int64_t axis) {
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
+    int64_t i;
+    if (a->count != b->count) {
+        ps_raise_cstr(PS_VALUE, "stack dimension mismatch");
+    }
+    for (i = 0; i < a->ndim; i++) {
+        if (a->shape[i] != b->shape[i]) {
+            ps_raise_cstr(PS_VALUE, "stack dimension mismatch");
+        }
+    }
+    if (axis < 0) {
+        axis += a->ndim + 1;
+    }
+    if (axis < 0 || axis > a->ndim) {
+        ps_raise_cstr(PS_VALUE, "stack axis out of range");
+    }
+    {
+        int64_t outer = 1;
+        int64_t inner = 1;
+        int64_t o;
+        int64_t k;
+        PsNd *out;
+        for (i = 0; i < axis; i++) {
+            outer *= a->shape[i];
+        }
+        for (i = axis; i < a->ndim; i++) {
+            inner *= a->shape[i];
+        }
+        out = ps_nd_alloc(outer * 2 * inner, ps_nd_width(out_dtype), out_dtype, a->ndim + 1);
+        for (i = 0; i <= a->ndim; i++) {
+            if (i < axis) {
+                out->shape[i] = a->shape[i];
+            } else if (i == axis) {
+                out->shape[i] = 2;
+            } else {
+                out->shape[i] = a->shape[i - 1];
+            }
+        }
+        for (o = 0; o < outer; o++) {
+            for (k = 0; k < inner; k++) {
+                ps_nd_set(out, (o * 2) * inner + k, ps_nd_get(a, o * inner + k));
+                ps_nd_set(out, (o * 2 + 1) * inner + k, ps_nd_get(b, o * inner + k));
+            }
+        }
+        return out;
+    }
+}
+
+/* stack_flat - the new-axis join of n same-shaped inputs whose data
+   arrives as the flat concatenation in input order. The template names
+   the shared input shape; the answer inserts the axis dimension of size
+   n. The flat layout interleaves in blocks of the inner extent: output
+   position (o, k, j) reads input k element (o, j), which the
+   concatenation laid at k * icount + o * inner + j. Exact for any n. */
+PsNd *ps_nd_stack_flat(PsNd *templ, PsNd *flat, int64_t n, int64_t axis) {
+    int64_t i;
+    if (axis < 0) {
+        axis += templ->ndim + 1;
+    }
+    if (axis < 0 || axis > templ->ndim) {
+        ps_raise_cstr(PS_VALUE, "stack axis out of range");
+    }
+    if (flat->count != templ->count * n) {
+        ps_raise_cstr(PS_VALUE, "stack dimension mismatch");
+    }
+    {
+        int64_t outer = 1;
+        int64_t inner = 1;
+        int64_t icount = templ->count;
+        int64_t o;
+        int64_t k;
+        int64_t j;
+        PsNd *out;
+        for (i = 0; i < axis; i++) {
+            outer *= templ->shape[i];
+        }
+        for (i = axis; i < templ->ndim; i++) {
+            inner *= templ->shape[i];
+        }
+        out = ps_nd_alloc(flat->count, ps_nd_width(flat->dtype), flat->dtype, templ->ndim + 1);
+        for (i = 0; i <= templ->ndim; i++) {
+            if (i < axis) {
+                out->shape[i] = templ->shape[i];
+            } else if (i == axis) {
+                out->shape[i] = n;
+            } else {
+                out->shape[i] = templ->shape[i - 1];
+            }
+        }
+        for (o = 0; o < outer; o++) {
+            for (k = 0; k < n; k++) {
+                for (j = 0; j < inner; j++) {
+                    ps_nd_set(out, (o * n + k) * inner + j, ps_nd_get(flat, k * icount + o * inner + j));
+                }
+            }
+        }
+        return out;
+    }
+}

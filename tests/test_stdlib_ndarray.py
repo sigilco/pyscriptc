@@ -2441,3 +2441,56 @@ def test_concatenate_vstack_hstack_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_stack_matches_numpy(tmp_path: Path) -> None:
+    """stack byte-match numpy: the new-axis join of same-shaped inputs,
+    folding through the flat concatenation in input order and one
+    re-striding pass - exact for any count, where the pairwise new-axis
+    join would not compose."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3], dtype=numpy.int32)
+    b = numpy.array([4, 5, 6], dtype=numpy.int32)
+    m = numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2)
+    expected_lines = [
+        str(numpy.stack([a, b]).tolist()),
+        str(numpy.stack([a, b], axis=1).tolist()),
+        str(numpy.stack([m, m]).ravel().tolist()),
+        str(numpy.stack([m, m], axis=1).ravel().tolist()),
+        str(numpy.stack([m, m], axis=2).ravel().tolist()),
+        str(
+            numpy.stack(
+                [
+                    numpy.array([1, 2], dtype=numpy.int32),
+                    numpy.array([3, 4], dtype=numpy.int32),
+                    numpy.array([5, 6], dtype=numpy.int32),
+                ]
+            ).tolist()
+        ),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_stack.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3])",
+                "    b = np.array('int32', [4, 5, 6])",
+                "    print(np.stack([a, b]).tolist())",
+                "    print(np.stack([a, b], axis=1).tolist())",
+                "    m = np.array('int32', [1, 2, 3, 4]).reshape([2, 2])",
+                "    print(np.stack([m, m]).ravel().tolist())",
+                "    print(np.stack([m, m], axis=1).ravel().tolist())",
+                "    print(np.stack([m, m], axis=2).ravel().tolist())",
+                "    c1 = np.array('int32', [1, 2])",
+                "    c2 = np.array('int32', [3, 4])",
+                "    c3 = np.array('int32', [5, 6])",
+                "    print(np.stack([c1, c2, c3]).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

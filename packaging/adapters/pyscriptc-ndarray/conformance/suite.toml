@@ -751,3 +751,9 @@ name = "vstack_rows"
 expr = "pyscriptc_ndarray.vstack([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [1, 2, 3])]).tolist()"
 expected = "[[1, 2, 3], [1, 2, 3]]"
 compare = "stdout"
+
+[[case]]
+name = "stack_newaxis"
+expr = "pyscriptc_ndarray.stack([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [4, 5, 6])]).tolist()"
+expected = "[[1, 2, 3], [4, 5, 6]]"
+compare = "stdout"
