@@ -387,6 +387,26 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "split":
+        # The 1-D division into pieces, answering the list of subarrays.
+        # The equal-sections form takes an int, the cut form the index
+        # array; multi-dimensional splitting stays fenced.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.split takes the array and the sections")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.split argument is an array")
+        if _ndim_of(recv["type"]) != 1:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.split is lowered for 1-D arrays")
+        dtype = _dtype_of(recv["type"])
+        piece = _nd_type(dtype, 1)
+        out = {"kind": "list", "elem": piece}
+        sections = lo._expr(node.args[1])
+        if sections["type"]["kind"] == "int":
+            return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_n", span)
+        if _is_nd(sections["type"]):
+            return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_indices", span)
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.split sections are an int or an index array")
     if attr in {"concatenate", "vstack", "hstack", "stack"}:
         return _stack(lo, node, span, attr)
     if attr == "take":

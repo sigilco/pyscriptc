@@ -2870,3 +2870,83 @@ PsNd *ps_nd_stack_flat(PsNd *templ, PsNd *flat, int64_t n, int64_t axis) {
         return out;
     }
 }
+
+/* split_n / split_indices - the dividing of a 1-D array into the pieces,
+   answering the list of the subarrays as a sequence of pointers, the
+   same layout the emitter's list reads. Each piece is a fresh copy in
+   the receiver dtype; the equal-sections form refuses a count that does
+   not divide evenly, the indices form cuts at the positions the way
+   numpy does, empty pieces included. */
+PsNd *ps_nd_slice_copy(PsNd *a, int64_t lo, int64_t hi);
+
+PsSeq *ps_nd_split_n(PsNd *a, int64_t n) {
+    int64_t count = a->count;
+    int64_t i;
+    PsSeq *out;
+    if (n <= 0) {
+        ps_raise_cstr(PS_VALUE, "split sections must be positive");
+    }
+    if (count % n != 0) {
+        ps_raise_cstr(PS_VALUE, "array split does not result in an equal division");
+    }
+    out = ps_seq_new((int64_t)sizeof(PsNd *), 0);
+    {
+        int64_t step = count / n;
+        for (i = 0; i < n; i++) {
+            PsNd *piece = ps_nd_slice_copy(a, i * step, (i + 1) * step);
+            ps_seq_push(out, &piece);
+        }
+    }
+    return out;
+}
+
+PsSeq *ps_nd_split_indices(PsNd *a, PsNd *idx) {
+    int64_t count = a->count;
+    int64_t ncuts = idx->count;
+    int64_t i;
+    PsSeq *out = ps_seq_new((int64_t)sizeof(PsNd *), 0);
+    int64_t prev = 0;
+    for (i = 0; i <= ncuts; i++) {
+        int64_t cut;
+        PsNd *piece;
+        if (i == ncuts) {
+            cut = count;
+        } else {
+            cut = ps_nd_get_i64(idx, i);
+            if (cut < 0) {
+                cut += count;
+            }
+            if (cut < 0) {
+                cut = 0;
+            }
+            if (cut > count) {
+                cut = count;
+            }
+        }
+        piece = ps_nd_slice_copy(a, prev, cut);
+        ps_seq_push(out, &piece);
+        prev = cut;
+    }
+    return out;
+}
+
+/* The flat copy of the half-open range [lo, hi), clamped to the array. */
+PsNd *ps_nd_slice_copy(PsNd *a, int64_t lo, int64_t hi) {
+    int64_t i;
+    PsNd *out;
+    if (lo < 0) {
+        lo = 0;
+    }
+    if (hi > a->count) {
+        hi = a->count;
+    }
+    if (hi < lo) {
+        hi = lo;
+    }
+    out = ps_nd_alloc(hi - lo, ps_nd_width(a->dtype), a->dtype, 1);
+    out->shape[0] = hi - lo;
+    for (i = lo; i < hi; i++) {
+        ps_nd_set(out, i - lo, ps_nd_get(a, i));
+    }
+    return out;
+}

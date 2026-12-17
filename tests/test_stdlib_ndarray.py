@@ -2587,3 +2587,55 @@ def test_module_arithmetic_aliases_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_split_matches_numpy(tmp_path: Path) -> None:
+    """split answers the list of subarrays - the composite return rides
+    the abi as a sequence of pointers, the same layout the emitter list
+    reads. The equal-sections form refuses an uneven division, the cut
+    form wraps negative positions and clamps overshoots the numpy way,
+    empty pieces included."""
+    numpy = pytest.importorskip("numpy")
+    arr = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32)
+    expected_lines = []
+    for piece in numpy.split(arr, 3):
+        expected_lines.append(str(piece.tolist()))
+    for piece in numpy.split(arr, [2, 5]):
+        expected_lines.append(str(piece.tolist()))
+    for piece in numpy.split(arr, [-1]):
+        expected_lines.append(str(piece.tolist()))
+    for piece in numpy.split(arr, [9]):
+        expected_lines.append(str(piece.tolist()))
+    for piece in numpy.split(numpy.array([1.5, 2.5, 3.5, 4.5]), 2):
+        expected_lines.append(str(piece.tolist()))
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_split.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    parts = np.split(np.array('int32', [1, 2, 3, 4, 5, 6]), 3)",
+                "    print(parts[0].tolist())",
+                "    print(parts[1].tolist())",
+                "    print(parts[2].tolist())",
+                "    cuts = np.split(np.array('int32', [1, 2, 3, 4, 5, 6]), np.array('int64', [2, 5]))",
+                "    print(cuts[0].tolist())",
+                "    print(cuts[1].tolist())",
+                "    print(cuts[2].tolist())",
+                "    neg = np.split(np.array('int32', [1, 2, 3, 4, 5, 6]), np.array('int64', [-1]))",
+                "    print(neg[0].tolist())",
+                "    print(neg[1].tolist())",
+                "    over = np.split(np.array('int32', [1, 2, 3, 4, 5, 6]), np.array('int64', [9]))",
+                "    print(over[0].tolist())",
+                "    print(over[1].tolist())",
+                "    f = np.split(np.array('float64', [1.5, 2.5, 3.5, 4.5]), 2)",
+                "    print(f[0].tolist())",
+                "    print(f[1].tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
