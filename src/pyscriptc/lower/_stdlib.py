@@ -54,6 +54,7 @@ from pyscriptc.lower._core import (
     _name,
     _raw_const,
     _show,
+    _type_kind,
     _type_rt,
     module_needs_slot,
 )
@@ -1742,13 +1743,26 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     # module retracts it and the statement relowers inside
                     # the entry, where the class table is whole.
                     self.fail(stmt, "PS2002", "a module assignment must be a constant")
-                value = self._module_fold(stmt.value)
+                if isinstance(stmt.value, ast.Tuple) and _type_kind(typ) == "list":
+                    # A tuple literal under a variadic-tuple annotation is
+                    # the homogeneous list the annotation spells: the fold
+                    # would freeze it as the fixed-width record the elements
+                    # happen to make, so the expression lowering - the one
+                    # the expect context coerces - takes it instead (#2007's
+                    # module-scope half).
+                    value = None
+                else:
+                    value = self._module_fold(stmt.value)
                 if value is None:
                     # An optional target keeps its raw constant: each read
                     # boxes it into the tagged cell.
                     value = self._expr(stmt.value, None if typ.get("optional") else typ)
                 if (typ["kind"] == "class" and typ.get("name") in PTR_CLASSES) or (
-                    module_needs_slot(value) and (_module_closed(value) or self.prelude)
+                    (
+                        module_needs_slot(value)
+                        or isinstance(stmt.value, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
+                    )
+                    and (_module_closed(value) or self.prelude)
                 ):
                     # A runtime-pointer record (threading, queue) or a
                     # container (list, dict) must keep its identity: a stored
@@ -1947,7 +1961,10 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     self._bind_island_global(target, value, stmt)
                     return
                 # boxed:end
-                if module_needs_slot(value) and self._script_line is None:
+                if (
+                    module_needs_slot(value)
+                    or isinstance(stmt.value, (ast.ListComp, ast.DictComp, ast.SetComp, ast.GeneratorExp))
+                ) and self._script_line is None:
                     # A definition-only module binds a container or parser the
                     # threading way: the slot keeps one pointer for the
                     # process (#512). A script leaves it: the assignment
@@ -2510,12 +2527,14 @@ class StdlibDispatchMixin(StdlibBindMixin):
         probe_src = "\n\n".join(prelude + ["def __ctfe_stmt__():\n" + "\n".join(lines)]) + "\n"
         try:
             from pyscriptc.lower import lower_source
+
             lowered = lower_source(probe_src, "<ctfe-module-stmt>")
         except Exception:
             return False
         if lowered.get("fences"):
             return False
         from pyscriptc.ctfe import execute_function
+
         fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
         if "__ctfe_stmt__" not in fns:
             return False
@@ -2536,7 +2555,6 @@ class StdlibDispatchMixin(StdlibBindMixin):
             binding.value = new_value
         state[exported] = result
         return True
-
 
     def _module_const(self, node: ast.expr) -> dict[str, Any] | None:
         """An operand of a module fold: a closed constant, else None.

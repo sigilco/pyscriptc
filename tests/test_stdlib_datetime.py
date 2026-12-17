@@ -482,3 +482,156 @@ def test_timedelta_float_unit_fences(tmp_path: Path) -> None:
     got = compile_run(tmp_path, path, "run")
     assert got.returncode != 0
     assert "wrong type" in got.stderr
+
+
+def test_str_and_print_of_timedelta_and_timezone(tmp_path: Path) -> None:
+    # str/print/f-string of a timedelta is CPython's `D day[s], H:MM:SS`
+    # spelling exactly - hours unpadded, minutes and seconds zero-padded,
+    # the microseconds appended only when nonzero, the floor-normalized
+    # negative form carrying the sign on the days. A timezone prints UTC
+    # or the fixed-offset `UTC+HH:MM` form.
+    _oracle(
+        tmp_path,
+        "tdstr.py",
+        "\n".join(
+            [
+                "from datetime import timedelta, timezone",
+                "",
+                "def run() -> int:",
+                "    print(str(timedelta(hours=2)))",
+                "    print(str(timedelta(days=1, seconds=4)))",
+                "    print(str(timedelta(microseconds=5)))",
+                "    print(str(timedelta(seconds=-1)))",
+                "    print(str(timedelta(days=2, hours=3, minutes=4, seconds=5, microseconds=6)))",
+                "    print(str(timedelta(0)))",
+                "    print(str(timedelta(days=-2, seconds=1)))",
+                "    print(str(timedelta(minutes=90)))",
+                "    print(str(timedelta(seconds=86399)))",
+                "    print(str(timedelta(days=-1)))",
+                "    print(str(timedelta(hours=15, microseconds=999999)))",
+                "    print(str(timezone.utc))",
+                "    print(str(timezone(timedelta(hours=1))))",
+                "    print(str(timezone(timedelta(hours=-5, minutes=-30))))",
+                "    print(str(timezone(timedelta(hours=5, minutes=30))))",
+                "    td: timedelta = timedelta(days=1, hours=2)",
+                "    print(td)",
+                "    print(f'elapsed {td}!')",
+                "    tz: timezone = timezone.utc",
+                "    print(f'tz {tz}')",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_timezone_equality_is_structural_on_the_offset(tmp_path: Path) -> None:
+    # `timezone.utc == timezone(timedelta(0))` holds in CPython: the
+    # equality is structural on the offset record, not the identity of
+    # the object (issue #2040). Ordering still raises TypeError there,
+    # so `<` keeps its honest fence.
+    _oracle(
+        tmp_path,
+        "tzeq.py",
+        "\n".join(
+            [
+                "from datetime import timezone, timedelta",
+                "",
+                "def run() -> int:",
+                "    print(timezone.utc == timezone(timedelta(0)))",
+                "    print(timezone.utc != timezone(timedelta(0)))",
+                "    print(timezone(timedelta(hours=1)) == timezone(timedelta(minutes=60)))",
+                "    print(timezone(timedelta(hours=-1)) == timezone(timedelta(minutes=60)))",
+                "    a: timezone = timezone.utc",
+                "    b: timezone = timezone.utc",
+                "    print(a == b)",
+                "    print(a != b)",
+                "    print(timezone.utc == timezone(timedelta(hours=1)))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_timezone_ordering_stays_fenced(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "tzord.py",
+        "\n".join(
+            [
+                "from datetime import timezone",
+                "",
+                "def run() -> int:",
+                "    print(timezone.utc < timezone.utc)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    # The ordering must not compile: CPython raises TypeError there, so the
+    # subset keeps its fence - the checker preflight rejects it before the
+    # lowering even reads it, and either layer is the honest refusal.
+    assert got.returncode != 0
+
+
+def test_datetime_constructor_tzinfo_keyword_and_positional(tmp_path: Path) -> None:
+    # `datetime(..., tzinfo=tz)` - keyword or the positional eighth slot -
+    # is the naive construction composed with the replace-tz mechanism:
+    # aware isoformat carries the offset, timestamp reads the instant, and
+    # the absent or explicit-None forms stay naive (issue #1819 tail).
+    _oracle(
+        tmp_path,
+        "tzctor.py",
+        "\n".join(
+            [
+                "from datetime import datetime, timezone, timedelta",
+                "",
+                "def run() -> int:",
+                "    dt: datetime = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)",
+                "    print(dt.isoformat())",
+                "    dt2: datetime = datetime(2024, 6, 15, 8, 30, 0, 0, timezone(timedelta(hours=-5)))",
+                "    print(dt2.isoformat())",
+                "    dt3: datetime = datetime(2024, 1, 1, 12, 0, 0)",
+                "    print(dt3.isoformat())",
+                "    dt4: datetime = datetime(2024, 1, 1, 12, 0, 0, tzinfo=None)",
+                "    print(dt4.isoformat())",
+                "    print(dt.timestamp() > 1700000000.0)",
+                "    print(dt2.timestamp() < dt.timestamp())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_fromtimestamp_with_tz_keyword_and_positional(tmp_path: Path) -> None:
+    # `datetime.fromtimestamp(ts, tz)` - the hermes wire shape - renders the
+    # instant in the fixed offset's wall clock: the gm split of the shifted
+    # stamp, the microsecond rounding exactly the naive fill's, keyword or
+    # positional, and the bare or explicit-None forms stay naive (issue
+    # #1819 tail).
+    _oracle(
+        tmp_path,
+        "fromts.py",
+        "\n".join(
+            [
+                "from datetime import datetime, timezone, timedelta, UTC",
+                "",
+                "def run() -> int:",
+                "    dt: datetime = datetime.fromtimestamp(1704110400.0, tz=timezone.utc)",
+                "    print(dt.isoformat())",
+                "    dt2: datetime = datetime.fromtimestamp(1704110400.0, UTC)",
+                "    print(dt2.isoformat())",
+                "    dt3: datetime = datetime.fromtimestamp(1704110400.5, tz=timezone(timedelta(hours=-5)))",
+                "    print(dt3.isoformat())",
+                "    dt4: datetime = datetime.fromtimestamp(1704110400.9999999, tz=timezone.utc)",
+                "    print(dt4.isoformat())",
+                "    print(dt.timestamp())",
+                "    print(dt == datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )

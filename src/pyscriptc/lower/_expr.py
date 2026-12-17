@@ -1954,6 +1954,10 @@ class ExprMixin(ExprCompareMixin):
                 return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_date_iso", span)
             if dtname == "Time":
                 return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_tod_iso", span)
+            if dtname == "TimeDelta":
+                return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_td_str", span)
+            if dtname == "TimeZone":
+                return self._abi_call("datetime", "str", [expr], {"kind": "str"}, "ps_tz_str", span)
             called = self._dunder_call(node, expr, "__str__", [], span)
             if called is None:
                 called = self._dunder_call(node, expr, "__repr__", [], span)

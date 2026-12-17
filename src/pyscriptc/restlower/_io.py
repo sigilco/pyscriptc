@@ -205,6 +205,12 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 if dtname == "Time":
                     args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tod_iso", span)
                     continue
+                if dtname == "TimeDelta":
+                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_td_str", span)
+                    continue
+                if dtname == "TimeZone":
+                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tz_str", span)
+                    continue
             container = _container_repr(lo, arg, span)
             if container is not None:
                 args[index] = container

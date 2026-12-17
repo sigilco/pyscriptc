@@ -91,3 +91,84 @@ def _timedelta(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     seconds = fold(fold(seconds, minutes, 60), hours, 3600)
     micros = fold(micros, millis, 1000)
     return lo._abi_call("datetime", "timedelta", [days, seconds, micros], _class("TimeDelta"), "ps_delta_new", span)
+
+
+def _datetime_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`datetime(...)` with the optional tzinfo (issue #1819 tail).
+
+    The base seven fields lower exactly like the generic row; the eighth
+    is the awareness: absent or None is the naive construction it always
+    was, a timezone object composes the naive constructor with the
+    replace-tz ABI row (every field -1, the exact mechanism
+    `dt.replace(tzinfo=tz)` already lowers to). The tz slot leaves the
+    shared fill because neither the none default nor the timezone value
+    is the other's type; positional or keyword, CPython's eighth slot
+    rides the same path.
+    """
+
+    tz_node: ast.expr | None = None
+    rest_keywords = []
+    for keyword in node.keywords:
+        if keyword.arg == "tzinfo":
+            tz_node = keyword.value
+        else:
+            rest_keywords.append(keyword)
+    rest_args = list(node.args)
+    if tz_node is None and len(rest_args) == 8:
+        tz_node = rest_args.pop()
+    if len(rest_args) > 8:
+        lo.fail(node, "PS2003", "datetime.datetime expects at most 8 argument(s)")
+    base_node = ast.copy_location(
+        ast.Call(func=node.func, args=rest_args, keywords=rest_keywords),
+        node,
+    )
+    ast.fix_missing_locations(base_node)
+
+    names = ["year", "month", "day", "hour", "minute", "second", "microsecond"]
+    params: list[dict[str, Any]] = []
+    for index, name in enumerate(names):
+        param: dict[str, Any] = {"name": name, "type": {"kind": "int"}}
+        if index >= 3:
+            param["default"] = _const_int(0, span)
+        params.append(param)
+    base_args = lo._fill_args(base_node, params, "datetime.datetime")
+    base = lo._abi_call("datetime", "datetime", base_args, _class("DateTime"), "ps_dt_new", span)
+    if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
+        return base
+    tz = lo._expr(tz_node)
+    if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+        lo.fail(node, "PS1003", "datetime tzinfo is a timezone or None")
+    replace_args = [base] + [_const_int(-1, span) for _ in range(7)] + [tz]
+    return lo._abi_call("datetime", "datetime.replace", replace_args, _class("DateTime"), "ps_dt_replace_tz", span)
+
+
+def _fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`datetime.fromtimestamp(ts)` and `fromtimestamp(ts, tz)` (issue #1819 tail).
+
+    The bare form is the naive local wall reading it always was. The tz
+    form renders the same instant in the fixed offset's wall clock - the
+    gm split of the stamp shifted by the offset, the microsecond rounding
+    exactly the naive fill's - and stamps the offset on the record. CPython
+    takes the tz positionally or by keyword; both spellings ride one path.
+    """
+
+    tz_node: ast.expr | None = None
+    rest_args = list(node.args)
+    for keyword in node.keywords:
+        if keyword.arg == "tz":
+            tz_node = keyword.value
+        else:
+            lo.fail(node, "PS2003", "datetime.datetime.fromtimestamp takes only the tz keyword")
+    if tz_node is None and len(rest_args) == 2:
+        tz_node = rest_args.pop()
+    if len(rest_args) != 1:
+        lo.fail(node, "PS2003", "datetime.datetime.fromtimestamp expects 1 or 2 argument(s)")
+    ts = lo._expr(rest_args[0])
+    if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
+        return lo._abi_call("datetime", "datetime.fromtimestamp", [ts], _class("DateTime"), "ps_dt_fromtimestamp", span)
+    tz = lo._expr(tz_node)
+    if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+        lo.fail(node, "PS1003", "datetime.fromtimestamp tz is a timezone")
+    return lo._abi_call(
+        "datetime", "datetime.fromtimestamp", [ts, tz], _class("DateTime"), "ps_dt_fromtimestamp_tz", span
+    )

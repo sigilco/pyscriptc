@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-17",
-  "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
+  "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-17",
-    "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
+    "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3328
+    "fences": 3320
   },
   "builtins": [
     {
@@ -1697,14 +1697,14 @@
       "island": "unmeasured",
       "plane": {
         "definitions": 148,
-        "native": 94,
+        "native": 96,
         "island": 0,
-        "blocked": 54
+        "blocked": 52
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 188,
+      "fences": 182,
       "definitions": 148,
-      "fenced_definitions": 51,
+      "fenced_definitions": 49,
       "top_families": [
         {
           "family": "construct-other",
@@ -1712,17 +1712,17 @@
         },
         {
           "family": "name-resolution",
-          "count": 21
+          "count": 19
         },
         {
           "family": "type-mismatch",
-          "count": 16
+          "count": 15
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 80
+          "count": 75
         },
         {
           "code": "PS2001",
@@ -1730,7 +1730,7 @@
         },
         {
           "code": "PS1003",
-          "count": 16
+          "count": 15
         }
       ],
       "pypi": "https://pypi.org/project/charset-normalizer/"
@@ -1932,7 +1932,7 @@
         "blocked": 33
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 98,
+      "fences": 97,
       "definitions": 56,
       "fenced_definitions": 32,
       "top_families": [
@@ -1942,7 +1942,7 @@
         },
         {
           "family": "type-mismatch",
-          "count": 14
+          "count": 13
         },
         {
           "family": "construct-other",
@@ -1956,7 +1956,7 @@
         },
         {
           "code": "PS1003",
-          "count": 15
+          "count": 14
         },
         {
           "code": "PS2001",
@@ -2146,7 +2146,7 @@
         "blocked": 264
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 496,
+      "fences": 495,
       "definitions": 558,
       "fenced_definitions": 249,
       "top_families": [
@@ -2166,7 +2166,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 180
+          "count": 179
         },
         {
           "code": "PS1106",
@@ -2810,7 +2810,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1686,
+      "count": 1680,
       "packages": 18
     },
     {
@@ -2840,7 +2840,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 128,
+      "count": 126,
       "packages": 12
     },
     {
@@ -2940,12 +2940,12 @@
     },
     {
       "date": "2026-12-17",
-      "commit": "351dee31512973a629bfe6113f6ffff5600b9922",
+      "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3328
+      "fences": 3320
     }
   ]
 }

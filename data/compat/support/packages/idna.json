@@ -3,6 +3,6 @@
   "version": "3.20",
   "status": "🔴",
   "ratio": "32/56",
-  "blocking": "unlowered-call (24), type-mismatch (14), construct-other (6)",
+  "blocking": "unlowered-call (24), type-mismatch (13), construct-other (6)",
   "codes": "PS2002, PS1003, PS2001"
 }

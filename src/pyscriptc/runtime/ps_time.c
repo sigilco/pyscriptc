@@ -240,6 +240,37 @@ void ps_dt_utcnow_fill(PsDateTime *out) {
    shifts. UTC is offset zero, so the wall reading is the gm split. */
 /* astimezone's rendering half: the wall reading of a given stamp in a fixed
    offset (issue #1819). */
+/* datetime.fromtimestamp(ts, tz): the instant rendered in the fixed
+   offset's wall clock - the gm split of the stamp shifted by the offset,
+   the fractional part rounding to the nearest microsecond exactly like
+   the naive fill, the offset stamped on the record in minutes. */
+void ps_dt_fromtimestamp_tz_fill(double ts, int64_t offset, PsDateTime *out) {
+    double whole = floor(ts);
+    double frac = ts - whole;
+    int64_t us = (int64_t)(frac * 1000000.0 + 0.5);
+    PsStructTime st;
+    if (frac < 0) {
+        us = -(int64_t)((-frac) * 1000000.0 + 0.5);
+    }
+    if (us >= 1000000) {
+        us -= 1000000;
+        whole += 1;
+    }
+    if (us < 0) {
+        us += 1000000;
+        whole -= 1;
+    }
+    ps_gm(whole + (double)offset * 60.0, &st);
+    out->year = st.tm_year;
+    out->month = st.tm_mon;
+    out->day = st.tm_mday;
+    out->hour = st.tm_hour;
+    out->minute = st.tm_min;
+    out->second = st.tm_sec;
+    out->microsecond = us;
+    out->tzoff = offset;
+}
+
 void ps_dt_fromstamp_tz_fill(double stamp, int64_t offset, PsDateTime *out) {
     double frac = stamp - floor(stamp);
     double whole = floor(stamp) + (double)offset * 60.0;
