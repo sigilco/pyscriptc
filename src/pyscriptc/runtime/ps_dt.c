@@ -359,7 +359,7 @@ void ps_dt_fromiso(int64_t n, const char *s, PsDateTime *out) {
     out->tzoff = tzoff;
 }
 
-void ps_dt_iso(PsDateTime *d, PsBuf *out) {
+static void ps_dt_iso_sep(PsDateTime *d, char sep, PsBuf *out) {
     char buf[40];
     int n = 19;
     ps_pad(buf, 4, d->year);
@@ -367,7 +367,7 @@ void ps_dt_iso(PsDateTime *d, PsBuf *out) {
     ps_pad(buf + 5, 2, d->month);
     buf[7] = '-';
     ps_pad(buf + 8, 2, d->day);
-    buf[10] = 'T';
+    buf[10] = sep;
     ps_pad(buf + 11, 2, d->hour);
     buf[13] = ':';
     ps_pad(buf + 14, 2, d->minute);
@@ -395,6 +395,11 @@ void ps_dt_iso(PsDateTime *d, PsBuf *out) {
     }
     ps_buf_copy(out, buf, n);
 }
+
+void ps_dt_iso(PsDateTime *d, PsBuf *out) { ps_dt_iso_sep(d, 'T', out); }
+
+/* str(datetime) is the isoformat with a space separator, per CPython. */
+void ps_dt_str(PsDateTime *d, PsBuf *out) { ps_dt_iso_sep(d, ' ', out); }
 
 void ps_dt_date(PsDateTime *d, PsDate *out) { ps_date_ymd(d->year, d->month, d->day, out); }
 

@@ -307,6 +307,18 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                             called = self._dunder_call(node, args[0], "__repr__", [], span)
                         if called is not None:
                             return called
+                        if name == "str":
+                            # str() of the datetime family is the isoformat
+                            # spelling (issue #1819): the datetime with a
+                            # space separator, the date and the time
+                            # exactly. The classes are closed, so no user
+                            # dunder can answer first.
+                            dtname = str(args[0]["type"].get("name"))
+                            dtsymbol = {"DateTime": "ps_dt_str", "Date": "ps_date_iso", "Time": "ps_tod_iso"}.get(
+                                dtname
+                            )
+                            if dtsymbol is not None:
+                                return self._abi_call("datetime", "str", args, {"kind": "str"}, dtsymbol, span)
                 hashable = args and _node_type_kind(args[0]) == "class" and not args[0]["type"].get("island")
                 if name == "hash" and len(args) == 1 and hashable:
                     called = self._hash_dispatch(node, args[0], span)

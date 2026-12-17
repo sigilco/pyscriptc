@@ -192,6 +192,19 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                     # through the posix spelling (issue #1641).
                     args[index] = lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span)
                     continue
+                dtname = _type_name(_node_type(arg))
+                # print of the datetime family is the str form, which is
+                # the isoformat spelling (issue #1819): the datetime with a
+                # space separator, the date and the time exactly.
+                if dtname == "DateTime":
+                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_dt_str", span)
+                    continue
+                if dtname == "Date":
+                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_date_iso", span)
+                    continue
+                if dtname == "Time":
+                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tod_iso", span)
+                    continue
             container = _container_repr(lo, arg, span)
             if container is not None:
                 args[index] = container
