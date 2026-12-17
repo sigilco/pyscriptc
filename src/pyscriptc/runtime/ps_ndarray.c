@@ -1188,6 +1188,171 @@ PsNd *ps_nd_eye(int64_t dtype, int64_t n, int64_t m, int64_t k) {
     return out;
 }
 
+/* diag - the diagonal in both directions: a 2-D input extracts the
+   k-offset diagonal into a 1-D array, a 1-D input creates the square
+   matrix with the diagonal set. The created side pads to n + |k|. */
+PsNd *ps_nd_diag(PsNd *a, int64_t k) {
+    PsNd *out;
+    if (a->ndim == 2) {
+        int64_t rows = a->shape[0];
+        int64_t cols = a->shape[1];
+        int64_t count = 0;
+        int64_t i;
+        int64_t idx = 0;
+        for (i = 0; i < rows; i++) {
+            int64_t j = i + k;
+            if (j >= 0 && j < cols) {
+                count++;
+            }
+        }
+        out = ps_nd_alloc(count, ps_nd_width(a->dtype), a->dtype, 1);
+        out->shape[0] = count;
+        for (i = 0; i < rows; i++) {
+            int64_t j = i + k;
+            if (j >= 0 && j < cols) {
+                int64_t width = ps_nd_width(a->dtype);
+                memcpy(
+                    (char *)out->data + idx * width,
+                    (const char *)a->data + (i * cols + j) * width,
+                    (size_t)width
+                );
+                idx++;
+            }
+        }
+    } else {
+        int64_t n = a->shape[0];
+        int64_t side = n + (k < 0 ? -k : k);
+        int64_t width = ps_nd_width(a->dtype);
+        int64_t i;
+        out = ps_nd_alloc(side * side, width, a->dtype, 2);
+        out->shape[0] = side;
+        out->shape[1] = side;
+        memset(out->data, 0, (size_t)(side * side * width));
+        for (i = 0; i < n; i++) {
+            int64_t row = k < 0 ? i - k : i;
+            int64_t col = k < 0 ? i : i + k;
+            memcpy(
+                (char *)out->data + (row * side + col) * width,
+                (const char *)a->data + i * width,
+                (size_t)width
+            );
+        }
+    }
+    return out;
+}
+
+/* trace - the sum of the main diagonal, the scalar answer riding the
+   sum promotion: integers widen to int64, float32 accumulates in
+   float32. The scalar return pair ps_nd_trace/ps_nd_trace_i64 mirrors
+   the sum extraction. */
+double ps_nd_trace(PsNd *a, int64_t offset) {
+    int64_t rows = a->shape[0];
+    int64_t cols = a->shape[1];
+    int64_t i;
+    if (a->dtype == PS_ND_FLOAT32) {
+        float acc = 0.0f;
+        for (i = 0; i < rows; i++) {
+            int64_t j = i + offset;
+            if (j >= 0 && j < cols) {
+                acc = acc + (float)ps_nd_get(a, i * cols + j);
+            }
+        }
+        return (double)acc;
+    }
+    {
+        double acc = 0.0;
+        for (i = 0; i < rows; i++) {
+            int64_t j = i + offset;
+            if (j >= 0 && j < cols) {
+                acc = acc + ps_nd_get(a, i * cols + j);
+            }
+        }
+        return acc;
+    }
+}
+
+int64_t ps_nd_trace_i64(PsNd *a, int64_t offset) {
+    int64_t rows = a->shape[0];
+    int64_t cols = a->shape[1];
+    int64_t acc = 0;
+    int64_t i;
+    for (i = 0; i < rows; i++) {
+        int64_t j = i + offset;
+        if (j >= 0 && j < cols) {
+            acc = (int64_t)((uint64_t)acc + (uint64_t)ps_nd_get_i64(a, i * cols + j));
+        }
+    }
+    return acc;
+}
+
+/* triu/tril - the triangle masks: positions above (below) the k-offset
+   diagonal keep, the rest zero. */
+static PsNd *ps_nd_triangle(PsNd *a, int64_t k, int64_t upper) {
+    int64_t rows = a->shape[0];
+    int64_t cols = a->shape[1];
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t i;
+    int64_t j;
+    PsNd *out = ps_nd_alloc(a->count, width, a->dtype, 2);
+    out->shape[0] = rows;
+    out->shape[1] = cols;
+    memset(out->data, 0, (size_t)(a->count * width));
+    for (i = 0; i < rows; i++) {
+        for (j = 0; j < cols; j++) {
+            int keep = upper ? (j >= i + k) : (j <= i + k);
+            if (keep) {
+                memcpy(
+                    (char *)out->data + (i * cols + j) * width,
+                    (const char *)a->data + (i * cols + j) * width,
+                    (size_t)width
+                );
+            }
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_triu(PsNd *a, int64_t k) { return ps_nd_triangle(a, k, 1); }
+PsNd *ps_nd_tril(PsNd *a, int64_t k) { return ps_nd_triangle(a, k, 0); }
+
+/* flip - the reversal along every axis, which row-major makes the flat
+   reversal. roll - the flat rotation, positive shifting toward the end. */
+PsNd *ps_nd_flip(PsNd *a) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t i;
+    PsNd *out = ps_nd_alloc(a->count, width, a->dtype, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < a->count; i++) {
+        memcpy(
+            (char *)out->data + i * width,
+            (const char *)a->data + (a->count - 1 - i) * width,
+            (size_t)width
+        );
+    }
+    return out;
+}
+
+PsNd *ps_nd_roll(PsNd *a, int64_t shift) {
+    int64_t width = ps_nd_width(a->dtype);
+    int64_t count = a->count;
+    int64_t i;
+    int64_t s;
+    PsNd *out = ps_nd_alloc(count, width, a->dtype, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    if (count == 0) {
+        return out;
+    }
+    s = shift % count;
+    if (s < 0) {
+        s += count;
+    }
+    for (i = 0; i < count; i++) {
+        int64_t src = (i - s + count) % count;
+        memcpy((char *)out->data + i * width, (const char *)a->data + src * width, (size_t)width);
+    }
+    return out;
+}
+
 /* ldexp - the exact exponent scale x * 2**y, the float family reading:
    an integer x promotes to float64, float32 stays float32 when both
    sides spell it. y is the integer exponent array. ldexp is bit
