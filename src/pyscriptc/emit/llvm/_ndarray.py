@@ -197,6 +197,7 @@ class NdArrayMixin:
             "ps_nd_le_s",
             "ps_nd_gt_s",
             "ps_nd_ge_s",
+            "ps_nd_pow_s",
         }:
             return self._nd_scalar_op(expr, values, symbol)
         if symbol in {
@@ -212,6 +213,7 @@ class NdArrayMixin:
             "ps_nd_le_f",
             "ps_nd_gt_f",
             "ps_nd_ge_f",
+            "ps_nd_pow_f",
         }:
             return self._nd_scalar_op(expr, values, symbol)
         raise IRError(f"no pyscriptc_ndarray emission for {symbol}")
