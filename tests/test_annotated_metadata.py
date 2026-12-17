@@ -131,7 +131,7 @@ def test_opaque_marker_never_drops_silently(tmp_path: Path) -> None:
         "from typing import Annotated\n"
         "@dataclass\n"
         "class M:\n"
-        "    a: Annotated[int, Field(ge=len('xx'))]\n"
+        "    a: Annotated[int, Field(ge=len(input()))]\n"
         "m = M(a=1)\n"
         "print(m.a)\n",
     )

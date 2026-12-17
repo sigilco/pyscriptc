@@ -199,11 +199,11 @@ no = [
 ]
 
 [[stdlib]]
-names = ["tui"]
-ok = ['w: int = tui.width()', 'h: int = tui.height()', 'k: int = tui.read_key()', 'tui.enter_raw()', 'tui.exit_raw()']
+names = ["_tui"]
+ok = ['w: int = _tui.width()', 'h: int = _tui.height()', 'k: int = _tui.read_key()', '_tui.enter_raw()', '_tui.exit_raw()']
 no = [
-    ["arguments on the intrinsics", 'w: int = tui.width(1)', "PS2003"],
-    ["other tui members", 'tui.fullscreen()', "PS2001"],
+    ["arguments on the intrinsics", 'w: int = _tui.width(1)', "PS2003"],
+    ["other tui members", '_tui.fullscreen()', "PS2001"],
 ]
 
 [[stdlib]]

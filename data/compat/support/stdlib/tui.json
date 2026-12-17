@@ -1,5 +1,5 @@
 {
-  "label": "`tui`",
+  "label": "`_tui`",
   "status": "🟡",
   "count": 1,
   "missing": "arguments on the intrinsics, other tui members",

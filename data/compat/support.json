@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-17",
-  "commit": "52a001451d6b08744d34639c1c59e85da40f0680",
+  "commit": "d490e4599a55c1b77388ca2155344b3587e916f6",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -223,7 +223,7 @@
       ]
     },
     {
-      "label": "`tui`",
+      "label": "`_tui`",
       "status": "🟡",
       "count": 1,
       "missing": "arguments on the intrinsics, other tui members",

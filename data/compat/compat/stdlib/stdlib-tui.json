@@ -1,9 +1,9 @@
 {
   "id": "stdlib.tui",
   "kind": "stdlib",
-  "label": "`tui`",
+  "label": "`_tui`",
   "names": [
-    "tui"
+    "_tui"
   ],
   "status": "partial",
   "count": 1,
