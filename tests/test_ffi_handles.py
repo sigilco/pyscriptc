@@ -160,13 +160,7 @@ def test_a_handle_return_marshals_off_the_type_mark_not_the_symbol_name(tmp_path
     manifest_path = tmp_path / "ffx_renamed.toml"
     manifest_path.write_text(manifest_text)
     manifest = load_manifest(manifest_path)
-    source = (
-        "import ffx\n"
-        "\n"
-        "def main() -> int:\n"
-        "    r: ffx.Resource = ffx.open('x')\n"
-        "    return ffx.use(r, 2)\n"
-    )
+    source = "import ffx\n\ndef main() -> int:\n    r: ffx.Resource = ffx.open('x')\n    return ffx.use(r, 2)\n"
     with ffi_modules([manifest]):
         module = lower_source(source, "ffx_demo.py")
     assert module["fences"] == []
