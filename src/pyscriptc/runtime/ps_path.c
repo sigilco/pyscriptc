@@ -117,18 +117,34 @@ void ps_path_dir(int64_t n, const char *s, PsBuf *out) {
 void ps_path_join(PsBuf *parts, int64_t n, PsBuf *out) {
     PsGrow g;
     int64_t i;
+    int64_t nonempty = 0;
     ps_grow_init(&g);
     for (i = 0; i < n; i++) {
         PsBuf part = parts[i];
         if (ps_abs(part.len, part.data)) {
             g.len = 0;
             ps_grow_add(&g, part.data, part.len);
+            nonempty = 1;
             continue;
+        }
+        /* PurePath parsing drops the single-dot segments of every join
+           operand: `.` / `x` is `x`, and `a` / `.` is `a` (issue #2086 -
+           glob over a dot receiver yielded `./name` where CPython yields
+           `name`). A part that is exactly one dot carries nothing. */
+        if (part.len == 1 && part.data[0] == '.') {
+            continue;
+        }
+        if (part.len > 0) {
+            nonempty = 1;
         }
         if (g.len > 0 && !IS_DIR_SEP(g.data[g.len - 1])) {
             ps_grow_byte(&g, '/');
         }
         ps_grow_add(&g, part.data, part.len);
+    }
+    if (g.len == 0 && nonempty == 0 && n > 0) {
+        /* Every operand was a bare dot: `.` / `.` parses to `.`. */
+        ps_grow_byte(&g, '.');
     }
     ps_grow_finish(&g, out);
 }
