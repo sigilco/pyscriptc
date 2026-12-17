@@ -172,6 +172,10 @@ _PRIM_SYMBOLS: dict[str, str] = {
     # parks on the descriptor. The bytes themselves come out of the
     # record on the reader call the lowerer emits after the marker.
     "stream_read": "ps_stream_park",
+    # The open_connection connect (#177): the handshake is non-blocking,
+    # so the park waits the descriptor writable and the refusal surfaces
+    # as the connect's own errno-classed raise.
+    "stream_connect": "ps_stream_connect_park",
     # The server accept (issue #1281, slice 2): the listen socket has a
     # peer or the task parks on the listen descriptor. The peer comes out
     # of the record on the accepted call the lowerer emits after the
@@ -3508,7 +3512,7 @@ class _Frame:
             ),
         ]
         arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
-        if op in {"queue_get", "stream_read", "server_accept"}:
+        if op in {"queue_get", "stream_read", "server_accept", "stream_connect"}:
             # A put wakes the parked getter, but the element stays in the
             # queue: the getter takes it on the resume. A take that finds
             # the queue empty again (another getter was faster) parks the
