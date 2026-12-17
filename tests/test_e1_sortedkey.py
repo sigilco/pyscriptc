@@ -370,3 +370,88 @@ def test_sorted_key_callable_value_byte_matches(tmp_path: Path) -> None:
     got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "probe", "-o", out)
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+def test_sorted_key_tuple_elements_byte_identical(tmp_path: Path) -> None:
+    # The element type is free under a key: comparisons read the key columns,
+    # the permutation only copies elements. Tuple elements - the shape the
+    # scalar-element gate fenced - sort byte-identically, stable and reverse.
+    source = """\
+def probe() -> int:
+    rows = [("b", 2), ("a", 1), ("c", 2), ("d", 1)]
+    out = sorted(rows, key=lambda r: r[1])
+    for r in out:
+        print(r[0], r[1])
+    print("--")
+    out2 = sorted(rows, key=lambda r: r[1], reverse=True)
+    for r in out2:
+        print(r[0], r[1])
+    print("--")
+    best = max(rows, key=lambda r: r[1])
+    worst = min(rows, key=lambda r: r[1])
+    print(best[0], worst[0])
+    return 0
+"""
+    path = write_case(tmp_path, "sortup.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    # stability: equal keys keep original order in both directions
+    lines = got.stdout.splitlines()
+    assert lines[:4] == ["a 1", "d 1", "b 2", "c 2"]
+    assert lines[5:9] == ["b 2", "c 2", "a 1", "d 1"]
+
+
+def test_sorted_key_class_instances_byte_identical(tmp_path: Path) -> None:
+    source = """\
+from dataclasses import dataclass
+
+
+@dataclass
+class Item:
+    name: str
+    score: int
+
+
+def probe() -> int:
+    items = [Item("x", 5), Item("y", 3), Item("z", 5)]
+    res = sorted(items, key=lambda it: it.score)
+    for it in res:
+        print(it.name, it.score)
+    print(res[0] is items[1])
+    best = max(items, key=lambda it: it.score)
+    print(best.name)
+    return 0
+"""
+    path = write_case(tmp_path, "sortcls.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+
+
+def test_list_sort_key_in_place_byte_identical(tmp_path: Path) -> None:
+    # `xs.sort(key=...)` mutates the receiver: an alias observes the ordering,
+    # exactly CPython's in-place contract.
+    source = """\
+def probe() -> int:
+    rows = [("b", 2), ("a", 1), ("c", 2), ("d", 1)]
+    alias = rows
+    rows.sort(key=lambda r: r[1])
+    for r in alias:
+        print(r[0], r[1])
+    print("--")
+    rows.sort(key=lambda r: r[1], reverse=True)
+    for r in rows:
+        print(r[0], r[1])
+    print("--")
+    words = ["aaa", "b", "cc"]
+    words.sort(key=len)
+    print(words[0], words[2])
+    return 0
+"""
+    path = write_case(tmp_path, "insort.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    lines = got.stdout.splitlines()
+    assert lines[:4] == ["a 1", "d 1", "b 2", "c 2"]

@@ -274,3 +274,75 @@ def test_enumerate_unknown_forms_fence_with_named_codes() -> None:
     _fence("for i, x in enumerate(['a'], 1, start=2):\n    pass\n", "PS2003", "enumerate start given more than once")
     _fence("for i, x in enumerate(['a'], step=1):\n    pass\n", "PS2003", "enumerate keyword step is not lowered")
     _fence("for i, x in enumerate(['a'], start='bad'):\n    pass\n", "PS1003", "enumerate start is int")
+
+
+def test_open_newline_keyword_matches_cpython(tmp_path: Path) -> None:
+    # newline="" - the csv-idiom spelling - asks for exactly the no
+    # translation the streams already perform; newline=None is the default.
+    _oracle(
+        tmp_path,
+        "nlkw.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                '    with open("/tmp/nlkw-probe.csv", "w", newline="") as f:',
+                '        f.write("a,b\\n")',
+                '    with open("/tmp/nlkw-probe.csv", newline="") as f:',
+                "        print(f.read())",
+                '    with open("/tmp/nlkw-probe.csv", newline=None) as f:',
+                "        print(len(f.read()))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_open_newline_translating_spelling_fences() -> None:
+    _fence(
+        "\n".join(
+            [
+                "def run() -> int:",
+                '    with open("/tmp/x", "w", newline="\\r\\n") as f:',
+                '        f.write("a\\n")',
+                "    return 0",
+                "",
+            ]
+        ),
+        "PS2001",
+        "translation is not lowered",
+    )
+
+
+def test_bytes_constructor_shapes_match_cpython(tmp_path: Path) -> None:
+    # bytes(list-of-int) range-checks each element, bytes(n) zero-fills,
+    # bytes(str, encoding) is the utf-8 bytes the str already carries.
+    _oracle(
+        tmp_path,
+        "bytesctor.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    b: bytes = bytes([255, 0, 16])",
+                "    print(len(b), b[0], b[2])",
+                "    print(b.hex())",
+                "    c: bytes = bytes(4)",
+                "    print(len(c), c[0])",
+                '    print(bytes("hola ñ", encoding="utf-8").hex())',
+                '    print(bytes("ab", "utf8").hex())',
+                "    print(len(bytes()))",
+                "    try:",
+                "        bytes([256])",
+                '        print("no raise")',
+                "    except ValueError:",
+                '        print("range-raised")',
+                "    try:",
+                "        bytes(-3)",
+                '        print("no raise 2")',
+                "    except ValueError:",
+                '        print("count-raised")',
+                "    return 0",
+                "",
+            ]
+        ),
+    )

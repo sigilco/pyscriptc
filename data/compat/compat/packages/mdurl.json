@@ -16,8 +16,8 @@
   "fenced_definitions": 6,
   "top_families": [
     {
-      "family": "unlowered-call",
-      "count": 3
+      "family": "call-arity",
+      "count": 5
     },
     {
       "family": "construct-other",
@@ -31,14 +31,14 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 16
+      "count": 13
+    },
+    {
+      "code": "PS2003",
+      "count": 5
     },
     {
       "code": "PS1106",
-      "count": 2
-    },
-    {
-      "code": "PS2004",
       "count": 2
     }
   ],

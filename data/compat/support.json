@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-17",
-  "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
+  "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -392,7 +392,7 @@
       "label": "`os`",
       "status": "🟡",
       "count": 1,
-      "missing": "scandir, urandom, cpu_count, rmdir, getuid, keyword arguments (makedirs exist_ok), pipe with arguments",
+      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments",
       "codes": [
         "PS2001",
         "PS2003"
@@ -1023,8 +1023,8 @@
       "version": "0.1.2",
       "status": "🟡",
       "ratio": "6/12",
-      "blocking": "unlowered-call (3), construct-other (2), unlowered-type-name (2)",
-      "codes": "PS2002, PS1106, PS2004"
+      "blocking": "call-arity (5), construct-other (2), unlowered-type-name (2)",
+      "codes": "PS2002, PS2003, PS1106"
     },
     {
       "name": "packaging",

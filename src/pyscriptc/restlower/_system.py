@@ -56,6 +56,59 @@ def _getenv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     raise AssertionError("unreachable")
 
 
+def _makedirs(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`os.makedirs(path, exist_ok=...)` - the flag rides into the runtime as
+    a value, so a computed bool works exactly like the constant spelling.
+    exist_ok suppresses only the existing-directory leaf: a file in the way
+    still raises FileExistsError, like CPython.
+    """
+    exist_ok: ast.expr | None = None
+    rest_args = list(node.args)
+    for keyword in node.keywords:
+        if keyword.arg == "exist_ok":
+            exist_ok = keyword.value
+        else:
+            lo._reject_keywords(node)
+    if len(rest_args) != 1:
+        # The second positional is CPython's mode, which the subset does not
+        # carry: exist_ok is keyword-only here, exactly its common spelling.
+        lo.fail(node, "PS2003", "os.makedirs expects 1 positional argument(s); mode is not lowered")
+    path = lo._expr(rest_args[0])
+    if _node_type_kind(path) != "str":
+        lo.fail(node, "PS1003", "os.makedirs takes a str path")
+    if exist_ok is None:
+        return lo._abi_call("os", "makedirs", [path], _t_leaf("none"), "ps_os_makedirs", span)
+    flag = lo._expr(exist_ok)
+    if _node_type_kind(flag) != "bool":
+        lo.fail(node, "PS1003", "os.makedirs exist_ok takes a bool")
+    return lo._abi_call("os", "makedirs", [path, flag], _t_leaf("none"), "ps_os_makedirs_ok", span)
+
+
+def _rmtree(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`shutil.rmtree(path, ignore_errors=...)` - the flag rides into the
+    runtime as a value like the makedirs one: True suppresses every failure
+    the walk meets, partial removal included, exactly CPython's contract.
+    """
+    ignore: ast.expr | None = None
+    rest_args = list(node.args)
+    for keyword in node.keywords:
+        if keyword.arg == "ignore_errors":
+            ignore = keyword.value
+        else:
+            lo._reject_keywords(node)
+    if len(rest_args) != 1:
+        lo.fail(node, "PS2003", "shutil.rmtree expects 1 positional argument(s)")
+    path = lo._expr(rest_args[0])
+    if _node_type_kind(path) != "str":
+        lo.fail(node, "PS1003", "shutil.rmtree takes a str path")
+    if ignore is None:
+        return lo._abi_call("shutil", "rmtree", [path], _t_leaf("none"), "ps_shutil_rmtree", span)
+    flag = lo._expr(ignore)
+    if _node_type_kind(flag) != "bool":
+        lo.fail(node, "PS1003", "shutil.rmtree ignore_errors takes a bool")
+    return lo._abi_call("shutil", "rmtree", [path, flag], _t_leaf("none"), "ps_shutil_rmtree_ignore", span)
+
+
 def _exit(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`sys.exit(status)`.
 

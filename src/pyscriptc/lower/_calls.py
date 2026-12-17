@@ -223,12 +223,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.fail(node, "PS2002", f"{name} is a typing name and is not a value")
         if name in self.typevars:
             self.fail(node, "PS2002", f"{name} is a TypeVar and is not a value")
-        if name in {"int", "float", "len", "str", "id"}:
+        if name in {"int", "float", "len", "str", "id", "bytes"}:
             if name == "float":
                 special = _float_special_arg(node)
                 if special is not None:
                     return node_to_dict(_ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span)))
-            if name != "int":
+            if name not in {"int", "bytes"}:
                 self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
             if name in {"int", "float"} and len(args) >= 1:
@@ -258,6 +258,41 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 elif _node_type_kind(args[1]) != "int":
                     self.fail(node, "PS2003", "int base is int")
                 return self._abi_call("builtins", "int", args, _t_leaf("int"), "ps_int_from_base", span)
+            if name == "bytes":
+                # The constructor's three shapes dispatch on the argument
+                # types: the int list is the byte values, the int is that
+                # many zero bytes, the str is the utf-8 bytes it already
+                # carries - the encoding keyword being exactly the no-op
+                # the subset's single encoding makes it, with the same
+                # spellings write_text accepts.
+                if len(args) == 0:
+                    empty = [_const_int(0, span)]
+                    return self._abi_call("builtins", "bytes", empty, _t_leaf("bytes"), "ps_bytes_zero", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "list" and not args[0]["type"].get("set"):
+                    if _type_kind(args[0]["type"]["elem"]) != "int":
+                        self.fail(node, "PS2003", "bytes takes a list of int")
+                    return self._abi_call("builtins", "bytes", args, _t_leaf("bytes"), "ps_bytes_from_ints", span)
+                if len(args) == 1 and _node_type_kind(args[0]) == "int":
+                    return self._abi_call("builtins", "bytes", args, _t_leaf("bytes"), "ps_bytes_zero", span)
+                if len(args) in {1, 2} and _node_type_kind(args[0]) == "str":
+                    if len(args) == 2:
+                        if node.keywords:
+                            self.fail(node, "PS2003", "bytes encoding given more than once")
+                        enc_node = node.args[1]
+                        if not isinstance(enc_node, ast.Constant) or enc_node.value not in {"utf-8", "utf8"}:
+                            self.fail(node, "PS2001", "bytes encoding is utf-8")
+                    else:
+                        # CPython raises TypeError on the bare str: the
+                        # encoding is required. The shape is static, so the
+                        # fence answers at compile time instead.
+                        enc = next((kw for kw in node.keywords if kw.arg == "encoding"), None)
+                        others = [kw.arg for kw in node.keywords if kw.arg != "encoding"]
+                        if enc is None or others:
+                            self.fail(node, "PS2003", "bytes of a str needs the encoding, like CPython's TypeError")
+                        if not isinstance(enc.value, ast.Constant) or enc.value.value not in {"utf-8", "utf8"}:
+                            self.fail(node, "PS2001", "bytes encoding is utf-8")
+                    return self._abi_call("builtins", "bytes", args[:1], _t_leaf("bytes"), "ps_bytes_encode", span)
+                self.fail(node, "PS2003", "bytes takes a list of int, an int, or a str with the utf-8 encoding")
             if len(args) == 1:
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
                 if folded is not None:

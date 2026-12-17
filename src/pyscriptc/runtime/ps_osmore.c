@@ -566,7 +566,7 @@ void ps_shutil_copytree(int64_t sn, const char *src, int64_t dn, const char *dst
     ps_buf_copy(out, dst, dn);
 }
 
-static void ps_rm_tree(const char *path);
+static void ps_rm_tree(const char *path, int64_t ignore);
 
 /* move: rename, falling back to a copy plus a remove across filesystems. */
 void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, PsBuf *out) {
@@ -575,7 +575,7 @@ void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, Ps
     struct stat st;
     if (stat(source, &st) == 0 && S_ISDIR(st.st_mode)) {
         ps_copy_tree(source, dest);
-        ps_rm_tree(source);
+        ps_rm_tree(source, 0);
     } else {
         if (rename(source, dest) != 0) {
             FILE *in = fopen(source, "rb");
@@ -607,22 +607,33 @@ void ps_shutil_move(int64_t sn, const char *src, int64_t dn, const char *dst, Ps
     ps_buf_copy(out, dst, dn);
 }
 
-static void ps_rm_tree(const char *path) {
+/* rmtree's failure is the errno-mapped exception, like CPython: the
+   missing root is a FileNotFoundError the cleanup spelling can catch.
+   ignore_errors suppresses every failure the walk meets, partial
+   removal included - exactly the CPython contract, where the errors
+   never reach the caller at all. */
+static void ps_rm_tree(const char *path, int64_t ignore) {
     struct stat st;
     DIR *dir;
     struct dirent *ent;
     if (ps_lstat(path, &st) != 0) {
-        ps_os_fail("rmtree");
+        if (ignore) {
+            return;
+        }
+        ps_raise_os_path(errno, (int64_t)strlen(path), path);
     }
     if (!S_ISDIR(st.st_mode)) {
-        if (unlink(path) != 0) {
-            ps_os_fail("rmtree");
+        if (unlink(path) != 0 && !ignore) {
+            ps_raise_os_path(errno, (int64_t)strlen(path), path);
         }
         return;
     }
     dir = opendir(path);
     if (dir == NULL) {
-        ps_os_fail("rmtree");
+        if (ignore) {
+            return;
+        }
+        ps_raise_os_path(errno, (int64_t)strlen(path), path);
     }
     while ((ent = readdir(dir)) != NULL) {
         char child[4096];
@@ -635,22 +646,31 @@ static void ps_rm_tree(const char *path) {
         m = strlen(ent->d_name);
         if (n + 1 + m + 1 > sizeof child) {
             closedir(dir);
+            if (ignore) {
+                return;
+            }
             ps_os_fail("rmtree");
         }
         memcpy(child, path, n);
         child[n] = '/';
         memcpy(child + n + 1, ent->d_name, m + 1);
-        ps_rm_tree(child);
+        ps_rm_tree(child, ignore);
     }
     closedir(dir);
-    if (rmdir(path) != 0) {
-        ps_os_fail("rmtree");
+    if (rmdir(path) != 0 && !ignore) {
+        ps_raise_os_path(errno, (int64_t)strlen(path), path);
     }
 }
 
 void ps_shutil_rmtree(int64_t n, const char *path) {
     char *text = ps_cstr(n, path);
-    ps_rm_tree(text);
+    ps_rm_tree(text, 0);
+    free(text);
+}
+
+void ps_shutil_rmtree_ignore(int64_t n, const char *path, int64_t ignore_errors) {
+    char *text = ps_cstr(n, path);
+    ps_rm_tree(text, ignore_errors);
     free(text);
 }
 

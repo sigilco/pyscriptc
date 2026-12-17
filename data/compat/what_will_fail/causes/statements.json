@@ -35,6 +35,12 @@
     },
     {
       "module": "builtins",
+      "construct": "for iterates over a list or range",
+      "code": "PS2002",
+      "diagnostic": "for iterates over a list or range"
+    },
+    {
+      "module": "builtins",
       "construct": "for over list[Path]",
       "code": "PS2002",
       "diagnostic": "for over list[Path] is not lowered"
@@ -62,6 +68,12 @@
       "construct": "outputfile binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant",
       "code": "PS2002",
       "diagnostic": "outputfile binds inside the script body, where function bodies and module slots cannot read it: restructure the read into the script body or a function, or bind the name through a compile-time constant"
+    },
+    {
+      "module": "builtins",
+      "construct": "subscript",
+      "code": "PS2002",
+      "diagnostic": "subscript is lowered for list, dict, str, and bytes"
     },
     {
       "module": "builtins",

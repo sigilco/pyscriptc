@@ -126,6 +126,10 @@ class PrintMixin(EmitterBase):
         else:
             elen, eptr = self._buf_parts(end)
             self._print_fmt("end", b"%.*s", [f"i64 {elen}", f"ptr {eptr}"], err=err)
+        if expr.get("flush"):
+            helper = "ps_flush_stderr" if err else "ps_flush_stdout"
+            self._abi_decl(helper, "void", [])
+            self.line(f"call void @{helper}()")
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None, err: bool = False) -> None:
         fmt = self.format_global(name, data)

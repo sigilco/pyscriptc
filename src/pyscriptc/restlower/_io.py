@@ -124,7 +124,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
     Subset: positional values of the compiler's scalar set (str, int, float,
     bool, bytes), `sep=`/`end=` str keywords, and `file=` naming sys.stdout
-    or sys.stderr; `flush=` stays fenced. The keyword exprs ride on the call
+    or sys.stderr, and a literal `flush=`. The keyword exprs ride on the call
     dict so the emitter can splice them; `file` rides as a stream tag.
     """
     extras: dict[str, Any] = {}
@@ -138,6 +138,16 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 extras["file"] = resolved[2]
                 continue
             lo.fail(kw, "PS2002", "print file= takes sys.stdout or sys.stderr")
+        if kw.arg == "flush":
+            # flush=True asks for the stream flush after the write; False is
+            # the default either way. A computed flag stays fenced: the
+            # emitter splices the flush statically, and the runtime cost of
+            # a conditional flush is never what the spelling means.
+            if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, bool):
+                lo.fail(kw, "PS2003", "print flush= takes a True or False literal")
+            if kw.value.value:
+                extras["flush"] = True
+            continue
         if kw.arg not in {"sep", "end"}:
             lo.fail(
                 kw,
@@ -344,6 +354,14 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             if found_errors is None:
                 lo.fail(kw, "PS2001", "open errors= is strict, replace, or ignore")
             errors = found_errors
+        elif kw.arg == "newline":
+            # The csv-idiom spelling: newline="" (or "\n") asks for exactly
+            # the no translation the subset's streams already perform, and
+            # None is the default either way. The translating spellings
+            # ("\r", "\r\n") would rewrite bytes on write, which the
+            # streams never do - those stay fenced rather than diverge.
+            if not isinstance(kw.value, ast.Constant) or kw.value.value not in {"", "\n", None}:
+                lo.fail(kw, "PS2001", "open newline= is the empty string; translation is not lowered")
         elif kw.arg == "mode":
             if slots[1] is not None:
                 lo.fail(kw, "PS2003", "mode given more than once")

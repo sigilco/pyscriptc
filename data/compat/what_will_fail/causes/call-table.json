@@ -29,12 +29,6 @@
     },
     {
       "module": "builtins",
-      "construct": "`open(newline=...)`",
-      "code": "PS2003",
-      "diagnostic": "open keyword newline is not lowered; open lowers encoding= and errors= only"
-    },
-    {
-      "module": "builtins",
       "construct": "call arity",
       "code": "PS2003",
       "diagnostic": "too many positional arguments"

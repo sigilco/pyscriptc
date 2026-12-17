@@ -263,3 +263,89 @@ def test_os_kill_and_killpg(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_makedirs_exist_ok_byte_identical(tmp_path: Path) -> None:
+    # exist_ok suppresses exactly the existing-directory leaf: computed
+    # bools ride into the runtime, the False spelling raises, and a file
+    # in the way raises FileExistsError either way - all CPython's rules.
+    source = """\
+import os
+
+
+def probe() -> int:
+    os.makedirs("/tmp/mkprobe/sub", exist_ok=True)
+    flag = len(os.listdir("/tmp")) > 0
+    os.makedirs("/tmp/mkprobe/sub", exist_ok=flag)
+    print("no raise")
+    try:
+        os.makedirs("/tmp/mkprobe/sub", exist_ok=False)
+        print("no raise 2")
+    except FileExistsError:
+        print("raised")
+    with open("/tmp/mkprobe-file", "w") as f:
+        f.write("x")
+    try:
+        os.makedirs("/tmp/mkprobe-file", exist_ok=True)
+        print("no raise 3")
+    except FileExistsError:
+        print("file-raised")
+    return 0
+"""
+    import os
+    import shutil
+
+    shutil.rmtree("/tmp/mkprobe", ignore_errors=True)
+    if os.path.exists("/tmp/mkprobe-file"):
+        os.unlink("/tmp/mkprobe-file")
+    path = write_case(tmp_path, "mkok.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    shutil.rmtree("/tmp/mkprobe", ignore_errors=True)
+    if os.path.exists("/tmp/mkprobe-file"):
+        os.unlink("/tmp/mkprobe-file")
+    assert got.returncode == 0, got.stderr
+    want = oracle(path, "probe")
+    shutil.rmtree("/tmp/mkprobe", ignore_errors=True)
+    if os.path.exists("/tmp/mkprobe-file"):
+        os.unlink("/tmp/mkprobe-file")
+    assert got.stdout == want
+    assert "file-raised" in got.stdout and "no raise\n" in got.stdout
+
+
+def test_rmtree_ignore_errors_and_the_exception_class(tmp_path: Path) -> None:
+    # ignore_errors suppresses every failure the walk meets; the bare
+    # spelling raises the errno-mapped FileNotFoundError for the missing
+    # root, not the generic runtime error.
+    source = """\
+import os
+import shutil
+
+
+def probe() -> int:
+    os.makedirs("/tmp/rmtree-probe/sub")
+    with open("/tmp/rmtree-probe/f.txt", "w") as f:
+        f.write("x")
+    shutil.rmtree("/tmp/rmtree-probe")
+    print(os.path.exists("/tmp/rmtree-probe"))
+    shutil.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    print("no raise")
+    try:
+        shutil.rmtree("/tmp/rmtree-probe")
+        print("no raise 2")
+    except FileNotFoundError:
+        print("raised")
+    flag = len(os.listdir("/tmp")) > 0
+    shutil.rmtree("/tmp/rmtree-probe", ignore_errors=flag)
+    print("computed")
+    return 0
+"""
+    import shutil as sh
+
+    sh.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    path = write_case(tmp_path, "rmprobe.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    want = oracle(path, "probe")
+    sh.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    assert got.stdout == want
+    assert "raised" in got.stdout and "computed" in got.stdout

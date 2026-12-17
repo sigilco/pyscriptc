@@ -333,3 +333,29 @@ def test_print_containers_with_tuple_elements_matches_cpython(tmp_path: Path) ->
     got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "tupleprint"))
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle_script(path)
+
+
+def test_print_flush_and_stream_keywords(tmp_path: Path) -> None:
+    # flush=True splices the stream flush after the write; flush=False is the
+    # no-op default; file=sys.stderr keeps its stream. The stdout text is
+    # byte-identical either way - the flush is an ordering guarantee a pipe
+    # capture cannot observe, so the test pins acceptance and the output.
+    path = write_case(
+        tmp_path,
+        "flush.py",
+        "\n".join(
+            [
+                "import sys",
+                "",
+                'print("out")',
+                'print("err", file=sys.stderr)',
+                'print("flushed", flush=True)',
+                'print("unflushed", flush=False)',
+                "",
+            ]
+        ),
+    )
+    got = run_cli("compile", str(path), "--run", "--emit", "bin", "--call", "main", "-o", str(tmp_path / "flush"))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == "out\nflushed\nunflushed\n"
+    assert "err\n" in got.stderr

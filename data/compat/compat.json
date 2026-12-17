@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-17",
-  "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
+  "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-17",
-    "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
+    "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3320
+    "fences": 3318
   },
   "builtins": [
     {
@@ -760,7 +760,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "scandir, urandom, cpu_count, rmdir, getuid, keyword arguments (makedirs exist_ok), pipe with arguments"
+        "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments"
       ],
       "fences": [
         "PS2001",
@@ -1702,7 +1702,7 @@
         "blocked": 52
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 182,
+      "fences": 180,
       "definitions": 148,
       "fenced_definitions": 49,
       "top_families": [
@@ -1722,7 +1722,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 75
+          "count": 74
         },
         {
           "code": "PS2001",
@@ -1906,7 +1906,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 106
+          "count": 105
         },
         {
           "code": "PS1106",
@@ -2105,8 +2105,8 @@
       "fenced_definitions": 6,
       "top_families": [
         {
-          "family": "unlowered-call",
-          "count": 3
+          "family": "call-arity",
+          "count": 5
         },
         {
           "family": "construct-other",
@@ -2120,14 +2120,14 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 16
+          "count": 13
+        },
+        {
+          "code": "PS2003",
+          "count": 5
         },
         {
           "code": "PS1106",
-          "count": 2
-        },
-        {
-          "code": "PS2004",
           "count": 2
         }
       ],
@@ -2810,7 +2810,7 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1680,
+      "count": 1675,
       "packages": 18
     },
     {
@@ -2852,7 +2852,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 56,
+      "count": 59,
       "packages": 12
     },
     {
@@ -2940,12 +2940,12 @@
     },
     {
       "date": "2026-12-17",
-      "commit": "9c3b93a5b782e5b6909842fcd5a09ed07fc66bd2",
+      "commit": "02d323c296e886987fcc72b1351490fd01d8df61",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3320
+      "fences": 3318
     }
   ]
 }

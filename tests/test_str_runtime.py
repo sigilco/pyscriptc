@@ -300,3 +300,33 @@ def test_equality_and_membership(tmp_path: Path) -> None:
             f"print('{CAFE}' in 'x{CAFE}y')",
         ],
     )
+
+
+def test_split_maxsplit_keyword_byte_identical(tmp_path: Path) -> None:
+    # split(sep, maxsplit=) - the keyword reorders into the positional slot
+    # the lowering already carries; rsplit caps from the right.
+    _diff(
+        tmp_path,
+        "splitkw.py",
+        [
+            's: str = "a,b,c,d"',
+            'print(s.split(",", maxsplit=1))',
+            'print(s.split(sep=",", maxsplit=2))',
+            'print(s.rsplit(",", maxsplit=1))',
+            'print(s.split(","))',
+        ],
+    )
+
+
+def test_splitlines_keepends_keyword_byte_identical(tmp_path: Path) -> None:
+    # splitlines(keepends=True) reorders into the positional bool slot;
+    # the \r, \n and \r\n line boundaries all keep their ends.
+    _diff(
+        tmp_path,
+        "slkw.py",
+        [
+            'print("a\\nb\\n".splitlines(keepends=True))',
+            'print("a\\nb".splitlines(keepends=False))',
+            'print("x\\ry\\r\\nz".splitlines(keepends=True))',
+        ],
+    )

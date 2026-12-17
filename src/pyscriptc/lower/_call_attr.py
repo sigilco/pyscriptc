@@ -451,6 +451,39 @@ class CallAttrMixin:
         kind = receiver["type"]["kind"]
         if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
+            if attr == "splitlines" and node.keywords:
+                # splitlines(keepends=True) reorders into the positional bool
+                # the lowering already carries.
+                if node.args or len(node.keywords) != 1 or node.keywords[0].arg != "keepends":
+                    self.fail(node, "PS2003", f"{kind}.splitlines accepts only keepends=")
+                rewritten = ast.copy_location(
+                    ast.Call(func=node.func, args=[node.keywords[0].value], keywords=[]), node
+                )
+                ast.fix_missing_locations(rewritten)
+                return self._expr(rewritten, expect)
+            if attr in {"split", "rsplit"} and node.keywords:
+                # split(sep, maxsplit): the keyword spellings reorder into the
+                # positional slots the lowering already carries. `maxsplit`
+                # alone asks for the whitespace form with a cap, which the
+                # positional spelling cannot express either - it stays fenced.
+                names = ["sep", "maxsplit"]
+                slots: list[ast.expr | None] = list(node.args)  # type: ignore[misc]
+                for keyword in node.keywords:
+                    if keyword.arg not in names:
+                        self.fail(node, "PS2003", f"{kind}.{attr} keyword {keyword.arg} is not lowered")
+                    pos = names.index(str(keyword.arg))
+                    while len(slots) <= pos:
+                        slots.append(None)
+                    if pos < len(node.args) or slots[pos] is not None:
+                        self.fail(node, "PS2003", f"{kind}.{attr} got multiple values for argument '{keyword.arg}'")
+                    slots[pos] = keyword.value
+                if any(slot is None for slot in slots) or not slots or slots[0] is None:
+                    self.fail(node, "PS2003", f"{kind}.{attr} keyword spelling needs sep")
+                rewritten = ast.copy_location(
+                    ast.Call(func=node.func, args=[slot for slot in slots if slot is not None], keywords=[]), node
+                )
+                ast.fix_missing_locations(rewritten)
+                return self._expr(rewritten, expect)
             if attr in {"startswith", "endswith"} and len(node.args) == 1 and isinstance(node.args[0], ast.Tuple):
                 # s.startswith((a, b)) is a or-chain of scalar calls; the empty
                 # tuple is constant False per CPython.
@@ -733,6 +766,16 @@ class CallAttrMixin:
             return self._synth_call(node, span, receiver)
         if kind == "class" and synth_method(receiver["type"]["name"], node.func.attr) is not None:
             return self._synth_call(node, span, receiver)
+        if kind == "dict" and node.func.attr == "copy":
+            # dict.copy() is the one-source splat: a fresh dict with every
+            # entry applied, the shallow copy CPython spells. The receiver
+            # appears once in the display exactly like the call evaluates it
+            # once, so the rewrite keeps the evaluation count.
+            if node.args or node.keywords:
+                self.fail(node, "PS2003", "dict.copy expects 0 argument(s)")
+            display = ast.copy_location(ast.Dict(keys=[None], values=[node.func.value]), node)
+            ast.fix_missing_locations(display)
+            return self._expr(display, expect)
         if kind == "dict" and node.func.attr == "keys":
             return self._dict_keys(node, span, receiver)
         if kind == "dict" and node.func.attr == "get" and len(node.args) in {1, 2} and not node.keywords:
@@ -1180,6 +1223,10 @@ class CallAttrMixin:
         class_name = receiver["type"]["name"]
         if class_name == "Path" and node.func.attr == "read_text" and node.keywords:
             return self._path_read_text(node, span, receiver)
+        if class_name == "Path" and node.func.attr == "write_text" and node.keywords:
+            return self._path_write_text(node, span, receiver)
+        if class_name == "Path" and node.func.attr == "unlink" and node.keywords:
+            return self._path_unlink(node, span, receiver)
         if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
@@ -1245,6 +1292,90 @@ class CallAttrMixin:
         if spec is None:
             self.fail(node, "PS2001", "Path.read_text is not lowered")
         return self._abi_call("pathlib", "Path.read_text", [receiver], {"kind": "str"}, spec["symbol"], span)
+
+    def _path_write_text(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`Path.write_text(text, encoding=...)` - the keyword accepts exactly
+        the utf-8 spellings, where it is the no-op the subset's only encoding
+        makes it. ascii and latin-1 stay fenced on purpose: CPython would
+        raise on a character outside the codec where the native write is the
+        utf-8 bytes regardless, so accepting them would diverge on exactly
+        the input the encoding names.
+        """
+        if len(node.args) != 1:
+            self.fail(node, "PS2003", "Path.write_text expects 1 argument(s)")
+        if len(node.keywords) != 1 or node.keywords[0].arg != "encoding":
+            self.fail(node, "PS2003", "Path.write_text accepts only encoding")
+        encoding = node.keywords[0].value
+        if not isinstance(encoding, ast.Constant) or encoding.value not in {"utf-8", "utf8"}:
+            self.fail(node, "PS2001", "Path.write_text encoding is utf-8")
+        spec = synth_method("Path", "write_text")
+        if spec is None:
+            self.fail(node, "PS2001", "Path.write_text is not lowered")
+        arg = self._expr(node.args[0])
+        if arg["type"]["kind"] != "str":
+            self.fail(node, "PS1003", "Path.write_text argument has the wrong type")
+        return self._abi_call("pathlib", "Path.write_text", [receiver, arg], {"kind": "int"}, spec["symbol"], span)
+
+    def _list_sort_key(
+        self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any], key_node: ast.expr
+    ) -> dict[str, Any]:
+        """`xs.sort(key=...)` sorts in place where `sorted` copies: the key
+        machinery produces the ordered copy, and the copyback loop writes it
+        into the receiver element by element, so every alias of the list
+        observes the mutation exactly like CPython. The receiver evaluates
+        once ahead of both reads.
+        """
+        pin = self._temp("sortrcv").replace(".", "_")
+        self.locals[pin] = receiver["type"]
+        self.prelude.append(node_to_dict(_ir.assign(pin, dict_to_node(receiver), _mk_span(span))))
+        pinned_ref = ast.Name(id=pin, ctx=ast.Load())
+        keywords = [ast.keyword(arg="key", value=key_node)]
+        for kw in node.keywords:
+            if kw.arg == "reverse":
+                keywords.append(ast.keyword(arg="reverse", value=kw.value))
+        sorted_call = ast.copy_location(
+            ast.Call(func=ast.Name(id="sorted", ctx=ast.Load()), args=[pinned_ref], keywords=keywords), node
+        )
+        ast.fix_missing_locations(sorted_call)
+        ordered = self._expr(sorted_call)
+        otmp = self._temp("sortout").replace(".", "_")
+        self.locals[otmp] = ordered["type"]
+        self.prelude.append(node_to_dict(_ir.assign(otmp, dict_to_node(ordered), _mk_span(span))))
+        i = self._temp("sorti").replace(".", "_")
+        self.locals[i] = {"kind": "int"}
+        lines = [
+            f"{i} = 0",
+            f"while {i} < len({pin}):",
+            f"    {pin}[{i}] = {otmp}[{i}]",
+            f"    {i} = {i} + 1",
+        ]
+        for stmt in ast.parse("\n".join(lines)).body:
+            for sub in ast.walk(stmt):
+                sub.lineno, sub.col_offset = node.lineno, node.col_offset
+                sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
+            self.prelude.extend(self._body([stmt]))
+        return _const_none(span)
+
+    def _path_unlink(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`Path.unlink(missing_ok=True)` suppresses exactly the missing file:
+        the errno-mapped exception still answers FileNotFoundError everywhere
+        else, and every other failure raises either way.
+        """
+        if node.args:
+            self.fail(node, "PS2003", "Path.unlink expects 0 argument(s)")
+        if len(node.keywords) != 1 or node.keywords[0].arg != "missing_ok":
+            self.fail(node, "PS2003", "Path.unlink accepts only missing_ok")
+        flag = node.keywords[0].value
+        if not isinstance(flag, ast.Constant) or not isinstance(flag.value, bool):
+            self.fail(node, "PS2001", "Path.unlink missing_ok is a bool constant")
+        if not flag.value:
+            spec = synth_method("Path", "unlink")
+            if spec is None:
+                self.fail(node, "PS2001", "Path.unlink is not lowered")
+            return self._abi_call("pathlib", "Path.unlink", [receiver], {"kind": "none"}, spec["symbol"], span)
+        return self._abi_call(
+            "pathlib", "Path.unlink", [receiver, _const_int(1, span)], {"kind": "none"}, "ps_path_unlink_missing", span
+        )
 
     def _path_scan(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         """`Path.iterdir()` / `Path.glob(pat)` are R24 iterator values: the
@@ -1577,6 +1708,7 @@ class CallAttrMixin:
         # In-place mutations go through a prelude call; reads return a value.
         suffix = {"int": "i64", "float": "f64", "str": "buf", "bytes": "buf"}.get(elem["kind"])
         if attr == "sort":
+            key_node = None
             desc = _const_int(0, span)
             for kw in node.keywords:
                 if kw.arg == "reverse":
@@ -1584,10 +1716,14 @@ class CallAttrMixin:
                     if rv["kind"] != "const" or rv["type"]["kind"] != "bool":
                         self.fail(node, "PS2003", "list.sort reverse is a constant bool")
                     desc = _const_int(1 if rv["value"] else 0, span)
+                elif kw.arg == "key":
+                    key_node = kw.value
                 else:
                     self.fail(node, "PS2003", f"list.sort keyword {kw.arg} is not lowered")
             if node.args:
                 self.fail(node, "PS2003", "list.sort expects 0 argument(s)")
+            if key_node is not None:
+                return self._list_sort_key(node, span, receiver, key_node)
             if suffix is None:
                 self.fail(node, "PS2002", "list.sort is lowered for int, float, str, and bytes elements")
             call = self._abi_call(
