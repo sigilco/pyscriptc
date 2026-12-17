@@ -60,11 +60,10 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         init = lo._expr(node.args[2], ret)
         lo._expect(node, _node_type(init), ret, "functools.reduce initializer")
         args.append(init)
-    # the reduce fn key is out-of-schema; the node stays dict-shaped
-    # (pin: do not unwrap)
-    built = lo._abi_call("functools", "reduce", args, ret, "", span)
-    expr = node_to_dict(built)
-    expr.pop("symbol", None)
+    expr = lo._abi_call("functools", "reduce", args, ret, "", span)
+    # the reduce spelling drops the symbol key (the empty string is the
+    # absent spelling) and carries fn on the extra channel
+    tset(expr, "symbol", "")
     tset(expr, 'fn', fn.id)
     return expr
 

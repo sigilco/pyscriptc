@@ -73,7 +73,7 @@ from pyscriptc.stdmore import (
     module_constant,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge, tupdate
 
 if TYPE_CHECKING:
     from pyscriptc.ffi_manifest import FfiManifest
@@ -112,7 +112,7 @@ def _const_str_node(value: str, span: dict[str, Any], extra: dict[str, Any] | No
 
     node: dict[str, Any] = _ir.const_str(value, t_leaf("str"), _mk_span(span))
     if extra:
-        node.update(extra)
+        tupdate(node, extra)
     return node
 
 
@@ -142,7 +142,7 @@ def _island_call_node(
             -1,
         )
     if extra:
-        node.update(extra)
+        tupdate(node, extra)
     return node
 
 

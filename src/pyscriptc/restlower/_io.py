@@ -7,7 +7,7 @@ from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable, type_spec
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tupdate
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -243,11 +243,9 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 f"print is lowered for str, int, float, bool, bytes and list/dict/set values,"
                 f" not {_node_type_kind(arg)}; wrap it in str(...)",
             )
-    # out-of-schema sep/end/file keys keep this node dict-shaped until the
-    # schema completion lands them as typed fields (pin: do not unwrap)
-    built = _call_builtin("print", args, _t_leaf("none"), span)
-    expr = node_to_dict(built)
-    expr.update(extras)
+    # sep/end/file ride the extra side channel (schema completion, W2)
+    expr = _call_builtin("print", args, _t_leaf("none"), span)
+    tupdate(expr, extras)
     return expr
 
 

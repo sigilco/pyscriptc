@@ -15,7 +15,7 @@ from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tupdate
 
 
 def _mk_span(span: dict[str, Any]) -> Any:
@@ -1021,7 +1021,7 @@ def _subst_type(typ: dict[str, Any], mapping: dict[str, dict[str, Any]]) -> dict
     if kind not in {"list", "dict", "func"} and tail_elem is None and not template:
         return typ
     out: dict[str, Any] = {}
-    out.update(typ)
+    tupdate(out, typ)
     if kind == "list":
         tset(out, 'elem', _subst_type(tacc(typ, "elem"), mapping))
     elif kind == "dict":

@@ -49,10 +49,8 @@ def _dumps(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     value = lo._expr(node.args[0])
     lo._json_plain_write_gate(node, _node_type(value), "orjson.dumps")
     lo._json_type(node, _node_type(value), "orjson.dumps", root=True)
-    # json_flags is out-of-schema; the node stays dict-shaped (pin: do not unwrap)
-    built = _mod_call("orjson", "dumps", [value], _t_leaf("bytes"), span)
-    expr = node_to_dict(built)
-    expr.update({"json_flags": flags})
+    expr = _mod_call("orjson", "dumps", [value], _t_leaf("bytes"), span)
+    tset(expr, "json_flags", flags)
     return expr
 
 

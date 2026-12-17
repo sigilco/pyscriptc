@@ -226,6 +226,11 @@ class IrNode:
     ptag: int = P_STR
     svalue: str = ""
     flags: int = 0
+    # Out-of-schema metadata (island marshalling, print sep/end/file,
+    # reduce fn, json_flags, coro resume keys): the keys no typed field
+    # spells, carried losslessly so the serde round-trips them into the
+    # dict IR exactly where the pre-migration spelling had them.
+    extra: dict | None = None
 
 
 # --- type helpers -------------------------------------------------------

@@ -229,7 +229,7 @@ class StmtAMixin:
         for field in tget(self.classes.get(tget(btyp, "name", ""), {}), "fields", []):
             if tget(field, "name") == attr:
                 ftyp = tget(field, "type")
-                return ftyp if isinstance(ftyp, dict) and tget(ftyp, "optional") else None
+                return ftyp if (isinstance(ftyp, dict) or hasattr(ftyp, "__dataclass_fields__")) and tget(ftyp, "optional") else None
         return None
 
     def _key_rebinds(self, key: str, scopes: list[ast.stmt] | ast.expr) -> bool:

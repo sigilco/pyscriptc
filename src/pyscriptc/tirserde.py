@@ -469,6 +469,9 @@ def _node_dict(node: Any) -> Any:
         if val is _ABSENT:
             continue
         tset(out, key, node_to_dict(val))
+    if node.extra:
+        for key, item in node.extra.items():
+            tset(out, key, node_to_dict(item))
     return out
 
 
@@ -626,6 +629,24 @@ def dict_to_span(d: Any) -> Any:
     return Span(tacc(d, 'file'), tacc(d, 'line'), tacc(d, 'col'), tacc(d, 'endLine'), tacc(d, 'endCol'))
 
 
+
+def _extra_keys(d: Any, kind: str) -> dict | None:
+    """The keys the input dict carries beyond the kind's schema spelling:
+    the out-of-schema metadata (island marshalling, print sep/end/file,
+    reduce fn, json_flags) that rides the typed node's `extra` channel so
+    the round trip is lossless."""
+    known = set(_NODE_KEYS.get(kind, ()))
+    rest = {key: value for key, value in d.items() if key not in known}
+    return rest or None
+
+
+def _attach_extra(node: Any, d: Any, kind: str) -> Any:
+    if hasattr(node, "kind"):
+        extra = _extra_keys(d, kind)
+        if extra:
+            node.extra = {key: dict_to_node(value) for key, value in extra.items()}
+    return node
+
 def dict_to_node(d: Any) -> Any:
     """The typed record one dict-IR value spells: nodes, records, lists, dicts.
 
@@ -705,17 +726,21 @@ def dict_to_node(d: Any) -> Any:
             # an str payload under the `any` type, P_STR like the spelling.
             return const_node(P_STR, "" if value is None else str(value), typ, span)
         svalue = "" if payload == "none" else value
-        return const_node(_PTAGS[payload], svalue, typ, span)
+        return _attach_extra(const_node(_PTAGS[payload], svalue, typ, span), d, kind)
     if kind == "value":
         return value_callee(dict_to_node(tacc(d, 'target')))
     if kind == "excmake":
-        return excmake(
-            tacc(d, 'exc'),
-            span,
-            tget(d, 'code', -1),
-            dict_to_node(tget(d, 'message')),
-            dict_to_type(tget(d, 'type')),
-            dict_to_node(tget(d, 'payload')),
+        return _attach_extra(
+            excmake(
+                tacc(d, 'exc'),
+                span,
+                tget(d, 'code', -1),
+                dict_to_node(tget(d, 'message')),
+                dict_to_type(tget(d, 'type')),
+                dict_to_node(tget(d, 'payload')),
+            ),
+            d,
+            kind,
         )
     if kind == "method":
         return method_callee(tacc(d, 'receiver'), tacc(d, 'name'), tget(d, 'tuple', ""))
@@ -739,7 +764,7 @@ def dict_to_node(d: Any) -> Any:
     # The kinds the IrNode factories carry one for one.
     made = _NODE_BUILDERS.get(kind)
     if made is not None:
-        return made(d, span, typ, flags)
+        return _attach_extra(made(d, span, typ, flags), d, kind)
     raise TypeError(f"a {kind!r} node has no dict_to_node mapping yet")
 
 

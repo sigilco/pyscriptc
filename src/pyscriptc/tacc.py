@@ -159,6 +159,11 @@ def _node_key(node: Any, key: str) -> Any:
     ):
         child = getattr(node, key, None)
         return child if child is not None else _ABSENT
+    # out-of-schema keys ride the extra side channel
+    if not hasattr(node, key) or key not in getattr(node, "__dataclass_fields__", {}):
+        if node.extra is not None and key in node.extra:
+            return node.extra[key]
+        return _ABSENT
     # str / int scalars: absent at the empty spelling.
     text = getattr(node, key, "")
     if isinstance(text, str):
@@ -297,6 +302,12 @@ def tset(node: Any, key: str, value: Any) -> None:
         if hasattr(node, "__setitem__") and not hasattr(node, "__dataclass_fields__"):
             node[key] = value
             return
+        if hasattr(node, "kind"):
+            # Out-of-schema metadata rides the side channel.
+            if node.extra is None:
+                node.extra = {}
+            node.extra[key] = value
+            return
         raise KeyError(f"tset: {type(node).__name__} has no schema field {key!r}")
     setattr(node, field, value)
 
@@ -337,3 +348,7 @@ def tmerge(node: Any, overrides: dict) -> Any:
             return dict_to_type(flat)
         return dict_to_node(flat)
     raise TypeError(f"tmerge: unsupported {type(node).__name__}")
+def tupdate(node: Any, mapping: dict) -> None:
+    """``node.update(mapping)`` across representations, key by key."""
+    for key, value in mapping.items():
+        tset(node, key, value)
