@@ -195,6 +195,15 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_flatnonzero", "ps_nd_unique"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_vdot":
+            self._abi_decl(symbol, "ptr", ["ptr", "ptr"])
+            arr = self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"ptr {values[1]}"])
+            result_type: Any = dict_to_node(expr).type
+            if result_type is not None and result_type.kind == "int":
+                self._abi_decl("ps_nd_scalar_i64", "i64", ["ptr"])
+                return self._call_ret("i64", "ps_nd_scalar_i64", [f"ptr {arr}"])
+            self._abi_decl("ps_nd_scalar", "double", ["ptr"])
+            return self._call_ret("double", "ps_nd_scalar", [f"ptr {arr}"])
         if symbol == "ps_nd_count_nonzero":
             self._abi_decl(symbol, "i64", ["ptr"])
             return self._call_ret("i64", symbol, [f"ptr {values[0]}"])

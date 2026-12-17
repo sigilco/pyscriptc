@@ -3044,3 +3044,52 @@ PsNd *ps_nd_unique(PsNd *a) {
     }
     return out;
 }
+
+/* vdot - the vector dot product of two 1-D arrays of the same length:
+   the sum of the elementwise products. The integer widths wrap in the
+   width the way numpy own integer loop does, the products and the sums
+   both; the float widths accumulate the way the reduction machinery
+   reads, the same reordering water as the matrix product. The answer
+   is a scalar, so the runtime answers the 0-d array the scalar
+   reductions do and the emitter reads the number out of it. */
+PsNd *ps_nd_vdot(PsNd *a, PsNd *b) {
+    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
+    int64_t is32 = out_dtype == PS_ND_FLOAT32;
+    PsNd *out;
+    int64_t i;
+    if (a->count != b->count) {
+        ps_raise_cstr(PS_VALUE, "dot dimension mismatch");
+    }
+    out = ps_nd_alloc(1, ps_nd_width(out_dtype), out_dtype, 0);
+    if (out_dtype == PS_ND_INT32) {
+        uint32_t total = 0;
+        for (i = 0; i < a->count; i++) {
+            uint32_t x = (uint32_t)ps_nd_get_i64(a, i);
+            uint32_t y = (uint32_t)ps_nd_get_i64(b, i);
+            total = total + x * y;
+        }
+        ((int32_t *)out->data)[0] = (int32_t)total;
+    } else if (out_dtype == PS_ND_INT64) {
+        uint64_t total = 0;
+        for (i = 0; i < a->count; i++) {
+            uint64_t x = (uint64_t)ps_nd_get_i64(a, i);
+            uint64_t y = (uint64_t)ps_nd_get_i64(b, i);
+            total = total + x * y;
+        }
+        ((int64_t *)out->data)[0] = (int64_t)total;
+    } else {
+        double total = 0.0;
+        for (i = 0; i < a->count; i++) {
+            total = total + ps_nd_get(a, i) * ps_nd_get(b, i);
+        }
+        if (is32) {
+            total = (double)(float)total;
+        }
+        if (out_dtype == PS_ND_FLOAT32) {
+            ((float *)out->data)[0] = (float)total;
+        } else {
+            ((double *)out->data)[0] = total;
+        }
+    }
+    return out;
+}

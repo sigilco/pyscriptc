@@ -387,6 +387,30 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "dot":
+        # The vector dot product of two 1-D arrays answers a scalar, the
+        # 2-D forms are the matrix product, the vector-matrix forms the
+        # matmul vector shapes. The ranks are static, so the answer rank
+        # is spellable here even though the operator spellings fence it.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.dot expects exactly two arrays")
+        x = lo._expr(node.args[0])
+        y = lo._expr(node.args[1])
+        if not _is_nd(x["type"]) or not _is_nd(y["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.dot arguments are arrays")
+        xn = _ndim_of(x["type"])
+        yn = _ndim_of(y["type"])
+        ld = _dtype_of(x["type"])
+        rd = _dtype_of(y["type"])
+        out_dtype = _promote_pair(ld, rd)
+        if xn == 1 and yn == 1:
+            scalar: dict[str, Any] = {"kind": "int"} if out_dtype in {"int32", "int64"} else {"kind": "float"}
+            return lo._abi_call("pyscriptc_ndarray", "dot", [x, y], scalar, "ps_nd_vdot", span)
+        if xn > 2 or yn > 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.dot is lowered for vectors and matrices")
+        out_ndim = 2 if xn == 2 and yn == 2 else 1
+        out = _nd_type(out_dtype, out_ndim)
+        return lo._abi_call("pyscriptc_ndarray", "dot", [x, y], out, "ps_nd_matmul", span)
     if attr == "unique":
         # The sorted unique values, the bare form. The tuple-returning
         # keyword forms (return_index and company) stay fenced: the abi

@@ -328,3 +328,6 @@ print(np.count_nonzero(np.array("int32", [0, 3, 0, 7])))
 
 # --- unique ---
 print(np.unique(np.array("int32", [3, 1, 2, 1, 3])).tolist())
+
+# --- dot ---
+print(np.dot(np.array("int32", [1, 2, 3]), np.array("int32", [4, 5, 6])))
