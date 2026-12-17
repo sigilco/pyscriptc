@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-17",
-  "commit": "81d899ae56a4ae1f6cd4aed9df23782021e9e647",
+  "commit": "a99c0d0621e8d0840dc18c4c7f65764e0a12002e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -9,8 +9,8 @@
   },
   "summary": {
     "builtins": {
-      "green": 40,
-      "yellow": 9,
+      "green": 42,
+      "yellow": 7,
       "red": 23
     },
     "stdlib": {
@@ -48,12 +48,10 @@
     },
     {
       "label": "`input`",
-      "status": "🟡",
+      "status": "🟢",
       "count": 1,
-      "missing": "prompt argument",
-      "codes": [
-        "PS2003"
-      ]
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`int`",
@@ -83,12 +81,10 @@
     },
     {
       "label": "`list`",
-      "status": "🟡",
+      "status": "🟢",
       "count": 1,
-      "missing": "list(str)",
-      "codes": [
-        "PS2002"
-      ]
+      "missing": "",
+      "codes": []
     },
     {
       "label": "`min`, `max`",
