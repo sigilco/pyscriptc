@@ -434,6 +434,92 @@ PsNd *ps_nd_trunc(PsNd *a) { return ps_nd_unary(PS_ND_U_TRUNC, a); }
 PsNd *ps_nd_round(PsNd *a) { return ps_nd_unary(PS_ND_U_ROUND, a); }
 
 /* ------------------------------------------------------------------ */
+/* matmul                                                              */
+/* ------------------------------------------------------------------ */
+
+/* `matmul` / `@` over two 2-D arrays: the (m, k) by (k, n) product, in
+   the promoted dtype of the multiplication table. The integer loops
+   accumulate in the result width, so the overflow wraps exactly like
+   numpy's (modular arithmetic is a ring: every accumulation order
+   agrees, so the integer product is bit-exact against any BLAS). The
+   float loops accumulate in the naive order, one product-rounded step
+   at a time; numpy's BLAS reorders and fuses, so a float product can
+   differ from numpy's in the last ulp — the same platform-library
+   water the transcendental unary family already swims in, documented
+   in the lowering. */
+PsNd *ps_nd_matmul(PsNd *a, PsNd *b) {
+    int64_t m;
+    int64_t k;
+    int64_t n;
+    int64_t i;
+    int64_t j;
+    int64_t kk;
+    int64_t out_dtype;
+    PsNd *out;
+    if (a->ndim != 2 || b->ndim != 2) {
+        ps_raise_cstr(PS_VALUE, "matmul: the operands are 2-D arrays");
+    }
+    if (a->shape[1] != b->shape[0]) {
+        ps_raise_cstr(PS_VALUE, "matmul: core dimension mismatch");
+    }
+    m = a->shape[0];
+    k = a->shape[1];
+    n = b->shape[1];
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
+    out = ps_nd_alloc(m * n, ps_nd_width(out_dtype), out_dtype, 2);
+    out->shape[0] = m;
+    out->shape[1] = n;
+    if (out_dtype == PS_ND_INT32) {
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < n; j++) {
+                int32_t acc = 0;
+                for (kk = 0; kk < k; kk++) {
+                    int32_t x = (int32_t)ps_nd_get_i64(a, i * k + kk);
+                    int32_t y = (int32_t)ps_nd_get_i64(b, kk * n + j);
+                    acc = (int32_t)(acc + (int32_t)(x * y));
+                }
+                ((int32_t *)out->data)[i * n + j] = acc;
+            }
+        }
+    } else if (out_dtype == PS_ND_INT64) {
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < n; j++) {
+                int64_t acc = 0;
+                for (kk = 0; kk < k; kk++) {
+                    int64_t x = ps_nd_get_i64(a, i * k + kk);
+                    int64_t y = ps_nd_get_i64(b, kk * n + j);
+                    acc = (int64_t)((uint64_t)acc + (uint64_t)x * (uint64_t)y);
+                }
+                ((int64_t *)out->data)[i * n + j] = acc;
+            }
+        }
+    } else if (out_dtype == PS_ND_FLOAT32) {
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < n; j++) {
+                float acc = 0.0f;
+                for (kk = 0; kk < k; kk++) {
+                    float x = (float)ps_nd_get(a, i * k + kk);
+                    float y = (float)ps_nd_get(b, kk * n + j);
+                    acc = acc + x * y;
+                }
+                ((float *)out->data)[i * n + j] = acc;
+            }
+        }
+    } else {
+        for (i = 0; i < m; i++) {
+            for (j = 0; j < n; j++) {
+                double acc = 0.0;
+                for (kk = 0; kk < k; kk++) {
+                    acc = acc + ps_nd_get(a, i * k + kk) * ps_nd_get(b, kk * n + j);
+                }
+                ((double *)out->data)[i * n + j] = acc;
+            }
+        }
+    }
+    return out;
+}
+
+/* ------------------------------------------------------------------ */
 /* the reductions                                                      */
 /* ------------------------------------------------------------------ */
 

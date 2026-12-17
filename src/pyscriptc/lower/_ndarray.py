@@ -92,11 +92,28 @@ def _promote(left: str, right: str, op: str) -> str:
     return "int32"
 
 
+def _ndarray_matmul(
+    lo: Any, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
+) -> dict[str, Any]:
+    """`a @ b` over two 2-D arrays, numpy's matmul. The dtype follows the
+    multiplication promotion table; the 1-D and n-D forms numpy supports
+    stay fenced — the subset is the 2-D product, the case the array-api
+    standard names `matmul`. The scalar form is not a matmul at all."""
+    if not _is_ndarray(left["type"]) or not _is_ndarray(right["type"]):
+        lo.fail(node, "PS1003", "@ over a pyscriptc_ndarray array takes two arrays")
+    if _ndim_of(left["type"]) != 2 or _ndim_of(right["type"]) != 2:
+        lo.fail(node, "PS2004", "@ over a pyscriptc_ndarray array is the 2-D product")
+    out = _nd_type(_promote(_dtype_of(left["type"]), _dtype_of(right["type"]), "*"), 2)
+    return lo._abi_call("pyscriptc_ndarray", "matmul", [left, right], out, "ps_nd_matmul", span)
+
+
 def _ndarray_binary(
     lo: Any, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The arithmetic between two arrays, or between an array and a number."""
     op = _op_text(node.op)
+    if op == "@":
+        return _ndarray_matmul(lo, node, left, right, span)
     symbol = _ARITH.get(op)
     if symbol is None:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")
@@ -174,6 +191,7 @@ def _op_text(op: ast.AST) -> str:
         ("/", ast.Div),
         ("//", ast.FloorDiv),
         ("%", ast.Mod),
+        ("@", ast.MatMult),
     ):
         if isinstance(op, cls):
             return name

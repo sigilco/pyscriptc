@@ -80,6 +80,32 @@ _UNARY_FLOAT_FAMILY = {"sqrt", "exp", "expm1", "log", "log2", "log10", "log1p", 
 _UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round"}
 
 
+def _matmul(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`matmul(a, b)`: the 2-D matrix product, the same lowering `@`
+    spells. The dtype follows the multiplication promotion table; the
+    1-D and n-D forms stay fenced."""
+    if len(node.args) != 2 or node.keywords:
+        lo.fail(node, "PS2003", "pyscriptc_ndarray.matmul expects exactly two arrays")
+    left = lo._expr(node.args[0])
+    right = lo._expr(node.args[1])
+    if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.matmul arguments are arrays")
+    if _ndim_of(left["type"]) != 2 or _ndim_of(right["type"]) != 2:
+        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul is the 2-D product")
+    ld = _dtype_of(left["type"])
+    rd = _dtype_of(right["type"])
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+    elif ld == "int64" or rd == "int64":
+        out_dtype = "int64"
+    else:
+        out_dtype = "int32"
+    out = _nd_type(out_dtype, 2)
+    return lo._abi_call("pyscriptc_ndarray", "matmul", [left, right], out, "ps_nd_matmul", span)
+
+
 def _unary(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
     """`sqrt(a)` and the rest of the elementwise unary tier: one array in,
     one array out, elementwise. The output dtype is numpy's promotion: the
@@ -119,6 +145,8 @@ def _ndarray_call(
         return _pair(lo, node, span, "stack", "ps_nd_stack")
     if attr == "fromlist":
         return _fromlist(lo, node, span)
+    if attr == "matmul":
+        return _matmul(lo, node, span)
     if attr in _UNARY_FLOAT_FAMILY or attr in _UNARY_PRESERVING_FAMILY:
         return _unary(lo, node, span, attr)
     lo.fail(node, "PS2001", f"pyscriptc_ndarray.{attr} is not in the lowered subset of pyscriptc_ndarray")

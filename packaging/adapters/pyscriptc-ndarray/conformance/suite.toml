@@ -229,3 +229,48 @@ name = "unary_sqrt_float32"
 expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('float32', [1.0, 4.0])).tolist()"
 expected = "[1.0, 2.0]"
 compare = "stdout"
+
+# matmul: the integer cases are order-exact (modular arithmetic is a
+# ring); the float case uses exactly-representable values, the one shape
+# where numpy's BLAS ordering cannot diverge from the naive order.
+[[case]]
+name = "matmul_int32"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]) @ pyscriptc_ndarray.array('int32', [5, 6, 7, 8]).reshape([2, 2])).tolist()"
+expected = "[[19, 22], [43, 50]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_module_form"
+expr = "pyscriptc_ndarray.matmul(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]), pyscriptc_ndarray.array('int32', [5, 6, 7, 8]).reshape([2, 2])).tolist()"
+expected = "[[19, 22], [43, 50]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_rectangular"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3]) @ pyscriptc_ndarray.array('int32', [7, 8, 9, 10, 11, 12]).reshape([3, 2])).tolist()"
+expected = "[[58, 64], [139, 154]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_int32_overflow_wraps"
+expr = "(pyscriptc_ndarray.array('int32', [2147483647, 2147483647]).reshape([1, 2]) @ pyscriptc_ndarray.array('int32', [1, 1]).reshape([2, 1])).tolist()"
+expected = "[[-2]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_float64"
+expr = "(pyscriptc_ndarray.array('float64', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2]) @ pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])).tolist()"
+expected = "[[1.125, 2.0625], [4.25, 6.625]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_float32"
+expr = "(pyscriptc_ndarray.array('float32', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2]) @ pyscriptc_ndarray.array('float32', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])).tolist()"
+expected = "[[1.125, 2.0625], [4.25, 6.625]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_dtype_promotion"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]) @ pyscriptc_ndarray.array('int64', [1, 2, 3, 4]).reshape([2, 2])).dtype"
+expected = "int64"
+compare = "stdout"

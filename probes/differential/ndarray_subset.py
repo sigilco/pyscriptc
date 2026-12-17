@@ -62,3 +62,20 @@ print(np.sign(ui).tolist())
 print(np.sqrt(ui).dtype)
 print(np.sqrt(np.array("float32", [1.0, 4.0])).dtype)
 print(np.floor(np.array("float32", [0.5, 2.5])).tolist())
+
+# matmul: the 2-D product over `@` and the module form. The integer
+# product is bit-exact against any accumulation order (modular arithmetic
+# is a ring); the float case uses exactly-representable values, the one
+# shape where numpy's BLAS ordering cannot diverge from the naive order
+# the runtime takes.
+mm = np.array("int32", [1, 2, 3, 4]).reshape([2, 2])
+nn = np.array("int32", [5, 6, 7, 8]).reshape([2, 2])
+print((mm @ nn).tolist())
+print(np.matmul(mm, nn).dtype)
+print((mm @ np.array("int64", [1, 2, 3, 4]).reshape([2, 2])).dtype)
+mf = np.array("float64", [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])
+nf = np.array("float64", [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])
+print((mf @ nf).tolist())
+mf32 = np.array("float32", [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])
+nf32 = np.array("float32", [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])
+print((mf32 @ nf32).tolist())

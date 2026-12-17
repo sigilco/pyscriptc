@@ -768,3 +768,105 @@ def test_elementwise_unary_fences() -> None:
         "PS2003",
         "sqrt expects exactly one array",
     )
+
+
+def test_matmul_matches_numpy(tmp_path: Path) -> None:
+    """The 2-D product byte-matches numpy across the dtype lattice: the
+    integer loops wrap in the result width (modular arithmetic is a ring,
+    so any accumulation order agrees), and the float cases use
+    exactly-representable values, where every order agrees. The
+    rectangular product and the rectangular result readout ride along."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2)
+    b = numpy.array([5, 6, 7, 8], dtype=numpy.int32).reshape(2, 2)
+    c64 = numpy.array([1, 2, 3, 4], dtype=numpy.int64).reshape(2, 2)
+    f = numpy.array([0.5, 0.25, 1.5, 2.5]).reshape(2, 2)
+    g = numpy.array([2.0, 4.0, 0.5, 0.25]).reshape(2, 2)
+    f32 = numpy.array([0.5, 0.25, 1.5, 2.5], dtype=numpy.float32).reshape(2, 2)
+    g32 = numpy.array([2.0, 4.0, 0.5, 0.25], dtype=numpy.float32).reshape(2, 2)
+    big = numpy.array([2147483647, 2147483647], dtype=numpy.int32).reshape(1, 2)
+    ones = numpy.array([1, 1], dtype=numpy.int32).reshape(2, 1)
+    r = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32).reshape(2, 3)
+    s = numpy.array([7, 8, 9, 10, 11, 12], dtype=numpy.int32).reshape(3, 2)
+    expected = (
+        "\n".join(
+            [
+                str((a @ b).tolist()),
+                str((a @ c64).dtype),
+                str((f @ g).tolist()),
+                str((f32 @ g32).tolist()),
+                str((f32 @ g32).dtype),
+                str((a @ f).dtype),
+                str((big @ ones).tolist()),
+                str((r @ s).tolist()),
+                str((r @ s).reshape(4).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_matmul.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3, 4]).reshape([2, 2])",
+                "    b = np.array('int32', [5, 6, 7, 8]).reshape([2, 2])",
+                "    print((a @ b).tolist())",
+                "    c = np.array('int64', [1, 2, 3, 4]).reshape([2, 2])",
+                "    print((a @ c).dtype)",
+                "    f = np.array('float64', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])",
+                "    g = np.array('float64', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])",
+                "    print((f @ g).tolist())",
+                "    f32 = np.array('float32', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])",
+                "    g32 = np.array('float32', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])",
+                "    print((f32 @ g32).tolist())",
+                "    print((f32 @ g32).dtype)",
+                "    print((a @ f).dtype)",
+                "    big = np.array('int32', [2147483647, 2147483647]).reshape([1, 2])",
+                "    print((big @ np.array('int32', [1, 1]).reshape([2, 1])).tolist())",
+                "    r = np.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3])",
+                "    s = np.array('int32', [7, 8, 9, 10, 11, 12]).reshape([3, 2])",
+                "    print((r @ s).tolist())",
+                "    print((r @ s).reshape([4]).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_matmul_fences() -> None:
+    """The non-2-D forms numpy supports stay fenced at compile time, and
+    the scalar operand spells the type fence."""
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0, 2.0])",
+                "    b = np.array('float64', [1.0, 2.0])",
+                "    print((a @ b).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS2004",
+        "2-D product",
+    )
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0, 2.0, 3.0, 4.0]).reshape([2, 2])",
+                "    print((a @ 2).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS1003",
+        "two arrays",
+    )
