@@ -1,7 +1,7 @@
 /* argparse: the script subset of the command-line parser.
 
 The parser holds its registered options as a list of encoded spec strings.
-Each spec is `dest|action|const|default|flags|required|slot|nargs`: the fields never hold a `|`
+Each spec is `dest|action|const|default|flags|required|slot|nargs|metavar`: the fields never hold a `|`
 because dest is a Python identifier and action and const come from a closed
 set. `flags` is the comma-separated list of option spellings (empty for positional
 arguments), `required` is "1" or "0", `slot` is the index of the namespace field
@@ -104,7 +104,7 @@ static int ps_arg_split(char *spec, char **out, int max) {
     return count;
 }
 
-#define PS_ARG_PARTS 8
+#define PS_ARG_PARTS 9
 #define PS_ARG_RS '\x1e'
 
 /* Does `token` spell one of the comma-separated option names? */
@@ -356,8 +356,9 @@ static void ps_arg_error(PsArgCtx *ctx, PsArgLevel level, const char *fmt, ...) 
 
 /* The label CPython prints for an argument: `-n/--name` for an option, the dest
    for a positional. The caller frees it. */
-static char *ps_arg_label(const char *flags, const char *dest) {
-    char *label = ps_arg_dup((int64_t)strlen(flags && *flags ? flags : dest), flags && *flags ? flags : dest);
+static char *ps_arg_label(const char *flags, const char *dest, const char *metavar) {
+    const char *name = flags && *flags ? flags : (*metavar ? metavar : dest);
+    char *label = ps_arg_dup((int64_t)strlen(name), name);
     for (char *c = label; flags && *flags && *c; c++) {
         if (*c == ',') {
             *c = '/';
@@ -378,6 +379,7 @@ typedef struct {
     char *cnst;
     char *dflt;
     char *flags;
+    char *metavar;
     int64_t slot;
     int64_t kind;
     int64_t offset;
@@ -404,6 +406,7 @@ static void ps_arg_row_load(PsArgCtx *ctx, PsSeq *specs, int64_t i, PsArgRow *ro
     row->cnst = parts[2];
     row->dflt = parts[3];
     row->flags = parts[4];
+    row->metavar = parts[8];
     row->required = strcmp(parts[5], "1") == 0;
     row->slot = parts[6][0] ? atoll(parts[6]) : i;
     row->kind = ps_arg_kind(ctx->kinds, row->slot);
@@ -892,7 +895,7 @@ static int64_t ps_arg_consume_optional(PsArgLv *lv, int64_t start) {
     }
     PsArgRow *row = &lv->rows[r];
     lv->seen[r] = 1;
-    char *label = ps_arg_label(row->flags, row->dest);
+    char *label = ps_arg_label(row->flags, row->dest, row->metavar);
     const char *inline_value = lv->inl[start];
     if (inline_value != NULL) {
         if (!row->takes_value) {
@@ -1149,7 +1152,7 @@ static void ps_arg_level(PsArgCtx *ctx, PsArgParser *parser, const char *path, c
             labels[0] = ps_arg_subs_label(parser, lv.header);
         }
         if (i < lv.nrows && lv.rows[i].required && !lv.seen[i]) {
-            labels[1] = ps_arg_label(lv.rows[i].flags, lv.rows[i].dest);
+            labels[1] = ps_arg_label(lv.rows[i].flags, lv.rows[i].dest, lv.rows[i].metavar);
         }
         for (int k = 0; k < 2; k++) {
             if (labels[k] == NULL) {
