@@ -312,3 +312,37 @@ def test_open_newline_translating_spelling_fences() -> None:
         "PS2001",
         "translation is not lowered",
     )
+
+
+def test_bytes_constructor_shapes_match_cpython(tmp_path: Path) -> None:
+    # bytes(list-of-int) range-checks each element, bytes(n) zero-fills,
+    # bytes(str, encoding) is the utf-8 bytes the str already carries.
+    _oracle(
+        tmp_path,
+        "bytesctor.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    b: bytes = bytes([255, 0, 16])",
+                "    print(len(b), b[0], b[2])",
+                "    print(b.hex())",
+                "    c: bytes = bytes(4)",
+                "    print(len(c), c[0])",
+                '    print(bytes("hola ñ", encoding="utf-8").hex())',
+                '    print(bytes("ab", "utf8").hex())',
+                "    print(len(bytes()))",
+                "    try:",
+                "        bytes([256])",
+                '        print("no raise")',
+                "    except ValueError:",
+                '        print("range-raised")',
+                "    try:",
+                "        bytes(-3)",
+                '        print("no raise 2")',
+                "    except ValueError:",
+                '        print("count-raised")',
+                "    return 0",
+                "",
+            ]
+        ),
+    )
