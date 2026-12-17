@@ -316,3 +316,17 @@ def test_split_maxsplit_keyword_byte_identical(tmp_path: Path) -> None:
             'print(s.split(","))',
         ],
     )
+
+
+def test_splitlines_keepends_keyword_byte_identical(tmp_path: Path) -> None:
+    # splitlines(keepends=True) reorders into the positional bool slot;
+    # the \r, \n and \r\n line boundaries all keep their ends.
+    _diff(
+        tmp_path,
+        "slkw.py",
+        [
+            'print("a\\nb\\n".splitlines(keepends=True))',
+            'print("a\\nb".splitlines(keepends=False))',
+            'print("x\\ry\\r\\nz".splitlines(keepends=True))',
+        ],
+    )

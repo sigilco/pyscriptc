@@ -451,6 +451,16 @@ class CallAttrMixin:
         kind = receiver["type"]["kind"]
         if kind in {"str", "bytes", "int", "float"}:
             attr = node.func.attr
+            if attr == "splitlines" and node.keywords:
+                # splitlines(keepends=True) reorders into the positional bool
+                # the lowering already carries.
+                if node.args or len(node.keywords) != 1 or node.keywords[0].arg != "keepends":
+                    self.fail(node, "PS2003", f"{kind}.splitlines accepts only keepends=")
+                rewritten = ast.copy_location(
+                    ast.Call(func=node.func, args=[node.keywords[0].value], keywords=[]), node
+                )
+                ast.fix_missing_locations(rewritten)
+                return self._expr(rewritten, expect)
             if attr in {"split", "rsplit"} and node.keywords:
                 # split(sep, maxsplit): the keyword spellings reorder into the
                 # positional slots the lowering already carries. `maxsplit`
