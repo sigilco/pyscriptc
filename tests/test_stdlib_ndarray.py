@@ -1481,7 +1481,10 @@ def test_tanh_fenced_over_the_ulp_water() -> None:
     # (issue #2104), so it stays outside the subset until the oracle
     # implementations land - the divergence surfaces at compile time.
     _fence(
-        "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    print(np.tanh(np.array('float64', [1.0])).tolist())\n    return 0\n",
+        (
+            "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n"
+            "    print(np.tanh(np.array('float64', [1.0])).tolist())\n    return 0\n"
+        ),
         "PS2001",
         "pyscriptc_ndarray",
     )
