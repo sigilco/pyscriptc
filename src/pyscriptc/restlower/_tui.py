@@ -1,4 +1,8 @@
-"""tui terminal lowering (issue #1865).
+"""_tui terminal lowering (issue #1865).
+
+The seam is `_tui`, private by convention: the public `tui` package lives in
+packaging/tui as real python importing this seam, so applications write
+against library code and the intrinsics stay an implementation detail.
 
 The immediate-mode terminal library lowers its POSIX seam to the runtime
 intrinsics in `runtime/ps_tui.c`: raw mode, screen size and key reads. The
@@ -24,14 +28,14 @@ def _tui_call(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
 ) -> dict[str, Any]:
     if attr not in _SUBSET:
-        lo.fail(node, "PS2001", f"tui.{attr} is not in the lowered subset of tui")
+        lo.fail(node, "PS2001", f"_tui.{attr} is not in the lowered subset of _tui")
     lo._reject_keywords(node)
     if attr == "poll_key":
         if len(node.args) != 1:
-            lo.fail(node, "PS2003", "tui.poll_key expects 1 argument(s)")
+            lo.fail(node, "PS2003", "_tui.poll_key expects 1 argument(s)")
         ms = lo._expr(node.args[0])
-        return _mod_call("tui", attr, [ms], _t_leaf("int"), span) | {"symbol": "ps_tui_poll_key"}
+        return _mod_call("_tui", attr, [ms], _t_leaf("int"), span) | {"symbol": "ps_tui_poll_key"}
     if len(node.args) != 0:
-        lo.fail(node, "PS2003", f"tui.{attr} expects 0 argument(s)")
+        lo.fail(node, "PS2003", f"_tui.{attr} expects 0 argument(s)")
     typ = _t_leaf("int") if attr in _INT_ROWS else _t_leaf("none")
-    return _mod_call("tui", attr, [], typ, span) | {"symbol": "ps_tui_" + attr}
+    return _mod_call("_tui", attr, [], typ, span) | {"symbol": "ps_tui_" + attr}

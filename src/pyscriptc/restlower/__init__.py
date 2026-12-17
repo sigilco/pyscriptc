@@ -252,7 +252,7 @@ _MODULES_AFTER_SPEC: dict[str, Handler] = {
     "copy": lambda lo, node, span, expect, attr: _copy_call(lo, node, span, attr),
     "tomllib": lambda lo, node, span, expect, attr: _tomllib_call(lo, node, span, expect, attr),
     "dotenv": lambda lo, node, span, expect, attr: _dotenv_call(lo, node, span, expect, attr),
-    "tui": lambda lo, node, span, expect, attr: _tui_call(lo, node, span, expect, attr),
+    "_tui": lambda lo, node, span, expect, attr: _tui_call(lo, node, span, expect, attr),
     "email": lambda lo, node, span, expect, attr: _email_call(lo, node, span, attr),
     "yaml": lambda lo, node, span, expect, attr: _yaml_call(lo, node, span, expect, attr),
     "urllib.request": lambda lo, node, span, expect, attr: _urllib_request_call(lo, node, span, expect, attr),

@@ -30,7 +30,7 @@ from tests.test_gates import run_cli, write_case
 # follow-up.
 pytestmark = pytest.mark.skipif(_sys.platform == "darwin", reason="pty behavioral harness hangs on macOS runners")
 
-DEMO = """import tui
+DEMO = """import _tui
 import sys
 
 K_UP = 1000
@@ -79,14 +79,14 @@ def render_diff(lines: list[str], prev: list[str], width: int) -> list[str]:
 
 
 def main() -> None:
-    width: int = tui.width()
+    width: int = _tui.width()
     count: int = 0
     running: bool = True
-    tui.enter_raw()
+    _tui.enter_raw()
     sys.stdout.write("\\x1b[?1049h")
     prev: list[str] = render_first(view(count), width)
     while running:
-        key: int = tui.read_key()
+        key: int = _tui.read_key()
         if key == 113:
             running = False
         elif key == K_UP:
@@ -95,7 +95,7 @@ def main() -> None:
             count -= 1
         prev = render_diff(view(count), prev, width)
     sys.stdout.write("\\x1b[?1049l")
-    tui.exit_raw()
+    _tui.exit_raw()
     print("final count:", count)
 
 
@@ -178,7 +178,7 @@ def test_pty_down_key_and_printable_passthrough(tmp_path: Path) -> None:
 
 POLL_DEMO = """
 import sys
-import tui
+import _tui
 
 K_UP: int = 1000
 
@@ -187,16 +187,16 @@ def main() -> None:
     ticks: int = 0
     ups: int = 0
     running: bool = True
-    tui.enter_raw()
+    _tui.enter_raw()
     while running and ticks < 400:
-        key: int = tui.poll_key(10)
+        key: int = _tui.poll_key(10)
         if key == 0:
             ticks += 1
         elif key == 113:
             running = False
         elif key == K_UP:
             ups += 1
-    tui.exit_raw()
+    _tui.exit_raw()
     print("ticks:", ticks, "ups:", ups)
 
 
@@ -241,7 +241,7 @@ def test_poll_key_times_out_and_interrupts(tmp_path: Path) -> None:
 
 
 def test_unknown_tui_attribute_fences(tmp_path: Path) -> None:
-    source = write_case(tmp_path, "badtui.py", "import tui\nprint(tui.fullscreen())\n")
+    source = write_case(tmp_path, "badtui.py", "import _tui\nprint(_tui.fullscreen())\n")
     proc = run_cli("compile", str(source), "--emit", "ir", "-o", os.devnull, "--skip-check")
     assert proc.returncode != 0
-    assert "tui.fullscreen is not in the lowered subset of tui" in proc.stderr
+    assert "_tui.fullscreen is not in the lowered subset of _tui" in proc.stderr
