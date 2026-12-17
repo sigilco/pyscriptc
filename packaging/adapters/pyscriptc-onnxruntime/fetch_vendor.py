@@ -19,7 +19,7 @@ PIN = {
     "version": "1.32.0",
     "linux-x64": {
         "url": "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz",
-        "sha256": "",
+        "sha256": "bb169b7e374731730d2ae406fb39de7be4b315f413a9132efe896261c31bb503",
     },
 }
 
@@ -52,10 +52,15 @@ def main() -> None:
     os.makedirs(libdir, exist_ok=True)
     os.makedirs(incdir, exist_ok=True)
     for name in os.listdir(os.path.join(root, "lib")):
-        if name.startswith("libonnxruntime"):
-            shutil.copy2(os.path.join(root, "lib", name), os.path.join(libdir, name))
+        src = os.path.join(root, "lib", name)
+        if name.startswith("libonnxruntime") and os.path.isfile(src):
+            shutil.copy2(src, os.path.join(libdir, name))
     for name in os.listdir(os.path.join(root, "include")):
-        shutil.copy2(os.path.join(root, "include", name), os.path.join(incdir, name))
+        src = os.path.join(root, "include", name)
+        if os.path.isdir(src):
+            shutil.copytree(src, os.path.join(incdir, name), dirs_exist_ok=True)
+        else:
+            shutil.copy2(src, os.path.join(incdir, name))
     shutil.rmtree(tmp)
     os.unlink(tgz)
     print("vendored onnxruntime", PIN["version"])
