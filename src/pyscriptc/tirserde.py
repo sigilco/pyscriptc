@@ -785,8 +785,8 @@ def _b_call(d: Any, span: Any, typ: Any, flags: int) -> Any:
 
 
 def _b_cast(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    # The omitted-default spelling (restlower/_urllib.py) leaves the op key
-    # out; cast("") writes it back omitted, so the round trip is lossless.
+    # Tolerate historical artifacts that omit the op key; a cast written
+    # without one reads back as the empty spelling, so the round trip is lossless.
     return cast(d.get("op", ""), dict_to_node(d["value"]), typ, span)
 
 
