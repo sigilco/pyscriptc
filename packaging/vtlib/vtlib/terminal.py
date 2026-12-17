@@ -298,13 +298,14 @@ class Terminal:
         # cell through _blank/_idx - the per-cell method calls were over half
         # the feed time of a scrolling workload (issue #1947).
         base: int = self.rowmap[y] * self.cols
-        bg: int = self.cur_bg
-        for x in range(x0, x1):
-            i: int = base + x
-            self.chars[i] = " "
-            self.fgs[i] = _DEFAULT_FG
-            self.bgs[i] = bg
-            self.attrs[i] = 0
+        width: int = x1 - x0
+        # Slice writes are the memmove-class bulk operation in both worlds:
+        # the interpreted list assignment copies at C speed, and the
+        # compiled lowering never touches per-element dispatch.
+        self.chars[base + x0 : base + x1] = [" "] * width
+        self.fgs[base + x0 : base + x1] = [_DEFAULT_FG] * width
+        self.bgs[base + x0 : base + x1] = [self.cur_bg] * width
+        self.attrs[base + x0 : base + x1] = [0] * width
         self._touch(y)
 
     # -- control events ----------------------------------------------
@@ -444,11 +445,14 @@ class Terminal:
             self.sb_head = (self.sb_head + 1) % self.sb_cap
         src: int = phys * self.cols
         dst: int = slot * self.cols
-        for x in range(self.cols):
-            self.sb_chars[dst + x] = self.chars[src + x]
-            self.sb_fgs[dst + x] = self.fgs[src + x]
-            self.sb_bgs[dst + x] = self.bgs[src + x]
-            self.sb_attrs[dst + x] = self.attrs[src + x]
+        end_src: int = src + self.cols
+        end_dst: int = dst + self.cols
+        # Slice copies: the row handoff is four memmove-class operations
+        # instead of a per-cell python loop (issue #1947).
+        self.sb_chars[dst:end_dst] = self.chars[src:end_src]
+        self.sb_fgs[dst:end_dst] = self.fgs[src:end_src]
+        self.sb_bgs[dst:end_dst] = self.bgs[src:end_src]
+        self.sb_attrs[dst:end_dst] = self.attrs[src:end_src]
 
     def scrollback_rows(self) -> int:
         """Rows of scrollback currently stored; 0 when capture is off."""
