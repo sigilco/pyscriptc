@@ -777,9 +777,24 @@ def facts_to_ir(facts: TypeFacts, classes: dict[str, Any] | None = None) -> dict
             return None
         if not optional:
             return base
+        name: str = f"opt_{_slug(base)}"
+        if classes is not None and name not in classes:
+            # The annotation path (`lower/_annotations._opt_type`) registers
+            # this exact shape the first time `T | None` is spelled. The
+            # bridge's inference-derived optionals must land in the same
+            # table or emission cannot lay out the box.
+            classes[name] = {
+                "fields": [
+                    {"name": "_tag", "type": {"kind": "bool"}},
+                    {"name": "_val", "type": base},
+                ],
+                "methods": {},
+                "synthetic": True,
+                "optional": True,
+            }
         out_opt: dict[str, Any] = {}
         out_opt["kind"] = "class"
-        out_opt["name"] = f"__opt_{_slug(base)}"
+        out_opt["name"] = name
         out_opt["label"] = _label(base) + " | None"
         out_opt["optional"] = True
         out_opt["elem"] = base
