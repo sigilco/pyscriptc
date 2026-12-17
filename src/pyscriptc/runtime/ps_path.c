@@ -337,7 +337,7 @@ void ps_os_rename(int64_t an, const char *a, int64_t bn, const char *b) {
     }
 }
 
-void ps_os_makedirs(int64_t n, const char *s) {
+static void ps_makedirs_impl(int64_t n, const char *s, int64_t exist_ok) {
     char *text = ps_cstr(n, s);
     int64_t i;
     for (i = 1; i <= n; i++) {
@@ -358,8 +358,14 @@ void ps_os_makedirs(int64_t n, const char *s) {
         text[i] = '\0';
         rc = ps_mkdir(text, 0755);
         if (rc != 0 && errno == EEXIST && i == n) {
-            free(text);
-            ps_raise_cstr(PS_FILEEXISTSERROR, "File exists");
+            /* exist_ok suppresses exactly the existing-directory case: the
+               leaf being a file still raises FileExistsError, like CPython. */
+            struct stat st;
+            int is_dir = stat(text, &st) == 0 && S_ISDIR(st.st_mode);
+            if (!(exist_ok && is_dir)) {
+                free(text);
+                ps_raise_cstr(PS_FILEEXISTSERROR, "File exists");
+            }
         }
         if (rc != 0 && errno != EEXIST) {
             int err = errno;
@@ -375,6 +381,14 @@ void ps_os_makedirs(int64_t n, const char *s) {
         text[i] = save;
     }
     free(text);
+}
+
+void ps_os_makedirs(int64_t n, const char *s) {
+    ps_makedirs_impl(n, s, 0);
+}
+
+void ps_os_makedirs_ok(int64_t n, const char *s, int64_t exist_ok) {
+    ps_makedirs_impl(n, s, exist_ok);
 }
 
 /* os.environ values decode UTF-8 (S6). The OS gives bytes; one that is not
