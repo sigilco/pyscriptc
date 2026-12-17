@@ -362,6 +362,32 @@ static void ps_island_init(void) {
                     PyObject *res = PyObject_CallMethod(site, "addsitedir", "s", bundle_site);
                     Py_XDECREF(res);
                     PyErr_Clear();
+                    /* Issue #2056: addsitedir appends, so the bundle's locked
+                       dependencies sat behind every host PYTHONPATH entry and a
+                       host-installed copy of a locked package shadowed the
+                       staged bytes - the lock verified at staging time and
+                       unenforced at run time. The bundle site is the artifact's
+                       own dependency closure: move it ahead of every inherited
+                       entry (the "" cwd insert below still lands in front of
+                       it, matching python's script-dir-first ordering). */
+                    PyObject *path_list = PyObject_GetAttrString(sys, "path");
+                    if (path_list != NULL && PyList_Check(path_list)) {
+                        PyObject *want = PyUnicode_DecodeFSDefault(bundle_site);
+                        if (want != NULL) {
+                            Py_ssize_t plen = PyList_Size(path_list);
+                            for (Py_ssize_t pi = plen - 1; pi >= 0; pi--) {
+                                PyObject *entry = PyList_GetItem(path_list, pi);
+                                if (entry != NULL && PyUnicode_Check(entry) &&
+                                    PyUnicode_Compare(entry, want) == 0) {
+                                    PyList_SetSlice(path_list, pi, pi + 1, NULL);
+                                }
+                            }
+                            PyList_Insert(path_list, 0, want);
+                            Py_DECREF(want);
+                        }
+                        Py_DECREF(path_list);
+                    }
+                    PyErr_Clear();
                 }
             }
         }
