@@ -91,3 +91,16 @@ def test_dict_union_operator(tmp_path):
     )
     out, _, rc = compile_and_run(tmp_path, "dunion", src)
     assert rc == 0 and out == b"1 2 99 3\n2 2 10\na\nshared\nb\n"
+
+
+def test_dict_copy_method(tmp_path):
+    # dict.copy() is the one-source splat: the copy is a fresh dict, the
+    # original does not see the copy's writes.
+    src = (
+        'd: dict[str, int] = {"a": 1}\n'
+        "e: dict[str, int] = d.copy()\n"
+        'e["b"] = 2\n'
+        'print(d["a"], len(d), len(e), e["b"])\n'
+    )
+    out, _, rc = compile_and_run(tmp_path, "dcopy", src)
+    assert rc == 0 and out == b"1 1 2 2\n"

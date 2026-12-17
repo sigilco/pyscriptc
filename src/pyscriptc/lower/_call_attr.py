@@ -766,6 +766,16 @@ class CallAttrMixin:
             return self._synth_call(node, span, receiver)
         if kind == "class" and synth_method(receiver["type"]["name"], node.func.attr) is not None:
             return self._synth_call(node, span, receiver)
+        if kind == "dict" and node.func.attr == "copy":
+            # dict.copy() is the one-source splat: a fresh dict with every
+            # entry applied, the shallow copy CPython spells. The receiver
+            # appears once in the display exactly like the call evaluates it
+            # once, so the rewrite keeps the evaluation count.
+            if node.args or node.keywords:
+                self.fail(node, "PS2003", "dict.copy expects 0 argument(s)")
+            display = ast.copy_location(ast.Dict(keys=[None], values=[node.func.value]), node)
+            ast.fix_missing_locations(display)
+            return self._expr(display, expect)
         if kind == "dict" and node.func.attr == "keys":
             return self._dict_keys(node, span, receiver)
         if kind == "dict" and node.func.attr == "get" and len(node.args) in {1, 2} and not node.keywords:
