@@ -1721,3 +1721,67 @@ def test_bitwise_operators_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_nan_to_num_and_angle_conversions_match_numpy(tmp_path: Path) -> None:
+    """nan_to_num and the degree conversions byte-match numpy:
+    comparisons and constants on one side, a single multiplication
+    rounding on the other - exact unconditionally. The replacements are
+    zero for nan and the width's extrema for the infinities; the integer
+    arrays pass through unchanged; deg2rad floats the integers and keeps
+    the float32 width."""
+    numpy = pytest.importorskip("numpy")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0]))
+        inf = numpy.array([1.0, -1.0]) / numpy.array([0.0, 0.0])
+        f32zz = numpy.array([1.0, 0.0], dtype=numpy.float32) / numpy.array([1.0, 1.0], dtype=numpy.float32)
+    x = numpy.concatenate([lg, inf])
+    ii = numpy.array([1, 2], dtype=numpy.int32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.nan_to_num(x).tolist()),
+                str(numpy.nan_to_num(f32zz).tolist()),
+                str(numpy.nan_to_num(f32zz).dtype),
+                str(numpy.nan_to_num(ii).tolist()),
+                str(numpy.nan_to_num(ii).dtype),
+                str(numpy.deg2rad(numpy.array([180.0, 90.0])).tolist()),
+                str(numpy.rad2deg(numpy.array([numpy.pi, 1.0])).tolist()),
+                str(numpy.deg2rad(numpy.array([180], dtype=numpy.int32)).dtype),
+                str(numpy.deg2rad(numpy.array([180, 90], dtype=numpy.int32)).tolist()),
+                str(numpy.deg2rad(numpy.array([180.0, 90.0], dtype=numpy.float32)).dtype),
+                str(numpy.deg2rad(numpy.array([180.0, 90.0], dtype=numpy.float32)).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_nanconv.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0]))",
+                "    inf = np.array('float64', [1.0, -1.0]) / np.array('float64', [0.0, 0.0])",
+                "    x = np.concatenate([lg, inf])",
+                "    print(np.nan_to_num(x).tolist())",
+                "    f32 = np.array('float32', [1.0, 0.0])",
+                "    zz = f32 / np.array('float32', [1.0, 1.0])",
+                "    print(np.nan_to_num(zz).tolist())",
+                "    print(np.nan_to_num(zz).dtype)",
+                "    print(np.nan_to_num(np.array('int32', [1, 2])).tolist())",
+                "    print(np.nan_to_num(np.array('int32', [1, 2])).dtype)",
+                "    print(np.deg2rad(np.array('float64', [180.0, 90.0])).tolist())",
+                "    print(np.rad2deg(np.array('float64', [3.141592653589793, 1.0])).tolist())",
+                "    print(np.deg2rad(np.array('int32', [180])).dtype)",
+                "    print(np.deg2rad(np.array('int32', [180, 90])).tolist())",
+                "    print(np.deg2rad(np.array('float32', [180.0, 90.0])).dtype)",
+                "    print(np.deg2rad(np.array('float32', [180.0, 90.0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

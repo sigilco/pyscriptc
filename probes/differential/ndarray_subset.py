@@ -183,3 +183,10 @@ pj = np.array("int32", [1, 1, 3, 1])
 print((pi & pj).tolist())
 print((pi**pj).tolist())
 print((~pmask).tolist())
+
+# nan_to_num and the angle conversions: comparisons and constants, or a
+# single multiplication rounding - exact unconditionally.
+pinf = np.array("float64", [1.0, -1.0]) / np.array("float64", [0.0, 0.0])
+print(np.nan_to_num(pinf).tolist())
+print(np.deg2rad(np.array("float64", [180.0, 90.0])).tolist())
+print(np.deg2rad(np.array("float32", [180.0])).tolist())

@@ -525,3 +525,16 @@ name = "invert_mask"
 expr = "(~(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5, 1.5, 1.5]))).tolist()"
 expected = "[True, False, False]"
 compare = "stdout"
+
+# nan_to_num and the angle conversions: exact unconditionally.
+[[case]]
+name = "nan_to_num_extrema"
+expr = "pyscriptc_ndarray.nan_to_num(pyscriptc_ndarray.array('float64', [1.0, -1.0]) / pyscriptc_ndarray.array('float64', [0.0, 0.0])).tolist()"
+expected = "[1.7976931348623157e+308, -1.7976931348623157e+308]"
+compare = "stdout"
+
+[[case]]
+name = "deg2rad_halfturn"
+expr = "pyscriptc_ndarray.deg2rad(pyscriptc_ndarray.array('float64', [180.0])).tolist()"
+expected = "[3.141592653589793]"
+compare = "stdout"

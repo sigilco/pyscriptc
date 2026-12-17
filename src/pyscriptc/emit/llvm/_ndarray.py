@@ -180,6 +180,8 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_logical_not", "ps_nd_bitwise_not"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_nan_to_num", "ps_nd_deg2rad", "ps_nd_rad2deg"}:
+            return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {"ps_nd_eq", "ps_nd_ne", "ps_nd_lt", "ps_nd_le", "ps_nd_gt", "ps_nd_ge"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {
