@@ -219,6 +219,23 @@ def _ndarray_call(
         if not _is_nd(recv["type"]):
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
         return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
+    if attr == "nan_to_num":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.nan_to_num expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.nan_to_num argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], recv["type"], "ps_nd_nan_to_num", span)
+    if attr in {"deg2rad", "rad2deg"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        dtype = _dtype_of(recv["type"])
+        out_dtype = "float32" if dtype == "float32" else "float64"
+        out = _nd_type(out_dtype, _ndim_of(recv["type"]))
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr in {"logical_and", "logical_or", "logical_xor"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")

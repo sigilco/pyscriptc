@@ -750,6 +750,74 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* `nan_to_num`: the nan and the infinities replaced by zero and the
+   width's extrema - comparisons and constants, exact unconditionally.
+   The integer arrays pass through unchanged. */
+PsNd *ps_nd_nan_to_num(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_new_like(a, a->dtype);
+    if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64 || a->dtype == PS_ND_BOOL) {
+        memcpy(out->data, a->data, (size_t)(count * ps_nd_width(a->dtype)));
+        return out;
+    }
+    if (a->dtype == PS_ND_FLOAT32) {
+        float hi = 3.4028234663852886e+38f;
+        for (i = 0; i < count; i++) {
+            float v = ((float *)a->data)[i];
+            float r = v;
+            if (isnan((double)v)) {
+                r = 0.0f;
+            } else if (isinf((double)v)) {
+                r = v > 0 ? hi : -hi;
+            }
+            ((float *)out->data)[i] = r;
+        }
+    } else {
+        double hi = 1.7976931348623157e+308;
+        for (i = 0; i < count; i++) {
+            double v = ((double *)a->data)[i];
+            double r = v;
+            if (isnan(v)) {
+                r = 0.0;
+            } else if (isinf(v)) {
+                r = v > 0 ? hi : -hi;
+            }
+            ((double *)out->data)[i] = r;
+        }
+    }
+    return out;
+}
+
+/* `deg2rad` / `rad2deg`: one multiplication by the pi conversion
+   constant - a single rounding, exact in every case. The integer
+   arrays float to float64, the float32 arrays compute in their width. */
+static PsNd *ps_nd_angle_scale(PsNd *a, int64_t which) {
+    int64_t count = a->count;
+    int64_t i;
+    int64_t is32 = a->dtype == PS_ND_FLOAT32;
+    int64_t out_dtype = is32 ? PS_ND_FLOAT32 : PS_ND_FLOAT64;
+    PsNd *out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double v = ps_nd_get(a, i);
+        double r;
+        if (is32) {
+            float f = (float)v;
+            float k = which == 0 ? 0.017453292519943295f : 57.29577951308232f;
+            r = (double)(f * k);
+        } else {
+            double k = which == 0 ? 0.017453292519943295 : 57.29577951308232;
+            r = v * k;
+        }
+        ps_nd_set(out, i, r);
+    }
+    return out;
+}
+
+PsNd *ps_nd_deg2rad(PsNd *a) { return ps_nd_angle_scale(a, 0); }
+PsNd *ps_nd_rad2deg(PsNd *a) { return ps_nd_angle_scale(a, 1); }
+
 /* The logical family: truth tests over any dtype - nonzero reads true,
    nan counts, being nonzero - and the result is always a bool array. */
 static PsNd *ps_nd_logical_binary(PsNd *left, PsNd *right, int64_t which) {
