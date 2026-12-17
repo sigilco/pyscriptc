@@ -384,51 +384,56 @@ static void ps_sha256_blocks_x86_ni(uint32_t st[8], const uint8_t *data, size_t 
         MSG3 = _mm_loadu_si128((const __m128i *)(data + 48));
         MSG3 = _mm_shuffle_epi8(MSG3, MASK);
         PS_X86_RNDS4(MSG3, 12);
-        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
 
+        /* The schedule step of every group reads the ORIGINAL lanes of the
+           register two positions ahead through the alignr, so the msg1
+           partial update of that register must wait until the schedule step
+           has consumed it. Hoisting the msg1 above the SCHED - as this loop
+           originally did - fed the partially-updated lanes into every w[i-7]
+           gather and corrupted the whole schedule from the first block.
+           Issue #1990. */
         PS_X86_SCHED(MSG0, MSG1, MSG2, MSG3);
+        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
         PS_X86_RNDS4(MSG0, 16);
-        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
 
         PS_X86_SCHED(MSG1, MSG2, MSG3, MSG0);
+        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
         PS_X86_RNDS4(MSG1, 20);
-        MSG0 = _mm_sha256msg1_epu32(MSG0, MSG1);
 
         PS_X86_SCHED(MSG2, MSG3, MSG0, MSG1);
+        MSG0 = _mm_sha256msg1_epu32(MSG0, MSG1);
         PS_X86_RNDS4(MSG2, 24);
-        MSG1 = _mm_sha256msg1_epu32(MSG1, MSG2);
 
         PS_X86_SCHED(MSG3, MSG0, MSG1, MSG2);
+        MSG1 = _mm_sha256msg1_epu32(MSG1, MSG2);
         PS_X86_RNDS4(MSG3, 28);
-        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
 
         PS_X86_SCHED(MSG0, MSG1, MSG2, MSG3);
+        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
         PS_X86_RNDS4(MSG0, 32);
-        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
 
         PS_X86_SCHED(MSG1, MSG2, MSG3, MSG0);
+        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
         PS_X86_RNDS4(MSG1, 36);
-        MSG0 = _mm_sha256msg1_epu32(MSG0, MSG1);
 
         PS_X86_SCHED(MSG2, MSG3, MSG0, MSG1);
+        MSG0 = _mm_sha256msg1_epu32(MSG0, MSG1);
         PS_X86_RNDS4(MSG2, 40);
-        MSG1 = _mm_sha256msg1_epu32(MSG1, MSG2);
 
         PS_X86_SCHED(MSG3, MSG0, MSG1, MSG2);
+        MSG1 = _mm_sha256msg1_epu32(MSG1, MSG2);
         PS_X86_RNDS4(MSG3, 44);
-        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
 
         PS_X86_SCHED(MSG0, MSG1, MSG2, MSG3);
+        MSG2 = _mm_sha256msg1_epu32(MSG2, MSG3);
         PS_X86_RNDS4(MSG0, 48);
-        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
 
         PS_X86_SCHED(MSG1, MSG2, MSG3, MSG0);
+        MSG3 = _mm_sha256msg1_epu32(MSG3, MSG0);
         PS_X86_RNDS4(MSG1, 52);
-        MSG0 = _mm_sha256msg1_epu32(MSG0, MSG1);
 
         PS_X86_SCHED(MSG2, MSG3, MSG0, MSG1);
         PS_X86_RNDS4(MSG2, 56);
-        MSG1 = _mm_sha256msg1_epu32(MSG1, MSG2);
 
         PS_X86_SCHED(MSG3, MSG0, MSG1, MSG2);
         PS_X86_RNDS4(MSG3, 60);
@@ -478,16 +483,13 @@ static void ps_sha_init_dispatch(void) {
     }
 #endif
 #elif defined(PS_HASH_X86_64)
-    /* The x86 SHA-NI block function is disabled: the network receipt lane
-       (the only fleet coverage that executes on SHA-NI hardware - the dev
-       fleet has no SHA-NI and the unit shards are ARM) proved the digest
-       it computes is wrong, and the probe pinning PYSC_SHA_PORTABLE went
-       green the moment the hardware path stopped running. The audit found
-       the implementation structurally faithful to the canonical reference,
-       so the defect wants hardware to chase - until a SHA-NI-equipped
-       machine can run the vectors, correctness beats acceleration and
-       every x86 target takes the portable path. Issue #1990. */
-    (void)ps_sha256_blocks_x86_ni;
+    unsigned int eax = 0, ebx = 0, ecx = 0, edx = 0;
+    if (__get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx)) {
+        if (ebx & (1u << 29)) {
+            ps_sha256_blocks_active = ps_sha256_blocks_x86_ni;
+            return;
+        }
+    }
 #endif
     ps_sha256_blocks_active = ps_sha256_blocks_portable;
 }
