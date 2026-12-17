@@ -101,6 +101,8 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr", "ptr"])
         if symbol in {"ps_nd_sort", "ps_nd_argsort", "ps_nd_cumsum", "ps_nd_cumprod"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_isnan", "ps_nd_isinf", "ps_nd_isfinite"}:
+            return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {

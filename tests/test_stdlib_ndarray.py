@@ -1167,3 +1167,63 @@ def test_exact_unary_and_extrema_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_finite_predicates_match_numpy(tmp_path: Path) -> None:
+    """isnan/isinf/isfinite byte-match numpy: the float arrays answer
+    with the bit tests, the integer arrays answer the constant - integers
+    are never nan or infinite. Pure predicates, no floating-point water
+    at all."""
+    numpy = pytest.importorskip("numpy")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0, 2.0]))
+        inf = numpy.array([1.0, 2.0]) / numpy.array([0.0, 1.0])
+        zz = numpy.array([1.0, 2.0], dtype=numpy.float32) / numpy.array([0.0, 0.0], dtype=numpy.float32)
+    i = numpy.array([1, 2, 3], dtype=numpy.int32)
+    f32 = numpy.array([1.0, -0.0], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.isnan(lg).tolist()),
+                str(numpy.isfinite(lg).tolist()),
+                str(numpy.isinf(inf).tolist()),
+                str(numpy.isnan(inf).tolist()),
+                str(numpy.isnan(i).tolist()),
+                str(numpy.isfinite(i).tolist()),
+                str(numpy.isinf(i).tolist()),
+                str(numpy.isnan(lg).dtype),
+                str(numpy.isfinite(f32).tolist()),
+                str(numpy.isinf(zz).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_predicates.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0, 2.0]))",
+                "    print(np.isnan(lg).tolist())",
+                "    print(np.isfinite(lg).tolist())",
+                "    inf = np.array('float64', [1.0, 2.0]) / np.array('float64', [0.0, 1.0])",
+                "    print(np.isinf(inf).tolist())",
+                "    print(np.isnan(inf).tolist())",
+                "    i = np.array('int32', [1, 2, 3])",
+                "    print(np.isnan(i).tolist())",
+                "    print(np.isfinite(i).tolist())",
+                "    print(np.isinf(i).tolist())",
+                "    print(np.isnan(lg).dtype)",
+                "    f32 = np.array('float32', [1.0, -0.0])",
+                "    print(np.isfinite(f32).tolist())",
+                "    zz = np.array('float32', [1.0, 2.0]) / np.array('float32', [0.0, 0.0])",
+                "    print(np.isinf(zz).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

@@ -119,3 +119,9 @@ print(np.negative(ea).tolist())
 print(np.square(np.array("int32", [2147483647, -2147483648])).tolist())
 print(np.maximum(np.array("int32", [1, 5, 3]), np.array("int32", [2, 4, 6])).tolist())
 print(np.minimum(np.array("float64", [1.5, 2.5]), np.array("float64", [2.5, 1.5])).tolist())
+
+# The finite predicates: pure bit tests, exact unconditionally.
+plg = np.log(np.array("float64", [-1.0, 1.0, 2.0]))
+print(np.isnan(plg).tolist())
+print(np.isfinite(plg).tolist())
+print(np.isnan(np.array("int32", [1, 2])).tolist())

@@ -376,3 +376,16 @@ name = "minimum_float64"
 expr = "pyscriptc_ndarray.minimum(pyscriptc_ndarray.array('float64', [1.5, 2.5]), pyscriptc_ndarray.array('float64', [2.5, 1.5])).tolist()"
 expected = "[1.5, 1.5]"
 compare = "stdout"
+
+# The finite predicates: pure bit tests, unconditional.
+[[case]]
+name = "isnan_float64"
+expr = "pyscriptc_ndarray.isnan(pyscriptc_ndarray.log(pyscriptc_ndarray.array('float64', [-1.0, 1.0, 2.0]))).tolist()"
+expected = "[True, False, False]"
+compare = "stdout"
+
+[[case]]
+name = "isfinite_integer_constant"
+expr = "pyscriptc_ndarray.isfinite(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
+expected = "[True, True, True]"
+compare = "stdout"

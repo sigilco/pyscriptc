@@ -695,6 +695,36 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* `isnan` / `isinf` / `isfinite`: the bit-test predicates, a bool array
+   out. Integers are never nan or infinite, so their answer is the
+   constant array - exact against numpy in every case, no floating point
+   water at all. */
+static PsNd *ps_nd_predicate(PsNd *a, int64_t which) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_alloc(count, 1, PS_ND_BOOL, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double v = ps_nd_get(a, i);
+        uint8_t bit;
+        if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+            bit = which == 2 ? 1 : 0;
+        } else if (which == 0) {
+            bit = isnan(v) ? 1 : 0;
+        } else if (which == 1) {
+            bit = isinf(v) ? 1 : 0;
+        } else {
+            bit = isfinite(v) ? 1 : 0;
+        }
+        ((uint8_t *)out->data)[i] = bit;
+    }
+    return out;
+}
+
+PsNd *ps_nd_isnan(PsNd *a) { return ps_nd_predicate(a, 0); }
+PsNd *ps_nd_isinf(PsNd *a) { return ps_nd_predicate(a, 1); }
+PsNd *ps_nd_isfinite(PsNd *a) { return ps_nd_predicate(a, 2); }
+
 /* ------------------------------------------------------------------ */
 /* matmul                                                              */
 /* ------------------------------------------------------------------ */
