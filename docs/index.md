@@ -50,6 +50,7 @@ That prints `285`, the same value CPython returns, from a native binary.
 - [Examples](/examples/)
 - [The Python subset](/guide/python-subset/)
   - [Using libraries](/guide/libraries/)
+  - [Threads guide](/guide/threads/)
   - [Comparison with other tools](/guide/comparison/)
 - [CLI reference](/reference/cli/)
   - [Diagnostic codes](/reference/diagnostics/)
@@ -58,4 +59,5 @@ That prints `285`, the same value CPython returns, from a native binary.
   - [Browser playground](/reference/browser-playground/)
   - [The service framework](/reference/service-framework/)
   - [Direct WASM backend evaluation](/reference/wasm-backend-evaluation/)
+  - [Memory model](/reference/memory-model/)
   - [Stability and contracts](/reference/stability/)

@@ -1098,9 +1098,26 @@ static void ps_loop_drive(int32_t blocking) {
             }
         }
         if (ps_fd_wait_len > 0) {
-            PsPollFd polls[64];
+            /* The rows scale with the interest: truncating to a fixed stack
+               array meant the tasks parked past row 64 were never watched
+               and never fired - a silent deadlock at real connection counts
+               (#177). The buffer persists across drives, so the growth cost
+               is paid once. */
+            static PsPollFd *polls = NULL;
+            static int64_t polls_cap = 0;
+            if (ps_fd_wait_len > polls_cap) {
+                int64_t cap = polls_cap == 0 ? 64 : polls_cap;
+                while (cap < ps_fd_wait_len) {
+                    cap *= 2;
+                }
+                PsPollFd *grown = realloc(polls, (size_t)cap * sizeof(PsPollFd));
+                if (grown != NULL) {
+                    polls = grown;
+                    polls_cap = cap;
+                }
+            }
             int count = 0;
-            for (int64_t i = 0; i < ps_fd_wait_len && count < 64; i++) {
+            for (int64_t i = 0; i < ps_fd_wait_len && i < polls_cap; i++) {
                 if (ps_fd_waits[i].task == NULL) {
                     continue;
                 }
