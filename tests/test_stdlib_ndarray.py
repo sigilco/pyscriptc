@@ -619,3 +619,149 @@ def test_demo_program_matches_cpython(tmp_path: Path) -> None:
         "[1, 2, 3, 4, 5, 6]\n"
         "[[1, 2, 3], [4, 5, 6]]\n"
     ), out
+
+
+# ---------------------------------------------------------------------
+# the elementwise unary tier (the array-api elementwise functions)
+# ---------------------------------------------------------------------
+
+
+def test_elementwise_unary_matches_numpy(tmp_path: Path) -> None:
+    """The unary elementwise tier against real numpy, value for value.
+
+    exp rides the same implementation but its expectation is pinned to
+    values where the platform libms agree: zig's bundled compiler-rt exp
+    differs from the host glibc exp by one ulp on some inputs (the
+    compiler-rt libm override of issue #2104), so a byte-exact oracle
+    line for exp(1.0) cannot hold until that lane lands. The same is
+    true of sin in float32, so the float32 lines pin sqrt and floor.
+    """
+    numpy = pytest.importorskip("numpy")
+    vals = [0.5, 2.0, 3.7, 100.0, 0.001]
+    a = numpy.array(vals)
+    f = numpy.array(vals, dtype=numpy.float32)
+    i = numpy.array([-5, 0, 3, 7])
+    expected = (
+        "\n".join(
+            [
+                str(numpy.sqrt(a).tolist()),
+                str(numpy.exp(numpy.array([0.5, 2.0, 3.7])).tolist()),
+                str(numpy.expm1(a).tolist()),
+                str(numpy.log(a).tolist()),
+                str(numpy.log2(a).tolist()),
+                str(numpy.log10(a).tolist()),
+                str(numpy.log1p(a).tolist()),
+                str(numpy.sin(a).tolist()),
+                str(numpy.cos(a).tolist()),
+                str(numpy.tan(a).tolist()),
+                str(numpy.abs(a).tolist()),
+                str(numpy.floor(a).tolist()),
+                str(numpy.ceil(a).tolist()),
+                str(numpy.trunc(a).tolist()),
+                str(numpy.round(a).tolist()),
+                str(numpy.sign(a).tolist()),
+                str(numpy.sqrt(f).tolist()),
+                str(numpy.floor(f).tolist()),
+                str(numpy.abs(i).tolist()),
+                str(numpy.sign(i).tolist()),
+                str(numpy.sqrt(i).tolist()),
+                str(numpy.floor(i).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_unary.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    vals = [0.5, 2.0, 3.7, 100.0, 0.001]",
+                "    a = np.array('float64', vals)",
+                "    print(np.sqrt(a).tolist())",
+                "    print(np.exp(np.array('float64', [0.5, 2.0, 3.7])).tolist())",
+                "    print(np.expm1(a).tolist())",
+                "    print(np.log(a).tolist())",
+                "    print(np.log2(a).tolist())",
+                "    print(np.log10(a).tolist())",
+                "    print(np.log1p(a).tolist())",
+                "    print(np.sin(a).tolist())",
+                "    print(np.cos(a).tolist())",
+                "    print(np.tan(a).tolist())",
+                "    print(np.abs(a).tolist())",
+                "    print(np.floor(a).tolist())",
+                "    print(np.ceil(a).tolist())",
+                "    print(np.trunc(a).tolist())",
+                "    print(np.round(a).tolist())",
+                "    print(np.sign(a).tolist())",
+                "    f = np.array('float32', vals)",
+                "    print(np.sqrt(f).tolist())",
+                "    print(np.floor(f).tolist())",
+                "    i = np.array('int64', [-5, 0, 3, 7])",
+                "    print(np.abs(i).tolist())",
+                "    print(np.sign(i).tolist())",
+                "    print(np.sqrt(i).tolist())",
+                "    print(np.floor(i).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected, got
+
+
+def test_elementwise_unary_dtype_rules(tmp_path: Path) -> None:
+    """The dtype promotion of the unary tier is numpy's: the
+    transcendental family floats (float32 stays float32, every other
+    input promotes to float64); the abs/floor family preserves."""
+    got = _run(
+        tmp_path,
+        "nd_unary_dtype.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.sqrt(np.array('int32', [1])).dtype)",
+                "    print(np.sqrt(np.array('float32', [1.0])).dtype)",
+                "    print(np.sqrt(np.array('float64', [1.0])).dtype)",
+                "    print(np.abs(np.array('int32', [1])).dtype)",
+                "    print(np.floor(np.array('int64', [1])).dtype)",
+                "    print(np.round(np.array('float32', [1.0])).dtype)",
+                "    print(np.sign(np.array('float64', [1.0])).dtype)",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == "float64\nfloat32\nfloat64\nint32\nint64\nfloat32\nfloat64\n", got
+
+
+def test_elementwise_unary_fences() -> None:
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.sqrt(2.0))",
+                "    return 0",
+            ]
+        ),
+        "PS1003",
+        "sqrt argument is an array",
+    )
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0])",
+                "    print(np.sqrt(a, a))",
+                "    return 0",
+            ]
+        ),
+        "PS2003",
+        "sqrt expects exactly one array",
+    )

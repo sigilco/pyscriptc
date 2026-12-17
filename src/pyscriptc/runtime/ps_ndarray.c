@@ -270,6 +270,169 @@ PsNd *ps_nd_gt_f(PsNd *left, double s) { return ps_nd_binop_scalar(PS_ND_GT, lef
 PsNd *ps_nd_ge_f(PsNd *left, double s) { return ps_nd_binop_scalar(PS_ND_GE, left, s, 1); }
 
 /* ------------------------------------------------------------------ */
+/* the elementwise unary math (the array-api elementwise tier)         */
+/* ------------------------------------------------------------------ */
+
+/* One scalar of the float family, computed in the array's own width:
+   numpy evaluates a float32 array in float32, so the float path calls
+   the float libm spelling directly rather than narrowing a double
+   (the narrow of a double rounding is not the float rounding in the
+   last ulp). Domain edges follow numpy: no exceptions — sqrt of a
+   negative is nan, log of zero is -inf. */
+static double ps_nd_unary_float_op(int64_t op, double x, int64_t is32) {
+    if (is32) {
+        float f = (float)x;
+        switch (op) {
+        case PS_ND_U_SQRT:
+            return (double)sqrtf(f);
+        case PS_ND_U_EXP:
+            return (double)expf(f);
+        case PS_ND_U_EXPM1:
+            return (double)expm1f(f);
+        case PS_ND_U_LOG:
+            return (double)logf(f);
+        case PS_ND_U_LOG2:
+            return (double)log2f(f);
+        case PS_ND_U_LOG10:
+            return (double)log10f(f);
+        case PS_ND_U_LOG1P:
+            return (double)log1pf(f);
+        case PS_ND_U_SIN:
+            return (double)sinf(f);
+        case PS_ND_U_COS:
+            return (double)cosf(f);
+        default:
+            return (double)tanf(f);
+        }
+    }
+    switch (op) {
+    case PS_ND_U_SQRT:
+        return sqrt(x);
+    case PS_ND_U_EXP:
+        return exp(x);
+    case PS_ND_U_EXPM1:
+        return expm1(x);
+    case PS_ND_U_LOG:
+        return log(x);
+    case PS_ND_U_LOG2:
+        return log2(x);
+    case PS_ND_U_LOG10:
+        return log10(x);
+    case PS_ND_U_LOG1P:
+        return log1p(x);
+    case PS_ND_U_SIN:
+        return sin(x);
+    case PS_ND_U_COS:
+        return cos(x);
+    default:
+        return tan(x);
+    }
+}
+
+/* One scalar of the preserving family on a float input. */
+static double ps_nd_unary_preserving_float(int64_t op, double x, int64_t is32) {
+    if (is32) {
+        float f = (float)x;
+        switch (op) {
+        case PS_ND_U_ABS:
+            return (double)fabsf(f);
+        case PS_ND_U_SIGN:
+            return (double)(isnan(f) ? f : (f > 0.0f ? 1.0f : (f < 0.0f ? -1.0f : f)));
+        case PS_ND_U_FLOOR:
+            return (double)floorf(f);
+        case PS_ND_U_CEIL:
+            return (double)ceilf(f);
+        case PS_ND_U_TRUNC:
+            return (double)truncf(f);
+        default:
+            /* numpy's round is half-to-even, which is what rint computes
+               in the default rounding mode. */
+            return (double)rintf(f);
+        }
+    }
+    switch (op) {
+    case PS_ND_U_ABS:
+        return fabs(x);
+    case PS_ND_U_SIGN:
+        return isnan(x) ? x : (x > 0.0 ? 1.0 : (x < 0.0 ? -1.0 : x));
+    case PS_ND_U_FLOOR:
+        return floor(x);
+    case PS_ND_U_CEIL:
+        return ceil(x);
+    case PS_ND_U_TRUNC:
+        return trunc(x);
+    default:
+        return rint(x);
+    }
+}
+
+/* One scalar of the preserving family on an integer input, computed in
+   the array's own width so abs of the minimum wraps like numpy's. floor,
+   ceil, trunc and round of an integer are the integer itself. */
+static int64_t ps_nd_unary_preserving_int(int64_t op, int64_t x, int64_t width) {
+    if (op == PS_ND_U_ABS) {
+        if (width == 4) {
+            int32_t v = (int32_t)x;
+            return (int64_t)(int32_t)(v < 0 ? -v : v);
+        }
+        return x < 0 ? (int64_t)(0ULL - (uint64_t)x) : x;
+    }
+    if (op == PS_ND_U_SIGN) {
+        return x > 0 ? 1 : (x < 0 ? -1 : 0);
+    }
+    return x;
+}
+
+/* The elementwise unary loop. The float family (sqrt/exp/log/trig)
+   produces a float array — float32 for a float32 input, float64 for
+   everything else, numpy's promotion. The preserving family (abs/sign/
+   floor/ceil/trunc/round) keeps the array's dtype exactly. */
+static PsNd *ps_nd_unary(int64_t op, const PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    int is_float_family = op <= PS_ND_U_TAN;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    if (is_float_family) {
+        out_dtype = a->dtype == PS_ND_FLOAT32 ? PS_ND_FLOAT32 : PS_ND_FLOAT64;
+    } else {
+        out_dtype = a->dtype;
+    }
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+            int64_t width = out_dtype == PS_ND_INT32 ? 4 : 8;
+            ps_nd_set_i64(out, i, ps_nd_unary_preserving_int(op, ps_nd_get_i64(a, i), width));
+        } else if (is_float_family) {
+            ps_nd_set(out, i, ps_nd_unary_float_op(op, ps_nd_get(a, i), is32));
+        } else {
+            ps_nd_set(out, i, ps_nd_unary_preserving_float(op, ps_nd_get(a, i), is32));
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_sqrt(PsNd *a) { return ps_nd_unary(PS_ND_U_SQRT, a); }
+PsNd *ps_nd_exp(PsNd *a) { return ps_nd_unary(PS_ND_U_EXP, a); }
+PsNd *ps_nd_expm1(PsNd *a) { return ps_nd_unary(PS_ND_U_EXPM1, a); }
+PsNd *ps_nd_log(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG, a); }
+PsNd *ps_nd_log2(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG2, a); }
+PsNd *ps_nd_log10(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG10, a); }
+PsNd *ps_nd_log1p(PsNd *a) { return ps_nd_unary(PS_ND_U_LOG1P, a); }
+PsNd *ps_nd_sin(PsNd *a) { return ps_nd_unary(PS_ND_U_SIN, a); }
+PsNd *ps_nd_cos(PsNd *a) { return ps_nd_unary(PS_ND_U_COS, a); }
+PsNd *ps_nd_tan(PsNd *a) { return ps_nd_unary(PS_ND_U_TAN, a); }
+PsNd *ps_nd_abs(PsNd *a) { return ps_nd_unary(PS_ND_U_ABS, a); }
+PsNd *ps_nd_sign(PsNd *a) { return ps_nd_unary(PS_ND_U_SIGN, a); }
+PsNd *ps_nd_floor(PsNd *a) { return ps_nd_unary(PS_ND_U_FLOOR, a); }
+PsNd *ps_nd_ceil(PsNd *a) { return ps_nd_unary(PS_ND_U_CEIL, a); }
+PsNd *ps_nd_trunc(PsNd *a) { return ps_nd_unary(PS_ND_U_TRUNC, a); }
+PsNd *ps_nd_round(PsNd *a) { return ps_nd_unary(PS_ND_U_ROUND, a); }
+
+/* ------------------------------------------------------------------ */
 /* the reductions                                                      */
 /* ------------------------------------------------------------------ */
 

@@ -72,6 +72,31 @@ def _is_nd(typ: dict[str, Any]) -> bool:
     return typ.get("kind") == "class" and typ.get("name") == "ndarray"
 
 
+# The elementwise unary tier (the array-api standard's highest-frequency
+# entries). The float family promotes an integer input to float64 and keeps
+# float32 in float32; the preserving family keeps the array's dtype, both
+# exactly numpy's rules (probe-verified against numpy 2.x).
+_UNARY_FLOAT_FAMILY = {"sqrt", "exp", "expm1", "log", "log2", "log10", "log1p", "sin", "cos", "tan"}
+_UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round"}
+
+
+def _unary(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+    """`sqrt(a)` and the rest of the elementwise unary tier: one array in,
+    one array out, elementwise. The output dtype is numpy's promotion: the
+    transcendental family floats (float32 stays float32, everything else
+    float64), the abs/floor family preserves the input dtype."""
+    if len(node.args) != 1 or node.keywords:
+        lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+    recv = lo._expr(node.args[0])
+    if not _is_nd(recv["type"]):
+        lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+    dtype = _dtype_of(recv["type"])
+    if attr in _UNARY_FLOAT_FAMILY and dtype != "float32":
+        dtype = "float64"
+    out = _nd_type(dtype, _ndim_of(recv["type"]))
+    return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+
+
 def _ndarray_call(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
 ) -> dict[str, Any]:
@@ -94,6 +119,8 @@ def _ndarray_call(
         return _pair(lo, node, span, "stack", "ps_nd_stack")
     if attr == "fromlist":
         return _fromlist(lo, node, span)
+    if attr in _UNARY_FLOAT_FAMILY or attr in _UNARY_PRESERVING_FAMILY:
+        return _unary(lo, node, span, attr)
     lo.fail(node, "PS2001", f"pyscriptc_ndarray.{attr} is not in the lowered subset of pyscriptc_ndarray")
     raise AssertionError("unreachable")
 

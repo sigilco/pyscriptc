@@ -99,6 +99,25 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {
+            "ps_nd_sqrt",
+            "ps_nd_exp",
+            "ps_nd_expm1",
+            "ps_nd_log",
+            "ps_nd_log2",
+            "ps_nd_log10",
+            "ps_nd_log1p",
+            "ps_nd_sin",
+            "ps_nd_cos",
+            "ps_nd_tan",
+            "ps_nd_abs",
+            "ps_nd_sign",
+            "ps_nd_floor",
+            "ps_nd_ceil",
+            "ps_nd_trunc",
+            "ps_nd_round",
+        }:
+            return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_astype":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol in {"ps_nd_add", "ps_nd_sub", "ps_nd_mul", "ps_nd_div", "ps_nd_floordiv", "ps_nd_mod"}:

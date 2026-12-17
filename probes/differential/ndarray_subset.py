@@ -39,3 +39,26 @@ m = np.arange(0, 6).reshape([2, 3])
 print(m.argmax(axis=0).tolist())
 print(m.argmin(axis=1).tolist())
 print(m.sum(axis=-1).tolist())
+
+# The elementwise unary tier: the float family promotes int to float64 and
+# keeps float32 in float32, the preserving family keeps the dtype. exp is
+# deliberate absent: the compiler-rt libm override of issue #2104 moves
+# exp(1.0) by one ulp against the glibc oracle, so an exp line can only
+# join this probe when that lane lands; float32 sin is out for the same
+# reason.
+u = np.array("float64", [0.5, 2.0, 3.7, 100.0])
+print(np.sqrt(u).tolist())
+print(np.log(u).tolist())
+print(np.sin(u).tolist())
+print(np.cos(u).tolist())
+print(np.tan(u).tolist())
+print(np.abs(u).tolist())
+print(np.floor(u).tolist())
+print(np.round(u).tolist())
+print(np.sign(u).tolist())
+ui = np.array("int64", [-5, 0, 3])
+print(np.abs(ui).tolist())
+print(np.sign(ui).tolist())
+print(np.sqrt(ui).dtype)
+print(np.sqrt(np.array("float32", [1.0, 4.0])).dtype)
+print(np.floor(np.array("float32", [0.5, 2.5])).tolist())

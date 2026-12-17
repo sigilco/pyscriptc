@@ -112,3 +112,120 @@ name = "stack_two"
 expr = "pyscriptc_ndarray.stack([pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]), pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0])]).tolist()"
 expected = "[[1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0, 4.0]]"
 compare = "stdout"
+
+# The elementwise unary tier: numpy-computed expectations, float32
+# computed in float32 like numpy. exp is absent for the compiler-rt
+# libm reason documented in probes/differential/ndarray_subset.py.
+[[case]]
+name = "unary_sqrt"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.7071067811865476, 1.4142135623730951, 1.9235384061671346, 10.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_expm1"
+expr = "pyscriptc_ndarray.expm1(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.6487212707001282, 6.38905609893065, 39.4473043600674, 2.6881171418161356e+43]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log"
+expr = "pyscriptc_ndarray.log(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-0.6931471805599453, 0.6931471805599453, 1.308332819650179, 4.605170185988092]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log2"
+expr = "pyscriptc_ndarray.log2(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-1.0, 1.0, 1.8875252707415875, 6.643856189774724]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log10"
+expr = "pyscriptc_ndarray.log10(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-0.3010299956639812, 0.3010299956639812, 0.568201724066995, 2.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log1p"
+expr = "pyscriptc_ndarray.log1p(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.4054651081081644, 1.0986122886681096, 1.547562508716013, 4.61512051684126]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sin"
+expr = "pyscriptc_ndarray.sin(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.479425538604203, 0.9092974268256817, -0.5298361409084934, -0.5063656411097588]"
+compare = "stdout"
+
+[[case]]
+name = "unary_cos"
+expr = "pyscriptc_ndarray.cos(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.8775825618903728, -0.4161468365471424, -0.848100031710408, 0.8623188722876839]"
+compare = "stdout"
+
+[[case]]
+name = "unary_tan"
+expr = "pyscriptc_ndarray.tan(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.5463024898437905, -2.185039863261519, 0.6247330752245639, -0.5872139151569291]"
+compare = "stdout"
+
+[[case]]
+name = "unary_abs"
+expr = "pyscriptc_ndarray.abs(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.5, 2.0, 3.7, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_floor"
+expr = "pyscriptc_ndarray.floor(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 3.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_ceil"
+expr = "pyscriptc_ndarray.ceil(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[1.0, 2.0, 4.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_trunc"
+expr = "pyscriptc_ndarray.trunc(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 3.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_round"
+expr = "pyscriptc_ndarray.round(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 4.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sign"
+expr = "pyscriptc_ndarray.sign(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[1.0, 1.0, 1.0, 1.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_abs_int"
+expr = "pyscriptc_ndarray.abs(pyscriptc_ndarray.array('int64', [-5, 0, 3, 7])).tolist()"
+expected = "[5, 0, 3, 7]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sign_int"
+expr = "pyscriptc_ndarray.sign(pyscriptc_ndarray.array('int64', [-5, 0, 3, 7])).tolist()"
+expected = "[-1, 0, 1, 1]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sqrt_int_dtype_promotes"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('int32', [1, 4])).tolist()"
+expected = "[1.0, 2.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sqrt_float32"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('float32', [1.0, 4.0])).tolist()"
+expected = "[1.0, 2.0]"
+compare = "stdout"
