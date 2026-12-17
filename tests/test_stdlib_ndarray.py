@@ -1227,3 +1227,71 @@ def test_finite_predicates_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_copysign_signbit_reciprocal_match_numpy(tmp_path: Path) -> None:
+    """copysign, signbit and reciprocal byte-match numpy: bit operations
+    and single roundings, exact unconditionally. The integer reciprocal
+    is numpy's integer division of one by x - the zero case answers the
+    width's minimum, the hardware quotient of the wrapped division -
+    and integer inputs to copysign promote to float64."""
+    numpy = pytest.importorskip("numpy")
+    x = numpy.array([1.5, -2.5, 3.0])
+    y = numpy.array([-1.0, 1.0, -0.0])
+    xi = numpy.array([1, -2], dtype=numpy.int32)
+    sb = numpy.array([-1.0, 0.0, -0.0, 1.0])
+    sbi = numpy.array([-1, 0], dtype=numpy.int32)
+    rf = numpy.array([2.0, 4.0, 0.5])
+    ri = numpy.array([1, -1, 2, 0, -3], dtype=numpy.int32)
+    f32 = numpy.array([2.0, 4.0], dtype=numpy.float32)
+    f32c = numpy.array([1.5, -2.5], dtype=numpy.float32)
+    g32c = numpy.array([-1.0, 1.0], dtype=numpy.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected = (
+            "\n".join(
+                [
+                    str(numpy.copysign(x, y).tolist()),
+                    str(numpy.copysign(xi, xi).tolist()),
+                    str(numpy.copysign(xi, xi).dtype),
+                    str(numpy.signbit(sb).tolist()),
+                    str(numpy.signbit(sbi).tolist()),
+                    str(numpy.reciprocal(rf).tolist()),
+                    str(numpy.reciprocal(ri).tolist()),
+                    str(numpy.reciprocal(f32).dtype),
+                    str(numpy.reciprocal(f32).tolist()),
+                    str(numpy.copysign(f32c, g32c).tolist()),
+                    str(numpy.copysign(f32c, g32c).dtype),
+                ]
+            )
+            + "\n"
+        )
+    got = _run(
+        tmp_path,
+        "nd_copysign.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    x = np.array('float64', [1.5, -2.5, 3.0])",
+                "    y = np.array('float64', [-1.0, 1.0, -0.0])",
+                "    print(np.copysign(x, y).tolist())",
+                "    xi = np.array('int32', [1, -2])",
+                "    print(np.copysign(xi, xi).tolist())",
+                "    print(np.copysign(xi, xi).dtype)",
+                "    print(np.signbit(np.array('float64', [-1.0, 0.0, -0.0, 1.0])).tolist())",
+                "    print(np.signbit(np.array('int32', [-1, 0])).tolist())",
+                "    print(np.reciprocal(np.array('float64', [2.0, 4.0, 0.5])).tolist())",
+                "    print(np.reciprocal(np.array('int32', [1, -1, 2, 0, -3])).tolist())",
+                "    print(np.reciprocal(np.array('float32', [2.0, 4.0])).dtype)",
+                "    print(np.reciprocal(np.array('float32', [2.0, 4.0])).tolist())",
+                "    f32c = np.array('float32', [1.5, -2.5])",
+                "    g32c = np.array('float32', [-1.0, 1.0])",
+                "    print(np.copysign(f32c, g32c).tolist())",
+                "    print(np.copysign(f32c, g32c).dtype)",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

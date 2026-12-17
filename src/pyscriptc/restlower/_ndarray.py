@@ -178,6 +178,34 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr == "copysign":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.copysign expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.copysign arguments are arrays")
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        else:
+            out_dtype = "float64"
+        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        return lo._abi_call("pyscriptc_ndarray", "copysign", [left, right], out, "ps_nd_copysign", span)
+    if attr in {"signbit", "reciprocal"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if attr == "signbit":
+            out = _nd_type("bool", _ndim_of(recv["type"]))
+        else:
+            out = recv["type"]
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr in {"isnan", "isinf", "isfinite"}:
         if len(node.args) != 1 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")

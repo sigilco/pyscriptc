@@ -103,6 +103,10 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {"ps_nd_isnan", "ps_nd_isinf", "ps_nd_isfinite"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_signbit", "ps_nd_reciprocal"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_copysign":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {

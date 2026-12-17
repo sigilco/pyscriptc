@@ -125,3 +125,11 @@ plg = np.log(np.array("float64", [-1.0, 1.0, 2.0]))
 print(np.isnan(plg).tolist())
 print(np.isfinite(plg).tolist())
 print(np.isnan(np.array("int32", [1, 2])).tolist())
+
+# copysign/signbit/reciprocal: bit operations and single roundings,
+# exact unconditionally - including the integer reciprocal of zero,
+# numpy's width minimum.
+print(np.copysign(np.array("float64", [1.5, -2.5]), np.array("float64", [-1.0, 1.0])).tolist())
+print(np.signbit(np.array("float64", [-1.0, 0.0, -0.0, 1.0])).tolist())
+print(np.reciprocal(np.array("int32", [1, -1, 2, 0, -3])).tolist())
+print(np.reciprocal(np.array("float64", [2.0, 4.0])).tolist())

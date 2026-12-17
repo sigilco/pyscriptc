@@ -389,3 +389,28 @@ name = "isfinite_integer_constant"
 expr = "pyscriptc_ndarray.isfinite(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
 expected = "[True, True, True]"
 compare = "stdout"
+
+# copysign/signbit/reciprocal: bit operations and single roundings.
+[[case]]
+name = "copysign_float64"
+expr = "pyscriptc_ndarray.copysign(pyscriptc_ndarray.array('float64', [1.5, -2.5, 3.0]), pyscriptc_ndarray.array('float64', [-1.0, 1.0, -0.0])).tolist()"
+expected = "[-1.5, 2.5, -3.0]"
+compare = "stdout"
+
+[[case]]
+name = "signbit_negative_zero"
+expr = "pyscriptc_ndarray.signbit(pyscriptc_ndarray.array('float64', [-1.0, 0.0, -0.0, 1.0])).tolist()"
+expected = "[True, False, True, False]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_int32_zero_is_width_min"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('int32', [1, -1, 2, 0, -3])).tolist()"
+expected = "[1, -1, 0, -2147483648, 0]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_float64"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5])).tolist()"
+expected = "[0.5, 0.25, 2.0]"
+compare = "stdout"
