@@ -169,6 +169,10 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_ldexp", "ps_nd_nextafter", "ps_nd_gcd", "ps_nd_lcm"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_fill1":
+            fill = self._to_double(expr, 1, values[1])
+            self._abi_decl(symbol, "ptr", ["i64", "double"])
+            return self._call_ret("ptr", symbol, [f"i64 {values[0]}", f"double {fill}"])
         if symbol in {
             "ps_nd_logical_and",
             "ps_nd_logical_or",

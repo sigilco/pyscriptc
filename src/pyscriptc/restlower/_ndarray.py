@@ -102,22 +102,58 @@ _UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round", "n
 
 
 def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-    """`where(cond, x, y)`: the elementwise selection over three arrays of
-    one shape. The dtype is the multiplication-table promotion of the two
-    value arrays. numpy's scalar forms and the one-argument nonzero form
-    stay fenced: the scalar forms are the weak/strong promotion water the
-    subset has not probed, and the nonzero form returns a tuple of index
-    arrays, a shape the abi call cannot yet name."""
+    """`where(cond, x, y)`: the elementwise selection over three
+    broadcastable arrays. The dtype is the multiplication-table promotion
+    of the two value sides; a Python scalar in a value position rides the
+    weak promotion - an int scalar keeps the array dtype, a float scalar
+    lifts an integer array to float64 but keeps a float array's width.
+    The one-argument nonzero form stays fenced: it returns a tuple of
+    index arrays, a shape the abi call cannot yet name."""
     if len(node.args) != 3 or node.keywords:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.where expects a condition and two value arrays")
     cond = lo._expr(node.args[0])
     x = lo._expr(node.args[1])
     y = lo._expr(node.args[2])
-    for side in (cond, x, y):
-        if not _is_nd(side["type"]):
-            lo.fail(node, "PS1003", "pyscriptc_ndarray.where arguments are arrays")
-    ld = _dtype_of(x["type"])
-    rd = _dtype_of(y["type"])
+    if not _is_nd(cond["type"]):
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.where condition argument is an array")
+    x_arr = _is_nd(x["type"])
+    y_arr = _is_nd(y["type"])
+    for side, is_arr in ((x, x_arr), (y, y_arr)):
+        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.where value arguments are arrays or scalars")
+    if not x_arr and not y_arr:
+        # The both-scalars form answers numpy's zero-dimensional array, a
+        # shape the subset's ndarray does not spell.
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.where value arguments are arrays or scalars")
+    arr = x if x_arr else y
+    arr_dtype = _dtype_of(arr["type"])
+
+    def _fabricate(scalar: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """The weak-scalar reading: an int scalar rides the array dtype,
+        a float scalar lifts an integer array to float64 but keeps the
+        float width of a float array. The fabrication is a count-one
+        array broadcasting replicates."""
+        kind = scalar["type"]["kind"]
+        if kind == "int":
+            fab_dtype = arr_dtype
+        elif arr_dtype in {"int32", "int64", "bool"}:
+            fab_dtype = "float64"
+        else:
+            fab_dtype = arr_dtype
+        tag = {"kind": "const", "value": str(_DTYPES[fab_dtype]), "type": {"kind": "int"}, "span": span}
+        filled = lo._abi_call(
+            "pyscriptc_ndarray", "fill1", [tag, scalar], _nd_type(fab_dtype, 1), "ps_nd_fill1", span
+        )
+        return filled, fab_dtype
+
+    if x_arr:
+        ld = arr_dtype
+    else:
+        x, ld = _fabricate(x)
+    if y_arr:
+        rd = _dtype_of(y["type"])
+    else:
+        y, rd = _fabricate(y)
     lf = ld in {"float32", "float64"}
     rf = rd in {"float32", "float64"}
     if lf or rf:
@@ -126,7 +162,7 @@ def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         out_dtype = "int64"
     else:
         out_dtype = "int32"
-    out = _nd_type(out_dtype, _ndim_of(x["type"]))
+    out = _nd_type(out_dtype, _ndim_of(arr["type"]))
     return lo._abi_call("pyscriptc_ndarray", "where", [cond, x, y], out, "ps_nd_where", span)
 
 
