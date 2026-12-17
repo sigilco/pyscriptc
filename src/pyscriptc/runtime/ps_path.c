@@ -1212,13 +1212,26 @@ void ps_path_resolve(PsPath *path, PsPath *out) {
     ps_path_abs(path->path.len, path->path.data, &out->path);
 }
 
-/* unlink: remove the file. `missing_ok` is not in this subset. */
+/* unlink: remove the file. A failure is the errno-mapped exception, like
+   CPython: FileNotFoundError for the missing file. `missing_ok` suppresses
+   exactly the missing case - every other failure still raises. */
 void ps_path_unlink(PsPath *path) {
     char *text = ps_cstr(path->path.len, path->path.data);
     int rc = unlink(text);
+    int err = errno;
     free(text);
     if (rc != 0) {
-        ps_os_fail("unlink failed");
+        ps_raise_os_path(err, path->path.len, path->path.data);
+    }
+}
+
+void ps_path_unlink_missing(PsPath *path, int64_t missing_ok) {
+    char *text = ps_cstr(path->path.len, path->path.data);
+    int rc = unlink(text);
+    int err = errno;
+    free(text);
+    if (rc != 0 && !(missing_ok && err == ENOENT)) {
+        ps_raise_os_path(err, path->path.len, path->path.data);
     }
 }
 

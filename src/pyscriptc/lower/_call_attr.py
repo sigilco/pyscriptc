@@ -1182,6 +1182,8 @@ class CallAttrMixin:
             return self._path_read_text(node, span, receiver)
         if class_name == "Path" and node.func.attr == "write_text" and node.keywords:
             return self._path_write_text(node, span, receiver)
+        if class_name == "Path" and node.func.attr == "unlink" and node.keywords:
+            return self._path_unlink(node, span, receiver)
         if class_name == "Path" and node.func.attr in {"iterdir", "glob", "rglob"}:
             return self._path_scan(node, span, receiver)
         if class_name == "Path" and node.func.attr == "mkdir":
@@ -1270,6 +1272,27 @@ class CallAttrMixin:
         if arg["type"]["kind"] != "str":
             self.fail(node, "PS1003", "Path.write_text argument has the wrong type")
         return self._abi_call("pathlib", "Path.write_text", [receiver, arg], {"kind": "int"}, spec["symbol"], span)
+
+    def _path_unlink(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
+        """`Path.unlink(missing_ok=True)` suppresses exactly the missing file:
+        the errno-mapped exception still answers FileNotFoundError everywhere
+        else, and every other failure raises either way.
+        """
+        if node.args:
+            self.fail(node, "PS2003", "Path.unlink expects 0 argument(s)")
+        if len(node.keywords) != 1 or node.keywords[0].arg != "missing_ok":
+            self.fail(node, "PS2003", "Path.unlink accepts only missing_ok")
+        flag = node.keywords[0].value
+        if not isinstance(flag, ast.Constant) or not isinstance(flag.value, bool):
+            self.fail(node, "PS2001", "Path.unlink missing_ok is a bool constant")
+        if not flag.value:
+            spec = synth_method("Path", "unlink")
+            if spec is None:
+                self.fail(node, "PS2001", "Path.unlink is not lowered")
+            return self._abi_call("pathlib", "Path.unlink", [receiver], {"kind": "none"}, spec["symbol"], span)
+        return self._abi_call(
+            "pathlib", "Path.unlink", [receiver, _const_int(1, span)], {"kind": "none"}, "ps_path_unlink_missing", span
+        )
 
     def _path_scan(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         """`Path.iterdir()` / `Path.glob(pat)` are R24 iterator values: the

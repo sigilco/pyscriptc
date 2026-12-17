@@ -75,3 +75,37 @@ def probe() -> int:
     got = compile_run(tmp_path, path, "probe")
     assert got.returncode == 0, got.stderr
     assert got.stdout == oracle(path, "probe")
+
+
+def test_unlink_missing_ok_and_the_exception_class(tmp_path: Path) -> None:
+    # `unlink(missing_ok=True)` suppresses exactly the missing file; the
+    # bare and False spellings raise the errno-mapped FileNotFoundError -
+    # the class CPython raises - not the generic runtime error.
+    source = """\
+from pathlib import Path
+
+
+def probe() -> int:
+    p = Path("/tmp/unlink-probe.txt")
+    p.write_text("x")
+    p.unlink(missing_ok=True)
+    print(p.exists())
+    p.unlink(missing_ok=True)
+    print("suppressed")
+    try:
+        p.unlink(missing_ok=False)
+        print("no raise")
+    except FileNotFoundError:
+        print("raised-fnf")
+    try:
+        p.unlink()
+        print("no raise 2")
+    except FileNotFoundError:
+        print("raised-bare")
+    return 0
+"""
+    path = write_case(tmp_path, "ulink.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "probe")
+    assert "raised-fnf" in got.stdout and "raised-bare" in got.stdout
