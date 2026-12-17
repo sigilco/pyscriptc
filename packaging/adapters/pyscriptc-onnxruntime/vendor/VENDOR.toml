@@ -1,0 +1,9 @@
+# Pinned ONNX Runtime prebuilts. The ~13MB shared library and the headers
+# are not committed: fetch_vendor.py downloads the official tarball, checks
+# every hash below and writes vendor/lib/ and vendor/include/ort/ (both
+# gitignored). linux+windows consume the official prebuilts as-is; macOS
+# builds from source with CMAKE_OSX_DEPLOYMENT_TARGET=11.0 (issue #2102).
+name = "onnxruntime"
+version = "1.32.0"
+license = "MIT (https://github.com/microsoft/onnxruntime/blob/main/LICENSE)"
+url = "https://github.com/microsoft/onnxruntime/releases/download/v1.32.0/onnxruntime-linux-x64-1.32.0.tgz"

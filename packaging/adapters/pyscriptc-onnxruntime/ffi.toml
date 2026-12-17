@@ -1,0 +1,63 @@
+# pyscriptc-onnxruntime: inference over ONNX Runtime.
+#
+# The surface is coarse crossings over packed byte frames:
+#
+#   open_session(model) -> bytes    'T'+i64 handle or 'E' (handle 0)
+#   input_count(handle) -> bytes    'T'+i64 count
+#   output_count(handle) -> bytes   'T'+i64 count
+#   last_error() -> bytes           the error text of the last failure
+#   io_names(handle) -> bytes       'T' + input/output name frames
+#   run(handle, desc, data) -> bytes  'T' + packed outputs or 'E' + message
+#
+# ONNX Runtime ships as a shared library with a vtable API, so the shim
+# resolves it with dlopen at runtime (ONNXRUNTIME_LIB, beside the binary,
+# the system paths) - the compiled program stays a static binary. The
+# library itself is vendored per platform at build time through
+# vendor/VENDOR.toml (official prebuilts on linux/windows; the macOS lane
+# builds from source with the 11.0 floor, issue #2102).
+
+[manifest]
+module = "onnxio_low"
+ps_abi = 1
+format = 1
+include_dirs = ["vendor/include"]
+libs = ["dl"]
+
+[[source]]
+path = "ps_ffi_ort.c"
+
+[[fn]]
+name = "open_session"
+py = "(model: bytes) -> bytes"
+c_symbol = "ps_ort_open_session"
+abi = "ps_ort_open_session"
+
+[[fn]]
+name = "input_count"
+py = "(handle: int) -> bytes"
+c_symbol = "ps_ort_input_count"
+abi = "ps_ort_input_count"
+
+[[fn]]
+name = "output_count"
+py = "(handle: int) -> bytes"
+c_symbol = "ps_ort_output_count"
+abi = "ps_ort_output_count"
+
+[[fn]]
+name = "last_error"
+py = "() -> bytes"
+c_symbol = "ps_ort_last_error"
+abi = "ps_ort_last_error"
+
+[[fn]]
+name = "io_names"
+py = "(handle: int) -> bytes"
+c_symbol = "ps_ort_io_names"
+abi = "ps_ort_io_names"
+
+[[fn]]
+name = "run"
+py = "(handle: int, desc: bytes, data: bytes) -> bytes"
+c_symbol = "ps_ort_run"
+abi = "ps_ort_run"
