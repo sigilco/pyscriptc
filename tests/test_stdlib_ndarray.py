@@ -351,9 +351,9 @@ def test_concatenate_and_stack(tmp_path: Path) -> None:
 def test_fences_name_the_module() -> None:
     cases = [
         (
-            "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    return np.dot(1, 2)",
+            "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    return np.cross(1, 2)",
             "PS2001",
-            "pyscriptc_ndarray.dot",
+            "pyscriptc_ndarray.cross",
         ),
         (
             "import pyscriptc_ndarray as np\n\n\ndef run() -> int:\n    return np.linalg.norm(1)",
@@ -2713,6 +2713,46 @@ def test_unique_matches_numpy(tmp_path: Path) -> None:
                 "    print(np.unique(np.array('int64', [9007199254740993, 1, 9007199254740993])).tolist())",
                 "    print(np.unique(np.array('int32', [5])).tolist())",
                 "    print(np.unique(np.array('float64', [2.0, 1.0, 2.0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_dot_matches_numpy(tmp_path: Path) -> None:
+    """dot byte-matches numpy: the vector product answers the scalar,
+    the ranks being static so the answer rank spells; the matrix forms
+    are the matmul shapes. The integer widths wrap in the width, the
+    products and the sums both, the way numpy own integer loop does."""
+    numpy = pytest.importorskip("numpy")
+    m = numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2)
+    expected_lines = [
+        str(numpy.dot(numpy.array([1, 2, 3], dtype=numpy.int32), numpy.array([4, 5, 6], dtype=numpy.int32))),
+        str(numpy.dot(numpy.array([1.5, 2.5]), numpy.array([2.0, 4.0]))),
+        str(numpy.dot(numpy.array([50000, 50000], dtype=numpy.int32), numpy.array([50000, 50000], dtype=numpy.int32))),
+        str(numpy.dot(m, m).tolist()),
+        str(numpy.dot(numpy.array([1, 2], dtype=numpy.int32), m).tolist()),
+        str(numpy.dot(m, numpy.array([1, 2], dtype=numpy.int32)).tolist()),
+        str(numpy.dot(numpy.array([1.5, 2.5], dtype=numpy.float32), numpy.array([2.0, 4.0], dtype=numpy.float32))),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_dot.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.dot(np.array('int32', [1, 2, 3]), np.array('int32', [4, 5, 6])))",
+                "    print(np.dot(np.array('float64', [1.5, 2.5]), np.array('float64', [2.0, 4.0])))",
+                "    print(np.dot(np.array('int32', [50000, 50000]), np.array('int32', [50000, 50000])))",
+                "    m = np.array('int32', [1, 2, 3, 4]).reshape([2, 2])",
+                "    print(np.dot(m, m).tolist())",
+                "    print(np.dot(np.array('int32', [1, 2]), m).tolist())",
+                "    print(np.dot(m, np.array('int32', [1, 2])).tolist())",
+                "    print(np.dot(np.array('float32', [1.5, 2.5]), np.array('float32', [2.0, 4.0])))",
                 "    return 0",
             ]
         ),
