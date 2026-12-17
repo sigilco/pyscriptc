@@ -132,6 +132,54 @@ def test_use_after_consume_is_a_stable_compile_error() -> None:
     assert "consumed" in module["fences"][0]["message"]
 
 
+def test_a_self_reading_rebind_fences_the_use_after_free() -> None:
+    """`r = ffx.take(r)` reads the handle its own overwrite free releases:
+    the free emits before the right-hand side evaluates, so the thunk would
+    receive a dangling pointer (issue #2084). Until the evaluate-then-free
+    ordering lands the compile refuses the shape; a fresh variable per
+    stage is the correct spelling."""
+    source = (
+        "import ffx\n"
+        "\n"
+        "def main() -> int:\n"
+        "    r: ffx.Resource = ffx.open('x')\n"
+        "    r = ffx.take(r)\n"
+        "    return ffx.use(r, 2)\n"
+    )
+    module, _ = _lower(source)
+    assert _codes(module) == ["PS2002"]
+    assert "use-after-free" in module["fences"][0]["message"]
+    assert "#2084" in module["fences"][0]["message"]
+
+
+def test_a_fresh_variable_per_stage_compiles_clean() -> None:
+    source = (
+        "import ffx\n"
+        "\n"
+        "def main() -> int:\n"
+        "    r: ffx.Resource = ffx.open('x')\n"
+        "    r2: ffx.Resource = ffx.take(r)\n"
+        "    return ffx.use(r2, 2)\n"
+    )
+    module, _ = _lower(source)
+    assert module["fences"] == [], module["fences"]
+
+
+def test_a_bare_self_rebind_stays_legal() -> None:
+    """`r = r` never dropped a value, so nothing dangles: the no-op shape
+    keeps compiling."""
+    source = (
+        "import ffx\n"
+        "\n"
+        "def main() -> int:\n"
+        "    r: ffx.Resource = ffx.open('x')\n"
+        "    r = r\n"
+        "    return ffx.use(r, 2)\n"
+    )
+    module, _ = _lower(source)
+    assert module["fences"] == [], module["fences"]
+
+
 def test_wrong_handle_type_is_a_stable_compile_error() -> None:
     source = "import ffx\n\ndef main() -> int:\n    r: ffx.Resource = ffx.open('x')\n    ffx.close(r)\n    return 0\n"
     module, _ = _lower(source)

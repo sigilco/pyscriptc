@@ -656,6 +656,24 @@ class StdlibDispatchMixin(StdlibBindMixin):
             self.handle_locals.pop(name, None)
         if old is None or (isinstance(value_node, ast.Name) and value_node.id == name):
             return []
+        for sub in ast.walk(value_node):
+            if isinstance(sub, ast.Name) and sub.id == name:
+                # Issue #2084: the overwrite free is emitted before the
+                # assignment statement that evaluates the new value, so a
+                # right-hand side that reads the name being rebound passes
+                # a dangling handle into whatever consumes it - the spike
+                # measured the use-after-free inside the ffi thunk. The
+                # correct ordering (evaluate into a temporary, free the old
+                # binding, rebind) is the widening; until it lands the
+                # compile refuses rather than corrupt memory silently.
+                # `f2 = filter(f1, ...)` with a fresh name per stage owns
+                # each handle exactly once and composes correctly.
+                self.fail(
+                    value_node,
+                    "PS2002",
+                    f"rebinding the handle {name} while its new value reads it compiles to a use-after-free"
+                    " (issue #2084); use a fresh variable for the new stage",
+                )
         return [_expr_stmt_node(self._free_call(name, old, span), span)]
 
     def _free_call(self, name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
