@@ -109,9 +109,14 @@ def _ndarray_matmul(
     standard names `matmul`. The scalar form is not a matmul at all."""
     if not _is_ndarray(left["type"]) or not _is_ndarray(right["type"]):
         lo.fail(node, "PS1003", "@ over a pyscriptc_ndarray array takes two arrays")
-    if _ndim_of(left["type"]) != 2 or _ndim_of(right["type"]) != 2:
-        lo.fail(node, "PS2004", "@ over a pyscriptc_ndarray array is the 2-D product")
-    out = _nd_type(_promote(_dtype_of(left["type"]), _dtype_of(right["type"]), "*"), 2)
+    ln = _ndim_of(left["type"])
+    rn = _ndim_of(right["type"])
+    if ln == 1 and rn == 1:
+        lo.fail(node, "PS2004", "@ of two vectors answers a scalar the subset does not spell")
+    if ln > 2 or rn > 2:
+        lo.fail(node, "PS2004", "@ over a pyscriptc_ndarray array is the matrix product")
+    out_ndim = 2 if ln == 2 and rn == 2 else 1
+    out = _nd_type(_promote(_dtype_of(left["type"]), _dtype_of(right["type"]), "*"), out_ndim)
     return lo._abi_call("pyscriptc_ndarray", "matmul", [left, right], out, "ps_nd_matmul", span)
 
 

@@ -167,17 +167,25 @@ def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
 
 
 def _matmul(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
-    """`matmul(a, b)`: the 2-D matrix product, the same lowering `@`
-    spells. The dtype follows the multiplication promotion table; the
-    1-D and n-D forms stay fenced."""
+    """`matmul(a, b)`: the matrix product, the same lowering `@` spells.
+    The dtype follows the multiplication promotion table. The vector cases
+    read the numpy way: a 1-D operand promotes to the row or the column
+    and the answer drops the promoted dim. The vector-vector case answers
+    a scalar the ndarray type does not spell, and the n-D stacked form
+    stays fenced."""
     if len(node.args) != 2 or node.keywords:
         lo.fail(node, "PS2003", "pyscriptc_ndarray.matmul expects exactly two arrays")
     left = lo._expr(node.args[0])
     right = lo._expr(node.args[1])
     if not _is_nd(left["type"]) or not _is_nd(right["type"]):
         lo.fail(node, "PS1003", "pyscriptc_ndarray.matmul arguments are arrays")
-    if _ndim_of(left["type"]) != 2 or _ndim_of(right["type"]) != 2:
-        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul is the 2-D product")
+    ln = _ndim_of(left["type"])
+    rn = _ndim_of(right["type"])
+    if ln == 1 and rn == 1:
+        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul of two vectors answers a scalar the subset does not spell")
+    if ln > 2 or rn > 2:
+        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul is the matrix product")
+    out_ndim = 2 if ln == 2 and rn == 2 else 1
     ld = _dtype_of(left["type"])
     rd = _dtype_of(right["type"])
     lf = ld in {"float32", "float64"}
@@ -188,7 +196,7 @@ def _matmul(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         out_dtype = "int64"
     else:
         out_dtype = "int32"
-    out = _nd_type(out_dtype, 2)
+    out = _nd_type(out_dtype, out_ndim)
     return lo._abi_call("pyscriptc_ndarray", "matmul", [left, right], out, "ps_nd_matmul", span)
 
 

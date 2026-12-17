@@ -1691,19 +1691,44 @@ PsNd *ps_nd_matmul(PsNd *a, PsNd *b) {
     int64_t kk;
     int64_t out_dtype;
     PsNd *out;
-    if (a->ndim != 2 || b->ndim != 2) {
-        ps_raise_cstr(PS_VALUE, "matmul: the operands are 2-D arrays");
+    /* The vector cases ride the same flat indexing: a 1-D operand IS the
+       row-major layout of the promoted matrix - the vector on the left
+       reads as the (1, k) row, the vector on the right as the (k, 1)
+       column, and numpy drops the promoted dim of the answer. The
+       lowering answers the output rank statically; the vector-vector
+       case answers a scalar the ndarray type does not spell and is
+       fenced at compile time. */
+    if (a->ndim == 2) {
+        m = a->shape[0];
+        k = a->shape[1];
+    } else {
+        m = 1;
+        k = a->shape[0];
     }
-    if (a->shape[1] != b->shape[0]) {
-        ps_raise_cstr(PS_VALUE, "matmul: core dimension mismatch");
+    if (b->ndim == 2) {
+        if (b->shape[1] != 0) {
+            n = b->shape[1];
+        } else {
+            n = 1;
+        }
+        if (k != b->shape[0]) {
+            ps_raise_cstr(PS_VALUE, "matmul: core dimension mismatch");
+        }
+    } else {
+        n = 1;
+        if (k != b->shape[0]) {
+            ps_raise_cstr(PS_VALUE, "matmul: core dimension mismatch");
+        }
     }
-    m = a->shape[0];
-    k = a->shape[1];
-    n = b->shape[1];
     out_dtype = ps_nd_result_dtype(PS_ND_MUL, a->dtype, b->dtype);
-    out = ps_nd_alloc(m * n, ps_nd_width(out_dtype), out_dtype, 2);
-    out->shape[0] = m;
-    out->shape[1] = n;
+    if (a->ndim == 2 && b->ndim == 2) {
+        out = ps_nd_alloc(m * n, ps_nd_width(out_dtype), out_dtype, 2);
+        out->shape[0] = m;
+        out->shape[1] = n;
+    } else {
+        out = ps_nd_alloc(m * n, ps_nd_width(out_dtype), out_dtype, 1);
+        out->shape[0] = m * n;
+    }
     if (out_dtype == PS_ND_INT32) {
         for (i = 0; i < m; i++) {
             for (j = 0; j < n; j++) {
