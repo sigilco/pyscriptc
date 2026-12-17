@@ -550,12 +550,18 @@ class Terminal:
             base: int = phys * self.cols
             x: int = self.cursor_x
             chunk: str = run[pos : pos + take]
+            lo: int = base + x
+            hi: int = lo + take
+            # The color and attribute arrays receive the same value at every
+            # cell of the run (_put writes the current SGR state uniformly),
+            # so they write as bulk slices - memmove-class in both worlds.
+            # Only the character cells differ per position.
+            self.fgs[lo:hi] = [self.cur_fg] * take
+            self.bgs[lo:hi] = [self.cur_bg] * take
+            self.attrs[lo:hi] = [self.cur_attrs] * take
             k: int = 0
             while k < take:
-                self.chars[base + x + k] = chunk[k]
-                self.fgs[base + x + k] = self.cur_fg
-                self.bgs[base + x + k] = self.cur_bg
-                self.attrs[base + x + k] = self.cur_attrs
+                self.chars[lo + k] = chunk[k]
                 k += 1
             self._touch(self.cursor_y)
             self.cursor_x += take
