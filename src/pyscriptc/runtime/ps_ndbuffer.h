@@ -198,6 +198,29 @@ enum {
     PS_ND_GE = 15
 };
 
+/* The unary elementwise op codes (the array-api elementwise tier). The
+   float family computes in float32 when the array is float32 — numpy's
+   per-width arithmetic — and promotes every integer input to float64.
+   The preserving family keeps the array's dtype, like numpy's abs. */
+enum {
+    PS_ND_U_SQRT = 0,
+    PS_ND_U_EXP = 1,
+    PS_ND_U_EXPM1 = 2,
+    PS_ND_U_LOG = 3,
+    PS_ND_U_LOG2 = 4,
+    PS_ND_U_LOG10 = 5,
+    PS_ND_U_LOG1P = 6,
+    PS_ND_U_SIN = 7,
+    PS_ND_U_COS = 8,
+    PS_ND_U_TAN = 9,
+    PS_ND_U_ABS = 10,
+    PS_ND_U_SIGN = 11,
+    PS_ND_U_FLOOR = 12,
+    PS_ND_U_CEIL = 13,
+    PS_ND_U_TRUNC = 14,
+    PS_ND_U_ROUND = 15
+};
+
 /* The numpy promotion rules, restricted to the four dtypes of this subset
    plus the bool the comparisons produce. The rules are numpy's:
  *

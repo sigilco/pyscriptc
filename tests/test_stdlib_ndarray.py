@@ -619,3 +619,254 @@ def test_demo_program_matches_cpython(tmp_path: Path) -> None:
         "[1, 2, 3, 4, 5, 6]\n"
         "[[1, 2, 3], [4, 5, 6]]\n"
     ), out
+
+
+# ---------------------------------------------------------------------
+# the elementwise unary tier (the array-api elementwise functions)
+# ---------------------------------------------------------------------
+
+
+def test_elementwise_unary_matches_numpy(tmp_path: Path) -> None:
+    """The unary elementwise tier against real numpy, value for value.
+
+    exp rides the same implementation but its expectation is pinned to
+    values where the platform libms agree: zig's bundled compiler-rt exp
+    differs from the host glibc exp by one ulp on some inputs (the
+    compiler-rt libm override of issue #2104), so a byte-exact oracle
+    line for exp(1.0) cannot hold until that lane lands. The same is
+    true of sin in float32, so the float32 lines pin sqrt and floor.
+    """
+    numpy = pytest.importorskip("numpy")
+    vals = [0.5, 2.0, 3.7, 100.0, 0.001]
+    a = numpy.array(vals)
+    f = numpy.array(vals, dtype=numpy.float32)
+    i = numpy.array([-5, 0, 3, 7])
+    expected = (
+        "\n".join(
+            [
+                str(numpy.sqrt(a).tolist()),
+                str(numpy.exp(numpy.array([0.5, 2.0, 3.7])).tolist()),
+                str(numpy.expm1(a).tolist()),
+                str(numpy.log(a).tolist()),
+                str(numpy.log2(a).tolist()),
+                str(numpy.log10(a).tolist()),
+                str(numpy.log1p(a).tolist()),
+                str(numpy.sin(a).tolist()),
+                str(numpy.cos(a).tolist()),
+                str(numpy.tan(a).tolist()),
+                str(numpy.abs(a).tolist()),
+                str(numpy.floor(a).tolist()),
+                str(numpy.ceil(a).tolist()),
+                str(numpy.trunc(a).tolist()),
+                str(numpy.round(a).tolist()),
+                str(numpy.sign(a).tolist()),
+                str(numpy.sign(numpy.array([-0.0, 0.0, -2.5])).tolist()),
+                str(numpy.sqrt(f).tolist()),
+                str(numpy.floor(f).tolist()),
+                str(numpy.abs(i).tolist()),
+                str(numpy.sign(i).tolist()),
+                str(numpy.sqrt(i).tolist()),
+                str(numpy.floor(i).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_unary.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    vals = [0.5, 2.0, 3.7, 100.0, 0.001]",
+                "    a = np.array('float64', vals)",
+                "    print(np.sqrt(a).tolist())",
+                "    print(np.exp(np.array('float64', [0.5, 2.0, 3.7])).tolist())",
+                "    print(np.expm1(a).tolist())",
+                "    print(np.log(a).tolist())",
+                "    print(np.log2(a).tolist())",
+                "    print(np.log10(a).tolist())",
+                "    print(np.log1p(a).tolist())",
+                "    print(np.sin(a).tolist())",
+                "    print(np.cos(a).tolist())",
+                "    print(np.tan(a).tolist())",
+                "    print(np.abs(a).tolist())",
+                "    print(np.floor(a).tolist())",
+                "    print(np.ceil(a).tolist())",
+                "    print(np.trunc(a).tolist())",
+                "    print(np.round(a).tolist())",
+                "    print(np.sign(a).tolist())",
+                # numpy's sign of a zero is the positive zero, either sign in.
+                "    print(np.sign(np.array('float64', [-0.0, 0.0, -2.5])).tolist())",
+                "    f = np.array('float32', vals)",
+                "    print(np.sqrt(f).tolist())",
+                "    print(np.floor(f).tolist())",
+                "    i = np.array('int64', [-5, 0, 3, 7])",
+                "    print(np.abs(i).tolist())",
+                "    print(np.sign(i).tolist())",
+                "    print(np.sqrt(i).tolist())",
+                "    print(np.floor(i).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected, got
+
+
+def test_elementwise_unary_dtype_rules(tmp_path: Path) -> None:
+    """The dtype promotion of the unary tier is numpy's: the
+    transcendental family floats (float32 stays float32, every other
+    input promotes to float64); the abs/floor family preserves."""
+    got = _run(
+        tmp_path,
+        "nd_unary_dtype.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.sqrt(np.array('int32', [1])).dtype)",
+                "    print(np.sqrt(np.array('float32', [1.0])).dtype)",
+                "    print(np.sqrt(np.array('float64', [1.0])).dtype)",
+                "    print(np.abs(np.array('int32', [1])).dtype)",
+                "    print(np.floor(np.array('int64', [1])).dtype)",
+                "    print(np.round(np.array('float32', [1.0])).dtype)",
+                "    print(np.sign(np.array('float64', [1.0])).dtype)",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == "float64\nfloat32\nfloat64\nint32\nint64\nfloat32\nfloat64\n", got
+
+
+def test_elementwise_unary_fences() -> None:
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.sqrt(2.0))",
+                "    return 0",
+            ]
+        ),
+        "PS1003",
+        "sqrt argument is an array",
+    )
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0])",
+                "    print(np.sqrt(a, a))",
+                "    return 0",
+            ]
+        ),
+        "PS2003",
+        "sqrt expects exactly one array",
+    )
+
+
+def test_matmul_matches_numpy(tmp_path: Path) -> None:
+    """The 2-D product byte-matches numpy across the dtype lattice: the
+    integer loops wrap in the result width (modular arithmetic is a ring,
+    so any accumulation order agrees), and the float cases use
+    exactly-representable values, where every order agrees. The
+    rectangular product and the rectangular result readout ride along."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3, 4], dtype=numpy.int32).reshape(2, 2)
+    b = numpy.array([5, 6, 7, 8], dtype=numpy.int32).reshape(2, 2)
+    c64 = numpy.array([1, 2, 3, 4], dtype=numpy.int64).reshape(2, 2)
+    f = numpy.array([0.5, 0.25, 1.5, 2.5]).reshape(2, 2)
+    g = numpy.array([2.0, 4.0, 0.5, 0.25]).reshape(2, 2)
+    f32 = numpy.array([0.5, 0.25, 1.5, 2.5], dtype=numpy.float32).reshape(2, 2)
+    g32 = numpy.array([2.0, 4.0, 0.5, 0.25], dtype=numpy.float32).reshape(2, 2)
+    big = numpy.array([2147483647, 2147483647], dtype=numpy.int32).reshape(1, 2)
+    ones = numpy.array([1, 1], dtype=numpy.int32).reshape(2, 1)
+    r = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32).reshape(2, 3)
+    s = numpy.array([7, 8, 9, 10, 11, 12], dtype=numpy.int32).reshape(3, 2)
+    expected = (
+        "\n".join(
+            [
+                str((a @ b).tolist()),
+                str((a @ c64).dtype),
+                str((f @ g).tolist()),
+                str((f32 @ g32).tolist()),
+                str((f32 @ g32).dtype),
+                str((a @ f).dtype),
+                str((big @ ones).tolist()),
+                str((r @ s).tolist()),
+                str((r @ s).reshape(4).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_matmul.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3, 4]).reshape([2, 2])",
+                "    b = np.array('int32', [5, 6, 7, 8]).reshape([2, 2])",
+                "    print((a @ b).tolist())",
+                "    c = np.array('int64', [1, 2, 3, 4]).reshape([2, 2])",
+                "    print((a @ c).dtype)",
+                "    f = np.array('float64', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])",
+                "    g = np.array('float64', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])",
+                "    print((f @ g).tolist())",
+                "    f32 = np.array('float32', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])",
+                "    g32 = np.array('float32', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])",
+                "    print((f32 @ g32).tolist())",
+                "    print((f32 @ g32).dtype)",
+                "    print((a @ f).dtype)",
+                "    big = np.array('int32', [2147483647, 2147483647]).reshape([1, 2])",
+                "    print((big @ np.array('int32', [1, 1]).reshape([2, 1])).tolist())",
+                "    r = np.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3])",
+                "    s = np.array('int32', [7, 8, 9, 10, 11, 12]).reshape([3, 2])",
+                "    print((r @ s).tolist())",
+                "    print((r @ s).reshape([4]).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_matmul_fences() -> None:
+    """The non-2-D forms numpy supports stay fenced at compile time, and
+    the scalar operand spells the type fence."""
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0, 2.0])",
+                "    b = np.array('float64', [1.0, 2.0])",
+                "    print((a @ b).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS2004",
+        "2-D product",
+    )
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('float64', [1.0, 2.0, 3.0, 4.0]).reshape([2, 2])",
+                "    print((a @ 2).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS1003",
+        "two arrays",
+    )

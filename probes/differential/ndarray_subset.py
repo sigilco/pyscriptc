@@ -39,3 +39,43 @@ m = np.arange(0, 6).reshape([2, 3])
 print(m.argmax(axis=0).tolist())
 print(m.argmin(axis=1).tolist())
 print(m.sum(axis=-1).tolist())
+
+# The elementwise unary tier: the float family promotes int to float64 and
+# keeps float32 in float32, the preserving family keeps the dtype. exp is
+# deliberate absent: the compiler-rt libm override of issue #2104 moves
+# exp(1.0) by one ulp against the glibc oracle, so an exp line can only
+# join this probe when that lane lands; float32 sin is out for the same
+# reason.
+u = np.array("float64", [0.5, 2.0, 3.7, 100.0])
+print(np.sqrt(u).tolist())
+print(np.log(u).tolist())
+print(np.sin(u).tolist())
+print(np.cos(u).tolist())
+print(np.tan(u).tolist())
+print(np.abs(u).tolist())
+print(np.floor(u).tolist())
+print(np.round(u).tolist())
+print(np.sign(u).tolist())
+ui = np.array("int64", [-5, 0, 3])
+print(np.abs(ui).tolist())
+print(np.sign(ui).tolist())
+print(np.sqrt(ui).dtype)
+print(np.sqrt(np.array("float32", [1.0, 4.0])).dtype)
+print(np.floor(np.array("float32", [0.5, 2.5])).tolist())
+
+# matmul: the 2-D product over `@` and the module form. The integer
+# product is bit-exact against any accumulation order (modular arithmetic
+# is a ring); the float case uses exactly-representable values, the one
+# shape where numpy's BLAS ordering cannot diverge from the naive order
+# the runtime takes.
+mm = np.array("int32", [1, 2, 3, 4]).reshape([2, 2])
+nn = np.array("int32", [5, 6, 7, 8]).reshape([2, 2])
+print((mm @ nn).tolist())
+print(np.matmul(mm, nn).dtype)
+print((mm @ np.array("int64", [1, 2, 3, 4]).reshape([2, 2])).dtype)
+mf = np.array("float64", [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])
+nf = np.array("float64", [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])
+print((mf @ nf).tolist())
+mf32 = np.array("float32", [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])
+nf32 = np.array("float32", [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])
+print((mf32 @ nf32).tolist())
