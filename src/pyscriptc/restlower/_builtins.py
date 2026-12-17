@@ -63,7 +63,7 @@ def _isinstance(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
             obj_source = node.args[0]
         else:
             pinned = _pin(lo, obj, span, "ii")
-            obj_source = ast.copy_location(ast.Name(id=pinned["id"], ctx=ast.Load()), node.args[0])
+            obj_source = ast.copy_location(ast.Name(id=_node_id(pinned), ctx=ast.Load()), node.args[0])
             ast.fix_missing_locations(obj_source)
 
         def one(elt: ast.expr) -> ast.Call:

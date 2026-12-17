@@ -2040,14 +2040,15 @@ class ExprMixin(ExprCompareMixin):
                     self.fail(node, "PS2002", "% formatting of a set is not lowered")
                 if arg["type"]["elem"]["kind"] not in {"int", "float", "str", "bytes"}:
                     self.fail(node, "PS2002", "% formatting needs scalar list elements")
-            elif kind == "exc":
-                # `%s` of an exception is str(exc) exactly, and the str form
-                # consumed by `%s` is verbatim text - the conversion the
-                # engine would apply is the identity on a string, so the
-                # rewrite keeps the output byte-exact (the pre-stringify trap
-                # only bites the re-converting `%r`). Any other conversion,
-                # or a format string the compiler cannot parse positionally,
-                # keeps the honest fence.
+            elif kind == "exc" or (kind == "class" and arg["type"].get("name") == "Path"):
+                # `%s` of an exception or a Path is the str() of the value
+                # exactly, and the str form consumed by `%s` is verbatim
+                # text - the conversion the engine would apply is the
+                # identity on a string, so the rewrite keeps the output
+                # byte-exact (the pre-stringify trap only bites the
+                # re-converting `%r`). Any other conversion, or a format
+                # string the compiler cannot parse positionally, keeps the
+                # honest fence.
                 if (
                     conversions is not None
                     and len(conversions) == len(elts)

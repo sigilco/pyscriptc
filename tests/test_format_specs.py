@@ -118,6 +118,31 @@ def test_percent_s_of_an_exception_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout == oracle(path, "probe"), got.stdout
 
 
+def test_percent_s_of_a_path_matches_cpython(tmp_path: Path) -> None:
+    # `%s` of a Path is str(path) exactly: the conversion the engine
+    # applies to a string is the identity, so the rewrite stays
+    # byte-exact. `%r` keeps its honest fence.
+    path = write_case(
+        tmp_path,
+        "percent_path.py",
+        "\n".join(
+            [
+                "from pathlib import Path",
+                "",
+                "def run() -> int:",
+                "    p: Path = Path('/tmp/x/y.txt')",
+                "    print('%s' % p)",
+                "    print('pre %s post' % p)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run"), got.stdout
+
+
 def test_percent_r_of_an_exception_stays_fenced(tmp_path: Path) -> None:
     # `%r` of the pre-stringified form would double-repr: the engine applies
     # its own conversion to whatever the argument is, so the correct fix
