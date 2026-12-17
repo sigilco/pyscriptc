@@ -448,6 +448,29 @@ def test_request_headers_reach_the_wire(tmp_path: Path, listener: str) -> None:
     assert got.stdout == "1\n"
 
 
+def test_int_timeout_compiles_and_runs(tmp_path: Path, listener: str) -> None:
+    # An int timeout rides the int_to_float cast into the float slot; the
+    # cast used to emit with an empty op and crash the compile PS0001.
+    path = _case(
+        tmp_path,
+        "inttimeout.py",
+        "\n".join(
+            [
+                "import urllib.request",
+                "",
+                "def f(url: str) -> str:",
+                "    with urllib.request.urlopen(url, timeout=5) as resp:",
+                "        print(resp.status)",
+                "    return 'done'",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "f", repr([f"{listener}/plain"]))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", repr([f"{listener}/plain"]))
+
+
 def test_timeout_raises(tmp_path: Path) -> None:
     path = _case(
         tmp_path,

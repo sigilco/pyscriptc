@@ -68,7 +68,7 @@ def _float_arg(lo: Any, node: ast.expr, what: str) -> dict[str, Any]:
     if kind not in {"float", "int"}:
         lo.fail(node, "PS1003", f"{what} is " + _show(_node_type(arg)) + ", expected float")
     if kind == "int":
-        return node_to_dict(_ir.cast("", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(_node_span(arg))))
+        return node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(_node_span(arg))))
     return arg
 
 
