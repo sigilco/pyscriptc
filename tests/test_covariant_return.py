@@ -152,7 +152,8 @@ def test_base_annotated_argument_still_fences() -> None:
         '    return deliver(Logging(), "x")\n',
     )
     assert got, "the base-annotated parameter must keep its fence"
-    assert got[0]["code"] == "PS1003"
+    assert got[0]["code"] == "PS2001"
+    assert "dispatches statically" in got[0]["message"]
 
 
 def test_covariant_compiles_and_runs_against_the_oracle(tmp_path: Path) -> None:

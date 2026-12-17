@@ -277,9 +277,9 @@ _ENTRIES = (
         "runtime reflection and routes the definition to embedded CPython.",
         "Use an attribute of the module the compiler takes. For reflection, use the typed idiom "
         "the message names, or compile with --fallback=cpython. "
-        "Honestly blocked today: sys.stdin iteration and reads, and most of the pathlib surface "
-        "(Path.open, glob, with_suffix, with_name) - a path built simply can still go through open(str(p)). "
-        "print(..., file=sys.stderr) compiles; do not rewrite those.",
+        "Honestly blocked today: sys.stdin iteration and reads. "
+        "Path.open, glob, with_suffix and with_name compile natively; print(..., file=sys.stderr) compiles - "
+        "do not rewrite those.",
     ),
     Diagnostic(
         "PS2002",
@@ -312,12 +312,13 @@ _ENTRIES = (
         "call arguments not supported",
         "A call has keyword arguments, or the wrong number of arguments, for the form the compiler takes.",
         "Pass positional arguments in the arity the compiler takes. "
-        "For input(prompt), print the prompt first - byte-exact, since input writes the prompt with no newline. "
-        "For argparse keyword shapes (store_true, nargs), a manual sys.argv loop compiles today; keep the same "
+        "input(prompt) compiles natively - the prompt writes with no newline and stdout flushes before the read. "
+        "argparse usage= and metavar= compile natively, including metavar reaching the error messages. "
+        "For the keyword shapes still fenced, a manual sys.argv loop compiles; keep the same "
         "usage and error strings and sys.exit codes for byte-exactness.",
         kind="workaround",
-        before='name = input("what? ")',
-        after='print("what? ", end="")\nname = input()',
+        before='parser.add_argument("--verbose", action="store_true")',
+        after='verbose: bool = "--verbose" in sys.argv[1:]',
         triggers=(
             Trigger(
                 "argparse.add_argument keyword",

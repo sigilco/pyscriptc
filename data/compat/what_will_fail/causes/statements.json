@@ -80,12 +80,6 @@
       "construct": "unpacking needs a tuple or list value",
       "code": "PS2002",
       "diagnostic": "unpacking needs a tuple or list value"
-    },
-    {
-      "module": "pathlib",
-      "construct": "Path.open",
-      "code": "PS2001",
-      "diagnostic": "Path.open is not a method"
     }
   ]
 }

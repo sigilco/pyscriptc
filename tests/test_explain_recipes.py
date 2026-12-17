@@ -35,8 +35,8 @@ def test_explain_json_is_machine_readable():
     data = explain_json("PS2003")
     assert data is not None
     assert data["kind"] == "workaround"
-    assert 'input("what? ")' in data["before"]
-    assert 'print("what? ", end="")' in data["after"]
+    assert "store_true" in data["before"]
+    assert '"--verbose" in sys.argv' in data["after"]
 
 
 def test_explain_json_unknown_code_is_none():
@@ -66,7 +66,7 @@ def test_ps2001_names_the_blocked_surface_and_the_negative_recipe():
     text = explain("PS2001")
     assert text is not None
     assert "sys.stdin" in text
-    assert "open(str(p))" in text
+    assert "Path.open, glob, with_suffix and with_name compile natively" in text
     assert "file=sys.stderr" in text
 
 

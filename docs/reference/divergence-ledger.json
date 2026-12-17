@@ -1279,7 +1279,7 @@
         "stage": "compile",
         "exit": 3,
         "stdout": "",
-        "stderr": "probes/divergences/d69_covariant_slot.py:15:7: PS1003: argument s of deliver has the wrong type\n  print(deliver(Logging(), \"x\"))\n        ^\n"
+        "stderr": "probes/divergences/d69_covariant_slot.py:12:12: PS2001: Sender.send dispatches statically but Logging overrides it; a method call on an inherited receiver has no virtual call (use the concrete type)\n      return s.send(msg)\n             ^\nprobes/divergences/d69_covariant_slot.py:15:7: PS1003: argument s of deliver has the wrong type\n  print(deliver(Logging(), \"x\"))\n        ^\n"
       },
       "status": "fenced"
     },
