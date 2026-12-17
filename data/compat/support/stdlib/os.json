@@ -2,7 +2,7 @@
   "label": "`os`",
   "status": "🟡",
   "count": 1,
-  "missing": "scandir, urandom, cpu_count, rmdir, getuid, keyword arguments (makedirs exist_ok), pipe with arguments",
+  "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments",
   "codes": [
     "PS2001",
     "PS2003"
