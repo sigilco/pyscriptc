@@ -1146,6 +1146,21 @@ class CallAttrMixin:
                 f"a Protocol-typed receiver dispatches statically; {class_name}.{method} "
                 "has no virtual call on a concrete subclass (use the concrete type)",
             )
+        if not info.get("protocol"):
+            override = self._descendant_override(class_name, method)
+            if override is not None:
+                # Issue #2064: the same static-dispatch wrong answer as the
+                # Protocol case, through inheritance instead. `self` inside an
+                # inherited method can carry the subclass instance even though
+                # the rest of the type discipline is exact, and the statically
+                # bound body is the base's: the override never runs and the
+                # compile stays silent. Fence until virtual dispatch exists.
+                self.fail(
+                    node,
+                    "PS2001",
+                    f"{class_name}.{method} dispatches statically but {override} overrides it; "
+                    "a method call on an inherited receiver has no virtual call (use the concrete type)",
+                )
         if sig is None or method == "__init__" or kind == "property":
             if kind == "property":
                 self.fail(node, "PS2002", "a property is not called")
@@ -1246,6 +1261,23 @@ class CallAttrMixin:
             if name == protocol_name or info.get("protocol"):
                 continue
             if info.get("method_owner", {}).get(method) == name and self._is_subclass_name(name, protocol_name):
+                return name
+        return None
+
+    def _descendant_override(self, class_name: str, method: str) -> str | None:
+        """A strict descendant of `class_name` whose own body defines `method`, or None.
+
+        The scan is the whole-program class table: `chain` carries a class's
+        ancestors, and `method_owner` names the class a method body belongs
+        to, so an override is a descendant whose owner for the method is
+        itself. Dunders excepted by the caller, not here.
+        """
+        for name, info in self.classes.items():
+            if name == class_name or info.get("protocol"):
+                continue
+            if class_name not in info.get("chain", {name}):
+                continue
+            if method in info.get("methods", {}) and info.get("method_owner", {}).get(method) == name:
                 return name
         return None
 
