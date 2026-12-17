@@ -73,7 +73,7 @@ from pyscriptc.stdmore import (
     SYNTHETIC_EXCEPTIONS,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 
 def _const_str_node(value: str, span: dict[str, Any]) -> dict[str, Any]:
@@ -2665,7 +2665,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     f"{class_name}.{tacc(field, "name")} is a {_show(tacc(const, "type"))} class attribute "
                     f"and a {_show(tacc(field, "type"))} field",
                 )
-            seeds.append(_setattr_node(_name("self", self_type, span), tacc(field, "name"), {**const, "span": span}, span))
+            seeds.append(_setattr_node(_name("self", self_type, span), tacc(field, "name"), tmerge(const, {"span": span}), span))
         if self.prelude:
             # The prelude builds the temps the seeds read (the Optional
             # cell), so it comes first.
@@ -3718,7 +3718,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # does.
                     const = self._class_const(target, name)
                     if const is not None:
-                        return {**const, "span": span}
+                        return tmerge(const, {"span": span})
             self.fail(node, "PS2001", f"exception has no attribute {name}")
         if tget(obj, "symbol") == "ps_exc_class" and tget(obj, "attrtype") == "type":
             # type(e): the carrier holds the runtime class name. `.__name__`
@@ -3836,7 +3836,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if const is not None:
             if tget(const, "kind") == "tuple-const":
                 return self._materialize_tuple(tacc(const, "elems"), span)
-            return {**const, "span": span}
+            return tmerge(const, {"span": span})
         # A runtime class attribute reads through the instance too: the value
         # lives in the class's slot, not in the instance's field table.
         runtime = self._class_runtime_attr(class_name, name)

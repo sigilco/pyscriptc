@@ -73,7 +73,7 @@ from pyscriptc.stdmore import (
     module_constant,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 if TYPE_CHECKING:
     from pyscriptc.ffi_manifest import FfiManifest
@@ -972,7 +972,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 self._island_check_arg(arg_node, arg)
                 if tacc(tacc(arg, "type"), "kind") != "list" and not tget(tacc(arg, "type"), "island"):
                     self.fail(arg_node, "PS1003", f"starred argument must be list, got {_show(tacc(arg, "type"))}")
-                pos_args.append({**arg, "island_starred": True})
+                pos_args.append(tmerge(arg, {"island_starred": True}))
             else:
                 arg = self._expr(arg_node)
                 self._island_check_arg(arg_node, arg)
@@ -2241,7 +2241,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 found = self.constants[node.id]
                 span = span_of(node, self.filename)
                 if tget(found, "kind") == "const":
-                    return {**found, "span": span}
+                    return tmerge(found, {"span": span})
                 if tget(found, "kind") == "tuple-const":
                     return found
             if node.id == "__name__":

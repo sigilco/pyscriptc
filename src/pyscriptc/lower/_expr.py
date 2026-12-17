@@ -80,7 +80,7 @@ from pyscriptc.stdlib_queue import (
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
 from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 _INT_BIN = {
     ast.Add: "+",
@@ -425,7 +425,7 @@ class ExprMixin(ExprCompareMixin):
         self.prelude.append(_assign_node(dest, made, span))
         box = _name_node(dest, typ, span)
         self.prelude.append(_setattr_node(box, "_tag", _const_int(index, span), span))
-        self.prelude.append(_setattr_node(box, "_val", {**value, "type": field_type}, span))
+        self.prelude.append(_setattr_node(box, "_val", tmerge(value, {"type": field_type}), span))
         return box
 
     def _opt_box(self, value: dict[str, Any] | None, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

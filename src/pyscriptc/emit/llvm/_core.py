@@ -26,7 +26,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._runtime import _declarations, _helpers
 from pyscriptc.errors import IRError
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 # The runtime symbols the native handler surface lowers onto (issue #1347).
 # A program that calls one of them gets the safepoint poll in its bodies.
@@ -156,7 +156,7 @@ class CoreMixin(EmitterBase):
             self.globals.append(f"%cls.{cls_name} = type {{ {body} }}")
             for method in _items(cls, "methods"):
                 symbol = f"cls.{cls_name}.{_opt_str(method, 'name')}"
-                tset(self.functions, symbol, {**method, "name": symbol})
+                tset(self.functions, symbol, tmerge(method, {"name": symbol}))
         for fn in _items(self.module, "functions"):
             self.emit_function(fn)
         for cls in _items(self.module, "classes"):
@@ -260,7 +260,7 @@ class CoreMixin(EmitterBase):
     def _field(self, class_name: str, name: str) -> dict[str, Any]:
         for index, field in enumerate(_items(_record(self.class_index, class_name), "fields")):
             if _field_name(field) == name:
-                return {**field, "index": index}
+                return tmerge(field, {"index": index})
         raise IRError(f"{class_name}.{name} is not a field")
 
     def _field_ptr(self, class_name: str, obj: str, field: dict[str, Any]) -> str:

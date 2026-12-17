@@ -24,6 +24,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _while_stmt,
 )
+from pyscriptc.tirserde import node_to_dict
 
 
 def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -59,7 +60,10 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         init = lo._expr(node.args[2], ret)
         lo._expect(node, _node_type(init), ret, "functools.reduce initializer")
         args.append(init)
-    expr = lo._abi_call("functools", "reduce", args, ret, "", span)
+    # the reduce fn key is out-of-schema; the node stays dict-shaped
+    # (pin: do not unwrap)
+    built = lo._abi_call("functools", "reduce", args, ret, "", span)
+    expr = node_to_dict(built)
     expr.pop("symbol", None)
     tset(expr, 'fn', fn.id)
     return expr

@@ -35,7 +35,7 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 
 class _CompTargetRenamer(ast.NodeTransformer):
@@ -710,10 +710,10 @@ class MiscEmitMixin:
         kind = tget(value, "kind")
         if kind == "tuple-const":
             elems = [self._reify_module_constant(elem, span) for elem in tacc(value, "elems")]
-            return {**value, "elems": elems, "span": span}
+            return tmerge(value, {"elems": elems, "span": span})
         if kind == "list":
             elems = [self._reify_module_constant(elem, span) for elem in tacc(value, "elems")]
-            return {**value, "elems": elems, "span": span}
+            return tmerge(value, {"elems": elems, "span": span})
         if kind == "dict":
             pairs = [
                 {
@@ -723,8 +723,8 @@ class MiscEmitMixin:
                 }
                 for pair in tacc(value, "pairs")
             ]
-            return {**value, "pairs": pairs, "span": span}
-        return {**value, "span": span}
+            return tmerge(value, {"pairs": pairs, "span": span})
+        return tmerge(value, {"span": span})
 
     def _materialize_tuple(
         self, elems: list[dict[str, Any]], span: dict[str, Any], node: ast.AST | None = None

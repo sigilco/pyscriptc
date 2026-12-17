@@ -19,7 +19,7 @@ from pyscriptc.restlower._shared import (
     _type_value,
 )
 from pyscriptc.stdmore import slot_size
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tmerge
 
 
 def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -63,7 +63,7 @@ def _counter(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, An
     if not node.args:
         if expect is None or _type_kind(expect) != "dict":
             lo.fail(node, "PS1001", "Counter() needs a Counter annotation")
-        return _dict_node({**expect, "counter": True}, span)
+        return _dict_node(tmerge(expect, {"counter": True}), span)
     arg = lo._expr(node.args[0])
     at = _node_type(arg)
     if _type_kind(at) == "str":
@@ -109,7 +109,7 @@ def _defaultdict(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str
     )
     if not ok:
         lo.fail(node, "PS1003", f"defaultdict({name}) needs a defaultdict annotation whose value is {name}-like")
-    return _dict_node({**expect, "defaultdict": True}, span)
+    return _dict_node(tmerge(expect, {"defaultdict": True}), span)
 
 
 def _ordered(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -125,4 +125,4 @@ def _ordered(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, An
     if expect is not None and _type_kind(expect) != "dict":
         lo.fail(node, "PS1001", "OrderedDict needs a dict annotation")
     base = expect if expect is not None else _t_dict(_t_leaf("str"), _t_leaf("int"))
-    return _dict_node({**base, "ordered": True}, span)
+    return _dict_node(tmerge(base, {"ordered": True}), span)

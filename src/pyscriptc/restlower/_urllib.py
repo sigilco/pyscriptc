@@ -44,7 +44,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tmerge
 
 _METHODS = {"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"}
 
@@ -79,7 +79,7 @@ def _method_arg(lo: Any, node: ast.expr, what: str) -> dict[str, Any]:
         text = _node_value(arg)
         if text.upper() not in _METHODS:
             lo.fail(node, "PS1003", f"{what} is not an HTTP method: {text}")
-        return {**arg, "value": text.upper()}
+        return tmerge(arg, {"value": text.upper()})
     return arg
 
 

@@ -7,7 +7,7 @@ import copy
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -438,7 +438,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     folded = _const_sorted(arg, span)
     if folded is not None:
         if reverse:
-            folded = {**folded, "elems": _node_elems(folded)[::-1]}
+            folded = tmerge(folded, {"elems": _node_elems(folded)[::-1]})
         return folded
     kind = _type_kind(tacc(arg_type, "elem"))
     symbol = {"int": "ps_sorted_i64", "float": "ps_sorted_f64", "str": "ps_sorted_buf", "bytes": "ps_sorted_buf"}[kind]

@@ -315,3 +315,25 @@ def _install_write_fields() -> None:
 
 
 _install_write_fields()
+def tmerge(node: Any, overrides: dict) -> Any:
+    """``{**node, **overrides}`` across representations: the copy-with-
+    overrides splash the lowerer uses for derived type records.
+
+    Dicts merge plainly. Typed records round-trip through the serde
+    (flatten, merge, retype) so flag-spelling keys like ``ordered`` land
+    as bits and child conversions stay exact; the splash sites are cold
+    paths, so the conversion cost is noise.
+    """
+    if isinstance(node, dict):
+        out = dict(node)
+        out.update(overrides)
+        return out
+    if hasattr(node, "__dataclass_fields__"):
+        from pyscriptc.tirserde import node_to_dict, dict_to_type, dict_to_node
+
+        flat = node_to_dict(node)
+        flat.update(overrides)
+        if hasattr(node, "params") and hasattr(node, "ret") and not hasattr(node, "span"):
+            return dict_to_type(flat)
+        return dict_to_node(flat)
+    raise TypeError(f"tmerge: unsupported {type(node).__name__}")
