@@ -583,7 +583,9 @@ def link_binary(
     fp_flags: list[str] = ["-ffp-contract=off"]
     for source in sources:
         src = Path(source)
-        flags: list[str] = ["-O2"] + fp_flags + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
+        flags: list[str] = (
+            ["-O2"] + fp_flags + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
+        )
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags.extend(ffi_include_flags)
