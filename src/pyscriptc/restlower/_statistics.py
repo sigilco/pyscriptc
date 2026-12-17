@@ -26,7 +26,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -116,7 +116,7 @@ def _copy_into(lo: Any, node: ast.Call, span: dict[str, Any], name: str, arg: di
     argument is pinned to a temp first because a const literal has no `id`."""
 
     src = _tname(lo, "src")
-    lo.locals[src] = _t_list(_t_leaf(kind))
+    tset(lo.locals, src, _t_list(_t_leaf(kind)))
     lo.prelude.append(_asg(src, arg, span))
     _emit(lo, node, [f"{name} = list({src})"], span)
 
@@ -128,7 +128,7 @@ def _sorted_copy(
     caller's list is left unmodified like every CPython statistics function."""
 
     name = _tname(lo, hint)
-    lo.locals[name] = _t_list(_t_leaf(kind))
+    tset(lo.locals, name, _t_list(_t_leaf(kind)))
     _copy_into(lo, node, span, name, arg, kind)
     seq = _nm(name, _t_list(_t_leaf(kind)), span)
     n = _tname(lo, "n")
@@ -136,8 +136,8 @@ def _sorted_copy(
     j = _tname(lo, "j")
     v = _tname(lo, "v")
     for t in (n, i, j):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[v] = _t_leaf(kind)
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, v, _t_leaf(kind))
     _emit(
         lo,
         node,
@@ -165,11 +165,11 @@ def _meanish(
 
     seq, n = _sorted_copy(lo, node, span, arg, kind, _SORTED_HINT[attr])
     total = _tname(lo, "t")
-    lo.locals[total] = _t_leaf("float")
+    tset(lo.locals, total, _t_leaf("float"))
     i = _tname(lo, "i")
-    lo.locals[i] = _t_leaf("int")
+    tset(lo.locals, i, _t_leaf("int"))
     result = _tname(lo, "r")
-    lo.locals[result] = _t_leaf("float")
+    tset(lo.locals, result, _t_leaf("float"))
     _emit(
         lo,
         node,
@@ -189,13 +189,13 @@ def _meanish(
 def _median(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any], attr: str, kind: str) -> dict[str, Any]:
     seq, n = _sorted_copy(lo, node, span, arg, kind, _SORTED_HINT[attr])
     half = _tname(lo, "h")
-    lo.locals[half] = _t_leaf("int")
+    tset(lo.locals, half, _t_leaf("int"))
     result = _tname(lo, "r")
     # `median` over int data is typed float: the even-length branch is a
     # float divide, and one static return type covers both branches. The
     # odd-length repr seam (3 vs 3.0) is part of D55; median_low/high keep
     # the element type, matching CPython exactly.
-    lo.locals[result] = _t_leaf("float" if attr == "median" else kind)
+    tset(lo.locals, result, _t_leaf("float" if attr == "median" else kind))
     if attr == "median_low":
         lines = [f"{result} = {tacc(seq, "id")}[({tacc(n, "id")} - 1) // 2]"]
     elif attr == "median_high":
@@ -214,19 +214,19 @@ def _median(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any], 
 
 def _mode(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any], attr: str, kind: str) -> dict[str, Any]:
     name = _tname(lo, "md")
-    lo.locals[name] = _t_list(_t_leaf(kind))
+    tset(lo.locals, name, _t_list(_t_leaf(kind)))
     _copy_into(lo, node, span, name, arg, kind)
     seq = _nm(name, _t_list(_t_leaf(kind)), span)
     counts = _tname(lo, "c")
-    lo.locals[counts] = {"kind": "dict", "key": _t_leaf("int"), "value": _t_leaf("int")}
+    tset(lo.locals, counts, {"kind": "dict", "key": _t_leaf("int"), "value": _t_leaf("int")})
     best = _tname(lo, "b")
     seen = _tname(lo, "s")
-    lo.locals[best] = _t_leaf("int")
-    lo.locals[seen] = _t_leaf("int")
+    tset(lo.locals, best, _t_leaf("int"))
+    tset(lo.locals, seen, _t_leaf("int"))
     x = _tname(lo, "x")
-    lo.locals[x] = _t_leaf("int")
+    tset(lo.locals, x, _t_leaf("int"))
     k = _tname(lo, "k")
-    lo.locals[k] = _t_leaf("int")
+    tset(lo.locals, k, _t_leaf("int"))
     _emit(
         lo,
         node,
@@ -268,7 +268,7 @@ def _varianceish(
     i = _tname(lo, "i")
     x = _tname(lo, "x")
     for t in (total, sst, num, den, i, x):
-        lo.locals[t] = _t_leaf("int")
+        tset(lo.locals, t, _t_leaf("int"))
     _emit(
         lo,
         node,
@@ -297,7 +297,7 @@ def _varianceish(
             f"{den} = {tacc(n, "id")} * ({tacc(n, "id")} - 1)",
         ]
     result = _tname(lo, "v")
-    lo.locals[result] = _t_leaf("float")
+    tset(lo.locals, result, _t_leaf("float"))
     lines.append(f"{result} = {num} / {den}")
     _emit(lo, node, lines, span)
     return _nm(result, _t_leaf("float"), span)
@@ -312,7 +312,7 @@ def _stdevish(
 
     var = _varianceish(lo, node, span, arg, attr, kind)
     result = _tname(lo, "r")
-    lo.locals[result] = _t_leaf("float")
+    tset(lo.locals, result, _t_leaf("float"))
     _emit(lo, node, [f"{result} = {tacc(var, "id")} ** 0.5"], span)
     return _nm(result, _t_leaf("float"), span)
 
@@ -328,19 +328,19 @@ def _quantiles(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any
         lo.fail(node, "PS2003", "statistics.quantiles n= is one of 2, 4, 8")
     seq, cnt = _sorted_copy(lo, node, span, arg, kind, tacc(_SORTED_HINT, "quantiles"))
     out = _tname(lo, "qs")
-    lo.locals[out] = _t_list(_t_leaf("float"))
+    tset(lo.locals, out, _t_list(_t_leaf("float")))
     i = _tname(lo, "i")
-    lo.locals[i] = _t_leaf("int")
+    tset(lo.locals, i, _t_leaf("int"))
     idx = _tname(lo, "p")
-    lo.locals[idx] = _t_leaf("int")
+    tset(lo.locals, idx, _t_leaf("int"))
     delta = _tname(lo, "d")
-    lo.locals[delta] = _t_leaf("int")
+    tset(lo.locals, delta, _t_leaf("int"))
     m = _tname(lo, "m")
-    lo.locals[m] = _t_leaf("int")
+    tset(lo.locals, m, _t_leaf("int"))
     a = _tname(lo, "a")
-    lo.locals[a] = _t_leaf(kind)
+    tset(lo.locals, a, _t_leaf(kind))
     b = _tname(lo, "b")
-    lo.locals[b] = _t_leaf(kind)
+    tset(lo.locals, b, _t_leaf(kind))
     # The CPython exclusive method: m = ld + 1, each cut i rescales to
     # m/n with an exact integer delta and integer weights over n.
     _emit(

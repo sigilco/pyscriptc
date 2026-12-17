@@ -78,7 +78,7 @@ from pyscriptc.restlower._httpserver import (
 from pyscriptc.restlower._ndarray import _ndarray_method
 from pyscriptc.restlower._popen import _pipe_method, _popen_method
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # In-place methods per container family: the calls a module-constant
 # receiver cannot honour, since each read re-emits the literal (issue #525).
@@ -103,7 +103,7 @@ def _get_expect(expect: dict[str, Any] | None, value_type: dict[str, Any]) -> di
     """The expectation `dict.get`'s desugared read proves an `Any` element with.
 
     A plain `d[k]` subscript proves an unresolved element from the read
-    site's expected type (the annotation, the call parameter). `d.get(k, v)`
+    site's expected type (the annotation, the call parameter). `tget(d, k, v)`
     lowers to the same subscript inside an `IfExp`, so the call site's
     concrete expectation is the same proof; without one the dict's own
     value type (`any` for `dict[K, Any]`) stands and PS1107 fences the read.
@@ -122,7 +122,7 @@ def _get_expect(expect: dict[str, Any] | None, value_type: dict[str, Any]) -> di
 
 def _contains_node(hay: dict[str, Any], needle: dict[str, Any], negated: bool, span: dict[str, Any]) -> dict[str, Any]:
     """The membership node the dict IR spells."""
-    return node_to_dict(_ir.contains(dict_to_node(hay), dict_to_node(needle), t_leaf("bool"), _mk_span(span), negated))
+    return _ir.contains(dict_to_node(hay), dict_to_node(needle), t_leaf("bool"), _mk_span(span), negated)
 
 
 def _if_node(
@@ -132,53 +132,48 @@ def _if_node(
     span: dict[str, Any],
 ) -> dict[str, Any]:
     """The if statement node."""
-    return node_to_dict(
-        _ir.if_stmt(
+    return _ir.if_stmt(
             dict_to_node(cond),
             [dict_to_node(item) for item in then],
             [dict_to_node(item) for item in else_],
             _mk_span(span),
         )
-    )
 
 
 def _setitem_node(
     container: dict[str, Any], index: dict[str, Any], value: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The setitem statement node."""
-    return node_to_dict(
-        _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
-    )
+    return _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
 
 
 def _subscript_node(
     value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The subscript read node."""
-    return node_to_dict(_ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span)))
+    return _ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span))
 
 
 def _raise_keyerror(span: dict[str, Any]) -> dict[str, Any]:
     """The bare KeyError raise node."""
-    return node_to_dict(_ir.raise_stmt("KeyError", _mk_span(span), -1))
+    return _ir.raise_stmt("KeyError", _mk_span(span), -1)
 
 
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The expression statement node."""
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The list literal node."""
-    return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
+    return _ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span))
 
 
 def _function_call_node(
     fname: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The call to a lowered class method."""
-    return node_to_dict(
-        _ir.call(
+    return _ir.call(
             _ir.function_callee(fname),
             [dict_to_node(arg) for arg in args],
             _mk_type(typ),
@@ -187,17 +182,14 @@ def _function_call_node(
             "",
             -1,
         )
-    )
 
 
 def _opt_fill(dest: str, opt_t: dict[str, Any], got: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
     """The hit-then-fill setattr pair: the tag first, then the value."""
     target = _name(dest, opt_t, span)
     return [
-        node_to_dict(
-            _ir.setattr_stmt(dict_to_node(target), "_tag", dict_to_node(_const_bool(True, span)), _mk_span(span))
-        ),
-        node_to_dict(_ir.setattr_stmt(dict_to_node(target), "_val", dict_to_node(got), _mk_span(span))),
+        _ir.setattr_stmt(dict_to_node(target), "_tag", dict_to_node(_const_bool(True, span)), _mk_span(span)),
+        _ir.setattr_stmt(dict_to_node(target), "_val", dict_to_node(got), _mk_span(span)),
     ]
 
 
@@ -230,7 +222,7 @@ class CallAttrMixin:
             for i, arg in enumerate(node.args):
                 if i > 2:
                     self.fail(node, "PS2003", "int.from_bytes takes at most 2 positional arguments")
-                slots[i] = arg
+                tset(slots, i, arg)
             for keyword in node.keywords:
                 if keyword.arg is None:
                     self.fail(node, "PS2003", "int.from_bytes **kwargs are not lowered")
@@ -239,7 +231,7 @@ class CallAttrMixin:
                     self.fail(node, "PS2003", f"int.from_bytes has no keyword '{keyword.arg}'")
                 if slots[idx] is not None:
                     self.fail(node, "PS2003", f"int.from_bytes got multiple values for '{keyword.arg}'")
-                slots[idx] = keyword.value
+                tset(slots, idx, keyword.value)
             if slots[0] is None:
                 self.fail(node, "PS2003", "int.from_bytes missing the bytes argument")
             bytes_e = self._expr(slots[0])
@@ -280,7 +272,7 @@ class CallAttrMixin:
             for arg_node in node.args:
                 value = self._expr(arg_node)
                 temp = self._temp("fk")
-                self.locals[temp] = tacc(value, "type")
+                tset(self.locals, temp, tacc(value, "type"))
                 self.prelude.append(_assign(temp, value, span))
                 temps.append(temp)
             key_name = self._temp("fk")
@@ -508,7 +500,7 @@ class CallAttrMixin:
                         slots.append(None)
                     if pos < len(node.args) or slots[pos] is not None:
                         self.fail(node, "PS2003", f"{kind}.{attr} got multiple values for argument '{keyword.arg}'")
-                    slots[pos] = keyword.value
+                    tset(slots, pos, keyword.value)
                 if any(slot is None for slot in slots) or not slots or slots[0] is None:
                     self.fail(node, "PS2003", f"{kind}.{attr} keyword spelling needs sep")
                 rewritten = ast.copy_location(
@@ -539,8 +531,7 @@ class CallAttrMixin:
                 sep = self._expr(node.args[0])
                 self._expect(node, tacc(sep, "type"), {"kind": kind}, f"{kind}.{attr} separator")
                 typ = self._tuple_type([{"kind": kind}] * 3, node)
-                return node_to_dict(
-                    _ir.call(
+                return _ir.call(
                         _ir.method_callee(kind, attr, str(tacc(typ, "name"))),
                         [dict_to_node(receiver), dict_to_node(sep)],
                         _mk_type(typ),
@@ -549,7 +540,6 @@ class CallAttrMixin:
                         "",
                         -1,
                     )
-                )
             if attr == "format" and kind == "str":
                 # Same engine as `%`; arg layout is [kwarg names, positionals, kwarg values].
                 if any(keyword.arg is None for keyword in node.keywords):
@@ -572,16 +562,15 @@ class CallAttrMixin:
                 expr = self._abi_call(
                     "builtins", "format", [receiver, *names, *tail], {"kind": "str"}, "ps_str_format", span
                 )
-                expr["format_style"] = "dot"
-                expr["format_kwnames"] = len(node.keywords)
+                tset(expr, 'format_style', "dot")
+                tset(expr, 'format_kwnames', len(node.keywords))
                 return expr
             if kind == "float" and attr == "as_integer_ratio":
                 self._reject_keywords(node)
                 if node.args:
                     self.fail(node, "PS2003", "float.as_integer_ratio expects 0 argument(s)")
                 typ = self._tuple_type([{"kind": "int"}, {"kind": "int"}], node)
-                return node_to_dict(
-                    _ir.call(
+                return _ir.call(
                         _ir.method_callee(kind, attr, str(tacc(typ, "name"))),
                         [dict_to_node(receiver)],
                         _mk_type(typ),
@@ -590,7 +579,6 @@ class CallAttrMixin:
                         "",
                         -1,
                     )
-                )
             if kind == "int" and attr == "as_integer_ratio":
                 # int.as_integer_ratio is (n, 1): the pair materializes as
                 # the synthetic tuple class, like the partition triple.
@@ -598,8 +586,7 @@ class CallAttrMixin:
                 if node.args:
                     self.fail(node, "PS2003", "int.as_integer_ratio expects 0 argument(s)")
                 typ = self._tuple_type([{"kind": "int"}, {"kind": "int"}], node)
-                return node_to_dict(
-                    _ir.call(
+                return _ir.call(
                         _ir.method_callee(kind, attr, str(tacc(typ, "name"))),
                         [dict_to_node(receiver)],
                         _mk_type(typ),
@@ -608,7 +595,6 @@ class CallAttrMixin:
                         "",
                         -1,
                     )
-                )
             if kind == "int" and attr == "to_bytes":
                 # to_bytes(length=1, byteorder='big', *, signed=False): the
                 # order and the sign flag ride the call as runtime values so
@@ -617,7 +603,7 @@ class CallAttrMixin:
                     self.fail(node, "PS2003", "int.to_bytes takes at most 2 positional arguments")
                 slots: list[ast.expr | None] = [None, None, None]  # length, byteorder, signed
                 for i, arg in enumerate(node.args):
-                    slots[i] = arg
+                    tset(slots, i, arg)
                 for keyword in node.keywords:
                     if keyword.arg is None:
                         self.fail(node, "PS2003", "int.to_bytes **kwargs are not lowered")
@@ -626,15 +612,14 @@ class CallAttrMixin:
                         self.fail(node, "PS2003", f"int.to_bytes has no keyword '{keyword.arg}'")
                     if slots[idx] is not None:
                         self.fail(node, "PS2003", f"int.to_bytes got multiple values for '{keyword.arg}'")
-                    slots[idx] = keyword.value
+                    tset(slots, idx, keyword.value)
                 length_e = _const_int(1, span) if slots[0] is None else self._expr(slots[0])
                 order_e = _const_str("big", span) if slots[1] is None else self._expr(slots[1])
                 signed_e = _const_bool(False, span) if slots[2] is None else self._expr(slots[2])
                 self._expect(node, tacc(length_e, "type"), {"kind": "int"}, "int.to_bytes length")
                 self._expect(node, tacc(order_e, "type"), {"kind": "str"}, "int.to_bytes byteorder")
                 self._expect(node, tacc(signed_e, "type"), {"kind": "bool"}, "int.to_bytes signed")
-                return node_to_dict(
-                    _ir.call(
+                return _ir.call(
                         _ir.method_callee(kind, attr),
                         [dict_to_node(receiver), dict_to_node(length_e), dict_to_node(order_e), dict_to_node(signed_e)],
                         _mk_type({"kind": "bytes"}),
@@ -643,7 +628,6 @@ class CallAttrMixin:
                         "",
                         -1,
                     )
-                )
             self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
             if attr in {"encode", "decode"} and args:
@@ -682,8 +666,7 @@ class CallAttrMixin:
             spec = method_spec(tacc(receiver, "type"), node.func.attr, [tacc(arg, "type") for arg in args])
             if spec is None:
                 self.fail(node, "PS2001", f"call of attribute is not lowered ({_dotted(node.func)})")
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.method_callee(kind, node.func.attr),
                     [dict_to_node(receiver), *[dict_to_node(arg) for arg in args]],
                     _mk_type(spec),
@@ -692,7 +675,6 @@ class CallAttrMixin:
                     "",
                     -1,
                 )
-            )
         if kind == "class" and tacc(tacc(receiver, "type"), "name") == "Hash":
             return self._hash_method(node, span, receiver)
         if kind == "class" and tacc(tacc(receiver, "type"), "name") == "Pattern":
@@ -811,7 +793,7 @@ class CallAttrMixin:
         if kind == "dict" and node.func.attr == "keys":
             return self._dict_keys(node, span, receiver)
         if kind == "dict" and node.func.attr == "get" and len(node.args) in {1, 2} and not node.keywords:
-            # `d.get(k, default)` is `d[k] if k in d else default`. The 1-arg
+            # `tget(d, k, default)` is `d[k] if k in d else default`. The 1-arg
             # form's `else None` arm unifies into the tagged `V | None`.
             # Issue #1368: a tuple key lowers under the dict's key type, so a
             # tuple display unifies with the annotated tuple shape.
@@ -820,8 +802,8 @@ class CallAttrMixin:
             self._expect(node, tacc(key, "type"), tacc(tacc(receiver, "type"), "key"), "dict.get key")
             d_t = self._temp("getd").replace(".", "_")
             k_t = self._temp("getk").replace(".", "_")
-            self.locals[d_t] = tacc(receiver, "type")
-            self.locals[k_t] = tacc(tacc(receiver, "type"), "key")
+            tset(self.locals, d_t, tacc(receiver, "type"))
+            tset(self.locals, k_t, tacc(tacc(receiver, "type"), "key"))
             for t, v in ((d_t, receiver), (k_t, key)):
                 self.prelude.append(_assign(t, v, span))
             ifexp = ast.IfExp(
@@ -901,8 +883,8 @@ class CallAttrMixin:
             k_t = self._temp("popk").replace(".", "_")
             key = self._expr(node.args[0])
             self._expect(node, tacc(key, "type"), key_t, f"dict.{attr} key")
-            self.locals[d_t] = dtyp
-            self.locals[k_t] = key_t
+            tset(self.locals, d_t, dtyp)
+            tset(self.locals, k_t, key_t)
             for t, v in ((d_t, receiver), (k_t, key)):
                 self.prelude.append(_assign(t, v, span))
             if attr == "setdefault":
@@ -913,7 +895,7 @@ class CallAttrMixin:
                 self.prelude.append(_if_node(cond, [put], [], span))
                 return _subscript_node(_name(d_t, dtyp, span), _name(k_t, key_t, span), val_t, span)
             v_t = self._temp("popv").replace(".", "_")
-            self.locals[v_t] = val_t
+            tset(self.locals, v_t, val_t)
             getitem = _subscript_node(_name(d_t, dtyp, span), _name(k_t, key_t, span), val_t, span)
             delitem = self._abi_call(
                 "builtins",
@@ -1008,10 +990,10 @@ class CallAttrMixin:
                 if not defines_str:
                     self.fail(node, "PS2003", "exception takes one scalar argument")
             return _const_none(span)
-        ancestor = next((name for name in ancestors if method in tget(self.classes.get(name, {}), "methods", {})), None)
+        ancestor = next((name for name in ancestors if thas(tget(self.classes.get(name, {}), "methods", {}), method)), None)
         if ancestor is None:
             self.fail(node, "PS2001", f"{self_t}.{method} is not a method")
-        sig = tacc(self.classes[ancestor], "methods")[method]
+        sig = tacc(tacc(self.classes[ancestor], "methods"), method)
         if tacc(self.classes[ancestor], "method_kind").get(method, "method") != "method":
             self.fail(node, "PS2001", f"{self_t}.{method} is not a method")
         params = [param for param in sig[0] if tacc(param, "name") != "self"]
@@ -1020,8 +1002,8 @@ class CallAttrMixin:
             (
                 name
                 for name in ancestors
-                if method in tget(self.classes.get(name, {}), "methods", {})
-                and (name == ancestor or ancestor not in tget(self.classes[name], "chain", {name}))
+                if thas(tget(self.classes.get(name, {}), "methods", {}), method)
+                and (name == ancestor or not thas(tget(self.classes[name], "chain", {name}), ancestor))
             ),
             ancestor,
         )
@@ -1099,7 +1081,7 @@ class CallAttrMixin:
             else:
                 code = int(tacc(self.classes[throw_name], "exc_code"))
             thrown = dict_to_node(_const_int(code, span))
-            self.prelude.append(node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span))))
+            self.prelude.append(_ir.setattr_stmt(dict_to_node(receiver), THROW, thrown, _mk_span(span)))
             return receiver
         if tget(self.classes.get(class_name, {}), "agen") and method == "_ps_aclose":
             # The aclose desugar's throw arm on the synthetic type: the same
@@ -1110,7 +1092,7 @@ class CallAttrMixin:
                 self.fail(node, "PS2003", "aclose takes no arguments")
             close_code = dict_to_node(_const_int(tacc(EXCEPTIONS, "GeneratorExit"), span))
             self.prelude.append(
-                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), THROW, close_code, _mk_span(span)))
+                _ir.setattr_stmt(dict_to_node(receiver), THROW, close_code, _mk_span(span))
             )
             return receiver
         if tget(self.classes.get(class_name, {}), "agen") and method == "asend":
@@ -1128,7 +1110,7 @@ class CallAttrMixin:
             if not types_equal(tacc(value, "type"), send_t):
                 self.fail(node, "PS1003", f"asend takes {_show(send_t)}")
             self.prelude.append(
-                node_to_dict(_ir.setattr_stmt(dict_to_node(receiver), SEND, dict_to_node(value), _mk_span(span)))
+                _ir.setattr_stmt(dict_to_node(receiver), SEND, dict_to_node(value), _mk_span(span))
             )
             return receiver
         if class_name not in self.classes:
@@ -1243,7 +1225,7 @@ class CallAttrMixin:
         emit = self.frame_method_fns.get(emit_key)
         if emit is None:
             emit = f"{method}.{_type_slug(frame_t)}"
-            self.frame_method_fns[emit_key] = emit
+            tset(self.frame_method_fns, emit_key, emit)
             self.frame_method_queue.append((class_name, owner, method, emit, stmt, frame_slot, copy.deepcopy(frame_t)))
         receiver = self._expr(node.func.value) if isinstance(node.func, ast.Attribute) else None
         if receiver is None:
@@ -1276,9 +1258,9 @@ class CallAttrMixin:
         for name, info in self.classes.items():
             if name == class_name or tget(info, "protocol"):
                 continue
-            if class_name not in tget(info, "chain", {name}):
+            if not thas(tget(info, "chain", {name}), class_name):
                 continue
-            if method in tget(info, "methods", {}) and tget(info, "method_owner", {}).get(method) == name:
+            if thas(tget(info, "methods", {}), method) and tget(info, "method_owner", {}).get(method) == name:
                 return name
         return None
 
@@ -1468,8 +1450,8 @@ class CallAttrMixin:
         once ahead of both reads.
         """
         pin = self._temp("sortrcv").replace(".", "_")
-        self.locals[pin] = tacc(receiver, "type")
-        self.prelude.append(node_to_dict(_ir.assign(pin, dict_to_node(receiver), _mk_span(span))))
+        tset(self.locals, pin, tacc(receiver, "type"))
+        self.prelude.append(_ir.assign(pin, dict_to_node(receiver), _mk_span(span)))
         pinned_ref = ast.Name(id=pin, ctx=ast.Load())
         keywords = [ast.keyword(arg="key", value=key_node)]
         for kw in node.keywords:
@@ -1481,10 +1463,10 @@ class CallAttrMixin:
         ast.fix_missing_locations(sorted_call)
         ordered = self._expr(sorted_call)
         otmp = self._temp("sortout").replace(".", "_")
-        self.locals[otmp] = tacc(ordered, "type")
-        self.prelude.append(node_to_dict(_ir.assign(otmp, dict_to_node(ordered), _mk_span(span))))
+        tset(self.locals, otmp, tacc(ordered, "type"))
+        self.prelude.append(_ir.assign(otmp, dict_to_node(ordered), _mk_span(span)))
         i = self._temp("sorti").replace(".", "_")
-        self.locals[i] = {"kind": "int"}
+        tset(self.locals, i, {"kind": "int"})
         lines = [
             f"{i} = 0",
             f"while {i} < len({pin}):",
@@ -1738,7 +1720,7 @@ class CallAttrMixin:
                 self.fail(node, "PS1003", "Pattern.findall argument is " + _show(tacc(text, "type")) + ", expected str")
             expr = _mod_call("re", "findall", [pattern, text, flags], ret, span)
             if symbol:
-                expr["symbol"] = symbol
+                tset(expr, 'symbol', symbol)
             return expr
         if name in {"search", "match", "fullmatch"}:
             if len(node.args) != 1:
@@ -1833,8 +1815,7 @@ class CallAttrMixin:
             value = self._expr(node.args[0], elem)
             if not types_equal(tacc(value, "type"), elem) and not _any_accepts(elem, tacc(value, "type")):
                 self.fail(node, "PS1003", "list.append takes an element of that list")
-            push = node_to_dict(
-                _ir.call(
+            push = _ir.call(
                     _ir.module_callee("builtins", "list.append"),
                     [dict_to_node(receiver), dict_to_node(value)],
                     _mk_type({"kind": "none"}),
@@ -1843,7 +1824,6 @@ class CallAttrMixin:
                     "",
                     -1,
                 )
-            )
             self.prelude.append(_expr_node(push, span))
             return _const_none(span)
         elem = tacc(tacc(receiver, "type"), "elem")
@@ -1987,11 +1967,11 @@ class CallAttrMixin:
                 return _const_none(span)
             # discard removes when present; remove raises KeyError when absent.
             slot = self._temp("elt")
-            self.locals[slot] = elem
+            tset(self.locals, slot, elem)
             hay = _name(tacc(receiver, "id"), tacc(receiver, "type"), span)
             needle = _name(slot, elem, span)
             drop = _mod_call("builtins", "list.remove", [hay, needle], {"kind": "none"}, span)
-            drop["symbol"] = f"ps_seq_remove_{'i64' if tacc(elem, "kind") == 'int' else 'buf'}"
+            tset(drop, 'symbol', f"ps_seq_remove_{'i64' if tacc(elem, "kind") == 'int' else 'buf'}")
             else_body = [_raise_keyerror(span)] if attr == "remove" else []
             self.prelude.append(_assign(slot, value, span))
             cond = _contains_node(_name(str(tacc(receiver, "id")), tacc(receiver, "type"), span), needle, False, span)
@@ -2035,7 +2015,7 @@ class CallAttrMixin:
             self.fail(node, "PS2003", "too many positional arguments")
         slots: list[ast.expr | None] = [None] * len(names)
         for index, arg in enumerate(node.args):
-            slots[index] = arg
+            tset(slots, index, arg)
         seen: set[str] = set()
         for kw in node.keywords:
             assert kw.arg is not None
@@ -2045,7 +2025,7 @@ class CallAttrMixin:
             if slots[index] is not None or kw.arg in seen:
                 self.fail(kw, "PS2003", f"{kw.arg} given more than once")
             seen.add(kw.arg)
-            slots[index] = kw.value
+            tset(slots, index, kw.value)
         return slots
 
 

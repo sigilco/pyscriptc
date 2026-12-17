@@ -61,7 +61,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The primitive constructors and the class each one lowers to, spelled at
 # the call site: a module-level record would be a call, and a module
@@ -131,7 +131,7 @@ def _prim_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
         maxsize = _const_number(lo, node.args[0], "asyncio.Queue maxsize")
     if maxsize < 0:
         lo.fail(node, "PS1003", "asyncio.Queue maxsize is a non-negative int")
-    if expect is None or _type_name(expect) != "AsyncQueue" or "elem" not in expect:
+    if expect is None or _type_name(expect) != "AsyncQueue" or not thas(expect, 'elem'):
         lo.fail(node, "PS1001", "asyncio.Queue() needs a queue annotation")
     from pyscriptc.stdmore import slot_size
 
@@ -155,10 +155,10 @@ def _prim_marker(lo: Any, span: dict[str, Any], prim: dict[str, Any], op: str) -
     """
     slot = lo._temp("prm")
     prim_t = _node_type(prim)
-    lo.locals[slot] = prim_t
+    tset(lo.locals, slot, prim_t)
     lo.prelude.append(_asg(slot, prim, span))
     marker = _call_builtin(PRIM_MARKER, [_nm(slot, prim_t, span)], _t_leaf("none"), span)
-    marker["prim_op"] = op
+    tset(marker, 'prim_op', op)
     return marker, slot
 
 
@@ -177,7 +177,7 @@ def _await_prim(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[st
     marker, slot = _prim_marker(lo, span, receiver, op)
     lo.prelude.append(_expr_stmt(marker, span))
     result = _await_result_name(slot)
-    lo.locals[result] = _t_leaf("none")
+    tset(lo.locals, result, _t_leaf("none"))
     return _nm(result, _t_leaf("none"), span)
 
 
@@ -189,7 +189,7 @@ def _await_queue_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
     reads after the resume.
     """
     typ = _node_type(receiver)
-    if "elem" not in typ:
+    if not thas(typ, 'elem'):
         lo.fail(node, "PS2002", "this queue has no element type")
     elem = tacc(typ, "elem")
     if not enabled():
@@ -197,14 +197,14 @@ def _await_queue_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
     if lo._coro_current() is None:
         lo.fail(node, "PS2002", "awaiting a queue is only lowered inside a coroutine")
     slot = lo._temp("prq")
-    lo.locals[slot] = typ
+    tset(lo.locals, slot, typ)
     lo.prelude.append(_asg(slot, receiver, span))
     marker = _call_builtin(PRIM_MARKER, [_nm(slot, typ, span)], _t_leaf("none"), span)
-    marker["prim_op"] = "queue_get"
-    marker["prim_elem"] = elem
+    tset(marker, 'prim_op', "queue_get")
+    tset(marker, 'prim_elem', elem)
     lo.prelude.append(_expr_stmt(marker, span))
     result = _await_result_name(slot)
-    lo.locals[result] = elem
+    tset(lo.locals, result, elem)
     return _nm(result, elem, span)
 
 
@@ -293,7 +293,7 @@ def _prim_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
             # frame object, and the group tracks the task handle.
             slot = lo._temp("tsk")
             frame_t = _node_type(frame)
-            lo.locals[slot] = frame_t
+            tset(lo.locals, slot, frame_t)
             lo.prelude.append(_asg(slot, frame, span))
             pinned = _nm(slot, frame_t, span)
             from pyscriptc.restlower._shared import _class_elem
@@ -301,7 +301,7 @@ def _prim_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
             task_t = _class_elem(TASK_CLASS, elem)
             handle = lo._abi_call("asyncio", "TaskGroup.create_task", [pinned], task_t, "ps_task_new", span)
             hslot = lo._temp("tgh")
-            lo.locals[hslot] = task_t
+            tset(lo.locals, hslot, task_t)
             lo.prelude.append(_asg(hslot, handle, span))
             add = lo._abi_call(
                 "asyncio",
@@ -372,7 +372,7 @@ def _queue_put(
     if lo._coro_current() is None:
         lo.fail(node, "PS2002", "a queue put is only lowered inside a coroutine")
     call = _call_module("asyncio", "queue_put", "ps_aqueue_put", [receiver, item], _t_leaf("none"), span)
-    call["prim_op"] = "queue_put"
+    tset(call, 'prim_op', "queue_put")
     return call
 
 
@@ -402,13 +402,13 @@ def _to_thread(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
     bound: list[dict[str, Any]] = []
     values: list[dict[str, Any]] = []
     for index, arg_node in enumerate(bound_nodes):
-        expect_arg = tacc(ftype, "params")[index]
+        expect_arg = tacc(tacc(ftype, "params"), index)
         value = lo._expr(arg_node, expect_arg)
         lo._expect(arg_node, _node_type(value), expect_arg, f"asyncio.to_thread argument {index + 1}")
         bound.append(expect_arg)
         values.append(value)
     fname, frame_t = _to_thread_frame(lo, span, ftype, bound)
-    return _call_node(node_to_dict(_ir.function_callee(fname)), [target, *values], frame_t, span)
+    return _call_node(_ir.function_callee(fname), [target, *values], frame_t, span)
 
 
 def _to_thread_frame(
@@ -452,10 +452,9 @@ def _to_thread_frame(
     env.append(_ir.EnvItem(dict_to_node(_nm(".ps_th_f", ftype, span)), dict_to_type(ftype)))
     env.append(_ir.EnvItem(dict_to_node(_nm(record_slot, threadcall, span)), dict_to_type(threadcall)))
     made = _call_module("asyncio", "to_thread_new", "ps_to_thread_new", [], threadcall, span)
-    made["thread"] = {"result": ret, "size": result_size}
+    tset(made, 'thread', {"result": ret, "size": result_size})
     remaining = tacc(ftype, "params")[len(bound) :]
-    pair = node_to_dict(
-        _ir.closure(
+    pair = _ir.closure(
             "ps.thread",
             env,
             _ir.t_func([dict_to_type(param) for param in remaining], dict_to_type(ret)),
@@ -466,7 +465,6 @@ def _to_thread_frame(
                 dict_to_type(ret),
             ),
         )
-    )
     start = _call_module(
         "asyncio",
         "to_thread_start",
@@ -475,10 +473,10 @@ def _to_thread_frame(
         _t_leaf("none"),
         span,
     )
-    start["thread"] = {"result": ret, "size": result_size}
+    tset(start, 'thread', {"result": ret, "size": result_size})
     marker = _call_builtin(THREAD_MARKER, [_nm(record_slot, threadcall, span)], _t_leaf("none"), span)
-    marker["thread_elem"] = ret
-    ret_mark = _call_node(node_to_dict(_ir.builtin(RETURN_MARKER)), [_nm(result, ret, span)], _t_leaf("none"), span)
+    tset(marker, 'thread_elem', ret)
+    ret_mark = _call_node(_ir.builtin(RETURN_MARKER), [_nm(result, ret, span)], _t_leaf("none"), span)
     lo.nested_fns.append(
         {
             "name": ir_name,
@@ -494,8 +492,8 @@ def _to_thread_frame(
             "span": span,
         }
     )
-    lo._coro_plans()[name] = FramePlan("coroutine", name, frame, ret, params, ir_name)
-    lo.classes[frame] = {
+    tset(lo._coro_plans(), name, FramePlan("coroutine", name, frame, ret, params, ir_name))
+    tset(lo.classes, frame, {
         "fields": [],
         "own_fields": [],
         "methods": {"resume": ([{"name": "self", "type": frame_t}], _t_leaf("int"))},
@@ -504,7 +502,7 @@ def _to_thread_frame(
         "base": None,
         "coro": "coroutine",
         "coro_elem": copy.deepcopy(ret),
-    }
+    })
     lo.known_classes.add(frame)
-    frames[name] = (ir_name, frame_t)
+    tset(frames, name, (ir_name, frame_t))
     return ir_name, frame_t

@@ -197,6 +197,10 @@ def tacc(node: Any, key: str) -> Any:
     """
     if isinstance(node, dict):
         return node[key]
+    if isinstance(node, (list, tuple, str)):
+        return node[key]
+    if not hasattr(node, "__dataclass_fields__") and hasattr(node, "__getitem__") and not isinstance(node, type):
+        return node[key]
     if _is_type_record(node):
         val = _type_key(node, key)
     elif not hasattr(node, "kind"):
@@ -214,6 +218,11 @@ def tget(node: Any, key: str, default: Any = None) -> Any:
         return default
     if isinstance(node, dict):
         return node.get(key, default)
+    if not hasattr(node, "__dataclass_fields__") and hasattr(node, "__getitem__") and not isinstance(node, type):
+        try:
+            return node[key] if key in node else default
+        except TypeError:
+            return default
     if _is_type_record(node):
         val = _type_key(node, key)
     elif not hasattr(node, "kind"):
@@ -231,6 +240,12 @@ def thas(node: Any, key: str) -> bool:
         return key in node
     if isinstance(node, dict):
         return key in node
+    if not hasattr(node, "__dataclass_fields__") and hasattr(node, "__contains__") and not isinstance(node, type):
+        # mapping-like objects that are neither dicts nor records (os.environ, ChainMap)
+        try:
+            return key in node
+        except TypeError:
+            return False
     if _is_type_record(node):
         return _type_key(node, key) is not _ABSENT
     if not hasattr(node, "kind"):
@@ -261,3 +276,42 @@ def titems(node: Any) -> Any:
         key = _FIELD_KEYS.get(fname, fname)
         out.append((key, value))
     return out
+def tset(node: Any, key: str, value: Any) -> None:
+    """Write ``node[key] = value`` across representations.
+
+    Dicts store plainly. Typed records write the schema field of the
+    same name (with the else/else_ and tuple/tuple_ spelling mapping)
+    when the key is part of the schema; keys outside the schema raise,
+    matching what the dict tree would have carried (the mutation sites
+    that add out-of-schema metadata target raw-dict fragments, which
+    stay dicts).
+    """
+    if isinstance(node, dict):
+        node[key] = value
+        return
+    if isinstance(node, (list, tuple)):
+        node[key] = value
+        return
+    field = _WRITE_FIELDS.get(key)
+    if field is None:
+        if hasattr(node, "__setitem__") and not hasattr(node, "__dataclass_fields__"):
+            node[key] = value
+            return
+        raise KeyError(f"tset: {type(node).__name__} has no schema field {key!r}")
+    setattr(node, field, value)
+
+
+_WRITE_FIELDS: dict = {}
+
+
+def _install_write_fields() -> None:
+    from pyscriptc._irnode import IrNode, T
+
+    names = set(IrNode.__dataclass_fields__) | set(T.__dataclass_fields__)
+    for name in names:
+        _WRITE_FIELDS.setdefault(name, name)
+    _WRITE_FIELDS["else"] = "else_"
+    _WRITE_FIELDS["tuple"] = "tuple_"
+
+
+_install_write_fields()

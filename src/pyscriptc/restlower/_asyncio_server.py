@@ -44,7 +44,7 @@ from pyscriptc.restlower._shared import (
     _while_stmt,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The server handle: the runtime record pointer, the same shape the
 # stream handles use (the runtime owns the listening socket).
@@ -162,7 +162,7 @@ def _start_server(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = N
     # outlive the call, and the serve loop reads it out of the handle.
     cb_slot = lo._temp("cb")
     cb_t = _node_type(callback)
-    lo.locals[cb_slot] = cb_t
+    tset(lo.locals, cb_slot, cb_t)
     lo.prelude.append(_asg(cb_slot, callback, span))
     pinned = _nm(cb_slot, cb_t, span)
     # The record: the runtime owns the listening socket, the value is its
@@ -172,9 +172,9 @@ def _start_server(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = N
     # runtime record, so the frame type cannot live in it. The call node's
     # `server_frame` field carries it, the binding copies it under the
     # local the server was assigned to, and the serve loop reads it back.
-    record["server_frame"] = _callback_frame(cb_t)
+    tset(record, 'server_frame', _callback_frame(cb_t))
     rec_slot = lo._temp("srv")
-    lo.locals[rec_slot] = _SERVER
+    tset(lo.locals, rec_slot, _SERVER)
     lo.prelude.append(_asg(rec_slot, record, span))
     # The callback rides the record: the runtime holds the callable pair
     # as an opaque pointer, and the serve loop reads it back.
@@ -240,12 +240,12 @@ def _server_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
 
 def _const_bool(value: bool, span: dict[str, Any]) -> dict[str, Any]:
     """The bool const node."""
-    return node_to_dict(_ir.const_node(_ir.P_BOOL, "true" if value else "false", _ir.t_leaf("bool"), _mk_span(span)))
+    return _ir.const_node(_ir.P_BOOL, "true" if value else "false", _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _not(operand: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The `not` unary."""
-    return node_to_dict(_ir.unary("not", dict_to_node(operand), dict_to_type(_BOOL), _mk_span(span)))
+    return _ir.unary("not", dict_to_node(operand), dict_to_type(_BOOL), _mk_span(span))
 
 
 def _server_frame(lo: Any, receiver: dict[str, Any]) -> str:
@@ -282,22 +282,22 @@ def _serve_forever(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         lo.fail(node, "PS2002", "awaiting a Server is only lowered inside a coroutine")
     slot = lo._temp("svr")
     srv_t = _node_type(receiver)
-    lo.locals[slot] = srv_t
+    tset(lo.locals, slot, srv_t)
     lo.prelude.append(_asg(slot, receiver, span))
     pinned = _nm(slot, srv_t, span)
     # The stop flag: the flag-break while's own condition.
     stop_slot = lo._temp("svstop")
-    lo.locals[stop_slot] = _BOOL
+    tset(lo.locals, stop_slot, _BOOL)
     lo.prelude.append(_asg(stop_slot, _const_bool(False, span), span))
     # The peer: the (reader, writer) pair the accept produced. Both
     # halves are the accepted stream record, the same shape
     # `open_connection` builds.
     pair_slot = lo._temp("acp")
-    lo.locals[pair_slot] = _STREAM
+    tset(lo.locals, pair_slot, _STREAM)
     reader_slot = lo._temp("ard")
-    lo.locals[reader_slot] = _READER
+    tset(lo.locals, reader_slot, _READER)
     writer_slot = lo._temp("awr")
-    lo.locals[writer_slot] = _WRITER
+    tset(lo.locals, writer_slot, _WRITER)
     # The frame class is the callback's own: the construction call recorded
     # it under the local the server was bound to, and the serve loop reads
     # it back (the server value is a runtime record and cannot carry the
@@ -305,7 +305,7 @@ def _serve_forever(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
     frame_name = _server_frame(lo, receiver)
     frame_t = {"kind": "class", "name": frame_name} if frame_name else _FRAME
     frame_slot = lo._temp("cfr")
-    lo.locals[frame_slot] = frame_t
+    tset(lo.locals, frame_slot, frame_t)
     task_t = {"kind": "class", "name": "Task", "elem": frame_t}
 
     body: list[dict[str, Any]] = []
@@ -314,7 +314,7 @@ def _serve_forever(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
     # was closed, the way CPython's `Server.close` cancels the
     # serve_forever future, so the loop ends there.
     marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-    marker["prim_op"] = _ACCEPT_OP
+    tset(marker, 'prim_op', _ACCEPT_OP)
     body.append(_expr_stmt(marker, span))
     # The peer the accept produced.
     body.append(
@@ -354,4 +354,4 @@ def _serve_forever(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
     lo.prelude.append(_while_stmt(_not(_nm(stop_slot, _BOOL, span), span), body, span))
     # The await's value: None, the way CPython's serve_forever answers
     # when the server closes.
-    return node_to_dict(_ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span)))
+    return _ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span))

@@ -48,6 +48,8 @@ from pyscriptc.delegate import delegate_compile, delegate_run
 from pyscriptc.errors import AuditError, CheckFailed, ExportBoundaryError, FitError, IRError, SpikeError, VersionError
 from pyscriptc.ffi_manifest import FfiManifest
 from pyscriptc.log import enable_debug, get_logger
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import node_to_dict
 
 log = get_logger()
 
@@ -59,7 +61,7 @@ class _LazyTelemetry:
     def __getattr__(self, name: str) -> Any:
         from pyscriptc import telemetry as _t
 
-        globals()["telemetry"] = _t
+        tset(globals(), 'telemetry', _t)
         return getattr(_t, name)
 
 
@@ -87,7 +89,7 @@ def _load_compiler() -> None:
     global boxed_definitions
     # boxed:end
 
-    if "lower_file" in globals():
+    if thas(globals(), 'lower_file'):
         return
 
     from pyscriptc import (
@@ -229,8 +231,8 @@ def __getattr__(name: str) -> Any:
     if name.startswith("__"):
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     _load_compiler()
-    if name in globals():
-        return globals()[name]
+    if thas(globals(), name):
+        return tacc(globals(), name)
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
@@ -931,20 +933,20 @@ def main(argv: list[str] | None = None) -> int:
     try:
         raw = list(sys.argv[1:] if argv is None else argv)
         run_argv: list[str] = []
-        if "--" in raw:
+        if thas(raw, '--'):
             split = raw.index("--")
             raw, run_argv = raw[:split], raw[split + 1 :]
         # boxed:begin
         # Fix #622: `run --report` must not swallow the source positional.
         # If `--report` is followed by a token that is the only positional
         # argument on the command line, that token is `source` and `--report` is bare.
-        if "run" in raw and "--report" in raw:
+        if thas(raw, 'run') and thas(raw, '--report'):
             run_idx = raw.index("run")
             rep_idx = raw.index("--report")
             if rep_idx > run_idx and rep_idx + 1 < len(raw) and not raw[rep_idx + 1].startswith("-"):
                 one_arg_flags = {
                     opt
-                    for act in parser._subparsers._group_actions[0].choices["run"]._actions
+                    for act in tacc(parser._subparsers._group_actions[0].choices, 'run')._actions
                     for opt in act.option_strings
                     if act.nargs is None and not isinstance(act, (argparse._StoreTrueAction, argparse._HelpAction))
                 }
@@ -956,7 +958,7 @@ def main(argv: list[str] | None = None) -> int:
                         i += 1
                         continue
                     if token.startswith("-"):
-                        if "=" in token:
+                        if thas(token, '='):
                             i += 1
                         elif token in one_arg_flags:
                             i += 2
@@ -1216,15 +1218,15 @@ def _handle_run_report(report_target: Any, binary: Path, source_path: Path) -> N
         config = load_config(source_path)
         if ir_file.is_file():
             mod = json.loads(ir_file.read_text(encoding="utf-8"))
-            plane_map = mod.get("fallback")
+            plane_map = tget(mod, 'fallback')
             if plane_map is None:
-                all_names = [f["name"] for f in mod.get("functions", [])]
-                plane_map = _boxed.plane_map([], [{"name": n} for n in dict.fromkeys(all_names)], mod.get("entry"))
+                all_names = [tacc(f, 'name') for f in tget(mod, 'functions', [])]
+                plane_map = _boxed.plane_map([], [{"name": n} for n in dict.fromkeys(all_names)], tget(mod, 'entry'))
             requires_lp = bool(
-                mod.get("islandSource")
-                or (plane_map and any(p == _boxed.ISLAND for p in plane_map.get("functions", {}).values()))
-                or (plane_map and any(p == _boxed.ISLAND for p in plane_map.get("classes", {}).values()))
-                or (plane_map and plane_map.get("moduleTopLevel") == _boxed.ISLAND)
+                tget(mod, 'islandSource')
+                or (plane_map and any(p == _boxed.ISLAND for p in tget(plane_map, 'functions', {}).values()))
+                or (plane_map and any(p == _boxed.ISLAND for p in tget(plane_map, 'classes', {}).values()))
+                or (plane_map and tget(plane_map, 'moduleTopLevel') == _boxed.ISLAND)
                 or config.island_imports()
             )
         else:
@@ -1401,8 +1403,8 @@ def _run_environment(source_path: Path) -> dict[str, str]:
     env: dict[str, str] = dict(os.environ)
     prog_dir: str = str((source_path if source_path.is_dir() else source_path.parent).resolve())
     env.setdefault("PYSC_PROGRAM_DIR", prog_dir)
-    if "VIRTUAL_ENV" not in env and sys.prefix != sys.base_prefix:
-        env["VIRTUAL_ENV"] = sys.prefix
+    if not thas(env, 'VIRTUAL_ENV') and sys.prefix != sys.base_prefix:
+        tset(env, 'VIRTUAL_ENV', sys.prefix)
     return env
 
 
@@ -1473,7 +1475,7 @@ def verify_cmd(args: argparse.Namespace) -> int:
             "match": receipt.match,
             "cache_hit": cache_hit,
             "check_count": len(receipt.checks),
-            "diverged": [check["name"] for check in receipt.checks if not check["match"]],
+            "diverged": [tacc(check, 'name') for check in receipt.checks if not tacc(check, 'match')],
             "call": args.call is not None,
             "timeout": args.timeout,
         },
@@ -1483,11 +1485,11 @@ def verify_cmd(args: argparse.Namespace) -> int:
 
 def _engine_capability_note(section: dict[str, Any]) -> str:
     """One-line engine capability note for the assess text report."""
-    missing = section["stdlib"]["missing"]
+    missing = tacc(tacc(section, 'stdlib'), 'missing')
     return (
-        f"engine: {section['name']} {section['version']} "
-        f"(python {section['languageLevel']}, platform {section['platform']}, "
-        f"stdlib {len(section['stdlib']['available'])} available, {len(missing)} missing)"
+        f"engine: {tacc(section, 'name')} {tacc(section, 'version')} "
+        f"(python {tacc(section, 'languageLevel')}, platform {tacc(section, 'platform')}, "
+        f"stdlib {len(tacc(tacc(section, 'stdlib'), 'available'))} available, {len(missing)} missing)"
     )
 
 
@@ -1539,11 +1541,11 @@ def _assess_manifest(args: argparse.Namespace, source: Path, report: dict[str, A
     # Per import root the report already classified: available, missing or
     # unknown (third party is not the stdlib manifest's call).
     seen: dict[str, str] = {}
-    for item in report["imports"]:
-        name = item.get("name") if isinstance(item, dict) else None
+    for item in tacc(report, 'imports'):
+        name = tget(item, 'name') if isinstance(item, dict) else None
         if isinstance(name, str) and name:
             seen[name.split(".")[0]] = manifest.stdlib_status(name.split(".")[0])
-    section["stdlibStatus"] = seen
+    tset(section, 'stdlibStatus', seen)
     return section
 
 
@@ -1569,7 +1571,7 @@ def assess_cmd(args: argparse.Namespace) -> int:
     )
     engine_section = _assess_manifest(args, source, report)
     if engine_section is not None:
-        report["engine"] = engine_section
+        tset(report, 'engine', engine_section)
     if args.json:
         print(json.dumps(report, indent=2))
     else:
@@ -1578,9 +1580,9 @@ def assess_cmd(args: argparse.Namespace) -> int:
             text = text + "\n" + _engine_capability_note(engine_section)
         print(text)
 
-    if args.verify and report.get("verify"):
-        for rec in report["verify"]:
-            if rec.get("match") is False or "error" in rec:
+    if args.verify and tget(report, 'verify'):
+        for rec in tacc(report, 'verify'):
+            if tget(rec, 'match') is False or thas(rec, 'error'):
                 return 1
     return 0
 
@@ -1725,29 +1727,29 @@ def compile_cmd(args: argparse.Namespace) -> int:
     fence_families: dict[str, Any] = {}
     fence_codes: dict[str, Any] = {}
     state: dict[str, Any] = {}
-    state["outcome"] = None
-    state["stage"] = "lower"
-    state["fence_count"] = 0
-    state["binary_bytes"] = None
-    state["fence_families"] = fence_families
-    state["fence_codes"] = fence_codes
+    tset(state, 'outcome', None)
+    tset(state, 'stage', "lower")
+    tset(state, 'fence_count', 0)
+    tset(state, 'binary_bytes', None)
+    tset(state, 'fence_families', fence_families)
+    tset(state, 'fence_codes', fence_codes)
     try:
         return _compile_cmd(args, state)
     except BaseException as exc:
-        outcome: str | None = state["outcome"]
+        outcome: str | None = tacc(state, 'outcome')
         if outcome is None:
-            state["outcome"] = _compile_outcome(exc, state["stage"])
+            tset(state, 'outcome', _compile_outcome(exc, tacc(state, 'stage')))
         raise
     finally:
         telemetry.track(
             "compile.finished",
             telemetry.compile_properties(
                 duration_ms=int((time.monotonic() - started) * 1000),
-                outcome=state["outcome"] or "ok",
-                fence_count=state["fence_count"],
-                fence_families=state["fence_families"],
-                fence_codes=state["fence_codes"],
-                binary_bytes=state["binary_bytes"],
+                outcome=tacc(state, 'outcome') or "ok",
+                fence_count=tacc(state, 'fence_count'),
+                fence_families=tacc(state, 'fence_families'),
+                fence_codes=tacc(state, 'fence_codes'),
+                binary_bytes=tacc(state, 'binary_bytes'),
                 checker=None if args.skip_check else args.checker,
                 emit=args.emit,
                 driver=args.driver,
@@ -1832,13 +1834,13 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
                 raise IRError(f"{var} must be clang or zig, got {value!r}")
             setattr(args, attr, value)
     if args.target is None:
-        args.target = os.environ.get("PYSC_TARGET") or None
+        args.target = tget(os.environ, 'PYSC_TARGET') or None
     if getattr(args, "sanitize", None) is None:
-        args.sanitize = os.environ.get("PYSC_SANITIZE") or None
+        args.sanitize = tget(os.environ, 'PYSC_SANITIZE') or None
     if args.driver is None:
         args.driver = _resolve_default_driver(args.target, _sanitize_list(args.sanitize))
     if not getattr(args, "debug_info", False):
-        args.debug_info = os.environ.get("PYSC_DEBUG_INFO", "") not in ("", "0", "false", "no")
+        args.debug_info = tget(os.environ, 'PYSC_DEBUG_INFO', "") not in ("", "0", "false", "no")
 
 
 def _compile_env_defaults(args: argparse.Namespace) -> None:
@@ -2100,7 +2102,7 @@ def _load_ffi(args: argparse.Namespace, config: Config) -> list[FfiManifest]:
     trusted: dict[str, str] = {}
     for item in config.trusted_backends:
         capability, _, digest = item.partition("=")
-        trusted[capability] = digest
+        tset(trusted, capability, digest)
     for manifest in manifests:
         _require_manifest_units(manifest)
         backend = manifest.backend
@@ -2162,7 +2164,7 @@ def _manifest_stub_roots(manifests: list[FfiManifest]) -> list[Path]:
 
 
 def _check_overlap_disabled() -> bool:
-    return os.environ.get("PYSC_NO_CHECK_OVERLAP", "") in ("1", "true", "yes")
+    return tget(os.environ, 'PYSC_NO_CHECK_OVERLAP', "") in ("1", "true", "yes")
 
 
 def _bundle_artifact_manifest(source_path: Path, dep_roots: list[str], excluded_roots: list[str]) -> Any:
@@ -2195,7 +2197,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
     if args.print_what == "diagnostics":
         report = build_report(source_path)
         print(json.dumps(report, indent=2))
-        return 3 if report["fences"] else 0
+        return 3 if tacc(report, 'fences') else 0
     # The mobile refusal is a property of the request, not of the host: it
     # fires before the toolchain check, so a mobile triple reports PS4101
     # even on a machine without zig or clang. The extension cross-compile
@@ -2275,7 +2277,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # (`PYSC_DEBUG=noinfer`, issue #1305, developer bisect tool only)
         # takes the engine out without a CLI flag; the topic is never
         # silent (the stages row and the summary record it).
-        infer_disabled = "noinfer" in dbg.topics
+        infer_disabled = thas(dbg.topics, 'noinfer')
         if infer_disabled:
             dbg.infer_info = {
                 "skipped": "disabled",
@@ -2307,7 +2309,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             else ([], [], {})
         )
         binary: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
-        if ((args.target and "windows" in args.target) or sys.platform == "win32") and not binary.suffix:
+        if ((args.target and thas(args.target, 'windows')) or sys.platform == "win32") and not binary.suffix:
             binary = binary.with_suffix(".exe")
         data_root = (
             _stage_dependency_data(source_path, config, args, binary, island_default=island_default, report=dep_report)
@@ -2360,8 +2362,8 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     from pyscriptc import project as _project
 
                     return _project.lower_script(
-                        script_spec["pyproject"],
-                        script_spec["name"],
+                        tacc(script_spec, 'pyproject'),
+                        tacc(script_spec, 'name'),
                         bridge=with_bridge,
                         ffi=manifests,
                         target=args.target,
@@ -2512,7 +2514,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         no_notes: list[Any] = []
         for note in module.pop("_notes", no_notes):
             print(note, file=sys.stderr)
-        if getattr(args, "specializations", False) and not module["fences"]:
+        if getattr(args, "specializations", False) and not tacc(module, 'fences'):
             # Issue #1309: the specialization report is a report, not a
             # build: the lowering already ran (its rows ride the module
             # record), so the compile answers the question and exits before
@@ -2521,21 +2523,21 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             # the marker's assertion failed, and the report would hide it.
             from pyscriptc.lower._specialize import render_specializations
 
-            print(render_specializations(module.get("specializations", [])))
+            print(render_specializations(tget(module, 'specializations', [])))
             return 0
         # boxed:begin
-        fallback_map = module.get("fallback")
+        fallback_map = tget(module, 'fallback')
         from pyscriptc import boxed as _boxed
 
         if fallback_map is None:
-            all_names: list[str] = [record["name"] for record in module.get("functions", [])]
+            all_names: list[str] = [tacc(record, 'name') for record in tget(module, 'functions', [])]
             fallback_map = _boxed.plane_map(
                 [],
                 [{"name": n} for n in dict.fromkeys(all_names)],
-                module.get("entry"),
+                tget(module, 'entry'),
             )
         # boxed:end
-        state["stage"] = "check"
+        tset(state, 'stage', "check")
         if not args.skip_check:
             dbg.begin("check")
             # The pyrefly preflight needs only the source and the search roots,
@@ -2566,35 +2568,35 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     # boxed:end
                 )
                 dbg.end("check", module)
-        state["stage"] = "validate"
+        tset(state, 'stage', "validate")
         dbg.begin("validate")
         validate_module(module)
         dbg.end("validate", module)
         if dbg.wants("verify"):
-            state["stage"] = "verify"
+            tset(state, 'stage', "verify")
             dbg.begin("verify")
             _verify_ir(module, dbg)
             dbg.end("verify", module)
         ir_path = _output_path(args, source_path, ".ir.json")
-        if args.emit == "ir" or module["fences"] or dbg.debug_dir is not None:
+        if args.emit == "ir" or tacc(module, 'fences') or dbg.debug_dir is not None:
             ir_path.parent.mkdir(parents=True, exist_ok=True)
-            _write_text(ir_path, json.dumps(module, indent=2) + "\n")
-            outputs["ir"] = str(ir_path)
+            _write_text(ir_path, json.dumps(node_to_dict(module), indent=2) + "\n")
+            tset(outputs, 'ir', str(ir_path))
             log.info("emit.ir", output=str(ir_path))
-        if module["fences"]:
+        if tacc(module, 'fences'):
             await_check()
-            module_fences: list[dict[str, str]] = module["fences"]
-            state["fence_count"] = len(module_fences)
-            state["fence_families"] = _fence_families(module_fences)
-            state["fence_codes"] = _histogram(module_fences, "code")
+            module_fences: list[dict[str, str]] = tacc(module, 'fences')
+            tset(state, 'fence_count', len(module_fences))
+            tset(state, 'fence_families', _fence_families(module_fences))
+            tset(state, 'fence_codes', _histogram(module_fences, "code"))
             log.info(
                 "check.fences",
                 count=len(module_fences),
-                codes=[fence["code"] for fence in module_fences],
+                codes=[tacc(fence, 'code') for fence in module_fences],
             )
             print(render_fences(module, source), file=sys.stderr)
             status = "fences"
-            state["outcome"] = "fences"
+            tset(state, 'outcome', "fences")
             return 3
         if args.emit == "ir":
             print(ir_path)
@@ -2606,15 +2608,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             mir_path = _output_path(args, source_path, ".mir")
             mir_path.parent.mkdir(parents=True, exist_ok=True)
             _write_text(mir_path, print_module(lower_module(module)))
-            outputs["mir"] = str(mir_path)
+            tset(outputs, 'mir', str(mir_path))
             print(mir_path)
             return 0
         # boxed:begin
         requires_lp = bool(
-            module.get("islandSource")
-            or (fallback_map and any(p == _boxed.ISLAND for p in fallback_map.get("functions", {}).values()))
-            or (fallback_map and any(p == _boxed.ISLAND for p in fallback_map.get("classes", {}).values()))
-            or (fallback_map and fallback_map.get("moduleTopLevel") == _boxed.ISLAND)
+            tget(module, 'islandSource')
+            or (fallback_map and any(p == _boxed.ISLAND for p in tget(fallback_map, 'functions', {}).values()))
+            or (fallback_map and any(p == _boxed.ISLAND for p in tget(fallback_map, 'classes', {}).values()))
+            or (fallback_map and tget(fallback_map, 'moduleTopLevel') == _boxed.ISLAND)
             or config.island_imports()
         )
         report_data: dict[str, Any] = {
@@ -2628,11 +2630,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if script_spec is not None:
             # A direct compile's report plus the console-script provenance
             # (issue #1467): which [project.scripts] entry this artifact is.
-            report_data["script"] = {
-                "name": script_spec["name"],
-                "entry": f"{script_spec['module']}:{script_spec['attr']}",
-                "project": str(script_spec["pyproject"]),
-            }
+            tset(report_data, 'script', {
+                "name": tacc(script_spec, 'name'),
+                "entry": f"{tacc(script_spec, 'module')}:{tacc(script_spec, 'attr')}",
+                "project": str(tacc(script_spec, 'pyproject')),
+            })
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(report_path, json.dumps(report_data, indent=2) + "\n")
@@ -2642,7 +2644,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # preflight failure still surfaces without it (the serial order prints
         # the diagnostics alone).
         nothing_to_run: bool = args.run and not args.call and standalone_entry(module) is None
-        state["stage"] = "emit"
+        tset(state, 'stage', "emit")
         dbg.begin("emit_llvm")
         emit_fn = emit_llvm
         extra: dict[str, Any] = {"binding": args.emit in ("binding", "ext")}
@@ -2677,8 +2679,8 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
 
             plan = last_plan()
             if plan is not None:
-                lowered: int = plan["lowered"]
-                records: list[dict[str, Any]] = plan["fallbacks"]
+                lowered: int = tacc(plan, 'lowered')
+                records: list[dict[str, Any]] = tacc(plan, 'fallbacks')
                 dbg.set_mir(lowered, records)
         # The wasm thread refusal fires before the link, so a program that
         # cannot run threads on the target never reaches the compiler.
@@ -2693,10 +2695,10 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if llvm_text is None:
             raise IRError("internal: emit produced no LLVM text")
         _write_text(ll_path, llvm_text)
-        outputs["ll"] = str(ll_path)
+        tset(outputs, 'll', str(ll_path))
         log.info("emit.llvm", output=str(ll_path))
         if dbg.wants("verify"):
-            state["stage"] = "llvmverify"
+            tset(state, 'stage', "llvmverify")
             dbg.begin("llvmverify")
             _verify_llvm(ll_path, dbg, driver=args.driver or "clang", target=args.target)
             dbg.end("llvmverify")
@@ -2704,7 +2706,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             print(str(ll_path))
             return 0
         if args.emit == "lib":
-            state["stage"] = "archive"
+            tset(state, 'stage', "archive")
             dbg.begin("archive")
             mobile = require_mobile_target(args.target, "--emit lib")
             artifacts: dict[str, Path] = build_library(
@@ -2718,11 +2720,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 debug_info=debug_info,
             )
             dbg.end("archive")
-            outputs["lib"] = str(artifacts["archive"])
-            outputs["header"] = str(artifacts["header"])
-            outputs["modulemap"] = str(artifacts["modulemap"])
-            log.info("archive.library", output=str(artifacts["archive"]), target=args.target)
-            print(str(artifacts["archive"]))
+            tset(outputs, 'lib', str(tacc(artifacts, 'archive')))
+            tset(outputs, 'header', str(tacc(artifacts, 'header')))
+            tset(outputs, 'modulemap', str(tacc(artifacts, 'modulemap')))
+            log.info("archive.library", output=str(tacc(artifacts, 'archive')), target=args.target)
+            print(str(tacc(artifacts, 'archive')))
             if mobile.family == "android":
                 # The archive has no program headers; the 16 KB alignment is
                 # the consumer's link-time decision, so say it where the
@@ -2736,7 +2738,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if args.emit == "binding":
             from pyscriptc import binding
 
-            state["stage"] = "binding"
+            tset(state, 'stage', "binding")
             dbg.begin("binding")
             base: Path = Path(args.output) if args.output else _artifact_base(args, source_path)
             stem = base.stem.removesuffix("_binding")
@@ -2797,10 +2799,10 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             _write_text(header_path, binding.render_binding_header(stem, emitted))
             _write_text(modulemap_path, binding.render_binding_modulemap(stem))
 
-            outputs["shared"] = str(shlib_path)
-            outputs["binding"] = str(binding_path)
-            outputs["header"] = str(header_path)
-            outputs["modulemap"] = str(modulemap_path)
+            tset(outputs, 'shared', str(shlib_path))
+            tset(outputs, 'binding', str(binding_path))
+            tset(outputs, 'header', str(header_path))
+            tset(outputs, 'modulemap', str(modulemap_path))
             log.info(
                 "emit.binding",
                 output=str(binding_path),
@@ -2814,7 +2816,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if args.emit == "ext":
             from pyscriptc import binding, extmod
 
-            state["stage"] = "ext"
+            tset(state, 'stage', "ext")
             dbg.begin("ext")
             base = Path(args.output) if args.output else _artifact_base(args, source_path)
             stem = base.stem.removesuffix("_ext")
@@ -2880,7 +2882,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 shared=True,
             )
 
-            outputs["ext"] = str(shlib_path)
+            tset(outputs, 'ext', str(shlib_path))
             log.info(
                 "emit.ext",
                 output=str(shlib_path),
@@ -2893,7 +2895,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         if args.emit in ("asm", "obj"):
             suffix: str = ".s" if args.emit == "asm" else ".o"
             unit_path = _output_path(args, source_path, suffix)
-            state["stage"] = "link"
+            tset(state, 'stage', "link")
             compile_unit(
                 ll_path,
                 unit_path,
@@ -2907,7 +2909,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             outputs[args.emit] = str(unit_path)
             print(unit_path)
             return 0
-        state["stage"] = "link"
+        tset(state, 'stage', "link")
         dbg.begin("link")
         link_binary(
             ll_path,
@@ -2927,11 +2929,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             ],
             embed_mode=getattr(args, "embed_python", None),
             engine_defines=(
-                island_engine.engine_defines(engine) if engine is not None and "ps_island_" in llvm_text else None
+                island_engine.engine_defines(engine) if engine is not None and thas(llvm_text, 'ps_island_') else None
             ),
             # boxed:begin
             engine_pack=(
-                island_engine.engine_pack_name(engine) if engine is not None and "ps_island_" in llvm_text else None
+                island_engine.engine_pack_name(engine) if engine is not None and thas(llvm_text, 'ps_island_') else None
             ),
             # boxed:end
         )
@@ -2948,7 +2950,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # a warning. `pyscriptc run` builds into the cache for this machine
         # (its binary is the host's own and never ships), so the audit gates
         # the shipping path only: `compile --emit bin`.
-        if "ps_island_" in llvm_text and not getattr(args, "internal_build", False):
+        if thas(llvm_text, 'ps_island_') and not getattr(args, "internal_build", False):
             try:
                 host_refs = bindeps.audit_libpython(binary)
             except bindeps.AuditError as exc:
@@ -2965,7 +2967,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 if getattr(args, "allow_host_libpython", False):
                     print(f"warning: {message}.", file=sys.stderr)
                 else:
-                    state["stage"] = "audit"
+                    tset(state, 'stage', "audit")
                     raise AuditError(f"{message}.")
         # boxed:end
         dbg.end("link")
@@ -2976,7 +2978,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 "body, so the binary exits 0 without output. Use --call FUNC [--args '[...]'] to run a function.",
                 file=sys.stderr,
             )
-        outputs["bin"] = str(binary)
+        tset(outputs, 'bin', str(binary))
         # boxed:begin
         # A bundle link writes a relocatable directory: the binary under
         # `bin/`, the runtime under `lib/` (the relative rpath points there).
@@ -2994,7 +2996,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # run cache cannot hold (issue #1145). An explicit
         # --embed-python=bundle still stages: the relocatable directory is
         # the requested artifact.
-        if resolved_embed == "bundle" and requested_embed != "bundle" and "ps_island_" not in llvm_text:
+        if resolved_embed == "bundle" and requested_embed != "bundle" and not thas(llvm_text, 'ps_island_'):
             resolved_embed = "host"
         # The direct third-party import roots of the program, for the bundle's
         # site-packages tree (issue #660). A native-backed distribution among
@@ -3064,7 +3066,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 artifact_manifest=artifact_manifest,
                 dep_cache=deps.cache_root(),
             )
-            outputs["bin"] = str(staged)
+            tset(outputs, 'bin', str(staged))
             binary = staged
         # The onefile output: the staged bundle travels appended to a small
         # stub, which extracts it into the cache on the first run and execs
@@ -3076,8 +3078,8 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             bundle_dir = binary.parent.parent
             onefile_path = bundle_dir.parent / f"{bundle_dir.name}.onefile"
             built = onefile.build(bundle_dir, binary.name, onefile_path)
-            outputs["bin"] = str(built)
-            outputs["onefile"] = str(built)
+            tset(outputs, 'bin', str(built))
+            tset(outputs, 'onefile', str(built))
             binary = built
         # Issue #668: an engine runtime pack stages its own relocatable
         # directory: the binary under `bin/`, the engine runtime under
@@ -3085,19 +3087,19 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # the engine's stdlib tree), with the relative rpath pointing
         # there. The stage is the engine's own (the CPython bundle's
         # stdlib trim and site-packages staging do not apply to it).
-        if engine is not None and island_engine.uses_pack(engine) and "ps_island_" in llvm_text:
+        if engine is not None and island_engine.uses_pack(engine) and thas(llvm_text, 'ps_island_'):
             pypy_pack = embed.lock_pypy_pack()
             pypy_directory = embed.ensure_pypy_pack(pypy_pack)
             staged = embed.stage_pypy_bundle(binary, pypy_directory, pypy_pack.python, binary)
-            outputs["bin"] = str(staged)
+            tset(outputs, 'bin', str(staged))
             binary = staged
         # boxed:end
-        state["binary_bytes"] = binary.stat().st_size if binary.is_file() else None
+        tset(state, 'binary_bytes', binary.stat().st_size if binary.is_file() else None)
         log.info("link.binary", output=str(binary), driver=args.driver, target=args.target)
         if not args.run:
             print(str(binary))
             return 0
-        state["stage"] = "run"
+        tset(state, 'stage', "run")
         log.info("run.start", binary=str(binary))
         dbg.begin("run")
         run_env = _run_environment(source_path)
@@ -3111,7 +3113,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # A pending preflight verdict keeps its serial-order priority: it ran
         # before validate/emit/link, so its failure masks a later error.
         await_check()
-        state["outcome"] = _compile_outcome(exc, state["stage"])
+        tset(state, 'outcome', _compile_outcome(exc, tacc(state, 'stage')))
         raise
     finally:
         report = dbg.render(module, outputs)
@@ -3133,9 +3135,9 @@ def _stdlib_imports(source_path: Path) -> list[str]:
 
     names: set[str] = set()
     for site in collect_imports(source_path):
-        if site["level"] > 0 or not site["name"]:
+        if tacc(site, 'level') > 0 or not tacc(site, 'name'):
             continue
-        root: str = site["name"].split(".")[0]
+        root: str = tacc(site, 'name').split(".")[0]
         if root not in sys.stdlib_module_names:
             continue
         # A stdlib name the running platform cannot import (msvcrt on POSIX,
@@ -3143,7 +3145,7 @@ def _stdlib_imports(source_path: Path) -> list[str]:
         # platform never carries it and the manifest check must not either.
         if root not in sys.modules and importlib.util.find_spec(root) is None:
             continue
-        names.add(site["name"])
+        names.add(tacc(site, 'name'))
     return [name for name in sorted(names)]
 
 
@@ -3185,14 +3187,14 @@ def _dependency_roots(
     roots: list[Path] = []
     checker_roots: list[Path] = []
     lanes: dict[str, dict[str, str]] = {}
-    for package in report["packages"]:
-        distribution = package["name"]
+    for package in tacc(report, 'packages'):
+        distribution = tacc(package, 'name')
         module = distribution.lower().replace("-", "_").replace(".", "_")
         # The lane is the deps report's (pure, native, sdist from the lock
         # and the wheel tags); the `[imports]` table can only *keep* a
         # dependency off the compile lane, not put a native one on it.
-        lane = package["lane"]
-        hint = package.get("hint", "")
+        lane = tacc(package, 'lane')
+        hint = tget(package, 'hint', "")
         policy = _dependency_lane(distribution, config, island_default=island_default)
         if policy != "compile":
             lane = policy
@@ -3202,18 +3204,18 @@ def _dependency_roots(
             "lane": lane,
             "hint": hint,
         }
-        root = package.get("source_root")
+        root = tget(package, 'source_root')
         if root:
             checker_roots.append(Path(root))
-        names = tuple(package.get("import_names") or ())
+        names = tuple(tget(package, 'import_names') or ())
         if not names:
-            entry["importNames"] = deps.UNKNOWN_IMPORT_NAMES
+            tset(entry, 'importNames', deps.UNKNOWN_IMPORT_NAMES)
             lanes.setdefault(module, entry)
             if root and lane == "pure":
                 roots.append(Path(root))
             continue
         if len(names) > 1:
-            entry["provides"] = ", ".join(sorted(names))
+            tset(entry, 'provides', ", ".join(sorted(names)))
         for import_name in names:
             lanes.setdefault(import_name.lower(), entry)
         if root and lane == "pure":
@@ -3280,13 +3282,13 @@ def _stage_dependency_data(
     if report is None:
         return None
     collected: list[tuple[str, list[tuple[str, bytes]]]] = []
-    for package in report["packages"]:
-        policy = _dependency_lane(package["name"], config, island_default=island_default)
-        if policy != "compile" or package["lane"] != "pure":
+    for package in tacc(report, 'packages'):
+        policy = _dependency_lane(tacc(package, 'name'), config, island_default=island_default)
+        if policy != "compile" or tacc(package, 'lane') != "pure":
             continue
-        root = package.get("source_root")
-        wheel = package.get("wheel")
-        sha = package.get("sha256")
+        root = tget(package, 'source_root')
+        wheel = tget(package, 'wheel')
+        sha = tget(package, 'sha256')
         if not root or not wheel or not sha:
             continue
         blob = deps.cache_root() / "blobs" / "sha256" / sha[:2] / f"{sha}.whl"
@@ -3294,7 +3296,7 @@ def _stage_dependency_data(
             continue
         files = data_files(blob.read_bytes())
         if files:
-            collected.append((package["name"], files))
+            collected.append((tacc(package, 'name'), files))
     return stage_data_files(collected, binary)
 
 
@@ -3316,7 +3318,7 @@ def _dependency_lane(distribution: str, config: Config, island_default: bool = F
     if island_default:
         return "island"
     # boxed:end
-    star = config.imports.get("*")
+    star = tget(config.imports, '*')
     if star is not None and star != "compile":
         return star
     return "compile"
@@ -3353,10 +3355,10 @@ def _verify_llvm(ll_path: Path, dbg: Debug, driver: str, target: str | None) -> 
     result = verify_module_text(ll_path, driver=driver, target=target)
     info: dict[str, Any] = result.as_dict()
     dbg.llvm_verification = info
-    ok: bool = info["ok"]
-    skipped: bool = info["skipped"]
+    ok: bool = tacc(info, 'ok')
+    skipped: bool = tacc(info, 'skipped')
     if not ok and not skipped:
-        message: str = info["message"]
+        message: str = tacc(info, 'message')
         raise LLVMVerifyError(f"the emitted LLVM module did not verify: {message}")
 
 
@@ -3364,10 +3366,10 @@ def _histogram(fences: list[dict[str, str]], key: str) -> dict[str, int]:
     counts: dict[str, int] = {}
     for fence in fences:
         name = fence.get(key, "")
-        counts[name] = counts.get(name, 0) + 1
+        tset(counts, name, counts.get(name, 0) + 1)
     result: dict[str, int] = {}
     for name in sorted([item for item in counts], key=lambda item: (-counts[item], item)):
-        result[name] = counts[name]
+        tset(result, name, counts[name])
     return result
 
 
@@ -3375,13 +3377,13 @@ def _fence_families(fences: list[dict[str, str]]) -> dict[str, int]:
     """Count fences per diagnostic family; `stdlib:<module>` collapses to `stdlib`."""
     counts: dict[str, int] = {}
     for fence in fences:
-        family = family_of(fence.get("code", ""), fence.get("message", ""))
+        family = family_of(tget(fence, 'code', ""), tget(fence, 'message', ""))
         if family.startswith("stdlib:"):
             family = "stdlib"
-        counts[family] = counts.get(family, 0) + 1
+        tset(counts, family, counts.get(family, 0) + 1)
     result: dict[str, int] = {}
     for family in sorted([item for item in counts], key=lambda item: (-counts[item], item)):
-        result[family] = counts[family]
+        tset(result, family, counts[family])
     return result
 
 

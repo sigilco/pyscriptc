@@ -35,7 +35,7 @@ from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.lower._core import _attr
 from pyscriptc.lower._core import _show as _show_type
 from pyscriptc.lower._expr import _class_call
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 #: The container factories the marker names directly: the construction
 #: site builds the empty container of the field's type, so no callable
@@ -124,7 +124,7 @@ def _dataclass_field(
             flags[kw.arg] = _flag_value(lo, kw)
             continue
         if kw.arg == INIT_KEYWORD:
-            flags[INIT_KEYWORD] = _flag_value(lo, kw)
+            tset(flags, INIT_KEYWORD, _flag_value(lo, kw))
             continue
         if kw.arg not in {"default_factory", "default"}:
             lo.fail(kw, "PS2002", f"field({kw.arg}=...) is not lowered; use default or default_factory")

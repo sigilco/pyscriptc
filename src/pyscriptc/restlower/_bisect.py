@@ -7,7 +7,7 @@ from typing import Any
 
 from pyscriptc.lower._core import _const_none
 from pyscriptc.restlower._shared import _asg, _emit, _nm, _tname
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 _ORDERABLE = frozenset({"int", "float", "str"})
 _INSORT = frozenset({"insort", "insort_left", "insort_right"})
@@ -35,8 +35,8 @@ def _bisect_operands(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -
     key_val = lo._expr(node.args[1])
     seq_name = _tname(lo, "bs")
     key_name = _tname(lo, "bk")
-    lo.locals[seq_name] = tacc(seq_val, "type")
-    lo.locals[key_name] = tacc(key_val, "type")
+    tset(lo.locals, seq_name, tacc(seq_val, "type"))
+    tset(lo.locals, key_name, tacc(key_val, "type"))
     lo.prelude.append(_asg(seq_name, seq_val, span))
     lo.prelude.append(_asg(key_name, key_val, span))
     seq = _nm(seq_name, tacc(seq_val, "type"), span)
@@ -60,13 +60,13 @@ def _bisect_index(
         symbol = "ps_bisect_left" if left else "ps_bisect_right"
         found = lo._abi_call("bisect", attr, [seq, key], {"kind": "int"}, symbol, span)
         name = _tname(lo, "bi")
-        lo.locals[name] = {"kind": "int"}
+        tset(lo.locals, name, {"kind": "int"})
         lo.prelude.append(_asg(name, found, span))
         return _nm(name, {"kind": "int"}, span)
     index = _tname(lo, "bi")
     bound = _tname(lo, "bn")
-    lo.locals[index] = {"kind": "int"}
-    lo.locals[bound] = {"kind": "int"}
+    tset(lo.locals, index, {"kind": "int"})
+    tset(lo.locals, bound, {"kind": "int"})
     op = "<" if left else "<="
     _emit(
         lo,

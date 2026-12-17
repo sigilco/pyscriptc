@@ -28,7 +28,7 @@ from pyscriptc.restlower._shared import (
 )
 from pyscriptc.stdlib_queue import MATH_CONSTANTS, MATH_FUNCTIONS, SPECIAL_FUNCTIONS, module_status, wave_function
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The arms of the dynamic value sum (issue #1226), by the runtime tag code
 # the cell carries. The tag codes are the PS_DYN_* enum in the runtime
@@ -216,7 +216,7 @@ def _module_surface_probe(lo: Any, target: ast.expr, member: str) -> bool | None
         return True
     if wave_function(module, member) is not None:
         return True
-    if member in SPECIAL_FUNCTIONS.get(module, frozenset()):
+    if thas(SPECIAL_FUNCTIONS.get(module, frozenset()), member):
         return True
     if member_callable(module, member):
         return True
@@ -319,7 +319,7 @@ def _type_call(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if _node_type_kind(arg) != "exc":
         lo.fail(node, "PS2002", type_read_note())
     expr = lo._abi_call("builtins", "exc.name", [arg], _t_leaf("str"), "ps_exc_class", span)
-    expr["attrtype"] = "type"
+    tset(expr, 'attrtype', "type")
     return expr
 
 
@@ -356,7 +356,7 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             lo.fail(node, "PS2002", "repr needs scalar list elements")
         fmt = _const_text("%r", "str", span)
         expr = lo._abi_call("builtins", "format", [fmt, arg], _t_leaf("str"), "ps_str_format", span)
-        expr["format_style"] = "percent"
+        tset(expr, 'format_style', "percent")
         return expr
     if kind == "dict":
         value_kinds = {"int", "float", "str", "bytes"}
@@ -373,7 +373,7 @@ def _repr(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2004", f"repr of {kind} is not lowered")
     fmt = _const_text("%r", "str", span)
     expr = lo._abi_call("builtins", "format", [fmt, arg], _t_leaf("str"), "ps_str_format", span)
-    expr["format_style"] = style
+    tset(expr, 'format_style', style)
     return expr
 
 

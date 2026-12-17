@@ -25,7 +25,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The record types are spelled at the call site through the `_class` and
 # `_t_leaf` builders: a module-level record would be a call, and a module
@@ -113,7 +113,7 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
         if index >= 5:
             lo.fail(node, "PS2003", "threading.Thread expects at most 5 argument(s)")
         # daemon has no positional spelling in CPython's Thread.__init__.
-        slots[index] = arg
+        tset(slots, index, arg)
     seen: set[str] = set()
     for keyword in node.keywords:
         assert keyword.arg is not None
@@ -176,19 +176,17 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))
     ret = tacc(target_type, "return")
     call = lo._abi_call("threading", "Thread", [], _class("Thread"), "ps_thread_new", span)
-    call["thread"] = {
+    tset(call, 'thread', {
         "daemon": 1 if daemon else 0,
         "name": name_value,
-        "closure": node_to_dict(
-            _ir.closure(
+        "closure": _ir.closure(
                 "ps.thread",
                 env,
                 _ir.t_func([], dict_to_type(ret)),
                 _mk_span(span),
                 stub=_ir.Stub([dict_to_type(param) for param in bound], [], dict_to_type(ret)),
-            )
-        ),
-    }
+            ),
+    })
     return call
 
 
@@ -261,7 +259,7 @@ def _keyword_timeout(lo: Any, value: ast.expr, span: dict[str, Any]) -> dict[str
         return arg
     if kind == "int":
         # The multiply below is float, so widen the int first.
-        return node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+        return _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
     lo.fail(value, "PS1003", "Lock.acquire timeout is a number or None")
     raise AssertionError("unreachable")
 
@@ -274,7 +272,7 @@ def _timeout_nanos(timeout: dict[str, Any], span: dict[str, Any]) -> dict[str, A
     # multiply float-typed without a cast node for the literal.
     billion = _ir.const_node(_ir.P_FLOAT, "1000000000.0", _ir.t_leaf("float"), _mk_span(span))
     product = _ir.binary("*", dict_to_node(timeout), billion, _ir.t_leaf("float"), _mk_span(span))
-    return node_to_dict(_ir.call(_ir.builtin("int"), [product], _ir.t_leaf("int"), _mk_span(span), "", "", -1))
+    return _ir.call(_ir.builtin("int"), [product], _ir.t_leaf("int"), _mk_span(span), "", "", -1)
 
 
 def _const_number(lo: Any, value: ast.expr, what: str) -> int | None:

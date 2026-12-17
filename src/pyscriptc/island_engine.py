@@ -37,6 +37,7 @@ import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from pyscriptc.tacc import tget, tset
 
 SCHEMA_VERSION = 1
 #: The built-in engine: the embedded CPython the island tier already uses.
@@ -167,7 +168,7 @@ def parse_descriptor(data: object, *, source: Path | None = None) -> EngineDescr
     """Validate an already-parsed descriptor document against schema v1."""
     if not isinstance(data, dict):
         raise EngineError("engine descriptor: top level must be a TOML table")
-    version = data.get("schema_version")
+    version = tget(data, 'schema_version')
     if not isinstance(version, int) or isinstance(version, bool):
         raise EngineError(f"engine descriptor: schema_version must be an integer, got {version!r}")
     if version > SCHEMA_VERSION:
@@ -175,26 +176,26 @@ def parse_descriptor(data: object, *, source: Path | None = None) -> EngineDescr
             f"engine descriptor: schema_version {version} is newer than the supported "
             f"version {SCHEMA_VERSION}; upgrade pyscriptc to load this descriptor"
         )
-    engine = data.get("engine")
+    engine = tget(data, 'engine')
     if not isinstance(engine, dict):
         raise EngineError("engine descriptor: missing required [engine] table")
-    name = _require_text("engine", "name", engine.get("name"))
-    version_text = _require_text("engine", "version", engine.get("version"))
-    kind = _require_text("engine", "kind", engine.get("kind"))
-    capabilities_raw = data.get("capabilities", [])
+    name = _require_text("engine", "name", tget(engine, 'name'))
+    version_text = _require_text("engine", "version", tget(engine, 'version'))
+    kind = _require_text("engine", "kind", tget(engine, 'kind'))
+    capabilities_raw = tget(data, 'capabilities', [])
     if not isinstance(capabilities_raw, list) or not all(isinstance(item, str) for item in capabilities_raw):
         raise EngineError("engine descriptor: capabilities must be a list of strings")
-    abi_raw = data.get("abi", {})
+    abi_raw = tget(data, 'abi', {})
     if not isinstance(abi_raw, dict):
         raise EngineError("engine descriptor: [abi] must be a table")
     abi: dict[str, str] = {}
     for key, value in abi_raw.items():
         if not isinstance(key, str) or not isinstance(value, str):
             raise EngineError(f"engine descriptor: [abi] {key!r} must map a name to a string, got {value!r}")
-        abi[key] = value
+        tset(abi, key, value)
     known = {"schema_version", "engine", "capabilities", "abi"}
     extra = {key: value for key, value in data.items() if key not in known}
-    manifest_raw = engine.get("manifest")
+    manifest_raw = tget(engine, 'manifest')
     manifest_ref: str | None = None
     if manifest_raw is not None:
         manifest_ref = _require_text("engine", "manifest", manifest_raw)

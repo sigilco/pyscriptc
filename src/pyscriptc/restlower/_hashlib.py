@@ -21,7 +21,7 @@ from pyscriptc import _irnode as _ir
 from pyscriptc.lower._core import _assign, _mk_span, _name
 from pyscriptc.restlower._shared import _class, _const_int, _node_type_kind, _t_leaf
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The algorithm ids the runtime numbers (the hmac numbering: 1 md5, 2 sha1,
 # 3 sha256, 4 sha384, 5 sha512).
@@ -52,8 +52,8 @@ def _hashlib_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> d
     # the fold, then the statement's own read of the record.
     h_t = lo._temp("hash").replace(".", "_")
     d_t = lo._temp("hashd").replace(".", "_")
-    lo.locals[h_t] = _class("Hash")
-    lo.locals[d_t] = tacc(data, "type")
+    tset(lo.locals, h_t, _class("Hash"))
+    tset(lo.locals, d_t, tacc(data, "type"))
     lo.prelude.append(
         _assign(h_t, lo._abi_call("hashlib", attr, [_const_int(alg, span)], _class("Hash"), "ps_hash_new", span), span)
     )
@@ -66,7 +66,7 @@ def _hashlib_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> d
         "ps_hash_update",
         span,
     )
-    lo.prelude.append(node_to_dict(_ir.expr_stmt(dict_to_node(update), _mk_span(span))))
+    lo.prelude.append(_ir.expr_stmt(dict_to_node(update), _mk_span(span)))
     return _name(h_t, _class("Hash"), span)
 
 

@@ -41,7 +41,7 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.lower._expr_compare import _assign_node, _if_node, _unary_node, _while_node
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class ProtocolsMixin:
@@ -175,7 +175,7 @@ class ProtocolsMixin:
         int_t: dict[str, Any] = {"kind": "int"}
         pinned = self._pin_operand(called, span)  # type: ignore[attr-defined]
         out = self._temp("len")  # type: ignore[attr-defined]
-        self.locals[out] = int_t  # type: ignore[attr-defined]
+        tset(self.locals, out, int_t)  # type: ignore[attr-defined]
         self.prelude.append(  # type: ignore[attr-defined]
             _if_node(
                 _compare("<", pinned, _const_int(0, span), span),
@@ -246,15 +246,15 @@ class ProtocolsMixin:
             return self._materialized_contains(node, needle, resolved, elem, span, negated)
         it_t = tacc(resolved, "type")
         itn = self._temp("it")
-        self.locals[itn] = it_t
+        tset(self.locals, itn, it_t)
         flag = self._temp("itr")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         found = self._temp("has")
-        self.locals[found] = {"kind": "bool"}
+        tset(self.locals, found, {"kind": "bool"})
         held = self._temp("needle")
-        self.locals[held] = tacc(needle, "type")
+        tset(self.locals, held, tacc(needle, "type"))
         item = self._temp("item")
-        self.locals[item] = elem
+        tset(self.locals, item, elem)
         step = self._dunder_call(node, _name(itn, it_t, span), "__next__", [], span)
         if step is None:
             return None
@@ -332,14 +332,14 @@ class ProtocolsMixin:
             return None
         it_t = tacc(resolved, "type")
         itn = self._temp("it")
-        self.locals[itn] = it_t
+        tset(self.locals, itn, it_t)
         flag = self._temp("itr")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         dest = self._temp("mat")
         list_t: dict[str, Any] = {"kind": "list", "elem": elem}
-        self.locals[dest] = list_t
+        tset(self.locals, dest, list_t)
         item = self._temp("item")
-        self.locals[item] = elem
+        tset(self.locals, item, elem)
         step = self._dunder_call(node, _name(itn, it_t, span), "__next__", [], span)  # type: ignore[attr-defined]
         if step is None:
             return None
@@ -350,8 +350,7 @@ class ProtocolsMixin:
                 _assign_node(dest, _zero(list_t, span), span),
             ]
         )
-        push = node_to_dict(
-            _ir.expr_stmt(
+        push = _ir.expr_stmt(
                 _ir.call(
                     _ir.module_callee("builtins", "list.append"),
                     [dict_to_node(_name(dest, list_t, span)), dict_to_node(_name(item, elem, span))],
@@ -363,7 +362,6 @@ class ProtocolsMixin:
                 ),
                 _mk_span(span),
             )
-        )
         body = [_assign_node(item, step, span), push]
         self.prelude.append(
             _while_node(
@@ -499,13 +497,11 @@ def _try_stop_body(
     body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The try/except-StopIteration node the drain loops spell."""
-    return node_to_dict(
-        _ir.try_stmt(
+    return _ir.try_stmt(
             [dict_to_node(stmt) for stmt in body],
             [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
             _mk_span(span),
         )
-    )
 
 
 # ----------------------------------------------------------------------

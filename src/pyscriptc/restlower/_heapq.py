@@ -22,14 +22,14 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.restlower._shared import _asg, _emit, _mk_span, _nm, _node_type, _t_leaf, _t_list, _tname
 from pyscriptc.tirserde import node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 _HEAP_ELEM = {"int", "float", "str"}
 
 
 def _none(span: dict[str, Any]) -> dict[str, Any]:
     """The `None` const node a None-returning call spells."""
-    return node_to_dict(_ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span)))
+    return _ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span))
 
 
 def _heap_list(lo: Any, node: ast.AST, value: dict[str, Any], what: str) -> dict[str, Any]:
@@ -52,7 +52,7 @@ def _heap_pin(lo: Any, value: dict[str, Any], span: dict[str, Any], hint: str) -
     block reads and mutates; returns the name (`_pin` mints a dotted IR
     temp the generated source cannot spell)."""
     name = _tname(lo, hint)
-    lo.locals[name] = _node_type(value)
+    tset(lo.locals, name, _node_type(value))
     lo.prelude.append(_asg(name, value, span))
     return name
 
@@ -121,12 +121,12 @@ def _heapify(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     n, i, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqn", "hqi", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[n] = _t_leaf("int")
-    lo.locals[i] = _t_leaf("int")
+    tset(lo.locals, n, _t_leaf("int"))
+    tset(lo.locals, i, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
+        tset(lo.locals, t, _t_leaf("int"))
     elem = tacc(_node_type(heap), "elem")
-    lo.locals[newitem] = elem
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -155,8 +155,8 @@ def _heappush(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     pid = _heap_pin(lo, heap, span, "hq")
     item_id = _heap_pin(lo, item, span, "hqi")
     pos, parent = (_tname(lo, h) for h in ("hqp", "hqpa"))
-    lo.locals[pos] = _t_leaf("int")
-    lo.locals[parent] = _t_leaf("int")
+    tset(lo.locals, pos, _t_leaf("int"))
+    tset(lo.locals, parent, _t_leaf("int"))
     _emit(
         lo,
         node,
@@ -182,11 +182,11 @@ def _heappop(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -224,11 +224,11 @@ def _heappushpop(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -262,11 +262,11 @@ def _heapreplace(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -302,15 +302,15 @@ def _nlargest_nsmallest(lo: Any, node: ast.Call, span: dict[str, Any], attr: str
     out, copy, k, i, pos, newitem, child, right, parent, start, top, n = (
         _tname(lo, h) for h in ("hqo", "hqh", "hqk", "hqi", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs", "hqt", "hqn2")
     )
-    lo.locals[out] = _t_list(elem)
-    lo.locals[copy] = _t_list(elem)
-    lo.locals[k] = _t_leaf("int")
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, copy, _t_list(elem))
+    tset(lo.locals, k, _t_leaf("int"))
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
-    lo.locals[top] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
+    tset(lo.locals, top, elem)
     maxheap = attr == "nlargest"
     _emit(
         lo,

@@ -31,6 +31,7 @@ from pathlib import Path
 
 from pyscriptc.cachetemp import STALE_TEMP_AGE_S
 from pyscriptc.cachetemp import sweep_stale_temps as _sweep_stale_temps
+from pyscriptc.tacc import tget
 
 __all__ = ["STALE_TEMP_AGE_S", "sweep_stale_temps"]
 
@@ -38,11 +39,11 @@ MAX_WORKERS = 8
 
 
 def enabled() -> bool:
-    return os.environ.get("PYSC_NO_RT_CACHE", "") not in ("1", "true", "yes")
+    return tget(os.environ, 'PYSC_NO_RT_CACHE', "") not in ("1", "true", "yes")
 
 
 def cache_dir() -> Path:
-    override = os.environ.get("PYSC_RT_CACHE_DIR")
+    override = tget(os.environ, 'PYSC_RT_CACHE_DIR')
     return Path(override) if override else Path.home() / ".cache" / "pyscriptc" / "rt"
 
 
@@ -58,7 +59,7 @@ def stats() -> dict[str, object]:
 
 
 def _cc_id_cache_enabled() -> bool:
-    return os.environ.get("PYSC_NO_CC_ID_CACHE", "") not in ("1", "true", "yes")
+    return tget(os.environ, 'PYSC_NO_CC_ID_CACHE', "") not in ("1", "true", "yes")
 
 
 def _probe_compiler(cc: tuple[str, ...]) -> str:

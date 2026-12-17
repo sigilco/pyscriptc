@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -61,7 +61,7 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         args.append(init)
     expr = lo._abi_call("functools", "reduce", args, ret, "", span)
     expr.pop("symbol", None)
-    expr["fn"] = fn.id
+    tset(expr, 'fn', fn.id)
     return expr
 
 
@@ -76,10 +76,10 @@ def _reduce_add(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     acc = lo._temp("reda")
     idx = lo._temp("redi")
     length = lo._temp("redn")
-    lo.locals[src] = list_t
-    lo.locals[acc] = int_t
-    lo.locals[idx] = int_t
-    lo.locals[length] = int_t
+    tset(lo.locals, src, list_t)
+    tset(lo.locals, acc, int_t)
+    tset(lo.locals, idx, int_t)
+    tset(lo.locals, length, int_t)
     src_n = _nm(src, list_t, span)
     acc_n = _nm(acc, int_t, span)
     idx_n = _nm(idx, int_t, span)

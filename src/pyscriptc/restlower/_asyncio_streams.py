@@ -29,7 +29,7 @@ import ast
 from typing import Any
 
 from pyscriptc.coro import PRIM_MARKER, enabled
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -95,7 +95,7 @@ def _open_connection(
     # pinned to one temp and both pins carry that temp (a second call
     # would connect a second socket).
     record_slot = lo._temp("st")
-    lo.locals[record_slot] = _STREAM
+    tset(lo.locals, record_slot, _STREAM)
     lo.prelude.append(_asg(record_slot, record, span))
     # The connect is non-blocking (#177): inside a coroutine the marker
     # parks the task until the handshake completes, so a backlogged peer
@@ -105,14 +105,14 @@ def _open_connection(
     if enabled() and lo._coro_current() is not None:
         pinned = _nm(record_slot, _STREAM, span)
         marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-        marker["prim_op"] = "stream_connect"
+        tset(marker, 'prim_op', "stream_connect")
         lo.prelude.append(_expr_stmt(marker, span))
     shared = _nm(record_slot, _STREAM, span)
     reader_slot = lo._temp("rd")
-    lo.locals[reader_slot] = _STREAM
+    tset(lo.locals, reader_slot, _STREAM)
     lo.prelude.append(_asg(reader_slot, shared, span))
     writer_slot = lo._temp("wr")
-    lo.locals[writer_slot] = _WRITER
+    tset(lo.locals, writer_slot, _WRITER)
     lo.prelude.append(_asg(writer_slot, shared, span))
     return lo._materialize_tuple([_nm(reader_slot, _STREAM, span), _nm(writer_slot, _WRITER, span)], span, node)
 
@@ -139,7 +139,7 @@ def _stream_read_marker(
         lo.fail(node, "PS2002", "awaiting a StreamReader is only lowered inside a coroutine")
     slot = lo._temp("sr")
     stream_t = _node_type(receiver)
-    lo.locals[slot] = stream_t
+    tset(lo.locals, slot, stream_t)
     lo.prelude.append(_asg(slot, receiver, span))
     pinned = _nm(slot, stream_t, span)
     # The request first: the park reads it out of the record.
@@ -152,7 +152,7 @@ def _stream_read_marker(
         )
     )
     marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-    marker["prim_op"] = _READ_OP
+    tset(marker, 'prim_op', _READ_OP)
     lo.prelude.append(_expr_stmt(marker, span))
     if symbol == "ps_stream_readline":
         return lo._abi_call("asyncio", "StreamReader.readline", [pinned], _BYTES, symbol, span)

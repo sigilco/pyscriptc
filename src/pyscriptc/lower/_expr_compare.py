@@ -40,7 +40,7 @@ from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_compare
 from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class ExprCompareMixin:
@@ -192,7 +192,7 @@ class ExprCompareMixin:
             other_info = {}
             if tacc(tacc(other, "type"), "kind") == "class":
                 other_info = self.classes.get(str(tget(tacc(other, "type"), "name")), {})
-            if "__eq__" not in tget(other_info, "methods", {}):
+            if not thas(tget(other_info, "methods", {}), '__eq__'):
                 if tacc(tacc(other, "type"), "kind") == "none":
                     return _const_bool(op == "==", span)
                 return _const_bool(op == "!=", span)
@@ -265,7 +265,7 @@ class ExprCompareMixin:
             self.fail(node, "PS2004", "is is not lowered")
         bool_t = {"kind": "bool"}
         result = self._temp("chain")
-        self.locals[result] = bool_t
+        tset(self.locals, result, bool_t)
         left_ref = self._chain_pin(node.left)
         prev_ref: ast.expr = self._chain_pin(node.comparators[0])
         first = self._one_link(node, node.ops[0], left_ref, prev_ref)
@@ -293,7 +293,7 @@ class ExprCompareMixin:
     def _chain_pin(self, expr: ast.expr) -> ast.Name:
         value = self._expr(expr)
         temp = self._temp("cmp")
-        self.locals[temp] = tacc(value, "type")
+        tset(self.locals, temp, tacc(value, "type"))
         pinned = ast.Name(id=temp, ctx=ast.Load())
         ast.copy_location(pinned, expr)
         self.prelude.append(_assign_node(temp, value, span_of(expr, self.filename)))
@@ -326,10 +326,10 @@ class ExprCompareMixin:
         b = self._temp("eqb")
         res = self._temp("eqr")
         idx = self._temp("eqi")
-        self.locals[a] = tacc(left, "type")
-        self.locals[b] = tacc(right, "type")
-        self.locals[res] = bool_t
-        self.locals[idx] = int_t
+        tset(self.locals, a, tacc(left, "type"))
+        tset(self.locals, b, tacc(right, "type"))
+        tset(self.locals, res, bool_t)
+        tset(self.locals, idx, int_t)
         a_n = _name(a, tacc(left, "type"), span)
         b_n = _name(b, tacc(right, "type"), span)
         res_n = _name(res, bool_t, span)
@@ -397,12 +397,12 @@ class ExprCompareMixin:
         res = self._temp("eqr")
         idx = self._temp("eqi")
         key = self._temp("eqq")
-        self.locals[a] = tacc(left, "type")
-        self.locals[b] = tacc(right, "type")
-        self.locals[ks] = {"kind": "list", "elem": key_t}
-        self.locals[res] = bool_t
-        self.locals[idx] = int_t
-        self.locals[key] = key_t
+        tset(self.locals, a, tacc(left, "type"))
+        tset(self.locals, b, tacc(right, "type"))
+        tset(self.locals, ks, {"kind": "list", "elem": key_t})
+        tset(self.locals, res, bool_t)
+        tset(self.locals, idx, int_t)
+        tset(self.locals, key, key_t)
         a_n = _name(a, tacc(left, "type"), span)
         b_n = _name(b, tacc(right, "type"), span)
         ks_n = _name(ks, self.locals[ks], span)
@@ -478,9 +478,9 @@ class ExprCompareMixin:
         a = self._temp("eqa")
         b = self._temp("eqb")
         res = self._temp("eqr")
-        self.locals[a] = tacc(left, "type")
-        self.locals[b] = tacc(right, "type")
-        self.locals[res] = bool_t
+        tset(self.locals, a, tacc(left, "type"))
+        tset(self.locals, b, tacc(right, "type"))
+        tset(self.locals, res, bool_t)
         res_n = _name(res, bool_t, span)
         a_n = _name(a, tacc(left, "type"), span)
         b_n = _name(b, tacc(right, "type"), span)
@@ -571,12 +571,12 @@ class ExprCompareMixin:
         length = self._temp("flen")
         found = self._temp("fhas")
         item = self._temp("felt")
-        self.locals[held] = float_t
-        self.locals[src] = tacc(hay, "type")
-        self.locals[idx] = int_t
-        self.locals[length] = int_t
-        self.locals[found] = bool_t
-        self.locals[item] = float_t
+        tset(self.locals, held, float_t)
+        tset(self.locals, src, tacc(hay, "type"))
+        tset(self.locals, idx, int_t)
+        tset(self.locals, length, int_t)
+        tset(self.locals, found, bool_t)
+        tset(self.locals, item, float_t)
         self.prelude.extend(
             [
                 _assign_node(held, needle, span),
@@ -632,7 +632,7 @@ class ExprCompareMixin:
                 self.fail(hay, "PS2002", "tuples need at least two fields")
             self.fail(node, "PS2002", "in is lowered for str, bytes, list, and dict")
         temp = self._temp("in")
-        self.locals[temp] = tacc(needle, "type")
+        tset(self.locals, temp, tacc(needle, "type"))
         self.prelude.append(_assign_node(temp, needle, span))
         compares: list[ast.expr] = []
         for elt in hay.elts:
@@ -679,7 +679,7 @@ class ExprCompareMixin:
         if not types_equal(tacc(other, "type"), tacc(tacc(side, "type"), "elem")):
             return _const_bool(op == "!=", span)
         o = self._temp("optcmp")
-        self.locals[o] = tacc(side, "type")
+        tset(self.locals, o, tacc(side, "type"))
         self.prelude.append(_assign_node(o, side, span))
         oname = _name(o, tacc(side, "type"), span)
         tag = _attr(oname, "_tag", bool_t, span)
@@ -690,7 +690,7 @@ class ExprCompareMixin:
         inner_pre = self.prelude
         self.prelude = saved
         res = self._temp("optcmp")
-        self.locals[res] = bool_t
+        tset(self.locals, res, bool_t)
         self.prelude.append(_assign_node(res, tag, span))
         self.prelude.append(
             _if_node(_attr(oname, "_tag", bool_t, span), [*inner_pre, _assign_node(res, inner, span)], [], span)
@@ -712,8 +712,8 @@ class ExprCompareMixin:
         bool_t = {"kind": "bool"}
         la = self._temp("optcmp")
         lb = self._temp("optcmp")
-        self.locals[la] = tacc(left, "type")
-        self.locals[lb] = tacc(right, "type")
+        tset(self.locals, la, tacc(left, "type"))
+        tset(self.locals, lb, tacc(right, "type"))
         self.prelude.append(_assign_node(la, left, span))
         self.prelude.append(_assign_node(lb, right, span))
         aname = _name(la, tacc(left, "type"), span)
@@ -738,7 +738,7 @@ class ExprCompareMixin:
             val_eq = _const_bool(False, span)
             val_pre = []
         res = self._temp("optcmp")
-        self.locals[res] = bool_t
+        tset(self.locals, res, bool_t)
         then_b = [
             _assign_node(res, tag_b, span),
             _if_node(tag_b, [*val_pre, _assign_node(res, val_eq, span)], [], span),
@@ -787,64 +787,60 @@ def dict_to_span_local(span: dict[str, Any]) -> _ir.Span:
 
 def _compare_node(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The compare node; its type is always bool."""
-    return node_to_dict(_ir.compare(op, dict_to_node(left), dict_to_node(right), _ir.t_leaf("bool"), _mk_span(span)))
+    return _ir.compare(op, dict_to_node(left), dict_to_node(right), _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _unary_node(op: str, operand: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The unary operation node."""
-    return node_to_dict(_ir.unary(op, dict_to_node(operand), _mk_type(typ), _mk_span(span)))
+    return _ir.unary(op, dict_to_node(operand), _mk_type(typ), _mk_span(span))
 
 
 def _cast_node(op: str, value: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The cast node."""
-    return node_to_dict(_ir.cast(op, dict_to_node(value), _mk_type(typ), _mk_span(span)))
+    return _ir.cast(op, dict_to_node(value), _mk_type(typ), _mk_span(span))
 
 
 def _contains_node(
     hay: dict[str, Any], needle: dict[str, Any], span: dict[str, Any], *, negated: bool
 ) -> dict[str, Any]:
     """The membership test node."""
-    return node_to_dict(
-        _ir.contains(dict_to_node(hay), dict_to_node(needle), _ir.t_leaf("bool"), _mk_span(span), negated)
-    )
+    return _ir.contains(dict_to_node(hay), dict_to_node(needle), _ir.t_leaf("bool"), _mk_span(span), negated)
 
 
 def _subscript_node(
     value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The subscript read node."""
-    return node_to_dict(_ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span)))
+    return _ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span))
 
 
 def _assign_node(target: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The assignment statement node."""
-    return node_to_dict(_ir.assign(target, dict_to_node(value), _mk_span(span)))
+    return _ir.assign(target, dict_to_node(value), _mk_span(span))
 
 
 def _attr_node(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The attribute read node."""
-    return node_to_dict(_ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span)))
+    return _ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span))
 
 
 def _if_node(
     cond: dict[str, Any], then: list[dict[str, Any]], else_: list[dict[str, Any]], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The if statement node."""
-    return node_to_dict(
-        _ir.if_stmt(
+    return _ir.if_stmt(
             dict_to_node(cond),
             [dict_to_node(item) for item in then],
             [dict_to_node(item) for item in else_],
             _mk_span(span),
         )
-    )
 
 
 def _while_node(cond: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     """The while statement node."""
-    return node_to_dict(_ir.while_stmt(dict_to_node(cond), [dict_to_node(item) for item in body], _mk_span(span)))
+    return _ir.while_stmt(dict_to_node(cond), [dict_to_node(item) for item in body], _mk_span(span))
 
 
 def _expr_stmt_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The expression statement node."""
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))

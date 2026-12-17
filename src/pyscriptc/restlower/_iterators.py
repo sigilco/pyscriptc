@@ -34,19 +34,17 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _try_stop(body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     """The try/except-StopIteration node the next() default paths spell."""
 
-    return node_to_dict(
-        _ir.try_stmt(
+    return _ir.try_stmt(
             [dict_to_node(stmt) for stmt in body],
             [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
             _mk_span(span),
         )
-    )
 
 
 def _elem_list(lo: Any, node: ast.Call, source: dict[str, Any], span: dict[str, Any], hint: str) -> dict[str, Any]:
@@ -77,9 +75,8 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
 
     it_t = lo._iter_type(tacc(_node_type(seq), "elem"), node)
     itn = lo._temp("it")
-    lo.locals[itn] = it_t
-    made = node_to_dict(
-        _ir.call(
+    tset(lo.locals, itn, it_t)
+    made = _ir.call(
             _ir.class_callee(_type_name(it_t)),
             [],
             dict_to_type(it_t),
@@ -88,7 +85,6 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
             "",
             -1,
         )
-    )
     lo.prelude.extend(
         [
             _asg(itn, made, span),
@@ -154,7 +150,7 @@ def _dict_first_key(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     opt_t = lo._opt_type(key_t, node)
     call = lo._abi_call("builtins", "dict.first_key", [src], opt_t, "ps_dict_first_key", span)
     box = lo._temp("dhead")
-    lo.locals[box] = opt_t
+    tset(lo.locals, box, opt_t)
     lo.prelude.append(_asg(box, call, span))
     opt = _nm(box, opt_t, span)
     # Empty map: StopIteration exactly like the drained cursor; the tag
@@ -162,7 +158,7 @@ def _dict_first_key(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     tag = _field(opt, "_tag", _t_leaf("bool"), span)
     val = _field(opt, "_val", key_t, span)
     out = lo._temp("nx")
-    lo.locals[out] = key_t
+    tset(lo.locals, out, key_t)
     lo.prelude.extend(
         [
             _if_stmt(
@@ -203,7 +199,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             default = lo._expr(node.args[1])
             if types_equal(_node_type(default), elem):
                 out = lo._temp("nx")
-                lo.locals[out] = elem
+                tset(lo.locals, out, elem)
                 lo.prelude.append(_try_stop([_asg(out, called, span)], [_asg(out, default, span)], span))
                 return _nm(out, elem, span)
             if _node_type_kind(default) != "none":
@@ -237,7 +233,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     item = _sub(seq_r, idx_r, elem, span)
     advance = _set_field(itn, "idx", _incr(idx_r, 1, span), span)
     out = lo._temp("nx")
-    lo.locals[out] = elem
+    tset(lo.locals, out, elem)
     if len(node.args) == 1:
         lo.prelude.extend(
             [
@@ -276,7 +272,7 @@ def _fn_ref(lo: Any, fn: ast.expr, span: dict[str, Any], who: str) -> ast.expr:
     if _node_type_kind(value) != "func":
         lo.fail(fn, "PS2003", f"{who} takes a function name or an inline lambda")
     temp = lo._temp("fn")
-    lo.locals[temp] = _node_type(value)
+    tset(lo.locals, temp, _node_type(value))
     lo.prelude.append(_asg(temp, value, span))
     return ast.Name(id=temp, ctx=ast.Load())
 

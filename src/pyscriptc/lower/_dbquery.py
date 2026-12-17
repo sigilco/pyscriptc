@@ -21,6 +21,7 @@ The v1 constraints the rewrite refuses honestly:
 from __future__ import annotations
 
 import ast
+from pyscriptc.tacc import tset
 
 DB_MEMBERS = {"db_query", "db_query_one", "db_execute"}
 
@@ -119,14 +120,14 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
                 model = child.args[0].id
                 key = f"{intrinsic}:{model}"
                 if key not in helpers:
-                    helpers[key] = _synthesize(intrinsic, model)
+                    tset(helpers, key, _synthesize(intrinsic, model))
                 if intrinsic == "db_query_one":
                     used_query_models.add(model)
                 rest = child.args[1:]
             else:
                 key = "db_execute"
                 if key not in helpers:
-                    helpers[key] = _synthesize(intrinsic, None)
+                    tset(helpers, key, _synthesize(intrinsic, None))
                 rest = child.args
             helper_name = str(helpers[key].name)
             while len(rest) < 3:
@@ -143,7 +144,7 @@ def rewrite_db_queries(tree: ast.Module, names: dict[str, str]) -> tuple[ast.Mod
     for model in sorted(used_query_models):
         key = f"db_query:{model}"
         if key not in helpers:
-            helpers[key] = _synthesize("db_query", model)
+            tset(helpers, key, _synthesize("db_query", model))
 
     # The json import the helpers need: present already or prepended. A
     # duplicate binds the same module object, so the check is cosmetic —

@@ -17,6 +17,7 @@ from typing import Any
 
 from pyscriptc.builtins import RESERVED_EXCEPTIONS
 from pyscriptc.sigrec import Sig, T, sig, sig_for, t_class, t_dict, t_leaf, t_list, type_to_dict
+from pyscriptc.tacc import tacc, tset
 
 _I: T = t_leaf("int")
 _F: T = t_leaf("float")
@@ -1455,9 +1456,9 @@ SYNTHETIC_EXCEPTION_PARENTS: dict[str, int] = {"TimeoutExpired": 7}
 # `except Full:` match the runtime's reserved codes through the parent walk,
 # so user codes never shift. The value is the CPython builtin parent's code.
 RESERVED_CODE_EXCEPTIONS: dict[str, int] = {
-    "Empty": RESERVED_EXCEPTIONS["Empty"],
-    "Full": RESERVED_EXCEPTIONS["Full"],
-    "CancelledError": RESERVED_EXCEPTIONS["CancelledError"],
+    "Empty": tacc(RESERVED_EXCEPTIONS, 'Empty'),
+    "Full": tacc(RESERVED_EXCEPTIONS, 'Full'),
+    "CancelledError": tacc(RESERVED_EXCEPTIONS, 'CancelledError'),
 }
 
 # i64 field packs compared lexicographically. Path compares its string.
@@ -2199,10 +2200,10 @@ def _load_constants() -> tuple[dict[tuple[str, str], tuple[Any, dict[str, Any]]]
     for key, value in raw.items():
         shaped = _ir_const(value)
         if shaped is not None:
-            found[key] = shaped
+            tset(found, key, shaped)
     sizeof: dict[str, int] = {}
     for name in CTYPES:
-        sizeof[name] = ctypes.sizeof(getattr(ctypes, name))
+        tset(sizeof, name, ctypes.sizeof(getattr(ctypes, name)))
     return found, sizeof
 
 
@@ -2235,7 +2236,7 @@ def type_alias(module: str, member: str) -> str | None:
 
 
 def slot_size(typ: dict[str, Any]) -> int:
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, 'kind')
     if kind in {"int", "float", "list", "dict", "class"}:
         return 8
     if kind in {"str", "bytes"}:

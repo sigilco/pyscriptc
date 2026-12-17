@@ -25,6 +25,7 @@ from pyscriptc.sigrec import (
     t_leaf,
     t_list,
 )
+from pyscriptc.tacc import tset
 
 # Iterative order from the top-100 import scan. Do not reorder casually:
 # tests lock this sequence.
@@ -344,7 +345,7 @@ def ffi_modules(manifests: Iterable[FfiManifest]) -> _Iterator[None]:
     table: dict[str, FfiManifest] = {}
     for manifest in manifests:
         for name in [manifest.module, *manifest.aliases]:
-            table[name] = manifest
+            tset(table, name, manifest)
     _FFI_MANIFESTS = table
     try:
         yield

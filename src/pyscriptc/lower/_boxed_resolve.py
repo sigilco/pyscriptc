@@ -17,7 +17,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.lower._core import Fence, _maybe_type_kind, _type_kind
 from pyscriptc.lower._stmt import _always_returns
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 # boxed:begin
@@ -227,7 +227,7 @@ class BoxedResolveMixin:
                         self.island_fns.add(callee)
                         self._boxed_island.add(callee)
                         if callee not in self._boxed_demoted_by:
-                            self._boxed_demoted_by[callee] = fn.name
+                            tset(self._boxed_demoted_by, callee, fn.name)
                         changed = True
             for fn in self._boxed_functions:
                 if fn.name in self.island_fns:
@@ -539,7 +539,7 @@ class BoxedResolveMixin:
                     continue
                 if not self._boxed_unboxable_global(typ):
                     continue
-                self.global_slots[name] = {"type": typ, "active": False}
+                tset(self.global_slots, name, {"type": typ, "active": False})
                 slot = self.global_slots[name]
             elif tget(slot, "island"):
                 continue
@@ -553,26 +553,26 @@ class BoxedResolveMixin:
                 self.global_slots.pop(name, None)
                 self.declared.discard(name)
                 continue
-            slot["island"] = True
+            tset(slot, 'island', True)
             kind = _type_kind(typ)
             if kind == "list":
                 pad = self._boxed_island_pad_code(tacc(typ, "elem"))
-                globals_out[name] = f"5:{pad}"
+                tset(globals_out, name, f"5:{pad}")
             else:
-                globals_out[name] = str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind])
+                tset(globals_out, name, str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind]))
         for slot_name, slot in self.global_slots.items():
             if not tget(slot, "active") or tget(slot, "island"):
                 continue
             typ = tget(slot, "type")
             if not self._boxed_unboxable_global(typ):
                 continue
-            slot["island"] = True
+            tset(slot, 'island', True)
             kind = _type_kind(typ)
             if kind == "list":
                 pad = self._boxed_island_pad_code(tacc(typ, "elem"))
-                globals_out[slot_name] = f"5:{pad}"
+                tset(globals_out, slot_name, f"5:{pad}")
             else:
-                globals_out[slot_name] = str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind])
+                tset(globals_out, slot_name, str({"int": 1, "str": 3, "bool": 4, "bytes": 6}[kind]))
         return self.source
 
     def _boxed_island_pad_code(self, typ: dict[str, Any]) -> int:

@@ -30,6 +30,7 @@ from pyscriptc.emit._ir import (
     _opt_str_or_none,
 )
 from pyscriptc.island_engine import EngineSummary
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The `noinfer` topic takes the inference engine out of a compile (issue
 # #1305). It is a developer bisect tool, not a user switch: it is not in
@@ -59,7 +60,7 @@ def resolve(flag: str | None, debug_dir: str | None, timings: bool = False) -> D
 
     `timings` asks for the per-stage wall-time table on its own.
     """
-    value = flag if flag is not None else os.environ.get("PYSC_DEBUG")
+    value = flag if flag is not None else tget(os.environ, 'PYSC_DEBUG')
     if flag is None and not value and debug_dir is None and not timings:
         return None
     topics: set[str] = parse_topics(value) if (flag is not None or (value is not None and value != "")) else set()
@@ -133,23 +134,23 @@ class Debug:
         keys: list[str] = []
         record_by_key: dict[str, dict[str, Any]] = {}
         for record in records:
-            record_module: str = record["module"]
-            record_fn: str = record["function"]
+            record_module: str = tacc(record, 'module')
+            record_fn: str = tacc(record, 'function')
             key = record_module + "\x00" + record_fn
             keys.append(key)
-            record_by_key[key] = record
+            tset(record_by_key, key, record)
         ordered: list[dict[str, Any]] = []
         for key in sorted(keys):
             rec: dict[str, Any] = record_by_key[key]
             ordered.append(rec)
         plan: dict[str, Any] = {}
-        plan["lowered"] = lowered
-        plan["adapter"] = len(ordered)
-        plan["records"] = ordered
+        tset(plan, 'lowered', lowered)
+        tset(plan, 'adapter', len(ordered))
+        tset(plan, 'records', ordered)
         self.mir_plan = plan
 
     def wants(self, topic: str) -> bool:
-        return "all" in self.topics or topic in self.topics
+        return thas(self.topics, 'all') or topic in self.topics
 
     def begin(self, name: str) -> None:
         self._starts.append(time.perf_counter())
@@ -163,12 +164,12 @@ class Debug:
         # and the debug-dir summary read it. A bare compile has neither
         # consumer, so the walk is skipped there (issue #1922).
         count_nodes = self.wants("stages") or self.debug_dir is not None
-        self.stage_stats[name] = {
+        tset(self.stage_stats, name, {
             "ms": round(ms, 3),
             "rssKb": max(rss - self._rss_peak, 0),
             "nodes": _count_nodes(module) if count_nodes else 0,
             "functions": 0 if module is None else len(_items(module, "functions")),
-        }
+        })
         self._rss_peak = max(self._rss_peak, rss)
 
     def add(self, name: str, ms: float) -> None:
@@ -190,7 +191,7 @@ class Debug:
             return
         for index, (name, ms, primary) in enumerate(self.entries):
             if name == stage and primary:
-                self.entries[index] = (name, max(ms - inner_ms, 0.0), primary)
+                tset(self.entries, index, (name, max(ms - inner_ms, 0.0), primary))
                 return
 
     @property
@@ -217,17 +218,17 @@ class Debug:
                     funcs = _opt_int(stats, "functions", 0)
                     lines.append(f"[debug] {name:<12}{ms:>8.1f}{rss:>8}{nodes:>8}{funcs:>8}")
                 if name == "emit_llvm" and mir_plan is not None:
-                    mir_lowered: int = mir_plan["lowered"]
-                    mir_adapter: int = mir_plan["adapter"]
+                    mir_lowered: int = tacc(mir_plan, 'lowered')
+                    mir_adapter: int = tacc(mir_plan, 'adapter')
                     lines.append(f"[debug] mir  lowered {mir_lowered}  adapter {mir_adapter}")
             total: float = (time.perf_counter() - self._t0) * 1000.0
             lines.append(f"[debug] {'total':<12}{total:>8.1f}")
         if mir_plan is not None and self.wants("mir"):
-            records: list[dict[str, Any]] = mir_plan["records"]
+            records: list[dict[str, Any]] = tacc(mir_plan, 'records')
             for record in records:
-                record_module: str = record["module"]
-                record_fn: str = record["function"]
-                record_reason: str = record["reason"]
+                record_module: str = tacc(record, 'module')
+                record_fn: str = tacc(record, 'function')
+                record_reason: str = tacc(record, 'reason')
                 lines.append(f"[debug] mir.adapter {record_module}:{record_fn}  {record_reason}")
         if module is not None and self.wants("stages"):
             lines.extend(_capability_lines(module))
@@ -240,8 +241,8 @@ class Debug:
                 if span_opt is not None:
                     span = span_opt
                 lines.append(
-                    f"[debug]   {_opt_str_or_none(span, 'file')}:{span.get('line')}:{span.get('col')}"
-                    f" {fence.get('code')} {fence.get('message')}"
+                    f"[debug]   {_opt_str_or_none(span, 'file')}:{tget(span, 'line')}:{tget(span, 'col')}"
+                    f" {tget(fence, 'code')} {tget(fence, 'message')}"
                 )
         if self.commands and self.wants("cc"):
             lines.append("[debug] cc:")
@@ -255,29 +256,29 @@ class Debug:
                 lines.append(f"[debug] irverify: {entry}")
             if self.llvm_verification is not None:
                 result = self.llvm_verification
-                if result.get("ok"):
-                    lines.append(f"[debug] llvmverify: ok ({result.get('tool')})")
+                if tget(result, 'ok'):
+                    lines.append(f"[debug] llvmverify: ok ({tget(result, 'tool')})")
                 else:
-                    lines.append(f"[debug] llvmverify: {result.get('tool')}: {result.get('message')}")
+                    lines.append(f"[debug] llvmverify: {tget(result, 'tool')}: {tget(result, 'message')}")
         if self.binding_info is not None and self.wants("stages"):
             lines.append(
-                f"[debug] binding: {self.binding_info['emittedCount']} exported, "
-                f"{self.binding_info['skippedCount']} skipped"
+                f"[debug] binding: {tacc(self.binding_info, 'emittedCount')} exported, "
+                f"{tacc(self.binding_info, 'skippedCount')} skipped"
             )
         if self.infer_info is not None and self.wants("stages"):
             infer = self.infer_info
-            if infer["skipped"] == "disabled":
-                lines.append(f"[debug] infer: disabled (noinfer) {infer['ms']}ms")
-            elif infer.get("reason"):
+            if tacc(infer, 'skipped') == "disabled":
+                lines.append(f"[debug] infer: disabled (noinfer) {tacc(infer, 'ms')}ms")
+            elif tget(infer, 'reason'):
                 # The inference gate (`pyscriptc.infergate`): the plain
                 # compile's fences are ones the engine could not clear, so
                 # it never ran.
-                lines.append(f"[debug] infer: skipped ({infer['reason']}) {infer['ms']}ms")
-            elif infer["skipped"]:
-                lines.append(f"[debug] infer: skipped (no unannotated parameter to prove) {infer['ms']}ms")
+                lines.append(f"[debug] infer: skipped ({tacc(infer, 'reason')}) {tacc(infer, 'ms')}ms")
+            elif tacc(infer, 'skipped'):
+                lines.append(f"[debug] infer: skipped (no unannotated parameter to prove) {tacc(infer, 'ms')}ms")
             else:
                 lines.append(
-                    f"[debug] infer: {infer['pins']} pinned, {infer['callSites']} call site(s) {infer['ms']}ms"
+                    f"[debug] infer: {tacc(infer, 'pins')} pinned, {tacc(infer, 'callSites')} call site(s) {tacc(infer, 'ms')}ms"
                 )
         if self.engine_info is not None and self.wants("stages"):
             info = self.engine_info
@@ -311,23 +312,23 @@ class Debug:
             },
         }
         if self.binding_info is not None:
-            res["binding"] = self.binding_info
-            if self.binding_info.get("skippedCount", 0) > 0:
-                res["bindingSkipped"] = self.binding_info["skippedCount"]
+            tset(res, 'binding', self.binding_info)
+            if tget(self.binding_info, 'skippedCount', 0) > 0:
+                tset(res, 'bindingSkipped', tacc(self.binding_info, 'skippedCount'))
         mir_plan = self.mir_plan
         if mir_plan is not None:
-            mir_records: list[dict[str, Any]] = mir_plan["records"]
-            res["mirAdapter"] = mir_records
+            mir_records: list[dict[str, Any]] = tacc(mir_plan, 'records')
+            tset(res, 'mirAdapter', mir_records)
         if self.engine_info is not None:
-            res["islandEngine"] = self.engine_info.as_dict()
+            tset(res, 'islandEngine', self.engine_info.as_dict())
             if self.engine_level is not None:
-                res["islandEngine"]["languageLevel"] = self.engine_level
+                tset(tacc(res, 'islandEngine'), 'languageLevel', self.engine_level)
         if self.infer_info is not None:
-            res["infer"] = self.infer_info
+            tset(res, 'infer', self.infer_info)
         # boxed:begin
         if module is not None and _has(module, "fallback"):
-            fallback: dict[str, Any] = module["fallback"]
-            res["fallback"] = fallback
+            fallback: dict[str, Any] = tacc(module, 'fallback')
+            tset(res, 'fallback', fallback)
         # boxed:end
         return res
 
@@ -428,7 +429,7 @@ def _capability_report(module: dict[str, Any]) -> dict[str, Any]:
 
 def _capability_lines(module: dict[str, Any]) -> list[str]:
     report = _capability_report(module)
-    totals: dict[str, Any] = report["totals"]
+    totals: dict[str, Any] = tacc(report, 'totals')
     lines = [
         f"[debug] capability: {_opt_int(totals, 'native', 0)} native, {_opt_int(totals, 'fenced', 0)} fenced, "
         f"{_opt_int(totals, 'island', 0)} island definitions of {_opt_int(totals, 'definitions', 0)}"

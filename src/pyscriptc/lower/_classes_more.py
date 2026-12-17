@@ -34,7 +34,7 @@ from pyscriptc.lower._stmt import _is_docstring
 from pyscriptc.restlower import alias_name
 from pyscriptc.restlower._httpserver import HANDLER_BASE
 from pyscriptc.tirserde import dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The enum bases the subset lowers (issue #451): the plain and integer
 # ones the subset always carried, plus StrEnum and the two flag bases.
@@ -57,7 +57,7 @@ def _const_str_value(node: ast.expr, resolve: Any = None) -> str | None:
 
 def _type_rt(typ: dict[str, Any]) -> dict[str, Any]:
     """The exact type dict one dict-IR type spells, through the T record."""
-    return node_to_dict(dict_to_type(typ))
+    return dict_to_type(typ)
 
 
 def _leaf_type(kind: str) -> dict[str, Any]:
@@ -82,7 +82,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
 
 def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     """The kind tag of a type record that may carry none."""
-    if "kind" not in typ:
+    if not thas(typ, 'kind'):
         return None
     return _type_kind(typ)
 
@@ -922,7 +922,7 @@ class ClassesMoreMixin:
                     next_auto = max(spelled) + 1
                 if target in members:
                     self.fail(stmt, "PS2002", f"duplicate enum member {target}")
-                members[target] = member_value
+                tset(members, target, member_value)
             except Fence as exc:
                 self.caught.append(exc)
         if self.caught:

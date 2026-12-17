@@ -69,7 +69,7 @@ from pyscriptc.restlower import _static_builtin_fold, builtin_call
 from pyscriptc.restlower._dataclasses import container_factory, factory_value
 from pyscriptc.restlower._folds import _static_scalar
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _type_kind(typ: dict[str, Any]) -> str:
@@ -83,7 +83,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
 def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     """The kind tag of a type record, or None when the record carries none."""
 
-    if "kind" not in typ:
+    if not thas(typ, 'kind'):
         return None
     return _type_kind(typ)
 
@@ -98,7 +98,7 @@ def _node_kind(node: dict[str, Any]) -> str:
 def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     """The kind tag of an IR node, or None when the node carries none."""
 
-    if "kind" not in node:
+    if not thas(node, 'kind'):
         return None
     return _node_kind(node)
 
@@ -136,26 +136,24 @@ def _replay_tuple_default(lo: Any, marker: dict[str, Any], span: dict[str, Any],
 def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The list display node."""
 
-    return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
+    return _ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span))
 
 
 def _dict_node(pairs: list[Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The dict display node; a pair is the `{"key": .., "value": ..}` dict."""
 
-    return node_to_dict(
-        _ir.dict_lit(
+    return _ir.dict_lit(
             [_ir.Pair(dict_to_node(tacc(pair, "key")), dict_to_node(tacc(pair, "value"))) for pair in pairs],
             _mk_type(typ),
             _mk_span(span),
         )
-    )
 
 
 def _maybe_node_type_kind(node: dict[str, Any]) -> str | None:
     """The kind tag of the type record an IR node carries, or None when the
     node carries no type record."""
 
-    if "type" not in node:
+    if not thas(node, 'type'):
         return None
     return _node_type_kind(node)
 
@@ -228,7 +226,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if name == "float":
                 special = _float_special_arg(node)
                 if special is not None:
-                    return node_to_dict(_ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span)))
+                    return _ir.const_node(_ir.P_STR, special, _ir.t_leaf("float"), _mk_span(span))
             if name not in {"int", "bytes"}:
                 self._reject_keywords(node)
             args = [self._expr(arg) for arg in node.args]
@@ -281,7 +279,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         if any(_type_kind(tacc(field, "type")) != "int" for field in fields):
                             self.fail(node, "PS2003", "bytes takes a tuple of int")
                         pin = self._temp("btup")
-                        self.locals[pin] = tacc(args[0], "type")
+                        tset(self.locals, pin, tacc(args[0], "type"))
                         self.prelude.append(_assign(pin, args[0], span))
                         elems = [
                             _attr(_name(pin, tacc(args[0], "type"), span), tacc(field, "name"), {"kind": "int"}, span)
@@ -358,7 +356,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         self.fail(node, "PS2002", "str needs scalar dict keys and values")
                 fmt = _const_str("%r", span)
                 expr = self._abi_call("builtins", "format", [fmt, args[0]], _t_leaf("str"), "ps_str_format", span)
-                expr["format_style"] = "percent"
+                tset(expr, 'format_style', "percent")
                 return expr
             if spec is None:
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
@@ -397,12 +395,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         return called
                 self.fail(node, "PS2003", f"{name} is not lowered for these arguments")
             if name == "float" and _node_type_kind(args[0]) == "int":
-                return node_to_dict(_ir.cast("int_to_float", dict_to_node(args[0]), _mk_type(spec), _mk_span(span)))
+                return _ir.cast("int_to_float", dict_to_node(args[0]), _mk_type(spec), _mk_span(span))
             if name == "str" and _node_type_kind(args[0]) == "str":
                 return args[0]
             if name == "str" and _node_type_kind(args[0]) == "none":
                 # None is not a runtime value; str(None) folds at lowering.
-                return node_to_dict(_ir.const_node(_ir.P_STR, "None", _mk_type(spec), _mk_span(span)))
+                return _ir.const_node(_ir.P_STR, "None", _mk_type(spec), _mk_span(span))
             if name == "str" and _node_type_kind(args[0]) == "exc":
                 # str(e) over a user exception class: CPython calls the
                 # class's own `__str__`, and only a class without one
@@ -415,8 +413,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     return called
             if name == "int" and _node_type_kind(args[0]) in {"bytes", "str"}:
                 return self._abi_call("builtins", "int", args, spec, "ps_int_from_bytes", span)
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.builtin(name),
                     [dict_to_node(arg) for arg in args],
                     _mk_type(spec),
@@ -425,7 +422,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     "",
                     -1,
                 )
-            )
         binding = self.bindings.get(name)
         if binding is not None:
             if binding.queued:
@@ -511,8 +507,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             return self._method_call(rewritten, span, receiver)
         if ftype is not None and _type_kind(ftype) == "func":
             args = self._fill_args(node, self._callable_params(ftype), name)
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.value_callee(dict_to_node(_name(name, ftype, span))),
                     [dict_to_node(arg) for arg in args],
                     _mk_type(tacc(ftype, "return")),
@@ -521,7 +516,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     "",
                     -1,
                 )
-            )
         slot = self.global_slots.get(name)
         if slot is not None and tget(slot, "active") and _type_kind(tacc(slot, "type")) == "func":
             # A module-level callable bind (`h = f`, `@dec def`, partial):
@@ -529,8 +523,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             ftype = tacc(slot, "type")
             params = [{"name": f"_{index}", "type": typ} for index, typ in enumerate(tacc(ftype, "params"))]
             args = self._fill_args(node, params, name)
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.value_callee(dict_to_node(self._global_get(name, span))),
                     [dict_to_node(arg) for arg in args],
                     _mk_type(tacc(ftype, "return")),
@@ -539,7 +532,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     "",
                     -1,
                 )
-            )
         # boxed:begin
         # The boxed tier (issue #612): a call to a definition the planner
         # routed to the island lowers to the fn trampoline beside
@@ -570,8 +562,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # parameter: the call lowers to the frame-specialized copy
                 # instead (issue #441).
                 return self._frame_call(node, span, name, params, ret)
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.function_callee(self._ir_name(name)),
                     [dict_to_node(arg) for arg in args],
                     _mk_type(ret),
@@ -580,7 +571,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     "",
                     -1,
                 )
-            )
         if name in EXCEPTIONS or name in RESERVED_EXCEPTIONS:
             return self._exc_construct(node, name, span)
         self.fail(node, "PS2002", f"call to {name} is not lowered")
@@ -608,17 +598,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             return arg
         if _node_kind(arg) != "name":
             temp = self._temp("optarg")
-            self.locals[temp] = typ
+            tset(self.locals, temp, typ)
             self.prelude.append(_assign(temp, arg, span))
             arg = _name(temp, typ, span)
         message = f"{name}() argument must be a string, a bytes-like object or a real number, not 'NoneType'"
-        cond = node_to_dict(
-            _ir.unary(
+        cond = _ir.unary(
                 "not", dict_to_node(_attr(arg, "_tag", _t_leaf("bool"), span)), _ir.t_leaf("bool"), _mk_span(span)
             )
-        )
-        raised = node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(_const_str(message, span))))
-        self.prelude.append(node_to_dict(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span))))
+        raised = _ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(_const_str(message, span)))
+        self.prelude.append(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span)))
         return _attr(arg, "_val", tacc(typ, "elem"), span)
 
     def _generic_call(self, node: ast.Call, span: dict[str, Any], name: str) -> dict[str, Any]:
@@ -636,8 +624,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             for arg, param in zip(args, params, strict=True)
             if _type_kind(self._subst(tacc(param, "type"), mapping, node)) != "none"
         ]
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.function_callee(self._ir_name(emit)),
                 [dict_to_node(arg) for arg in args],
                 _mk_type(self._subst(ret, mapping, node)),
@@ -646,7 +633,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 "",
                 -1,
             )
-        )
 
     def _fn_instance(
         self,
@@ -664,12 +650,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 bound = self._typevar_bound(tv, node)
                 if bound is None:
                     self.fail(node, "PS1003", f"cannot infer {tv} for {name}")
-                mapping[tv] = bound
+                tset(mapping, tv, bound)
         key = (name, tuple((tv, type_key(mapping[tv])) for tv in tvars))
         emit = self.inst_fns.get(key)
         if emit is None:
             emit = f"{name}.{'_'.join(_type_slug(mapping[tv]) for tv in tvars)}"
-            self.inst_fns[key] = emit
+            tset(self.inst_fns, key, emit)
             self.inst_queue.append((name, emit, dict(mapping)))
         return emit
 
@@ -717,9 +703,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 return
             if bound is not None:
                 self._expect(arg_node, got, bound, tv)
-                mapping[tv] = bound
+                tset(mapping, tv, bound)
             else:
-                mapping[tv] = got
+                tset(mapping, tv, got)
             return
         if _type_kind(want) == "class" and tget(want, "optional") and _has_typevar(tacc(want, "elem")):
             # Issue #412: a `T | None` parameter binds T from an optional
@@ -806,7 +792,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         names = [tacc(param, "name") for param in params]
         limit = len(node.args) if var_index is None else min(len(node.args), len(ordinary))
         for index in range(limit):
-            slots[index] = self._generic_arg(node.args[index], params[index], mapping, node)
+            tset(slots, index, self._generic_arg(node.args[index], params[index], mapping, node))
         seen = {tacc(param, "name") for param, slot in zip(params, slots, strict=True) if slot is not None}
         for kw in node.keywords:
             if kw.arg in seen:
@@ -815,14 +801,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(node, "PS1003", f"{what} does not take {kw.arg}")
             index = names.index(kw.arg)
             seen.add(kw.arg)
-            slots[index] = self._generic_arg(kw.value, params[index], mapping, node)
+            tset(slots, index, self._generic_arg(kw.value, params[index], mapping, node))
         args: list[dict[str, Any]] = []
         for index, param in enumerate(params):
             if tget(param, "vararg"):
                 continue
             got = slots[index]
             if got is None:
-                if "default" not in param and "factory" not in param:
+                if not thas(param, 'default') and not thas(param, 'factory'):
                     self.fail(node, "PS1003", f"{what} misses {tacc(param, "name")}")
                 if thas(param, "factory"):
                     # The per-instance default (issue #1279).
@@ -849,11 +835,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 elems.append(value)
             var_type = self._subst(tacc(varparam, "type"), mapping, node)
             args.append(
-                node_to_dict(
-                    _ir.list_lit(
+                _ir.list_lit(
                         [dict_to_node(e) for e in elems], _mk_type(var_type), _mk_span(span_of(node, self.filename))
                     )
-                )
             )
         return args
 
@@ -885,16 +869,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         dest = tacc(res, "id")
         hit = self._abi_call("re", f"{attr}.hit", args, _t_leaf("bool"), f"ps_re_{attr}_hit", span)
         made = self._abi_call("re", f"{attr}.make", args, tacc(opt_t, "elem"), f"ps_re_{attr}_make", span)
-        tag = node_to_dict(
-            _ir.setattr_stmt(
+        tag = _ir.setattr_stmt(
                 dict_to_node(_name(dest, opt_t, span)), "_tag", dict_to_node(_const_bool(True, span)), _mk_span(span)
             )
-        )
-        val = node_to_dict(
-            _ir.setattr_stmt(dict_to_node(_name(dest, opt_t, span)), "_val", dict_to_node(made), _mk_span(span))
-        )
+        val = _ir.setattr_stmt(dict_to_node(_name(dest, opt_t, span)), "_val", dict_to_node(made), _mk_span(span))
         self.prelude.append(
-            node_to_dict(_ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span)))
+            _ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span))
         )
         return res
 
@@ -976,7 +956,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _str_of_opt(self, node: ast.expr, arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """`str(opt)`: "None" when the tag is clear, str(_val) when set."""
         out = self._temp("stropt")
-        self.locals[out] = _t_leaf("str")
+        tset(self.locals, out, _t_leaf("str"))
         elem = tacc(tacc(arg, "type"), "elem")
         value = _attr(arg, "_val", elem, span)
         tagged_str: dict[str, Any] | None = None
@@ -987,18 +967,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if tagged_str is None:
                 self.fail(node, "PS2003", "str is not lowered for this optional element type")
         else:
-            tagged_str = node_to_dict(
-                _ir.call(_ir.builtin("str"), [dict_to_node(value)], _ir.t_leaf("str"), _mk_span(span), "", "", -1)
-            )
+            tagged_str = _ir.call(_ir.builtin("str"), [dict_to_node(value)], _ir.t_leaf("str"), _mk_span(span), "", "", -1)
         self.prelude.append(
-            node_to_dict(
-                _ir.if_stmt(
+            _ir.if_stmt(
                     dict_to_node(_attr(arg, "_tag", _t_leaf("bool"), span)),
                     [dict_to_node(_assign(out, tagged_str, span))],
                     [dict_to_node(_assign(out, _const_str("None", span), span))],
                     _mk_span(span),
                 )
-            )
         )
         return _name(out, _t_leaf("str"), span)
 
@@ -1031,8 +1007,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(node, "PS2003", f"{name} wraps a list of exceptions")
             code = EXCEPTIONS.get(name, RESERVED_EXCEPTIONS.get(name, -1))
             exc_type = _mk_type({"kind": "exc"})
-            return node_to_dict(
-                _ir.excmake(
+            return _ir.excmake(
                     name,
                     _mk_span(span),
                     code,
@@ -1040,7 +1015,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     dict_to_type(exc_type),
                     dict_to_node(items),
                 )
-            )
         if len(node.args) > 1:
             self.fail(node, "PS2003", f"{name} with several arguments is not lowered")
         message: dict[str, Any] | None = None
@@ -1055,7 +1029,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self.fail(node, "PS2003", "exception argument is a scalar")
         code = EXCEPTIONS.get(name, RESERVED_EXCEPTIONS.get(name, -1))
         exc_type = _mk_type({"kind": "exc"})
-        return node_to_dict(_ir.excmake(name, _mk_span(span), code, dict_to_node(message), dict_to_type(exc_type)))
+        return _ir.excmake(name, _mk_span(span), code, dict_to_node(message), dict_to_type(exc_type))
 
     def _user_exc_construct(
         self, node: ast.Call, resolved: str, info: dict[str, Any], span: dict[str, Any]
@@ -1095,13 +1069,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         args: list[dict[str, Any]] = []
         if init is not None:
             params = [param for param in init[0] if tacc(param, "name") != "self"]
-            if node.args or any("default" not in param for param in params):
+            if node.args or any(not thas(param, 'default') for param in params):
                 args = self._fill_args(node, params, resolved)
         exc_type = {"kind": "exc", "name": resolved}
-        made = node_to_dict(
-            _ir.excmake(resolved, _mk_span(span), tacc(info, "exc_code"), dict_to_node(message), dict_to_type(exc_type))
-        )
-        made["payload"] = self._exc_instance(resolved, span, args if init is not None else None)
+        made = _ir.excmake(resolved, _mk_span(span), tacc(info, "exc_code"), dict_to_node(message), dict_to_type(exc_type))
+        tset(made, 'payload', self._exc_instance(resolved, span, args if init is not None else None))
         return made
 
     def _abi_call(
@@ -1113,8 +1085,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         symbol: str,
         span: dict[str, Any],
     ) -> dict[str, Any]:
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.module_callee(module, name),
                 [dict_to_node(arg) for arg in args],
                 _mk_type(typ),
@@ -1123,7 +1094,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 "",
                 -1,
             )
-        )
 
     def _reject_keywords(self, node: ast.Call) -> None:
         if node.keywords:
@@ -1159,7 +1129,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         names = [tacc(param, "name") for param in params]
         pos_names = [tacc(param, "name") for param in positional]
         for index, arg_node in enumerate(node.args):
-            slots[index] = self._expr(arg_node, tacc(params[index], "type"))
+            tset(slots, index, self._expr(arg_node, tacc(params[index], "type")))
         order = list(range(len(node.args)))
         seen: set[str] = set()
         for kw in node.keywords:
@@ -1171,14 +1141,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if index < len(node.args) or kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
-                slots[index] = self._expr(kw.value, tacc(params[index], "type"))
+                tset(slots, index, self._expr(kw.value, tacc(params[index], "type")))
                 order.append(index)
             elif kw.arg in names:
                 index = names.index(kw.arg)
                 if kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
-                slots[index] = self._expr(kw.value, tacc(params[index], "type"))
+                tset(slots, index, self._expr(kw.value, tacc(params[index], "type")))
                 order.append(index)
             else:
                 self.fail(kw, "PS2003", f"unexpected keyword argument {kw.arg}")
@@ -1188,7 +1158,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         for index, param in enumerate(params):
             got = slots[index]
             if got is None:
-                if "default" not in param and "factory" not in param:
+                if not thas(param, 'default') and not thas(param, 'factory'):
                     self.fail(node, "PS1003", f"{what} expects {len(params)} argument(s)")
                 if _maybe_node_kind(tget(param, "default", {})) == "tuple-default":
                     got = tacc(param, "default")
@@ -1330,8 +1300,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if frame_slot is None or frame_t is None:
             # Another call site of this callee specialized it first; the
             # earlier copy satisfies this call.
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.function_callee(self._ir_name(name)),
                     [dict_to_node(arg) for arg in args],
                     _mk_type(ret),
@@ -1340,19 +1309,17 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     "",
                     -1,
                 )
-            )
         key = (name, frame_slot, type_key(frame_t))
         emit = self.frame_fns.get(key)
         if emit is None:
             emit = f"{name}.{_type_slug(frame_t)}"
-            self.frame_fns[key] = emit
+            tset(self.frame_fns, key, emit)
             self.frame_queue.append((fn, emit, frame_slot, copy.deepcopy(frame_t)))
         # The copy hands the frame back (G3b, issue #442): the call site's
         # value is the frame, not the annotation's cursor, so the call
         # answers the frame's type.
         call_ret = self._callable_frame_return(frame_t, ret) if _type_kind(frame_t) == "func" else ret
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.function_callee(emit),
                 [dict_to_node(arg) for arg in args],
                 _mk_type(call_ret),
@@ -1361,7 +1328,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 "",
                 -1,
             )
-        )
 
     def _factory_default(self, marker: dict[str, Any], typ: dict[str, Any], node: ast.Call) -> dict[str, Any]:
         """The value one factory-default marker produces at this construction
@@ -1402,8 +1368,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.fail(node, "PS2002", "the factory default carries no factory")
         if _type_kind(_node_type(value)) != "func":
             self.fail(node, "PS2002", "the factory default is not a callable")
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.value_callee(dict_to_node(value)),
                 [],
                 _mk_type(tacc(_node_type(value), "return")),
@@ -1412,7 +1377,6 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 "",
                 -1,
             )
-        )
 
     def _pin_arg_order(self, slots: list[dict[str, Any] | None], order: list[int], span: dict[str, Any]) -> None:
         """Keyword arguments written out of parameter order still evaluate left to right.
@@ -1427,9 +1391,9 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             if _node_kind(value) in {"const", "name"}:
                 continue
             temp = self._temp("arg")
-            self.locals[temp] = tacc(value, "type")
+            tset(self.locals, temp, tacc(value, "type"))
             self.prelude.append(_assign(temp, value, span))
-            slots[index] = _name(temp, tacc(value, "type"), span)
+            tset(slots, index, _name(temp, tacc(value, "type"), span))
 
     def _expand_starred(self, node: ast.Call) -> list[ast.expr]:
         """Positional arguments with statically-lengthed starred operands
@@ -1574,7 +1538,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # left inline would evaluate after them no matter when it
                 # lowered - the effect order would invert.
                 temp = self._temp("arg")
-                self.locals[temp] = tacc(value, "type")
+                tset(self.locals, temp, tacc(value, "type"))
                 self.prelude.append(_assign(temp, value, span))
                 value = _name(temp, tacc(value, "type"), span)
             args.append(value)
@@ -1595,12 +1559,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         f"the spread element type does not match parameter {tacc(param, "name")} of {what}",
                     )
         spread_name = self._temp("spr")
-        self.locals[spread_name] = spread_t
+        tset(self.locals, spread_name, spread_t)
         self.prelude.append(_assign(spread_name, spread, span))
         spread_ref = _name(spread_name, spread_t, span)
 
         def raise_type(message: dict[str, Any]) -> dict[str, Any]:
-            return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
+            return _ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message))
 
         if tuple_class is not None:
             # A fixed-shape tuple carries its arity in the type: the binding
@@ -1615,7 +1579,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             for position in range(len(covered)):
                 param = covered[position]
                 if position < arity:
-                    field = tacc(tuple_class, "fields")[position]
+                    field = tacc(tacc(tuple_class, "fields"), position)
                     element = _attr(spread_ref, f"_{position}", tacc(field, "type"), span)
                     if not types_equal(tacc(field, "type"), tacc(param, "type")) and not self._accepts_protocol(
                         tacc(param, "type"), tacc(field, "type")
@@ -1653,14 +1617,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 _compare(">", spread_len, _const_int(len(covered), span), span),
             ]
         for length_mismatch in mismatches:
-            check = node_to_dict(
-                _ir.if_stmt(
+            check = _ir.if_stmt(
                     dict_to_node(length_mismatch),
                     [dict_to_node(raise_type(message))],
                     [],
                     _mk_span(span),
                 )
-            )
             self.prelude.append(check)
         for position in range(len(covered)) if tuple_class is None else []:
             param = covered[position]
@@ -1673,16 +1635,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             # default otherwise - CPython's binding rule, replayed under the
             # static type the parameter table fixes.
             temp = self._temp("spl")
-            self.locals[temp] = tacc(param, "type")
+            tset(self.locals, temp, tacc(param, "type"))
             default = self._materialize_param_default(param, span, node)
-            take_element = node_to_dict(
-                _ir.if_stmt(
+            take_element = _ir.if_stmt(
                     dict_to_node(_compare(">", spread_len, _const_int(position, span), span)),
                     [dict_to_node(_assign(temp, element, span))],
                     [dict_to_node(_assign(temp, default, span))],
                     _mk_span(span),
                 )
-            )
             self.prelude.append(take_element)
             args.append(_name(temp, tacc(param, "type"), span))
         if vararg is not None:
@@ -1720,14 +1680,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # keyword writes after the spread in CPython's order, and
                 # an inline call node would evaluate at the call site.
                 temp = self._temp("arg")
-                self.locals[temp] = tacc(value, "type")
+                tset(self.locals, temp, tacc(value, "type"))
                 self.prelude.append(_assign(temp, value, span))
                 value = _name(temp, tacc(value, "type"), span)
             kw_values[kw.arg] = value
         for param in kwonly:
             got = kw_values.get(tacc(param, "name"))
             if got is None:
-                if "default" not in param and "factory" not in param:
+                if not thas(param, 'default') and not thas(param, 'factory'):
                     self.fail(node, "PS1003", f"{what} expects keyword argument {tacc(param, "name")}")
                 got = tget(param, "default")
             args.append(got)
@@ -1764,8 +1724,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         for param in positional_params + kwonly:
             slot = self._temp("kwv")
             flag = self._temp("kwf")
-            self.locals[slot] = tacc(param, "type")
-            self.locals[flag] = bool_t
+            tset(self.locals, slot, tacc(param, "type"))
+            tset(self.locals, flag, bool_t)
             self.prelude.append(_assign(slot, _zero(tacc(param, "type"), span), span))
             self.prelude.append(_assign(flag, _const_bool(False, span), span))
             slots[tacc(param, "name")] = (param, slot, flag)
@@ -1867,11 +1827,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         len_slot = self._temp("kwl")
         idx_slot = self._temp("kwi")
         keys_t = {"kind": "list", "elem": str_t}
-        self.locals[spread_slot] = spread_t
-        self.locals[keys_slot] = keys_t
-        self.locals[key_slot] = str_t
-        self.locals[len_slot] = {"kind": "int"}
-        self.locals[idx_slot] = {"kind": "int"}
+        tset(self.locals, spread_slot, spread_t)
+        tset(self.locals, keys_slot, keys_t)
+        tset(self.locals, key_slot, str_t)
+        tset(self.locals, len_slot, {"kind": "int"})
+        tset(self.locals, idx_slot, {"kind": "int"})
         spread_name = _name(spread_slot, spread_t, span)
         keys_name = _name(keys_slot, keys_t, span)
         key_name = _name(key_slot, str_t, span)
@@ -1884,19 +1844,17 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         self.prelude.append(_assign(idx_slot, _const_int(0, span), span))
 
         def raise_type(message: dict[str, Any]) -> dict[str, Any]:
-            return node_to_dict(_ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message)))
+            return _ir.raise_stmt("TypeError", _mk_span(span), -1, dict_to_node(message))
 
         def if_node(
             cond: dict[str, Any], then: list[dict[str, Any]], otherwise: list[dict[str, Any]]
         ) -> dict[str, Any]:
-            return node_to_dict(
-                _ir.if_stmt(
+            return _ir.if_stmt(
                     dict_to_node(cond),
                     [dict_to_node(item) for item in then],
                     [dict_to_node(item) for item in otherwise],
                     _mk_span(span),
                 )
-            )
 
         def duplicate(param_name: str, capture: bool = False) -> dict[str, Any]:
             word = "keyword argument" if capture else "argument"
@@ -1932,7 +1890,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         kwcapture = ""
         if kwparam is not None:
             kwcapture = self._temp("kwc")
-            self.locals[kwcapture] = tacc(kwparam, "type")
+            tset(self.locals, kwcapture, tacc(kwparam, "type"))
 
         fallback: list[dict[str, Any]]
         if kwparam is not None:
@@ -1940,14 +1898,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             capture_pre, capture_value = converted_value(tacc(kw_t, "value"))
             fallback = [
                 *capture_pre,
-                node_to_dict(
-                    _ir.setitem_stmt(
+                _ir.setitem_stmt(
                         dict_to_node(_name(kwcapture, kw_t, span)),
                         dict_to_node(key_name),
                         dict_to_node(capture_value),
                         _mk_span(span),
-                    )
-                ),
+                    ),
             ]
         else:
             fallback = [unexpected()]
@@ -1985,7 +1941,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
         if kwparam is not None:
             pairs = [_ir.Pair(dict_to_node(tacc(pair, "key")), dict_to_node(tacc(pair, "value"))) for pair in capture_pairs]
-            packed = node_to_dict(_ir.dict_lit(pairs, dict_to_type(tacc(kwparam, "type")), _mk_span(span)))
+            packed = _ir.dict_lit(pairs, dict_to_type(tacc(kwparam, "type")), _mk_span(span))
             self.prelude.append(_assign(kwcapture, packed, span))
 
         loop_body = [
@@ -1994,17 +1950,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             _assign(idx_slot, _binary_int("+", idx_name, _const_int(1, span), span), span),
         ]
         self.prelude.append(
-            node_to_dict(
-                _ir.while_stmt(
+            _ir.while_stmt(
                     dict_to_node(_compare("<", idx_name, len_name, span)),
                     [dict_to_node(item) for item in loop_body],
                     _mk_span(span),
                 )
-            )
         )
 
         def default_value(param: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
-            if "default" not in param and "factory" not in param:
+            if not thas(param, 'default') and not thas(param, 'factory'):
                 return [], None
             saved = self.prelude
             self.prelude = []
@@ -2058,9 +2012,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(node, "PS1003", f"argument {tacc(varparam, "name")} of {what} has the wrong type")
                 elems.append(value)
             args.append(
-                node_to_dict(
-                    _ir.list_lit([dict_to_node(item) for item in elems], dict_to_type(tacc(varparam, "type")), _mk_span(span))
-                )
+                _ir.list_lit([dict_to_node(item) for item in elems], dict_to_type(tacc(varparam, "type")), _mk_span(span))
             )
         for param in kwonly:
             _param, slot, _flag = slots[tacc(param, "name")]
@@ -2089,7 +2041,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         names = [tacc(param, "name") for param in positional_params]
         kw_names = [tacc(param, "name") for param in kwonly]
         for index, arg_node in enumerate(positional):
-            slots[index] = self._expr(arg_node, tacc(positional_params[index], "type"))
+            tset(slots, index, self._expr(arg_node, tacc(positional_params[index], "type")))
         seen: set[str] = set()
         leftover: list[ast.keyword] = []
         for kw in node.keywords:
@@ -2101,13 +2053,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 if index < len(positional) or kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
-                slots[index] = self._expr(kw.value, tacc(positional_params[index], "type"))
+                tset(slots, index, self._expr(kw.value, tacc(positional_params[index], "type")))
             elif kw.arg in kw_names:
                 index = kw_names.index(kw.arg)
                 if kw.arg in seen:
                     self.fail(kw, "PS2003", f"{kw.arg} given more than once")
                 seen.add(kw.arg)
-                kw_slots[index] = self._expr(kw.value, tacc(kwonly[index], "type"))
+                tset(kw_slots, index, self._expr(kw.value, tacc(kwonly[index], "type")))
             elif kwparam is not None:
                 leftover.append(kw)
             else:
@@ -2116,7 +2068,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         for index, param in enumerate(positional_params):
             got = slots[index]
             if got is None:
-                if "default" not in param:
+                if not thas(param, 'default'):
                     self.fail(node, "PS1003", f"{what} expects {len(positional_params)} argument(s)")
                 got = tacc(param, "default")
             if not types_equal(tacc(got, "type"), tacc(param, "type")):
@@ -2132,14 +2084,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     self.fail(node, "PS1003", f"argument {tacc(varparam, "name")} of {what} has the wrong type")
                 elems.append(value)
             args.append(
-                node_to_dict(_ir.list_lit([dict_to_node(e) for e in elems], _mk_type(tacc(varparam, "type")), _mk_span(span)))
+                _ir.list_lit([dict_to_node(e) for e in elems], _mk_type(tacc(varparam, "type")), _mk_span(span))
             )
         elif extra:
             self.fail(node, "PS1003", f"{what} expects {len(positional_params)} argument(s)")
         for index, param in enumerate(kwonly):
             got = kw_slots[index]
             if got is None:
-                if "default" not in param:
+                if not thas(param, 'default'):
                     self.fail(node, "PS1003", f"{what} expects keyword argument {tacc(param, "name")}")
                 got = tacc(param, "default")
             if not types_equal(tacc(got, "type"), tacc(param, "type")):
@@ -2154,13 +2106,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 key = _const_str(str(kw.arg), span)
                 pairs.append({"key": key, "value": value})
             args.append(
-                node_to_dict(
-                    _ir.dict_lit(
+                _ir.dict_lit(
                         [_ir.Pair(dict_to_node(tacc(p, "key")), dict_to_node(tacc(p, "value"))) for p in pairs],
                         _mk_type(tacc(kwparam, "type")),
                         _mk_span(span),
                     )
-                )
             )
         return args
 
@@ -2171,7 +2121,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if not node.args:
             if expect is None or not tget(expect, "set"):
                 self.fail(node, "PS1001", "an empty set needs a set annotation")
-            return node_to_dict(_ir.list_lit([], _mk_type(expect), _mk_span(span)))
+            return _ir.list_lit([], _mk_type(expect), _mk_span(span))
         source = self._expr(node.args[0])
         if _node_type_kind(source) == "class" and not tget(tacc(source, "type"), "island"):
             # set(it) over a user iterable class: the shared resolver
@@ -2191,8 +2141,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if folded is not None:
             return folded
         dest = self._temp("set")
-        self.locals[dest] = typ
-        self.prelude.append(_assign(dest, node_to_dict(_ir.list_lit([], _mk_type(typ), _mk_span(span))), span))
+        tset(self.locals, dest, typ)
+        self.prelude.append(_assign(dest, _ir.list_lit([], _mk_type(typ), _mk_span(span)), span))
         self.prelude.extend(self._set_absorb(dest, typ, source, span))
         return _name(dest, typ, span)
 
@@ -2217,7 +2167,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         typ = _t_list(_t_leaf(kind), True)
         if expect is not None and tget(expect, "set"):
             self._expect(node, typ, expect, "frozenset")
-        return node_to_dict(_ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span), True))
+        return _ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span), True)
 
     def _frozen_const_elems(self, node: ast.List | ast.Set) -> tuple[str, list[dict[str, Any]]] | None:
         if not node.elts or any(isinstance(elt, ast.Starred) for elt in node.elts):
@@ -2260,7 +2210,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         typ = _t_list(_t_leaf("str"), True)
         if expect is not None and tget(expect, "set"):
             self._expect(node, typ, expect, "frozenset")
-        return node_to_dict(_ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span), True))
+        return _ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span), True)
 
     def _note_frozen(self, name: str, node: ast.expr) -> None:
         if self._binding_is_frozen(node):
@@ -2282,7 +2232,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.httpsrv_handlers.pop(name, None)
             return
         if tget(tget(value, "type", {}), "kind") == "class" and tget(tacc(value, "type"), "name") == "HTTPServer":
-            self.httpsrv_handlers[name] = handler
+            tset(self.httpsrv_handlers, name, handler)
 
     def _note_server_callback(self, name: str, value: dict[str, Any]) -> None:
         """The callback frame class of a bound asyncio server value (issue #1281).
@@ -2298,7 +2248,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.server_callbacks.pop(name, None)
             return
         if tget(tget(value, "type", {}), "kind") == "class" and tget(tacc(value, "type"), "name") == "Server":
-            self.server_callbacks[name] = frame
+            tset(self.server_callbacks, name, frame)
 
     def _binding_is_frozen(self, node: ast.expr) -> bool:
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "frozenset":
@@ -2362,7 +2312,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             seq_r = _attr(itn, "seq", seq_t, span)
             idx_r = _attr(itn, "idx", int_t, span)
             out = self._temp("dr")
-            self.locals[out] = typ
+            tset(self.locals, out, typ)
             self.prelude.extend(
                 [
                     _assign(
@@ -2384,9 +2334,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         ),
                         span,
                     ),
-                    node_to_dict(
-                        _ir.setattr_stmt(dict_to_node(itn), "idx", dict_to_node(_len_call(seq_r, span)), _mk_span(span))
-                    ),
+                    _ir.setattr_stmt(dict_to_node(itn), "idx", dict_to_node(_len_call(seq_r, span)), _mk_span(span)),
                 ]
             )
             return _name(out, typ, span)
@@ -2430,7 +2378,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 self._expect(node, typ, expect, "list")
             pinned = self._pin(source, self.prelude, span)
             elems = [_attr(pinned, tacc(field, "name"), tacc(field, "type"), span) for field in fields]
-            return node_to_dict(_ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span)))
+            return _ir.list_lit([dict_to_node(elem) for elem in elems], _mk_type(typ), _mk_span(span))
         if _type_kind(src_t) in {"str", "bytes"}:
             # list of a str is the list of its one-character strs, of bytes
             # the list of its byte ints - exactly what iterating either
@@ -2464,7 +2412,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if expect is not None and _type_kind(expect) == "list":
             self._expect(node, typ, expect, "list")
         if _node_kind(source) == "list" and not tget(tacc(source, "type"), "set"):
-            return node_to_dict(_ir.list_lit([dict_to_node(e) for e in tacc(source, "elems")], _mk_type(typ), _mk_span(span)))
+            return _ir.list_lit([dict_to_node(e) for e in tacc(source, "elems")], _mk_type(typ), _mk_span(span))
         return self._abi_call(
             "builtins",
             "list",
@@ -2492,8 +2440,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         elem = tacc(tacc(left, "type"), "elem")
         typ = _t_list(elem, True)
         dest = self._temp("set")
-        self.locals[dest] = typ
-        self.prelude.append(_assign(dest, node_to_dict(_ir.list_lit([], _mk_type(typ), _mk_span(span))), span))
+        tset(self.locals, dest, typ)
+        self.prelude.append(_assign(dest, _ir.list_lit([], _mk_type(typ), _mk_span(span)), span))
         if which == "union":
             self.prelude.extend(self._set_absorb(dest, typ, left, span))
             self.prelude.extend(self._set_absorb(dest, typ, right, span))
@@ -2507,18 +2455,17 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             idx = self._temp("idx")
             length = self._temp("len")
             item = self._temp("item")
-            self.locals[src] = tacc(source, "type")
-            self.locals[oth] = tacc(other, "type")
-            self.locals[idx] = int_t
-            self.locals[length] = int_t
-            self.locals[item] = elem
+            tset(self.locals, src, tacc(source, "type"))
+            tset(self.locals, oth, tacc(other, "type"))
+            tset(self.locals, idx, int_t)
+            tset(self.locals, length, int_t)
+            tset(self.locals, item, elem)
             item_n = _name(item, elem, span)
             body = [
                 _assign(
                     item, _subscript_node(_name(src, tacc(source, "type"), span), _name(idx, int_t, span), elem, span), span
                 ),
-                node_to_dict(
-                    _ir.if_stmt(
+                _ir.if_stmt(
                         dict_to_node(_contains_node(_name(oth, tacc(other, "type"), span), item_n, which != "inter", span)),
                         [
                             dict_to_node(stmt)
@@ -2526,8 +2473,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         ],
                         [],
                         _mk_span(span),
-                    )
-                ),
+                    ),
                 _assign(idx, _binary_int("+", _name(idx, int_t, span), _const_int(1, span), span), span),
             ]
             self.prelude.extend(
@@ -2536,13 +2482,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                     _assign(oth, other, span),
                     _assign(length, _len_of(_name(src, tacc(source, "type"), span), int_t, span), span),
                     _assign(idx, _const_int(0, span), span),
-                    node_to_dict(
-                        _ir.while_stmt(
+                    _ir.while_stmt(
                             dict_to_node(_compare("<", _name(idx, int_t, span), _name(length, int_t, span), span)),
                             [dict_to_node(stmt) for stmt in body],
                             _mk_span(span),
-                        )
-                    ),
+                        ),
                 ]
             )
         return _name(dest, typ, span)
@@ -2556,10 +2500,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         idx = self._temp("idx")
         length = self._temp("len")
         item = self._temp("item")
-        self.locals[src] = tacc(source, "type")
-        self.locals[idx] = int_t
-        self.locals[length] = int_t
-        self.locals[item] = elem
+        tset(self.locals, src, tacc(source, "type"))
+        tset(self.locals, idx, int_t)
+        tset(self.locals, length, int_t)
+        tset(self.locals, item, elem)
         body = [
             _assign(item, _subscript_node(_name(src, tacc(source, "type"), span), _name(idx, int_t, span), elem, span), span),
             *self._set_insert_stmts(_name(dest, typ, span), typ, _name(item, elem, span), span),
@@ -2569,13 +2513,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             _assign(src, source, span),
             _assign(length, _len_of(_name(src, tacc(source, "type"), span), int_t, span), span),
             _assign(idx, _const_int(0, span), span),
-            node_to_dict(
-                _ir.while_stmt(
+            _ir.while_stmt(
                     dict_to_node(_compare("<", _name(idx, int_t, span), _name(length, int_t, span), span)),
                     [dict_to_node(stmt) for stmt in body],
                     _mk_span(span),
-                )
-            ),
+                ),
         ]
 
     def _set_insert_stmts(
@@ -2583,14 +2525,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     ) -> list[dict[str, Any]]:
         elem = tacc(typ, "elem")
         slot = self._temp("elt")
-        self.locals[slot] = elem
+        tset(self.locals, slot, elem)
         needle = _name(slot, elem, span)
         missing = _contains_node(hay, needle, True, span)
-        push = node_to_dict(
-            _ir.expr_stmt(
+        push = _ir.expr_stmt(
                 dict_to_node(
-                    node_to_dict(
-                        _ir.call(
+                    _ir.call(
                             _ir.module_callee("builtins", "list.append"),
                             [dict_to_node(hay), dict_to_node(needle)],
                             _mk_type(_t_leaf("none")),
@@ -2599,14 +2539,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                             "",
                             -1,
                         )
-                    )
                 ),
                 _mk_span(span),
             )
-        )
         return [
             _assign(slot, value, span),
-            node_to_dict(_ir.if_stmt(dict_to_node(missing), [dict_to_node(push)], [], _mk_span(span))),
+            _ir.if_stmt(dict_to_node(missing), [dict_to_node(push)], [], _mk_span(span)),
         ]
 
     def _one_str_pattern(self, node: ast.expr, value: dict[str, Any]) -> bool:
@@ -2679,16 +2617,16 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         idx = self._temp("idx")
         length = self._temp("len")
         result = self._temp("pred")
-        self.locals[seq] = tacc(source, "type")
-        self.locals[idx] = int_t
-        self.locals[length] = int_t
-        self.locals[result] = bool_t
+        tset(self.locals, seq, tacc(source, "type"))
+        tset(self.locals, idx, int_t)
+        tset(self.locals, length, int_t)
+        tset(self.locals, result, bool_t)
         item = _subscript_node(_name(seq, tacc(source, "type"), span), _name(idx, int_t, span), elem, span)
         truth = self._truthy(item, span)
         stop = _assign(idx, _name(length, int_t, span), span)
         step = _assign(idx, _binary_int("+", _name(idx, int_t, span), _const_int(1, span), span), span)
         if want_all:
-            cond = node_to_dict(_ir.unary("not", dict_to_node(truth), _mk_type(bool_t), _mk_span(span)))
+            cond = _ir.unary("not", dict_to_node(truth), _mk_type(bool_t), _mk_span(span))
             hit = _const_bool(False, span)
         else:
             cond = truth
@@ -2699,24 +2637,20 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 _assign(idx, _const_int(0, span), span),
                 _assign(length, _len_of(_name(seq, tacc(source, "type"), span), int_t, span), span),
                 _assign(result, _const_bool(want_all, span), span),
-                node_to_dict(
-                    _ir.while_stmt(
+                _ir.while_stmt(
                         dict_to_node(_compare("<", _name(idx, int_t, span), _name(length, int_t, span), span)),
                         [
                             dict_to_node(
-                                node_to_dict(
-                                    _ir.if_stmt(
+                                _ir.if_stmt(
                                         dict_to_node(cond),
                                         [dict_to_node(_assign(result, hit, span)), dict_to_node(stop)],
                                         [dict_to_node(step)],
                                         _mk_span(span),
                                     )
-                                )
                             )
                         ],
                         _mk_span(span),
-                    )
-                ),
+                    ),
             ]
         )
         return _name(result, bool_t, span)
@@ -2728,7 +2662,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         bool accumulator instead of materializing the element list, so a
         bool element never builds a `list[bool]` (still fenced elsewhere)."""
         result = self._temp("pred")
-        self.locals[result] = {"kind": "bool"}
+        tset(self.locals, result, {"kind": "bool"})
         self._comp(comp, span, None, pred=(result, want_all))
         return _name(result, {"kind": "bool"}, span)
 
@@ -2737,19 +2671,17 @@ def _subscript_node(
     value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The subscript read node."""
-    return node_to_dict(_ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span)))
+    return _ir.subscript(dict_to_node(value), dict_to_node(index), _mk_type(typ), _mk_span(span))
 
 
 def _contains_node(hay: dict[str, Any], needle: dict[str, Any], negated: bool, span: dict[str, Any]) -> dict[str, Any]:
     """The membership node."""
-    return node_to_dict(
-        _ir.contains(dict_to_node(hay), dict_to_node(needle), _mk_type(_t_leaf("bool")), _mk_span(span), negated)
-    )
+    return _ir.contains(dict_to_node(hay), dict_to_node(needle), _mk_type(_t_leaf("bool")), _mk_span(span), negated)
 
 
 def _len_of(seq: dict[str, Any], int_t: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The builtin len call node with the given int type."""
-    return node_to_dict(_ir.call(_ir.builtin("len"), [dict_to_node(seq)], _mk_type(int_t), _mk_span(span), "", "", -1))
+    return _ir.call(_ir.builtin("len"), [dict_to_node(seq)], _mk_type(int_t), _mk_span(span), "", "", -1)
 
 
 def _const_set(source: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | None:
@@ -2766,7 +2698,7 @@ def _const_set(source: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
             continue
         seen.append(tacc(item, "value"))
         elems.append(item)
-    return node_to_dict(_ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span)))
+    return _ir.list_lit([dict_to_node(e) for e in elems], _mk_type(typ), _mk_span(span))
 
 
 def _float_special_arg(node: ast.Call) -> str | None:

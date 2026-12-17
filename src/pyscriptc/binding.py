@@ -32,6 +32,7 @@ from pyscriptc.emit._ir import (
     _opt_str_or_none,
     _type_of,
 )
+from pyscriptc.tacc import tget, thas
 
 _SUPPORTED_PARAM_KINDS = frozenset({"int", "float", "bool", "str", "bytes"})
 _SUPPORTED_RETURN_KINDS = frozenset({"int", "float", "bool", "none", "str", "bytes"})
@@ -79,9 +80,9 @@ _C_ZERO_MAP = {
 def shared_library_suffix(target: str | None = None) -> str:
     """The shared library file extension for the host or target triple."""
     if target:
-        if "windows" in target:
+        if thas(target, 'windows'):
             return ".dll"
-        if "macos" in target or "darwin" in target or "apple" in target:
+        if thas(target, 'macos') or thas(target, 'darwin') or thas(target, 'apple'):
             return ".dylib"
         return ".so"
     if sys.platform == "darwin":
@@ -168,7 +169,7 @@ def analyze_binding(
             continue
 
         # Nested functions have an environment pointer or a dot in the name
-        if _has(fn, "env") or "." in name:
+        if _has(fn, "env") or thas(name, '.'):
             skipped.append((name, "nested function cannot be exported as a top-level binding"))
             continue
 
@@ -223,9 +224,9 @@ def island_binding_violations(emitted: list[dict[str, Any]], plane_map: dict[str
     if not plane_map:
         return []
     violations: list[tuple[str, str]] = []
-    demoted: dict[str, str] = plane_map.get("demotedBy") or {}
-    if plane_map.get("moduleTopLevel") == "island":
-        reason = demoted.get("<module>", "the module top level routes to the island")
+    demoted: dict[str, str] = tget(plane_map, 'demotedBy') or {}
+    if tget(plane_map, 'moduleTopLevel') == "island":
+        reason = tget(demoted, '<module>', "the module top level routes to the island")
         violations.append(("<module>", reason))
     plane_functions = _opt_record(plane_map, "functions")
     planes: dict[str, str] = plane_functions if plane_functions is not None else {}

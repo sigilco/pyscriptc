@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from pyscriptc.tacc import tset
 
 
 @dataclass(frozen=True)
@@ -803,11 +804,11 @@ def explain_message(code: str, message: str) -> dict[str, object] | None:
     assert out is not None
     trigger = match_trigger(entry, message)
     if trigger is not None:
-        out["kind"] = trigger.kind
-        out["before"] = trigger.before
-        out["after"] = trigger.after
-        out["note"] = trigger.note
-        out["matched_trigger"] = trigger.substring
+        tset(out, 'kind', trigger.kind)
+        tset(out, 'before', trigger.before)
+        tset(out, 'after', trigger.after)
+        tset(out, 'note', trigger.note)
+        tset(out, 'matched_trigger', trigger.substring)
     return out
 
 

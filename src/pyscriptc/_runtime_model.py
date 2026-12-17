@@ -25,6 +25,7 @@ import json
 import typing
 from dataclasses import MISSING
 from typing import Any
+from pyscriptc.tacc import tset
 
 
 class Field:
@@ -253,7 +254,7 @@ def _wire_model(
         value = getattr(instance, f.name)
         if exclude_none and value is None:
             continue
-        out[key] = _wire_value_filtered(value, exclude_none)
+        tset(out, key, _wire_value_filtered(value, exclude_none))
     return out
 
 

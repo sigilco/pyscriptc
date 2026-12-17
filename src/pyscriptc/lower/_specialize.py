@@ -31,7 +31,7 @@ from typing import Any
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _has_typevar
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 SPECIALIZE_FENCE_MESSAGE = (
     "@specialize marks a definition for per-call-site monomorphization, but "
@@ -117,7 +117,7 @@ class SpecializeMixin:
                         continue
                     mapping = [{"typevar": tv, "type": key} for tv, key in tv_keys]
                     tacc(row, "copies").append({"name": emit, "typevars": mapping})
-            row["count"] = len(tacc(row, "copies"))
+            tset(row, 'count', len(tacc(row, "copies")))
             rows.append(row)
         self.specialization_rows = rows
 

@@ -317,7 +317,7 @@ class EntryMixin:
             if not stmts and not self.global_inits:
                 return []
             taken = {fn.name for fn in functions} | self.declared
-            name = "__init__" if "__init__" not in taken else "__init_entry__"
+            name = "__init__" if not thas(taken, '__init__') else "__init_entry__"
             return [self._make_entry(stmts, name)]
         if not stmts:
             return []
@@ -326,7 +326,7 @@ class EntryMixin:
             # entry is not an export, so it is not synthesized here.
             return []
         taken = {fn.name for fn in functions} | self.declared
-        name = "main" if "main" not in taken else "__entry__"
+        name = "main" if not thas(taken, 'main') else "__entry__"
         return [self._make_entry(stmts, name)]
 
     def _module_init_entry(self, inits: list[dict[str, Any]]) -> dict[str, Any]:

@@ -10,6 +10,7 @@ it; a name that never took a class body reads as 0.
 """
 
 from __future__ import annotations
+from pyscriptc.tacc import tset
 
 
 class ClassIdTable:
@@ -24,7 +25,7 @@ class ClassIdTable:
         found = self.ids.get(name)
         if found is None:
             found = self.next_id
-            self.ids[name] = found
+            tset(self.ids, name, found)
             self.next_id += 1
         return found
 

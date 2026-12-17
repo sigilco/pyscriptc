@@ -26,7 +26,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     if len(node.args) > 1:
         lo.fail(node, "PS2003", "deque expects 0 or 1 argument(s)")
     if not node.args:
-        if expect is None or _type_name(expect) != "Deque" or "elem" not in expect:
+        if expect is None or _type_name(expect) != "Deque" or not thas(expect, 'elem'):
             lo.fail(node, "PS1001", "deque() needs a deque annotation")
         elem = tacc(expect, "elem")
         if _type_kind(elem) == "bool":

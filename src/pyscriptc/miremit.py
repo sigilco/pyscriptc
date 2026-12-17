@@ -130,6 +130,7 @@ from pyscriptc.mir import (
     op_result_type,
 )
 from pyscriptc.mirlower import _param_tag
+from pyscriptc.tacc import tacc, tset
 
 # The MIR lane switch. One variable, three values the contract names:
 #   PYSC_MIR=1  (MIR_ON)  force the MIR lane
@@ -286,10 +287,10 @@ class MirEmitter:
         self.wasm = 1 if wasm else 0
         self.library = 0
         self.binding = 0
-        functions: list[Dict[str, Any]] = module["functions"]
+        functions: list[Dict[str, Any]] = tacc(module, 'functions')
         symbols: Dict[str, str] = {}
         for fn in functions:
-            fn_name: str = fn["name"]
+            fn_name: str = tacc(fn, 'name')
             symbols[_fn_symbol(fn_name)] = fn_name
         self._symbol_fn = symbols
         self.out = []
@@ -323,7 +324,7 @@ class MirEmitter:
         # records each fallback; `plan["mir"]` is the same `MirModule`
         # `lower_module` produced, so the splice below is unchanged.
         plan = plan_module(self.module)
-        mir_module: MirModule = plan["mir"]
+        mir_module: MirModule = tacc(plan, 'mir')
         by_name = {fn.name: fn for fn in mir_module.functions}
         # The strangler seam: in-slice functions emit from the MIR, the
         # rest ride the direct emitter. One Emitter renders the whole
@@ -416,21 +417,21 @@ class MirEmitter:
         self.slot_vid = {}
         self.slot_vid_set = set()
         self.slot_tag = {}
-        fns: list[Dict[str, Any]] = ir_fn["params"]
+        fns: list[Dict[str, Any]] = tacc(ir_fn, 'params')
         vid: int = len(fns)
-        locs: list[Dict[str, Any]] = ir_fn["locals"]
+        locs: list[Dict[str, Any]] = tacc(ir_fn, 'locals')
         seen: set[int] = self.slot_vid_set
         for local in locs:
-            lname: str = local["name"]
-            ltyp: Dict[str, Any] = local["type"]
-            lkind: str = ltyp["kind"]
+            lname: str = tacc(local, 'name')
+            ltyp: Dict[str, Any] = tacc(local, 'type')
+            lkind: str = tacc(ltyp, 'kind')
             if lkind == "none":
                 # A None-typed local is the singleton: the direct path
                 # registers it with no slot and no alloca, so it takes no
                 # value id here either.
                 continue
-            self.slot_vid[lname] = vid
-            self.slot_tag[vid] = _param_tag(lkind)
+            tset(self.slot_vid, lname, vid)
+            tset(self.slot_tag, vid, _param_tag(lkind))
             seen.add(vid)
             self.slot_vid_set = seen
             vid += 1
@@ -438,12 +439,12 @@ class MirEmitter:
         # uses, the return slot for a non-void function, then the flow
         # slot: the direct path's allocation sequence, inside the entry
         # block.
-        ret_type: Dict[str, Any] = ir_fn["returnType"]
+        ret_type: Dict[str, Any] = tacc(ir_fn, 'returnType')
         ret: str = _llvm_type(ret_type)
         plist: list[str] = []
         for p in fns:
-            p_type: Dict[str, Any] = p["type"]
-            p_name: str = p["name"]
+            p_type: Dict[str, Any] = tacc(p, 'type')
+            p_name: str = tacc(p, 'name')
             plist.append(f"{_llvm_type(p_type)} %{_param_reg(p_name)}")
         symbol = _fn_symbol(fn.name)
         out: list[str] = self.out
@@ -455,7 +456,7 @@ class MirEmitter:
         out.append(f"define {visibility}{ret} @{symbol}({', '.join(plist)}) {{")
         out.append("entry:")
         for slot_vid in self._slot_vids():
-            self.reg[slot_vid] = self.tmp_reg()
+            tset(self.reg, slot_vid, self.tmp_reg())
             self.line(f"{self.reg[slot_vid]} = alloca {_mem_llvm(self._slot_tag(slot_vid))}")
         if ret != "void":
             ret_reg = self.tmp_reg()
@@ -498,10 +499,10 @@ class MirEmitter:
         cached = self._ir_fn_cache.get(name)
         if cached is not None:
             return cached
-        functions: list[Dict[str, Any]] = self.module["functions"]
+        functions: list[Dict[str, Any]] = tacc(self.module, 'functions')
         found: Dict[str, Any] | None = None
         for fn in functions:
-            fn_name: str = fn["name"]
+            fn_name: str = tacc(fn, 'name')
             if fn_name == name:
                 found = fn
                 break
@@ -520,7 +521,7 @@ class MirEmitter:
                     break
         if found is None:
             raise IRError(f"no IR function {name} behind the MIR")
-        self._ir_fn_cache[name] = found
+        tset(self._ir_fn_cache, name, found)
         return found
 
     def _slot_vids(self) -> list[int]:
@@ -530,11 +531,11 @@ class MirEmitter:
             raise IRError("no function walk is active")
         ir_fn = self._ir_fn(current.name)
         names: list[str] = []
-        walk_locals: list[Dict[str, Any]] = ir_fn["locals"]
+        walk_locals: list[Dict[str, Any]] = tacc(ir_fn, 'locals')
         for local in walk_locals:
-            lname: str = local["name"]
-            ltyp: Dict[str, Any] = local["type"]
-            lkind: str = ltyp["kind"]
+            lname: str = tacc(local, 'name')
+            ltyp: Dict[str, Any] = tacc(local, 'type')
+            lkind: str = tacc(ltyp, 'kind')
             if lkind == "none":
                 # The None singleton has no slot, so it takes no alloca.
                 continue
@@ -587,7 +588,7 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             dst = fn.dsts[i]
             if dst >= 0 and dst not in dst_index:
-                dst_index[dst] = i
+                tset(dst_index, dst, i)
             instr_block.append(bid)
             if is_terminator(fn.ops[i]):
                 spans.append((start, i))
@@ -693,7 +694,7 @@ class MirEmitter:
                 rendered = ", ".join(f"{llvm} {arg}" for arg in args)
                 reg = self.tmp_reg()
                 self.line(f"{reg} = call {llvm} @ps.{helper}({rendered})")
-                self.reg[dst] = reg
+                tset(self.reg, dst, reg)
                 return
             if dst in self.slot_vid_set:
                 # A store: the destination is a name slot. A str store
@@ -712,14 +713,14 @@ class MirEmitter:
             # `ps_str_counts`, the direct path's `_widen_cell`.
             if a1 in self.slot_vid_set:
                 if self._tag_of(dst) == MIR_S:
-                    self.reg[dst] = self._widen_str_slot(a1)
+                    tset(self.reg, dst, self._widen_str_slot(a1))
                     return
                 llvm = _tag_llvm(self._tag_of(dst))
                 reg = self.tmp_reg()
                 self.line(f"{reg} = load {llvm}, ptr {self.reg[a1]}")
-                self.reg[dst] = reg
+                tset(self.reg, dst, reg)
                 return
-            self.reg[dst] = self.operand(fn, a1)
+            tset(self.reg, dst, self.operand(fn, a1))
             return
         if op == MIR_NEWSEQ:
             needed = self.needed
@@ -727,7 +728,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call ptr @ps_seq_new(i64 {self.operand(fn, a1)}, i64 {self.operand(fn, a2)})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_SEQLEN:
             needed = self.needed
@@ -735,7 +736,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps_seq_len(ptr {self.operand(fn, a1)})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_SEQGET:
             needed = self.needed
@@ -747,12 +748,12 @@ class MirEmitter:
             if tag == MIR_S:
                 # A str element lands in the cell as the 16-byte `%ps.buf`
                 # prefix; the read widens it back the way `_widen_cell` does.
-                self.reg[dst] = self._widen_str_cell(out_slot)
+                tset(self.reg, dst, self._widen_str_cell(out_slot))
                 return
             llvm: str = _tag_llvm(tag)
             reg = self.tmp_reg()
             self.line(f"{reg} = load {llvm}, ptr {out_slot}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_SEQSET:
             needed = self.needed
@@ -792,7 +793,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps_map_len(ptr {self.operand(fn, a1)})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_CALL:
             self._emit_call(fn, i, dst, a1, a2)
@@ -824,7 +825,7 @@ class MirEmitter:
                 raise IRError("flow load outside a function with a flow slot")
             reg = self.tmp_reg()
             self.line(f"{reg} = load i32, ptr {flow_reg}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_TRYICMP:
             needed = self.needed
@@ -832,7 +833,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp eq i32 {self.operand(fn, a1)}, {self.operand(fn, a2)}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_TRYNE:
             needed = self.needed
@@ -840,7 +841,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {self.operand(fn, a1)}, 0")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_EXCCODE:
             needed = self.needed
@@ -848,7 +849,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call i32 @ps_exc_code()")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_EXCISA:
             needed = self.needed
@@ -856,7 +857,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call i32 @ps_exc_isa(i32 {self.operand(fn, a1)}, i32 {self.operand(fn, a2)})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_RETLOD:
             needed = self.needed
@@ -868,7 +869,7 @@ class MirEmitter:
             tag = fn.arg2[i]
             reg = self.tmp_reg()
             self.line(f"{reg} = load {_tag_llvm(tag)}, ptr {ret_reg}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_EXCCUR:
             needed = self.needed
@@ -876,7 +877,7 @@ class MirEmitter:
             self.needed = needed
             reg = self.tmp_reg()
             self.line(f"{reg} = call ptr @ps_exc_current()")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_RERAISE:
             needed = self.needed
@@ -909,27 +910,27 @@ class MirEmitter:
             rendered = ", ".join(f"i64 {arg}" for arg in args)
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps.{_HELPER_W[op]}({rendered})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_NOTB:
             value = self.operand(fn, a1)
             reg = self.tmp_reg()
             self.line(f"{reg} = xor i1 {value}, true")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op == MIR_EXTWD:
             # `int_to_float`: the direct path's `sitofp i64 v to double`.
             value = self.operand(fn, a1)
             reg = self.tmp_reg()
             self.line(f"{reg} = sitofp i64 {value} to double")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op in _LLVM_W:
             left = self.operand(fn, a1)
             right = self.operand(fn, a2)
             reg = self.tmp_reg()
             self.line(f"{reg} = {_LLVM_W[op]} i64 {left}, {right}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op in _LLVM_D:
             left = self.operand(fn, a1)
@@ -941,21 +942,21 @@ class MirEmitter:
             else:
                 right = self.operand(fn, a2)
                 self.line(f"{reg} = {_LLVM_D[op]} double {left}, {right}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op in _ICMP_W:
             left = self.operand(fn, a1)
             right = self.operand(fn, a2)
             reg = self.tmp_reg()
             self.line(f"{reg} = icmp {_ICMP_W[op]} i64 {left}, {right}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if op in _FCMP_D:
             left = self.operand(fn, a1)
             right = self.operand(fn, a2)
             reg = self.tmp_reg()
             self.line(f"{reg} = fcmp {_FCMP_D[op]} double {left}, {right}")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         raise IRError(f"the MIR leaf slice cannot emit op {op}")
 
@@ -982,15 +983,15 @@ class MirEmitter:
                 raise IRError(f"try env names a slot the function does not have: {name}")
             ptrs.append(self.reg[slot_vid])
         ir_fn = self._ir_fn(fn.name)
-        ret_type: Dict[str, Any] = ir_fn["returnType"]
-        ret_kind: str = ret_type["kind"]
+        ret_type: Dict[str, Any] = tacc(ir_fn, 'returnType')
+        ret_kind: str = tacc(ret_type, 'kind')
         if ret_kind != "none":
             ret_reg = self._ret_reg
             if ret_reg is None:
                 raise IRError("try env of a non-void function has no return slot")
             ptrs.append(ret_reg)
         if not ptrs:
-            self.reg[dst] = "null"
+            tset(self.reg, dst, "null")
             return
         env = self._mir_alloca(f"[{len(ptrs)} x ptr]")
         for index in range(len(ptrs)):
@@ -1001,7 +1002,7 @@ class MirEmitter:
                 dest = self.tmp_reg()
                 self.line(f"{dest} = getelementptr ptr, ptr {env}, i64 {index}")
             self.line(f"store ptr {ptr}, ptr {dest}")
-        self.reg[dst] = env
+        tset(self.reg, dst, env)
 
     def _emit_trycall(self, fn: MirFunction, dst: int, env: int) -> None:
         """`MIR_TRYCALL`: `ps_try_call(outline, env, flow_ptr)`; the
@@ -1019,7 +1020,7 @@ class MirEmitter:
             outline = entry.split(" ")[1]
         reg = self.tmp_reg()
         self.line(f"{reg} = call i32 @ps_try_call(ptr @{outline}, ptr {self.operand(fn, env)}, ptr {flow_reg})")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _instr_index(self, fn: MirFunction, dst: int) -> int:
         """The instruction index defining `dst` (the helpers key)."""
@@ -1067,14 +1068,14 @@ class MirEmitter:
             self._emit_format_call(fn, i, dst, fn.call_args[i], int(marker[len("format:") :]))
             return
         ir_fn: Dict[str, Any] = self._ir_fn(name)
-        ret_type: Dict[str, Any] = ir_fn["returnType"]
+        ret_type: Dict[str, Any] = tacc(ir_fn, 'returnType')
         ret: str = _llvm_type(ret_type)
-        ir_params: list[Dict[str, Any]] = ir_fn["params"]
+        ir_params: list[Dict[str, Any]] = tacc(ir_fn, 'params')
         args_i: list[int] = fn.call_args[i]
         parts: list[str] = []
         for position in range(len(args_i)):
-            param: Dict[str, Any] = ir_params[position]
-            p_type: Dict[str, Any] = param["type"]
+            param: Dict[str, Any] = tacc(ir_params, position)
+            p_type: Dict[str, Any] = tacc(param, 'type')
             parts.append(f"{_llvm_type(p_type)} {self.operand(fn, args_i[position])}")
         symbol: str = _fn_symbol(name)
         rendered: str = ", ".join(parts)
@@ -1083,7 +1084,7 @@ class MirEmitter:
             return
         reg: str = self.tmp_reg()
         self.line(f"{reg} = call {ret} @{symbol}({rendered})")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_print(self, fn: MirFunction, i: int, args_i: list[int]) -> None:
         """The `print` builtin's emission: the direct `_print_one` walk.
@@ -1155,11 +1156,11 @@ class MirEmitter:
         if name == "len":
             reg = self.tmp_reg()
             self.line(f"{reg} = extractvalue %ps.str {value}, 2")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         if name == "str":
             if vtag == MIR_S:
-                self.reg[dst] = value
+                tset(self.reg, dst, value)
                 return
             if vtag == MIR_B:
                 t_len = self.tmp_reg()
@@ -1177,12 +1178,12 @@ class MirEmitter:
                 self.line(f"{p1} = insertvalue %ps.str {agg}, ptr {t_ptr}, 1")
                 self.line(f"{p2} = insertvalue %ps.str {p1}, i64 {t_len}, 2")
                 self.line(f"{ret} = insertvalue %ps.str {p2}, i32 1, 3")
-                self.reg[dst] = ret
+                tset(self.reg, dst, ret)
                 return
             symbol = "ps_i64_str" if vtag == MIR_W else "ps_f64_str"
             piece = "i64" if vtag == MIR_W else "double"
             self._abi_decl(symbol, "void", [piece, "ptr"])
-            self.reg[dst] = self._buf_out(symbol, [f"{piece} {value}"])
+            tset(self.reg, dst, self._buf_out(symbol, [f"{piece} {value}"]))
             return
         # name == "int"
         if vtag == MIR_S:
@@ -1190,14 +1191,14 @@ class MirEmitter:
             length, ptr = self._buf_parts(value)
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps_int_from_bytes(i64 {length}, ptr {ptr})")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         needed: set[str] = self.needed
         needed.add("math")
         self.needed = needed
         reg = self.tmp_reg()
         self.line(f"{reg} = call i64 @ps_float_to_int(double {value})")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_abi_call(self, fn: MirFunction, i: int, dst: int, tag: int, args_i: list[int], symbol: str) -> None:
         """A `builtins` module call's emission: the direct `_emit_abi` walk.
@@ -1234,13 +1235,13 @@ class MirEmitter:
             abi_params: list[str] = list(types)
             abi_params.append("ptr")
             self._abi_decl(symbol, "void", abi_params)
-            self.reg[dst] = self._buf_out(symbol, rendered)
+            tset(self.reg, dst, self._buf_out(symbol, rendered))
             return
         ret = "i64" if tag == MIR_W else "double"
         self._abi_decl(symbol, ret, types)
         reg = self.tmp_reg()
         self.line(f"{reg} = call {ret} @{symbol}({', '.join(rendered)})")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:
         """A str subscript: the direct `emit_subscript` str arm.
@@ -1258,7 +1259,7 @@ class MirEmitter:
         index: str = self.operand(fn, args_i[1])
         length, ptr = self._buf_parts(seq)
         self._abi_decl("ps_str_get", "void", ["i64", "ptr", "i64", "ptr"])
-        self.reg[dst] = self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
+        tset(self.reg, dst, self._buf_out("ps_str_get", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"]))
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None) -> None:
         """The direct `_print_fmt`'s stdout spelling (the slice prints to stdout only)."""
@@ -1341,7 +1342,7 @@ class MirEmitter:
         return length, ptr
 
     def _abi_decl(self, symbol: str, ret: str, params: list[str]) -> None:
-        self.abi_decls[symbol] = (ret, params)
+        tset(self.abi_decls, symbol, (ret, params))
 
     def _emit_rt_call(self, fn: MirFunction, i: int, dst: int, symbol: str, tag: int) -> None:
         """A runtime-ABI call: the direct emitter's `_emit_abi`/`_emit_math`
@@ -1395,12 +1396,12 @@ class MirEmitter:
             self.line(f"{raw} = call i32 @{symbol}({rendered})")
             reg: str = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         llvm: str = _tag_llvm(tag)
         reg2: str = self.tmp_reg()
         self.line(f"{reg2} = call {llvm} @{symbol}({rendered})")
-        self.reg[dst] = reg2
+        tset(self.reg, dst, reg2)
 
     def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.
@@ -1418,12 +1419,12 @@ class MirEmitter:
         out_slot: str = self._mir_alloca(_mem_llvm(a3))
         self.line(f"call void @ps_map_get(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {out_slot})")
         if a3 == MIR_S:
-            self.reg[dst] = self._widen_str_cell(out_slot)
+            tset(self.reg, dst, self._widen_str_cell(out_slot))
             return
         llvm: str = _tag_llvm(a3)
         reg: str = self.tmp_reg()
         self.line(f"{reg} = load {llvm}, ptr {out_slot}")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_map_has(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
         """`MIR_MAP_HAS`: the direct `emit_contains` dict arm.
@@ -1440,7 +1441,7 @@ class MirEmitter:
         self.line(f"{raw} = call i32 @ps_map_has(ptr {self.operand(fn, a1)}, ptr {key_slot})")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = icmp ne i32 {raw}, 0")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_method_call(self, fn: MirFunction, i: int, dst: int, args_i: list[int], name: str) -> None:
         """An admitted method call's emission: the direct `emit_method` arm.
@@ -1457,7 +1458,7 @@ class MirEmitter:
             length, ptr = self._buf_parts(sep)
             seq: str = self.operand(fn, args_i[1])
             self._abi_decl("ps_str_join", "void", ["i64", "ptr", "ptr", "ptr"])
-            self.reg[dst] = self._buf_out("ps_str_join", [f"i64 {length}", f"ptr {ptr}", f"ptr {seq}"])
+            tset(self.reg, dst, self._buf_out("ps_str_join", [f"i64 {length}", f"ptr {ptr}", f"ptr {seq}"]))
             return
         if name == "split" or name == "rsplit":
             # The direct `emit_method` split arm: the receiver's buffer
@@ -1486,7 +1487,7 @@ class MirEmitter:
                 f"i64 {length}, ptr {ptr}, i64 {sep_len}, ptr {sep_ptr}, "
                 f"i64 {mode}, i64 {maxsplit}, i64 {right})"
             )
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
         raise IRError(f"the MIR lane has no method emission for {name}")
 
@@ -1515,10 +1516,10 @@ class MirEmitter:
             arg_ptr = "null"
         flen, fptr = self._buf_parts(self.operand(fn, args_i[0]))
         self._abi_decl("ps_str_format", "void", ["i64", "ptr", "ptr", "i64", "i64", "i64", "ptr"])
-        self.reg[dst] = self._buf_out(
+        tset(self.reg, dst, self._buf_out(
             "ps_str_format",
             [f"i64 {flen}", f"ptr {fptr}", f"ptr {arg_ptr}", f"i64 {count}", "i64 0", f"i64 {style}"],
-        )
+        ))
 
     def _store_fmt_arg(self, base: str, value: str, tag: int) -> None:
         """One `%ps.arg` store for the admitted int/float kinds: the kind
@@ -1592,7 +1593,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = call ptr @ps_alloc(i64 {size})")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_initcall(self, fn: MirFunction, i: int, dst: int, a1: int) -> None:
         """A user-class constructor call: the direct `emit_constructor`.
@@ -1622,15 +1623,15 @@ class MirEmitter:
         mem: str = self.tmp_reg()
         self.line(f"{mem} = call ptr @ps_alloc(i64 {size})")
         if init is not None:
-            params: list[Dict[str, Any]] = init["params"]
+            params: list[Dict[str, Any]] = tacc(init, 'params')
             parts: list[str] = []
-            parts.append(f"{_llvm_type(params[0]['type'])} {mem}")
+            parts.append(f"{_llvm_type(tacc(params[0], 'type'))} {mem}")
             args_i: list[int] = fn.call_args[i]
             for position in range(len(args_i)):
                 param: Dict[str, Any] = params[position + 1]
-                p_type: Dict[str, Any] = param["type"]
+                p_type: Dict[str, Any] = tacc(param, 'type')
                 parts.append(f"{_llvm_type(p_type)} {self.operand(fn, args_i[position])}")
-            ret: str = _llvm_type(init["returnType"])
+            ret: str = _llvm_type(tacc(init, 'returnType'))
             symbol: str = f"cls.{name}.__init__"
             rendered: str = ", ".join(parts)
             if ret == "void":
@@ -1638,7 +1639,7 @@ class MirEmitter:
             else:
                 call_reg: str = self.tmp_reg()
                 self.line(f"{call_reg} = call {ret} @{symbol}({rendered})")
-        self.reg[dst] = mem
+        tset(self.reg, dst, mem)
 
     def _emit_setattr(self, fn: MirFunction, a1: int, a2: int, a3: int) -> None:
         """A field store: object and value already evaluated, then the
@@ -1663,7 +1664,7 @@ class MirEmitter:
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:
         return fn.blocks[self._instr_block[i]]
@@ -1734,10 +1735,10 @@ class MirEmitter:
         current = self.fn
         if current is None:
             raise IRError("no function walk is active")
-        ir_params: list[Dict[str, Any]] = self._ir_fn(current.name)["params"]
+        ir_params: list[Dict[str, Any]] = tacc(self._ir_fn(current.name), 'params')
         if operand < len(ir_params):
-            p_type: Dict[str, Any] = ir_params[operand]["type"]
-            return _kind_tag(p_type["kind"])
+            p_type: Dict[str, Any] = tacc(tacc(ir_params, operand), 'type')
+            return _kind_tag(tacc(p_type, 'kind'))
         if operand in self.slot_vid_set:
             return self._slot_tag(operand)
         return self._def_tag(operand)
@@ -1827,7 +1828,7 @@ class MirEmitter:
         self.line(f"{cmp} = call i32 @ps_str_cmp(i64 {left_len}, ptr {left_ptr}, i64 {right_len}, ptr {right_ptr})")
         pred = helper.rsplit("_", 1)[1]
         self.line(f"{reg} = icmp {pred} i32 {cmp}, 0")
-        self.reg[dst] = reg
+        tset(self.reg, dst, reg)
 
     def _emit_str_contains(self, fn: MirFunction, dst: int, a1: int, a2: int, negated: bool) -> None:
         """A str `in`/`not in`: the direct path's `ps_str_find` sequence.
@@ -1854,9 +1855,9 @@ class MirEmitter:
         if negated:
             reg = self.tmp_reg()
             self.line(f"{reg} = xor i1 {flag}, true")
-            self.reg[dst] = reg
+            tset(self.reg, dst, reg)
             return
-        self.reg[dst] = flag
+        tset(self.reg, dst, flag)
 
     def operand(self, fn: MirFunction, operand: int) -> str:
         if is_const_ref(operand):
@@ -1892,11 +1893,11 @@ class MirEmitter:
         current = self.fn
         if current is None:
             raise IRError("no function walk is active")
-        ir_params: list[Dict[str, Any]] = self._ir_fn(current.name)["params"]
+        ir_params: list[Dict[str, Any]] = tacc(self._ir_fn(current.name), 'params')
         if 0 <= operand < len(ir_params):
             # A raw parameter vid has no defining instruction; the slot
             # reuse in `mirlower` lets one reach `ret` directly.
-            return _llvm_type(ir_params[operand]["type"])
+            return _llvm_type(tacc(tacc(ir_params, operand), 'type'))
         return "i64"
 
     def _def_tag(self, vid: int) -> int:
@@ -1916,9 +1917,9 @@ class MirEmitter:
         if current is None:
             raise IRError("no function walk is active")
         ir_fn = self._ir_fn(current.name)
-        params: list[Dict[str, Any]] = ir_fn["params"]
+        params: list[Dict[str, Any]] = tacc(ir_fn, 'params')
         param: Dict[str, Any] = params[vid]
-        pname: str = param["name"]
+        pname: str = tacc(param, 'name')
         return f"%{_param_reg(pname)}"
 
     def tmp_reg(self) -> str:
@@ -2087,7 +2088,7 @@ def emit_llvm_mir(
     functions: list[Dict[str, Any]] = _items(module, "functions")
     if not functions:
         raise IRError("module has no functions to emit")
-    source_file: str = module["sourceFile"]
+    source_file: str = tacc(module, 'sourceFile')
     dwarf = DwarfEmitter(source_file) if debug_info else None
     emitter: MirEmitter = MirEmitter(module, dwarf, wasm=wasm)
     call_args: list[Any] = []

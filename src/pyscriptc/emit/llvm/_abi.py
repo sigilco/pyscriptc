@@ -52,7 +52,7 @@ from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import IRError
 from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The symbols `_declarations` already emits when their `needed` group is
 # active. A second declaration would be an invalid LLVM redefinition.
@@ -78,7 +78,7 @@ class AbiMixin(EmitterBase):
         class but not a call to a module-level function whose signature it
         cannot prove, so a module-level helper fences every call site.
         """
-        if isinstance(typ, dict) and "kind" not in typ:
+        if isinstance(typ, dict) and not thas(typ, 'kind'):
             return "any"
         record: Any = dict_to_type(typ)
         kind: str = record.kind
@@ -710,7 +710,7 @@ class AbiMixin(EmitterBase):
         # spelling; re-declaring it here would be an invalid redefinition.
         if symbol in _PREBAKED_DECLS:
             return
-        self.abi_decls[symbol] = (ret, params)
+        tset(self.abi_decls, symbol, (ret, params))
 
     def _abi_lines(self) -> list[str]:
         lines: list[str] = []
@@ -1430,8 +1430,8 @@ class AbiMixin(EmitterBase):
         if symbol is None:
             symbol = f"pa.partial.{self.partial_n}"
             self.partial_n = self.partial_n + 1
-            self.partial_keys[key] = symbol
-            self.partials[symbol] = spec
+            tset(self.partial_keys, key, symbol)
+            tset(self.partials, symbol, spec)
         return symbol
 
     def _thread_symbol(self, spec: dict[str, Any]) -> str:
@@ -1449,8 +1449,8 @@ class AbiMixin(EmitterBase):
         if symbol is None:
             symbol = f"ps.thread.{self.thread_n}"
             self.thread_n = self.thread_n + 1
-            self.thread_keys[key] = symbol
-            self.threads[symbol] = spec
+            tset(self.thread_keys, key, symbol)
+            tset(self.threads, symbol, spec)
         return symbol
 
     def _emit_thread_stub(self, symbol: str, spec: dict[str, Any]) -> None:

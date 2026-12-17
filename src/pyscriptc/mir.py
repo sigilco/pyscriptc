@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import hashlib
 import struct
+from pyscriptc.tacc import tset
 
 
 class MirError(Exception):
@@ -805,7 +806,7 @@ class MirBuilder:
         consts: list[MirConst] = self.fn.consts
         consts.append(MirConst(MIR_B, value, 0.0))
         index = len(consts) - 1
-        self.cb[value] = index
+        tset(self.cb, value, index)
         return const_ref(index)
 
     def const_w(self, value: int) -> int:
@@ -816,7 +817,7 @@ class MirBuilder:
         consts: list[MirConst] = self.fn.consts
         consts.append(MirConst(MIR_W, value, 0.0))
         index = len(consts) - 1
-        self.cw[value] = index
+        tset(self.cw, value, index)
         return const_ref(index)
 
     def const_d(self, value: float) -> int:
@@ -832,7 +833,7 @@ class MirBuilder:
         consts: list[MirConst] = self.fn.consts
         consts.append(MirConst(MIR_D, 0, value))
         index = len(consts) - 1
-        self.cd[bits] = index
+        tset(self.cd, bits, index)
         return const_ref(index)
 
     def const_s(self, text: str) -> int:
@@ -849,7 +850,7 @@ class MirBuilder:
         consts: list[MirConst] = self.fn.consts
         consts.append(MirConst(MIR_S, 0, 0.0, text))
         index = len(consts) - 1
-        self.cs[text] = index
+        tset(self.cs, text, index)
         return const_ref(index)
 
     def start_block(self, args: list[MirBlockArg] | None = None, hint: str = "", label_id: int = 0) -> int:
@@ -974,7 +975,7 @@ class MirBuilder:
                 return vid
         vid: int = self.next_vid
         self.next_vid = self.next_vid + 1
-        callees[vid] = name
+        tset(callees, vid, name)
         return vid
 
     def emit_call(self, callee: int, args: list[int], result_type: int) -> int:
@@ -1004,7 +1005,7 @@ class MirBuilder:
             dst = self.next_vid
             self.next_vid = self.next_vid + 1
         index: int = self.emit(MIR_CALL, dst, callee, result_type)
-        self.fn.call_args[index] = list(args)
+        tset(self.fn.call_args, index, list(args))
         return dst
 
     def emit_raise(self, code: int) -> None:
@@ -1074,8 +1075,8 @@ class MirBuilder:
         """
         args1: list[int] = self.fn.arg1
         args2: list[int] = self.fn.arg2
-        args1[index] = arg1
-        args2[index] = arg2
+        tset(args1, index, arg1)
+        tset(args2, index, arg2)
 
     def set_succ(self, bid: int, succ1: int, succ2: int) -> None:
         """Set a block's successors by block id.

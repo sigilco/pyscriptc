@@ -29,6 +29,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 from pyscriptc.check import CheckFailed
 from pyscriptc.typefacts import TypeFacts
+from pyscriptc.tacc import tacc, thas, tset
 
 if TYPE_CHECKING:
     from pyscriptc.typefacts import CallableFacts, PyreflyTspFactsAdapter, _LspConnection
@@ -739,33 +740,33 @@ def facts_to_ir(facts: TypeFacts, classes: dict[str, Any] | None = None) -> dict
         if elem is None:
             return None
         out: dict[str, Any] = {}
-        out["kind"] = "list"
-        out["elem"] = elem
+        tset(out, 'kind', "list")
+        tset(out, 'elem', elem)
         return out
     if facts.kind == "set" and len(facts.args) == 1:
         elem_set: dict[str, Any] | None = facts_to_ir(facts.args[0], classes)
         if elem_set is None:
             return None
-        ekind: str = elem_set["kind"]
+        ekind: str = tacc(elem_set, 'kind')
         if ekind not in {"int", "str"}:
             return None
         out_set: dict[str, Any] = {}
-        out_set["kind"] = "list"
-        out_set["elem"] = elem_set
-        out_set["set"] = True
+        tset(out_set, 'kind', "list")
+        tset(out_set, 'elem', elem_set)
+        tset(out_set, 'set', True)
         return out_set
     if facts.kind == "dict" and len(facts.args) == 2:
         key: dict[str, Any] | None = facts_to_ir(facts.args[0], classes)
         value: dict[str, Any] | None = facts_to_ir(facts.args[1], classes)
         if key is None or value is None:
             return None
-        kkind: str = key["kind"]
+        kkind: str = tacc(key, 'kind')
         if kkind not in {"int", "str"}:
             return None
         out_dict: dict[str, Any] = {}
-        out_dict["kind"] = "dict"
-        out_dict["key"] = key
-        out_dict["value"] = value
+        tset(out_dict, 'kind', "dict")
+        tset(out_dict, 'key', key)
+        tset(out_dict, 'value', value)
         return out_dict
     if facts.kind == "union":
         arms: list[TypeFacts] = [arm for arm in facts.args if arm.kind != "none"]
@@ -783,7 +784,7 @@ def facts_to_ir(facts: TypeFacts, classes: dict[str, Any] | None = None) -> dict
             # this exact shape the first time `T | None` is spelled. The
             # bridge's inference-derived optionals must land in the same
             # table or emission cannot lay out the box.
-            classes[name] = {
+            tset(classes, name, {
                 "fields": [
                     {"name": "_tag", "type": {"kind": "bool"}},
                     {"name": "_val", "type": base},
@@ -791,13 +792,13 @@ def facts_to_ir(facts: TypeFacts, classes: dict[str, Any] | None = None) -> dict
                 "methods": {},
                 "synthetic": True,
                 "optional": True,
-            }
+            })
         out_opt: dict[str, Any] = {}
-        out_opt["kind"] = "class"
-        out_opt["name"] = name
-        out_opt["label"] = _label(base) + " | None"
-        out_opt["optional"] = True
-        out_opt["elem"] = base
+        tset(out_opt, 'kind', "class")
+        tset(out_opt, 'name', name)
+        tset(out_opt, 'label', _label(base) + " | None")
+        tset(out_opt, 'optional', True)
+        tset(out_opt, 'elem', base)
         return out_opt
     if facts.kind == "class" and classes is not None and facts.args:
         # A generic user class: the subset erases the type argument, so the
@@ -817,37 +818,37 @@ def facts_to_ir(facts: TypeFacts, classes: dict[str, Any] | None = None) -> dict
 
 
 def _label(typ: dict[str, Any]) -> str:
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, 'kind')
     if kind == "list":
-        elem: dict[str, Any] = typ["elem"]
+        elem: dict[str, Any] = tacc(typ, 'elem')
         return f"list[{_label(elem)}]"
     if kind == "dict":
-        key: dict[str, Any] = typ["key"]
-        value: dict[str, Any] = typ["value"]
+        key: dict[str, Any] = tacc(typ, 'key')
+        value: dict[str, Any] = tacc(typ, 'value')
         return f"dict[{_label(key)}, {_label(value)}]"
     if kind == "class":
-        if "label" in typ:
-            lbl: str = typ["label"]
+        if thas(typ, 'label'):
+            lbl: str = tacc(typ, 'label')
             return lbl
-        if "name" in typ:
-            nm: str = typ["name"]
+        if thas(typ, 'name'):
+            nm: str = tacc(typ, 'name')
             return nm
         return ""
     return kind
 
 
 def _slug(typ: dict[str, Any]) -> str:
-    kind: str = typ["kind"]
+    kind: str = tacc(typ, 'kind')
     if kind == "list":
-        elem: dict[str, Any] = typ["elem"]
+        elem: dict[str, Any] = tacc(typ, 'elem')
         return f"list_{_slug(elem)}"
     if kind == "dict":
-        key: dict[str, Any] = typ["key"]
-        value: dict[str, Any] = typ["value"]
+        key: dict[str, Any] = tacc(typ, 'key')
+        value: dict[str, Any] = tacc(typ, 'value')
         return f"dict_{_slug(key)}_{_slug(value)}"
     if kind == "class":
-        if "name" in typ:
-            nm: str = typ["name"]
+        if thas(typ, 'name'):
+            nm: str = tacc(typ, 'name')
             return nm
         return ""
     return kind

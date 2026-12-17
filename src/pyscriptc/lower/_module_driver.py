@@ -17,7 +17,7 @@ from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.lower._core import Fence, _has_typevar, _type_kind
 from pyscriptc.lower._stmt import _always_returns
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # Issue #587: the deepest AST nesting the recursive lowering passes handle.
 # Measured against the interpreter's own recursion limit: a chain around 250
@@ -74,11 +74,11 @@ class ModuleDriverMixin:
         if tget(typ, "kind") == "typevar":
             return True
         for key in ("elem", "key", "value", "send", "return"):
-            inner = typ.get(key)
+            inner = tget(typ, key)
             if isinstance(inner, dict) and self._type_tree_has_typevar(inner):
                 return True
         for key in ("params", "args", "fields"):
-            inner_list = typ.get(key)
+            inner_list = tget(typ, key)
             if isinstance(inner_list, list):
                 for item in inner_list:
                     if isinstance(item, dict):
@@ -496,7 +496,7 @@ class ModuleDriverMixin:
                     "span": span_of(fn, self.filename),
                 }
                 if self.boxed_names:
-                    record["boxed"] = sorted(self.boxed_names)
+                    tset(record, 'boxed', sorted(self.boxed_names))
                 lowered.append(record)
             except Fence as exc:
                 fences.append(exc)
@@ -550,9 +550,9 @@ class ModuleDriverMixin:
         if self.module_init and self.global_inits:
             for record in lowered:
                 if tacc(record, "name") == self._ir_name("__init__"):
-                    record["body"] = [
+                    tset(record, 'body', [
                         {"kind": "expr", "expr": init, "span": tget(init, "span", {})} for init in self.global_inits
-                    ] + tacc(record, "body")
+                    ] + tacc(record, "body"))
                     self.global_inits = []
                     break
             else:
@@ -634,9 +634,9 @@ class ModuleDriverMixin:
             for name in island:
                 if name == entry_name or (name.startswith("__") and name.endswith("__")):
                     continue
-                tacc(fallback_map, "functions")[name] = _boxed.ISLAND
+                tset(tacc(fallback_map, "functions"), name, _boxed.ISLAND)
             for name in self.island_classes:
-                tacc(fallback_map, "classes")[name] = _boxed.ISLAND
+                tset(tacc(fallback_map, "classes"), name, _boxed.ISLAND)
             island_globals: dict[str, str] = {}
             module_plane = ""
             # An island class needs the seed even when no function rides it:
@@ -669,20 +669,20 @@ class ModuleDriverMixin:
         }
         # boxed:begin
         if fallback_map is not None:
-            module["fallback"] = fallback_map
+            tset(module, 'fallback', fallback_map)
             if module_plane:
-                module["islandSource"] = module_plane
+                tset(module, 'islandSource', module_plane)
             if island_globals:
-                module["islandGlobals"] = island_globals
+                tset(module, 'islandGlobals', island_globals)
         # boxed:end
         if self.global_inits:
-            module["globals"] = self.global_inits
+            tset(module, 'globals', self.global_inits)
         if self.module_notes:
-            module["_notes"] = [*tget(module, "_notes", []), *self.module_notes]
+            tset(module, '_notes', [*tget(module, "_notes", []), *self.module_notes])
         # Issue #1309: the specialization report rows ride the module
         # record, so the CLI, `assess` and the package merge read the same
         # rows the lowering built. The section is absent when the source
         # marks nothing.
         if self.specialization_rows:
-            module["specializations"] = self.specialization_rows
+            tset(module, 'specializations', self.specialization_rows)
         return self._coro_finish(module)

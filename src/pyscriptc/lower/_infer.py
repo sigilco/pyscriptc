@@ -13,7 +13,7 @@ import ast
 from typing import Any, NoReturn
 
 from pyscriptc.ir import types_equal
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.lower._core import (
     Fence,
     _has_typevar,
@@ -310,8 +310,8 @@ class TypeInferMixin:
                     # window above is what that pass scans.
                     typ = self._infer_accumulated_type(item) or self._infer_type_of(item.value)
                     if typ is not None and _type_kind(typ) != "none":
-                        body_locals[name] = typ
-                        self.locals[name] = typ
+                        tset(body_locals, name, typ)
+                        tset(self.locals, name, typ)
                 elif (
                     isinstance(item, ast.Assign)
                     and len(item.targets) == 1
@@ -479,7 +479,7 @@ class TypeInferMixin:
             if known is not None and not types_equal(known, typ):
                 self.locals.pop(name, None)
                 return
-            self.locals[name] = typ
+            tset(self.locals, name, typ)
 
         def _visit(stmts: list[ast.stmt]) -> None:
             for item in stmts:
@@ -622,7 +622,7 @@ class TypeInferMixin:
         out: dict[str, dict[str, Any]] = {}
         for name, binding in self.bindings.items():
             if binding.kind == "module":
-                out[name] = _type_rt({"kind": "module", "name": binding.module})
+                tset(out, name, _type_rt({"kind": "module", "name": binding.module}))
         return out
 
     def _pin_namespace_locals(
@@ -657,8 +657,8 @@ class TypeInferMixin:
         # The peek's Namespace layout is the registered one. The real
         # `add_argument` lowering overwrites it with the same records, so
         # the two agree; the peek never runs the real handler.
-        info["fields"] = fields
-        info["own_fields"] = fields
+        tset(info, 'fields', fields)
+        tset(info, 'own_fields', fields)
         return fields
 
     def _pin_call_site_params(
@@ -825,7 +825,7 @@ class TypeInferMixin:
                 if known is not None and not types_equal(known, typ):
                     self.locals.pop(name, None)
                     return
-                self.locals[name] = typ
+                tset(self.locals, name, typ)
 
             def _ns_type() -> dict[str, Any] | None:
                 """The Namespace type, when the caller registered arguments.
@@ -961,7 +961,7 @@ class TypeInferMixin:
             table = self._pin_caller_locals.get(key)
             if table is None:
                 table = _call_site_locals(caller)
-                self._pin_caller_locals[key] = dict(table)
+                tset(self._pin_caller_locals, key, dict(table))
             else:
                 # A fresh copy: the argument peeks below add their own
                 # temporaries to the installed table, and the cached one
@@ -989,7 +989,7 @@ class TypeInferMixin:
                         wanted.pop(name, None)
                         continue
                     if name in wanted:
-                        pins[name] = typ
+                        tset(pins, name, typ)
                 for kw in node.keywords:
                     if kw.arg is None or kw.arg not in wanted:
                         continue
@@ -1130,7 +1130,7 @@ class TypeInferMixin:
                     if stmt.value is not None:
                         typ = self._infer_type_known(stmt.value) or self._infer_type_of(stmt.value)
                     if typ is not None and _type_kind(typ) not in {"none", "func"}:
-                        self.locals[name] = typ
+                        tset(self.locals, name, typ)
                 continue
             if isinstance(stmt, ast.For):
                 if isinstance(stmt.target, ast.Name):
@@ -1177,13 +1177,13 @@ class TypeInferMixin:
         for name in when_true:
             opt = self._narrow_opt_type(name)
             if opt is not None:
-                self.opt_unwrap[name] = opt
+                tset(self.opt_unwrap, name, opt)
         self._widen_scan_body(stmt.body, state)
         self.opt_unwrap = saved
         for name in when_false:
             opt = self._narrow_opt_type(name)
             if opt is not None:
-                self.opt_unwrap[name] = opt
+                tset(self.opt_unwrap, name, opt)
         self._widen_scan_body(stmt.orelse, state)
         self.opt_unwrap = saved
 
@@ -1217,7 +1217,7 @@ class TypeInferMixin:
             self._infer_accumulated_type(stmt) or self._infer_type_known(stmt.value) or self._infer_type_of(stmt.value)
         )
         if typ is not None and _type_kind(typ) not in {"none", "func"}:
-            self.locals[name] = typ
+            tset(self.locals, name, typ)
 
     def _widen_bind_unpack(self, stmt: ast.Assign) -> None:
         """Bind the names of a tuple unpack, for the widening peek.

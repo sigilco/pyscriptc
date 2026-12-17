@@ -87,7 +87,7 @@ from pyscriptc.stdmore import PTR_CLASSES, member_callable, module_constant
 from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 WHOLE_TABLE = "*"
 
@@ -114,9 +114,7 @@ def _mk_type(typ: dict[str, Any]) -> Any:
 def _call_node(callee: dict[str, Any], args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> Any:
     """The call node one dict-IR call spells."""
 
-    return node_to_dict(
-        _ir.call(dict_to_node(callee), [dict_to_node(arg) for arg in args], _mk_type(typ), _mk_span(span), "", "", -1)
-    )
+    return _ir.call(dict_to_node(callee), [dict_to_node(arg) for arg in args], _mk_type(typ), _mk_span(span), "", "", -1)
 
 
 def _function_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> Any:
@@ -144,21 +142,19 @@ def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
 def _unary_not_node(operand: dict[str, Any], span: dict[str, Any]) -> Any:
     """The `not operand` node with the bool type."""
 
-    return node_to_dict(_ir.unary("not", dict_to_node(operand), _ir.t_leaf("bool"), _mk_span(span)))
+    return _ir.unary("not", dict_to_node(operand), _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _closure_node(name: str, params: list[dict[str, Any]], ret: dict[str, Any], span: dict[str, Any]) -> Any:
     """The closure node with the empty environment."""
 
-    return node_to_dict(
-        _ir.closure(name, [], _ir.t_func([dict_to_type(tacc(p, "type")) for p in params], dict_to_type(ret)), _mk_span(span))
-    )
+    return _ir.closure(name, [], _ir.t_func([dict_to_type(tacc(p, "type")) for p in params], dict_to_type(ret)), _mk_span(span))
 
 
 def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     """The kind tag of an IR node, or None when the record carries none."""
 
-    if "kind" not in node:
+    if not thas(node, 'kind'):
         return None
     return _node_kind(node)
 
@@ -258,7 +254,7 @@ def _erase_bare_final(tree: ast.Module) -> None:
             ):
                 target = ast.Name(id=stmt.target.id, ctx=ast.Store())
                 ast.copy_location(target, stmt.target)
-                body[i] = ast.copy_location(ast.Assign(targets=[target], value=stmt.value), stmt)
+                tset(body, i, ast.copy_location(ast.Assign(targets=[target], value=stmt.value), stmt))
             elif isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 rewrite(stmt.body)
             elif isinstance(stmt, ast.ClassDef):
@@ -310,7 +306,7 @@ class Lowerer(
                     self.config = load_config(p)
             except Exception:
                 self.config = None
-        if self.config is None and "# /// script" in source:
+        if self.config is None and thas(source, '# /// script'):
             try:
                 from pyscriptc.config import _from_table, _project_table, read_pep723
 
@@ -1005,7 +1001,7 @@ class Lowerer(
                 self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
                 saved_consts = {name: self.constants.get(name) for name in dropped}
                 for name in dropped:
-                    self.constants[name] = {"kind": "const", "value": None, "type": _type_rt({"kind": "none"})}
+                    tset(self.constants, name, {"kind": "const", "value": None, "type": _type_rt({"kind": "none"})})
                 self.frozen_names = set()
                 self.opt_unwrap = {}
                 self.boxed_names = set()
@@ -1033,7 +1029,7 @@ class Lowerer(
                         "span": span_of(fn, self.filename),
                     }
                     if self.boxed_names:
-                        record["boxed"] = sorted(self.boxed_names)
+                        tset(record, 'boxed', sorted(self.boxed_names))
                     lowered.append(record)
                 except Fence as exc:
                     fences.append(exc)
@@ -1049,7 +1045,7 @@ class Lowerer(
                         if prev is None:
                             self.constants.pop(name, None)
                         else:
-                            self.constants[name] = prev
+                            tset(self.constants, name, prev)
 
     def _drain_frames(self, lowered: list[dict[str, Any]], fences: list[Fence]) -> None:
         """Lower every queued frame-specialized copy of a function.
@@ -1086,7 +1082,7 @@ class Lowerer(
             if slot >= len(params):
                 fences.append(Fence("PS2002", "the frame parameter is gone", span_of(fn, self.filename), fn.name))
                 continue
-            params[slot]["type"] = frame_t
+            tset(params[slot], 'type', frame_t)
             if _type_kind(frame_t) == "func":
                 # The callable crossing (G3b, issue #442): the copy's
                 # parameter is the frame-returning callable, so the body
@@ -1229,7 +1225,7 @@ class Lowerer(
                 fences.append(Fence("PS2002", f"{local} is already bound", span_of(stmt, self.filename), None))
                 return
         if _record_kind(item) == "const":
-            self.constants[local] = tacc(item, "value")
+            tset(self.constants, local, tacc(item, "value"))
             self.declared.add(local)
             return
         if _record_kind(item) == "func":
@@ -1249,7 +1245,7 @@ class Lowerer(
                 # compile (no program) has no per-module seed to cross
                 # into, so it refuses as before.
                 if self.program and self._boxed_cross_module_island():
-                    self.bindings[local] = Binding("island_floor", module, name, False, tacc(item, "return"))
+                    tset(self.bindings, local, Binding("island_floor", module, name, False, tacc(item, "return")))
                     self.declared.add(local)
                     return
                 fence = Fence(
@@ -1265,8 +1261,8 @@ class Lowerer(
                 self._boxed_module_fences.append(fence)
                 return
             # boxed:end
-            self.pkg_funcs[local] = item
-            self.bindings[local] = Binding("pyfunc", module, name, False, tacc(item, "return"))
+            tset(self.pkg_funcs, local, item)
+            tset(self.bindings, local, Binding("pyfunc", module, name, False, tacc(item, "return")))
             self.declared.add(local)
             self._install_return_class(module, tacc(item, "return"), stmt, fences)
             return
@@ -1287,8 +1283,8 @@ class Lowerer(
                     # names: a package re-exports it (`from ._utils import
                     # *`), so the entry carries the owner.
                     owner = str(tget(item, "module") or module)
-                    self.bindings[local] = Binding("island_floor_class", owner, name, False)
-                    self.island_floor_classes[local] = (owner, name)
+                    tset(self.bindings, local, Binding("island_floor_class", owner, name, False))
+                    tset(self.island_floor_classes, local, (owner, name))
                     self.declared.add(local)
                     return
                 fence = Fence(
@@ -1317,11 +1313,11 @@ class Lowerer(
             # module's qualified key, so the slot is installed locally with
             # a foreign key and no initializer: the defining module's own
             # `ps_global_set_*` runs in its module init.
-            self.global_slots[local] = {
+            tset(self.global_slots, local, {
                 "type": dict(tacc(item, "type")),
                 "active": True,
                 "foreign_key": f"{tacc(item, "module")}.{tacc(item, "name")}",
-            }
+            })
             self.declared.add(local)
             return
         fences.append(
@@ -1369,12 +1365,12 @@ class Lowerer(
         fields = self._tuple_fields_from_label(label[len("tuple[") : -1], stmt)
         if fields is None:
             return False
-        self.classes[name] = {
+        tset(self.classes, name, {
             "fields": [{"name": f"_{index}", "type": field} for index, field in enumerate(fields)],
             "methods": {},
             "synthetic": True,
             "tuple": True,
-        }
+        })
         self.declared.add(name)
         return True
 
@@ -1424,7 +1420,7 @@ class Lowerer(
             return self._opt_type(elem, stmt)
         if text in {"str", "int", "float", "bool", "bytes", "none"}:
             return _type({"kind": text})
-        if text.endswith("]") and "[" in text:
+        if text.endswith("]") and thas(text, '['):
             head, _, inner = text[:-1].partition("[")
             head = head.strip()
             inner_parts = self._tuple_fields_from_label(inner, stmt)
@@ -1551,7 +1547,7 @@ class Lowerer(
                     for name in proven:
                         opt = self._narrow_opt_type(name)
                         if opt is not None and not self._key_rebinds(name, rest):
-                            self.opt_unwrap[name] = opt
+                            tset(self.opt_unwrap, name, opt)
                     # The same rule for the dynamic-value narrowing (issue
                     # #1280): `if not isinstance(x, T): <arm always exits>`
                     # leaves x a T for the rest of this body.
@@ -1559,12 +1555,12 @@ class Lowerer(
                     dyn_proven = dyn_false if then_exits and not else_exits else dyn_true if else_exits else {}
                     for name, arm in dyn_proven.items():
                         if not self._key_rebinds(name, rest):
-                            self.dyn_narrow[name] = arm
+                            tset(self.dyn_narrow, name, arm)
                     uni_true, uni_false = self._narrow_union_names(stmt.test)
                     uni_proven = uni_false if then_exits and not else_exits else uni_true if else_exits else {}
                     for name, arm in uni_proven.items():
                         if not self._key_rebinds(name, rest):
-                            self.union_narrow[name] = arm
+                            tset(self.union_narrow, name, arm)
                     # `if x is None: x = <str>` (the arm assigns a concrete
                     # value, the test proves the None arm was the only way
                     # x stayed unset) narrows x to the assigned type for the
@@ -1576,7 +1572,7 @@ class Lowerer(
                         for name in when_false:
                             assigned = self._narrow_assigned_type(stmt.body, name)
                             if assigned is not None and not self._key_rebinds(name, rest):
-                                self.opt_unwrap[name] = assigned
+                                tset(self.opt_unwrap, name, assigned)
                 elif isinstance(stmt, ast.Assert):
                     # `assert x is not None` proves x set for the rest of
                     # this body, the same rule the if-exit arm applies.
@@ -1585,17 +1581,17 @@ class Lowerer(
                     for name in proven:
                         opt = self._narrow_opt_type(name)
                         if opt is not None and not self._key_rebinds(name, rest):
-                            self.opt_unwrap[name] = opt
+                            tset(self.opt_unwrap, name, opt)
                     # `assert isinstance(x, T)` proves x a T for the rest of
                     # this body (issue #1280).
                     dyn_true, _ = self._narrow_dyn_names(stmt.test)
                     for name, arm in dyn_true.items():
                         if not self._key_rebinds(name, rest):
-                            self.dyn_narrow[name] = arm
+                            tset(self.dyn_narrow, name, arm)
                     uni_true, _ = self._narrow_union_names(stmt.test)
                     for name, arm in uni_true.items():
                         if not self._key_rebinds(name, rest):
-                            self.union_narrow[name] = arm
+                            tset(self.union_narrow, name, arm)
                 skips = (self.break_flag is not None and _stmt_breaks_this_loop(stmt)) or (
                     self.continue_flag is not None and _stmt_continues_this_loop(stmt)
                 )
@@ -1714,7 +1710,7 @@ class Lowerer(
     def _store_constant(self, name: str, value: dict[str, Any], node: ast.AST) -> None:
         if name in self.bindings or name in self.declared or name in self.constants or name in self.type_aliases:
             self.fail(node, "PS2002", f"{name} is already bound")
-        self.constants[name] = value
+        tset(self.constants, name, value)
         self.declared.add(name)
         if not _const_pure(value) and not _const_has_name(value):
             # A stored constant reifies at each read and emits no runtime
@@ -1741,9 +1737,9 @@ class Lowerer(
         if slot is not None:
             if tget(slot, "type") is not None and not types_equal(tacc(slot, "type"), typ):
                 self.fail(node, "PS2002", f"global {name} is already bound")
-            slot["type"] = typ
+            tset(slot, 'type', typ)
         else:
-            self.global_slots[name] = {"type": typ, "active": False}
+            tset(self.global_slots, name, {"type": typ, "active": False})
         self._activate_slot(name, node)
         span = span_of(node, self.filename)
         if self.prelude:
@@ -1821,13 +1817,13 @@ class Lowerer(
             existing = tget(slot, "type")
             if existing is not None and not types_equal(existing, typ):
                 self.fail(node, "PS2002", f"global {name} is already bound")
-            slot["type"] = typ
+            tset(slot, 'type', typ)
         self._activate_slot(name, node)
         # A folded frozenset literal keeps its frozen marker on the slot
         # read: `.add`/`.remove` on the name must stay fenced (#1183
         # follow-up), and the marker lives on the stored value.
         if tget(value, "frozen"):
-            slot["frozen"] = True
+            tset(slot, 'frozen', True)
         init = self._global_set(name, value, span_of(node, self.filename))
         self.global_inits.append(tacc(init, "expr"))
 
@@ -1837,7 +1833,7 @@ class Lowerer(
             self.fail(node, "PS1001", f"{name} needs a type")
         if name in self.bindings or name in self.declared or name in self.constants or name in self.type_aliases:
             self.fail(node, "PS2002", f"{name} is already bound")
-        slot["active"] = True
+        tset(slot, 'active', True)
         self.declared.add(name)
 
     def _assign_global(self, stmt: ast.Assign, target: str, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2014,7 +2010,7 @@ class Lowerer(
         existing = tget(slot, "type")
         if existing is not None and not types_equal(existing, tacc(typed, "type")):
             self.fail(stmt, "PS2002", f"global {name} is already bound")
-        slot["type"] = tacc(typed, "type")
+        tset(slot, 'type', tacc(typed, "type"))
         self._activate_slot(name, stmt)
 
     def _bind_deferred_module(self, fences: list[Fence]) -> None:
@@ -2168,7 +2164,7 @@ class Lowerer(
                             existing = tget(slot, "type")
                             if existing is not None and not types_equal(existing, typ):
                                 self.fail(stmt, "PS2002", f"global {target} is already bound")
-                            slot["type"] = typ
+                            tset(slot, 'type', typ)
                         self._activate_slot(target, stmt)
                         fn_name = f"__modinit_{target}"
                         ir_name = self._ir_name(fn_name)
@@ -2252,12 +2248,12 @@ class Lowerer(
         slot = self.global_slots.get(name)
         if slot is None:
             slot = {"type": typ, "active": False}
-            self.global_slots[name] = slot
+            tset(self.global_slots, name, slot)
         else:
             existing = tget(slot, "type")
             if existing is not None and not types_equal(existing, typ):
                 self.fail(node, "PS2002", f"global {name} is already bound")
-            slot["type"] = typ
+            tset(slot, 'type', typ)
         if not tget(slot, "active"):
             self._activate_slot(name, node)
         call = self._abi_call(
@@ -2268,8 +2264,8 @@ class Lowerer(
             DEF_HANDLE_SYMBOL,
             span_of(node, self.filename),
         )
-        call["island"] = {"name": name}
-        call["island_def"] = {"name": name}
+        tset(call, 'island', {"name": name})
+        tset(call, 'island_def', {"name": name})
         init = self._global_set(name, call, span_of(node, self.filename))
         self.global_inits.append(tacc(init, "expr"))
 
@@ -2279,11 +2275,11 @@ class Lowerer(
             typ = tget(slot, "type")
             if typ is not None and not types_equal(typ, tacc(value, "type")):
                 self.fail(node, "PS2002", f"global {name} is already bound")
-            slot["type"] = tacc(value, "type")
+            tset(slot, 'type', tacc(value, "type"))
             if not tget(slot, "active"):
                 self._activate_slot(name, node)
         else:
-            self.global_slots[name] = {"type": tacc(value, "type"), "active": False}
+            tset(self.global_slots, name, {"type": tacc(value, "type"), "active": False})
             self._activate_slot(name, node)
         init = self._global_set(name, value, span)
         self.global_inits.append(tacc(init, "expr"))
@@ -2340,7 +2336,7 @@ class Lowerer(
         cached = self._globals_cache.get(key)
         if cached is None:
             cached = frozenset(_declared_globals(list(body)))
-            self._globals_cache[key] = cached
+            tset(self._globals_cache, key, cached)
         return cached
 
     def _ctor_literal_type(self, value: ast.Call) -> dict[str, Any] | None:
@@ -2439,18 +2435,18 @@ class Lowerer(
                 # claim it.
                 slot = self.global_slots[name] = {"type": None, "active": False, "call": True}
             elif not tget(slot, "type"):
-                slot["call"] = True
+                tset(slot, 'call', True)
             if tget(slot, "ctor_type") is None and isinstance(stmt.value, ast.Call):
                 ctor = self._ctor_literal_type(stmt.value)
                 if ctor is not None:
-                    slot["ctor_type"] = ctor
+                    tset(slot, 'ctor_type', ctor)
             if entry_init:
                 # The entry-init marker carries the statement so the
                 # deferred pass can type and activate the slot without the
                 # constructor hoist: the entry lowering writes the slot at
                 # the textual position instead (#1715).
-                slot["entry_init"] = True
-                slot["entry_stmt"] = stmt
+                tset(slot, 'entry_init', True)
+                tset(slot, 'entry_stmt', stmt)
 
         call_assigns: dict[str, ast.stmt] = {}
         for stmt in statements:
@@ -2550,7 +2546,7 @@ class Lowerer(
         for stmt in statements:
             if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 continue
-            if name in _body_bound_names(stmt):
+            if thas(_body_bound_names(stmt), name):
                 continue
             for node in ast.walk(stmt):
                 if isinstance(node, ast.Name) and node.id == name:
@@ -2594,9 +2590,9 @@ class Lowerer(
                     continue
                 existing = tacc(slots[target.id], "type")
                 if existing is not None and not types_equal(existing, typ):
-                    slots[target.id]["conflict"] = True
+                    tset(slots[target.id], 'conflict', True)
                 else:
-                    slots[target.id]["type"] = typ
+                    tset(slots[target.id], 'type', typ)
         return slots
 
     def _infer_slot_type(self, node: ast.expr) -> dict[str, Any] | None:
@@ -2692,7 +2688,7 @@ class Lowerer(
                         bad.add(name)
                         records.pop(name, None)
                     else:
-                        records[name] = found
+                        tset(records, name, found)
         finally:
             (
                 self.bindings,
@@ -2731,10 +2727,10 @@ class Lowerer(
             # class keeps the pre-promotion fences instead.
             if tacc(rec, "kind") == "binding" and tacc(rec, "binding").kind == "island_member":
                 continue
-            self.global_aliases[name] = rec
+            tset(self.global_aliases, name, rec)
             if tacc(rec, "kind") == "binding":
                 want = tacc(rec, "binding")
-                self.bindings[name] = Binding(want.kind, want.module, want.attr, want.queued, want.type, want.rooted)
+                tset(self.bindings, name, Binding(want.kind, want.module, want.attr, want.queued, want.type, want.rooted))
                 if want.kind == "island_floor_class":
                     # A promoted cross-module island class takes the floor
                     # record under the promoted name too: the annotation
@@ -2752,16 +2748,16 @@ class Lowerer(
                         None,
                     )
                     if floor is not None:
-                        self.island_floor_classes[name] = floor
+                        tset(self.island_floor_classes, name, floor)
                 if want.kind == "pyfunc" and tget(rec, "item") is not None:
-                    self.pkg_funcs[name] = tacc(rec, "item")
+                    tset(self.pkg_funcs, name, tacc(rec, "item"))
                 self.declared.add(name)
             elif tacc(rec, "kind") == "class":
-                self.class_aliases[name] = tacc(rec, "class")
+                tset(self.class_aliases, name, tacc(rec, "class"))
                 self.known_classes.add(name)
                 self.declared.add(name)
             else:
-                self.constants[name] = tacc(rec, "const")
+                tset(self.constants, name, tacc(rec, "const"))
                 self.declared.add(name)
 
     def _alias_record(self, value: ast.expr | None) -> dict[str, Any] | None:
@@ -2820,7 +2816,7 @@ def lower_source(
                     node.name,
                 )
     if timings is not None:
-        timings["parse"] = round((time.perf_counter() - started) * 1000.0, 3)
+        tset(timings, 'parse', round((time.perf_counter() - started) * 1000.0, 3))
     # boxed:begin
     # The dependency lane report: the caller's own report wins; without
     # one the report already installed around this call stands, so an
@@ -2917,14 +2913,14 @@ def lower_file(
         config=config,
         bridged=bridged,
     )
-    merged["sourceFile"] = str(script)
+    tset(merged, 'sourceFile', str(script))
     notes = [
         *unit_notes,
         *[_pruned_note(name, dep_path) for name, dep_path, _is_package in pruned],
         *[_catalogued_note(name, dep_path) for name, dep_path, _is_package in catalogued],
     ]
     if notes:
-        merged["_notes"] = notes
+        tset(merged, '_notes', notes)
     return merged, text
 
 
@@ -2979,8 +2975,8 @@ def _partition_cascade(
                             if isinstance(sub, ast.Name):
                                 rhs.add(sub.id)
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        defs_by_line[line] = node.name
-            index_cache[key] = (targets_by_line, rhs_by_line, defs_by_line)
+                        tset(defs_by_line, line, node.name)
+            tset(index_cache, key, (targets_by_line, rhs_by_line, defs_by_line))
         return index_cache[key]
 
     def _assign_targets(file_path: str | None, line: int) -> set[str]:
@@ -3207,7 +3203,7 @@ def _concat_str(parts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, 
         return _const_str("", span)
     acc = parts[0]
     for part in parts[1:]:
-        acc = node_to_dict(_ir.binary("+", dict_to_node(acc), dict_to_node(part), _ir.t_leaf("str"), _mk_span(span)))
+        acc = _ir.binary("+", dict_to_node(acc), dict_to_node(part), _ir.t_leaf("str"), _mk_span(span))
     return acc
 
 
@@ -3222,13 +3218,11 @@ def _const_list_concat(left: dict[str, Any], right: dict[str, Any], span: dict[s
         return None
     if not types_equal(tacc(tacc(left, "type"), "elem"), tacc(tacc(right, "type"), "elem")):
         return None
-    return node_to_dict(
-        _ir.list_lit(
+    return _ir.list_lit(
             [dict_to_node(elem) for elem in [*tacc(left, "elems"), *tacc(right, "elems")]],
             _ir.t_list(dict_to_type(tacc(tacc(left, "type"), "elem"))),
             _mk_span(span),
         )
-    )
 
 
 def _static_int(expr: dict[str, Any]) -> int | None:
@@ -3257,7 +3251,7 @@ def _int_text(value: str) -> bool:
 
 def _text_ir(value: str, kind: str, span: dict[str, Any]) -> dict[str, Any]:
     ptag = {"str": _ir.P_STR, "int": _ir.P_INT, "float": _ir.P_FLOAT, "bytes": _ir.P_BYTES}[kind]
-    return node_to_dict(_ir.const_node(ptag, value, _ir.t_leaf(kind), _mk_span(span)))
+    return _ir.const_node(ptag, value, _ir.t_leaf(kind), _mk_span(span))
 
 
 def _plain_const_kind(node: ast.expr) -> str | None:

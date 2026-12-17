@@ -35,7 +35,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _assign, _mk_type
 from pyscriptc.lower._expr import _setitem_node
 from pyscriptc.stdmore import PTR_CLASSES
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The prefix of a synthesized class-attribute initializer. The name is
 # module-local: a program refuses two classes of the same name across
@@ -260,7 +260,7 @@ class ClassAttrsMixin:
                     for used in derived:
                         load = self._class_attr_read(node.name, used, types[used], span)
                         body.append(_assign(used, load, span))
-                        self.locals[used] = types[used]
+                        tset(self.locals, used, types[used])
                     value = self._expr(value_node, want)
                     if want is not None:
                         self._expect(stmt, tacc(value, "type"), want, attr)
@@ -277,10 +277,10 @@ class ClassAttrsMixin:
                 body.append(self._class_attr_store(key, value, span))
                 if hook is not None:
                     body.append(hook)
-                types[attr] = tacc(value, "type")
+                tset(types, attr, tacc(value, "type"))
                 info = self.classes.get(node.name)
                 if info is not None:
-                    info.setdefault("runtime_attr_types", {})[attr] = tacc(value, "type")
+                    tset(info.setdefault("runtime_attr_types", {}), attr, tacc(value, "type"))
             # The initializer's own locals are the value's temps: the scope
             # the values lowered in.
             scope = dict(self.locals)

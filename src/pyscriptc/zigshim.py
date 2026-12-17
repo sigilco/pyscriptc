@@ -25,6 +25,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from pyscriptc.tacc import tget, tset
 
 
 def shim_dir() -> Path:
@@ -172,7 +173,7 @@ def ensure_on_path() -> bool:
     if script.exists() and not _valid_shim(script):
         script.unlink(missing_ok=True)
     resolved = resolve_zig()
-    entries = [part for part in os.environ.get("PATH", "").split(os.pathsep) if part]
+    entries = [part for part in tget(os.environ, 'PATH', "").split(os.pathsep) if part]
     entries = [part for part in entries if Path(part).as_posix() != directory.as_posix()]
     if resolved is not None and Path(resolved).parent.as_posix() == directory.as_posix():
         entries.insert(0, str(directory))
@@ -185,7 +186,7 @@ def ensure_on_path() -> bool:
         wheel_dir = str(Path(resolved).parent)
         if wheel_dir not in entries:
             entries.insert(0, wheel_dir)
-    os.environ["PATH"] = os.pathsep.join(entries)
+    tset(os.environ, 'PATH', os.pathsep.join(entries))
     return resolved is not None
 
 

@@ -38,7 +38,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import FitError, IRError
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class FuncsMixin(EmitterBase):
@@ -78,7 +78,7 @@ class FuncsMixin(EmitterBase):
         the serializer round trip, never in a raw `["type"]` read here. A
         method for the reason `_type_kind` documents.
         """
-        out: Any = node_to_dict(dict_to_type(typ))
+        out: Any = dict_to_type(typ)
         return out
 
     def _kind_of(self, node: Any) -> str:
@@ -144,7 +144,7 @@ class FuncsMixin(EmitterBase):
             local_type: dict[str, Any] = _type_of(local)
             if self._type_kind(local_type) == "none":
                 # None is not a runtime value. The local is the singleton, so it has no slot.
-                self.slots[local_name] = ("", local_type)
+                tset(self.slots, local_name, ("", local_type))
                 continue
             if local_name in boxed:
                 # Captured by a nested callable: the env stores a pointer to
@@ -158,18 +158,18 @@ class FuncsMixin(EmitterBase):
                 if self._type_flags(local_type) & (_ir.F_TMARK_ISLAND | _ir.F_TMARK_HANDLE):
                     self.line(f"store ptr null, ptr {ptr}")
                 # boxed:end
-            self.slots[local_name] = (ptr, local_type)
+            tset(self.slots, local_name, (ptr, local_type))
             self.slot_order.append(local_name)
-            self.slot_types[local_name] = local_type
+            tset(self.slot_types, local_name, local_type)
         env_items: list[dict[str, Any]] = _items(fn, "env")
         for index in range(len(env_items)):
             item: dict[str, Any] = env_items[index]
             ptr = self._load_env_ptr("%env", index)
             item_name: str = _opt_str(item, "name")
             item_type: dict[str, Any] = _type_of(item)
-            self.slots[item_name] = (ptr, item_type)
+            tset(self.slots, item_name, (ptr, item_type))
             self.slot_order.append(item_name)
-            self.slot_types[item_name] = item_type
+            tset(self.slot_types, item_name, item_type)
         self.ret_llvm = None if ret_kind == "none" else _llvm_type(return_type)
         self.ret_ptr = None if self.ret_llvm is None else self._alloca(self.ret_llvm)
         self.flow_ptr = self._alloca("i32")

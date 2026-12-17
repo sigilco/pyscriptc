@@ -7,7 +7,7 @@ import copy
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -307,12 +307,12 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             fields = lam.body.elts if isinstance(lam.body, ast.Tuple) else [lam.body]
 
             saved_w = lo.locals.get(w)
-            lo.locals[w] = elem
+            tset(lo.locals, w, elem)
             probes = [lo._expr(field) for field in fields]
             if saved_w is None:
                 del lo.locals[w]
             else:
-                lo.locals[w] = saved_w
+                tset(lo.locals, w, saved_w)
             if any(_node_type_kind(p) not in _SORT_ELEM for p in probes):
                 lo.fail(lam, "PS2003", "a sorted key= lambda returns scalars or a tuple of scalars")
 
@@ -329,15 +329,15 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         v = temp("v")
         out = temp("out")
 
-        lo.locals[s] = arg_type
+        tset(lo.locals, s, arg_type)
         lo.prelude.append(_asg(s, arg, span))
-        lo.locals[e] = _t_list(elem)
+        tset(lo.locals, e, _t_list(elem))
         for p, k in zip(probes, keys, strict=True):
-            lo.locals[k] = _t_list(_node_type(p))
+            tset(lo.locals, k, _t_list(_node_type(p)))
         for t in (n, i, j, v):
-            lo.locals[t] = _t_leaf("int")
-        lo.locals[idx] = _t_list(_t_leaf("int"))
-        lo.locals[out] = _t_list(elem)
+            tset(lo.locals, t, _t_leaf("int"))
+        tset(lo.locals, idx, _t_list(_t_leaf("int")))
+        tset(lo.locals, out, _t_list(elem))
 
         # reverse=True flips the comparator; the insertion sort stays
         # stable, so equal keys keep their original order like CPython.
@@ -363,7 +363,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         # binary died in the string scan (issue #1729). A fresh temporary
         # collides with nothing, so no save/restore dance is needed at all.
         lw = temp("kw")
-        lo.locals[lw] = elem
+        tset(lo.locals, lw, elem)
 
         kv = ""
         if keyvar is not None:
@@ -372,7 +372,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # caller passed, and the loop's per-element calls read the one
             # pinned value.
             kv = temp("keyfn")
-            lo.locals[kv] = _node_type(keyvar)
+            tset(lo.locals, kv, _node_type(keyvar))
             lo.prelude.append(_asg(kv, keyvar, span))
 
         def substitute(field: ast.expr) -> str:

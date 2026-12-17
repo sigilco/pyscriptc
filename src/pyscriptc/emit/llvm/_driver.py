@@ -19,7 +19,7 @@ from typing import Any
 from pyscriptc.emit.llvm._emitter import Emitter as Emitter
 from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _cc_argv(cc: str) -> list[str]:
@@ -601,7 +601,7 @@ def link_binary(
     cc_started = time.perf_counter()
     proc: subprocess.CompletedProcess | None = rtcache.run_jobs(jobs)
     if timings is not None:
-        timings["cc_compile"] = round((time.perf_counter() - cc_started) * 1000.0, 3)
+        tset(timings, 'cc_compile', round((time.perf_counter() - cc_started) * 1000.0, 3))
     ok: bool = proc is None
     if ok:
         # no -O on the link line: it is a compile flag and zig's Mach-O
@@ -623,7 +623,7 @@ def link_binary(
         link_started = time.perf_counter()
         proc = subprocess.run(argv, capture_output=True, text=True)
         if timings is not None:
-            timings["cc_link"] = round((time.perf_counter() - link_started) * 1000.0, 3)
+            tset(timings, 'cc_link', round((time.perf_counter() - link_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
         detail: str = str((proc.stderr or proc.stdout).strip())
         raise IRError(f"{cc} failed to assemble LLVM IR: {detail}")
@@ -741,6 +741,6 @@ def compile_unit(
     started = time.perf_counter()
     proc = subprocess.run(argv, capture_output=True, text=True)
     if timings is not None:
-        timings["cc_compile"] = round((time.perf_counter() - started) * 1000.0, 3)
+        tset(timings, 'cc_compile', round((time.perf_counter() - started) * 1000.0, 3))
     if proc.returncode != 0:
         raise IRError(f"{cc} failed to emit {kind}: {(proc.stderr or proc.stdout).strip()}")

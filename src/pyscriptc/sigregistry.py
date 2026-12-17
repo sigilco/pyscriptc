@@ -38,6 +38,7 @@ from pyscriptc.stubs import (
 )
 from pyscriptc.target import TARGET_MINOR_INFO
 from pyscriptc.typefacts import CallableFacts, ParameterFacts, StaticValue, TypeFacts, _parse_type_text
+from pyscriptc.tacc import tacc, tset
 
 _SCALARS = frozenset({"int", "float", "bool", "str", "bytes"})
 _LIST_HEADS = frozenset({"list", "List"})
@@ -85,9 +86,9 @@ class LoweringSignature:
             return None
         row: dict[str, Any] = {"params": list(self.params), "return": self.returns}
         if self.defaults:
-            row["min"] = self.min_args
-            row["defaults"] = list(self.defaults)
-            row["names"] = list(self.names)
+            tset(row, 'min', self.min_args)
+            tset(row, 'defaults', list(self.defaults))
+            tset(row, 'names', list(self.names))
         return row
 
 
@@ -122,9 +123,7 @@ class SignatureRegistry:
         key = (name, internal)
         if key not in self._modules:
             found = find_stub(name, self.roots, self.version, internal=internal)
-            self._modules[key] = (
-                None if found is None else load_stub(name, found[1], found[0].kind, self.version, self.platform)
-            )
+            tset(self._modules, key, None if found is None else load_stub(name, found[1], found[0].kind, self.version, self.platform))
         return self._modules[key]
 
     def signature(self, module: str, qualname: str) -> StubSignature | None:
@@ -212,7 +211,7 @@ class SignatureRegistry:
 def _accepts(sig: LoweringSignature, arg_kinds: Sequence[str]) -> bool:
     if not sig.min_args <= len(arg_kinds) <= len(sig.params):
         return False
-    return all(kind_accepts(param["kind"], kind) for param, kind in zip(sig.params, arg_kinds, strict=False))
+    return all(kind_accepts(tacc(param, 'kind'), kind) for param, kind in zip(sig.params, arg_kinds, strict=False))
 
 
 def kind_accepts(param_kind: str, arg_kind: str) -> bool:
@@ -292,7 +291,7 @@ class _Lowerer:
                 return "union-return"
             dropped, choices = self._choices(facts, depth)
             if want is not None:
-                choices = [choice for choice in choices if kind_accepts(choice["kind"], want)]
+                choices = [choice for choice in choices if kind_accepts(tacc(choice, 'kind'), want)]
             if len(choices) == 1:
                 return choices[0], dropped
             return "union-ambiguous" if choices else "union"
@@ -348,10 +347,10 @@ class _Lowerer:
         if isinstance(elem, str):
             return elem
         if facts.kind in _SET_HEADS:
-            if elem[0]["kind"] not in {"int", "str"}:
+            if tacc(elem[0], 'kind') not in {"int", "str"}:
                 return "set-element"
             return {"kind": "list", "elem": elem[0], "set": True}, False
-        if elem[0]["kind"] == "bool":
+        if tacc(elem[0], 'kind') == "bool":
             return "list-bool"
         return {"kind": "list", "elem": elem[0]}, False
 
@@ -364,9 +363,9 @@ class _Lowerer:
             return key
         if isinstance(value, str):
             return value
-        if key[0]["kind"] not in {"int", "str"}:
+        if tacc(key[0], 'kind') not in {"int", "str"}:
             return "dict-key"
-        if value[0]["kind"] == "bool":
+        if tacc(value[0], 'kind') == "bool":
             return "dict-bool"
         return {"kind": "dict", "key": key[0], "value": value[0]}, False
 

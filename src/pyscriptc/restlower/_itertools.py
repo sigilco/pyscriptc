@@ -6,7 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._iterators import _elem_list, _fn_ref, _lambda_params, _mk_iter
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _asg,
     _bin,
@@ -45,7 +45,7 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
         int_t = _t_leaf("int")
         itn = _pin(lo, source, span, hint)
         seq_r = _field(itn, "seq", list_t, span)
-        lo.locals[name] = list_t
+        tset(lo.locals, name, list_t)
         lo.prelude.extend(
             [
                 _asg(
@@ -72,7 +72,7 @@ def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], 
         )
         return _nm(name, list_t, span)
     seq = _elem_list(lo, node, source, span, hint) if _type_kind(typ) != "list" else source
-    lo.locals[name] = _node_type(seq)
+    tset(lo.locals, name, _node_type(seq))
     lo.prelude.append(_asg(name, seq, span))
     return _nm(name, _node_type(seq), span)
 
@@ -90,13 +90,13 @@ def _fn_call(
     pre, post, saves = [], [], {}
     for name, typ in zip(names, typs, strict=True):
         saved = lo.locals.get(name)
-        saves[name] = saved
+        tset(saves, name, saved)
         if saved is not None:
             keep = _tname(lo, "fkeep")
-            lo.locals[keep] = saved
+            tset(lo.locals, keep, saved)
             pre.append(f"{keep} = {name}")
             post.append(f"{name} = {keep}")
-        lo.locals[name] = typ
+        tset(lo.locals, name, typ)
     pre += [f"{name} = {arg}" for name, arg in zip(names, args, strict=True)]
     return pre, ast.unparse(fn.body), post, saves
 
@@ -108,7 +108,7 @@ def _fn_restore(lo: Any, saves: dict[str, dict[str, Any] | None]) -> None:
     # restored by the generated `post` lines).
     for name, saved in saves.items():
         if saved is not None:
-            lo.locals[name] = saved
+            tset(lo.locals, name, saved)
 
 
 def _islice(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -225,7 +225,7 @@ def _combinations(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     r = count.value
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "cb")
     n = _tname(lo, "cbn")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, n, _t_leaf("int"))
     lo.prelude.append(_asg(n, _len_of(pool, span), span))
     idxs = [lo._temp("ci") for _ in range(r)]
     gens = []
@@ -270,10 +270,10 @@ def _accumulate(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     pid = _node_id(pool)
     elem = tacc(_node_type(pool), "elem")
     out, acc, i, n = (_tname(lo, h) for h in ("aco", "acc", "aci", "acn"))
-    lo.locals[out] = _t_list(elem)
-    lo.locals[acc] = elem
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, acc, elem)
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
     if len(node.args) == 2:
         pre, step, post, saves = _fn_call(lo, node.args[1], [acc, f"{pid}[{i}]"], [elem, elem], span, "accumulate")
         step_lines = [*pre, f"{acc} = {step}"]
@@ -327,18 +327,18 @@ def _ziplongest(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
                 lo.fail(node, "PS1003", "itertools.zip_longest fillvalue matches the element types")
         fields = elems
         fill_src = _tname(lo, "zlf")
-        lo.locals[fill_src] = _node_type(fill_expr)
+        tset(lo.locals, fill_src, _node_type(fill_expr))
         lo.prelude.append(_asg(fill_src, fill_expr, span))
     tup_t = lo._tuple_type(fields, node)
     out, i, n = (_tname(lo, h) for h in ("zlo", "zli", "zln"))
-    lo.locals[out] = _t_list(tup_t)
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, _t_list(tup_t))
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
     lens, vals, lines = [], [], []
     for k in range(len(pools)):
         ln, va = _tname(lo, f"zk{k}"), _tname(lo, f"zv{k}")
-        lo.locals[ln] = _t_leaf("int")
-        lo.locals[va] = fields[k]
+        tset(lo.locals, ln, _t_leaf("int"))
+        tset(lo.locals, va, fields[k])
         lines.append(f"{ln} = len({pids[k]})")
         lens.append(ln)
         vals.append(va)
@@ -375,7 +375,7 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         list_t = _t_list(elem)
         seq_r = _field(itn, "seq", list_t, span)
         pool = _tname(lo, "twp")
-        lo.locals[pool] = list_t
+        tset(lo.locals, pool, list_t)
         lo.prelude.append(
             _asg(
                 pool,
@@ -402,10 +402,10 @@ def _takewhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         pool = _node_id(pool_nm)
         elem = tacc(_node_type(pool_nm), "elem")
     out, i, n, v = (_tname(lo, h) for h in ("two", "twi", "twn", "twv"))
-    lo.locals[out] = _t_list(elem)
-    lo.locals[i] = int_t
-    lo.locals[n] = int_t
-    lo.locals[v] = elem
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, i, int_t)
+    tset(lo.locals, n, int_t)
+    tset(lo.locals, v, elem)
     pre, test, post, saves = _fn_call(lo, node.args[0], [v], [elem], span, "takewhile")
     _emit(
         lo,
@@ -465,7 +465,7 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         list_t = _t_list(elem)
         seq_r = _field(itn, "seq", list_t, span)
         pool = _tname(lo, "dwp")
-        lo.locals[pool] = list_t
+        tset(lo.locals, pool, list_t)
         lo.prelude.append(
             _asg(
                 pool,
@@ -492,11 +492,11 @@ def _dropwhile(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         pool = _node_id(pool_nm)
         elem = tacc(_node_type(pool_nm), "elem")
     out, i, n, v, skip = (_tname(lo, h) for h in ("dwo", "dwi", "dwn", "dwv", "dws"))
-    lo.locals[out] = _t_list(elem)
-    lo.locals[i] = int_t
-    lo.locals[n] = int_t
-    lo.locals[v] = elem
-    lo.locals[skip] = int_t
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, i, int_t)
+    tset(lo.locals, n, int_t)
+    tset(lo.locals, v, elem)
+    tset(lo.locals, skip, int_t)
     pre, test, post, saves = _fn_call(lo, node.args[0], [v], [elem], span, "dropwhile")
     _emit(
         lo,
@@ -538,7 +538,7 @@ def _pairwise(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "itertools.pairwise takes one iterable")
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "pw")
     n = _tname(lo, "pwn")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, n, _t_leaf("int"))
     lo.prelude.append(_asg(n, _len_of(pool, span), span))
     i = lo._temp("pwi")
     stop = ast.BinOp(left=ast.Name(id=n, ctx=ast.Load()), op=ast.Sub(), right=ast.Constant(value=1))
@@ -587,12 +587,12 @@ def _batched(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     elem = tacc(_node_type(pool), "elem")
     batch_t = _t_list(elem)
     out, i, n, j, b, v = (_tname(lo, h) for h in ("bto", "bti", "btn", "btj", "btb", "btv"))
-    lo.locals[out] = _t_list(batch_t)
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
-    lo.locals[j] = _t_leaf("int")
-    lo.locals[b] = batch_t
-    lo.locals[v] = elem
+    tset(lo.locals, out, _t_list(batch_t))
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
+    tset(lo.locals, j, _t_leaf("int"))
+    tset(lo.locals, b, batch_t)
+    tset(lo.locals, v, elem)
     _emit(
         lo,
         node,
@@ -631,12 +631,12 @@ def _compress(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if sel_t not in {"int", "bool"}:
         lo.fail(node, "PS1003", "itertools.compress selectors are list[int] or list[bool]")
     out, i, n, m, v, s = (_tname(lo, h) for h in ("cso", "csi", "csn", "csm", "csv", "css"))
-    lo.locals[out] = _t_list(elem)
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
-    lo.locals[m] = _t_leaf("int")
-    lo.locals[v] = elem
-    lo.locals[s] = tacc(_node_type(selectors), "elem")
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
+    tset(lo.locals, m, _t_leaf("int"))
+    tset(lo.locals, v, elem)
+    tset(lo.locals, s, tacc(_node_type(selectors), "elem"))
     _emit(
         lo,
         node,
@@ -676,11 +676,11 @@ def _tee(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     elem = tacc(_node_type(pool), "elem")
     list_t = _t_list(elem)
     left, right, i, bound, v = (_tname(lo, h) for h in ("tel", "ter", "tei", "ten", "tev"))
-    lo.locals[left] = list_t
-    lo.locals[right] = list_t
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[bound] = _t_leaf("int")
-    lo.locals[v] = elem
+    tset(lo.locals, left, list_t)
+    tset(lo.locals, right, list_t)
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, bound, _t_leaf("int"))
+    tset(lo.locals, v, elem)
     _emit(
         lo,
         node,
@@ -713,7 +713,7 @@ def _permutations(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     r = count.value
     pool = _pool(lo, node, lo._expr(node.args[0]), span, "pm")
     n = _tname(lo, "pmn")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, n, _t_leaf("int"))
     lo.prelude.append(_asg(n, _len_of(pool, span), span))
     idxs = [lo._temp("pi") for _ in range(r)]
     gens = []
@@ -796,12 +796,12 @@ def _groupby(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     list_t = _t_list(elem)
     tup_t = lo._tuple_type([key_t, list_t], node)
     g, out, i, n, k = (_tname(lo, h) for h in ("gbg", "gbo", "gbi", "gbn", "gbk"))
-    lo.locals[out] = _t_list(tup_t)
-    lo.locals[g] = list_t
-    lo.locals[k] = key_t
-    lo.locals[v] = elem
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, _t_list(tup_t))
+    tset(lo.locals, g, list_t)
+    tset(lo.locals, k, key_t)
+    tset(lo.locals, v, elem)
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
     _emit(
         lo,
         node,

@@ -42,6 +42,7 @@ from typing import Any
 from pyscriptc.cachetemp import sweep_stale_temps
 from pyscriptc.inferfacts import CallSiteFacts
 from pyscriptc.typefacts import TypeFacts
+from pyscriptc.tacc import tacc, tget, tset
 
 # The cache schema version: bump it when the stored record shape changes
 # in a way older entries cannot satisfy.
@@ -57,7 +58,7 @@ def cache_dir() -> Path:
 
 def enabled() -> bool:
     """Whether the cache is on (`PYSC_NO_INFER_CACHE=1` bypasses it)."""
-    return os.environ.get("PYSC_NO_INFER_CACHE", "") not in ("1", "true", "yes")
+    return tget(os.environ, 'PYSC_NO_INFER_CACHE', "") not in ("1", "true", "yes")
 
 
 _CHECKER_STAMP: str | None = None
@@ -161,7 +162,7 @@ def dependency_hashes(tree: ast.Module, module: str, modules: dict[str, Path]) -
             continue
         module_name, path = found
         try:
-            dep_hashes[module_name] = hashlib.sha256(path.read_bytes()).hexdigest()
+            tset(dep_hashes, module_name, hashlib.sha256(path.read_bytes()).hexdigest())
         except OSError:
             continue
     return dep_hashes
@@ -178,10 +179,10 @@ def _encode_fact(fact: TypeFacts) -> dict[str, Any]:
 
 def _decode_fact(data: Any) -> TypeFacts:
     return TypeFacts(
-        kind=data["kind"],
-        optional=bool(data.get("optional", False)),
-        args=tuple(_decode_fact(arg) for arg in data.get("args", ())),
-        runtime_repr=data.get("runtime_repr"),
+        kind=tacc(data, 'kind'),
+        optional=bool(tget(data, 'optional', False)),
+        args=tuple(_decode_fact(arg) for arg in tget(data, 'args', ())),
+        runtime_repr=tget(data, 'runtime_repr'),
     )
 
 
@@ -208,20 +209,20 @@ def record_from_json(data: Any) -> list[CallSiteFacts]:
     Raises `ValueError` on a shape mismatch, so a stale or damaged entry
     is a miss rather than a failed compile.
     """
-    if not isinstance(data, dict) or data.get("schema") != SCHEMA:
+    if not isinstance(data, dict) or tget(data, 'schema') != SCHEMA:
         raise ValueError("inference cache: schema mismatch")
-    raw_calls = data.get("calls")
+    raw_calls = tget(data, 'calls')
     if not isinstance(raw_calls, list):
         raise ValueError("inference cache: no call list")
     calls: list[CallSiteFacts] = []
     for raw in raw_calls:
-        params = {name: _decode_fact(fact) for name, fact in raw["params"].items()}
+        params = {name: _decode_fact(fact) for name, fact in tacc(raw, 'params').items()}
         calls.append(
             CallSiteFacts(
-                module=raw["module"],
-                callee=raw["callee"],
-                lineno=int(raw["lineno"]),
-                col_offset=int(raw["col_offset"]),
+                module=tacc(raw, 'module'),
+                callee=tacc(raw, 'callee'),
+                lineno=int(tacc(raw, 'lineno')),
+                col_offset=int(tacc(raw, 'col_offset')),
                 params=params,
             )
         )

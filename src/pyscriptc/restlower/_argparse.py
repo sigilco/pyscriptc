@@ -38,7 +38,7 @@ from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import _assign, _attr, _name
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _class,
     _const_int,
@@ -390,7 +390,7 @@ class ArgparseState:
         slot = self.dests.get(dest)
         if slot is None:
             slot = len(self.fields)
-            self.dests[dest] = slot
+            tset(self.dests, dest, slot)
             self.fields.append(field)
             self.kinds.append(kind)
         self.registered_args.append(arg_meta)
@@ -437,10 +437,10 @@ def _assign_targets(lo: Any) -> dict[tuple[int, int], str]:
 def _bind_group(lo: Any, node: ast.Call, group: int) -> None:
     state = _state(lo)
     key = (node.lineno, node.col_offset)
-    state.group_by_pos[key] = group
+    tset(state.group_by_pos, key, group)
     target = _assign_targets(lo).get(key)
     if target is not None:
-        state.group_of_name[target] = group
+        tset(state.group_of_name, target, group)
 
 
 def _receiver_group(lo: Any, node: ast.Call) -> int:
@@ -486,7 +486,7 @@ def _install_classes(lo: Any) -> None:
             {"name": "_specs", "type": _t_list(_t_leaf("str"))},
             {"name": "_subs", "type": _t_list(_t_leaf("str"))},
         ]
-        lo.classes["ArgParser"] = {
+        tset(lo.classes, 'ArgParser', {
             "fields": fields,
             "own_fields": list(fields),
             "methods": {},
@@ -494,7 +494,7 @@ def _install_classes(lo: Any) -> None:
             "method_owner": {},
             "synthetic": True,
             "base": None,
-        }
+        })
         lo.declared.add("ArgParser")
     if tget(lo.classes, "SubParsers") is None:
         sub_fields = [
@@ -502,7 +502,7 @@ def _install_classes(lo: Any) -> None:
             {"name": "_dest", "type": _t_leaf("int")},
             {"name": "_required", "type": _t_leaf("int")},
         ]
-        lo.classes["SubParsers"] = {
+        tset(lo.classes, 'SubParsers', {
             "fields": sub_fields,
             "own_fields": list(sub_fields),
             "methods": {},
@@ -510,11 +510,11 @@ def _install_classes(lo: Any) -> None:
             "method_owner": {},
             "synthetic": True,
             "base": None,
-        }
+        })
         lo.declared.add("SubParsers")
     namespace = tget(lo.classes, "Namespace")
     if namespace is None:
-        lo.classes["Namespace"] = {
+        tset(lo.classes, 'Namespace', {
             "fields": [],
             "own_fields": [],
             "methods": {},
@@ -523,7 +523,7 @@ def _install_classes(lo: Any) -> None:
             "synthetic": True,
             "deferred": True,
             "base": None,
-        }
+        })
         lo.declared.add("Namespace")
 
 
@@ -585,7 +585,7 @@ def _parser(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     )
     # The parser keeps runtime state, so a module-level binding must not
     # re-emit the constructor on every read.
-    expr["identity"] = True
+    tset(expr, 'identity', True)
     _bind_group(lo, node, 0)
     return expr
 
@@ -790,8 +790,8 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
     spec = "|".join([dest, action, const, default, ",".join(flags), req_str, str(slot), nargs, metavar or ""])
     if type_name == "Path":
         state.path_dests.add(dest)
-    tacc(lo.classes, "Namespace")["fields"] = list(state.fields)
-    tacc(lo.classes, "Namespace")["own_fields"] = list(state.fields)
+    tset(tacc(lo.classes, "Namespace"), 'fields', list(state.fields))
+    tset(tacc(lo.classes, "Namespace"), 'own_fields', list(state.fields))
     spec_expr = _const_text(spec, "str", span)
     return lo._abi_call(
         "argparse",
@@ -855,11 +855,11 @@ def _add_subparsers(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dic
             slot = known
         else:
             slot = len(state.fields)
-            state.dests[dest] = slot
+            tset(state.dests, dest, slot)
             state.fields.append({"name": dest, "type": _t_leaf("str")})
             state.kinds.append(_KIND_STR)
-            tacc(lo.classes, "Namespace")["fields"] = list(state.fields)
-            tacc(lo.classes, "Namespace")["own_fields"] = list(state.fields)
+            tset(tacc(lo.classes, "Namespace"), 'fields', list(state.fields))
+            tset(tacc(lo.classes, "Namespace"), 'own_fields', list(state.fields))
     after = len(state.groups[group].args) if holder is None else tacc(holder, "after")
     state.groups[group].holder = {"pos": key, "dest": dest, "required": required, "after": after, **texts}
     _bind_group(lo, node, group)
@@ -877,7 +877,7 @@ def _add_subparsers(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dic
         "ps_argparse_subs",
         span,
     )
-    expr["identity"] = True
+    tset(expr, 'identity', True)
     return expr
 
 
@@ -964,7 +964,7 @@ def _add_parser(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[st
         "ps_argparse_add_parser",
         span,
     )
-    expr["identity"] = True
+    tset(expr, 'identity', True)
     return expr
 
 
@@ -1001,41 +1001,41 @@ def _replay(hp: Any, args: list[dict[str, Any]]) -> None:
             continue
         kwargs: dict[str, Any] = {}
         if tacc(arg, "help") is not None:
-            kwargs["help"] = tacc(arg, "help")
+            tset(kwargs, 'help', tacc(arg, "help"))
         if tacc(arg, "nargs"):
-            kwargs["nargs"] = _probe_nargs(tacc(arg, "nargs"))
+            tset(kwargs, 'nargs', _probe_nargs(tacc(arg, "nargs")))
         if tacc(arg, "nargs") == "?" and not tacc(arg, "is_positional"):
-            kwargs["const"] = tacc(arg, "raw_const")
+            tset(kwargs, 'const', tacc(arg, "raw_const"))
         if tacc(arg, "is_positional"):
             probe_type = _probe_type(tacc(arg, "type_name"))
             if probe_type is not None:
                 kwargs.update({"type": probe_type})
             if tacc(arg, "raw_default") is not None:
-                kwargs["default"] = tacc(arg, "raw_default")
+                tset(kwargs, 'default', tacc(arg, "raw_default"))
             if tget(arg, "metavar"):
-                kwargs["metavar"] = tacc(arg, "metavar")
+                tset(kwargs, 'metavar', tacc(arg, "metavar"))
             try:
                 hp.add_argument(tacc(arg, "dest"), **kwargs)
             except _c_argparse.ArgumentError:
                 continue
         else:
             if tacc(arg, "action") in {"store_true", "store_false"}:
-                kwargs["action"] = tacc(arg, "action")
+                tset(kwargs, 'action', tacc(arg, "action"))
             elif tacc(arg, "action") == "store_const":
-                kwargs["action"] = "store_const"
-                kwargs["const"] = tacc(arg, "const")
+                tset(kwargs, 'action', "store_const")
+                tset(kwargs, 'const', tacc(arg, "const"))
             else:
                 probe_type = _probe_type(tacc(arg, "type_name"))
                 if probe_type is not None:
                     kwargs.update({"type": probe_type})
             if tacc(arg, "dest") != _dest_from_flags(tacc(arg, "flags")):
-                kwargs["dest"] = tacc(arg, "dest")
+                tset(kwargs, 'dest', tacc(arg, "dest"))
             if tacc(arg, "required"):
-                kwargs["required"] = True
+                tset(kwargs, 'required', True)
             if tacc(arg, "raw_default") is not None:
-                kwargs["default"] = tacc(arg, "raw_default")
+                tset(kwargs, 'default', tacc(arg, "raw_default"))
             if tget(arg, "metavar"):
-                kwargs["metavar"] = tacc(arg, "metavar")
+                tset(kwargs, 'metavar', tacc(arg, "metavar"))
             try:
                 hp.add_argument(*tacc(arg, "flags"), **kwargs)
             except _c_argparse.ArgumentError:
@@ -1063,22 +1063,22 @@ def _add_holder(state: ArgparseState, index: int, hp: Any, parsers: dict[int, An
     holder_kwargs: dict[str, Any] = {}
     for key in ("dest", "title", "description", "metavar", "help"):
         if group.holder.get(key):
-            holder_kwargs[key] = group.holder[key]
+            tset(holder_kwargs, key, group.holder[key])
     if tacc(group.holder, "required"):
-        holder_kwargs["required"] = True
+        tset(holder_kwargs, 'required', True)
     holder = hp.add_subparsers(**holder_kwargs)
     children = [(i, child) for i, child in enumerate(state.groups) if child.parent == index]
     for i, child in children:
         child_kwargs: dict[str, Any] = {}
         if child.help is not None:
-            child_kwargs["help"] = child.help
+            tset(child_kwargs, 'help', child.help)
         if child.aliases:
-            child_kwargs["aliases"] = list(child.aliases)
+            tset(child_kwargs, 'aliases', list(child.aliases))
         if child.description is not None:
-            child_kwargs["description"] = child.description
+            tset(child_kwargs, 'description', child.description)
         if child.epilog is not None:
-            child_kwargs["epilog"] = child.epilog
-        parsers[i] = holder.add_parser(child.name, **child_kwargs)
+            tset(child_kwargs, 'epilog', child.epilog)
+        tset(parsers, i, holder.add_parser(child.name, **child_kwargs))
     for i, _child in children:
         _build_levels(state, i, parsers[i], parsers)
 
@@ -1109,8 +1109,8 @@ def _parse_args(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[st
         lo.fail(node, "PS2001", "parse_args needs an argparse parser")
     state = _state(lo)
     _install_classes(lo)
-    tacc(lo.classes, "Namespace")["fields"] = list(state.fields)
-    tacc(lo.classes, "Namespace")["own_fields"] = list(state.fields)
+    tset(tacc(lo.classes, "Namespace"), 'fields', list(state.fields))
+    tset(tacc(lo.classes, "Namespace"), 'own_fields', list(state.fields))
     kinds = [_const_int(kind, span) for kind in state.kinds]
     kinds_expr: dict[str, Any] = _list_lit(kinds, _t_leaf("int"), span)
 
@@ -1153,11 +1153,11 @@ def _parse_args(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[st
     if tget(given, "kind") != "name":
         holder = lo._temp("argv")
         given_type = _node_type(given)
-        lo.locals[holder] = given_type
+        tset(lo.locals, holder, given_type)
         lo.prelude.append(_assign(holder, given, span))
         given = _name(holder, given_type, span)
     result = lo._temp("ns")
-    lo.locals[result] = namespace
+    tset(lo.locals, result, namespace)
     present = parse(_attr(given, "_val", tacc(_node_type(given), "elem"), span))
     absent = parse(None)
     lo.prelude.append(

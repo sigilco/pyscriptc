@@ -15,19 +15,19 @@ from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import Fence, _assign, _mk_span, _mk_type, _name
 from pyscriptc.lower._stmt import _always_returns
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _pass_stmt(span: dict[str, Any]) -> dict[str, Any]:
     """The pass statement one dict-IR pass spells."""
 
-    return node_to_dict(dict_to_node({"kind": "pass", "span": span}))
+    return dict_to_node({"kind": "pass", "span": span})
 
 
 def _func_type(param_types: list[dict[str, Any]], ret: dict[str, Any]) -> dict[str, Any]:
     """The func type dict one parameter/return pair spells."""
 
-    return node_to_dict(_ir.t_func([_mk_type(param) for param in param_types], _mk_type(ret)))
+    return _ir.t_func([_mk_type(param) for param in param_types], _mk_type(ret))
 
 
 def _env_item(entry: dict[str, Any]) -> _ir.EnvItem:
@@ -101,7 +101,7 @@ class ClosuresMixin:
         if built is None:
             return [_pass_stmt(span)]
         name, env, _ = built
-        stmts = [_assign(fn.name, node_to_dict(_closure_node(name, env, ftype, span)), span)]
+        stmts = [_assign(fn.name, _closure_node(name, env, ftype, span), span)]
         stmts.extend(self._decorators(fn, span))
         return stmts
 
@@ -135,19 +135,19 @@ class ClosuresMixin:
         self.locals[fn.name] = ftype
         self.local_sigs[id(ftype)] = (ftype, plan.params)
         saved_active = tget(self.__dict__, "_coro_active")
-        self.__dict__["_coro_active"] = plan
+        tset(self.__dict__, '_coro_active', plan)
         try:
             built = self._build_callable(fn.name, plan.params, {"kind": "none"}, fn.body, fn)
         finally:
             if saved_active is None:
                 self.__dict__.pop("_coro_active", None)
             else:
-                self.__dict__["_coro_active"] = saved_active
+                tset(self.__dict__, '_coro_active', saved_active)
         if built is None:
             return [_pass_stmt(span)]
         name, env, _ = built
         plan.ir_name = name
-        return [_assign(fn.name, node_to_dict(_closure_node(name, env, ftype, span)), span)]
+        return [_assign(fn.name, _closure_node(name, env, ftype, span), span)]
 
     def _decorators(self, fn: ast.FunctionDef | ast.AsyncFunctionDef, span: dict[str, Any]) -> list[dict[str, Any]]:
         """`@dec` on a nested def rewrites the just-bound name to `name =
@@ -242,8 +242,7 @@ class ClosuresMixin:
             ):
                 self.fail(dec, "PS2002", "user decorators are not lowered")
             result = value_t
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.value_callee(dict_to_node(dec_expr)),
                 [dict_to_node(value)],
                 _mk_type(result),
@@ -252,7 +251,6 @@ class ClosuresMixin:
                 "",
                 -1,
             )
-        )
 
     def _partial_callable(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         """`functools.partial(f, a, ...)`: a callable cell whose env holds the
@@ -278,15 +276,14 @@ class ClosuresMixin:
             self.fail(node, "PS2001", "functools.partial is not lowered")
         env: list[dict[str, Any]] = []
         for index, arg in enumerate(bound):
-            expect = tacc(ftype, "params")[index]
+            expect = tacc(tacc(ftype, "params"), index)
             value = self._expr(arg, expect)
             self._expect(arg, tacc(value, "type"), expect, f"functools.partial argument {index + 2}")
             env.append({"init": value, "type": expect})
         env.append({"init": target, "type": ftype})
         result = _func_type(tacc(ftype, "params")[len(bound) :], tacc(ftype, "return"))
         typed_env = [_env_item(item) for item in env]
-        return node_to_dict(
-            _closure_node(
+        return _closure_node(
                 "pa.partial",
                 env,
                 result,
@@ -297,7 +294,6 @@ class ClosuresMixin:
                     _mk_type(tacc(result, "return")),
                 ),
             )
-        )
 
     def _callable_name_type(self, name: str) -> dict[str, Any] | None:
         """The func type a bare name carries, from any scope, else None."""
@@ -335,7 +331,7 @@ class ClosuresMixin:
         if built is None:
             self.fail(node, "PS2002", "the lambda body is not lowered")
         name, env, _ = built
-        return node_to_dict(_closure_node(name, env, expect, span))
+        return _closure_node(name, env, expect, span)
 
     def _future_capture_type(self, name: str) -> dict[str, Any] | None:
         """The type of a local the enclosing body binds after this def."""
@@ -452,7 +448,7 @@ class ClosuresMixin:
         self.returned_handles = set()
         self.borrowed_handles = set()
         # boxed:end
-        self.sigs[qname] = (params, ret)
+        tset(self.sigs, qname, (params, ret))
         mark = len(self.caught)
         try:
             lowered = self._body(list(body))
@@ -476,7 +472,7 @@ class ClosuresMixin:
                     "span": span_of(fn, self.filename),
                 }
                 if self.boxed_names:
-                    record["boxed"] = sorted(self.boxed_names)
+                    tset(record, 'boxed', sorted(self.boxed_names))
                 self.nested_fns.append(record)
         except Fence as exc:
             self.caught.append(exc)

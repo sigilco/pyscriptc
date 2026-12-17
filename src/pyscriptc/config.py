@@ -26,6 +26,7 @@ from pyscriptc.configmodel import DEFAULT_LANE as DEFAULT_LANE
 from pyscriptc.configmodel import Config, ConfigError, _as_tuple
 from pyscriptc.configmodel import lane_for as lane_for
 from pyscriptc.typinglevels import LEVELS
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 PEP723_RE = re.compile(r"(?m)^# /// (?P<type>[a-zA-Z0-9-]+)$\s(?P<content>(^#(| .*)$\s)+)^# ///$")
 
@@ -91,14 +92,14 @@ def entry_points(pyproject: Path) -> dict[str, str]:
         data: Dict[str, Any] = _toml(pyproject)
     except ConfigError:
         raise
-    if "project" not in data:
+    if not thas(data, 'project'):
         return {}
-    project: Dict[str, Any] = data["project"]
+    project: Dict[str, Any] = tacc(data, 'project')
     if not isinstance(project, dict):
         raise ConfigError(f"{pyproject}: [project] must be a table")
-    if "scripts" not in project:
+    if not thas(project, 'scripts'):
         return {}
-    scripts: Dict[str, str] = project["scripts"]
+    scripts: Dict[str, str] = tacc(project, 'scripts')
     if not isinstance(scripts, dict):
         raise ConfigError(f"{pyproject}: [project.scripts] must be a table")
     out: dict[str, str] = {}
@@ -120,7 +121,7 @@ def entry_points(pyproject: Path) -> dict[str, str]:
             raise ConfigError(f"{pyproject}: [project.scripts].{name}: {module!r} is not a module path")
         if not re.fullmatch(r"[A-Za-z_]\w*", attr):
             raise ConfigError(f"{pyproject}: [project.scripts].{name}: {attr!r} is not an attribute name")
-        out[name] = target
+        tset(out, name, target)
     return out
 
 
@@ -136,12 +137,12 @@ def project_roots(pyproject: Path) -> tuple[str, ...]:
     data: Dict[str, Any] = _toml(pyproject)
     table: Dict[str, Any] | None = _project_table(data, pyproject)
     roots: list[str] = []
-    if table is not None and "src" in table:
-        probe: str = table["src"]
+    if table is not None and thas(table, 'src'):
+        probe: str = tacc(table, 'src')
         if isinstance(probe, str):
             roots.append(probe)
         else:
-            src_items: list[str] = table["src"]
+            src_items: list[str] = tacc(table, 'src')
             for r in src_items:
                 roots.append(r)
     if not roots:
@@ -230,7 +231,7 @@ def dependency_lanes(dependencies: tuple[str, ...], imports: dict[str, str] | No
     else:
         empty_policy: Dict[str, str] = {}
         policy = empty_policy
-    star: str | None = policy.get("*")
+    star: str | None = tget(policy, '*')
     lanes: dict[str, str] = {}
     for requirement in dependencies:
         dist: str = requirement_name(requirement)
@@ -243,11 +244,11 @@ def dependency_lanes(dependencies: tuple[str, ...], imports: dict[str, str] | No
         if chosen is None and star is not None and star != "compile":
             chosen = star
         if chosen is not None:
-            lanes[requirement] = POLICY_TO_LANE[chosen]
+            tset(lanes, requirement, POLICY_TO_LANE[chosen])
             continue
         verdict = classify(module, distribution=dist)
         lane: str = verdict.lane
-        lanes[requirement] = "native" if lane == "absent" else lane
+        tset(lanes, requirement, "native" if lane == "absent" else lane)
     return lanes
 
 
@@ -338,14 +339,14 @@ def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
             raise ConfigError(f"{_where(table, key)} must be {want}, got {actual}")
         if key in _CHOICES and actual == "str":
             choice_str: str = data[key]
-            if choice_str not in _CHOICES[key]:
+            if not thas(_CHOICES[key], choice_str):
                 choice_names: list[str] = []
                 for choice in _CHOICES[key]:
                     choice_names.append(choice)
                 choice_want = "|".join(choice_names)
                 raise ConfigError(f"{_where(table, key)} must be one of {choice_want}, got {choice_str!r}")
-    if "dependency-source" in data:
-        chosen: str = data["dependency-source"]
+    if thas(data, 'dependency-source'):
+        chosen: str = tacc(data, 'dependency-source')
         if chosen not in DEPENDENCY_SOURCES and not chosen.endswith((".toml", ".txt", ".in", ".lock")):
             raise ConfigError(
                 f"{_where(table, 'dependency-source')} must be one of {'|'.join(DEPENDENCY_SOURCES)} "
@@ -357,15 +358,15 @@ def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
             for item in val_list:
                 if not isinstance(item, str):
                     raise ConfigError(f"{_where(table, key)} must be a list of strings")
-    if "trusted-backends" in data:
-        entries: list[str] = data["trusted-backends"]
+    if thas(data, 'trusted-backends'):
+        entries: list[str] = tacc(data, 'trusted-backends')
         for item in entries:
             if not re.fullmatch(r"[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*)+=[0-9a-f]{64}", item):
                 raise ConfigError(
                     f"{_where(table, 'trusted-backends')} entries must be '<capability>=<sha256>', got {item!r}"
                 )
-    if "imports" in data:
-        imports: Dict[str, Any] = data["imports"]
+    if thas(data, 'imports'):
+        imports: Dict[str, Any] = tacc(data, 'imports')
         for name, lane in imports.items():
             if not isinstance(name, str) or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*|\*", name):
                 raise ConfigError(f"{_where(table, 'imports')}: invalid module name {name!r}")
@@ -379,13 +380,13 @@ def _validate(table: str, data: Dict[str, Any]) -> Dict[str, Any]:
 def _src_list(table: Dict[str, Any]) -> list[str]:
     """The `src` entries of a config table: one string or a list of strings."""
     out: list[str] = []
-    if "src" in table:
-        probe: str = table["src"]
+    if thas(table, 'src'):
+        probe: str = tacc(table, 'src')
         if isinstance(probe, str):
-            one: str = table["src"]
+            one: str = tacc(table, 'src')
             out.append(one)
         else:
-            src: list[str] = table["src"]
+            src: list[str] = tacc(table, 'src')
             for item in src:
                 out.append(item)
     return out
@@ -394,37 +395,37 @@ def _src_list(table: Dict[str, Any]) -> list[str]:
 def _from_table(table: dict[str, Any], origin: Path, source: str) -> Config:
     _validate("tool.pyscriptc" if source == "pyproject.toml" else "pyscriptc", table)
     entry: str | None = None
-    if "entry" in table:
-        entry = table["entry"]
+    if thas(table, 'entry'):
+        entry = tacc(table, 'entry')
     checker: str | None = None
-    if "checker" in table:
-        checker = table["checker"]
+    if thas(table, 'checker'):
+        checker = tacc(table, 'checker')
     driver: str | None = None
-    if "driver" in table:
-        driver = table["driver"]
+    if thas(table, 'driver'):
+        driver = tacc(table, 'driver')
     target: str | None = None
-    if "target" in table:
-        target = table["target"]
+    if thas(table, 'target'):
+        target = tacc(table, 'target')
     fail_on: str | None = None
-    if "fail-on" in table:
-        fail_on = table["fail-on"]
+    if thas(table, 'fail-on'):
+        fail_on = tacc(table, 'fail-on')
     fallback: Dict[str, Any] = {}
-    if "fallback" in table:
-        fallback = table["fallback"]
+    if thas(table, 'fallback'):
+        fallback = tacc(table, 'fallback')
     island: Dict[str, Any] = {}
-    if "island" in table:
-        island = table["island"]
+    if thas(table, 'island'):
+        island = tacc(table, 'island')
         _validate_island("tool.pyscriptc.island" if source == "pyproject.toml" else "pyscriptc.island", island)
     imports: Dict[str, str] = {}
-    if "imports" in table:
-        imports = table["imports"]
+    if thas(table, 'imports'):
+        imports = tacc(table, 'imports')
     typing: Dict[str, Any] = {}
-    if "typing" in table:
-        typing = table["typing"]
+    if thas(table, 'typing'):
+        typing = tacc(table, 'typing')
         _validate_typing("tool.pyscriptc.typing" if source == "pyproject.toml" else "pyscriptc.typing", typing)
     dependency_source: str | None = None
-    if "dependency-source" in table:
-        dependency_source = table["dependency-source"]
+    if thas(table, 'dependency-source'):
+        dependency_source = tacc(table, 'dependency-source')
     return Config(
         origin=origin,
         source=source,
@@ -448,14 +449,14 @@ def _from_table(table: dict[str, Any], origin: Path, source: str) -> Config:
 
 
 def _project_table(data: Dict[str, Any], origin: Path) -> Dict[str, Any] | None:
-    if "tool" not in data:
+    if not thas(data, 'tool'):
         return None
-    tool: Dict[str, Any] = data["tool"]
+    tool: Dict[str, Any] = tacc(data, 'tool')
     if not isinstance(tool, dict):
         raise ConfigError(f"{origin}: [tool] must be a table")
-    if "pyscriptc" not in tool:
+    if not thas(tool, 'pyscriptc'):
         return None
-    table: Dict[str, Any] = tool["pyscriptc"]
+    table: Dict[str, Any] = tacc(tool, 'pyscriptc')
     if not isinstance(table, dict):
         raise ConfigError(f"{origin}: [tool.pyscriptc] must be a table")
     return table
@@ -463,15 +464,15 @@ def _project_table(data: Dict[str, Any], origin: Path) -> Dict[str, Any] | None:
 
 def _deps_of(meta: Dict[str, Any]) -> tuple[str | None, tuple[str, ...]]:
     requires: str | None = None
-    if "requires-python" in meta:
-        req_val: str = meta["requires-python"]
+    if thas(meta, 'requires-python'):
+        req_val: str = tacc(meta, 'requires-python')
         if not isinstance(req_val, str):
             raise ConfigError("PEP 723 `requires-python` must be a string")
         requires = req_val
-    if "dependencies" not in meta:
+    if not thas(meta, 'dependencies'):
         empty_deps: list[str] = []
         return requires, tuple(empty_deps)
-    deps_val: list[str] = meta["dependencies"]
+    deps_val: list[str] = tacc(meta, 'dependencies')
     if not isinstance(deps_val, list):
         raise ConfigError("PEP 723 `dependencies` must be a list of requirement strings")
     deps_list: list[str] = []
@@ -503,8 +504,8 @@ def load_config(source: Path) -> Config:
         candidate = directory / "pyscriptc.toml"
         if candidate.is_file():
             data = _toml(candidate)
-            if "pyscriptc" in data:
-                table: dict[str, Any] = data["pyscriptc"]
+            if thas(data, 'pyscriptc'):
+                table: dict[str, Any] = tacc(data, 'pyscriptc')
             else:
                 table = data
             if not isinstance(table, dict):
@@ -557,15 +558,15 @@ def load_config(source: Path) -> Config:
         merged_imports: dict[str, str] = {}
         if meta_project is not None:
             for k, v in meta_project.imports.items():
-                merged_imports[k] = v
+                tset(merged_imports, k, v)
         for k, v in project.imports.items():
-            merged_imports[k] = v
+            tset(merged_imports, k, v)
         merged_typing: dict[str, Any] = {}
         if meta_project is not None:
             for k, v in meta_project.typing.items():
-                merged_typing[k] = v
+                tset(merged_typing, k, v)
         for k, v in project.typing.items():
-            merged_typing[k] = v
+            tset(merged_typing, k, v)
         empty_paths: tuple[str, ...] = _as_tuple([])
         return Config(
             origin=project.origin,

@@ -35,7 +35,7 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class _CompTargetRenamer(ast.NodeTransformer):
@@ -101,33 +101,31 @@ class _CompTargetRenamer(ast.NodeTransformer):
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> Any:
     """The expression statement node."""
 
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _setitem_node(container: dict[str, Any], index: dict[str, Any], value: dict[str, Any], span: dict[str, Any]) -> Any:
     """The container store node."""
 
-    return node_to_dict(
-        _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
-    )
+    return _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
 
 
 def _setattr_node(obj: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> Any:
     """The attribute write node."""
 
-    return node_to_dict(_ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span)))
+    return _ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span))
 
 
 def _list_empty_node(typ: dict[str, Any], span: dict[str, Any]) -> Any:
     """The empty list display node."""
 
-    return node_to_dict(_ir.list_lit([], _mk_type(typ), _mk_span(span)))
+    return _ir.list_lit([], _mk_type(typ), _mk_span(span))
 
 
 def _const_flag_node(value: bool, span: dict[str, Any]) -> Any:
     """The int constant node one slice-bound `"True"`/`"False"` const spells."""
 
-    return node_to_dict(_ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span)))
+    return _ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span))
 
 
 def _mk_span(span: dict[str, Any]) -> Any:
@@ -155,8 +153,7 @@ def _one_identity_note(name: str, typ: dict[str, Any]) -> str:
 
 def _function_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The call node one dict-IR function callee spells."""
-    return node_to_dict(
-        _ir.call(
+    return _ir.call(
             _ir.function_callee(name),
             [dict_to_node(arg) for arg in args],
             dict_to_type(typ),
@@ -165,7 +162,6 @@ def _function_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], s
             "",
             -1,
         )
-    )
 
 
 class MiscEmitMixin:
@@ -513,16 +509,14 @@ class MiscEmitMixin:
         typ = tacc(obj, "type")
         if _node_kind(obj) != "name":
             temp = self._temp("optattr")
-            self.locals[temp] = typ
+            tset(self.locals, temp, typ)
             self.prelude.append(_assign(temp, obj, span))
             obj = _name(temp, typ, span)
         tag = _attr(obj, "_tag", {"kind": "bool"}, span)
-        cond = node_to_dict(_ir.unary("not", dict_to_node(tag), _ir.t_leaf("bool"), _mk_span(span)))
+        cond = _ir.unary("not", dict_to_node(tag), _ir.t_leaf("bool"), _mk_span(span))
         message = f"'NoneType' object has no attribute '{attr}'"
-        raised = node_to_dict(
-            _ir.raise_stmt("AttributeError", _mk_span(span), -1, dict_to_node(_const_str(message, span)))
-        )
-        self.prelude.append(node_to_dict(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span))))
+        raised = _ir.raise_stmt("AttributeError", _mk_span(span), -1, dict_to_node(_const_str(message, span)))
+        self.prelude.append(_ir.if_stmt(cond, [dict_to_node(raised)], [], _mk_span(span)))
         return _attr(obj, "_val", tacc(typ, "elem"), span)
 
     def _bool_cond_of(self, node: ast.expr, want: dict[str, Any]) -> dict[str, Any]:
@@ -553,11 +547,11 @@ class MiscEmitMixin:
         elem = tacc(first, "type")
         if _type_kind(elem) not in {"int", "str"}:
             self.fail(node, "PS2002", "set elements are int or str")
-        typ = node_to_dict(_ir.t_list(dict_to_type(elem), set_=True))
+        typ = _ir.t_list(dict_to_type(elem), set_=True)
         if expect and tget(expect, "set"):
             self._expect(node, typ, expect, "set")
         dest = self._temp("set")
-        self.locals[dest] = typ
+        tset(self.locals, dest, typ)
         self.prelude.append(_assign(dest, _list_empty_node(typ, span), span))
         self.prelude.extend(self._set_insert_stmts(_name(dest, typ, span), typ, first, span))
         for elt in node.elts[1:]:
@@ -737,7 +731,7 @@ class MiscEmitMixin:
     ) -> dict[str, Any]:
         typ = self._tuple_type([tacc(elem, "type") for elem in elems], node or ast.Pass())
         temp = self._temp("tuple")
-        self.locals[temp] = typ
+        tset(self.locals, temp, typ)
         self.prelude.extend(_tuple_assign(temp, typ, elems, span))
         return _name(temp, typ, span)
 

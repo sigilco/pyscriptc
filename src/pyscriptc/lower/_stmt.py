@@ -56,7 +56,7 @@ from pyscriptc.lower._stmt_b import (
     _is_docstring,  # noqa: F401  # re-exported for lower.__init__ and _classes
 )
 from pyscriptc.tirserde import dict_to_node, node_to_dict  # noqa: F401  # moved-verbatim import
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 if TYPE_CHECKING:
     from pyscriptc.lower import Lowerer  # noqa: F401  # moved-verbatim import
@@ -119,14 +119,14 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         if not any(_stmt_breaks_this_loop(stmt) for stmt in body):
             return None
         flag = self._temp("brk")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         return flag
 
     def _continue_loop_flag(self, body: list[ast.stmt]) -> str | None:
         if not any(_stmt_continues_this_loop(stmt) for stmt in body):
             return None
         flag = self._temp("cont")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         return flag
 
     def _continue_reset(self, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -180,7 +180,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         own_flag = False
         if flag is None:
             flag = self._temp("whl")
-            self.locals[flag] = {"kind": "bool"}
+            tset(self.locals, flag, {"kind": "bool"})
             own_flag = True
         loop = _while_loop(
             _not_bool(flag, span),
@@ -257,7 +257,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # raise a second, misleading PS2002 on top of the real
                 # fence. Bind the annotation's type so the name resolves,
                 # and re-raise the real fence.
-                if not (_maybe_type_kind(typ) == "class" and tget(typ, "name") == "Deque" and "elem" not in typ):
+                if not (_maybe_type_kind(typ) == "class" and tget(typ, "name") == "Deque" and not thas(typ, 'elem')):
                     # A bare `collections.deque` annotation carries no element
                     # type; binding it would send a later `.append` into the
                     # synthetic-method path with no `elem` to check against.
@@ -352,7 +352,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     # annotation; the variable becomes callable-typed.
                     ftype = self._callable_name_type(stmt.value.id)
                     if ftype is not None:
-                        self.locals[target] = ftype
+                        tset(self.locals, target, ftype)
                         value = self._expr(stmt.value, ftype)
                         self._expect(stmt, tacc(value, "type"), ftype, target)
                         return [_assign(target, value, span)]
@@ -398,7 +398,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                         shape = "argparse"
                     if shape:
                         self.prelude = [*saved_prelude, *self.prelude]
-                        self.locals[target] = tacc(value, "type")
+                        tset(self.locals, target, tacc(value, "type"))
                         if shape == "island":
                             self._own_handle(target, tacc(value, "type"))
                         return [_assign(target, value, span)]
@@ -423,7 +423,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # single element type binds the name.
                 accumulated = self._infer_accumulated_type(stmt)
                 if accumulated is not None:
-                    self.locals[target] = accumulated
+                    tset(self.locals, target, accumulated)
                     value = self._expr(stmt.value, accumulated)
                     self._expect(stmt, tacc(value, "type"), accumulated, target)
                     dropped = self._rebind_handle(target, accumulated, stmt.value, span)
@@ -446,7 +446,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     # fence stands.
                     inferred = self._infer_widened_none_type(stmt, target)
                 if inferred is not None and _type_kind(inferred) != "none":
-                    self.locals[target] = inferred
+                    tset(self.locals, target, inferred)
                     value = self._expr(stmt.value, inferred)
                     self._expect(stmt, tacc(value, "type"), inferred, target)
                     dropped = self._rebind_handle(target, inferred, stmt.value, span)
@@ -581,11 +581,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             if stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None):
                 if tget(ret, "optional"):
                     return [
-                        node_to_dict(_ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span)))
+                        _ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span))
                     ]
                 if _type_kind(ret) != "none":
                     self.fail(stmt, "PS1003", "bare return is None, and this function does not return None")
-                return [node_to_dict(_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span)))]
+                return [_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span))]
             value = self._expr(stmt.value, ret)
             # The return site checks strictly (issue #1243): the signature
             # already decided whether the body proves one concrete
@@ -605,7 +605,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             # exit must not free it too (issue #224).
             if _node_kind(value) == "name" and is_handle_type(tacc(value, "type")):
                 self.returned_handles.add(tacc(value, "id"))
-            return [node_to_dict(_ir.return_stmt(dict_to_node(value), _mk_span_of(span)))]
+            return [_ir.return_stmt(dict_to_node(value), _mk_span_of(span))]
         if isinstance(stmt, ast.Expr):
             return [_expr_wrap(self._expr(stmt.value), span)]
         if isinstance(stmt, ast.Raise):
@@ -650,8 +650,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         raise AssertionError("unreachable")
 
     def _current_method(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        if self.function and "." in self.function:
+        if self.function and thas(self.function, '.'):
             class_name, method = self.function.split(".", 1)
-            return tacc(self.classes[class_name], "methods")[method]
+            return tacc(tacc(self.classes[class_name], "methods"), method)
         self.fail(ast.Pass(), "PS2002", "return is outside a function")
         raise AssertionError("unreachable")

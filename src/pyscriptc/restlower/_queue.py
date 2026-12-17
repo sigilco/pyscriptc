@@ -110,7 +110,7 @@ def _queue_call(
         maxsize = _const_number(lo, node.args[0], f"queue.{attr} maxsize")
     if maxsize < 0:
         lo.fail(node, "PS1003", f"queue.{attr} maxsize is a non-negative int")
-    if expect is None or _type_name(expect) != "Queue" or "elem" not in expect:
+    if expect is None or _type_name(expect) != "Queue" or not thas(expect, 'elem'):
         lo.fail(node, "PS1001", f"queue.{attr}() needs a queue annotation")
     elem = tacc(expect, "elem")
     if _type_kind(elem) == "bool":
@@ -237,6 +237,6 @@ def _get_call(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str,
         lo.fail(node, "PS1003", "'block' must be true when a timeout is given")
     wait = _const_int(0, span) if not block else _timeout_nanos(lo, timeout, span)
     typ = _node_type(receiver)
-    if "elem" not in typ:
+    if not thas(typ, 'elem'):
         lo.fail(node, "PS2002", "this queue has no element type")
     return lo._abi_call("queue", "get", [receiver, wait], tacc(typ, "elem"), "ps_queue_get", span)

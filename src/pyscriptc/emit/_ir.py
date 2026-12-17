@@ -24,7 +24,7 @@ from typing import Any
 
 from pyscriptc.errors import FitError, IRError
 from pyscriptc.ir import fits_i64
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _kind(typ: dict[str, Any]) -> str:
@@ -80,7 +80,7 @@ def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     kind (a handler record, an outline env entry). Optional-shape dispatch
     reads the node through this accessor instead of the raw dict key."""
 
-    if "kind" not in node:
+    if not thas(node, 'kind'):
         return None
     kind: str = tacc(node, "kind")
     return kind
@@ -91,7 +91,7 @@ def _maybe_node_type_kind(node: dict[str, Any]) -> str | None:
     when the node has no type record. Optional-shape dispatch reads the
     node's type through this accessor instead of the raw nested dict key."""
 
-    if "type" not in node:
+    if not thas(node, 'type'):
         return None
     typ: dict[str, Any] = tacc(node, "type")
     return _kind(typ)
@@ -123,7 +123,7 @@ def _node_target_node(node: dict[str, Any]) -> dict[str, Any]:
 def _node_args(node: dict[str, Any]) -> list[dict[str, Any]]:
     """The argument records of a call node, or [] when the node omits them."""
 
-    if "args" not in node:
+    if not thas(node, 'args'):
         return []
     args: list[dict[str, Any]] = tacc(node, "args")
     return args
@@ -153,7 +153,7 @@ def _node_right(node: dict[str, Any]) -> dict[str, Any]:
 def _node_elems(node: dict[str, Any]) -> list[dict[str, Any]]:
     """The element expressions of a list node, or [] when it omits them."""
 
-    if "elems" not in node:
+    if not thas(node, 'elems'):
         return []
     elems: list[dict[str, Any]] = tacc(node, "elems")
     return elems
@@ -162,7 +162,7 @@ def _node_elems(node: dict[str, Any]) -> list[dict[str, Any]]:
 def _node_pairs(node: dict[str, Any]) -> list[dict[str, Any]]:
     """The key/value pair records of a dict node, or [] when it omits them."""
 
-    if "pairs" not in node:
+    if not thas(node, 'pairs'):
         return []
     pairs: list[dict[str, Any]] = tacc(node, "pairs")
     return pairs
@@ -206,7 +206,7 @@ def _node_needle(node: dict[str, Any]) -> dict[str, Any]:
 def _node_negated(node: dict[str, Any]) -> bool:
     """Whether a contains node spells the negated (`not in`) form."""
 
-    if "negated" not in node:
+    if not thas(node, 'negated'):
         return False
     negated: bool = tacc(node, "negated")
     return negated
@@ -243,7 +243,7 @@ def _node_thread_stub(node: dict[str, Any]) -> dict[str, Any]:
 def _node_env(node: dict[str, Any]) -> list[dict[str, Any]]:
     """The env entries of a closure node, or [] when it omits them."""
 
-    if "env" not in node:
+    if not thas(node, 'env'):
         return []
     env: list[dict[str, Any]] = tacc(node, "env")
     return env
@@ -274,7 +274,7 @@ def _env_item_init(item: dict[str, Any]) -> dict[str, Any] | None:
     """The boxed initializer of a closure env entry, or None when the entry
     names a local instead (`name` carries it)."""
 
-    if "init" not in item:
+    if not thas(item, 'init'):
         return None
     init: dict[str, Any] = tacc(item, "init")
     return init
@@ -458,9 +458,9 @@ def _class_fields(cls: dict[str, Any]) -> list[dict[str, Any]]:
 def _opt_record(record: dict[str, Any], key: str) -> dict[str, Any] | None:
     """A record-valued field of a record, or None when the record omits it."""
 
-    if key not in record:
+    if not thas(record, key):
         return None
-    value: dict[str, Any] = record[key]
+    value: dict[str, Any] = tacc(record, key)
     return value
 
 
@@ -468,7 +468,7 @@ def _record(record: dict[str, Any], key: str) -> dict[str, Any]:
     """A record-valued field of a record, required: the read raises on an
     absent key, like the raw subscript it replaces."""
 
-    value: dict[str, Any] = record[key]
+    value: dict[str, Any] = tacc(record, key)
     return value
 
 
@@ -477,7 +477,7 @@ def _mark_fmt(typ: dict[str, Any]) -> dict[str, Any]:
     `fmt` marker set."""
 
     merged: dict[str, Any] = dict(typ)
-    merged["fmt"] = 1
+    tset(merged, 'fmt', 1)
     return merged
 
 
@@ -548,7 +548,7 @@ def _opt_node_code(node: dict[str, Any]) -> int | None:
     """The numeric exception code a raise or excmake node carries, or None
     when the node names the class instead."""
 
-    if "code" not in node:
+    if not thas(node, 'code'):
         return None
     code: int = tacc(node, "code")
     return code
@@ -557,7 +557,7 @@ def _opt_node_code(node: dict[str, Any]) -> int | None:
 def _opt_node_message(node: dict[str, Any]) -> dict[str, Any] | None:
     """The message expression a raise or excmake node carries, or None."""
 
-    if "message" not in node:
+    if not thas(node, 'message'):
         return None
     message: dict[str, Any] = tacc(node, "message")
     return message
@@ -566,7 +566,7 @@ def _opt_node_message(node: dict[str, Any]) -> dict[str, Any] | None:
 def _opt_node_cause(node: dict[str, Any]) -> dict[str, Any] | None:
     """The cause expression a `raise ... from` node carries, or None."""
 
-    if "cause" not in node:
+    if not thas(node, 'cause'):
         return None
     cause: dict[str, Any] = tacc(node, "cause")
     return cause
@@ -575,7 +575,7 @@ def _opt_node_cause(node: dict[str, Any]) -> dict[str, Any] | None:
 def _opt_excslot(node: dict[str, Any]) -> str | None:
     """The bound-exception slot a raise or except handler carries, or None."""
 
-    if "excslot" not in node:
+    if not thas(node, 'excslot'):
         return None
     slot: str = tacc(node, "excslot")
     return slot
@@ -591,7 +591,7 @@ def _handler_exc(handler: dict[str, Any]) -> list[str]:
 def _handler_codes(handler: dict[str, Any]) -> list[int]:
     """The numeric exception codes an except-handler record matches, or []."""
 
-    if "codes" not in handler:
+    if not thas(handler, 'codes'):
         return []
     codes: list[int] = tacc(handler, "codes")
     return codes
@@ -639,7 +639,7 @@ def _map_value_type(typ: dict[str, Any]) -> dict[str, Any]:
 
 def _is_optional(typ: dict[str, Any]) -> bool:
     """Whether a type record is the optional wrapper (`T | None`)."""
-    if "optional" not in typ:
+    if not thas(typ, 'optional'):
         return False
     optional: bool = tacc(typ, "optional")
     return optional
@@ -647,16 +647,16 @@ def _is_optional(typ: dict[str, Any]) -> bool:
 
 def _opt_str_or_none(expr: dict[str, Any], key: str) -> str | None:
     """An optional string key of an expression record, or None when absent."""
-    if key not in expr:
+    if not thas(expr, key):
         return None
-    value: str = expr[key]
+    value: str = tacc(expr, key)
     return value
 
 
 def _opt_node_sep(node: dict[str, Any]) -> dict[str, Any] | None:
     """The `sep=` expression a print call carries, or None when absent."""
 
-    if "sep" not in node:
+    if not thas(node, 'sep'):
         return None
     sep: dict[str, Any] = tacc(node, "sep")
     return sep
@@ -665,7 +665,7 @@ def _opt_node_sep(node: dict[str, Any]) -> dict[str, Any] | None:
 def _opt_node_end(node: dict[str, Any]) -> dict[str, Any] | None:
     """The `end=` expression a print call carries, or None when absent."""
 
-    if "end" not in node:
+    if not thas(node, 'end'):
         return None
     end: dict[str, Any] = tacc(node, "end")
     return end
@@ -687,7 +687,7 @@ def standalone_entry(module: dict[str, Any]) -> dict[str, Any] | None:
 def _opt_module_fallback(module: dict[str, Any]) -> dict[str, Any] | None:
     """The boxed fallback record a module carries, or None when native."""
 
-    if "fallback" not in module:
+    if not thas(module, 'fallback'):
         return None
     fallback: dict[str, Any] = tacc(module, "fallback")
     return fallback
@@ -726,13 +726,13 @@ def _span_of(record: dict[str, Any]) -> dict[str, Any]:
 def _none_type() -> dict[str, Any]:
     """The `none` type record: the return type of a function that returns nothing."""
     typ: dict[str, Any] = {}
-    typ["kind"] = "none"
+    tset(typ, 'kind', "none")
     return typ
 
 
 def _opt_span(record: dict[str, Any]) -> dict[str, Any] | None:
     """The span of a statement or expression, or None when it carries none."""
-    if "span" not in record:
+    if not thas(record, 'span'):
         return None
     span: dict[str, Any] = tacc(record, "span")
     return span
@@ -740,7 +740,7 @@ def _opt_span(record: dict[str, Any]) -> dict[str, Any] | None:
 
 def _opt_default(record: dict[str, Any]) -> dict[str, Any] | None:
     """The default-value expression of a parameter, or None."""
-    if "default" not in record:
+    if not thas(record, 'default'):
         return None
     default: dict[str, Any] = tacc(record, "default")
     return default
@@ -748,56 +748,56 @@ def _opt_default(record: dict[str, Any]) -> dict[str, Any] | None:
 
 def _opt_int(record: dict[str, Any], key: str, default: int) -> int:
     """An int field of a record, or `default` when the record omits it."""
-    if key not in record:
+    if not thas(record, key):
         return default
-    count: int = record[key]
+    count: int = tacc(record, key)
     return count
 
 
 def _opt_str(record: dict[str, Any], key: str) -> str:
     """A str field of a record, or "" when the record omits it."""
-    if key not in record:
+    if not thas(record, key):
         return ""
-    name: str = record[key]
+    name: str = tacc(record, key)
     return name
 
 
 def _flag_of(record: dict[str, Any], key: str) -> bool:
     """A boolean marker field (`island`, `handle`, `exception`), or False when absent."""
-    if key not in record:
+    if not thas(record, key):
         return False
-    flag: bool = record[key]
+    flag: bool = tacc(record, key)
     return flag
 
 
 def _has(record: dict[str, Any], key: str) -> bool:
     """Whether a record carries a key at all (`env`, `stub`, `name`, ...)."""
-    if key in record:
+    if thas(record, key):
         return True
     return False
 
 
 def _items(record: dict[str, Any], key: str) -> list[dict[str, Any]]:
     """A list of record fields (`params`, `locals`, `env`, `globals`, `classes`), or [] when absent."""
-    if key not in record:
+    if not thas(record, key):
         return []
-    items: list[dict[str, Any]] = record[key]
+    items: list[dict[str, Any]] = tacc(record, key)
     return items
 
 
 def _name_list(record: dict[str, Any], key: str) -> list[str]:
     """A list-of-str field (`boxed`, `fences` names), or [] when absent."""
-    if key not in record:
+    if not thas(record, key):
         return []
-    names: list[str] = record[key]
+    names: list[str] = tacc(record, key)
     return names
 
 
 def _str_map(record: dict[str, Any], key: str) -> dict[str, str]:
     """A str-to-str map field (`islandGlobals`), or {} when absent."""
-    if key not in record:
+    if not thas(record, key):
         return {}
-    entries: dict[str, str] = record[key]
+    entries: dict[str, str] = tacc(record, key)
     return entries
 
 
@@ -805,8 +805,8 @@ def _entry_span(module: dict[str, Any]) -> dict[str, Any]:
     """The synthetic span of a process entry point: the module source at line 1."""
     source: str = tacc(module, "sourceFile")
     span: dict[str, Any] = {}
-    span["file"] = source
-    span["line"] = 1
+    tset(span, 'file', source)
+    tset(span, 'line', 1)
     return span
 
 

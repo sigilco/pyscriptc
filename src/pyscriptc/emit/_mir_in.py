@@ -36,7 +36,7 @@ from typing import Any, Dict
 from pyscriptc.log import emit_event
 from pyscriptc.mir import MirFunction, MirModule
 from pyscriptc.mirlower import lower_module, supported_expr, supported_fn, supported_stmt, supported_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The reason walk's child tables, the same keys `scripts/mir_coverage.py`
 # used before the walk moved here. Lists iterate and the frozenset is the
@@ -68,13 +68,13 @@ def _expr_label(expr: Dict[str, Any]) -> str:
 def _expr_reason(expr: Dict[str, Any]) -> str:
     """The innermost rejected node under an expression `supported_expr` rejects."""
     for key in _EXPR_CHILDREN:
-        if key not in expr:
+        if not thas(expr, key):
             continue
-        raw: Dict[str, Any] | None = expr[key]
+        raw: Dict[str, Any] | None = tacc(expr, key)
         if raw is None:
             continue
         child: Dict[str, Any] = raw
-        if "kind" not in child:
+        if not thas(child, 'kind'):
             continue
         if not supported_expr(child):
             return _expr_reason(child)
@@ -84,13 +84,13 @@ def _expr_reason(expr: Dict[str, Any]) -> str:
 def _stmt_reason(stmt: Dict[str, Any]) -> str:
     """The innermost rejected node under a statement `supported_stmt` rejects."""
     for key in _STMT_EXPRS:
-        if key not in stmt:
+        if not thas(stmt, key):
             continue
-        raw: Dict[str, Any] | None = stmt[key]
+        raw: Dict[str, Any] | None = tacc(stmt, key)
         if raw is None:
             continue
         child: Dict[str, Any] = raw
-        if "kind" not in child:
+        if not thas(child, 'kind'):
             continue
         none_typed = False
         if thas(child, "type"):
@@ -107,9 +107,9 @@ def _stmt_reason(stmt: Dict[str, Any]) -> str:
         if not supported_expr(child):
             return _expr_reason(child)
     for key in _STMT_BODIES:
-        if key not in stmt:
+        if not thas(stmt, key):
             continue
-        body: list[Dict[str, Any] | None] = stmt[key]
+        body: list[Dict[str, Any] | None] = tacc(stmt, key)
         for item in body:
             if item is None:
                 continue
@@ -137,7 +137,7 @@ def out_of_slice_reason(fn: Dict[str, Any]) -> str | None:
     if rtk != "none" and not supported_type(rt):
         return f"return:{rtk}"
     for key, label, allow_none in (("params", "param", False), ("locals", "local", True)):
-        entries: list[Dict[str, Any]] = fn[key]
+        entries: list[Dict[str, Any]] = tacc(fn, key)
         for entry in entries:
             typ: Dict[str, Any] = tacc(entry, "type")
             kind: str = tacc(typ, "kind")
@@ -202,7 +202,7 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
         record = _fallback_record(ir_fn, source_file)
         fname: str = tacc(record, "function")
         names.append(fname)
-        record_by_name[fname] = record
+        tset(record_by_name, fname, record)
     # One module per plan, so module-then-function order is function order.
     # `sorted(key=)` does not lower on record elements; sorting the names
     # and looking each record back up keeps the same order fence-free.
@@ -212,11 +212,11 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
         fallbacks.append(rec)
     lowered: int = len(mir.functions)
     plan: Dict[str, Any] = {}
-    plan["mir"] = mir
-    plan["fallbacks"] = fallbacks
-    plan["lowered"] = lowered
-    plan["source_file"] = source_file
-    _LAST_PLAN["plan"] = plan
+    tset(plan, 'mir', mir)
+    tset(plan, 'fallbacks', fallbacks)
+    tset(plan, 'lowered', lowered)
+    tset(plan, 'source_file', source_file)
+    tset(_LAST_PLAN, 'plan', plan)
     _log_plan(lowered, fallbacks)
     return plan
 
@@ -233,13 +233,13 @@ def _log_plan(lowered: int, fallbacks: list[Dict[str, Any]]) -> None:
     for record in fallbacks:
         reason: str = tacc(record, "reason")
         if reason in reasons:
-            reasons[reason] = reasons[reason] + 1
+            tset(reasons, reason, reasons[reason] + 1)
         else:
-            reasons[reason] = 1
+            tset(reasons, reason, 1)
     payload: Dict[str, Any] = {}
-    payload["lowered"] = lowered
-    payload["adapter"] = len(fallbacks)
-    payload["reasons"] = reasons
+    tset(payload, 'lowered', lowered)
+    tset(payload, 'adapter', len(fallbacks))
+    tset(payload, 'reasons', reasons)
     emit_event("info", "emit.mir", payload)
     for record in fallbacks:
         emit_event("debug", "emit.mir.adapter", record)
@@ -252,7 +252,7 @@ _LAST_PLAN: Dict[str, Any] = {}
 
 def last_plan() -> Dict[str, Any] | None:
     """The plan the most recent `plan_module` call recorded, or None."""
-    if "plan" not in _LAST_PLAN:
+    if not thas(_LAST_PLAN, 'plan'):
         return None
     plan: Dict[str, Any] = tacc(_LAST_PLAN, "plan")
     return plan

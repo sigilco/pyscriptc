@@ -80,7 +80,7 @@ from pyscriptc.stdlib_queue import (
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
 from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 _INT_BIN = {
     ast.Add: "+",
@@ -135,7 +135,7 @@ def _binary_node(
     op: str, left: dict[str, Any], right: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The binary operation node."""
-    return node_to_dict(_ir.binary(op, dict_to_node(left), dict_to_node(right), _mk_type(typ), _mk_span(span)))
+    return _ir.binary(op, dict_to_node(left), dict_to_node(right), _mk_type(typ), _mk_span(span))
 
 
 def _call_node(
@@ -147,8 +147,7 @@ def _call_node(
     format_style: str = "",
 ) -> dict[str, Any]:
     """The call node one dict-IR call spells."""
-    return node_to_dict(
-        _ir.call(
+    return _ir.call(
             dict_to_node(callee),
             [dict_to_node(arg) for arg in args],
             _mk_type(typ),
@@ -157,7 +156,6 @@ def _call_node(
             format_style,
             -1,
         )
-    )
 
 
 def _builtin_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -179,26 +177,24 @@ def _value_call(
 
 def _closure_node(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The closure node with the empty environment."""
-    return node_to_dict(_ir.closure(name, [], _mk_type(typ), _mk_span(span)))
+    return _ir.closure(name, [], _mk_type(typ), _mk_span(span))
 
 
 def _setattr_node(obj: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The attribute write node."""
-    return node_to_dict(_ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span)))
+    return _ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span))
 
 
 def _setitem_node(
     container: dict[str, Any], index: dict[str, Any], value: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The container store node."""
-    return node_to_dict(
-        _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
-    )
+    return _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(value), _mk_span(span))
 
 
 def _name_node(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The local read node."""
-    return node_to_dict(_ir.name_expr(name, _mk_type(typ), _mk_span(span)))
+    return _ir.name_expr(name, _mk_type(typ), _mk_span(span))
 
 
 def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -211,18 +207,16 @@ def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str,
 
 def _dict_node(pairs: list[Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The dict display node; a pair is the `{"key": .., "value": ..}` dict."""
-    return node_to_dict(
-        _ir.dict_lit(
+    return _ir.dict_lit(
             [_ir.Pair(dict_to_node(tacc(pair, "key")), dict_to_node(tacc(pair, "value"))) for pair in pairs],
             _mk_type(typ),
             _mk_span(span),
         )
-    )
 
 
 def _raise_node(exc: str, span: dict[str, Any]) -> dict[str, Any]:
     """The bare raise node with no message."""
-    return node_to_dict(_ir.raise_stmt(exc, _mk_span(span), -1))
+    return _ir.raise_stmt(exc, _mk_span(span), -1)
 
 
 def _percent_conversions(fmt: dict[str, Any]) -> list[str] | None:
@@ -311,7 +305,7 @@ class ExprMixin(ExprCompareMixin):
         not an arm of the sum (the JSON codec has no bytes), so it keeps
         its PS2002 fence through the regular path.
         """
-        typ = node_to_dict(_ir.t_leaf("dynval"))
+        typ = _ir.t_leaf("dynval")
         kind = _type_kind(tacc(value, "type"))
         symbol = {
             "none": "ps_dyn_new_none",
@@ -426,7 +420,7 @@ class ExprMixin(ExprCompareMixin):
         """
         field_type = tacc(tacc(self.classes[tacc(typ, "name")], "fields")[1], "type")
         dest = self._temp("union")
-        self.locals[dest] = typ
+        tset(self.locals, dest, typ)
         made = _class_call(tacc(typ, "name"), [], typ, span)
         self.prelude.append(_assign_node(dest, made, span))
         box = _name_node(dest, typ, span)
@@ -443,7 +437,7 @@ class ExprMixin(ExprCompareMixin):
         if value is not None and tacc(tacc(value, "type"), "kind") == "none":
             value = None
         dest = self._temp("opt")
-        self.locals[dest] = typ
+        tset(self.locals, dest, typ)
         made = _class_call(tacc(typ, "name"), [], typ, span)
         self.prelude.append(_assign_node(dest, made, span))
         box = _name_node(dest, typ, span)
@@ -463,7 +457,7 @@ class ExprMixin(ExprCompareMixin):
             return tag
         val = _attr_node(expr, "_val", tacc(typ, "elem"), span)
         res = self._temp("optcond")
-        self.locals[res] = {"kind": "bool"}
+        tset(self.locals, res, {"kind": "bool"})
         self.prelude.append(_assign_node(res, tag, span))
         retag = _attr_node(expr, "_tag", {"kind": "bool"}, span)
         inner = self._truthy(val, span)
@@ -536,7 +530,7 @@ class ExprMixin(ExprCompareMixin):
         typ = tacc(value, "type")
         existing = self.locals.get(name)
         if existing is None:
-            self.locals[name] = typ
+            tset(self.locals, name, typ)
         elif not types_equal(existing, typ):
             self.fail(node, "PS1003", f"{name} is {_show(existing)}, and the walrus value is {_show(typ)}")
         self.prelude.append(_assign(name, value, span))
@@ -819,7 +813,7 @@ class ExprMixin(ExprCompareMixin):
             # augmented-assign path never reaches here.
             typ = tacc(left, "type")
             acc = self._temp("dictunion")
-            self.locals[acc] = typ
+            tset(self.locals, acc, typ)
             self.prelude.append(_assign(acc, _dict_node([], typ, span), span))
             for source in (left, right):
                 call = self._abi_call(
@@ -913,7 +907,7 @@ class ExprMixin(ExprCompareMixin):
         acc = self._temp("powa")
         idx = self._temp("powi")
         for name in (base, exp, acc, idx):
-            self.locals[name] = int_t
+            tset(self.locals, name, int_t)
         base_n = _name(base, int_t, span)
         exp_n = _name(exp, int_t, span)
         acc_n = _name(acc, int_t, span)
@@ -1024,7 +1018,7 @@ class ExprMixin(ExprCompareMixin):
         if expect and tacc(expect, "kind") == "list":
             self._expect(node, typ, expect, "list")
         acc = self._temp("star")
-        self.locals[acc] = typ
+        tset(self.locals, acc, typ)
         self.prelude.append(_assign(acc, _list_node([], typ, span), span))
         for elt in node.elts:
             if isinstance(elt, ast.Starred):
@@ -1087,7 +1081,7 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", "dict keys are int or str")
         typ = {"kind": "dict", "key": key_t, "value": val_t}
         acc = self._temp("dictunpack")
-        self.locals[acc] = typ
+        tset(self.locals, acc, typ)
         self.prelude.append(_assign(acc, _dict_node([], typ, span), span))
         for key, value in entries:
             if key is None:
@@ -1106,14 +1100,12 @@ class ExprMixin(ExprCompareMixin):
                 self._expect(node, tacc(key, "type"), key_t, "dict")
                 self._expect(node, tacc(value, "type"), val_t, "dict")
                 self.prelude.append(
-                    node_to_dict(
-                        _ir.setitem_stmt(
+                    _ir.setitem_stmt(
                             dict_to_node(_name_node(acc, typ, span)),
                             dict_to_node(key),
                             dict_to_node(value),
                             _mk_span(span),
                         )
-                    )
                 )
         return _name_node(acc, typ, span)
 
@@ -1227,7 +1219,7 @@ class ExprMixin(ExprCompareMixin):
         elif kind == "class" and tget(tacc(value, "type"), "name") == "Deque":
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a deque index is int")
-            if "elem" not in tacc(value, "type"):
+            if not thas(tacc(value, "type"), 'elem'):
                 self.fail(node, "PS2002", "this deque has no element type")
             result = tacc(tacc(value, "type"), "elem")
         else:
@@ -1277,9 +1269,9 @@ class ExprMixin(ExprCompareMixin):
         d_t = self._temp("dfd").replace(".", "_")
         k_t = self._temp("dfk").replace(".", "_")
         v_t = self._temp("dfv").replace(".", "_")
-        self.locals[d_t] = dtyp
-        self.locals[k_t] = key_t
-        self.locals[v_t] = val_t
+        tset(self.locals, d_t, dtyp)
+        tset(self.locals, k_t, key_t)
+        tset(self.locals, v_t, val_t)
         for t, v in ((d_t, value), (k_t, index)):
             self.prelude.append(_assign_node(t, v, span))
         getitem = _subscript_node(_name(d_t, dtyp, span), _name(k_t, key_t, span), val_t, span)
@@ -1363,7 +1355,7 @@ class ExprMixin(ExprCompareMixin):
                 return self._abi_call(module, member, [], type_to_dict(typ), symbol, span)
             if (module == "math" and member in MATH_FUNCTIONS) or wave_function(module, member) is not None:
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")
-            if member in SPECIAL_FUNCTIONS.get(module, frozenset()) or member_callable(module, member):
+            if thas(SPECIAL_FUNCTIONS.get(module, frozenset()), member) or member_callable(module, member):
                 self.fail(node, "PS2002", f"{dotted} is a function and is not a value")
             manifest = self._ffi_module(module)
             if manifest is not None:
@@ -1533,7 +1525,7 @@ class ExprMixin(ExprCompareMixin):
         if tacc(typ, "kind") not in _TRUTHY | {"bool", "float"}:
             self.fail(node, "PS2004", f"and/or on {tacc(typ, "kind")} is not lowered")
         temp = self._temp("boolop")
-        self.locals[temp] = typ
+        tset(self.locals, temp, typ)
         self.prelude.append(_assign_node(temp, first, span))
         proven: set[str] = set()
         dyn_proven: dict[str, dict[str, Any]] = {}
@@ -1546,7 +1538,7 @@ class ExprMixin(ExprCompareMixin):
                     if name in dyn_proven and not types_equal(dyn_proven[name], arm):
                         dyn_proven.pop(name)
                         continue
-                    dyn_proven[name] = arm
+                    tset(dyn_proven, name, arm)
             saved = self.prelude
             self.prelude = []
             right = self._narrowed_dyn(
@@ -1578,7 +1570,7 @@ class ExprMixin(ExprCompareMixin):
                     )
                 if tacc(typ, "kind") != "bool":
                     bool_temp = self._temp("cond")
-                    self.locals[bool_temp] = {"kind": "bool"}
+                    tset(self.locals, bool_temp, {"kind": "bool"})
                     self.prelude.append(_assign_node(bool_temp, self._truthy(_name(temp, typ, span), span), span))
                     temp = bool_temp
                     typ = {"kind": "bool"}
@@ -1671,7 +1663,7 @@ class ExprMixin(ExprCompareMixin):
             self.prelude.append(_if_node(cond, then_body, else_body, span))
             return _const_none(span)
         temp = self._temp("ifexp")
-        self.locals[temp] = typ
+        tset(self.locals, temp, typ)
         then_body.append(_assign_node(temp, body, span))
         else_body.append(_assign_node(temp, orelse, span))
         self.prelude.append(_if_node(cond, then_body, else_body, span))
@@ -1700,7 +1692,7 @@ class ExprMixin(ExprCompareMixin):
         elem = tacc(o_typ, "elem")
         bool_t = {"kind": "bool"}
         o = self._temp("opt")
-        self.locals[o] = o_typ
+        tset(self.locals, o, o_typ)
         self.prelude.append(_assign_node(o, first, span))
         oname = _name(o, o_typ, span)
         cond = self._opt_truthy(oname, span)
@@ -1719,7 +1711,7 @@ class ExprMixin(ExprCompareMixin):
                 right_pre = self.prelude
                 self.prelude = saved
             res = self._temp("opt")
-            self.locals[res] = o_typ
+            tset(self.locals, res, o_typ)
             self.prelude.append(_assign_node(res, oname, span))
             if not op_and:
                 cond = _unary_node("not", cond, bool_t, span)
@@ -1734,11 +1726,11 @@ class ExprMixin(ExprCompareMixin):
             boxed = self._opt_box(right, o_typ, span)
             then_body = self.prelude
             self.prelude = saved
-            self.locals[res] = o_typ
+            tset(self.locals, res, o_typ)
             self.prelude.append(_assign_node(res, oname, span))
             self.prelude.append(_if_node(cond, [*then_body, _assign_node(res, boxed, span)], [], span))
             return _name(res, o_typ, span)
-        self.locals[res] = elem
+        tset(self.locals, res, elem)
         val = _attr(oname, "_val", elem, span)
         self.prelude.append(
             _if_node(cond, [_assign_node(res, val, span)], [*right_pre, _assign_node(res, right, span)], span)
@@ -1784,7 +1776,7 @@ class ExprMixin(ExprCompareMixin):
             self.fail(value, "PS2002", "f-strings are not lowered")
         fmt = _const_of("".join(template), "str", span)
         expr = self._abi_call("builtins", "format", [fmt, *args], {"kind": "str"}, "ps_str_format", span)
-        expr["format_style"] = "dot"
+        tset(expr, 'format_style', "dot")
         return expr
 
     def _fstring_field(self, value: ast.FormattedValue, args: list[dict[str, Any]]) -> str:
@@ -1919,8 +1911,8 @@ class ExprMixin(ExprCompareMixin):
         if tget(tacc(arg, "type"), "island") and isinstance(tget(arg, "island_fn"), dict):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
-            arg["type"] = want
-            tacc(arg, "island_fn")["want"] = want
+            tset(arg, 'type', want)
+            tset(tacc(arg, "island_fn"), 'want', want)
             return arg
         # boxed:end
         if kind == "list":
@@ -2001,8 +1993,8 @@ class ExprMixin(ExprCompareMixin):
         if tget(tacc(expr, "type"), "island") and isinstance(tget(expr, "island_fn"), dict):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
-            expr["type"] = want
-            tacc(expr, "island_fn")["want"] = want
+            tset(expr, 'type', want)
+            tset(tacc(expr, "island_fn"), 'want', want)
             return expr
         # boxed:end
         if kind in {"list", "dict"}:
@@ -2034,7 +2026,7 @@ class ExprMixin(ExprCompareMixin):
                 # renders it in one shot.
                 fmt = _const_str("%r", span)
                 out = self._abi_call("builtins", "format", [fmt, expr], {"kind": "str"}, "ps_str_format", span)
-                out["format_style"] = "percent"
+                tset(out, 'format_style', "percent")
                 return out
         self.fail(node, "PS2002", f"formatting {_show(tacc(expr, "type"))} is not lowered")
         raise AssertionError("unreachable")
@@ -2095,7 +2087,7 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(node, "PS2004", f"% formatting of {_show(tacc(arg, "type"))} is not lowered")
             args.append(arg)
         expr = self._abi_call("builtins", "format", args, {"kind": "str"}, "ps_str_format", span)
-        expr["format_style"] = style
+        tset(expr, 'format_style', style)
         return expr
 
     def _slice(self, node: ast.Subscript, span: dict[str, Any]) -> dict[str, Any]:
@@ -2159,7 +2151,7 @@ class ExprMixin(ExprCompareMixin):
         if tacc(expr, "kind") in {"const", "name"}:
             return expr
         temp = self._temp("sl")
-        self.locals[temp] = {"kind": "int"}
+        tset(self.locals, temp, {"kind": "int"})
         self.prelude.append(_assign_node(temp, expr, span))
         return _name(temp, {"kind": "int"}, span)
 

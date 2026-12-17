@@ -15,7 +15,7 @@ from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def _mk_span(span: dict[str, Any]) -> Any:
@@ -33,7 +33,7 @@ def _mk_type(typ: dict[str, Any]) -> Any:
 def _type_rt(typ: dict[str, Any]) -> dict[str, Any]:
     """The exact type dict one dict-IR type spells, through the T record."""
 
-    return node_to_dict(dict_to_type(typ))
+    return dict_to_type(typ)
 
 
 def _type_kind(typ: dict[str, Any]) -> str:
@@ -50,7 +50,7 @@ def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     kind. Optional-shape dispatch reads the record through this accessor
     instead of the raw dict key."""
 
-    if "kind" not in typ:
+    if not thas(typ, 'kind'):
         return None
     kind: str = tacc(typ, "kind")
     return kind
@@ -70,7 +70,7 @@ def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     kind. Optional-shape dispatch reads the node through this accessor
     instead of the raw dict key."""
 
-    if "kind" not in node:
+    if not thas(node, 'kind'):
         return None
     kind: str = tacc(node, "kind")
     return kind
@@ -96,7 +96,7 @@ def _maybe_node_type_kind(node: dict[str, Any]) -> str | None:
     """The kind tag of the type record a dict-IR node carries, or None when
     the node carries no type record or the type record carries no kind."""
 
-    if "type" not in node:
+    if not thas(node, 'type'):
         return None
     return _maybe_type_kind(_node_type(node))
 
@@ -105,18 +105,18 @@ def _flag(record: dict[str, Any], name: str) -> bool:
     """The truthiness of an optional bool field on a dict-IR record
     (`identity`, `frozen`, `set`), or False when the field is absent."""
 
-    if name not in record:
+    if not thas(record, name):
         return False
-    flag: bool = record[name]
+    flag: bool = tacc(record, name)
     return flag
 
 
 def _dict_field(record: dict[str, Any], name: str) -> dict[str, Any] | None:
     """The sub-record under `name`, or None when absent or not a dict."""
 
-    if name not in record:
+    if not thas(record, name):
         return None
-    field: dict[str, Any] = record[name]
+    field: dict[str, Any] = tacc(record, name)
     if not isinstance(field, dict):
         return None
     return field
@@ -125,9 +125,9 @@ def _dict_field(record: dict[str, Any], name: str) -> dict[str, Any] | None:
 def _list_field(record: dict[str, Any], name: str) -> list[dict[str, Any]]:
     """The list of sub-records under `name`, or [] when absent."""
 
-    if name not in record:
+    if not thas(record, name):
         return []
-    items: list[dict[str, Any]] = record[name]
+    items: list[dict[str, Any]] = tacc(record, name)
     return items
 
 
@@ -161,14 +161,14 @@ class Fence(Exception):
 
     def as_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {}
-        out["code"] = self.code
-        out["message"] = self.message
-        out["function"] = self.function
-        out["span"] = self.span
+        tset(out, 'code', self.code)
+        tset(out, 'message', self.message)
+        tset(out, 'function', self.function)
+        tset(out, 'span', self.span)
         if self.base is not None:
-            out["baseExpression"] = tget(self.base, "expression", "")
-            out["baseModule"] = tget(self.base, "module", "")
-            out["baseKind"] = tget(self.base, "kind", "")
+            tset(out, 'baseExpression', tget(self.base, "expression", ""))
+            tset(out, 'baseModule', tget(self.base, "module", ""))
+            tset(out, 'baseKind', tget(self.base, "kind", ""))
         return out
 
 
@@ -216,15 +216,13 @@ def _concat_str(parts: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, 
         return _const_str("", span)
     acc = parts[0]
     for part in parts[1:]:
-        acc = node_to_dict(
-            _ir.binary(
+        acc = _ir.binary(
                 "+",
                 dict_to_node(acc),
                 dict_to_node(part),
                 t_leaf("str"),
                 _mk_span(span),
             )
-        )
     return acc
 
 
@@ -437,8 +435,7 @@ def module_needs_slot(value: dict[str, Any]) -> bool:
 
 
 def _len_call(seq: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(
-        _ir.call(
+    return _ir.call(
             _ir.builtin("len"),
             [dict_to_node(seq)],
             t_leaf("int"),
@@ -447,15 +444,14 @@ def _len_call(seq: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
             "",
             -1,
         )
-    )
 
 
 def _binary_int(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.binary(op, dict_to_node(left), dict_to_node(right), t_leaf("int"), _mk_span(span)))
+    return _ir.binary(op, dict_to_node(left), dict_to_node(right), t_leaf("int"), _mk_span(span))
 
 
 def _compare(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.compare(op, dict_to_node(left), dict_to_node(right), t_leaf("bool"), _mk_span(span)))
+    return _ir.compare(op, dict_to_node(left), dict_to_node(right), t_leaf("bool"), _mk_span(span))
 
 
 _OP_SYMBOLS = {
@@ -616,7 +612,7 @@ def _peek_annotation(node: ast.AST) -> dict[str, Any]:
         if node.id in {"list", "set"}:
             out: dict[str, Any] = {"kind": "list", "elem": {"kind": "any"}}
             if node.id == "set":
-                out["set"] = True
+                tset(out, 'set', True)
             return out
     if isinstance(node, ast.Constant) and node.value is None:
         return {"kind": "none"}
@@ -708,8 +704,7 @@ def _package_base(module_name: str, is_package: bool, level: int) -> list[str] |
 def _tuple_assign(
     dest: str, typ: dict[str, Any], elems: list[dict[str, Any]], span: dict[str, Any]
 ) -> list[dict[str, Any]]:
-    made: dict[str, Any] = node_to_dict(
-        _ir.call(
+    made: dict[str, Any] = _ir.call(
             _ir.class_callee(dict_to_type(typ).name),
             [],
             dict_to_type(typ),
@@ -718,19 +713,16 @@ def _tuple_assign(
             "",
             -1,
         )
-    )
     stmts: list[dict[str, Any]] = [_assign(dest, made, span)]
     for index in range(len(elems)):
         elem = elems[index]
         stmts.append(
-            node_to_dict(
-                _ir.setattr_stmt(
+            _ir.setattr_stmt(
                     _ir.name_expr(dest, dict_to_type(typ), _mk_span(span)),
                     f"_{index}",
                     dict_to_node(elem),
                     _mk_span(span),
                 )
-            )
         )
     return stmts
 
@@ -742,29 +734,28 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     if kind == "bool":
         return _const_bool(False, span)
     if kind == "float":
-        return node_to_dict(_ir.const_node(P_FLOAT, "0.0", dict_to_type(typ), _mk_span(span)))
+        return _ir.const_node(P_FLOAT, "0.0", dict_to_type(typ), _mk_span(span))
     if kind == "list":
-        return node_to_dict(_ir.list_lit([], dict_to_type(typ), _mk_span(span)))
+        return _ir.list_lit([], dict_to_type(typ), _mk_span(span))
     if kind == "dict":
-        return node_to_dict(_ir.dict_lit([], dict_to_type(typ), _mk_span(span)))
+        return _ir.dict_lit([], dict_to_type(typ), _mk_span(span))
     if kind == "any":
         # The unresolved slot has no zero: `d: dict[str, Any]` with no
         # initializer starts as an empty dict under the container's own
         # annotation, never under the element slot, so this arm answers
         # only stray walks. An str zero keeps the const shape honest.
         out: dict[str, Any] = {}
-        out["kind"] = "const"
-        out["value"] = ""
-        out["type"] = typ
-        out["span"] = span
+        tset(out, 'kind', "const")
+        tset(out, 'value', "")
+        tset(out, 'type', typ)
+        tset(out, 'span', span)
         return out
     if kind == "dynval":
         # The tagged dynamic value (issue #1226): the zero is the None arm
         # of the sum, so a fresh loop target starts as the null value. The
         # sum has no const spelling, so the zero is the runtime call that
         # builds the cell.
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.module_callee("builtins", "dyn.new"),
                 [],
                 dict_to_type(typ),
@@ -773,12 +764,10 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
                 "",
                 -1,
             )
-        )
     if kind == "class":
         # Fresh for-targets of a synthetic tuple class start as a zeroed
         # instance (ps_alloc calloc); the loop step then rebinding every field.
-        return node_to_dict(
-            _ir.call(
+        return _ir.call(
                 _ir.class_callee(dict_to_type(typ).name),
                 [],
                 dict_to_type(typ),
@@ -787,21 +776,20 @@ def _zero(typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
                 "",
                 -1,
             )
-        )
     if kind == "exc":
         # The definite-assignment zero for a fresh loop target: an empty
         # record, unobservable in a conforming program (the loop rebinds
         # before any read) and never a crash if a zero-trip read escapes.
-        return node_to_dict(_ir.excmake("Exception", _mk_span(span), tacc(EXCEPTIONS, "Exception"), None, dict_to_type(typ)))
-    return node_to_dict(_ir.const_node(P_STR, "", dict_to_type(typ), _mk_span(span)))
+        return _ir.excmake("Exception", _mk_span(span), tacc(EXCEPTIONS, "Exception"), None, dict_to_type(typ))
+    return _ir.const_node(P_STR, "", dict_to_type(typ), _mk_span(span))
 
 
 def _attr(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.attr(name, dict_to_type(typ), dict_to_node(value), _mk_span(span)))
+    return _ir.attr(name, dict_to_type(typ), dict_to_node(value), _mk_span(span))
 
 
 def _item(value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.subscript(dict_to_node(value), dict_to_node(index), dict_to_type(typ), _mk_span(span)))
+    return _ir.subscript(dict_to_node(value), dict_to_node(index), dict_to_type(typ), _mk_span(span))
 
 
 def _const_str(value: str, span: dict[str, Any]) -> dict[str, Any]:
@@ -812,10 +800,10 @@ def _const_str(value: str, span: dict[str, Any]) -> dict[str, Any]:
 
 def _const_float(value: float, span: dict[str, Any]) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    out["kind"] = "const"
-    out["value"] = repr(value)
-    out["type"] = {"kind": "float"}
-    out["span"] = span
+    tset(out, 'kind', "const")
+    tset(out, 'value', repr(value))
+    tset(out, 'type', {"kind": "float"})
+    tset(out, 'span', span)
     return out
 
 
@@ -863,7 +851,7 @@ def _make_const(val: Any, span: dict[str, Any]) -> dict[str, Any] | None:
 
 
 def _raise_value(message: dict[str, Any] | None, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.raise_stmt("ValueError", _mk_span(span), -1, dict_to_node(message)))
+    return _ir.raise_stmt("ValueError", _mk_span(span), -1, dict_to_node(message))
 
 
 def _is_none_expr(node: ast.expr) -> bool:
@@ -1035,24 +1023,24 @@ def _subst_type(typ: dict[str, Any], mapping: dict[str, dict[str, Any]]) -> dict
     out: dict[str, Any] = {}
     out.update(typ)
     if kind == "list":
-        out["elem"] = _subst_type(tacc(typ, "elem"), mapping)
+        tset(out, 'elem', _subst_type(tacc(typ, "elem"), mapping))
     elif kind == "dict":
-        out["key"] = _subst_type(tacc(typ, "key"), mapping)
-        out["value"] = _subst_type(tacc(typ, "value"), mapping)
+        tset(out, 'key', _subst_type(tacc(typ, "key"), mapping))
+        tset(out, 'value', _subst_type(tacc(typ, "value"), mapping))
     elif kind == "func":
         params: list[dict[str, Any]] = tacc(typ, "params")
-        out["params"] = [_subst_type(param, mapping) for param in params]
-        out["return"] = _subst_type(tacc(typ, "return"), mapping)
+        tset(out, 'params', [_subst_type(param, mapping) for param in params])
+        tset(out, 'return', _subst_type(tacc(typ, "return"), mapping))
     elif template:
         # The tuple template carries its substituted fields; `_concrete_opt`
         # re-forms the concrete tuple class once every field is bound.
-        out["tuple_template"] = [_subst_type(field, mapping) for field in template]
+        tset(out, 'tuple_template', [_subst_type(field, mapping) for field in template])
     elif tget(typ, "iterator_template") is not None:
         # The `Iterator[T]` template (issue #1432): `_concrete_opt` re-forms
         # the concrete cursor class once the element is bound.
-        out["elem"] = _subst_type(tail_elem, mapping)
+        tset(out, 'elem', _subst_type(tail_elem, mapping))
     elif tail_elem is not None:
-        out["elem"] = _subst_type(tail_elem, mapping)
+        tset(out, 'elem', _subst_type(tail_elem, mapping))
     return out
 
 

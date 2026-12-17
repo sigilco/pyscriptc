@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.builtins import EXCEPTIONS
+from pyscriptc.tacc import tget, tset
 
 # The four levels, from the loosest to the strictest.
 LEVELS: list[str] = ["off", "basic", "standard", "strict"]
@@ -191,7 +192,7 @@ class TypingPolicy:
         """
 
         data: dict[str, Any] = table if isinstance(table, dict) else {}
-        mode: str = data.get("mode", DEFAULT_LEVEL)
+        mode: str = tget(data, 'mode', DEFAULT_LEVEL)
         check_level(mode)
         globs: dict[str, list[str]] = {}
         for level in LEVELS:
@@ -199,14 +200,14 @@ class TypingPolicy:
                 continue
             value: Any = data[level]
             if isinstance(value, str):
-                globs[level] = [value]
+                tset(globs, level, [value])
             elif isinstance(value, list):
                 items: list[str] = []
                 for item in value:
                     if not isinstance(item, str):
                         raise TypingLevelError(f"{level} must be a glob or a list of globs")
                     items.append(item)
-                globs[level] = items
+                tset(globs, level, items)
             else:
                 raise TypingLevelError(f"{level} must be a glob or a list of globs")
         return cls(mode=mode, globs=globs, base=base)
@@ -465,7 +466,7 @@ def _stdlib_handle_bindings(tree: ast.Module) -> dict[str, str]:
             local = alias.asname or alias.name
             resolved = _HANDLE_ALIASES.get((module, alias.name))
             if resolved is not None:
-                bindings[local] = resolved
+                tset(bindings, local, resolved)
     return bindings
 
 
@@ -1282,9 +1283,9 @@ def typing_report(policy: TypingPolicy, files: list[Path], findings: list[Findin
             source = ""
         level, origin = policy.level_for(path, source)
         key = path.as_posix()
-        levels[key] = level
-        origins[key] = origin
-        level_of[key] = level
+        tset(levels, key, level)
+        tset(origins, key, origin)
+        tset(level_of, key, level)
     surfaced: list[Finding] = []
     errors: int = 0
     warnings: int = 0

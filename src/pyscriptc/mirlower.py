@@ -55,7 +55,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
-from pyscriptc.tacc import tacc, thas, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tisnode, titems, tset, tget
 from pyscriptc.tirserde import dict_to_node
 
 from pyscriptc.mir import (
@@ -1558,7 +1558,7 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
             target_name: str = ""
             if thas(node, "target"):
                 target_name = tacc(node, "target")
-            names[target_name] = 1
+            tset(names, target_name, 1)
         elif kind is None and thas(node, "excslot"):
             # An except handler: its excslot stores the bound record at
             # the callsite, so the slot must be packed even when no
@@ -1567,13 +1567,13 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
             if tacc(node, "excslot") is not None:
                 slot = tacc(node, "excslot")
             if slot is not None:
-                names[slot] = 1
+                tset(names, slot, 1)
         for key, value in titems(node):
             if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
                 continue
             if tisnode(value) or isinstance(value, list):
                 stack.append(value)
-    if "" in names:
+    if thas(names, ''):
         del names[""]
     return names
 
@@ -1719,7 +1719,7 @@ class _FnLowerer:
         """
         fn = self.builder.fn
         i: int = self.block_terminator[bid]
-        fn.arg1[i] = target
+        tset(fn.arg1, i, target)
         self.builder.patch_succ1(bid, target)
 
     def patch_br_false(self, bid: int, target: int) -> None:
@@ -1732,7 +1732,7 @@ class _FnLowerer:
         """
         fn = self.builder.fn
         i: int = self.block_terminator[bid]
-        fn.arg2[i] = target
+        tset(fn.arg2, i, target)
         self.builder.patch_succ2(bid, target)
 
     def patch_br_true(self, bid: int, target: int) -> None:
@@ -1753,7 +1753,7 @@ class _FnLowerer:
         bid = self.builder.current_bid()
         if bid < 0:
             raise MirLowerError("no open block to terminate")
-        self.block_terminator[bid] = len(self.builder.fn.ops) - 1
+        tset(self.block_terminator, bid, len(self.builder.fn.ops) - 1)
 
     def reserve_label(self) -> int:
         """Reserve the next direct-path label number.
@@ -1776,7 +1776,7 @@ class _FnLowerer:
             ptyp: Dict[str, Any] = tacc(param, "type")
             pname: str = tacc(param, "name")
             pk: str = tacc(ptyp, "kind")
-            self.slots[pname] = builder.add_param(_param_tag(pk))
+            tset(self.slots, pname, builder.add_param(_param_tag(pk)))
         # Every name (parameters included) gets one slot value id, in
         # locals order: the id the emitter renders as an alloca, stores
         # write, and pre-store reads load from. Parameters keep their
@@ -1796,9 +1796,9 @@ class _FnLowerer:
             vid: int = builder.next_vid
             builder.next_vid = vid + 1
             lname: str = tacc(local, "name")
-            self.slot_vids[lname] = vid
+            tset(self.slot_vids, lname, vid)
             ltyp: Dict[str, Any] = tacc(local, "type")
-            self.local_types[lname] = tacc(ltyp, "kind")
+            tset(self.local_types, lname, tacc(ltyp, "kind"))
         builder.start_block()
         # The prologue: every parameter stores into its slot value, the
         # direct path's `store i64 %a, ptr %tN` per parameter. Later reads
@@ -2053,7 +2053,7 @@ class _FnLowerer:
         """
         name: str = "ps.try." + str(self.next_outline)
         import os as _os
-        if _os.environ.get("PYSC_OUTLINE_DEBUG"):
+        if tget(_os.environ, 'PYSC_OUTLINE_DEBUG'):
             print(f"[outline] mint {name} advance={advance} cost={_mir_try_cost(stmt) if advance is None else 'n/a'} fn={getattr(self, 'fn', {})}")
         self.next_outline = self.next_outline + (advance if advance is not None else _mir_try_cost(stmt))
         return name
@@ -2203,10 +2203,10 @@ class _FnLowerer:
         }
         orelse: list[Dict[str, Any]] = _mir_items(stmt, "orelse")
         if orelse:
-            inner["orelse"] = orelse
+            tset(inner, 'orelse', orelse)
         for flag in ("brk", "cont"):
             if thas(stmt, flag) and tacc(stmt, flag) is not None:
-                inner[flag] = tacc(stmt, flag)
+                tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
         env: int = self._try_pack(env_names)
         code: int = self._try_call(env, outline)
@@ -2285,7 +2285,7 @@ class _FnLowerer:
             raise MirLowerError(f"the MIR leaf slice has no slot for {name}")
         tag = _param_tag(self.kind_of(name))
         self.builder.emit(MIR_COPY, vid, value, tag)
-        self.slot_vals[name] = (self.builder.current_bid(), value)
+        tset(self.slot_vals, name, (self.builder.current_bid(), value))
 
     def load_slot(self, name: str) -> int:
         """The operand for a read of `name`: the live value when known.
@@ -2306,7 +2306,7 @@ class _FnLowerer:
             return cached[1]
         tag = _param_tag(self.kind_of(name))
         copied = self.builder.emit_copy(vid, tag)
-        self.slot_vals[name] = (self.builder.current_bid(), copied)
+        tset(self.slot_vals, name, (self.builder.current_bid(), copied))
         return copied
 
     def emit_expr(self, expr: Dict[str, Any]) -> int:
@@ -2806,7 +2806,7 @@ class _FnLowerer:
         index = len(self.builder.fn.ops) - 1
         # `helpers` carries (helper, tag): the copy's arg1/arg2 hold the
         # operands, so the result tag lives beside the helper name.
-        self.builder.fn.helpers[index] = f"{helper} {tag}"
+        tset(self.builder.fn.helpers, index, f"{helper} {tag}")
         return vid
 
     def emit_compare(self, expr: Dict[str, Any]) -> int:
@@ -2926,11 +2926,11 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
     # with the direct emitter, which still reads dict bodies.
     typed: Dict[str, Any] = dict(module)
     typed_fns: list[Dict[str, Any]] = []
-    for _fn in typed["functions"]:
+    for _fn in tacc(typed, 'functions'):
         _fn_copy: Dict[str, Any] = dict(_fn)
-        _fn_copy["body"] = dict_to_node(_fn["body"])
+        tset(_fn_copy, 'body', dict_to_node(tacc(_fn, 'body')))
         typed_fns.append(_fn_copy)
-    typed["functions"] = typed_fns
+    tset(typed, 'functions', typed_fns)
     module = typed
     fns: list[Dict[str, Any]] = tacc(module, "functions")
     # Pass one: plain-shape candidates by name. A later def shadows an
@@ -2941,9 +2941,9 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
     for fn in fns:
         fname: str = tacc(fn, "name")
         if fname not in module_fns:
-            module_fns[fname] = fn
+            tset(module_fns, fname, fn)
         if fname not in by_name and supported_fn(fn):
-            by_name[fname] = fn
+            tset(by_name, fname, fn)
     # Pass two: greatest fixpoint of "every callee is a candidate". Each
     # round rebuilds the admitted set from the survivors of the previous
     # one (the self-host subset has no `del` or `dict()`/`list()` calls),
@@ -2956,7 +2956,7 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
         for fname in admitted:
             fn = admitted[fname]
             if _calls_in_slice(tacc(fn, "body"), admitted, module_fns):
-                kept[fname] = fn
+                tset(kept, fname, fn)
             else:
                 settling = True
         admitted = kept

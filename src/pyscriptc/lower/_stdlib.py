@@ -73,7 +73,7 @@ from pyscriptc.stdmore import (
     module_constant,
 )
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 if TYPE_CHECKING:
     from pyscriptc.ffi_manifest import FfiManifest
@@ -88,21 +88,19 @@ def _island_handle(name: str) -> dict[str, Any]:
 def _expr_stmt_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The expr-statement node one dict-IR `{"kind": "expr", ...}` spells."""
 
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _try_stmt_node(body: list[dict[str, Any]], finalbody: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     """The try/finally statement one dict-IR `{"kind": "try", ...}` spells."""
 
-    return node_to_dict(
-        _ir.try_stmt(
+    return _ir.try_stmt(
             [dict_to_node(stmt) for stmt in body],
             [],
             _mk_span(span),
             None,
             [dict_to_node(stmt) for stmt in finalbody],
         )
-    )
 
 
 def _const_str_node(value: str, span: dict[str, Any], extra: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -112,7 +110,7 @@ def _const_str_node(value: str, span: dict[str, Any], extra: dict[str, Any] | No
     const record has no slot for, so the spelling keeps the dict whole.
     """
 
-    node: dict[str, Any] = node_to_dict(_ir.const_str(value, t_leaf("str"), _mk_span(span)))
+    node: dict[str, Any] = _ir.const_str(value, t_leaf("str"), _mk_span(span))
     if extra:
         node.update(extra)
     return node
@@ -134,8 +132,7 @@ def _island_call_node(
     spells the call and the extras ride along on the dict.
     """
 
-    node: dict[str, Any] = node_to_dict(
-        _ir.call(
+    node: dict[str, Any] = _ir.call(
             _ir.module_callee(module, name),
             [dict_to_node(arg) for arg in args],
             _mk_type(typ),
@@ -144,7 +141,6 @@ def _island_call_node(
             "",
             -1,
         )
-    )
     if extra:
         node.update(extra)
     return node
@@ -153,21 +149,17 @@ def _island_call_node(
 def _island_peek_handle(module: str, span: dict[str, Any]) -> dict[str, Any]:
     """The isolated island-module handle node the peek outside a scope reads."""
 
-    return node_to_dict(
-        _ir.name_expr(
+    return _ir.name_expr(
             f"<imod:{module}>",
             t_class(f"{module} module", "", None, False, False, True),
             _mk_span(span),
         )
-    )
 
 
 def _set_list_literal(elems: list[dict[str, Any]], elem_kind: str, span: dict[str, Any]) -> dict[str, Any]:
     """The set-backed list node one dict-IR `{"kind": "list", "set": True}` spells."""
 
-    return node_to_dict(
-        _ir.list_lit([dict_to_node(elem) for elem in elems], t_list(t_leaf(elem_kind), True), _mk_span(span))
-    )
+    return _ir.list_lit([dict_to_node(elem) for elem in elems], t_list(t_leaf(elem_kind), True), _mk_span(span))
 
 
 # The `%ps.arg` kind codes the trampoline marshals (issue #553); they match
@@ -337,7 +329,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         for index, arg_node in enumerate(node.args):
             if index >= len(params):
                 self.fail(node, "PS2003", f"{what} expects {len(params)} argument(s)")
-            slots[index] = arg_node
+            tset(slots, index, arg_node)
         for kw in node.keywords:
             if kw.arg is None:
                 self.fail(node, "PS2002", "a keyword spread is not lowered in an FFI call")
@@ -346,7 +338,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             index = names.index(kw.arg)
             if slots[index] is not None:
                 self.fail(node, "PS2003", f"{what} got {kw.arg} more than once")
-            slots[index] = kw.value
+            tset(slots, index, kw.value)
         for index, param in enumerate(params):
             if slots[index] is None and param.required:
                 self.fail(node, "PS1003", f"{what} expects {len(params)} argument(s)")
@@ -484,7 +476,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
     def _ffi_empty_list(self, elem: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The empty list display of the element type, the shape `_expr`
         builds for `[]` under an annotation."""
-        made = node_to_dict(_ir.list_lit([], _mk_type({"kind": "list", "elem": elem}), _mk_span(span)))
+        made = _ir.list_lit([], _mk_type({"kind": "list", "elem": elem}), _mk_span(span))
         return made
 
     def _ffi_default_arg(self, param: Any, node: ast.AST, manifest: FfiManifest) -> dict[str, Any]:
@@ -515,8 +507,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if tacc(want, "kind") == "dynval" and param.default == "None":
             # The `object` arm's None default (issue #1343): the None arm
             # of the tagged dynamic value, the runtime's own call.
-            return node_to_dict(
-                _ir.call(
+            return _ir.call(
                     _ir.module_callee("builtins", "dyn.new"),
                     [],
                     dict_to_type(want),
@@ -525,7 +516,6 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     "",
                     -1,
                 )
-            )
         self.fail(node, "PS2003", f"the default of {param.name} is not a lowered literal")
 
     def _ffi_optional_call(
@@ -559,16 +549,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
         dest = tacc(res, "id")
         hit = self._abi_call(module, name, args, {"kind": "bool"}, probe, span)
         made = self._abi_call(module, name, args, elem, symbol, span)
-        tag = node_to_dict(
-            _ir.setattr_stmt(
+        tag = _ir.setattr_stmt(
                 dict_to_node(_name(dest, opt, span)), "_tag", dict_to_node(_const_bool(True, span)), _mk_span(span)
             )
-        )
-        val = node_to_dict(
-            _ir.setattr_stmt(dict_to_node(_name(dest, opt, span)), "_val", dict_to_node(made), _mk_span(span))
-        )
+        val = _ir.setattr_stmt(dict_to_node(_name(dest, opt, span)), "_val", dict_to_node(made), _mk_span(span))
         self.prelude.append(
-            node_to_dict(_ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span)))
+            _ir.if_stmt(dict_to_node(hit), [dict_to_node(tag), dict_to_node(val)], [], _mk_span(span))
         )
         return res
 
@@ -628,7 +614,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return
         if name in self.borrowed_handles:
             return
-        self.handle_locals[name] = typ
+        tset(self.handle_locals, name, typ)
         self.consumed_handles.discard(name)
 
     def _rebind_handle(
@@ -685,7 +671,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         tmp = "rebind$" + target + "$" + str(tacc(span, "line")) + "$" + str(tacc(span, "col"))
         # The emitter allocates slots from the locals table: the temp is a
         # local like any other, invisible to the source only by its name.
-        self.locals[tmp] = tacc(value, "type")
+        tset(self.locals, tmp, tacc(value, "type"))
         return [
             _assign(tmp, value, span),
             *dropped,
@@ -835,7 +821,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             _const_str(fmt, span),
         ]
         expr = _mod_call("logging", "basicConfig", args, {"kind": "none"}, span)
-        expr["symbol"] = "ps_log_basic_config"
+        tset(expr, 'symbol', "ps_log_basic_config")
         return expr
 
     def _logging_format_check(self, node: ast.Call, fmt: str) -> None:
@@ -943,9 +929,9 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if module == "re" and attr == "findall":
             ret, symbol = self._group_tuple(node, node.args[0] if node.args else None)
             expr = self._fixed_call(node, span, module, attr, wave_function(module, attr))
-            expr["type"] = ret
+            tset(expr, 'type', ret)
             if symbol:
-                expr["symbol"] = symbol
+                tset(expr, 'symbol', symbol)
             return expr
         if module == "re" and attr in {"search", "match", "fullmatch"}:
             return self._re_opt_match(node, span, attr)
@@ -1051,7 +1037,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if name is None:
             name = self._temp("imod").replace(".", "_")
             typ = _island_handle(f"{module} module")
-            self.locals[name] = typ
+            tset(self.locals, name, typ)
             call = self._abi_call(
                 module,
                 "import",
@@ -1062,7 +1048,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             )
             self.prelude.append(_assign(name, call, span))
             self._own_handle(name, typ)
-            self.island_modules[module] = name
+            tset(self.island_modules, module, name)
         return _name(name, self.locals[name], span)
         # boxed:end
 
@@ -1138,8 +1124,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         )
         if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            tacc(call_expr, "island_fn")["want"] = expect
+            tset(call_expr, 'type', expect)
+            tset(tacc(call_expr, "island_fn"), 'want', expect)
         return call_expr
 
     def _island_floor_class_handle(
@@ -1160,12 +1146,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if local is None:
             local = self._temp("icls").replace(".", "_")
             typ = island_class_type(f"{module}.{name}")
-            self.locals[local] = typ
+            tset(self.locals, local, typ)
             call = self._abi_call(module, name, [], typ, MOD_DEF_HANDLE_SYMBOL, span)
-            call["island_mod_def"] = {"module": module, "name": name}
+            tset(call, 'island_mod_def', {"module": module, "name": name})
             self.prelude.append(_assign(local, call, span))
             self._own_handle(local, typ)
-            self.island_class_handles[local_name] = local
+            tset(self.island_class_handles, local_name, local)
         return _name(local, self.locals[local], span)
 
     def _island_floor_class_call(
@@ -1191,8 +1177,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         )
         if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            tacc(call_expr, "island_fn")["want"] = expect
+            tset(call_expr, 'type', expect)
+            tset(tacc(call_expr, "island_fn"), 'want', expect)
         return call_expr
 
     def _island_fn_call(
@@ -1225,7 +1211,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         # exist (every module's floor is its own namespace), so the call
         # names the owning module and rides the namespaced trampoline.
         if self._boxed_plane_split and self.module_name:
-            island_fn["module"] = self.module_name
+            tset(island_fn, 'module', self.module_name)
         call_expr: dict[str, Any] = _island_call_node(
             "island",
             name,
@@ -1237,8 +1223,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         )
         if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            tacc(call_expr, "island_fn")["want"] = expect
+            tset(call_expr, 'type', expect)
+            tset(tacc(call_expr, "island_fn"), 'want', expect)
         return call_expr
 
     def _island_class_handle(self, name: str, span: dict[str, Any]) -> dict[str, Any]:
@@ -1258,20 +1244,20 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if local is None:
             local = self._temp("icls").replace(".", "_")
             typ = island_class_type(name)
-            self.locals[local] = typ
+            tset(self.locals, local, typ)
             if self._boxed_plane_split and self.module_name:
                 # The per-module plane split: the class object lives in this
                 # module's own island namespace, so the handle is fetched
                 # through the namespaced trampoline.
                 call = self._abi_call(self.module_name, name, [], typ, MOD_DEF_HANDLE_SYMBOL, span)
-                call["island_mod_def"] = {"module": self.module_name, "name": name}
+                tset(call, 'island_mod_def', {"module": self.module_name, "name": name})
             else:
                 call = self._abi_call("island", name, [], typ, DEF_HANDLE_SYMBOL, span)
-                call["island"] = {"name": name}
-                call["island_def"] = {"name": name}
+                tset(call, 'island', {"name": name})
+                tset(call, 'island_def', {"name": name})
             self.prelude.append(_assign(local, call, span))
             self._own_handle(local, typ)
-            self.island_class_handles[name] = local
+            tset(self.island_class_handles, name, local)
         return _name(local, self.locals[local], span)
 
     # boxed:end
@@ -1293,8 +1279,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         )
         if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            tacc(call_expr, "island")["want"] = expect
+            tset(call_expr, 'type', expect)
+            tset(tacc(call_expr, "island"), 'want', expect)
         return call_expr
 
     def _island_method_call(
@@ -1316,8 +1302,8 @@ class StdlibDispatchMixin(StdlibBindMixin):
         )
         if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            tacc(call_expr, "island")["want"] = expect
+            tset(call_expr, 'type', expect)
+            tset(tacc(call_expr, "island"), 'want', expect)
         return call_expr
 
     def _island_unmarshal(
@@ -1352,7 +1338,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             )
         self._island_validate_expect(node, expect)
         expr = self._abi_call(tget(tacc(obj, "type"), "name", "island"), name, [obj], expect, "ps_island_getattr", span)
-        expr["island"] = {"name": name, "want": expect}
+        tset(expr, 'island', {"name": name, "want": expect})
         return expr
 
     def _island_getitem(
@@ -1832,7 +1818,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         self.fail(stmt, "PS2002", "a module global initializer must be a str, int or float constant")
                     slot = self.global_slots[target_name]
                     if tget(slot, "type") is None:
-                        slot["type"] = tacc(value, "type")
+                        tset(slot, 'type', tacc(value, "type"))
                     elif not types_equal(tacc(slot, "type"), tacc(value, "type")):
                         self.fail(stmt, "PS2002", f"global {target_name} is already bound")
                     if not tget(slot, "active"):
@@ -1947,7 +1933,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         self.fail(stmt, "PS2002", "a module global initializer must be a str or int constant")
                     slot = self.global_slots[target]
                     if tget(slot, "type") is None:
-                        slot["type"] = tacc(value, "type")
+                        tset(slot, 'type', tacc(value, "type"))
                     elif not types_equal(tacc(slot, "type"), tacc(value, "type")):
                         self.fail(stmt, "PS2002", f"global {target} is already bound")
                     if not tget(slot, "active"):
@@ -1970,7 +1956,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         value, frozen, is_path = folded_path
                         self._store_constant(target, value, stmt)
                         if is_path:
-                            self._module_frozen_paths[target] = frozen
+                            tset(self._module_frozen_paths, target, frozen)
                         return
                 if (
                     value is None
@@ -2406,7 +2392,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         for name, stored in self.constants.items():
             scalar = const_value(stored)
             if scalar is not MISSING:
-                globals_table[name] = scalar
+                tset(globals_table, name, scalar)
         snapshot = _copy.deepcopy(globals_table)
         result = execute_function(fn.name, args, fns, globals_table)
         if result is MISSING:
@@ -2570,7 +2556,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
         from pyscriptc.ctfe import execute_function
 
         fns = {tacc(f, "name"): ([tacc(p, "name") for p in tacc(f, "params")], tacc(f, "body")) for f in tacc(lowered, "functions")}
-        if "__ctfe_stmt__" not in fns:
+        if not thas(fns, '__ctfe_stmt__'):
             return False
         globals_table: dict[str, Any] = {}
         result = execute_function("__ctfe_stmt__", [], fns, globals_table)
@@ -2587,7 +2573,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             binding.value = new_value
         else:
             binding.value = new_value
-        state[exported] = result
+        tset(state, exported, result)
         return True
 
     def _module_const(self, node: ast.expr) -> dict[str, Any] | None:

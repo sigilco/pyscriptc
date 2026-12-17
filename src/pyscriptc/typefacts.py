@@ -33,6 +33,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from pyscriptc.check import _resolve_pyrefly_binary
 from pyscriptc.errors import CheckFailed
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # A default value a checker could prove constant at compile time.
 StaticValue = int | float | bool | str | bytes | None
@@ -207,7 +208,7 @@ class _LspConnection:
             self._next_id += 1
             request_id = self._next_id
             slot: queue.Queue[dict[str, Any]] = queue.Queue(maxsize=1)
-            self._pending[request_id] = slot
+            tset(self._pending, request_id, slot)
         try:
             self._send({"jsonrpc": "2.0", "id": request_id, "method": method, "params": params})
             try:
@@ -217,10 +218,10 @@ class _LspConnection:
         finally:
             with self._lock:
                 self._pending.pop(request_id, None)
-        error = response.get("error")
+        error = tget(response, 'error')
         if error:
             return None
-        return response.get("result")
+        return tget(response, 'result')
 
     def notify(self, method: str, params: dict[str, Any] | None) -> None:
         if self._dead:
@@ -241,7 +242,7 @@ class _LspConnection:
         with self._notify_cv:
             while True:
                 for index, msg in enumerate(self._notifications):
-                    if msg.get("method") == method and match(msg.get("params")):
+                    if tget(msg, 'method') == method and match(tget(msg, 'params')):
                         return self._notifications.pop(index)
                 if self._dead:
                     return None
@@ -315,8 +316,8 @@ class _LspConnection:
             self._dispatch(message)
 
     def _dispatch(self, message: dict[str, Any]) -> None:
-        request_id = message.get("id")
-        if request_id is not None and ("result" in message or "error" in message):
+        request_id = tget(message, 'id')
+        if request_id is not None and (thas(message, 'result') or thas(message, 'error')):
             with self._lock:
                 slot = self._pending.pop(request_id, None)
             if slot is not None:
@@ -524,7 +525,7 @@ def _parse_type_text(text: str) -> TypeFacts | None:
         return _parse_type_text(text[2:])
     if text.startswith("*"):
         return _parse_type_text(text[1:])
-    if "@" in text and not text.startswith(('"', "'")):
+    if thas(text, '@') and not text.startswith(('"', "'")):
         name: str = text.split("@", 1)[0].strip()
         return TypeFacts(kind="typevar", runtime_repr=name) if name else None
     lowered = text.lower()
@@ -609,7 +610,7 @@ def _parse_literal_piece(text: str) -> TypeFacts | None:
         return TypeFacts(kind="literal", args=(TypeFacts(kind="bool"),), runtime_repr=text)
     if text == "None":
         return TypeFacts(kind="none", optional=True, runtime_repr="None")
-    if "." in text and _is_dotted_identifier(text):
+    if thas(text, '.') and _is_dotted_identifier(text):
         # Enum member like `Color.RED`: fallback is the enum class.
         return TypeFacts(kind="literal", args=(TypeFacts(kind=_short_name(text)),), runtime_repr=text)
     return None
@@ -714,7 +715,7 @@ def _parse_signature_params(
         if default_text is not None:
             value = _default_static_value(default_text.strip())
             if value is not _MISSING:
-                defaults[name] = value
+                tset(defaults, name, value)
         if stars >= 2:
             kind = "kwargs"
         elif stars == 1:
@@ -808,7 +809,7 @@ def _pysa_type(entry: Mapping[str, Any]) -> TypeFacts:
     pysa uses for callables. `class_names` is the fallback classifier when
     the rendered form is outside the shared grammar.
     """
-    text = str(entry.get("string") or "")
+    text = str(tget(entry, 'string') or "")
     signature = _PYSA_SIGNATURE.match(text)
     if signature is not None:
         parameters, positional_only, keyword_only, _defaults = _parse_signature_params(signature.group("params"))
@@ -828,14 +829,14 @@ def _pysa_type(entry: Mapping[str, Any]) -> TypeFacts:
     parsed = _parse_type_text(text)
     if parsed is not None:
         return parsed
-    names = entry.get("class_names")
+    names = tget(entry, 'class_names')
     if isinstance(names, Mapping):
-        classes = names.get("classes") or ()
+        classes = tget(names, 'classes') or ()
         first = classes[0] if classes else None
         if isinstance(first, Mapping):
-            cls = first.get("class")
+            cls = tget(first, 'class')
             if isinstance(cls, Mapping) and cls.get("class_name"):
-                return TypeFacts(kind=str(cls["class_name"]), runtime_repr=text or None)
+                return TypeFacts(kind=str(tacc(cls, 'class_name')), runtime_repr=text or None)
     return TypeFacts(kind="unknown", runtime_repr=text or None)
 
 
@@ -850,16 +851,16 @@ def _pysa_signature(signature: Mapping[str, Any], defaults: Mapping[str, Any]) -
     positional_only = 0
     keyword_only: set[str] = set()
     static_defaults: dict[str, StaticValue] = {}
-    for wrapper in signature.get("parameters", {}).get("List", ()):
+    for wrapper in tget(tget(signature, 'parameters', {}), 'List', ()):
         if not isinstance(wrapper, Mapping):
             continue
         tag, param = next(iter(wrapper.items()), (None, None))
         if not isinstance(param, Mapping):
             continue
-        name = str(param.get("name") or f"arg{len(parameters)}")
-        required = param.get("required")
+        name = str(tget(param, 'name') or f"arg{len(parameters)}")
+        required = tget(param, 'required')
         has_default = name in defaults or (required is False and tag in ("Pos", "PosOnly", "KwOnly"))
-        annotation = param.get("annotation")
+        annotation = tget(param, 'annotation')
         param_type = _pysa_type(annotation) if isinstance(annotation, Mapping) else TypeFacts(kind="unknown")
         kind = _PYSA_PARAM_KIND.get(str(tag), "positional")
         if tag == "PosOnly":
@@ -873,9 +874,9 @@ def _pysa_signature(signature: Mapping[str, Any], defaults: Mapping[str, Any]) -
         if has_default:
             value = defaults.get(name, _MISSING)
             if value is not _MISSING:
-                static_defaults[name] = value
+                tset(static_defaults, name, value)
         parameters.append(ParameterFacts(name=name, kind=kind, type=param_type, has_default=has_default))
-    annotation = signature.get("return_annotation")
+    annotation = tget(signature, 'return_annotation')
     return_type = _pysa_type(annotation) if isinstance(annotation, Mapping) else TypeFacts(kind="unknown")
     return CallableFacts(
         parameters=tuple(parameters),
@@ -928,7 +929,7 @@ def _static_defaults(tree: ast.Module) -> dict[str, dict[str, Any]]:
                     if not (isinstance(value, (int, float, bool, str, bytes)) or value is None):
                         value = _MISSING
                     slots[arg.arg] = value
-                defaults[qualname] = slots
+                tset(defaults, qualname, slots)
                 visit(stmt.body, f"{prefix}{stmt.name}.<locals>.")
 
     visit(tree.body, "__main__.")
@@ -943,19 +944,19 @@ def _pysa_module_facts(
 ) -> ModuleFacts:
     """Pure mapping: pysa JSON documents -> ModuleFacts (no subprocess)."""
     for label, doc in (("type_of_expressions", expressions_doc), ("definitions", definitions_doc)):
-        version = doc.get("format_version")
+        version = tget(doc, 'format_version')
         if version != _PYSA_FORMAT_VERSION:
             raise CheckFailed(
                 f"pyrefly pysa {label} format_version is {version!r}, expected "
                 f"{_PYSA_FORMAT_VERSION} — the report format changed; update PyreflyFactsAdapter"
             )
     expressions: dict[str, TypeFacts] = {}
-    functions = expressions_doc.get("functions") or {}
+    functions = tget(expressions_doc, 'functions') or {}
     for scope in functions.values():
         if not isinstance(scope, Mapping):
             continue
-        type_table = scope.get("type_table") or ()
-        for span, index in (scope.get("locations") or {}).items():
+        type_table = tget(scope, 'type_table') or ()
+        for span, index in (tget(scope, 'locations') or {}).items():
             key = _pysa_location_key(str(span))
             if key is None or not isinstance(index, int) or index >= len(type_table):
                 continue
@@ -964,40 +965,40 @@ def _pysa_module_facts(
                 expressions.setdefault(key, _pysa_type(entry))
     class_names = {
         str(cid): str(cls.get("name") or "")
-        for cid, cls in (definitions_doc.get("class_definitions") or {}).items()
+        for cid, cls in (tget(definitions_doc, 'class_definitions') or {}).items()
         if isinstance(cls, Mapping)
     }
     name_map = _def_name_positions(tree)
     defaults = _static_defaults(tree)
     callables: dict[str, CallableFacts] = {}
     overloads: dict[str, tuple[CallableFacts, ...]] = {}
-    for fdef in (definitions_doc.get("function_definitions") or {}).values():
+    for fdef in (tget(definitions_doc, 'function_definitions') or {}).values():
         if not isinstance(fdef, Mapping):
             continue
-        raw_name_location = str(fdef.get("name_location") or "")
+        raw_name_location = str(tget(fdef, 'name_location') or "")
         start = raw_name_location.split("-", 1)[0]
         sl, _, sc = start.partition(":")
         name_location = f"{int(sl)}:{int(sc) - 1}" if sl.isdigit() and sc.isdigit() else None
         qualname = name_map.get(tuple(int(part) for part in name_location.split(":"))) if name_location else None
         if qualname is None:
-            name = str(fdef.get("name") or "")
-            parent = fdef.get("parent")
-            if isinstance(parent, Mapping) and "Class" in parent:
-                cls = parent["Class"]
+            name = str(tget(fdef, 'name') or "")
+            parent = tget(fdef, 'parent')
+            if isinstance(parent, Mapping) and thas(parent, 'Class'):
+                cls = tacc(parent, 'Class')
                 owner = class_names.get(str(cls.get("class_id") if isinstance(cls, Mapping) else cls), "")
                 qualname = f"__main__.{owner}.{name}" if owner else f"__main__.{name}"
             else:
                 qualname = f"__main__.{name}"
         signatures = [
             _pysa_signature(sig, defaults.get(qualname, {}))
-            for sig in (fdef.get("undecorated_signatures") or ())
+            for sig in (tget(fdef, 'undecorated_signatures') or ())
             if isinstance(sig, Mapping)
         ]
         if not signatures:
             continue
         if len(signatures) > 1:
-            overloads[qualname] = signatures
-        callables[qualname] = signatures[-1]
+            tset(overloads, qualname, signatures)
+        tset(callables, qualname, signatures[-1])
     return ModuleFacts(
         path=path,
         provider="pyrefly",
@@ -1089,10 +1090,10 @@ class PyreflyFactsAdapter:
                 continue
             if not isinstance(doc, Mapping):
                 continue
-            source_path = doc.get("source_path")
+            source_path = tget(doc, 'source_path')
             if not isinstance(source_path, Mapping):
                 continue
-            recorded = source_path.get("FileSystem")
+            recorded = tget(source_path, 'FileSystem')
             if recorded is not None and Path(str(recorded)).resolve() == path:
                 return doc
         raise CheckFailed(f"pyrefly emitted no {kind} report for {path}")
@@ -1125,7 +1126,7 @@ _TSP_STUB_CLASS = re.compile(r"class\s+(?P<name>\w+)")
 
 def _tsp_decl_name(decl: Any) -> str | None:
     if isinstance(decl, Mapping):
-        name = decl.get("name")
+        name = tget(decl, 'name')
         if isinstance(name, str) and name:
             return name
     return None
@@ -1140,14 +1141,14 @@ def _tsp_type(typ: Any, seen: dict[int, TypeFacts]) -> TypeFacts:
     """
     if not isinstance(typ, Mapping):
         return TypeFacts(kind="unknown")
-    kind = typ.get("kind")
-    type_id = typ.get("id")
+    kind = tget(typ, 'kind')
+    type_id = tget(typ, 'id')
     if kind == _TSP_KIND_TYPEREF:
-        ref = typ.get("typeReferenceId")
+        ref = tget(typ, 'typeReferenceId')
         return seen.get(ref, TypeFacts(kind="unknown", runtime_repr=f"tsp-ref:{ref}"))
     facts: TypeFacts
     if kind == _TSP_KIND_BUILTIN:
-        name = str(typ.get("name") or "unknown")
+        name = str(tget(typ, 'name') or "unknown")
         facts = TypeFacts(
             kind="any" if name in ("any", "ellipsis") else "unknown",
             runtime_repr=name,
@@ -1155,7 +1156,7 @@ def _tsp_type(typ: Any, seen: dict[int, TypeFacts]) -> TypeFacts:
     elif kind == _TSP_KIND_CLASS:
         facts = _tsp_class_type(typ, seen)
     elif kind == _TSP_KIND_UNION:
-        members = [_tsp_type(sub, seen) for sub in typ.get("subTypes") or ()]
+        members = [_tsp_type(sub, seen) for sub in tget(typ, 'subTypes') or ()]
         facts = TypeFacts(
             kind="union",
             optional=any(member.kind == "none" or member.optional for member in members),
@@ -1171,37 +1172,37 @@ def _tsp_type(typ: Any, seen: dict[int, TypeFacts]) -> TypeFacts:
     elif kind == _TSP_KIND_OVERLOADED:
         variants = [
             TypeFacts(kind="callable", callable=_tsp_function_signature(variant, seen))
-            for variant in typ.get("overloads") or ()
+            for variant in tget(typ, 'overloads') or ()
         ]
         facts = TypeFacts(kind="overloaded", args=variants, runtime_repr="overloaded")
     elif kind == _TSP_KIND_MODULE:
-        facts = TypeFacts(kind="module", runtime_repr=str(typ.get("moduleName") or ""))
+        facts = TypeFacts(kind="module", runtime_repr=str(tget(typ, 'moduleName') or ""))
     elif kind == _TSP_KIND_TYPEVAR:
-        facts = TypeFacts(kind="typevar", runtime_repr=_tsp_decl_name(typ.get("declaration")) or "")
+        facts = TypeFacts(kind="typevar", runtime_repr=_tsp_decl_name(tget(typ, 'declaration')) or "")
     elif kind == _TSP_KIND_SYNTHESIZED:
         facts = _tsp_synthesized_type(typ, seen)
     elif kind == _TSP_KIND_OVERLOAD_RESULT:
-        facts = _tsp_type(typ.get("baselineType"), seen)
+        facts = _tsp_type(tget(typ, 'baselineType'), seen)
     else:
         facts = TypeFacts(kind="unknown", runtime_repr=str(kind))
     if isinstance(type_id, int):
-        seen[type_id] = facts
+        tset(seen, type_id, facts)
     return facts
 
 
 def _tsp_class_type(typ: Mapping[str, Any], seen: dict[int, TypeFacts]) -> TypeFacts:
     """ClassType (kind 3): literal/instantiable/instance forms."""
-    decl = typ.get("declaration")
+    decl = tget(typ, 'declaration')
     name = _tsp_decl_name(decl)
-    flags = int(typ.get("flags") or 0)
+    flags = int(tget(typ, 'flags') or 0)
     if name is None:
-        stub = typ.get("stubContent")
+        stub = tget(typ, 'stubContent')
         match = _TSP_STUB_CLASS.search(str(stub or ""))
         name = match.group("name") if match else "unknown"
     if name == "NoneType":
         return TypeFacts(kind="none", optional=True, runtime_repr="None")
-    args = [_tsp_type(arg, seen) for arg in typ.get("typeArgs") or ()]
-    literal = typ.get("literalValue")
+    args = [_tsp_type(arg, seen) for arg in tget(typ, 'typeArgs') or ()]
+    literal = tget(typ, 'literalValue')
     if flags & _TSP_FLAG_LITERAL and literal is not None:
         return TypeFacts(kind="literal", args=(TypeFacts(kind=name),), runtime_repr=repr(literal))
     if name == "tuple" and args:
@@ -1219,10 +1220,10 @@ def _tsp_class_type(typ: Mapping[str, Any], seen: dict[int, TypeFacts]) -> TypeF
 
 def _tsp_param_types(fn: Mapping[str, Any], seen: dict[int, TypeFacts]) -> tuple[list[TypeFacts], dict[str, Any]]:
     """`specializedTypes` parameter/default types when present."""
-    specialized = fn.get("specializedTypes")
+    specialized = tget(fn, 'specializedTypes')
     if not isinstance(specialized, Mapping):
         return [], {}
-    param_types = [_tsp_type(item, seen) for item in specialized.get("parameterTypes") or () if item is not None]
+    param_types = [_tsp_type(item, seen) for item in tget(specialized, 'parameterTypes') or () if item is not None]
     return param_types, specialized
 
 
@@ -1233,15 +1234,15 @@ def _tsp_function_signature(fn: Mapping[str, Any], seen: dict[int, TypeFacts]) -
         ParameterFacts(name=f"arg{index}", kind="positional", type=param_type)
         for index, param_type in enumerate(param_types)
     ]
-    return_type = _tsp_type(fn.get("returnType"), seen)
+    return_type = _tsp_type(tget(fn, 'returnType'), seen)
     return CallableFacts(parameters=parameters, return_type=return_type)
 
 
 def _tsp_synthesized_type(typ: Mapping[str, Any], seen: dict[int, TypeFacts]) -> TypeFacts:
     """SynthesizedType: recover a def/class from its generated stub."""
-    stub = str(typ.get("stubContent") or "")
-    metadata = typ.get("metadata")
-    offset = metadata.get("primaryDefinitionOffset", 0) if isinstance(metadata, Mapping) else 0
+    stub = str(tget(typ, 'stubContent') or "")
+    metadata = tget(typ, 'metadata')
+    offset = tget(metadata, 'primaryDefinitionOffset', 0) if isinstance(metadata, Mapping) else 0
     body = stub[offset:] if isinstance(offset, int) and 0 <= offset < len(stub) else stub
     signature = _TSP_STUB_DEF.search(body)
     if signature is not None:
@@ -1309,22 +1310,22 @@ def _tsf_type(raw: Any) -> TypeFacts | None:
     """Decode one `pyrefly/typeFacts` entry; None when the oracle gave no answer."""
     if not isinstance(raw, Mapping):
         return None
-    kind = raw.get("kind")
+    kind = tget(raw, 'kind')
     if kind == "instance":
-        qname = raw.get("qname")
+        qname = tget(raw, 'qname')
         if not isinstance(qname, str):
             return None
-        args = [t if (t := _tsf_type(a)) is not None else TypeFacts(kind="unknown") for a in raw.get("typeArgs") or ()]
+        args = [t if (t := _tsf_type(a)) is not None else TypeFacts(kind="unknown") for a in tget(raw, 'typeArgs') or ()]
         return _tsf_instance(qname, args)
     if kind == "class":
-        qname = raw.get("qname")
+        qname = tget(raw, 'qname')
         if not isinstance(qname, str):
             return None
         inner = _tsf_instance(qname, ())
         return TypeFacts(kind="type", args=(inner,), runtime_repr=f"type[{inner.runtime_repr}]")
     if kind == "union":
         members = [
-            t if (t := _tsf_type(m)) is not None else TypeFacts(kind="unknown") for m in raw.get("members") or ()
+            t if (t := _tsf_type(m)) is not None else TypeFacts(kind="unknown") for m in tget(raw, 'members') or ()
         ]
         return TypeFacts(
             kind="union",
@@ -1333,18 +1334,18 @@ def _tsf_type(raw: Any) -> TypeFacts | None:
             runtime_repr="union",
         )
     if kind == "function":
-        returns = _tsf_type(raw.get("returns")) or TypeFacts(kind="unknown")
+        returns = _tsf_type(tget(raw, 'returns')) or TypeFacts(kind="unknown")
         return TypeFacts(
             kind="callable",
             callable=CallableFacts(parameters=(), return_type=returns),
-            runtime_repr=str(raw.get("qname") or "function"),
+            runtime_repr=str(tget(raw, 'qname') or "function"),
         )
     if kind == "module":
-        return TypeFacts(kind="module", runtime_repr=str(raw.get("name") or ""))
+        return TypeFacts(kind="module", runtime_repr=str(tget(raw, 'name') or ""))
     if kind == "any":
         return TypeFacts(kind="any", runtime_repr="Any")
     if kind == "other":
-        display = raw.get("display")
+        display = tget(raw, 'display')
         if not isinstance(display, str):
             return TypeFacts(kind="unknown")
         parsed = _parse_type_text(display)
@@ -1431,7 +1432,7 @@ class PyreflyTspFactsAdapter:
             if command is None
             else (shlex.split(command) if isinstance(command, str) else list(command))
         )
-        self._argv = [*argv, "tsp"] if "tsp" not in argv else list(argv)
+        self._argv = [*argv, "tsp"] if not thas(argv, 'tsp') else list(argv)
         # Extra config flags pinned after the subcommand (`tsp` is a proxy
         # for the check-mode configuration): the factsbridge passes the
         # flags that make unannotated defs report inferred return types.
@@ -1496,7 +1497,7 @@ class PyreflyTspFactsAdapter:
             # to a wrong constant downstream (issue #1702).
             key = f"{node.lineno}:{node.col_offset}-{node.end_lineno}:{node.end_col_offset}"
             if id(node) not in annotation_ids:
-                expr_slots[key] = idx
+                tset(expr_slots, key, idx)
         defs: list[tuple[str, ast.FunctionDef | ast.AsyncFunctionDef, int | None]] = []
 
         def collect(body: list[ast.stmt], prefix: str) -> None:
@@ -1576,7 +1577,7 @@ class PyreflyTspFactsAdapter:
                 "textDocument/didOpen",
                 {"textDocument": {"uri": uri, "languageId": "python", "version": 1, "text": source}},
             )
-            self._opened[uri] = (1, source)
+            tset(self._opened, uri, (1, source))
         elif previous[1] != source:
             version = previous[0] + 1
             connection.notify(
@@ -1586,7 +1587,7 @@ class PyreflyTspFactsAdapter:
                     "contentChanges": [{"text": source}],
                 },
             )
-            self._opened[uri] = (version, source)
+            tset(self._opened, uri, (version, source))
         return self._snapshot_now(connection)
 
     @staticmethod
@@ -1662,9 +1663,9 @@ class PyreflyTspFactsAdapter:
                 defaults=default_values,
             )
             if any(_is_overload_decorator(dec) for dec in stmt.decorator_list):
-                overloads[qualname] = list(overloads.get(qualname, [])) + [signature]
+                tset(overloads, qualname, list(overloads.get(qualname, [])) + [signature])
             else:
-                callables[qualname] = signature
+                tset(callables, qualname, signature)
         return callables, overloads
 
     def _call_site_facts(
@@ -1683,9 +1684,9 @@ class PyreflyTspFactsAdapter:
         seen: set[str] = set()
         for func, idx in callees:
             reply = raw[idx]
-            if not isinstance(reply, Mapping) or reply.get("kind") != "function":
+            if not isinstance(reply, Mapping) or tget(reply, 'kind') != "function":
                 continue
-            qname = str(reply.get("qname") or "")
+            qname = str(tget(reply, 'qname') or "")
             if qname.startswith(f"{stem}."):
                 qname = "__main__." + qname[len(stem) + 1 :]
             if not qname or qname in seen or qname in callables or qname in overloads:
@@ -1701,11 +1702,11 @@ class PyreflyTspFactsAdapter:
                 continue
             facts = _tsp_type(computed, {})
             if facts.callable is not None:
-                callables[qname] = facts.callable
+                tset(callables, qname, facts.callable)
             elif facts.kind == "overloaded":
                 variants = [v.callable for v in facts.args if v.callable is not None]
                 if variants:
-                    overloads[qname] = variants
+                    tset(overloads, qname, variants)
 
 
 def _annotation_exprs(node: ast.AST) -> list[ast.expr]:

@@ -34,6 +34,7 @@ from typing import Any
 from pyscriptc.check import CheckFailed, _resolve_pyrefly_binary
 from pyscriptc.inferfacts import InferFacts, collect_calls, has_unannotated_params, parse_pin_type, pins_from_calls
 from pyscriptc.typefacts import PyreflyTspFactsAdapter
+from pyscriptc.tacc import tset
 
 # The TSP configuration the runner pins, so an unannotated def reports its
 # inferred return type and an unannotated parameter is still checked.
@@ -120,7 +121,7 @@ def _imported_names(tree: ast.Module, module: str) -> dict[str, str]:
                 root_module = node.module or ""
             for alias in node.names:
                 local = alias.asname or alias.name
-                names[local] = f"{root_module}.{alias.name}" if root_module else alias.name
+                tset(names, local, f"{root_module}.{alias.name}" if root_module else alias.name)
         elif isinstance(node, ast.Import):
             for alias in node.names:
                 names[alias.asname or alias.name] = alias.name
@@ -143,9 +144,9 @@ def _callee_names(tree: ast.Module, module: str, imports: dict[str, str]) -> dic
         if isinstance(node.func, ast.Name):
             local = node.func.id
             if local in imports:
-                names[local] = imports[local]
+                tset(names, local, imports[local])
             elif local in own:
-                names[local] = f"{module}.{local}"
+                tset(names, local, f"{module}.{local}")
         elif isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
             base = imports.get(node.func.value.id)
             if base is not None:
@@ -381,7 +382,7 @@ def _pyrefly_infer_annotations(tree: Path) -> dict[str, str]:
         if not moved:
             break
         for name in moved:
-            changed[name] = name
+            tset(changed, name, name)
         before = after
     return changed
 
@@ -416,8 +417,8 @@ def pinned_facts(root: Path, facts: InferFacts, provider: str = "pyrefly") -> di
         file_pins: dict[str, Any] = {}
         for (callee, param), pin in facts.pins.items():
             if callee.rpartition(".")[0] == callee_head:
-                file_pins[param] = pin
-        pins_by_file[path] = file_pins
+                tset(file_pins, param, pin)
+        tset(pins_by_file, path, file_pins)
     out: dict[Path, Any] = {}
     mirror = tempfile.mkdtemp(prefix="pyscriptc-pinned-")
     try:
@@ -440,7 +441,7 @@ def pinned_facts(root: Path, facts: InferFacts, provider: str = "pyrefly") -> di
             target = Path(tree_dir, *module.split(".")).with_suffix(".py")
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(apply_pins(source, tree, file_pins))
-            targets[path] = target
+            tset(targets, path, target)
         inferred: dict[str, str] = _pyrefly_infer_annotations(tree_dir) if provider == "pyrefly" else {}
         # One `pyrefly tsp` server serves the whole re-check: the server
         # keeps a snapshot per open document, so a package costs one
@@ -460,7 +461,7 @@ def pinned_facts(root: Path, facts: InferFacts, provider: str = "pyrefly") -> di
                     found = bridge.facts(target)
                 except CheckFailed:
                     continue
-                out[path] = found
+                tset(out, path, found)
     finally:
         shutil.rmtree(mirror, ignore_errors=True)
     return out

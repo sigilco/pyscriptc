@@ -39,7 +39,7 @@ from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.stdlib_queue import math_function
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class CallsMoreMixin:
@@ -59,7 +59,7 @@ class CallsMoreMixin:
                     # every digit.
                     args.append(arg)
                     continue
-                arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
             if not types_equal(tacc(arg, "type"), want):
                 self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected {_show(want)}")
             args.append(arg)
@@ -84,7 +84,7 @@ class CallsMoreMixin:
                 self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
             first = self._expr(node.args[0])
             if _node_type_kind(first) == "int":
-                first = node_to_dict(_ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span)))
+                first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
             if _node_type_kind(first) != "float":
                 self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, "type"))}, expected float")
             return self._abi_call("math", attr, [first], _t_leaf("float"), f"ps_math_{attr}", span)
@@ -93,7 +93,7 @@ class CallsMoreMixin:
             self.fail(node, "PS2003", f"math.{attr} expects {want_n} argument(s)")
         first = self._expr(node.args[0])
         if _node_type_kind(first) == "int":
-            first = node_to_dict(_ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span)))
+            first = _ir.cast("int_to_float", dict_to_node(first), _ir.t_leaf("float"), _mk_span(span))
         if _node_type_kind(first) != "float":
             self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(first, "type"))}, expected float")
         if attr == "ldexp":
@@ -105,7 +105,7 @@ class CallsMoreMixin:
         for arg_node in node.args[1:]:
             arg = self._expr(arg_node)
             if _node_type_kind(arg) == "int":
-                arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
             if _node_type_kind(arg) != "float":
                 self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected float")
             rest.append(arg)
@@ -117,7 +117,7 @@ class CallsMoreMixin:
             self.fail(node, "PS2003", f"math.{attr} expects 1 argument(s)")
         arg = self._expr(node.args[0])
         if _node_type_kind(arg) == "int":
-            arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+            arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
         if _node_type_kind(arg) != "float":
             self.fail(node, "PS1003", f"math.{attr} argument is {_show(tacc(arg, "type"))}, expected float")
         first = self._abi_call("math", f"{attr}.first", [arg], _t_leaf("float"), f"ps_math_{attr}_first", span)
@@ -174,7 +174,7 @@ class CallsMoreMixin:
         for arg_node in node.args:
             arg = self._expr(arg_node)
             if _node_type_kind(arg) == "int":
-                arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
             if _node_type_kind(arg) != "float":
                 self.fail(node, "PS1003", f"math.log argument is {_show(tacc(arg, "type"))}, expected float")
             args.append(arg)
@@ -249,13 +249,13 @@ class CallsMoreMixin:
                 continue
             arg = self._expr(arg_node)
             if _node_type_kind(arg) == "int":
-                arg = node_to_dict(_ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span)))
+                arg = _ir.cast("int_to_float", dict_to_node(arg), _ir.t_leaf("float"), _mk_span(span))
             if _node_type_kind(arg) != "float":
                 self.fail(node, "PS1003", f"math.isclose argument is {_show(tacc(arg, "type"))}, expected float")
             args.append(arg)
         for index, name in enumerate(defaults, start=2):
             if args[index] is None:
-                args[index] = _const_float_text(defaults[name], span)
+                tset(args, index, _const_float_text(defaults[name], span))
         return self._abi_call("math", "isclose", args, _t_leaf("bool"), "ps_math_isclose", span)
 
     def _fixed_call(
@@ -271,12 +271,12 @@ class CallsMoreMixin:
                 param: dict[str, Any] = {"name": names[index], "type": want}
                 if index >= minimum:
                     default = defaults[index - minimum]
-                    param["default"] = node_to_dict(_ir.const_node(_ir.P_STR, default, _mk_type(want), _mk_span(span)))
+                    tset(param, 'default', _ir.const_node(_ir.P_STR, default, _mk_type(want), _mk_span(span)))
                 named.append(param)
             args = self._fill_args(node, named, f"{module}.{attr}")
             expr = _mod_call(module, attr, args, tacc(spec, "return"), span)
             if thas(spec, "symbol"):
-                expr["symbol"] = tacc(spec, "symbol")
+                tset(expr, 'symbol', tacc(spec, "symbol"))
             return expr
         if node.keywords:
             self.fail(node, "PS2003", "keyword arguments are not lowered")
@@ -295,7 +295,7 @@ class CallsMoreMixin:
         expr = _mod_call(module, attr, args, tacc(spec, "return"), span)
         if thas(spec, "symbol"):
             self.mobile_symbol_guard(node, tacc(spec, "symbol"))
-            expr["symbol"] = tacc(spec, "symbol")
+            tset(expr, 'symbol', tacc(spec, "symbol"))
         return expr
 
     def _expect_wave(self, node: ast.AST, got: dict[str, Any], want: dict[str, Any], what: str) -> None:
@@ -370,7 +370,7 @@ class CallsMoreMixin:
         if not validated:
             return parse
         temp = self._temp("tlmodel")
-        self.locals[temp] = expect
+        tset(self.locals, temp, expect)
         self.prelude.append(_assign(temp, parse, span))
         for woven in self._json_validator_weave(temp, parse, node):
             self.prelude.append(woven)
@@ -406,11 +406,11 @@ class CallsMoreMixin:
         if filters is not None:
             exclude, include, exclude_none = filters
             if exclude:
-                expr["json_exclude"] = sorted(exclude)
+                tset(expr, 'json_exclude', sorted(exclude))
             if include:
-                expr["json_include"] = sorted(include)
+                tset(expr, 'json_include', sorted(include))
             if exclude_none:
-                expr["json_exclude_none"] = True
+                tset(expr, 'json_exclude_none', True)
         return expr
 
     def _dump_filters(
@@ -594,9 +594,9 @@ class CallsMoreMixin:
         text = _mod_call("json", "dumps", [arg], _t_leaf("str"), span)
         flags = self._json_dumps_flags(node)
         if flags:
-            text["json_flags"] = flags
+            tset(text, 'json_flags', flags)
         write = self._abi_call("io", "write", [handle, text], _t_leaf("int"), "ps_io_write", span)
-        self.prelude.append(node_to_dict(_ir.expr_stmt(dict_to_node(write), _mk_span(span))))
+        self.prelude.append(_ir.expr_stmt(dict_to_node(write), _mk_span(span)))
         return _const_none(span)
 
     def _json_dumps(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -610,7 +610,7 @@ class CallsMoreMixin:
         if flags:
             if _node_type_kind(arg) == "class":
                 self.fail(node, "PS2002", "json.dumps options on a model are not lowered (issue #1666)")
-            expr["json_flags"] = flags
+            tset(expr, 'json_flags', flags)
         return expr
 
     def _json_dumps_flags(self, node: ast.Call) -> int:
@@ -809,7 +809,7 @@ class CallsMoreMixin:
                     "PS2002",
                     f"{what} model {name} keys {owner} and {tacc(field, "name")} share the wire name '{wire}' (issue #1838)",
                 )
-            wire_names[wire] = str(tacc(field, "name"))
+            tset(wire_names, wire, str(tacc(field, "name")))
         for field in fields:
             ftype = tacc(field, "type")
             fkind = _type_kind(ftype)
@@ -949,14 +949,14 @@ class CallsMoreMixin:
                             "the weave covers the root model (issue #1838)",
                         )
                     vargs = tget(entry, "args") or []
-                    if len(vargs) != 1 or not isinstance(vargs[0], dict) or "$ref" not in vargs[0]:
+                    if len(vargs) != 1 or not isinstance(vargs[0], dict) or not thas(vargs[0], '$ref'):
                         self.fail(
                             node,
                             "PS2002",
                             f"{what} model field {tacc(field, "name")} carries an AfterValidator whose argument "
                             "is not one bare function name (issue #1838)",
                         )
-                    if "." in str(vargs[0]["$ref"]):
+                    if thas(str(tacc(vargs[0], '$ref')), '.'):
                         self.fail(
                             node,
                             "PS2002",
@@ -1024,8 +1024,8 @@ class CallsMoreMixin:
                 if str(tget(entry, "name") or "").rsplit(".", 1)[-1] != "AfterValidator":
                     continue
                 vargs = tget(entry, "args") or []
-                if len(vargs) == 1 and isinstance(vargs[0], dict) and "$ref" in vargs[0]:
-                    pairs.append((str(tacc(field, "name")), str(vargs[0]["$ref"])))
+                if len(vargs) == 1 and isinstance(vargs[0], dict) and thas(vargs[0], '$ref'):
+                    pairs.append((str(tacc(field, "name")), str(tacc(vargs[0], '$ref'))))
         out: list[dict[str, Any]] = []
         for fname, fnname in pairs:
             # Built as nodes, not parsed text: the target may be a compiler
@@ -1178,24 +1178,24 @@ def _type_name(typ: dict[str, Any]) -> str:
 def _t_leaf(kind: str) -> dict[str, Any]:
     """The leaf type dict one type record spells."""
 
-    return node_to_dict(_ir.t_leaf(kind))
+    return _ir.t_leaf(kind)
 
 
 def _t_list(elem: dict[str, Any], set_: bool = False) -> dict[str, Any]:
     """The list type dict one type record spells."""
 
-    return node_to_dict(_ir.t_list(dict_to_type(elem), set_))
+    return _ir.t_list(dict_to_type(elem), set_)
 
 
 def _t_class(name: str) -> dict[str, Any]:
     """The class type dict one type record spells."""
 
-    return node_to_dict(_ir.t_class(name))
+    return _ir.t_class(name)
 
 
 def _const_float_text(text: str, span: dict[str, Any]) -> dict[str, Any]:
     """The float constant node from its decimal text."""
-    return node_to_dict(_ir.const_node(_ir.P_STR, text, _mk_type(_t_leaf("float")), _mk_span(span)))
+    return _ir.const_node(_ir.P_STR, text, _mk_type(_t_leaf("float")), _mk_span(span))
 
 
 def _const_text(node: ast.expr) -> str | None:

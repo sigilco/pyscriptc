@@ -32,7 +32,7 @@ _DRAWS: dict[str, tuple[list[str], list[str | None]]] = {
 
 
 def _float_const(text: str, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(_ir.P_FLOAT, text, _ir.t_leaf("float"), _mk_span(span)))
+    return _ir.const_node(_ir.P_FLOAT, text, _ir.t_leaf("float"), _mk_span(span))
 
 
 def _float_args(

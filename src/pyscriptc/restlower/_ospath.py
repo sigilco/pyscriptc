@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -128,7 +128,7 @@ def _os_pipe(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     record = lo._tuple_type([_t_leaf("int"), _t_leaf("int")], node)
     call = lo._abi_call("os", "pipe", [], record, "ps_os_pipe", span)
     box = lo._temp("pipe")
-    lo.locals[box] = record
+    tset(lo.locals, box, record)
     lo.prelude.append(_asg(box, call, span))
     rec = _nm(box, record, span)
     read_fd = _field(rec, "_0", _t_leaf("int"), span)

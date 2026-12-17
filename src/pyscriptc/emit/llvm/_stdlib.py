@@ -23,7 +23,7 @@ from pyscriptc.errors import IRError
 from pyscriptc.sigrec import sig_for
 from pyscriptc.stdlib_queue import MATH_FUNCTIONS
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class StdlibMixin(EmitterBase):
@@ -38,7 +38,7 @@ class StdlibMixin(EmitterBase):
         None` type dict, which carries only `optional` and `elem`); its
         element is the dict's own `elem` key.
         """
-        if isinstance(typ, dict) and "kind" not in typ:
+        if isinstance(typ, dict) and not thas(typ, 'kind'):
             return tget(typ, "elem", None)
         record: Any = dict_to_type(typ)
         return record.elem
@@ -54,7 +54,7 @@ class StdlibMixin(EmitterBase):
         The `T` record carries the bit as the `F_TOPT` flag word; the
         kind-less wrapper spells it as the `optional` key.
         """
-        if isinstance(typ, dict) and "kind" not in typ:
+        if isinstance(typ, dict) and not thas(typ, 'kind'):
             return bool(tget(typ, "optional", False))
         record: Any = dict_to_type(typ)
         return bool(record.flags & F_TOPT)
@@ -739,9 +739,9 @@ class StdlibMixin(EmitterBase):
             return self._json_union_tables[name]
         record = self.class_index[name]
         arms = _items(record, "arms")
-        if "%ps.json.unionarm = type { ptr, i64, ptr }" not in self.globals:
+        if not thas(self.globals, '%ps.json.unionarm = type { ptr, i64, ptr }'):
             self.globals.append("%ps.json.unionarm = type { ptr, i64, ptr }")
-        if "%ps.json.union = type { ptr, i64, i32, ptr }" not in self.globals:
+        if not thas(self.globals, '%ps.json.union = type { ptr, i64, i32, ptr }'):
             self.globals.append("%ps.json.union = type { ptr, i64, i32, ptr }")
         n = self.json_n
         self.json_n += 1
@@ -773,7 +773,7 @@ class StdlibMixin(EmitterBase):
             f"@ps.json.union.{n} = private constant %ps.json.union "
             f"{{ ptr {ksym}, i64 {len(kdata)}, i32 {len(entries)}, ptr {atable} }}"
         )
-        self._json_union_tables[name] = str(n)
+        tset(self._json_union_tables, name, str(n))
         return str(n)
 
     def _json_model_table(
@@ -804,9 +804,9 @@ class StdlibMixin(EmitterBase):
         kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
         record = self.class_index[name]
         fields = _items(record, "fields")
-        if "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }" not in self.globals:
+        if not thas(self.globals, '%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }'):
             self.globals.append("%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }")
-        if "%ps.json.model = type { ptr, i32, i32, i64 }" not in self.globals:
+        if not thas(self.globals, '%ps.json.model = type { ptr, i32, i32, i64 }'):
             self.globals.append("%ps.json.model = type { ptr, i32, i32, i64 }")
         # The table number is allocated up front: a nested model recurses
         # inside the field loop, and the child's emission must not collide
@@ -922,7 +922,7 @@ class StdlibMixin(EmitterBase):
             f"@ps.json.model.{n} = private constant %ps.json.model "
             f"{{ ptr {table}, i32 {len(entries)}, i32 0, i64 {size} }}"
         )
-        self._json_model_tables[cache_key] = str(n)
+        tset(self._json_model_tables, cache_key, str(n))
         return str(n)
 
     def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
@@ -1019,27 +1019,27 @@ class StdlibMixin(EmitterBase):
             entries.append(None)
             kind = self._t_kind(node)
             if kind == "int":
-                entries[idx] = (1, 0)
+                tset(entries, idx, (1, 0))
             elif kind == "bool":
-                entries[idx] = (2, 0)
+                tset(entries, idx, (2, 0))
             elif kind == "str":
-                entries[idx] = (3, 0)
+                tset(entries, idx, (3, 0))
             elif kind == "list":
                 child = add(self._t_elem_of(node))
-                entries[idx] = (4, child)
+                tset(entries, idx, (4, child))
             elif kind == "dict":
                 child = add(self._t_map_value(node))
-                entries[idx] = (5, child)
+                tset(entries, idx, (5, child))
             elif kind == "float":
-                entries[idx] = (6, 0)
+                tset(entries, idx, (6, 0))
             elif kind == "dynval":
                 # Issue #1267: a dynamic slot inside a typed shape (the
                 # `dict[str, object]` value). The runtime cell already
                 # carries the arm, so the table entry is the bare kind.
-                entries[idx] = (8, 0)
+                tset(entries, idx, (8, 0))
             elif self._t_is_optional(node):
                 child = add(self._t_elem_of(node))
-                entries[idx] = (7, child)
+                tset(entries, idx, (7, child))
             else:
                 raise IRError(f"no JSON type for {kind}")
             return idx
@@ -1056,7 +1056,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.json.{self.json_n}"
         self.json_n += 1
-        if "%ps.json.ty = type { i32, i32 }" not in self.globals:
+        if not thas(self.globals, '%ps.json.ty = type { i32, i32 }'):
             self.globals.append("%ps.json.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.json.ty] [{typed}]")
         return symbol, root
@@ -1108,19 +1108,19 @@ class StdlibMixin(EmitterBase):
             entries.append(None)
             kind = self._t_kind(node)
             if kind == "int":
-                entries[idx] = (1, 0)
+                tset(entries, idx, (1, 0))
             elif kind == "float":
-                entries[idx] = (2, 0)
+                tset(entries, idx, (2, 0))
             elif kind == "str":
-                entries[idx] = (3, 0)
+                tset(entries, idx, (3, 0))
             elif kind == "bytes":
-                entries[idx] = (4, 0)
+                tset(entries, idx, (4, 0))
             elif kind == "list":
                 child = add(self._t_elem_of(node))
-                entries[idx] = (5, child)
+                tset(entries, idx, (5, child))
             elif kind == "dict":
                 child = add(self._t_map_value(node))
-                entries[idx] = (6, child)
+                tset(entries, idx, (6, child))
             else:
                 raise IRError(f"no copy type for {kind}")
             return idx
@@ -1137,7 +1137,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.copy.{self.copy_n}"
         self.copy_n += 1
-        if "%ps.copy.ty = type { i32, i32 }" not in self.globals:
+        if not thas(self.globals, '%ps.copy.ty = type { i32, i32 }'):
             self.globals.append("%ps.copy.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.copy.ty] [{typed}]")
         return symbol, root

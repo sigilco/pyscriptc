@@ -30,6 +30,7 @@ from pyscriptc.emit._ir import _items, _kind, _none_type, _opt_str, _return_type
 from pyscriptc.errors import IRError
 from pyscriptc.package import lower_directory
 from pyscriptc.tirserde import dict_to_span, node_to_dict
+from pyscriptc.tacc import tset
 
 
 class ProjectError(IRError):
@@ -117,7 +118,7 @@ def lower_script(
         staged_data=staged_data,
         bridged=bridged,
     )
-    merged["sourceFile"] = str(entry_file)
+    tset(merged, 'sourceFile', str(entry_file))
     _retarget_entry(merged, module, attr)
     return merged, ""
 
@@ -208,11 +209,11 @@ def _retarget_entry(merged: dict[str, Any], module: str, attr: str) -> None:
     # module's own entry function (`__entry__` or `main`) first, then the
     # attribute, whose return value is the process exit code.
     span_rec: dict[str, Any] = {}
-    span_rec["file"] = _opt_str(merged, "sourceFile")
-    span_rec["line"] = 1
-    span_rec["col"] = 1
-    span_rec["endLine"] = 1
-    span_rec["endCol"] = 1
+    tset(span_rec, 'file', _opt_str(merged, "sourceFile"))
+    tset(span_rec, 'line', 1)
+    tset(span_rec, 'col', 1)
+    tset(span_rec, 'endLine', 1)
+    tset(span_rec, 'endCol', 1)
     span = dict_to_span(span_rec)
     body: list[dict[str, Any]] = []
     script_entry = _opt_str(merged, "entry")
@@ -243,7 +244,7 @@ def _retarget_entry(merged: dict[str, Any], module: str, attr: str) -> None:
             "body": body,
         }
     )
-    merged["entry"] = "main"
+    tset(merged, 'entry', "main")
 
 
 def _call(callee: IrNode, args: list[IrNode], typ: T, span: Span, symbol: str) -> IrNode:
@@ -255,5 +256,5 @@ def _call(callee: IrNode, args: list[IrNode], typ: T, span: Span, symbol: str) -
 def _expr_call(callee: IrNode, args: list[IrNode], typ: T, span: Span, symbol: str) -> dict[str, Any]:
     """The expr-statement wrapping one typed call, as dict IR."""
 
-    stmt: dict[str, Any] = node_to_dict(_ir.expr_stmt(_call(callee, args, typ, span, symbol), span))
+    stmt: dict[str, Any] = _ir.expr_stmt(_call(callee, args, typ, span, symbol), span)
     return stmt

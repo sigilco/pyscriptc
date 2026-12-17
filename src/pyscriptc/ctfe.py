@@ -39,7 +39,7 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 #: The no-fold sentinel. A distinct object rather than None because None
 #: is itself a constant value (`type(None)` nodes fold to it).
@@ -308,7 +308,7 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
             "bytes": _ir.P_BYTES,
             "none": _ir.P_NONE,
         }[kind]
-        return node_to_dict(_ir.const_node(ptag, text, _ir.t_leaf(kind), _mk_span_of(span)))
+        return _ir.const_node(ptag, text, _ir.t_leaf(kind), _mk_span_of(span))
     if isinstance(value, list):
         if not value:
             return MISSING
@@ -321,13 +321,11 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
         from pyscriptc import _irnode as _ir
         from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
-        return node_to_dict(
-            _ir.list_lit(
+        return _ir.list_lit(
                 [dict_to_node(elem) for elem in elems],
                 _ir.t_list(dict_to_type(first_t)),
                 _mk_span_of(span),
             )
-        )
     if isinstance(value, dict):
         if not value:
             return MISSING
@@ -345,13 +343,11 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
         from pyscriptc import _irnode as _ir
         from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
-        return node_to_dict(
-            _ir.dict_lit(
+        return _ir.dict_lit(
                 [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
                 _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
                 _mk_span_of(span),
             )
-        )
     return MISSING
 
 
@@ -783,7 +779,7 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
             if key is MISSING or val is MISSING:
                 return MISSING
             try:
-                pairs[key] = val
+                tset(pairs, key, val)
             except TypeError:
                 return MISSING
         return pairs
@@ -969,7 +965,7 @@ def _invoke(name: str, args: list[Any], env: ExecEnv) -> Any:
         return MISSING
     frame = ExecEnv(env.functions, env.budget, env.depth + 1, env.globals)
     for param, value in zip(params, args, strict=True):
-        frame.store[param] = value
+        tset(frame.store, param, value)
     try:
         execute_body(body, frame)
     except _Return as ret:
@@ -999,7 +995,7 @@ def execute_body(nodes: Any, env: ExecEnv) -> str:
             value = evaluate_in(tget(node, "value"), env)
             if value is MISSING:
                 raise ExecRefuse("assign value not evaluatable")
-            env.store[target] = value
+            tset(env.store, target, value)
             continue
         if kind == "setitem":
             container = evaluate_in(tget(node, "container"), env)
@@ -1008,7 +1004,7 @@ def execute_body(nodes: Any, env: ExecEnv) -> str:
             if container is MISSING or index is MISSING or value is MISSING:
                 raise ExecRefuse("setitem not evaluatable")
             try:
-                container[index] = value
+                tset(container, index, value)
             except (IndexError, TypeError, KeyError):
                 raise ExecRefuse("setitem raises at runtime") from None
             continue

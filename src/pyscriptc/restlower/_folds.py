@@ -158,7 +158,7 @@ def _static_len(arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | N
 def _node_is_const(node: dict[str, Any]) -> bool:
     """True when a dict-IR node spells a const."""
 
-    if "kind" not in node:
+    if not thas(node, 'kind'):
         return False
     return _node_kind(node) == "const"
 

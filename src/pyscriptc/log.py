@@ -23,10 +23,11 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc import __version__
+from pyscriptc.tacc import tacc, tget
 
 _LEVELS = {"debug": 10, "info": 20, "warning": 30, "error": 40}
 _MAX_BYTES = 10 * 1024 * 1024
-_debug = os.environ.get("PYSC_DEBUG") == "1"
+_debug = tget(os.environ, 'PYSC_DEBUG') == "1"
 
 
 def enable_debug() -> None:
@@ -36,7 +37,7 @@ def enable_debug() -> None:
 
 
 def log_dir() -> Path:
-    override = os.environ.get("PYSC_LOG_DIR")
+    override = tget(os.environ, 'PYSC_LOG_DIR')
     return Path(override) if override else Path.home() / ".cache" / "pyscriptc" / "log"
 
 
@@ -47,9 +48,9 @@ def log_path(now: datetime.date | None = None) -> Path:
 
 
 def _min_level() -> int:
-    if _debug or os.environ.get("PYSC_DEBUG") == "1":
-        return _LEVELS["debug"]
-    return _LEVELS["info"]
+    if _debug or tget(os.environ, 'PYSC_DEBUG') == "1":
+        return tacc(_LEVELS, 'debug')
+    return tacc(_LEVELS, 'info')
 
 
 def _cap(path: Path) -> None:

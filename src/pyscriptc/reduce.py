@@ -34,6 +34,7 @@ from typing import Any
 from pyscriptc.emit._ir import _items, _opt_str
 from pyscriptc.errors import IRError, SpikeError
 from pyscriptc.lower import lower_source
+from pyscriptc.tacc import tset
 
 SOURCE_ENV = "PSC_SOURCE"
 
@@ -102,7 +103,7 @@ class CommandPredicate(Predicate):
         try:
             path.write_text(text, encoding="utf-8")
             env = dict(os.environ)
-            env[SOURCE_ENV] = str(path)
+            tset(env, SOURCE_ENV, str(path))
             try:
                 proc = subprocess.run(
                     self.command,
@@ -461,7 +462,7 @@ def _drop_import_name(
     names = [alias for pos, alias in enumerate(stmt.names) if pos != position]
     replacement = ast.ImportFrom(module=stmt.module, names=names, level=stmt.level)
     ast.copy_location(replacement, stmt)
-    container[index] = replacement
+    tset(container, index, replacement)
     _fill_suites(clone)
     ast.fix_missing_locations(clone)
     return clone

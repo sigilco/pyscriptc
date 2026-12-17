@@ -29,7 +29,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def dict_to_dict(value: Any) -> dict[str, Any]:
@@ -204,11 +204,11 @@ class StmtsMixin(EmitterBase):
             }
             orelse: list[dict[str, Any]] = _items(stmt, "orelse")
             if orelse:
-                inner["orelse"] = orelse
+                tset(inner, 'orelse', orelse)
                 for flag in ["brk", "cont"]:
                     flag_name: str | None = _opt_str_or_none(stmt, flag)
                     if flag_name is not None:
-                        inner[flag] = flag_name
+                        tset(inner, flag, flag_name)
             outline, env_order = self._emit_outline([inner])
             env = self._pack_env(env_order)
             if self.flow_ptr is None:
@@ -551,7 +551,7 @@ class StmtsMixin(EmitterBase):
         self.slots = {}
         for index, name in enumerate(self.slot_order):
             loaded = self._load_env_ptr(env, index)
-            self.slots[name] = (loaded, self.slot_types[name])
+            tset(self.slots, name, (loaded, self.slot_types[name]))
         if self.ret_llvm is not None:
             self.ret_ptr = self._load_env_ptr(env, len(self.slot_order))
 
@@ -601,7 +601,7 @@ class StmtsMixin(EmitterBase):
         if record is None:
             return None
         methods = {str(_opt_str(method, "name")) for method in _items(record, "methods")}
-        if "__str__" not in methods:
+        if not thas(methods, '__str__'):
             return None
         symbol = f"cls.{class_name}.__str__"
         fn = self.functions.get(symbol)

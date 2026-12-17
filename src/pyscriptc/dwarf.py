@@ -20,6 +20,7 @@ import os
 from typing import Any
 
 from pyscriptc.emit._ir import _kind, _kind_or_none, _opt_int, _opt_str, _type_of
+from pyscriptc.tacc import tset
 
 # The CPython language code (0x001e). The debug info describes the source the
 # user wrote, not the generated C-flavoured IR, so a debugger renders frames as
@@ -87,8 +88,8 @@ class DwarfEmitter:
             return hit
         ref = self._next
         self._next += 1
-        self._records[ref] = text
-        self._cache[key] = ref
+        tset(self._records, ref, text)
+        tset(self._cache, key, ref)
         return ref
 
     def file(self, path: str) -> int:
@@ -228,10 +229,8 @@ class DwarfEmitter:
 
     def render(self) -> list[str]:
         """The module-tail lines: named metadata and every record in order."""
-        self._records[_CU] = (
-            f"distinct !DICompileUnit(language: DW_LANG_Python, file: !{self.primary_file}, "
-            'producer: "pyscriptc", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)'
-        )
+        tset(self._records, _CU, f"distinct !DICompileUnit(language: DW_LANG_Python, file: !{self.primary_file}, "
+            'producer: "pyscriptc", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)')
         lines = [
             "",
             "!llvm.module.flags = !{!0, !1}",

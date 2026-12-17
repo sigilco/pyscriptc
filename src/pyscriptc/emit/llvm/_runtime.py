@@ -83,7 +83,7 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         "ffloordiv",
         "fpow",
     }
-    if traps and "exc" not in needed:
+    if traps and not thas(needed, 'exc'):
         lines.append("declare void @ps_raise_code(i32) noreturn")
     if traps:
         lines.append("declare void @ps_raise_zdi(i32) noreturn")
