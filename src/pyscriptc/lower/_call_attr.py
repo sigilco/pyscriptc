@@ -1273,6 +1273,46 @@ class CallAttrMixin:
             self.fail(node, "PS1003", "Path.write_text argument has the wrong type")
         return self._abi_call("pathlib", "Path.write_text", [receiver, arg], {"kind": "int"}, spec["symbol"], span)
 
+    def _list_sort_key(
+        self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any], key_node: ast.expr
+    ) -> dict[str, Any]:
+        """`xs.sort(key=...)` sorts in place where `sorted` copies: the key
+        machinery produces the ordered copy, and the copyback loop writes it
+        into the receiver element by element, so every alias of the list
+        observes the mutation exactly like CPython. The receiver evaluates
+        once ahead of both reads.
+        """
+        pin = self._temp("sortrcv").replace(".", "_")
+        self.locals[pin] = receiver["type"]
+        self.prelude.append(node_to_dict(_ir.assign(pin, dict_to_node(receiver), _mk_span(span))))
+        pinned_ref = ast.Name(id=pin, ctx=ast.Load())
+        keywords = [ast.keyword(arg="key", value=key_node)]
+        for kw in node.keywords:
+            if kw.arg == "reverse":
+                keywords.append(ast.keyword(arg="reverse", value=kw.value))
+        sorted_call = ast.copy_location(
+            ast.Call(func=ast.Name(id="sorted", ctx=ast.Load()), args=[pinned_ref], keywords=keywords), node
+        )
+        ast.fix_missing_locations(sorted_call)
+        ordered = self._expr(sorted_call)
+        otmp = self._temp("sortout").replace(".", "_")
+        self.locals[otmp] = ordered["type"]
+        self.prelude.append(node_to_dict(_ir.assign(otmp, dict_to_node(ordered), _mk_span(span))))
+        i = self._temp("sorti").replace(".", "_")
+        self.locals[i] = {"kind": "int"}
+        lines = [
+            f"{i} = 0",
+            f"while {i} < len({pin}):",
+            f"    {pin}[{i}] = {otmp}[{i}]",
+            f"    {i} = {i} + 1",
+        ]
+        for stmt in ast.parse("\n".join(lines)).body:
+            for sub in ast.walk(stmt):
+                sub.lineno, sub.col_offset = node.lineno, node.col_offset
+                sub.end_lineno, sub.end_col_offset = node.end_lineno, node.end_col_offset
+            self.prelude.extend(self._body([stmt]))
+        return _const_none(span)
+
     def _path_unlink(self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any]) -> dict[str, Any]:
         """`Path.unlink(missing_ok=True)` suppresses exactly the missing file:
         the errno-mapped exception still answers FileNotFoundError everywhere
@@ -1625,6 +1665,7 @@ class CallAttrMixin:
         # In-place mutations go through a prelude call; reads return a value.
         suffix = {"int": "i64", "float": "f64", "str": "buf", "bytes": "buf"}.get(elem["kind"])
         if attr == "sort":
+            key_node = None
             desc = _const_int(0, span)
             for kw in node.keywords:
                 if kw.arg == "reverse":
@@ -1632,10 +1673,14 @@ class CallAttrMixin:
                     if rv["kind"] != "const" or rv["type"]["kind"] != "bool":
                         self.fail(node, "PS2003", "list.sort reverse is a constant bool")
                     desc = _const_int(1 if rv["value"] else 0, span)
+                elif kw.arg == "key":
+                    key_node = kw.value
                 else:
                     self.fail(node, "PS2003", f"list.sort keyword {kw.arg} is not lowered")
             if node.args:
                 self.fail(node, "PS2003", "list.sort expects 0 argument(s)")
+            if key_node is not None:
+                return self._list_sort_key(node, span, receiver, key_node)
             if suffix is None:
                 self.fail(node, "PS2002", "list.sort is lowered for int, float, str, and bytes elements")
             call = self._abi_call(

@@ -78,7 +78,8 @@ def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[st
         )
         arg = lo._expr(_span_to(node, keys_call))
         arg_type = _node_type(arg)
-    if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in _SORT_ELEM:
+    elem_ok = _type_kind(arg_type["elem"]) in _SORT_ELEM if _type_kind(arg_type) == "list" else False
+    if _type_kind(arg_type) != "list" or (key is None and not elem_ok):
         lo.fail(node, "PS2003", f"{name} takes a list of int, float, str, or bytes")
     if key is None:
         kind = _type_kind(arg_type["elem"])
@@ -287,8 +288,9 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         else:
             lo.fail(node.args[0], "PS2003", "sorted key= takes a list or dict")
             raise AssertionError("unreachable")
-        if _type_kind(elem) not in _SORT_ELEM:
-            lo.fail(node.args[0], "PS2003", "sorted key= iterates int, float, str, or bytes elements")
+        # The element type is free under a key: comparisons read the key
+        # columns, and the permutation loop only copies elements - the same
+        # copy list.append performs for any element type.
 
         if keyvar is not None:
             # The callable's return type is the one key column; tuple-
