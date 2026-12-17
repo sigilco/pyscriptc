@@ -658,6 +658,39 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return []
         return [_expr_stmt_node(self._free_call(name, old, span), span)]
 
+    def _rebind_order(
+        self,
+        target: str,
+        value: dict[str, Any],
+        value_node: ast.expr,
+        dropped: list[dict[str, Any]],
+        span: dict[str, Any],
+    ) -> list[dict[str, Any]]:
+        """The rebind sequence in ownership-correct order (issue #2084).
+
+        `f = expr` where expr never reads `f`: the free of the dropped
+        binding runs first and the assign overwrites after - the order the
+        rebind sites always emitted, correct because nothing in the new
+        value depends on the old. When the right-hand side does read the
+        name being rebound, that order frees the handle before the read and
+        the consumer gets a dangling pointer. The sound sequence evaluates
+        the new value into a temporary first, frees the old binding, then
+        rebinds. The temp name carries `$` so no python identifier can
+        collide with it, and the span position so two rebinds can never
+        share one.
+        """
+        if not dropped or not any(isinstance(sub, ast.Name) and sub.id == target for sub in ast.walk(value_node)):
+            return [*dropped, _assign(target, value, span)]
+        tmp = "rebind$" + target + "$" + str(span["line"]) + "$" + str(span["col"])
+        # The emitter allocates slots from the locals table: the temp is a
+        # local like any other, invisible to the source only by its name.
+        self.locals[tmp] = value["type"]
+        return [
+            _assign(tmp, value, span),
+            *dropped,
+            _assign(target, _name(tmp, value["type"], span), span),
+        ]
+
     def _free_call(self, name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """The IR call that releases one owned handle.
 

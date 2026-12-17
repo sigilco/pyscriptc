@@ -299,7 +299,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             self._note_httpsrv_handler(stmt.target.id, value)
             self._note_server_callback(stmt.target.id, value)
             weave = self._json_validator_weave(stmt.target.id, value, stmt)
-            return [*dropped, _assign(stmt.target.id, value, span), *weave]
+            seq = self._rebind_order(stmt.target.id, value, stmt.value, dropped, span)
+            return [*seq, *weave]
         if isinstance(stmt, ast.AnnAssign) and isinstance(stmt.target, ast.Attribute):
             # `self.f: T = v` declares the field and stores like an
             # assignment; a bare `self.f: T` is annotation-only, no store.
@@ -427,7 +428,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     dropped = self._rebind_handle(target, accumulated, stmt.value, span)
                     self._note_frozen(target, stmt.value)
                     weave = self._json_validator_weave(target, value, stmt)
-                    return [*dropped, _assign(target, value, span), *weave]
+                    seq = self._rebind_order(target, value, stmt.value, dropped, span)
+                    return [*seq, *weave]
                 inferred = self._infer_type_known(stmt.value) or self._infer_type_of(stmt.value)
                 if inferred is None and self._bridge_type(stmt.value) is not None:
                     # Checker bridge: an unannotated assignment the
@@ -451,7 +453,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     self._note_httpsrv_handler(target, value)
                     self._note_server_callback(target, value)
                     weave = self._json_validator_weave(target, value, stmt)
-                    return [*dropped, _assign(target, value, span), *weave]
+                    seq = self._rebind_order(target, value, stmt.value, dropped, span)
+                    return [*seq, *weave]
                 self._infer_fence(stmt, target)
             value = self._expr(stmt.value, self.locals[target])
             self._expect(stmt, value["type"], self.locals[target], target)
@@ -462,7 +465,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             self._note_httpsrv_handler(target, value)
             self._note_server_callback(target, value)
             weave = self._json_validator_weave(target, value, stmt)
-            return [*dropped, _assign(target, value, span), *weave]
+            seq = self._rebind_order(target, value, stmt.value, dropped, span)
+            return [*seq, *weave]
         if isinstance(stmt, ast.AugAssign):
             return self._aug_assign(stmt, span)
         if isinstance(stmt, ast.If):
