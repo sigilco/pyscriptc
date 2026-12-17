@@ -57,7 +57,7 @@ from pyscriptc.restlower._copy import _copy_call
 from pyscriptc.restlower._csv import _csv_call
 from pyscriptc.restlower._ctypes import _sizeof
 from pyscriptc.restlower._dataclasses import _dataclass_field, _dataclass_replace
-from pyscriptc.restlower._datetime import _ints, _now, _timezone_ctor
+from pyscriptc.restlower._datetime import _ints, _now, _timedelta, _timezone_ctor
 from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
@@ -160,7 +160,6 @@ _DATETIME_ROWS = {
         ["year", "month", "day", "hour", "minute", "second", "microsecond"],
     ),
     "time": ("ps_tod_new", "Time", 0, ["hour", "minute", "second", "microsecond"]),
-    "timedelta": ("ps_delta_new", "TimeDelta", 0, ["days", "seconds", "microseconds"]),
 }
 
 
@@ -254,6 +253,7 @@ _MODULES_AFTER_SPEC: dict[str, Handler] = {
 # Per-attribute handlers that run before keyword arguments are rejected.
 _BEFORE_KEYWORDS: dict[tuple[str, str], Handler] = {
     **{("datetime", attr): _datetime_row(attr) for attr in _DATETIME_ROWS},
+    ("datetime", "timedelta"): lambda lo, node, span, expect, attr: _timedelta(lo, node, span),
     ("tarfile", "open"): _tarfile_open,
     ("tarfile", "TarFile"): _tarfile_open,
     ("zipfile", "ZipFile"): _zipfile_open,

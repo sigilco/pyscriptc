@@ -1278,6 +1278,8 @@ class StmtBMixin:
             return self._with_archive(stmt, item, ctx_v, span)
         if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") == "Socket":
             return self._with_socket(stmt, item, ctx_v, span)
+        if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") in {"Lock", "Semaphore"}:
+            return self._with_lock(stmt, item, ctx_v, span)
         if _node_type_kind(ctx_v) == "class" and "__enter__" in self.classes.get(ctx_v["type"].get("name"), {}).get(
             "methods", {}
         ):
@@ -1799,6 +1801,69 @@ class StmtBMixin:
         pre = self.prelude
         self.prelude = saved
         return pre, value
+
+    def _with_lock(
+        self, stmt: ast.With, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+    ) -> list[dict[str, Any]]:
+        """`with lock:` on the threading primitives — the acquire/release desugar.
+
+        CPython's `Lock.__enter__` is `self.acquire()` and `__exit__` is
+        `self.release()` (the semaphore spells the same pair), and the `as`
+        target binds the acquire result. The try/finally is the exact
+        control flow: the release runs on the normal and the raised path
+        and never suppresses. The acquire and release re-lower through the
+        ordinary method machinery, so the runtime call is the one the
+        manual spelling emits.
+        """
+        target = item.optional_vars
+        if target is not None and not isinstance(target, ast.Name):
+            self.fail(stmt, "PS2002", "with-as needs a name")
+        mgr = self._temp("wlm")
+        self.locals[mgr] = ctx_v["type"]
+
+        def method_expr(attr: str) -> ast.Expr:
+            tree = ast.copy_location(
+                ast.Expr(
+                    value=ast.copy_location(
+                        ast.Call(
+                            func=ast.copy_location(
+                                ast.Attribute(
+                                    value=ast.copy_location(ast.Name(id=mgr, ctx=ast.Load()), stmt),
+                                    attr=attr,
+                                    ctx=ast.Load(),
+                                ),
+                                stmt,
+                            ),
+                            args=[],
+                            keywords=[],
+                        ),
+                        stmt,
+                    )
+                ),
+                stmt,
+            )
+            ast.fix_missing_locations(tree)
+            return tree
+
+        out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span)]
+        acquire = self._expr(method_expr("acquire").value)
+        if target is not None:
+            self.locals.setdefault(target.id, {"kind": "bool"})
+            out.append(_assign(target.id, acquire, span))
+        else:
+            out.append(_expr_wrap(acquire, span))
+        rel = self._stmt(method_expr("release"))
+        out.append(
+            node_to_dict(
+                _ir.try_stmt(
+                    _body_nodes(self._body(list(stmt.body))),
+                    [],
+                    _mk_span_of(span),
+                    finalbody=dict_to_list(rel),
+                )
+            )
+        )
+        return out
 
     def _async_with_prim(
         self, stmt: ast.AsyncWith, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
