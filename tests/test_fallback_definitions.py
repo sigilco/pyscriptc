@@ -948,11 +948,11 @@ def test_fallback_module_import_fence_ps2001_runs_island(tmp_path: Path) -> None
     """Module-level unlowered stdlib import (PS2001) runs module top level on island (issue #627)."""
     from pyscriptc import assess
 
-    source_text = """from datetime import datetime, timezone
+    source_text = """from datetime import datetime, tzinfo
 
 
 def main() -> None:
-    print(timezone.utc)
+    print(tzinfo)
 
 
 if __name__ == "__main__":
@@ -967,7 +967,7 @@ if __name__ == "__main__":
     assert native.returncode == 0, native.stderr
     assert cpython.returncode == 0, cpython.stderr
     assert native.stdout == cpython.stdout
-    assert native.stdout == "UTC\n"
+    assert native.stdout == "<class 'datetime.tzinfo'>\n"
 
 
 def test_fallback_island_top_level_demoted_by_names_the_fence(tmp_path: Path) -> None:
@@ -976,7 +976,7 @@ def test_fallback_island_top_level_demoted_by_names_the_fence(tmp_path: Path) ->
     the owner can see which import to type or move."""
     from pyscriptc import assess
 
-    source_text = """from datetime import datetime, timezone
+    source_text = """from datetime import datetime, tzinfo
 
 
 def helper() -> int:
@@ -985,7 +985,7 @@ def helper() -> int:
 
 def main() -> None:
     print(helper())
-    print(timezone.utc)
+    print(tzinfo)
 
 
 if __name__ == "__main__":
@@ -998,7 +998,7 @@ if __name__ == "__main__":
     assert plane_map["moduleTopLevel"] == "island"
     assert plane_map["functions"]["helper"] == "island"
     assert plane_map["demotedBy"]["helper"].startswith("module top level is island")
-    # `main` fences on its own (`timezone.utc`), so its cause is the fence,
+    # `main` fences on its own (`tzinfo`), so its cause is the fence,
     # not the top level.
     assert "main" not in plane_map["demotedBy"]
 
