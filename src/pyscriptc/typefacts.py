@@ -339,6 +339,10 @@ class _LspConnection:
 
 def _utf16_col(line_text: str, byte_col: int) -> int:
     """ast col_offset is a UTF-8 byte offset; LSP wants UTF-16 units."""
+    if line_text.isascii():
+        # ASCII lines convert one unit per byte: the walk below is per
+        # character cost for an answer the width equality already knows.
+        return max(0, min(byte_col, len(line_text)))
     cur_bytes = 0
     u16_units = 0
     for idx in range(len(line_text)):
