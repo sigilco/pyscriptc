@@ -17,6 +17,7 @@ from typing import Any
 
 from pyscriptc.errors import IRError
 from pyscriptc.tirserde import dict_to_node
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The dtype codes, the order the runtime's enum spells.
 _DTYPE_CODES = {"int32": 0, "int64": 1, "float32": 2, "float64": 3}
@@ -32,7 +33,7 @@ def _nd_dtype_of(typ: dict[str, Any]) -> str:
 
 
 def _label_parts(typ: dict[str, Any]) -> tuple[str, int]:
-    label = str(typ.get("label", ""))
+    label = str(tget(typ, "label", ""))
     if not (label.startswith("ndarray[") and label.endswith("]")):
         return ("float64", 1)
     body = label[len("ndarray[") : -1]
@@ -53,7 +54,7 @@ class NdArrayMixin:
 
     def _nd_emit(self, expr: dict[str, Any], values: list[str]) -> str:
         """The module-level and method calls that are not a plain ABI call."""
-        symbol = expr.get("symbol", "")
+        symbol = tget(expr, "symbol", "")
         if symbol == "ps_nd_tobytes":
             return self._nd_tobytes(values)
         if symbol in {"ps_nd_sum", "ps_nd_min", "ps_nd_max", "ps_nd_mean", "ps_nd_std", "ps_nd_var"}:

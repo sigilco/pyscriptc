@@ -21,6 +21,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import FitError, IRError
 from pyscriptc.tirserde import dict_to_type
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class PrintMixin(EmitterBase):
@@ -126,7 +127,7 @@ class PrintMixin(EmitterBase):
         else:
             elen, eptr = self._buf_parts(end)
             self._print_fmt("end", b"%.*s", [f"i64 {elen}", f"ptr {eptr}"], err=err)
-        if expr.get("flush"):
+        if tget(expr, "flush"):
             helper = "ps_flush_stderr" if err else "ps_flush_stdout"
             self._abi_decl(helper, "void", [])
             self.line(f"call void @{helper}()")

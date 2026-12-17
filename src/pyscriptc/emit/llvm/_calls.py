@@ -33,6 +33,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 # boxed:end
 from pyscriptc.errors import IRError
 from pyscriptc.tirserde import dict_to_node, dict_to_type
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _has(expr: dict[str, Any], key: str) -> bool:
@@ -49,8 +50,8 @@ def _raw_callee_view(raw: dict[str, Any]) -> tuple[str, str, str, str]:
     """
     kind: str = _callee_kind(raw)
     name: str = _callee_name(raw)
-    module: str = _callee_module(raw) if "module" in raw else ""
-    receiver: str = _callee_receiver(raw) if "receiver" in raw else ""
+    module: str = _callee_module(raw) if thas(raw, "module") else ""
+    receiver: str = _callee_receiver(raw) if thas(raw, "receiver") else ""
     return kind, name, module, receiver
 
 
@@ -88,11 +89,11 @@ def _callee_tuple_name(expr: dict[str, Any]) -> str:
     node: Any = dict_to_node(expr)
     if isinstance(node, dict):
         raw: dict[str, Any] = _node_callee(expr)
-        return _callee_tuple(raw) if "tuple" in raw else ""
+        return _callee_tuple(raw) if thas(raw, "tuple") else ""
     callee: Any = node.callee
     if callee is None:
         raw = _node_callee(expr)
-        return _callee_tuple(raw) if "tuple" in raw else ""
+        return _callee_tuple(raw) if thas(raw, "tuple") else ""
     return callee.tuple_
 
 
@@ -565,9 +566,9 @@ class CallsMixin(EmitterBase):
             json_arg: dict[str, Any] = args[0]
             json_typ: dict[str, Any] = _arg_type(json_arg)
             flags: int = _opt_int(expr, "json_flags", 0)
-            exclude = frozenset(expr.get("json_exclude") or ())
-            include = frozenset(expr.get("json_include") or ())
-            if expr.get("json_exclude_none"):
+            exclude = frozenset(tget(expr, "json_exclude") or ())
+            include = frozenset(tget(expr, "json_include") or ())
+            if tget(expr, "json_exclude_none"):
                 flags |= 0x80000
             return self._emit_json_dumps(values[0], json_typ, flags, exclude, include)
         if module == "urllib.parse":

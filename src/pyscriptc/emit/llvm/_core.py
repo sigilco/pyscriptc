@@ -26,6 +26,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._runtime import _declarations, _helpers
 from pyscriptc.errors import IRError
 from pyscriptc.tirserde import dict_to_type
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The runtime symbols the native handler surface lowers onto (issue #1347).
 # A program that calls one of them gets the safepoint poll in its bodies.
@@ -48,7 +49,7 @@ def _installs_signal(module: dict[str, Any]) -> bool:
             continue
         if not isinstance(node, dict):
             continue
-        symbol = node.get("symbol")
+        symbol = tget(node, "symbol")
         if isinstance(symbol, str) and symbol in _SIGNAL_SYMBOLS:
             return True
         stack.extend(node.values())

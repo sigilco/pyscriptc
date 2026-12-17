@@ -29,6 +29,7 @@ from typing import Any
 
 from pyscriptc.emit._ir import _field_type, _items, _record
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The field kinds, the codes the runtime's `ps_tupkey.c` spells. The
 # emitter writes them into the record's kind array.
@@ -61,7 +62,7 @@ def _field_kind(typ: dict[str, Any]) -> int:
     an optional of one of them. An optional field compares by value, so
     `(section, None)` is a key that equals another `(section, None)`.
     """
-    kind = typ["kind"]
+    kind = tacc(typ, "kind")
     if kind in {"int", "float", "bool", "str"}:
         return {
             "int": _TK_INT,
@@ -69,8 +70,8 @@ def _field_kind(typ: dict[str, Any]) -> int:
             "bool": _TK_BOOL,
             "str": _TK_STR,
         }[kind]
-    if kind == "class" and typ.get("optional"):
-        elem = typ.get("elem")
+    if kind == "class" and tget(typ, "optional"):
+        elem = tget(typ, "elem")
         if elem is None:
             raise IRError("an optional tuple-key field has no arm")
         arm = _field_kind(elem)
@@ -110,12 +111,12 @@ class TupleKeyMixin:
         The map's key kind decides how the key cell is hashed and compared,
         so the kind is a property of the key's type, not of the call site.
         """
-        kind = key_type["kind"]
+        kind = tacc(key_type, "kind")
         if kind == "int":
             return 1
         if kind == "str":
             return 2
-        if kind == "class" and self._is_tuple_class(key_type.get("name", "")):
+        if kind == "class" and self._is_tuple_class(tget(key_type, "name", "")):
             return 4
         raise IRError(f"a map key of kind {kind} is not lowered")
 
@@ -125,7 +126,7 @@ class TupleKeyMixin:
             return False
         info = _record(self.class_index, class_name)
         fields = list(_items(info, "fields"))
-        return bool(fields) and all(field.get("name") == f"_{index}" for index, field in enumerate(fields))
+        return bool(fields) and all(tget(field, "name") == f"_{index}" for index, field in enumerate(fields))
 
     def _stash_map_key(self, key_type: dict[str, Any], value: str) -> str:
         """Stash a map key into the cell the map reads.
@@ -137,7 +138,7 @@ class TupleKeyMixin:
         """
         if self._map_key_kind(key_type) == 4:
             slot = self._alloca("ptr")
-            rec = self._pack_tuple_key(key_type["name"], value)
+            rec = self._pack_tuple_key(tacc(key_type, "name"), value)
             self.line(f"store ptr {rec}, ptr {slot}")
             return slot
         return self._stash_cell(key_type, value)
@@ -194,7 +195,7 @@ class TupleKeyMixin:
         data: str,
     ) -> None:
         """Store one field of a tuple into the record's payload buffer."""
-        name = field["name"]
+        name = tacc(field, "name")
         ftype = _field_type(field)
         slot = self._field_ptr(class_name, value, self._field(class_name, name))
         if kind == _TK_STR:
@@ -241,12 +242,12 @@ class TupleKeyMixin:
         tag_byte = self.tmp()
         self.line(f"{tag_byte} = zext i1 {tag} to i64")
         self._store_tuple_key_bytes(data, offset, "i8", tag_byte)
-        arm_class = ftype["name"]
+        arm_class = tacc(ftype, "name")
         arm_fields = self._tuple_key_fields(arm_class)
         if not arm_fields:
             raise IRError(f"an optional tuple-key field has no arm class {arm_class}")
         arm_field = arm_fields[1]
-        arm_slot = self._field_ptr(arm_class, cell, self._field(arm_class, arm_field["name"]))
+        arm_slot = self._field_ptr(arm_class, cell, self._field(arm_class, tacc(arm_field, "name")))
         if arm_kind == _TK_STR:
             length = self.tmp()
             ptr = self.tmp()

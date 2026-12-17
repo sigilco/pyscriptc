@@ -36,6 +36,7 @@ from typing import Any, Dict
 from pyscriptc.log import emit_event
 from pyscriptc.mir import MirFunction, MirModule
 from pyscriptc.mirlower import lower_module, supported_expr, supported_fn, supported_stmt, supported_type
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The reason walk's child tables, the same keys `scripts/mir_coverage.py`
 # used before the walk moved here. Lists iterate and the frozenset is the
@@ -50,14 +51,14 @@ _CALLEE_REASON = "fn:callee out of slice"
 def _expr_label(expr: Dict[str, Any]) -> str:
     """The rejected expression's label: kind, plus op and type kind where the
     node carries them (`expr:binary & int`, `expr:call`, ...)."""
-    kind: str = expr["kind"]
+    kind: str = tacc(expr, "kind")
     tkind: str = "None"
-    if "type" in expr:
-        typ: Dict[str, Any] = expr["type"]
-        if "kind" in typ:
-            tkind = typ["kind"]
-    if kind in ("binary", "compare", "unary") and "op" in expr:
-        op: str = expr["op"]
+    if thas(expr, "type"):
+        typ: Dict[str, Any] = tacc(expr, "type")
+        if thas(typ, "kind"):
+            tkind = tacc(typ, "kind")
+    if kind in ("binary", "compare", "unary") and thas(expr, "op"):
+        op: str = tacc(expr, "op")
         return f"expr:{kind} {op} {tkind}"
     if kind in ("const", "name"):
         return f"expr:{kind} {tkind}"
@@ -92,14 +93,14 @@ def _stmt_reason(stmt: Dict[str, Any]) -> str:
         if "kind" not in child:
             continue
         none_typed = False
-        if "type" in child:
-            ctyp: Dict[str, Any] = child["type"]
-            if "kind" in ctyp:
-                ctype_kind: str = ctyp["kind"]
+        if thas(child, "type"):
+            ctyp: Dict[str, Any] = tacc(child, "type")
+            if thas(ctyp, "kind"):
+                ctype_kind: str = tacc(ctyp, "kind")
                 if ctype_kind == "none":
                     none_typed = True
         if none_typed and key != "cond":
-            ckind: str = child["kind"]
+            ckind: str = tacc(child, "kind")
             if ckind not in ("const", "name"):
                 return f"{_expr_label(child)} (none-typed)"
             continue
@@ -113,9 +114,9 @@ def _stmt_reason(stmt: Dict[str, Any]) -> str:
             if item is None:
                 continue
             inner: Dict[str, Any] = item
-            if "kind" in inner and not supported_stmt(inner):
+            if thas(inner, "kind") and not supported_stmt(inner):
                 return _stmt_reason(inner)
-    skind: str = stmt["kind"]
+    skind: str = tacc(stmt, "kind")
     return f"stmt:{skind}"
 
 
@@ -127,26 +128,26 @@ def out_of_slice_reason(fn: Dict[str, Any]) -> str | None:
     """
     if supported_fn(fn):
         return None
-    if "env" in fn:
-        env: str | None = fn["env"]
+    if thas(fn, "env"):
+        env: str | None = tacc(fn, "env")
         if env is not None:
             return "fn:closure env"
-    rt: Dict[str, Any] = fn["returnType"]
-    rtk: str = rt["kind"]
+    rt: Dict[str, Any] = tacc(fn, "returnType")
+    rtk: str = tacc(rt, "kind")
     if rtk != "none" and not supported_type(rt):
         return f"return:{rtk}"
     for key, label, allow_none in (("params", "param", False), ("locals", "local", True)):
         entries: list[Dict[str, Any]] = fn[key]
         for entry in entries:
-            typ: Dict[str, Any] = entry["type"]
-            kind: str = typ["kind"]
+            typ: Dict[str, Any] = tacc(entry, "type")
+            kind: str = tacc(typ, "kind")
             if kind == "none":
                 if allow_none:
                     continue
                 return f"{label}:{kind}"
             if not supported_type(typ):
                 return f"{label}:{kind}"
-    body: list[Dict[str, Any]] = fn["body"]
+    body: list[Dict[str, Any]] = tacc(fn, "body")
     for stmt in body:
         if not supported_stmt(stmt):
             return _stmt_reason(stmt)
@@ -162,13 +163,13 @@ def route_function(fn: Dict[str, Any], lowered: Dict[str, MirFunction]) -> MirFu
     so a caller of an out-of-lane callee stays on the direct path with
     them.
     """
-    name: str = fn["name"]
+    name: str = tacc(fn, "name")
     return lowered.get(name)
 
 
 def _fallback_record(fn: Dict[str, Any], source_file: str) -> Dict[str, Any]:
     """The three-field record for one function leaving the MIR lane."""
-    name: str = fn["name"]
+    name: str = tacc(fn, "name")
     reason = out_of_slice_reason(fn)
     record_reason: str = _CALLEE_REASON
     if reason is not None:
@@ -191,15 +192,15 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
     by_name: Dict[str, MirFunction] = {}
     for mir_fn in mir.functions:
         by_name[mir_fn.name] = mir_fn
-    source_file: str = module["sourceFile"]
-    fns: list[Dict[str, Any]] = module["functions"]
+    source_file: str = tacc(module, "sourceFile")
+    fns: list[Dict[str, Any]] = tacc(module, "functions")
     names: list[str] = []
     record_by_name: Dict[str, Any] = {}
     for ir_fn in fns:
         if route_function(ir_fn, by_name) is not None:
             continue
         record = _fallback_record(ir_fn, source_file)
-        fname: str = record["function"]
+        fname: str = tacc(record, "function")
         names.append(fname)
         record_by_name[fname] = record
     # One module per plan, so module-then-function order is function order.
@@ -230,7 +231,7 @@ def _log_plan(lowered: int, fallbacks: list[Dict[str, Any]]) -> None:
     """
     reasons: Dict[str, int] = {}
     for record in fallbacks:
-        reason: str = record["reason"]
+        reason: str = tacc(record, "reason")
         if reason in reasons:
             reasons[reason] = reasons[reason] + 1
         else:
@@ -253,5 +254,5 @@ def last_plan() -> Dict[str, Any] | None:
     """The plan the most recent `plan_module` call recorded, or None."""
     if "plan" not in _LAST_PLAN:
         return None
-    plan: Dict[str, Any] = _LAST_PLAN["plan"]
+    plan: Dict[str, Any] = tacc(_LAST_PLAN, "plan")
     return plan

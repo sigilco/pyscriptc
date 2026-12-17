@@ -52,6 +52,7 @@ from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import IRError
 from pyscriptc.stdmore import COMPARE_CLASSES
 from pyscriptc.tirserde import dict_to_type
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The symbols `_declarations` already emits when their `needed` group is
 # active. A second declaration would be an invalid LLVM redefinition.
@@ -1172,7 +1173,7 @@ class AbiMixin(EmitterBase):
         needed.add("exc")
         self._abi_decl("ps_raise_msg", "void", ["i32", "i64", "ptr"])
         length, ptr = self._buf_parts(message)
-        self.line(f"call void @ps_raise_msg(i32 {EXCEPTIONS['SystemExit']}, i64 {length}, ptr {ptr}) noreturn")
+        self.line(f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, "SystemExit")}, i64 {length}, ptr {ptr}) noreturn")
         self.line("unreachable")
         self.terminated = 1
         return ""
@@ -1337,7 +1338,7 @@ class AbiMixin(EmitterBase):
             self.block(bad)
             needed = self.needed
             needed.add("exc")
-            self.line(f"call void @ps_raise_code(i32 {EXCEPTIONS['ValueError']}) noreturn")
+            self.line(f"call void @ps_raise_code(i32 {tacc(EXCEPTIONS, "ValueError")}) noreturn")
             self.line("unreachable")
             self.terminated = 1
             self.block(ok)

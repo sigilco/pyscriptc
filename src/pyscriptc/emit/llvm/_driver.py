@@ -19,6 +19,7 @@ from typing import Any
 from pyscriptc.emit.llvm._emitter import Emitter as Emitter
 from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _cc_argv(cc: str) -> list[str]:
@@ -44,7 +45,7 @@ def _cc_argv(cc: str) -> list[str]:
 def _apple_link_target(target: str | None) -> bool:
     """True when the final linker is Mach-O rather than ELF/COFF/wasm."""
     if target is not None:
-        return "macos" in target or "apple" in target or "darwin" in target
+        return thas(target, "macos") or thas(target, "apple") or thas(target, "darwin")
     return sys.platform == "darwin"
 
 
@@ -312,7 +313,7 @@ def link_binary(
     # points at the sysroot, so the compile and the link need only the
     # target triple. `PYSC_WASM_DRIVER=zig` keeps the legacy lane as an
     # escape hatch during the transition.
-    wasi_lane = (is_wasm or is_wasi_p2) and os.environ.get("PYSC_WASM_DRIVER", "wasi-sdk") != "zig"
+    wasi_lane = (is_wasm or is_wasi_p2) and tget(os.environ, "PYSC_WASM_DRIVER", "wasi-sdk") != "zig"
     if wasi_lane:
         from pyscriptc import wasisdk
 
@@ -376,7 +377,7 @@ def link_binary(
     # the CPython path byte-identical.
     defines: list[str] = [*curl_defines, *zlib_defines, *(engine_defines or [])]
     tail: list[str] = san_flags + ["-lm"] + curl_flags + zlib_flags + ["-o", str(output)]
-    if "ps_island_" in text:
+    if thas(text, "ps_island_"):
         if target is not None:
             raise IRError(
                 "island fallback embeds the host CPython; "

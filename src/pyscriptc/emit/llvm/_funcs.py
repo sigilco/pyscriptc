@@ -38,6 +38,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import FitError, IRError
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class FuncsMixin(EmitterBase):
@@ -93,7 +94,7 @@ class FuncsMixin(EmitterBase):
         agree on. A method for the reason `_type_kind` documents.
         """
         if isinstance(node, dict):
-            kind: Any = node["kind"]
+            kind: Any = tacc(node, "kind")
             return kind if isinstance(kind, str) else ""
         kind_tag: str = node.kind
         return kind_tag
@@ -569,7 +570,7 @@ class FuncsMixin(EmitterBase):
             # (the escape hatch): a suspension return carries the dict-only
             # `suspend` marker coro.py stamps after the node is built, and
             # the record round trip drops it, so its child reads as a dict.
-            expr_type = expr_node["type"]
+            expr_type = tacc(expr_node, "type")
         else:
             expr_type = self._type_dict(expr_node.type)
         kind: str = self._type_kind(expr_type)

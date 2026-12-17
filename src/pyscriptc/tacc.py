@@ -210,6 +210,8 @@ def tacc(node: Any, key: str) -> Any:
 
 def tget(node: Any, key: str, default: Any = None) -> Any:
     """`node.get(key, default)` in the dict-IR spelling."""
+    if isinstance(node, (set, frozenset, list, tuple, str)):
+        return default
     if isinstance(node, dict):
         return node.get(key, default)
     if _is_type_record(node):
@@ -223,6 +225,10 @@ def tget(node: Any, key: str, default: Any = None) -> Any:
 
 def thas(node: Any, key: str) -> bool:
     """`key in node` in the dict-IR spelling."""
+    if isinstance(node, (set, frozenset, list, tuple, str)):
+        # Not an IR record at all: the membership test is the plain one
+        # (needed-declaration sets, name lists, substring probes).
+        return key in node
     if isinstance(node, dict):
         return key in node
     if _is_type_record(node):
