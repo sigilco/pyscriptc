@@ -438,6 +438,7 @@ __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg);
 PsExc *ps_exc_make_cstr(int32_t code, const char *msg);
 __attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *path);
 __attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b);
+__attribute__((noreturn)) void ps_raise_os_connect(int err, int64_t n, const char *host, int64_t port);
 __attribute__((noreturn)) void ps_raise_code(int32_t code);
 __attribute__((noreturn)) void ps_raise_zdi(int32_t variant);
 __attribute__((noreturn)) void ps_reraise(void);
@@ -813,6 +814,7 @@ void ps_loop_run_root(void *frame);
 void ps_loop_sleep(void *frame, double delay);
 void ps_loop_wait(void *child, void *parent);
 void ps_loop_wait_fd(int fd);
+void ps_loop_wait_fd_write(int fd);
 /* `ps_loop_wait_fd(fd)`: park the running task on a descriptor. The loop
    wakes the task when the descriptor is readable, ahead of the timers on
    the same drive. */

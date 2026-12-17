@@ -96,6 +96,16 @@ def _open_connection(
     record_slot = lo._temp("st")
     lo.locals[record_slot] = _STREAM
     lo.prelude.append(_asg(record_slot, record, span))
+    # The connect is non-blocking (#177): inside a coroutine the marker
+    # parks the task until the handshake completes, so a backlogged peer
+    # cannot freeze the accept loop draining it. Outside a coroutine the
+    # runtime's park blocks the caller instead, the synchronous-connect
+    # behavior the shape had before.
+    if enabled() and lo._coro_current() is not None:
+        pinned = _nm(record_slot, _STREAM, span)
+        marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
+        marker["prim_op"] = "stream_connect"
+        lo.prelude.append(_expr_stmt(marker, span))
     shared = _nm(record_slot, _STREAM, span)
     reader_slot = lo._temp("rd")
     lo.locals[reader_slot] = _STREAM

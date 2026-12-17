@@ -860,6 +860,15 @@ __attribute__((noreturn)) void ps_raise_os_path(int err, int64_t n, const char *
     ps_raise_cstr(ps_os_error_code(err), msg);
 }
 
+/* The asyncio connect failure: CPython's stream layer straps the peer
+   pair after "Connect call failed", dropping the strerror text the file
+   errors carry. */
+__attribute__((noreturn)) void ps_raise_os_connect(int err, int64_t n, const char *host, int64_t port) {
+    char msg[240];
+    snprintf(msg, sizeof msg, "[Errno %d] Connect call failed ('%.*s', %d)", err, (int)n, host, (int)port);
+    ps_raise_cstr(ps_os_error_code(err), msg);
+}
+
 /* The two-filename spelling (`os.rename` and friends): CPython straps the
    destination after an arrow. */
 __attribute__((noreturn)) void ps_raise_os_path2(int err, int64_t an, const char *a, int64_t bn, const char *b) {

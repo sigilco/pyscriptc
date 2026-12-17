@@ -245,6 +245,9 @@ typedef struct PsFdWait {
     /* Set when the poll reported the fd ready: the task re-queues on the
        next drive, before the timers (readiness first, timers after). */
     int32_t ready;
+    /* The interest the row watches (POLLIN for the read waits, POLLOUT
+       for a connect completing): the unwatch drops exactly it. */
+    int32_t events;
 } PsFdWait;
 
 static PsFdWait *ps_fd_waits;
@@ -334,7 +337,7 @@ static void ps_ready_push(PsTask *task) {
 /* Park the running task on a file descriptor: the loop wakes it when the
    descriptor becomes readable (or the drive times out, whichever comes
    first). The rows are the loop's own; the poller only sees the fds. */
-void ps_loop_wait_fd(int fd) {
+static void ps_loop_wait_fd_events(int fd, int32_t events) {
     PsTask *task = ps_current_task;
     if (task == NULL) {
         return;
@@ -357,12 +360,19 @@ void ps_loop_wait_fd(int fd) {
     ps_fd_waits[ps_fd_wait_len].fd = fd;
     ps_fd_waits[ps_fd_wait_len].task = task;
     ps_fd_waits[ps_fd_wait_len].ready = 0;
+    ps_fd_waits[ps_fd_wait_len].events = events;
     ps_fd_wait_len++;
     /* The shared poller learns the fd the first time a task parks on it
        (and the selector's registrations add their own interest beside
        this). */
-    ps_poller_watch(fd, 1 /* POLLIN */);
+    ps_poller_watch(fd, events);
 }
+
+void ps_loop_wait_fd(int fd) { ps_loop_wait_fd_events(fd, 1 /* POLLIN */); }
+
+/* Park the running task until the descriptor is writable: the shape a
+   non-blocking connect takes while the handshake completes. */
+void ps_loop_wait_fd_write(int fd) { ps_loop_wait_fd_events(fd, 4 /* POLLOUT */); }
 
 /* Drop the task parked on a descriptor (the server close): the row goes
    away, so a loop with no other wait is free to finish. The poller's
@@ -371,7 +381,7 @@ void ps_loop_drop_fd_wait(int fd) {
     int64_t out = 0;
     for (int64_t i = 0; i < ps_fd_wait_len; i++) {
         if (ps_fd_waits[i].fd == fd) {
-            ps_poller_unwatch(ps_fd_waits[i].fd, 1 /* POLLIN */);
+            ps_poller_unwatch(ps_fd_waits[i].fd, ps_fd_waits[i].events);
             continue;
         }
         ps_fd_waits[out++] = ps_fd_waits[i];
@@ -408,7 +418,7 @@ static void ps_fd_waits_fire(PsPollFd *polls, int count) {
     int64_t out = 0;
     for (int64_t j = 0; j < ps_fd_wait_len; j++) {
         if (ps_fd_waits[j].task == NULL) {
-            ps_poller_unwatch(ps_fd_waits[j].fd, 1 /* POLLIN */);
+            ps_poller_unwatch(ps_fd_waits[j].fd, ps_fd_waits[j].events);
             continue;
         }
         ps_fd_waits[out++] = ps_fd_waits[j];
@@ -1122,7 +1132,7 @@ static void ps_loop_drive(int32_t blocking) {
                     continue;
                 }
                 polls[count].fd = ps_fd_waits[i].fd;
-                polls[count].events = 1; /* POLLIN */
+                polls[count].events = ps_fd_waits[i].events;
                 polls[count].ready = 0;
                 count++;
             }

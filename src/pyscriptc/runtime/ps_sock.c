@@ -38,7 +38,9 @@
 
 #include <arpa/inet.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <netinet/in.h>
+#include <poll.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -208,6 +210,58 @@ void ps_sock_connect(void *box, int64_t n, const char *host, int64_t port) {
     }
 }
 
+/* The asyncio open_connection shape (#177): the socket goes non-blocking
+   before the connect, so a connect to a backlogged or slow peer returns
+   EINPROGRESS instead of freezing the loop thread for the handshake. An
+   immediate failure (a bad address family, no route) raises here; the
+   completion - success or refusal - is ps_sock_connect_done's read. */
+void ps_sock_connect_nb(void *box, int64_t n, const char *host, int64_t port) {
+    PsSock *sock = ps_sock_of(box);
+    /* The peer pair rides along for the completion's error message:
+       CPython's stream layer names it in "Connect call failed". */
+    size_t wrote = n < (int64_t)sizeof(sock->peer_host) - 1 ? (size_t)n : sizeof(sock->peer_host) - 1;
+    memcpy(sock->peer_host, host, wrote);
+    sock->peer_host[wrote] = '\0';
+    sock->peer_port = port;
+    int flags = fcntl(sock->fd, F_GETFL, 0);
+    if (flags >= 0) {
+        fcntl(sock->fd, F_SETFL, flags | O_NONBLOCK);
+    }
+    struct sockaddr_in addr;
+    ps_sock_fill_addr(host, port, &addr);
+    if (connect(sock->fd, (struct sockaddr *)&addr, sizeof addr) != 0 && errno != EINPROGRESS) {
+        ps_raise_os_path(errno, 0, NULL);
+    }
+}
+
+/* The connect completion poll: 1 once the handshake finished, 0 while it
+   is still in progress. A finished connect carries its result in
+   SO_ERROR: zero is the success CPython reads as connected, anything else
+   is the errno the refusal or timeout raises with. */
+int64_t ps_sock_connect_done(void *box) {
+    PsSock *sock = ps_sock_of(box);
+    struct pollfd pfd;
+    pfd.fd = sock->fd;
+    pfd.events = POLLOUT;
+    pfd.revents = 0;
+    int got = poll(&pfd, 1, 0);
+    if (got <= 0) {
+        return 0;
+    }
+    if ((pfd.revents & (POLLOUT | POLLERR | POLLHUP)) == 0) {
+        return 0;
+    }
+    int err = 0;
+    socklen_t len = sizeof err;
+    if (getsockopt(sock->fd, SOL_SOCKET, SO_ERROR, &err, &len) != 0) {
+        ps_sock_fail("getsockopt failed");
+    }
+    if (err != 0) {
+        ps_raise_os_connect(err, (int64_t)strlen(sock->peer_host), sock->peer_host, sock->peer_port);
+    }
+    return 1;
+}
+
 void ps_sock_recv(void *box, int64_t size, PsBuf *out) {
     PsSock *sock = ps_sock_of(box);
     if (size < 0) {
@@ -331,6 +385,20 @@ void ps_sock_connect(void *box, int64_t n, const char *host, int64_t port) {
     (void)host;
     (void)port;
     ps_raise_cstr(PS_RUNTIME, "sockets need the BSD socket API, which this target has no story for");
+}
+
+void ps_sock_connect_nb(void *box, int64_t n, const char *host, int64_t port) {
+    (void)box;
+    (void)n;
+    (void)host;
+    (void)port;
+    ps_raise_cstr(PS_RUNTIME, "sockets need the BSD socket API, which this target has no story for");
+}
+
+int64_t ps_sock_connect_done(void *box) {
+    (void)box;
+    ps_raise_cstr(PS_RUNTIME, "sockets need the BSD socket API, which this target has no story for");
+    return 0;
 }
 
 void ps_sock_recv(void *box, int64_t size, PsBuf *out) {

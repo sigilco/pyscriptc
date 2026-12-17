@@ -53,6 +53,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <poll.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
@@ -64,6 +65,8 @@
 extern int64_t ps_sock_fd(void *box);
 extern void *ps_sock_new(void);
 extern void ps_sock_connect(void *box, int64_t n, const char *host, int64_t port);
+extern void ps_sock_connect_nb(void *box, int64_t n, const char *host, int64_t port);
+extern int64_t ps_sock_connect_done(void *box);
 extern void ps_sock_close(void *box);
 extern void ps_sock_bind(void *box, int64_t n, const char *host, int64_t port);
 extern void ps_sock_listen(void *box, int64_t backlog);
@@ -225,6 +228,36 @@ void ps_stream_want(void *box, int64_t mode, int64_t n) {
     st->want_n = n;
 }
 
+/* The connect park (the PRIM marker's stream_connect op): 1 once the
+   handshake completed - SO_ERROR answered, the refusal raised inside the
+   poll - and 0 when the task parked on the descriptor's writability and
+   the frame has to suspend. Outside a task the wait is a blocking poll:
+   a synchronous caller has no loop to freeze, so blocking is the correct
+   behavior there. */
+int64_t ps_stream_connect_park(void *box) {
+    PsStream *st = ps_stream_of(box);
+    extern void *ps_loop_current_task(void);
+    if (ps_loop_current_task() == NULL) {
+        int fd = (int)ps_sock_fd(st->sock);
+        struct pollfd pfd;
+        pfd.fd = fd;
+        pfd.events = POLLOUT;
+        pfd.revents = 0;
+        while (!ps_sock_connect_done(st->sock)) {
+            if (poll(&pfd, 1, -1) < 0 && errno != EINTR) {
+                break;
+            }
+            pfd.revents = 0;
+        }
+        return 1;
+    }
+    if (ps_sock_connect_done(st->sock)) {
+        return 1;
+    }
+    ps_loop_wait_fd_write((int)ps_sock_fd(st->sock));
+    return 0;
+}
+
 /* Hand `n` buffered bytes to `out` and drop them from the buffer. */
 static void ps_stream_take(PsStream *st, int64_t n, PsBuf *out) {
     if (n > ps_stream_buffered(st)) {
@@ -242,7 +275,11 @@ static void ps_stream_take(PsStream *st, int64_t n, PsBuf *out) {
    build the record both handles share. */
 void *ps_stream_open(int64_t n, const char *host, int64_t port) {
     void *sock = ps_sock_new();
-    ps_sock_connect(sock, n, host, port);
+    /* The connect is non-blocking (#177): the handshake completes on the
+       loop's own time, so a backlogged peer can no longer freeze the
+       accept loop that would drain it. The park the lowerer emits right
+       after this call waits the descriptor writable. */
+    ps_sock_connect_nb(sock, n, host, port);
     PsStream *st = malloc(sizeof(PsStream));
     if (st == NULL) {
         abort();
