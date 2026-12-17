@@ -442,3 +442,34 @@ def test_zip_strict_computed_flag_and_value_form(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+def test_str_bytes_iterable_consumers(tmp_path: Path) -> None:
+    # list of a str is its one-character strs, of bytes its byte ints;
+    # sorted/min/max materialize either through the same comprehension
+    # lowering, so the empty sequence raises CPython's own message.
+    _oracle(
+        tmp_path,
+        "strconsumers.py",
+        "\n".join(
+            [
+                "def run() -> int:",
+                "    print(list('xy'))",
+                "    print(list('héllo'))",
+                "    print(list(b'ab'))",
+                "    print(list(''))",
+                "    print(sorted('ba'))",
+                "    print(sorted('cab', reverse=True))",
+                "    print(sorted(b'ba'))",
+                "    print(max('abc'), min('abc'))",
+                "    print(max(b'abc'), min(b'abc'))",
+                "    try:",
+                "        min('')",
+                "    except ValueError as e:",
+                "        print('ve:', e)",
+                "    print(sorted('fedcba', key=lambda x: x))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
