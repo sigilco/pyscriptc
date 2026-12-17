@@ -385,7 +385,10 @@ class StmtBMixin:
             elem = {"kind": "int"}
         elif kind == "list":
             elem = iterable["type"]["elem"]
-            if _type_kind(elem) not in _SCALAR | {"list", "dict", "dynval", "exc"} and not self._plain_class_elem(elem):
+            # bool is a first-class scalar kind here even though _SCALAR
+            # predates it: indexing a list[bool] already lowers, and the
+            # iteration machinery is type-generic past this gate.
+            if _type_kind(elem) not in _SCALAR | {"bool", "list", "dict", "dynval", "exc"} and not self._plain_class_elem(elem):
                 self.fail(stmt, "PS2002", f"for over list[{_show(elem)}] is not lowered")
         else:
             self.fail(stmt.iter, "PS2002", "for iterates over a list or range")
@@ -1350,7 +1353,7 @@ class StmtBMixin:
         if any(_node_type_kind(item) != "list" for item in lists):
             self.fail(call, "PS2002", "itertools.chain takes lists")
         elem = lists[0]["type"]["elem"]
-        if _type_kind(elem) not in _SCALAR:
+        if _type_kind(elem) not in _SCALAR | {"bool"}:
             self.fail(call, "PS2002", f"for over list[{_show(elem)}] is not lowered")
         for item in lists[1:]:
             if not types_equal(item["type"]["elem"], elem):
