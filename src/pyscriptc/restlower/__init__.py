@@ -105,6 +105,7 @@ from pyscriptc.restlower._system import (
     _getenv,
     _makedirs,
     _resource_files,
+    _rmtree,
     _shutil_which,
     _unicode_name,
 )
@@ -179,6 +180,9 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # makedirs carries the exist_ok flag, and its fixed-spec sig would
     # intercept before the keyword-aware handler: the early row runs first.
     ("os", "makedirs"): lambda lo, node, span, expect, attr: _makedirs(lo, node, span),
+    # shutil.rmtree carries ignore_errors past its fixed-spec sig, the same
+    # shape as makedirs.
+    ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _rmtree(lo, node, span),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
     # 0-arg is the naive local datetime it always was; the tz form reads

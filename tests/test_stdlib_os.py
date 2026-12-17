@@ -310,3 +310,42 @@ def probe() -> int:
         os.unlink("/tmp/mkprobe-file")
     assert got.stdout == want
     assert "file-raised" in got.stdout and "no raise\n" in got.stdout
+
+
+def test_rmtree_ignore_errors_and_the_exception_class(tmp_path: Path) -> None:
+    # ignore_errors suppresses every failure the walk meets; the bare
+    # spelling raises the errno-mapped FileNotFoundError for the missing
+    # root, not the generic runtime error.
+    source = """\
+import os
+import shutil
+
+
+def probe() -> int:
+    os.makedirs("/tmp/rmtree-probe/sub")
+    with open("/tmp/rmtree-probe/f.txt", "w") as f:
+        f.write("x")
+    shutil.rmtree("/tmp/rmtree-probe")
+    print(os.path.exists("/tmp/rmtree-probe"))
+    shutil.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    print("no raise")
+    try:
+        shutil.rmtree("/tmp/rmtree-probe")
+        print("no raise 2")
+    except FileNotFoundError:
+        print("raised")
+    flag = len(os.listdir("/tmp")) > 0
+    shutil.rmtree("/tmp/rmtree-probe", ignore_errors=flag)
+    print("computed")
+    return 0
+"""
+    import shutil as sh
+
+    sh.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    path = write_case(tmp_path, "rmprobe.py", source)
+    got = compile_run(tmp_path, path, "probe")
+    assert got.returncode == 0, got.stderr
+    want = oracle(path, "probe")
+    sh.rmtree("/tmp/rmtree-probe", ignore_errors=True)
+    assert got.stdout == want
+    assert "raised" in got.stdout and "computed" in got.stdout
