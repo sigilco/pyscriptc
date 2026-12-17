@@ -79,3 +79,16 @@ print((mf @ nf).tolist())
 mf32 = np.array("float32", [0.5, 0.25, 1.5, 2.5]).reshape([2, 2])
 nf32 = np.array("float32", [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])
 print((mf32 @ nf32).tolist())
+
+# where: the three-array selection. The dtype lattice rides the
+# multiplication promotion table; the big int64 proves the picked side
+# converts, never the unpicked.
+wc = np.array("int32", [1, 0, 1])
+wx = np.array("int32", [1, 2, 3])
+wy = np.array("int32", [10, 20, 30])
+print(np.where(wc, wx, wy).tolist())
+print(
+    np.where(
+        np.array("int32", [2, 1]) > 1, np.array("int64", [9007199254740993, 2]), np.array("int64", [5, 6])
+    ).tolist()
+)

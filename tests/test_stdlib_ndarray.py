@@ -870,3 +870,98 @@ def test_matmul_fences() -> None:
         "PS1003",
         "two arrays",
     )
+
+
+def test_where_matches_numpy(tmp_path: Path) -> None:
+    """The three-array selection byte-matches numpy across the dtype
+    lattice, including the int64 passthrough above 2**53 (the picked
+    side converts, never the unpicked) and a non-bool condition read
+    the way numpy reads it (nonzero is true)."""
+    numpy = pytest.importorskip("numpy")
+    c = numpy.array([1, 0, 1], dtype=numpy.int32)
+    x = numpy.array([1, 2, 3], dtype=numpy.int32)
+    y = numpy.array([10, 20, 30], dtype=numpy.int32)
+    c2 = numpy.array([1, 2], dtype=numpy.int32) > 1
+    xf = numpy.array([1.5, 2.5], dtype=numpy.float32)
+    yi = numpy.array([10, 20], dtype=numpy.int32)
+    x64 = numpy.array([9007199254740993, 2], dtype=numpy.int64)
+    y64 = numpy.array([5, 6], dtype=numpy.int64)
+    c3 = numpy.array([2, 1], dtype=numpy.int32) > 1
+    fb = numpy.array([1.0, 0.0, 2.0])
+    expected = (
+        "\n".join(
+            [
+                str(numpy.where(c, x, y).tolist()),
+                str(numpy.where(c, x, y).dtype),
+                str(numpy.where(c2, xf, yi).dtype),
+                str(numpy.where(c2, xf, yi).tolist()),
+                str(numpy.where(c3, x64, y64).tolist()),
+                str(numpy.where(c2, x64, y64).dtype),
+                str(numpy.where(fb, x, y).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_where.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    c = np.array('int32', [1, 0, 1])",
+                "    x = np.array('int32', [1, 2, 3])",
+                "    y = np.array('int32', [10, 20, 30])",
+                "    print(np.where(c, x, y).tolist())",
+                "    print(np.where(c, x, y).dtype)",
+                "    c2 = np.array('int32', [1, 2]) > 1",
+                "    xf = np.array('float32', [1.5, 2.5])",
+                "    yi = np.array('int32', [10, 20])",
+                "    print(np.where(c2, xf, yi).dtype)",
+                "    print(np.where(c2, xf, yi).tolist())",
+                "    c3 = np.array('int32', [2, 1]) > 1",
+                "    x64 = np.array('int64', [9007199254740993, 2])",
+                "    y64 = np.array('int64', [5, 6])",
+                "    print(np.where(c3, x64, y64).tolist())",
+                "    print(np.where(c2, x64, y64).dtype)",
+                "    fb = np.array('float64', [1.0, 0.0, 2.0])",
+                "    print(np.where(fb, x, y).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_where_fences() -> None:
+    """The scalar forms and the one-argument nonzero form stay fenced."""
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    c = np.array('int32', [1, 0, 1])",
+                "    x = np.array('int32', [1, 2, 3])",
+                "    print(np.where(c, x, 5).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS1003",
+        "arguments are arrays",
+    )
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    x = np.array('int32', [1, 2, 3])",
+                "    print(np.where(x).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS2003",
+        "condition and two value arrays",
+    )
