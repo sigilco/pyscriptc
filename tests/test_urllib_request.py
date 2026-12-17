@@ -128,6 +128,37 @@ def test_get_reads_the_body(tmp_path: Path, listener: str) -> None:
     assert got.stdout == oracle(path, "f", repr([f"{listener}/plain"]))
 
 
+def test_with_urlopen_closes_on_both_paths(tmp_path: Path, listener: str) -> None:
+    # `with urlopen(...) as resp` - the response is its own context manager
+    # since Python 3.9: `as` binds the same handle, and the close runs on
+    # the normal exit and on the raised path alike.
+    path = _case(
+        tmp_path,
+        "withu.py",
+        "\n".join(
+            [
+                "import urllib.request",
+                "",
+                "def f(url: str) -> str:",
+                "    with urllib.request.urlopen(url, timeout=5.0) as resp:",
+                "        print(resp.status)",
+                "    try:",
+                "        with urllib.request.urlopen(url, timeout=5.0) as resp2:",
+                "            print(resp2.status)",
+                "            raise ValueError('boom')",
+                "    except ValueError as e:",
+                "        print('caught', e)",
+                "    return 'done'",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "f", repr([f"{listener}/plain"]))
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "f", repr([f"{listener}/plain"]))
+    assert "caught boom" in got.stdout
+
+
 def test_status_and_headers(tmp_path: Path, listener: str) -> None:
     path = _case(
         tmp_path,

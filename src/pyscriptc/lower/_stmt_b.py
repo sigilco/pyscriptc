@@ -1274,6 +1274,8 @@ class StmtBMixin:
         ctx_v = self._expr(ctx)
         if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") in {"TextIO", "BytesIO"}:
             return self._with_io(stmt, item, ctx_v, span)
+        if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") == "HttpResponse":
+            return self._with_io(stmt, item, ctx_v, span, "urllib.request", "ps_http_close")
         if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") in {"TarFile", "ZipFile"}:
             return self._with_archive(stmt, item, ctx_v, span)
         if _node_type_kind(ctx_v) == "class" and ctx_v["type"].get("name") == "Socket":
@@ -2622,11 +2624,19 @@ class StmtBMixin:
         ]
 
     def _with_io(
-        self, stmt: ast.With, item: ast.withitem, ctx_v: dict[str, Any], span: dict[str, Any]
+        self,
+        stmt: ast.With,
+        item: ast.withitem,
+        ctx_v: dict[str, Any],
+        span: dict[str, Any],
+        close_module: str = "io",
+        close_symbol: str = "ps_io_close",
     ) -> list[dict[str, Any]]:
         """`with f`/`with f as g` on a TextIO/BytesIO receiver: the file is its
         own context manager — `as` rebinds the same handle, and both the
         normal and the raised path close it (CPython io.__exit__ closes).
+        An HttpResponse is the same shape over `ps_http_close` - the
+        response is its own context manager since Python 3.9's urlopen.
         """
         target = item.optional_vars
         if target is not None and not isinstance(target, ast.Name):
@@ -2640,7 +2650,7 @@ class StmtBMixin:
                 self.fail(target, "PS2002", f"{target.id} is already bound")
             self.locals[target.id] = ctx_v["type"]
             out.append(_assign(target.id, hold_n, span))
-        close = _expr_wrap(self._abi_call("io", "close", [hold_n], {"kind": "none"}, "ps_io_close", span), span)
+        close = _expr_wrap(self._abi_call(close_module, "close", [hold_n], {"kind": "none"}, close_symbol, span), span)
         body = self._inject_close(self._body(list(stmt.body)), close)
         out.append(
             node_to_dict(
