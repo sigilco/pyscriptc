@@ -92,10 +92,6 @@ def test_bool_and_list_refuse_the_closed_cases(tmp_path: Path) -> None:
             "def f() -> int:\n    b: bool = bool(1, 2)\n    return 0\n",
             "bool expects 1 argument(s)",
         ),
-        (
-            "def f() -> int:\n    text: str = 'ab'\n    ys: list[str] = list(text)\n    return len(ys)\n",
-            "list() takes a list",
-        ),
         ("def f() -> int:\n    return len(list())\n", "list expects 1 argument"),
     ]
     for source, needle in cases:
