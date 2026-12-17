@@ -57,16 +57,27 @@ PsSeq *ps_seq_concat(PsSeq *a, PsSeq *b) {
 }
 
 PsSeq *ps_seq_repeat(PsSeq *s, int64_t n) {
-    int64_t i;
+    int64_t copied;
+    int64_t total;
     PsSeq *out;
     if (n <= 0) {
         return ps_seq_new(s->elem, 0);
     }
-    out = ps_seq_new(s->elem, s->len * n);
-    for (i = 0; i < n; i++) {
-        if (s->len > 0) {
-            memcpy(ps_cell(out, i * s->len), s->data, (size_t)s->len * (size_t)s->elem);
-        }
+    total = s->len * n;
+    out = ps_seq_new(s->elem, total);
+    if (s->len == 0) {
+        return out;
+    }
+    memcpy(out->data, s->data, (size_t)s->len * (size_t)s->elem);
+    /* Exponential copy: after the first repetition lands, double what is
+       already in place - log2(n) memcpy calls of growing size instead of n
+       calls at the source width, which for the `[v] * k` idiom (len 1) is
+       the difference between 7 copies and 79 for a row-width fill. */
+    copied = s->len;
+    while (copied < total) {
+        int64_t chunk = copied < total - copied ? copied : total - copied;
+        memcpy((char *)out->data + (size_t)copied * (size_t)s->elem, out->data, (size_t)chunk * (size_t)s->elem);
+        copied += chunk;
     }
     return out;
 }
