@@ -173,6 +173,13 @@ def _unary(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
     return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
 
 
+def _broadcast_ndim(left: dict[str, Any], right: dict[str, Any]) -> int:
+    """The output rank of an elementwise pair: numpy left-pads the
+    smaller-rank shape with ones, so the rank is the larger input rank -
+    and both input ranks are static in the type label."""
+    return max(_ndim_of(left["type"]), _ndim_of(right["type"]))
+
+
 def _promote_pair(ld: str, rd: str) -> str:
     """The multiplication-table promotion of two dtype labels: a float
     either side floats the result (float32 only when both are float32),
@@ -243,7 +250,7 @@ def _ndarray_call(
         right = lo._expr(node.args[1])
         if not _is_nd(left["type"]) or not _is_nd(right["type"]):
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays")
-        out = _nd_type("bool", _ndim_of(left["type"]))
+        out = _nd_type("bool", _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
     if attr == "logical_not":
         if len(node.args) != 1 or node.keywords:
@@ -271,7 +278,7 @@ def _ndarray_call(
             out_dtype = "bool"
         else:
             out_dtype = _promote_pair(ld if ld != "bool" else "int32", rd if rd != "bool" else "int32")
-        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
     if attr in {"bitwise_not", "invert"}:
         if len(node.args) != 1 or node.keywords:
@@ -294,7 +301,7 @@ def _ndarray_call(
         out_dtype = _promote_pair(ld, rd)
         if attr in {"atan2", "hypot"} and out_dtype in {"int32", "int64"}:
             out_dtype = "float64"
-        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
         symbol = "ps_nd_pow" if attr in {"pow", "power"} else f"ps_nd_{attr}"
         return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, symbol, span)
     if attr == "clip":
@@ -338,7 +345,7 @@ def _ndarray_call(
             out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
         else:
             out_dtype = "float64"
-        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", "copysign", [left, right], out, "ps_nd_copysign", span)
     if attr in {"signbit", "reciprocal"}:
         if len(node.args) != 1 or node.keywords:
@@ -376,7 +383,7 @@ def _ndarray_call(
             out_dtype = "int64"
         else:
             out_dtype = "int32"
-        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
         return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
     if attr in {"cumsum", "cumprod"}:
         if len(node.args) != 1 or node.keywords:

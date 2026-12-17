@@ -198,3 +198,28 @@ print((pi2**2).tolist())
 print((np.array("int32", [3]) ** 20).tolist())
 print((pi2**2.5).tolist())
 print((np.array("float64", [1.5, 2.0]) ** 0.5).tolist())
+
+# --- broadcasting ---
+# The elementwise pairs broadcast the numpy way: shapes align from the
+# right, a dim of one replicates along it, the smaller rank left-pads
+# with ones, the output rank is the larger input rank. The runtime
+# materializes the replication before the flat loop, so every binary op
+# (arithmetic, comparison, the float and bitwise families, where) shares
+# the one rule.
+_b_a = np.array("int32", [1, 0, 5, -1])
+_b_j = np.array("int32", [3])
+print((_b_a + _b_j).tolist())
+print((_b_j + _b_a).tolist())
+_b_m2 = np.array("float64", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])
+_b_row = np.array("float64", [10.0, 20.0, 30.0])
+print((_b_m2 + _b_row).tolist())
+print((_b_row + _b_m2).tolist())
+_b_col = np.array("float64", [100.0, 200.0]).reshape([2, 1])
+print((_b_m2 + _b_col).tolist())
+print((_b_col + _b_row).tolist())
+print(np.where(_b_m2 > np.array("float64", [2.5]), _b_m2, _b_row).tolist())
+print(np.maximum(_b_m2, _b_row).tolist())
+print((_b_m2 ** np.array("int32", [2])).tolist())
+print((_b_m2 > _b_row).tolist())
+print(np.bitwise_and(_b_a, np.array("int32", [1])).tolist())
+print(np.copysign(_b_m2, _b_col).tolist())

@@ -139,9 +139,9 @@ def _ndarray_binary(
                 out_dtype = "bool"
             else:
                 out_dtype = _promote(ld if ld != "bool" else "int32", rd if rd != "bool" else "int32", op)
-            out = _nd_type(out_dtype, _ndim_of(left["type"]))
+            out = _nd_type(out_dtype, max(_ndim_of(left["type"]), _ndim_of(right["type"])))
             return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
-        out = _nd_type(_promote(ld, rd, op), _ndim_of(left["type"]))
+        out = _nd_type(_promote(ld, rd, op), max(_ndim_of(left["type"]), _ndim_of(right["type"])))
         return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
     arr, scalar, arr_first = (left, right, True) if left_is_arr else (right, left, False)
     if not left_is_arr and not right_is_arr:
@@ -187,7 +187,7 @@ def _ndarray_compare(
     if left_is_arr and right_is_arr:
         if _dtype_of(left["type"]) != _dtype_of(right["type"]):
             lo.fail(node, "PS1003", "the two arrays have different dtypes")
-        out = _nd_type("bool", _ndim_of(left["type"]))
+        out = _nd_type("bool", max(_ndim_of(left["type"]), _ndim_of(right["type"])))
         return lo._abi_call("pyscriptc_ndarray", symbol, [left, right], out, f"ps_nd_{symbol}", span)
     if not left_is_arr and not right_is_arr:
         lo.fail(node, "PS2004", f"{op} on a pyscriptc_ndarray array is not lowered")

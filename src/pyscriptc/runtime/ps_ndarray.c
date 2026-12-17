@@ -118,25 +118,155 @@ static double ps_nd_float_op(int64_t op, double a, double b, int64_t is32) {
     return r;
 }
 
+/* Broadcasting, numpy's rule: the shapes align from the right, each dim
+   pair matches when equal or when one side is one, and the one side reads
+   with stride zero - replicates - along it. The implementation here is
+   the materializing one: a side whose shape is not already the output
+   shape copies into it, the flat loops downstream running unchanged.
+   `ps_nd_broadcast_pair` normalizes the two operands of an elementwise
+   binary op; it writes the output rank into `out_ndim` and answers the
+   input pointers when no replication is needed, so the common shapes-
+   matched case neither copies nor allocates. */
+static void ps_nd_shape_strides(const int64_t *shape, int64_t ndim, int64_t *strides) {
+    int64_t d;
+    int64_t stride = 1;
+    for (d = ndim - 1; d >= 0; d--) {
+        strides[d] = stride;
+        stride *= shape[d];
+    }
+}
+
+static PsNd *ps_nd_broadcast_copy(const PsNd *a, const int64_t *out_shape, int64_t out_ndim) {
+    /* Materialize `a` into the output shape. The input shape left-pads
+       with ones; a dim of one reads with stride zero. */
+    int64_t pad = out_ndim - a->ndim;
+    int64_t in_strides_raw[4];
+    int64_t in_strides[4] = {0, 0, 0, 0};
+    int64_t idx[4] = {0, 0, 0, 0};
+    int64_t count = 1;
+    int64_t d;
+    int64_t i;
+    int64_t src;
+    PsNd *out;
+    ps_nd_shape_strides(a->shape, a->ndim, in_strides_raw);
+    for (d = 0; d < out_ndim; d++) {
+        int64_t adim;
+        count *= out_shape[d];
+        if (d < pad) {
+            in_strides[d] = 0;
+            continue;
+        }
+        adim = a->shape[d - pad];
+        in_strides[d] = adim == 1 ? 0 : in_strides_raw[d - pad];
+    }
+    out = ps_nd_alloc(count, ps_nd_width(a->dtype), a->dtype, out_ndim);
+    memset(out->shape, 0, sizeof out->shape);
+    for (d = 0; d < out_ndim; d++) {
+        out->shape[d] = out_shape[d];
+    }
+    /* The odometer walk: the flat output index decomposes row-major, the
+       source offset accumulates the input strides. */
+    src = 0;
+    for (i = 0; i < count; i++) {
+        int64_t width = ps_nd_width(a->dtype);
+        memcpy((char *)out->data + i * width, (const char *)a->data + src * width, (size_t)width);
+        for (d = out_ndim - 1; d >= 0; d--) {
+            idx[d]++;
+            src += in_strides[d];
+            if (idx[d] < out_shape[d]) {
+                break;
+            }
+            src -= in_strides[d] * out_shape[d];
+            idx[d] = 0;
+        }
+    }
+    return out;
+}
+
+/* Normalize the two operands of an elementwise binary op to one shape.
+   The output rank is the larger input rank; incompatible dims raise the
+   broadcast error the way numpy does. The returned pointers borrow the
+   inputs when no replication is needed - the caller must not free. */
+static void ps_nd_broadcast_pair(
+    const PsNd *left, const PsNd *right, const PsNd **out_left, const PsNd **out_right, int64_t *out_ndim
+) {
+    int64_t ndim = left->ndim > right->ndim ? left->ndim : right->ndim;
+    int64_t lpad = ndim - left->ndim;
+    int64_t rpad = ndim - right->ndim;
+    int64_t out_shape[4] = {1, 1, 1, 1};
+    int64_t d;
+    int64_t same = 1;
+    for (d = 0; d < ndim; d++) {
+        int64_t ld = d < lpad ? 1 : left->shape[d - lpad];
+        int64_t rd = d < rpad ? 1 : right->shape[d - rpad];
+        if (ld != rd && ld != 1 && rd != 1) {
+            ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+        }
+        out_shape[d] = ld > rd ? ld : rd;
+    }
+    /* The shapes-matched fast path: both sides already are the output
+       shape, nothing materializes. */
+    if (left->ndim == ndim && right->ndim == ndim) {
+        for (d = 0; d < ndim; d++) {
+            if (left->shape[d] != out_shape[d] || right->shape[d] != out_shape[d]) {
+                same = 0;
+            }
+        }
+        if (same) {
+            *out_left = left;
+            *out_right = right;
+            *out_ndim = ndim;
+            return;
+        }
+    }
+    /* A side already in the output shape passes through; the other
+       materializes. */
+    if (left->ndim == ndim) {
+        int64_t lmatch = 1;
+        for (d = 0; d < ndim; d++) {
+            if (left->shape[d] != out_shape[d]) {
+                lmatch = 0;
+            }
+        }
+        *out_left = lmatch ? left : ps_nd_broadcast_copy(left, out_shape, ndim);
+    } else {
+        *out_left = ps_nd_broadcast_copy(left, out_shape, ndim);
+    }
+    if (right->ndim == ndim) {
+        int64_t rmatch = 1;
+        for (d = 0; d < ndim; d++) {
+            if (right->shape[d] != out_shape[d]) {
+                rmatch = 0;
+            }
+        }
+        *out_right = rmatch ? right : ps_nd_broadcast_copy(right, out_shape, ndim);
+    } else {
+        *out_right = ps_nd_broadcast_copy(right, out_shape, ndim);
+    }
+    *out_ndim = ndim;
+}
+
 /* The elementwise loop over two arrays. The comparison ops produce a bool
    array; the arithmetic ops produce an array of the promoted dtype. */
-static PsNd *ps_nd_binop(int64_t op, const PsNd *left, const PsNd *right) {
-    int64_t count = left->count;
+static PsNd *ps_nd_binop(int64_t op, const PsNd *left_in, const PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
     int is_cmp = op >= PS_ND_EQ;
     int64_t out_dtype;
     int64_t is32;
     PsNd *out;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
     if (is_cmp) {
         out_dtype = PS_ND_BOOL;
     } else {
         out_dtype = ps_nd_result_dtype(op, left->dtype, right->dtype);
     }
     is32 = out_dtype == PS_ND_FLOAT32;
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     for (i = 0; i < count; i++) {
         if (is_cmp) {
@@ -595,16 +725,30 @@ PsNd *ps_nd_square(PsNd *a) { return ps_nd_unary(PS_ND_U_SQUARE, a); }
    is the multiplication-table promotion of the two value arrays, and
    the conversion of the unpicked side never happens, so a huge int64 on
    the losing side of a float promotion cannot round. */
-PsNd *ps_nd_where(PsNd *cond, PsNd *x, PsNd *y) {
-    int64_t count = cond->count;
+PsNd *ps_nd_where(PsNd *cond_in, PsNd *x_in, PsNd *y_in) {
+    const PsNd *cond;
+    const PsNd *x;
+    const PsNd *y;
+    const PsNd *tmp;
+    int64_t ndim_xy;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
     int64_t out_dtype;
     PsNd *out;
-    if (x->count != count || y->count != count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    /* The three-way broadcast composes the pairwise one: broadcasting is
+       associative, so cond joins the already-joined value shapes. */
+    ps_nd_broadcast_pair(x_in, y_in, &x, &y, &ndim_xy);
+    ps_nd_broadcast_pair(cond_in, x, &cond, &tmp, &out_ndim);
+    if (tmp != x) {
+        /* x replicated further against cond's shape; y joins the same
+           final shape. */
+        x = tmp;
+        ps_nd_broadcast_pair(y_in, x, &y, &tmp, &out_ndim);
     }
+    count = x->count;
     out_dtype = ps_nd_result_dtype(PS_ND_MUL, x->dtype, y->dtype);
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, x->ndim);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, x->shape, sizeof out->shape);
     if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
         for (i = 0; i < count; i++) {
@@ -870,14 +1014,16 @@ PsNd *ps_nd_rad2deg(PsNd *a) { return ps_nd_angle_scale(a, 1); }
 
 /* The logical family: truth tests over any dtype - nonzero reads true,
    nan counts, being nonzero - and the result is always a bool array. */
-static PsNd *ps_nd_logical_binary(PsNd *left, PsNd *right, int64_t which) {
-    int64_t count = left->count;
+static PsNd *ps_nd_logical_binary(PsNd *left_in, PsNd *right_in, int64_t which) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
     PsNd *out;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
-    out = ps_nd_alloc(count, 1, PS_ND_BOOL, left->ndim);
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out = ps_nd_alloc(count, 1, PS_ND_BOOL, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     for (i = 0; i < count; i++) {
         int64_t a = ps_nd_get(left, i) != 0.0 ? 1 : 0;
@@ -913,22 +1059,25 @@ PsNd *ps_nd_logical_not(PsNd *a) {
 /* The bitwise family: integer arrays only, numpy refuses the floats.
    The ops are width-exact bit manipulations. A shift count outside the
    width answers zero, the way numpy's implementation reads it. */
-static PsNd *ps_nd_bitwise_binary(PsNd *left, PsNd *right, int64_t which) {
-    int64_t count = left->count;
+static PsNd *ps_nd_bitwise_binary(PsNd *left_in, PsNd *right_in, int64_t which) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
-    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    int64_t out_dtype;
     int64_t width;
     PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
     if (left->dtype == PS_ND_BOOL && right->dtype == PS_ND_BOOL) {
         /* numpy keeps a bool pair bool: the bitwise op is the logical one
            over the bits. */
         out_dtype = PS_ND_BOOL;
     }
     width = out_dtype == PS_ND_INT32 ? 32 : 64;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     for (i = 0; i < count; i++) {
         uint64_t a = (uint64_t)ps_nd_get_i64(left, i);
@@ -1000,16 +1149,20 @@ static uint64_t ps_nd_pow_uint(uint64_t base, uint64_t exponent) {
     return result;
 }
 
-PsNd *ps_nd_pow(PsNd *left, PsNd *right) {
-    int64_t count = left->count;
+PsNd *ps_nd_pow(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
-    int64_t out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
-    int64_t is32 = out_dtype == PS_ND_FLOAT32;
+    int64_t out_dtype;
+    int64_t is32;
     PsNd *out;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
         int64_t width = out_dtype == PS_ND_INT32 ? 4 : 8;
@@ -1042,21 +1195,23 @@ PsNd *ps_nd_pow(PsNd *left, PsNd *right) {
 
 /* `atan2` / `hypot`: the float-family binaries - integer inputs promote
    to float64, the way numpy's family reads them. */
-static PsNd *ps_nd_float_binary(PsNd *left, PsNd *right, int64_t which) {
-    int64_t count = left->count;
+static PsNd *ps_nd_float_binary(PsNd *left_in, PsNd *right_in, int64_t which) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
     int64_t out_dtype;
     int64_t is32;
     PsNd *out;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
     out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
     if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
         out_dtype = PS_ND_FLOAT64;
     }
     is32 = out_dtype == PS_ND_FLOAT32;
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     for (i = 0; i < count; i++) {
         double a = ps_nd_get(left, i);
@@ -1134,21 +1289,23 @@ PsNd *ps_nd_clip(PsNd *a, int64_t out_dtype, double lo, double hi) {
    bit operation exact in every case. numpy's dtype family is the float
    one - integer inputs promote to float64 - and the promotion of a
    mixed pair rides the multiplication table. */
-PsNd *ps_nd_copysign(PsNd *left, PsNd *right) {
-    int64_t count = left->count;
+PsNd *ps_nd_copysign(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
     int64_t i;
     int64_t out_dtype;
     int64_t is32;
     PsNd *out;
-    if (left->count != right->count) {
-        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
-    }
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
     out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
     if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
         out_dtype = PS_ND_FLOAT64;
     }
     is32 = out_dtype == PS_ND_FLOAT32;
-    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
     memcpy(out->shape, left->shape, sizeof out->shape);
     for (i = 0; i < count; i++) {
         double mag = ps_nd_get(left, i);
