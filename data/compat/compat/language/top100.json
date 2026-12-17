@@ -1,21 +1,23 @@
 {
   "id": "top100",
   "label": "PyPI packages",
-  "probes": 86,
+  "probes": 127,
   "outcomes": {
-    "build-error": 5,
-    "fence": 79,
-    "pass": 2
+    "build-error": 2,
+    "crash": 39,
+    "excluded": 7,
+    "fence": 38,
+    "pass": 40,
+    "wrong-output": 1
   },
-  "weighted_pass": 10.0,
+  "weighted_pass": 86.0,
   "fence_codes": {
-    "PS2002": 63,
-    "PS1001": 8,
-    "PS1106": 2,
-    "PS1201": 2,
-    "PS1101": 1,
-    "PS1103": 1,
-    "PS1104": 1,
-    "PS1203": 1
+    "PS2002": 30,
+    "PS1001": 2,
+    "PS3099": 2,
+    "PS1102": 1,
+    "PS1106": 1,
+    "PS1203": 1,
+    "PS3098": 1
   }
 }
