@@ -574,3 +574,33 @@ def test_timezone_ordering_stays_fenced(tmp_path: Path) -> None:
     # subset keeps its fence - the checker preflight rejects it before the
     # lowering even reads it, and either layer is the honest refusal.
     assert got.returncode != 0
+
+
+def test_datetime_constructor_tzinfo_keyword_and_positional(tmp_path: Path) -> None:
+    # `datetime(..., tzinfo=tz)` - keyword or the positional eighth slot -
+    # is the naive construction composed with the replace-tz mechanism:
+    # aware isoformat carries the offset, timestamp reads the instant, and
+    # the absent or explicit-None forms stay naive (issue #1819 tail).
+    _oracle(
+        tmp_path,
+        "tzctor.py",
+        "\n".join(
+            [
+                "from datetime import datetime, timezone, timedelta",
+                "",
+                "def run() -> int:",
+                "    dt: datetime = datetime(2024, 1, 1, 12, 0, 0, tzinfo=timezone.utc)",
+                "    print(dt.isoformat())",
+                "    dt2: datetime = datetime(2024, 6, 15, 8, 30, 0, 0, timezone(timedelta(hours=-5)))",
+                "    print(dt2.isoformat())",
+                "    dt3: datetime = datetime(2024, 1, 1, 12, 0, 0)",
+                "    print(dt3.isoformat())",
+                "    dt4: datetime = datetime(2024, 1, 1, 12, 0, 0, tzinfo=None)",
+                "    print(dt4.isoformat())",
+                "    print(dt.timestamp() > 1700000000.0)",
+                "    print(dt2.timestamp() < dt.timestamp())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
