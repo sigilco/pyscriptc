@@ -375,6 +375,8 @@ typedef struct PsIO PsIO;
 PsIO *ps_io_take_fd(int fd, const char *path, int64_t mode, int64_t keep);
 PsIO *ps_temp_named(int64_t mode, int64_t keep);
 PsIO *ps_io_bytes(int64_t n, const char *s);
+PsIO *ps_io_open(int64_t n, const char *path, int64_t mode);
+PsIO *ps_io_open_enc(int64_t n, const char *path, int64_t mode, int64_t enc, int64_t err);
 void ps_io_read(PsIO *io, PsBuf *out);
 /* `read(n)`: at most n items from the current position (code points on a
    text handle, bytes on a binary one), short at EOF. */

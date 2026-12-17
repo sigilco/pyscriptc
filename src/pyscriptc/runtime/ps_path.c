@@ -1453,6 +1453,14 @@ static int64_t ps_write_file(int64_t n, const char *path, int64_t bn, const char
 
 void ps_path_read_text(PsPath *path, PsBuf *out) { ps_read_file(path->path.len, path->path.data, out); }
 
+/* Path.open is the builtin open over the path the object carries: same mode
+   word, same codec layer, same error paths. */
+PsIO *ps_path_open(PsPath *path, int64_t mode) { return ps_io_open(path->path.len, path->path.data, mode); }
+
+PsIO *ps_path_open_enc(PsPath *path, int64_t mode, int64_t enc, int64_t err) {
+    return ps_io_open_enc(path->path.len, path->path.data, mode, enc, err);
+}
+
 void ps_path_read_bytes(PsPath *path, PsBuf *out) { ps_read_file(path->path.len, path->path.data, out); }
 
 int64_t ps_path_write_text(PsPath *path, int64_t n, const char *s) {
