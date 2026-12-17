@@ -133,3 +133,9 @@ print(np.copysign(np.array("float64", [1.5, -2.5]), np.array("float64", [-1.0, 1
 print(np.signbit(np.array("float64", [-1.0, 0.0, -0.0, 1.0])).tolist())
 print(np.reciprocal(np.array("int32", [1, -1, 2, 0, -3])).tolist())
 print(np.reciprocal(np.array("float64", [2.0, 4.0])).tolist())
+
+# clip: comparisons only, exact - including the weak-scalar promotion
+# rule (float bounds upcast an integer array but not a float32 one).
+print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0, 4).tolist())
+print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0.5, 2).dtype)
+print(np.clip(np.array("float32", [1.5, 5.0]), 0.5, 2.5).dtype)

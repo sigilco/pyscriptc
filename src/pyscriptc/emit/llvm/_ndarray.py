@@ -107,6 +107,16 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_copysign":
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_clip":
+            lo = self._to_double(expr, 2, values[2])
+            hi = self._to_double(expr, 3, values[3])
+            params = ["ptr", "i64", "double", "double"]
+            self._abi_decl(symbol, "ptr", params)
+            return self._call_ret(
+                "ptr",
+                symbol,
+                [f"ptr {values[0]}", f"i64 {values[1]}", f"double {lo}", f"double {hi}"],
+            )
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {

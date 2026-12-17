@@ -1295,3 +1295,59 @@ def test_copysign_signbit_reciprocal_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_clip_matches_numpy(tmp_path: Path) -> None:
+    """clip byte-matches numpy including the weak-scalar promotion rule:
+    python int bounds never upcast the array, python float bounds upcast
+    an integer array to float64 but not a float32 one. nan passes
+    through: both comparisons are false, so the value survives."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([-5, 1, 9, 2], dtype=numpy.int32)
+    f = numpy.array([1.5, 5.0, -1.0])
+    f32 = numpy.array([1.5, 5.0], dtype=numpy.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0, 100.0]))
+        expected = (
+            "\n".join(
+                [
+                    str(numpy.clip(a, 0, 4).tolist()),
+                    str(numpy.clip(a, 0, 4).dtype),
+                    str(numpy.clip(a, 0.5, 2).dtype),
+                    str(numpy.clip(a, 0.5, 2).tolist()),
+                    str(numpy.clip(f, 0.0, 2.0).tolist()),
+                    str(numpy.clip(f, 0, 2).dtype),
+                    str(numpy.clip(f32, 0.5, 2.5).dtype),
+                    str(numpy.clip(f32, 0.5, 2.5).tolist()),
+                    str(numpy.clip(lg, 0.0, 2.0).tolist()),
+                ]
+            )
+            + "\n"
+        )
+    got = _run(
+        tmp_path,
+        "nd_clip.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [-5, 1, 9, 2])",
+                "    print(np.clip(a, 0, 4).tolist())",
+                "    print(np.clip(a, 0, 4).dtype)",
+                "    print(np.clip(a, 0.5, 2).dtype)",
+                "    print(np.clip(a, 0.5, 2).tolist())",
+                "    f = np.array('float64', [1.5, 5.0, -1.0])",
+                "    print(np.clip(f, 0.0, 2.0).tolist())",
+                "    print(np.clip(f, 0, 2).dtype)",
+                "    f32 = np.array('float32', [1.5, 5.0])",
+                "    print(np.clip(f32, 0.5, 2.5).dtype)",
+                "    print(np.clip(f32, 0.5, 2.5).tolist())",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0, 100.0]))",
+                "    print(np.clip(lg, 0.0, 2.0).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

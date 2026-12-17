@@ -414,3 +414,23 @@ name = "reciprocal_float64"
 expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5])).tolist()"
 expected = "[0.5, 0.25, 2.0]"
 compare = "stdout"
+
+# clip: comparisons only, unconditional - with the weak-scalar
+# promotion rule in the dtype column.
+[[case]]
+name = "clip_int32_keeps_width"
+expr = "[str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).tolist()), str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).dtype)]"
+expected = "['[0, 1, 4, 2]', 'int32']"
+compare = "stdout"
+
+[[case]]
+name = "clip_float_scalar_upcasts_int"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0.5, 2).dtype)"
+expected = "float64"
+compare = "stdout"
+
+[[case]]
+name = "clip_float32_stays_narrow"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('float32', [1.5, 5.0]), 0.5, 2.5).dtype)"
+expected = "float32"
+compare = "stdout"

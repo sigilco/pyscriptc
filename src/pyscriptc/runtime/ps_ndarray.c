@@ -695,6 +695,37 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* `clip(a, min, max)`: clamping to scalar bounds. The bound scalars ride
+   as doubles with the result dtype decided at lowering time - numpy's
+   weak-scalar rule: python ints never upcast the array, python floats
+   upcast an integer array to float64 but not a float32 one. nan passes
+   through: both comparisons are false, so the value survives. */
+PsNd *ps_nd_clip(PsNd *a, int64_t out_dtype, double lo, double hi) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_new_like(a, out_dtype);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        int64_t ilo = (int64_t)lo;
+        int64_t ihi = (int64_t)hi;
+        for (i = 0; i < count; i++) {
+            int64_t v = ps_nd_get_i64(a, i);
+            int64_t r = v < ilo ? ilo : (v > ihi ? ihi : v);
+            ps_nd_set_i64(out, i, r);
+        }
+    } else {
+        int64_t is32 = out_dtype == PS_ND_FLOAT32;
+        for (i = 0; i < count; i++) {
+            double v = ps_nd_get(a, i);
+            double r = v < lo ? lo : (v > hi ? hi : v);
+            if (is32) {
+                r = (double)(float)r;
+            }
+            ps_nd_set(out, i, r);
+        }
+    }
+    return out;
+}
+
 /* `copysign`: the magnitude of the left with the sign of the right, a
    bit operation exact in every case. numpy's dtype family is the float
    one - integer inputs promote to float64 - and the promotion of a

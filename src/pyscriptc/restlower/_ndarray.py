@@ -178,6 +178,32 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr == "clip":
+        if len(node.args) != 3 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.clip expects (array, min, max) with scalar bounds")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.clip's first argument is an array")
+        bounds = [lo._expr(node.args[1]), lo._expr(node.args[2])]
+        for bound in bounds:
+            if bound["type"]["kind"] not in {"int", "float"}:
+                lo.fail(node, "PS1003", "pyscriptc_ndarray.clip bounds are scalars")
+        dt = _dtype_of(recv["type"])
+        has_float = any(bound["type"]["kind"] == "float" for bound in bounds)
+        if dt in {"float32", "float64"}:
+            out_dtype = dt
+        elif has_float:
+            out_dtype = "float64"
+        else:
+            out_dtype = dt
+        call_args = [
+            recv,
+            {"kind": "const", "value": str(_DTYPES[out_dtype]), "type": {"kind": "int"}, "span": span},
+            bounds[0],
+            bounds[1],
+        ]
+        out = _nd_type(out_dtype, _ndim_of(recv["type"]))
+        return lo._abi_call("pyscriptc_ndarray", "clip", call_args, out, "ps_nd_clip", span)
     if attr == "copysign":
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", "pyscriptc_ndarray.copysign expects exactly two arrays")
