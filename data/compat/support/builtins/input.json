@@ -1,9 +1,7 @@
 {
   "label": "`input`",
-  "status": "🟡",
+  "status": "🟢",
   "count": 1,
-  "missing": "prompt argument",
-  "codes": [
-    "PS2003"
-  ]
+  "missing": "",
+  "codes": []
 }
