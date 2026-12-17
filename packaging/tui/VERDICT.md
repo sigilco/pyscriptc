@@ -36,9 +36,32 @@ optional-import guard - while the interpreted world imports it for real.
 - `tests/test_pty.py` - the loop composition driven on a real
   pseudo-terminal both worlds: raw mode live (echo suppressed),
   keycodes decode (97 for a, 1000 for the up arrow), teardown restores.
+- `tests/test_widgets.py` - the widget rendering through the vtlib
+  oracle (border, title, selection inversion) plus the two-worlds
+  byte-identity receipt.
+- `tests/test_genui.py` - the spec parse/assemble/render emission
+  byte-identical both worlds, the vtlib oracle over the rendered frame,
+  and the stream assembler reassembling split and concatenated
+  documents.
+
+- `tui.widgets` - the immediate-mode widget surface: border/text/wrapped
+  drawing, progress bars, select lists, text inputs, tables. Pure
+  functions over the screen; the app owns all state (`InputState`,
+  `select_move`). No retained widget tree, no callbacks.
+- `tui.genui` - the genUI surface (json-render for the terminal): AI
+  interfaces as typed spec documents constrained to a catalog, no
+  arbitrary code execution. Flat element list with id/parent references -
+  the streaming-natural shape, and the one the typed parse supports
+  today (recursive models and dict fields are compile-refused; a flat
+  list of element models is neither). Prop values are strings by
+  contract. The catalog is an ordinary dict of render functions users
+  extend by merging their own entries; unknown types render their
+  children without chrome, so newer specs degrade on older renderers.
+  Layout is vertical flow with pad insets. `SpecStream` reassembles
+  documents split across any chunk boundary; the live SSE transport
+  rides #1835.
 
 ## Not yet
 
-Slice 4 (widgets + the genUI surface), resize events, mouse. The screen
-model re-queries size only at `enter`; a resize mid-session is not yet
-a frame event.
+Resize events, mouse. The screen model re-queries size only at `enter`;
+a resize mid-session is not yet a frame event.
