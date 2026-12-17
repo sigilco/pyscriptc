@@ -1931,3 +1931,46 @@ def test_broadcast_incompatible_raises() -> None:
         ),
     )
     assert got == "caught\n"
+
+
+def test_misc_exact_remainder_matches_numpy(tmp_path: Path) -> None:
+    """ldexp, nextafter, gcd and lcm byte-match numpy: the exponent
+    scale and the neighbor step are bit manipulation, exact in any
+    libm; the gcd/lcm arithmetic rides the width's two's-complement
+    wrap with the sign-normalized positive gcd - float32 ldexp keeps
+    the float32 rounding, the negative-input gcd answers positive."""
+    numpy = pytest.importorskip("numpy")
+    expected_lines = [
+        str(numpy.ldexp(numpy.array([1.5, 0.1]), numpy.array([2, -1], dtype=numpy.int32)).tolist()),
+        str(
+            numpy.ldexp(numpy.array([1.5, 0.1], dtype=numpy.float32), numpy.array([2, -1], dtype=numpy.int32)).tolist()
+        ),
+        str(numpy.nextafter(numpy.array([1.0, 0.0]), numpy.array([2.0, -1.0])).tolist()),
+        str(
+            numpy.gcd(
+                numpy.array([12, 7, -12], dtype=numpy.int32), numpy.array([18, 0, 18], dtype=numpy.int32)
+            ).tolist()
+        ),
+        str(numpy.lcm(numpy.array([4, 7], dtype=numpy.int64), numpy.array([6, 0], dtype=numpy.int64)).tolist()),
+        str(numpy.nextafter(numpy.array([1.0], dtype=numpy.float32), numpy.array([2.0], dtype=numpy.float32)).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_misc_exact.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    print(np.ldexp(np.array('float64', [1.5, 0.1]), np.array('int32', [2, -1])).tolist())",
+                "    print(np.ldexp(np.array('float32', [1.5, 0.1]), np.array('int32', [2, -1])).tolist())",
+                "    print(np.nextafter(np.array('float64', [1.0, 0.0]), np.array('float64', [2.0, -1.0])).tolist())",
+                "    print(np.gcd(np.array('int32', [12, 7, -12]), np.array('int32', [18, 0, 18])).tolist())",
+                "    print(np.lcm(np.array('int64', [4, 7]), np.array('int64', [6, 0])).tolist())",
+                "    print(np.nextafter(np.array('float32', [1.0]), np.array('float32', [2.0])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

@@ -223,3 +223,12 @@ print((_b_m2 ** np.array("int32", [2])).tolist())
 print((_b_m2 > _b_row).tolist())
 print(np.bitwise_and(_b_a, np.array("int32", [1])).tolist())
 print(np.copysign(_b_m2, _b_col).tolist())
+
+# --- misc exact remainder ---
+# ldexp and nextafter are bit manipulation - exact in any libm; gcd/lcm
+# ride the width's two's-complement wrap with the sign-normalized gcd.
+print(np.ldexp(np.array("float64", [1.5, 0.1]), np.array("int32", [2, -1])).tolist())
+print(np.ldexp(np.array("float32", [1.5, 0.1]), np.array("int32", [2, -1])).tolist())
+print(np.nextafter(np.array("float64", [1.0, 0.0]), np.array("float64", [2.0, -1.0])).tolist())
+print(np.gcd(np.array("int32", [12, 7, -12]), np.array("int32", [18, 0, 18])).tolist())
+print(np.lcm(np.array("int64", [4, 7]), np.array("int64", [6, 0])).tolist())

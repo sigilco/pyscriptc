@@ -1149,6 +1149,128 @@ static uint64_t ps_nd_pow_uint(uint64_t base, uint64_t exponent) {
     return result;
 }
 
+/* ldexp - the exact exponent scale x * 2**y, the float family reading:
+   an integer x promotes to float64, float32 stays float32 when both
+   sides spell it. y is the integer exponent array. ldexp is bit
+   manipulation, no rounding water. */
+PsNd *ps_nd_ldexp(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    int64_t is32;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    is32 = left->dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, is32 ? 4 : 8, is32 ? PS_ND_FLOAT32 : PS_ND_FLOAT64, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    if (is32) {
+        for (i = 0; i < count; i++) {
+            ps_nd_set(out, i, (double)ldexpf((float)ps_nd_get(left, i), (int)ps_nd_get_i64(right, i)));
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            ps_nd_set(out, i, ldexp(ps_nd_get(left, i), (int)ps_nd_get_i64(right, i)));
+        }
+    }
+    return out;
+}
+
+/* nextafter - the next representable toward the second operand. Bit
+   manipulation again: byte-exact in any libm. */
+PsNd *ps_nd_nextafter(PsNd *left_in, PsNd *right_in) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        out_dtype = PS_ND_FLOAT64;
+    }
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    if (is32) {
+        for (i = 0; i < count; i++) {
+            ps_nd_set(out, i, (double)nextafterf((float)ps_nd_get(left, i), (float)ps_nd_get(right, i)));
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            ps_nd_set(out, i, nextafter(ps_nd_get(left, i), ps_nd_get(right, i)));
+        }
+    }
+    return out;
+}
+
+/* gcd/lcm over integer arrays, the width-wrapping reading numpy gives:
+   the arithmetic rides the width's two's-complement wrap, the gcd answer
+   is sign-normalized positive - bar the INT_MIN edge whose negation
+   wraps back, numpy's answer too. */
+static int64_t ps_nd_gcd_cell(int64_t a, int64_t b) {
+    uint64_t ua = a < 0 ? (uint64_t)(-(a + 1)) + 1 : (uint64_t)a;
+    uint64_t ub = b < 0 ? (uint64_t)(-(b + 1)) + 1 : (uint64_t)b;
+    while (ub != 0) {
+        uint64_t t = ub;
+        ub = ua % ub;
+        ua = t;
+    }
+    return (int64_t)ua;
+}
+
+static PsNd *ps_nd_gcd_lcm(PsNd *left_in, PsNd *right_in, int64_t which) {
+    const PsNd *left;
+    const PsNd *right;
+    int64_t out_ndim;
+    int64_t count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    ps_nd_broadcast_pair(left_in, right_in, &left, &right, &out_ndim);
+    count = left->count;
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    is32 = out_dtype == PS_ND_INT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, out_ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        int64_t a = ps_nd_get_i64(left, i);
+        int64_t b = ps_nd_get_i64(right, i);
+        int64_t g = ps_nd_gcd_cell(a, b);
+        int64_t v;
+        if (which == 0) {
+            v = g;
+        } else {
+            /* lcm: zero either side answers zero; otherwise the
+               width-wrapping a/g*b magnitude. */
+            if (a == 0 || b == 0) {
+                v = 0;
+            } else {
+                uint64_t ua = a < 0 ? (uint64_t)(-(a + 1)) + 1 : (uint64_t)a;
+                uint64_t ub = b < 0 ? (uint64_t)(-(b + 1)) + 1 : (uint64_t)b;
+                uint64_t ug = (uint64_t)g;
+                v = (int64_t)((ua / ug) * ub);
+            }
+        }
+        if (is32) {
+            ps_nd_set_i64(out, i, (int32_t)v);
+        } else {
+            ps_nd_set_i64(out, i, v);
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_gcd(PsNd *left, PsNd *right) { return ps_nd_gcd_lcm(left, right, 0); }
+PsNd *ps_nd_lcm(PsNd *left, PsNd *right) { return ps_nd_gcd_lcm(left, right, 1); }
+
 PsNd *ps_nd_pow(PsNd *left_in, PsNd *right_in) {
     const PsNd *left;
     const PsNd *right;
