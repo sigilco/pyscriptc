@@ -32,6 +32,7 @@ The lowered surface of the `threading` module:
 import queue
 import threading
 
+
 def worker(q: queue.Queue, out: queue.Queue) -> None:
     while True:
         item = q.get()
