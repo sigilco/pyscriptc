@@ -1845,3 +1845,89 @@ def test_scalar_pow_matches_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_broadcasting_matches_numpy(tmp_path: Path) -> None:
+    """Elementwise broadcasting byte-matches numpy: the shapes align
+    from the right, a dim of one replicates, the smaller rank left-pads.
+    The pinned cases are the count-one broadcast, the row and column
+    broadcasts of a matrix, the outer-product shape of a column against
+    a row, the three-way broadcast of where, and the rank-changing case
+    the type system answers statically - the output rank is the larger
+    input rank. Incompatible dims raise, the way numpy does."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 0, 5, -1], dtype=numpy.int32)
+    j = numpy.array([3], dtype=numpy.int32)
+    m2 = numpy.array([1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape(2, 3)
+    row = numpy.array([10.0, 20.0, 30.0])
+    col = numpy.array([100.0, 200.0]).reshape(2, 1)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected_lines = [
+            str((a + j).tolist()),
+            str((j + a).tolist()),
+            str((m2 + row).tolist()),
+            str((row + m2).tolist()),
+            str((m2 + col).tolist()),
+            str((col + row).tolist()),
+            str(numpy.where(m2 > numpy.array([2.5]), m2, row).tolist()),
+            str(numpy.where(col > numpy.array([150.0]), m2, row).tolist()),
+            str(numpy.maximum(m2, row).tolist()),
+            str((m2 ** numpy.array([2], dtype=numpy.int32)).tolist()),
+            str((m2 > row).tolist()),
+            str((numpy.array([1.0, 2.0, 3.0, 4.0]) > numpy.array([1.5])).tolist()),
+        ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_broadcast.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 0, 5, -1])",
+                "    j = np.array('int32', [3])",
+                "    print((a + j).tolist())",
+                "    print((j + a).tolist())",
+                "    m2 = np.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])",
+                "    row = np.array('float64', [10.0, 20.0, 30.0])",
+                "    print((m2 + row).tolist())",
+                "    print((row + m2).tolist())",
+                "    col = np.array('float64', [100.0, 200.0]).reshape([2, 1])",
+                "    print((m2 + col).tolist())",
+                "    print((col + row).tolist())",
+                "    print(np.where(m2 > np.array('float64', [2.5]), m2, row).tolist())",
+                "    print(np.where(col > np.array('float64', [150.0]), m2, row).tolist())",
+                "    print(np.maximum(m2, row).tolist())",
+                "    print((m2 ** np.array('int32', [2])).tolist())",
+                "    print((m2 > row).tolist())",
+                "    print((np.array('float64', [1.0, 2.0, 3.0, 4.0]) > np.array('float64', [1.5])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_broadcast_incompatible_raises() -> None:
+    # The incompatible-dims case raises at runtime the way numpy does:
+    # the shapes (4,) and (3,) cannot align.
+    got = _run(
+        __import__("pathlib").Path(__import__("tempfile").mkdtemp()),
+        "nd_broadcast_err.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    try:",
+                "        bad = np.array('int32', [1, 2, 3, 4]) + np.array('int32', [1, 2, 3])",
+                "        print(bad.tolist())",
+                "    except ValueError:",
+                "        print('caught')",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == "caught\n"
