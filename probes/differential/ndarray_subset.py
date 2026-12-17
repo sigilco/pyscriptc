@@ -119,3 +119,29 @@ print(np.negative(ea).tolist())
 print(np.square(np.array("int32", [2147483647, -2147483648])).tolist())
 print(np.maximum(np.array("int32", [1, 5, 3]), np.array("int32", [2, 4, 6])).tolist())
 print(np.minimum(np.array("float64", [1.5, 2.5]), np.array("float64", [2.5, 1.5])).tolist())
+
+# The finite predicates: pure bit tests, exact unconditionally.
+plg = np.log(np.array("float64", [-1.0, 1.0, 2.0]))
+print(np.isnan(plg).tolist())
+print(np.isfinite(plg).tolist())
+print(np.isnan(np.array("int32", [1, 2])).tolist())
+
+# copysign/signbit/reciprocal: bit operations and single roundings,
+# exact unconditionally - including the integer reciprocal of zero,
+# numpy's width minimum.
+print(np.copysign(np.array("float64", [1.5, -2.5]), np.array("float64", [-1.0, 1.0])).tolist())
+print(np.signbit(np.array("float64", [-1.0, 0.0, -0.0, 1.0])).tolist())
+print(np.reciprocal(np.array("int32", [1, -1, 2, 0, -3])).tolist())
+print(np.reciprocal(np.array("float64", [2.0, 4.0])).tolist())
+
+# clip: comparisons only, exact - including the weak-scalar promotion
+# rule (float bounds upcast an integer array but not a float32 one).
+print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0, 4).tolist())
+print(np.clip(np.array("int32", [-5, 1, 9, 2]), 0.5, 2).dtype)
+print(np.clip(np.array("float32", [1.5, 5.0]), 0.5, 2.5).dtype)
+
+# all/any: the truth reduction - nan counts as true, being nonzero.
+pb = np.array("float64", [1.0, 2.0]) > np.array("float64", [0.5, 3.0])
+print(pb.all())
+print(np.any(pb))
+print(np.log(np.array("float64", [-1.0, 1.0])).any())

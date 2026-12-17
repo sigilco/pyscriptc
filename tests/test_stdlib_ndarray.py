@@ -1167,3 +1167,245 @@ def test_exact_unary_and_extrema_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_finite_predicates_match_numpy(tmp_path: Path) -> None:
+    """isnan/isinf/isfinite byte-match numpy: the float arrays answer
+    with the bit tests, the integer arrays answer the constant - integers
+    are never nan or infinite. Pure predicates, no floating-point water
+    at all."""
+    numpy = pytest.importorskip("numpy")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0, 2.0]))
+        inf = numpy.array([1.0, 2.0]) / numpy.array([0.0, 1.0])
+        zz = numpy.array([1.0, 2.0], dtype=numpy.float32) / numpy.array([0.0, 0.0], dtype=numpy.float32)
+    i = numpy.array([1, 2, 3], dtype=numpy.int32)
+    f32 = numpy.array([1.0, -0.0], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str(numpy.isnan(lg).tolist()),
+                str(numpy.isfinite(lg).tolist()),
+                str(numpy.isinf(inf).tolist()),
+                str(numpy.isnan(inf).tolist()),
+                str(numpy.isnan(i).tolist()),
+                str(numpy.isfinite(i).tolist()),
+                str(numpy.isinf(i).tolist()),
+                str(numpy.isnan(lg).dtype),
+                str(numpy.isfinite(f32).tolist()),
+                str(numpy.isinf(zz).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_predicates.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0, 2.0]))",
+                "    print(np.isnan(lg).tolist())",
+                "    print(np.isfinite(lg).tolist())",
+                "    inf = np.array('float64', [1.0, 2.0]) / np.array('float64', [0.0, 1.0])",
+                "    print(np.isinf(inf).tolist())",
+                "    print(np.isnan(inf).tolist())",
+                "    i = np.array('int32', [1, 2, 3])",
+                "    print(np.isnan(i).tolist())",
+                "    print(np.isfinite(i).tolist())",
+                "    print(np.isinf(i).tolist())",
+                "    print(np.isnan(lg).dtype)",
+                "    f32 = np.array('float32', [1.0, -0.0])",
+                "    print(np.isfinite(f32).tolist())",
+                "    zz = np.array('float32', [1.0, 2.0]) / np.array('float32', [0.0, 0.0])",
+                "    print(np.isinf(zz).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_copysign_signbit_reciprocal_match_numpy(tmp_path: Path) -> None:
+    """copysign, signbit and reciprocal byte-match numpy: bit operations
+    and single roundings, exact unconditionally. The integer reciprocal
+    is numpy's integer division of one by x - the zero case answers the
+    width's minimum, the hardware quotient of the wrapped division -
+    and integer inputs to copysign promote to float64."""
+    numpy = pytest.importorskip("numpy")
+    x = numpy.array([1.5, -2.5, 3.0])
+    y = numpy.array([-1.0, 1.0, -0.0])
+    xi = numpy.array([1, -2], dtype=numpy.int32)
+    sb = numpy.array([-1.0, 0.0, -0.0, 1.0])
+    sbi = numpy.array([-1, 0], dtype=numpy.int32)
+    rf = numpy.array([2.0, 4.0, 0.5])
+    ri = numpy.array([1, -1, 2, 0, -3], dtype=numpy.int32)
+    f32 = numpy.array([2.0, 4.0], dtype=numpy.float32)
+    f32c = numpy.array([1.5, -2.5], dtype=numpy.float32)
+    g32c = numpy.array([-1.0, 1.0], dtype=numpy.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        expected = (
+            "\n".join(
+                [
+                    str(numpy.copysign(x, y).tolist()),
+                    str(numpy.copysign(xi, xi).tolist()),
+                    str(numpy.copysign(xi, xi).dtype),
+                    str(numpy.signbit(sb).tolist()),
+                    str(numpy.signbit(sbi).tolist()),
+                    str(numpy.reciprocal(rf).tolist()),
+                    str(numpy.reciprocal(ri).tolist()),
+                    str(numpy.reciprocal(f32).dtype),
+                    str(numpy.reciprocal(f32).tolist()),
+                    str(numpy.copysign(f32c, g32c).tolist()),
+                    str(numpy.copysign(f32c, g32c).dtype),
+                ]
+            )
+            + "\n"
+        )
+    got = _run(
+        tmp_path,
+        "nd_copysign.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    x = np.array('float64', [1.5, -2.5, 3.0])",
+                "    y = np.array('float64', [-1.0, 1.0, -0.0])",
+                "    print(np.copysign(x, y).tolist())",
+                "    xi = np.array('int32', [1, -2])",
+                "    print(np.copysign(xi, xi).tolist())",
+                "    print(np.copysign(xi, xi).dtype)",
+                "    print(np.signbit(np.array('float64', [-1.0, 0.0, -0.0, 1.0])).tolist())",
+                "    print(np.signbit(np.array('int32', [-1, 0])).tolist())",
+                "    print(np.reciprocal(np.array('float64', [2.0, 4.0, 0.5])).tolist())",
+                "    print(np.reciprocal(np.array('int32', [1, -1, 2, 0, -3])).tolist())",
+                "    print(np.reciprocal(np.array('float32', [2.0, 4.0])).dtype)",
+                "    print(np.reciprocal(np.array('float32', [2.0, 4.0])).tolist())",
+                "    f32c = np.array('float32', [1.5, -2.5])",
+                "    g32c = np.array('float32', [-1.0, 1.0])",
+                "    print(np.copysign(f32c, g32c).tolist())",
+                "    print(np.copysign(f32c, g32c).dtype)",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_clip_matches_numpy(tmp_path: Path) -> None:
+    """clip byte-matches numpy including the weak-scalar promotion rule:
+    python int bounds never upcast the array, python float bounds upcast
+    an integer array to float64 but not a float32 one. nan passes
+    through: both comparisons are false, so the value survives."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([-5, 1, 9, 2], dtype=numpy.int32)
+    f = numpy.array([1.5, 5.0, -1.0])
+    f32 = numpy.array([1.5, 5.0], dtype=numpy.float32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0, 100.0]))
+        expected = (
+            "\n".join(
+                [
+                    str(numpy.clip(a, 0, 4).tolist()),
+                    str(numpy.clip(a, 0, 4).dtype),
+                    str(numpy.clip(a, 0.5, 2).dtype),
+                    str(numpy.clip(a, 0.5, 2).tolist()),
+                    str(numpy.clip(f, 0.0, 2.0).tolist()),
+                    str(numpy.clip(f, 0, 2).dtype),
+                    str(numpy.clip(f32, 0.5, 2.5).dtype),
+                    str(numpy.clip(f32, 0.5, 2.5).tolist()),
+                    str(numpy.clip(lg, 0.0, 2.0).tolist()),
+                ]
+            )
+            + "\n"
+        )
+    got = _run(
+        tmp_path,
+        "nd_clip.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [-5, 1, 9, 2])",
+                "    print(np.clip(a, 0, 4).tolist())",
+                "    print(np.clip(a, 0, 4).dtype)",
+                "    print(np.clip(a, 0.5, 2).dtype)",
+                "    print(np.clip(a, 0.5, 2).tolist())",
+                "    f = np.array('float64', [1.5, 5.0, -1.0])",
+                "    print(np.clip(f, 0.0, 2.0).tolist())",
+                "    print(np.clip(f, 0, 2).dtype)",
+                "    f32 = np.array('float32', [1.5, 5.0])",
+                "    print(np.clip(f32, 0.5, 2.5).dtype)",
+                "    print(np.clip(f32, 0.5, 2.5).tolist())",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0, 100.0]))",
+                "    print(np.clip(lg, 0.0, 2.0).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_all_any_match_numpy(tmp_path: Path) -> None:
+    """all/any byte-match numpy: nonzero reads true - nan counts, being
+    nonzero - and the method and module forms agree. The empty-array
+    identity (true for all, false for any) falls out of the loop shape."""
+    numpy = pytest.importorskip("numpy")
+    b = numpy.array([1.0, 2.0]) > numpy.array([0.5, 3.0])
+    z = numpy.zeros(3)
+    i = numpy.array([1, 2, 3], dtype=numpy.int32)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        lg = numpy.log(numpy.array([-1.0, 1.0]))
+    expected = (
+        "\n".join(
+            str(x)
+            for x in [
+                b.all(),
+                b.any(),
+                numpy.all(b),
+                numpy.any(b),
+                z.any(),
+                z.all(),
+                i.all(),
+                i.any(),
+                lg.any(),
+                lg.all(),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_allany.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    b = np.array('float64', [1.0, 2.0]) > np.array('float64', [0.5, 3.0])",
+                "    print(b.all())",
+                "    print(b.any())",
+                "    print(np.all(b))",
+                "    print(np.any(b))",
+                "    z = np.zeros([3])",
+                "    print(z.any())",
+                "    print(z.all())",
+                "    i = np.array('int32', [1, 2, 3])",
+                "    print(i.all())",
+                "    print(i.any())",
+                "    lg = np.log(np.array('float64', [-1.0, 1.0]))",
+                "    print(lg.any())",
+                "    print(lg.all())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

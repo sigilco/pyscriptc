@@ -376,3 +376,74 @@ name = "minimum_float64"
 expr = "pyscriptc_ndarray.minimum(pyscriptc_ndarray.array('float64', [1.5, 2.5]), pyscriptc_ndarray.array('float64', [2.5, 1.5])).tolist()"
 expected = "[1.5, 1.5]"
 compare = "stdout"
+
+# The finite predicates: pure bit tests, unconditional.
+[[case]]
+name = "isnan_float64"
+expr = "pyscriptc_ndarray.isnan(pyscriptc_ndarray.log(pyscriptc_ndarray.array('float64', [-1.0, 1.0, 2.0]))).tolist()"
+expected = "[True, False, False]"
+compare = "stdout"
+
+[[case]]
+name = "isfinite_integer_constant"
+expr = "pyscriptc_ndarray.isfinite(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
+expected = "[True, True, True]"
+compare = "stdout"
+
+# copysign/signbit/reciprocal: bit operations and single roundings.
+[[case]]
+name = "copysign_float64"
+expr = "pyscriptc_ndarray.copysign(pyscriptc_ndarray.array('float64', [1.5, -2.5, 3.0]), pyscriptc_ndarray.array('float64', [-1.0, 1.0, -0.0])).tolist()"
+expected = "[-1.5, 2.5, -3.0]"
+compare = "stdout"
+
+[[case]]
+name = "signbit_negative_zero"
+expr = "pyscriptc_ndarray.signbit(pyscriptc_ndarray.array('float64', [-1.0, 0.0, -0.0, 1.0])).tolist()"
+expected = "[True, False, True, False]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_int32_zero_is_width_min"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('int32', [1, -1, 2, 0, -3])).tolist()"
+expected = "[1, -1, 0, -2147483648, 0]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_float64"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5])).tolist()"
+expected = "[0.5, 0.25, 2.0]"
+compare = "stdout"
+
+# clip: comparisons only, unconditional - with the weak-scalar
+# promotion rule in the dtype column.
+[[case]]
+name = "clip_int32_keeps_width"
+expr = "[str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).tolist()), str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).dtype)]"
+expected = "['[0, 1, 4, 2]', 'int32']"
+compare = "stdout"
+
+[[case]]
+name = "clip_float_scalar_upcasts_int"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0.5, 2).dtype)"
+expected = "float64"
+compare = "stdout"
+
+[[case]]
+name = "clip_float32_stays_narrow"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('float32', [1.5, 5.0]), 0.5, 2.5).dtype)"
+expected = "float32"
+compare = "stdout"
+
+# all/any: the truth reduction, unconditional.
+[[case]]
+name = "all_comparison"
+expr = "str((pyscriptc_ndarray.array('float64', [1.0, 2.0]) > pyscriptc_ndarray.array('float64', [0.5, 3.0])).all())"
+expected = "False"
+compare = "stdout"
+
+[[case]]
+name = "any_module_form"
+expr = "str(pyscriptc_ndarray.any(pyscriptc_ndarray.zeros([3])))"
+expected = "False"
+compare = "stdout"

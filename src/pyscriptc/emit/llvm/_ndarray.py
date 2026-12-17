@@ -101,6 +101,30 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr", "ptr"])
         if symbol in {"ps_nd_sort", "ps_nd_argsort", "ps_nd_cumsum", "ps_nd_cumprod"}:
             return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_isnan", "ps_nd_isinf", "ps_nd_isfinite"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_all", "ps_nd_any"}:
+            # The truth reductions answer an int64 zero or one; the bool
+            # scalar of the lowering is the i1 narrowing of it.
+            self._abi_decl(symbol, "i64", ["ptr"])
+            wide = self._call_ret("i64", symbol, [f"ptr {values[0]}"])
+            reg = self.tmp()
+            self.line(f"{reg} = trunc i64 {wide} to i1")
+            return reg
+        if symbol in {"ps_nd_signbit", "ps_nd_reciprocal"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_copysign":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_clip":
+            lo = self._to_double(expr, 2, values[2])
+            hi = self._to_double(expr, 3, values[3])
+            params = ["ptr", "i64", "double", "double"]
+            self._abi_decl(symbol, "ptr", params)
+            return self._call_ret(
+                "ptr",
+                symbol,
+                [f"ptr {values[0]}", f"i64 {values[1]}", f"double {lo}", f"double {hi}"],
+            )
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {

@@ -178,6 +178,75 @@ def _ndarray_call(
         return _matmul(lo, node, span)
     if attr == "where":
         return _where(lo, node, span)
+    if attr in {"all", "any"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
+    if attr == "clip":
+        if len(node.args) != 3 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.clip expects (array, min, max) with scalar bounds")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.clip's first argument is an array")
+        bounds = [lo._expr(node.args[1]), lo._expr(node.args[2])]
+        for bound in bounds:
+            if bound["type"]["kind"] not in {"int", "float"}:
+                lo.fail(node, "PS1003", "pyscriptc_ndarray.clip bounds are scalars")
+        dt = _dtype_of(recv["type"])
+        has_float = any(bound["type"]["kind"] == "float" for bound in bounds)
+        if dt in {"float32", "float64"}:
+            out_dtype = dt
+        elif has_float:
+            out_dtype = "float64"
+        else:
+            out_dtype = dt
+        call_args = [
+            recv,
+            {"kind": "const", "value": str(_DTYPES[out_dtype]), "type": {"kind": "int"}, "span": span},
+            bounds[0],
+            bounds[1],
+        ]
+        out = _nd_type(out_dtype, _ndim_of(recv["type"]))
+        return lo._abi_call("pyscriptc_ndarray", "clip", call_args, out, "ps_nd_clip", span)
+    if attr == "copysign":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.copysign expects exactly two arrays")
+        left = lo._expr(node.args[0])
+        right = lo._expr(node.args[1])
+        if not _is_nd(left["type"]) or not _is_nd(right["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.copysign arguments are arrays")
+        ld = _dtype_of(left["type"])
+        rd = _dtype_of(right["type"])
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        else:
+            out_dtype = "float64"
+        out = _nd_type(out_dtype, _ndim_of(left["type"]))
+        return lo._abi_call("pyscriptc_ndarray", "copysign", [left, right], out, "ps_nd_copysign", span)
+    if attr in {"signbit", "reciprocal"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if attr == "signbit":
+            out = _nd_type("bool", _ndim_of(recv["type"]))
+        else:
+            out = recv["type"]
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr in {"isnan", "isinf", "isfinite"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(recv["type"]):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        out = _nd_type("bool", _ndim_of(recv["type"]))
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr in {"maximum", "minimum"}:
         if len(node.args) != 2 or node.keywords:
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
@@ -564,6 +633,8 @@ _METHODS = frozenset(
         "argsort",
         "cumsum",
         "cumprod",
+        "all",
+        "any",
     }
 )
 
@@ -573,6 +644,10 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
     dtype = _dtype_of(recv["type"])
     if attr in {"sum", "min", "max", "mean", "std", "var"}:
         return _reduce(lo, node, span, recv, attr, dtype)
+    if attr in {"all", "any"}:
+        if node.args or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} lowers the whole-array form only")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
     if attr in {"argmin", "argmax"}:
         return _arg_reduce(lo, node, span, recv, attr)
     if attr == "copy":

@@ -695,6 +695,177 @@ static PsNd *ps_nd_scan(PsNd *a, int is_product) {
 PsNd *ps_nd_cumsum(PsNd *a) { return ps_nd_scan(a, 0); }
 PsNd *ps_nd_cumprod(PsNd *a) { return ps_nd_scan(a, 1); }
 
+/* `all` / `any`: the truth reduction over the whole array. numpy reads
+   nonzero as true - nan counts, being nonzero - and the empty array
+   answers the identity: true for all, false for any. The result rides
+   as an int64 zero or one; the emitter narrows it to the bool. */
+int64_t ps_nd_all(PsNd *a) {
+    int64_t i;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) == 0.0) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+int64_t ps_nd_any(PsNd *a) {
+    int64_t i;
+    for (i = 0; i < a->count; i++) {
+        if (ps_nd_get(a, i) != 0.0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* `clip(a, min, max)`: clamping to scalar bounds. The bound scalars ride
+   as doubles with the result dtype decided at lowering time - numpy's
+   weak-scalar rule: python ints never upcast the array, python floats
+   upcast an integer array to float64 but not a float32 one. nan passes
+   through: both comparisons are false, so the value survives. */
+PsNd *ps_nd_clip(PsNd *a, int64_t out_dtype, double lo, double hi) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_new_like(a, out_dtype);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        int64_t ilo = (int64_t)lo;
+        int64_t ihi = (int64_t)hi;
+        for (i = 0; i < count; i++) {
+            int64_t v = ps_nd_get_i64(a, i);
+            int64_t r = v < ilo ? ilo : (v > ihi ? ihi : v);
+            ps_nd_set_i64(out, i, r);
+        }
+    } else {
+        int64_t is32 = out_dtype == PS_ND_FLOAT32;
+        for (i = 0; i < count; i++) {
+            double v = ps_nd_get(a, i);
+            double r = v < lo ? lo : (v > hi ? hi : v);
+            if (is32) {
+                r = (double)(float)r;
+            }
+            ps_nd_set(out, i, r);
+        }
+    }
+    return out;
+}
+
+/* `copysign`: the magnitude of the left with the sign of the right, a
+   bit operation exact in every case. numpy's dtype family is the float
+   one - integer inputs promote to float64 - and the promotion of a
+   mixed pair rides the multiplication table. */
+PsNd *ps_nd_copysign(PsNd *left, PsNd *right) {
+    int64_t count = left->count;
+    int64_t i;
+    int64_t out_dtype;
+    int64_t is32;
+    PsNd *out;
+    if (left->count != right->count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, left->dtype, right->dtype);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        out_dtype = PS_ND_FLOAT64;
+    }
+    is32 = out_dtype == PS_ND_FLOAT32;
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, left->ndim);
+    memcpy(out->shape, left->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double mag = ps_nd_get(left, i);
+        double sign = ps_nd_get(right, i);
+        double r = copysign(mag, sign);
+        if (is32) {
+            r = (double)(float)r;
+        }
+        ps_nd_set(out, i, r);
+    }
+    return out;
+}
+
+/* `signbit`: the sign bit as a bool array - negative zero counts, the
+   way numpy reads it. Integers answer from their sign. */
+PsNd *ps_nd_signbit(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_alloc(count, 1, PS_ND_BOOL, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        uint8_t bit;
+        if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+            bit = ps_nd_get_i64(a, i) < 0 ? 1 : 0;
+        } else {
+            bit = signbit(ps_nd_get(a, i)) ? 1 : 0;
+        }
+        ((uint8_t *)out->data)[i] = bit;
+    }
+    return out;
+}
+
+/* `reciprocal`: 1/x. The float form is a single rounding, exact by
+   IEEE; the integer form is numpy's integer division of 1 by x, zero
+   for every magnitude past 1 and a divide-by-zero at 0 - except numpy
+   does not raise, it answers 0. */
+PsNd *ps_nd_reciprocal(PsNd *a) {
+    int64_t count = a->count;
+    int64_t i;
+    int64_t is32 = a->dtype == PS_ND_FLOAT32;
+    PsNd *out = ps_nd_new_like(a, a->dtype);
+    if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+        for (i = 0; i < count; i++) {
+            int64_t x = ps_nd_get_i64(a, i);
+            int64_t r;
+            if (x == 0) {
+                /* numpy's integer division by zero does not raise: the
+                   hardware quotient of the wrapped division is the width's
+                   minimum. */
+                r = a->dtype == PS_ND_INT32 ? -2147483648LL : (-9223372036854775807LL - 1);
+            } else {
+                r = x == 1 ? 1 : (x == -1 ? -1 : 0);
+            }
+            ps_nd_set_i64(out, i, r);
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            double r = 1.0 / ps_nd_get(a, i);
+            if (is32) {
+                r = (double)(float)r;
+            }
+            ps_nd_set(out, i, r);
+        }
+    }
+    return out;
+}
+
+/* `isnan` / `isinf` / `isfinite`: the bit-test predicates, a bool array
+   out. Integers are never nan or infinite, so their answer is the
+   constant array - exact against numpy in every case, no floating point
+   water at all. */
+static PsNd *ps_nd_predicate(PsNd *a, int64_t which) {
+    int64_t count = a->count;
+    int64_t i;
+    PsNd *out = ps_nd_alloc(count, 1, PS_ND_BOOL, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    for (i = 0; i < count; i++) {
+        double v = ps_nd_get(a, i);
+        uint8_t bit;
+        if (a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64) {
+            bit = which == 2 ? 1 : 0;
+        } else if (which == 0) {
+            bit = isnan(v) ? 1 : 0;
+        } else if (which == 1) {
+            bit = isinf(v) ? 1 : 0;
+        } else {
+            bit = isfinite(v) ? 1 : 0;
+        }
+        ((uint8_t *)out->data)[i] = bit;
+    }
+    return out;
+}
+
+PsNd *ps_nd_isnan(PsNd *a) { return ps_nd_predicate(a, 0); }
+PsNd *ps_nd_isinf(PsNd *a) { return ps_nd_predicate(a, 1); }
+PsNd *ps_nd_isfinite(PsNd *a) { return ps_nd_predicate(a, 2); }
+
 /* ------------------------------------------------------------------ */
 /* matmul                                                              */
 /* ------------------------------------------------------------------ */
