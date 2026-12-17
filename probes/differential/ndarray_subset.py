@@ -287,3 +287,11 @@ print(np.triu(_mm).tolist())
 print(np.tril(_mm, -1).tolist())
 print(np.flip(np.array("int32", [1, 2, 3])).tolist())
 print(np.roll(np.array("int32", [1, 2, 3, 4]), 1).tolist())
+
+# --- shape manipulation ---
+_sm_a = np.array("int32", [1, 2, 3])
+print(np.expand_dims(_sm_a, 0).tolist())
+print(np.tile(_sm_a, 2).tolist())
+print(np.tile(np.array("int32", [1, 2, 3, 4, 5, 6]).reshape([2, 3]), [2, 2]).tolist())
+print(np.repeat(_sm_a, 2).tolist())
+print(np.repeat(_sm_a, np.array("int64", [1, 2, 3])).tolist())

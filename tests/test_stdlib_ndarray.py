@@ -2278,3 +2278,71 @@ def test_manipulation_batch_matches_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_shape_manipulation_matches_numpy(tmp_path: Path) -> None:
+    """expand_dims, the axis-form squeeze, tile and repeat byte-match
+    numpy. expand_dims inserts the dim of one with the data flat-
+    identical; the axis squeeze drops the one named dim - the bare
+    squeeze answer rank is shape-dependent and stays fenced. tile
+    replicates the whole array, left-padding the shape or the reps the
+    numpy way, the output rank static for the literal reps spellings.
+    repeat is the element-wise repetition, uniform or per-element."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3], dtype=numpy.int32)
+    m = numpy.array([1, 2, 3, 4, 5, 6], dtype=numpy.int32).reshape(2, 3)
+    expected_lines = [
+        str(numpy.expand_dims(a, 0).tolist()),
+        str(numpy.expand_dims(a, 1).tolist()),
+        str(numpy.squeeze(numpy.expand_dims(a, 0), axis=0).tolist()),
+        str(numpy.tile(a, 2).tolist()),
+        str(numpy.tile(a, [2, 2]).tolist()),
+        str(numpy.tile(m, 2).tolist()),
+        str(numpy.tile(m, [2, 2]).tolist()),
+        str(numpy.repeat(a, 2).tolist()),
+        str(numpy.repeat(a, numpy.array([1, 2, 3], dtype=numpy.int64)).tolist()),
+    ]
+    expected = "\n".join(expected_lines) + "\n"
+    got = _run(
+        tmp_path,
+        "nd_shape_manip.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3])",
+                "    print(np.expand_dims(a, 0).tolist())",
+                "    print(np.expand_dims(a, 1).tolist())",
+                "    print(np.squeeze(np.expand_dims(a, 0), 0).tolist())",
+                "    print(np.tile(a, 2).tolist())",
+                "    print(np.tile(a, [2, 2]).tolist())",
+                "    m = np.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3])",
+                "    print(np.tile(m, 2).tolist())",
+                "    print(np.tile(m, [2, 2]).tolist())",
+                "    print(np.repeat(a, 2).tolist())",
+                "    print(np.repeat(a, np.array('int64', [1, 2, 3])).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected
+
+
+def test_squeeze_bare_fences() -> None:
+    """The bare squeeze answer rank depends on the runtime shape - which
+    dims happen to be one - so it fences; the axis form compiles."""
+    _fence(
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3]).reshape([1, 3])",
+                "    print(np.squeeze(a).tolist())",
+                "    return 0",
+            ]
+        ),
+        "PS2003",
+        "shape-dependent",
+    )
