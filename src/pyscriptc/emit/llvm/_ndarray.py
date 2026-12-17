@@ -167,6 +167,8 @@ class NdArrayMixin:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {"ps_nd_pow", "ps_nd_atan2", "ps_nd_hypot"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_ldexp", "ps_nd_nextafter", "ps_nd_gcd", "ps_nd_lcm"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {
             "ps_nd_logical_and",
             "ps_nd_logical_or",

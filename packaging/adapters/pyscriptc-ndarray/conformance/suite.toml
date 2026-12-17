@@ -585,3 +585,29 @@ name = "broadcast_where"
 expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]) > pyscriptc_ndarray.array('float64', [2.5]), pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]), pyscriptc_ndarray.array('float64', [10.0, 20.0, 30.0])).tolist()"
 expected = "[[10.0, 20.0, 3.0], [4.0, 5.0, 6.0]]"
 compare = "stdout"
+
+# The misc exact remainder: bit manipulation (ldexp, nextafter) and
+# the width-wrapping gcd/lcm. numpy-computed expectations.
+[[case]]
+name = "ldexp_f64"
+expr = "pyscriptc_ndarray.ldexp(pyscriptc_ndarray.array('float64', [1.5, 0.1]), pyscriptc_ndarray.array('int32', [2, -1])).tolist()"
+expected = "[6.0, 0.05]"
+compare = "stdout"
+
+[[case]]
+name = "nextafter_step"
+expr = "pyscriptc_ndarray.nextafter(pyscriptc_ndarray.array('float64', [1.0, 0.0]), pyscriptc_ndarray.array('float64', [2.0, -1.0])).tolist()"
+expected = "[1.0000000000000002, -5e-324]"
+compare = "stdout"
+
+[[case]]
+name = "gcd_negative"
+expr = "pyscriptc_ndarray.gcd(pyscriptc_ndarray.array('int32', [12, 7, -12]), pyscriptc_ndarray.array('int32', [18, 0, 18])).tolist()"
+expected = "[6, 7, 6]"
+compare = "stdout"
+
+[[case]]
+name = "lcm_zero"
+expr = "pyscriptc_ndarray.lcm(pyscriptc_ndarray.array('int64', [4, 7]), pyscriptc_ndarray.array('int64', [6, 0])).tolist()"
+expected = "[12, 0]"
+compare = "stdout"
