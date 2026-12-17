@@ -22,6 +22,11 @@ import onnxio_low
 
 DTYPE_FLOAT32 = 1
 DTYPE_INT64 = 2
+DTYPE_FLOAT64 = 3
+DTYPE_INT32 = 4
+DTYPE_BOOL = 5
+
+_DTYPE_WIDTH = {1: 4, 2: 8, 3: 8, 4: 4, 5: 1}
 
 
 @dataclass
@@ -44,6 +49,18 @@ def input_f32(name: str, values: list[float], shape: list[int]) -> Tensor:
 
 def input_i64(name: str, values: list[int], shape: list[int]) -> Tensor:
     return Tensor(name=name, shape=shape, dtype=DTYPE_INT64, i64_values=values)
+
+
+def input_f64(name: str, values: list[float], shape: list[int]) -> Tensor:
+    return Tensor(name=name, shape=shape, dtype=DTYPE_FLOAT64, f32_values=values)
+
+
+def input_i32(name: str, values: list[int], shape: list[int]) -> Tensor:
+    return Tensor(name=name, shape=shape, dtype=DTYPE_INT32, i64_values=values)
+
+
+def input_bool(name: str, values: list[int], shape: list[int]) -> Tensor:
+    return Tensor(name=name, shape=shape, dtype=DTYPE_BOOL, i64_values=values)
 
 
 def _read_u32(frame: bytes, pos: int) -> tuple[int, int]:
@@ -117,16 +134,24 @@ class InferenceSession:
             for dim in tensor.shape:
                 desc += struct.pack("<q", dim)
                 elems *= dim
-            if tensor.dtype == DTYPE_FLOAT32:
+            if tensor.dtype == DTYPE_FLOAT32 or tensor.dtype == DTYPE_FLOAT64:
                 if len(tensor.f32_values) != elems:
                     raise ValueError("onnxio: input " + tensor.name + " value count != shape")
                 for fvalue in tensor.f32_values:
-                    data += struct.pack("<f", fvalue)
+                    if tensor.dtype == DTYPE_FLOAT32:
+                        data += struct.pack("<f", fvalue)
+                    else:
+                        data += struct.pack("<d", fvalue)
             else:
                 if len(tensor.i64_values) != elems:
                     raise ValueError("onnxio: input " + tensor.name + " value count != shape")
                 for ivalue in tensor.i64_values:
-                    data += struct.pack("<q", ivalue)
+                    if tensor.dtype == DTYPE_INT64:
+                        data += struct.pack("<q", ivalue)
+                    elif tensor.dtype == DTYPE_INT32:
+                        data += struct.pack("<i", ivalue)
+                    else:
+                        data += struct.pack("<b", ivalue)
         frame = onnxio_low.run(self._handle, desc, data)
         if len(frame) == 0:
             raise ValueError("onnxio: empty frame from the engine")
@@ -147,12 +172,25 @@ class InferenceSession:
                 elems *= dim
             nbytes, pos = _read_u64(frame, pos)
             row = Tensor(name=name, shape=shape, dtype=dtype)
-            if dtype == DTYPE_FLOAT32:
+            width = 4
+            if dtype == DTYPE_FLOAT64 or dtype == DTYPE_INT64:
+                width = 8
+            if dtype == DTYPE_BOOL:
+                width = 1
+            if dtype == DTYPE_FLOAT32 or dtype == DTYPE_FLOAT64:
                 for k in range(elems):
-                    row.f32_values.append(struct.unpack_from("<f", frame, pos + 4 * k)[0])
+                    if dtype == DTYPE_FLOAT32:
+                        row.f32_values.append(struct.unpack_from("<f", frame, pos + width * k)[0])
+                    else:
+                        row.f32_values.append(struct.unpack_from("<d", frame, pos + width * k)[0])
             else:
                 for k in range(elems):
-                    row.i64_values.append(struct.unpack_from("<q", frame, pos + 8 * k)[0])
+                    if dtype == DTYPE_INT64:
+                        row.i64_values.append(struct.unpack_from("<q", frame, pos + width * k)[0])
+                    elif dtype == DTYPE_INT32:
+                        row.i64_values.append(struct.unpack_from("<i", frame, pos + width * k)[0])
+                    else:
+                        row.i64_values.append(struct.unpack_from("<b", frame, pos + width * k)[0])
             pos += nbytes
             out.append(row)
         return out
