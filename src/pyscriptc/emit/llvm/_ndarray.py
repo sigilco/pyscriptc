@@ -97,6 +97,8 @@ class NdArrayMixin:
             return self._nd_linspace(expr, values)
         if symbol in {"ps_nd_concatenate", "ps_nd_stack", "ps_nd_matmul"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_where":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "ptr"])
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {

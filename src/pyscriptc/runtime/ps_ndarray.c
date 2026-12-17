@@ -433,6 +433,36 @@ PsNd *ps_nd_ceil(PsNd *a) { return ps_nd_unary(PS_ND_U_CEIL, a); }
 PsNd *ps_nd_trunc(PsNd *a) { return ps_nd_unary(PS_ND_U_TRUNC, a); }
 PsNd *ps_nd_round(PsNd *a) { return ps_nd_unary(PS_ND_U_ROUND, a); }
 
+/* `where(cond, x, y)`: the elementwise selection. The condition reads as
+   a boolean the way numpy reads it (nonzero is true); the result dtype
+   is the multiplication-table promotion of the two value arrays, and
+   the conversion of the unpicked side never happens, so a huge int64 on
+   the losing side of a float promotion cannot round. */
+PsNd *ps_nd_where(PsNd *cond, PsNd *x, PsNd *y) {
+    int64_t count = cond->count;
+    int64_t i;
+    int64_t out_dtype;
+    PsNd *out;
+    if (x->count != count || y->count != count) {
+        ps_raise_cstr(PS_VALUE, "operands could not be broadcast together");
+    }
+    out_dtype = ps_nd_result_dtype(PS_ND_MUL, x->dtype, y->dtype);
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, x->ndim);
+    memcpy(out->shape, x->shape, sizeof out->shape);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        for (i = 0; i < count; i++) {
+            int pick = ps_nd_get(cond, i) != 0.0;
+            ps_nd_set_i64(out, i, ps_nd_get_i64(pick ? x : y, i));
+        }
+    } else {
+        for (i = 0; i < count; i++) {
+            int pick = ps_nd_get(cond, i) != 0.0;
+            ps_nd_set(out, i, ps_nd_get(pick ? x : y, i));
+        }
+    }
+    return out;
+}
+
 /* ------------------------------------------------------------------ */
 /* matmul                                                              */
 /* ------------------------------------------------------------------ */

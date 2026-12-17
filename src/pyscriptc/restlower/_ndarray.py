@@ -80,6 +80,35 @@ _UNARY_FLOAT_FAMILY = {"sqrt", "exp", "expm1", "log", "log2", "log10", "log1p", 
 _UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round"}
 
 
+def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`where(cond, x, y)`: the elementwise selection over three arrays of
+    one shape. The dtype is the multiplication-table promotion of the two
+    value arrays. numpy's scalar forms and the one-argument nonzero form
+    stay fenced: the scalar forms are the weak/strong promotion water the
+    subset has not probed, and the nonzero form returns a tuple of index
+    arrays, a shape the abi call cannot yet name."""
+    if len(node.args) != 3 or node.keywords:
+        lo.fail(node, "PS2003", "pyscriptc_ndarray.where expects a condition and two value arrays")
+    cond = lo._expr(node.args[0])
+    x = lo._expr(node.args[1])
+    y = lo._expr(node.args[2])
+    for side in (cond, x, y):
+        if not _is_nd(side["type"]):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.where arguments are arrays")
+    ld = _dtype_of(x["type"])
+    rd = _dtype_of(y["type"])
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+    elif ld == "int64" or rd == "int64":
+        out_dtype = "int64"
+    else:
+        out_dtype = "int32"
+    out = _nd_type(out_dtype, _ndim_of(x["type"]))
+    return lo._abi_call("pyscriptc_ndarray", "where", [cond, x, y], out, "ps_nd_where", span)
+
+
 def _matmul(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     """`matmul(a, b)`: the 2-D matrix product, the same lowering `@`
     spells. The dtype follows the multiplication promotion table; the
@@ -147,6 +176,8 @@ def _ndarray_call(
         return _fromlist(lo, node, span)
     if attr == "matmul":
         return _matmul(lo, node, span)
+    if attr == "where":
+        return _where(lo, node, span)
     if attr in _UNARY_FLOAT_FAMILY or attr in _UNARY_PRESERVING_FAMILY:
         return _unary(lo, node, span, attr)
     lo.fail(node, "PS2001", f"pyscriptc_ndarray.{attr} is not in the lowered subset of pyscriptc_ndarray")
