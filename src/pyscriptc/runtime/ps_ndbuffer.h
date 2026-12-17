@@ -654,6 +654,42 @@ void ps_nd_tolist_cell(PsSeq *out, const PsNd *a, int64_t at) {
     }
 }
 
+
+/* The recursive level of the tolist build: at the last dimension the
+   leaf row of values, above it the list of the sublists. The stride of
+   the dimension is the product of the extents after it. */
+PsSeq *ps_nd_tolist_level(const PsNd *a, int64_t dim, int64_t base) {
+    int64_t i;
+    int64_t width = a->dtype == PS_ND_BOOL ? 1 : 8;
+    int64_t stride = 1;
+    int64_t d;
+    for (d = dim + 1; d < a->ndim; d++) {
+        stride *= a->shape[d];
+    }
+    if (dim == a->ndim - 1) {
+        PsSeq *row = ps_seq_new(width, 0);
+        for (i = 0; i < a->shape[dim]; i++) {
+            int64_t at = base + i * stride;
+            if (a->dtype == PS_ND_BOOL) {
+                uint8_t v = ((const uint8_t *)a->data)[at] ? 1 : 0;
+                ps_seq_push(row, &v);
+            } else {
+                ps_nd_tolist_cell(row, (PsNd *)a, at);
+            }
+        }
+        return row;
+    }
+    {
+        int64_t extent = a->shape[dim];
+        PsSeq *out = ps_seq_new((int64_t)sizeof(PsSeq *), 0);
+        for (i = 0; i < extent; i++) {
+            PsSeq *sub = ps_nd_tolist_level(a, dim + 1, base + i * stride);
+            ps_seq_push(out, &sub);
+        }
+        return out;
+    }
+}
+
 /* `tolist()`: the nested list of Python values. A one-dimensional array
    gives a flat list; a two-dimensional one gives a list of rows. The
    element type follows the dtype: the integer dtypes give ints, the float
@@ -671,10 +707,8 @@ void ps_nd_tolist_cell(PsSeq *out, const PsNd *a, int64_t at) {
 PsSeq *ps_nd_tolist(PsNd *a) {
     PsSeq *out;
     int64_t i;
-    if (a->dtype == PS_ND_BOOL) {
-        /* A bool cell is one byte: the sequence is byte wide, and the
-           cells hold 0 or 1. */
-        if (a->ndim <= 1) {
+    if (a->ndim <= 1) {
+        if (a->dtype == PS_ND_BOOL) {
             out = ps_seq_new(1, 0);
             for (i = 0; i < a->count; i++) {
                 uint8_t v = ((const uint8_t *)a->data)[i] ? 1 : 0;
@@ -682,47 +716,13 @@ PsSeq *ps_nd_tolist(PsNd *a) {
             }
             return out;
         }
-        if (a->ndim == 2) {
-            int64_t rows = a->shape[0];
-            int64_t cols = a->shape[1];
-            int64_t r;
-            out = ps_seq_new((int64_t)sizeof(PsSeq *), 0);
-            for (r = 0; r < rows; r++) {
-                PsSeq *row = ps_seq_new(1, 0);
-                for (i = 0; i < cols; i++) {
-                    uint8_t v = ((const uint8_t *)a->data)[r * cols + i] ? 1 : 0;
-                    ps_seq_push(row, &v);
-                }
-                ps_seq_push(out, &row);
-            }
-            return out;
-        }
-        ps_raise_cstr(PS_VALUE, "tolist is lowered for 1-D and 2-D arrays");
-        return NULL;
-    }
-    if (a->ndim <= 1) {
         out = ps_seq_new(8, 0);
         for (i = 0; i < a->count; i++) {
             ps_nd_tolist_cell(out, a, i);
         }
         return out;
     }
-    if (a->ndim == 2) {
-        int64_t rows = a->shape[0];
-        int64_t cols = a->shape[1];
-        int64_t r;
-        out = ps_seq_new((int64_t)sizeof(PsSeq *), 0);
-        for (r = 0; r < rows; r++) {
-            PsSeq *row = ps_seq_new(8, 0);
-            for (i = 0; i < cols; i++) {
-                ps_nd_tolist_cell(row, a, r * cols + i);
-            }
-            ps_seq_push(out, &row);
-        }
-        return out;
-    }
-    ps_raise_cstr(PS_VALUE, "tolist is lowered for 1-D and 2-D arrays");
-    return NULL;
+    return ps_nd_tolist_level(a, 0, 0);
 }
 
 /* `tobytes()`: the raw buffer, in the C order, little-endian. */
