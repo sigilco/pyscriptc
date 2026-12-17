@@ -763,12 +763,24 @@ class MirBuilder:
     next_vid: int
     current: MirBlock | None
     terminated: int
+    cw: dict[int, int]
+    cs: dict[str, int]
+    cd: dict[int, int]
+    cb: dict[int, int]
 
     def __init__(self, name: str) -> None:
         self.fn = MirFunction(name)
         self.next_vid = 0
         self.current = None
         self.terminated = 0
+        # The intern tables. Interning used to linear-scan the pool on every
+        # constant, which is quadratic in the pool size: a module embedding
+        # tens of thousands of literals (the compile-time-data distillation
+        # shape, issue #1922) spent most of its compile inside the scan.
+        self.cw = {}
+        self.cs = {}
+        self.cd = {}
+        self.cb = {}
 
     def add_param(self, typ: int) -> int:
         """Declare a parameter, return its value id."""
@@ -787,23 +799,25 @@ class MirBuilder:
 
     def const_b(self, value: int) -> int:
         """Intern a bool constant (0/1), return its operand encoding."""
+        hit = self.cb.get(value)
+        if hit is not None:
+            return const_ref(hit)
         consts: list[MirConst] = self.fn.consts
-        for index in range(len(consts)):
-            const = consts[index]
-            if const.typ == MIR_B and const.ival == value:
-                return const_ref(index)
         consts.append(MirConst(MIR_B, value, 0.0))
-        return const_ref(len(consts) - 1)
+        index = len(consts) - 1
+        self.cb[value] = index
+        return const_ref(index)
 
     def const_w(self, value: int) -> int:
         """Intern an int constant, return its operand encoding."""
+        hit = self.cw.get(value)
+        if hit is not None:
+            return const_ref(hit)
         consts: list[MirConst] = self.fn.consts
-        for index in range(len(consts)):
-            const = consts[index]
-            if const.typ == MIR_W and const.ival == value:
-                return const_ref(index)
         consts.append(MirConst(MIR_W, value, 0.0))
-        return const_ref(len(consts) - 1)
+        index = len(consts) - 1
+        self.cw[value] = index
+        return const_ref(index)
 
     def const_d(self, value: float) -> int:
         """Intern a float constant, return its operand encoding.
@@ -811,14 +825,15 @@ class MirBuilder:
         The lookup key is the IEEE-754 bit pattern, so `0.0` and `-0.0`
         stay distinct and a float equality quirk cannot merge them.
         """
-        consts: list[MirConst] = self.fn.consts
         bits = float_bits(value)
-        for index in range(len(consts)):
-            const = consts[index]
-            if const.typ == MIR_D and float_bits(const.dval) == bits:
-                return const_ref(index)
+        hit = self.cd.get(bits)
+        if hit is not None:
+            return const_ref(hit)
+        consts: list[MirConst] = self.fn.consts
         consts.append(MirConst(MIR_D, 0, value))
-        return const_ref(len(consts) - 1)
+        index = len(consts) - 1
+        self.cd[bits] = index
+        return const_ref(index)
 
     def const_s(self, text: str) -> int:
         """Intern a str constant, return its operand encoding.
@@ -828,13 +843,14 @@ class MirBuilder:
         surrogates never reach the pool: the direct path's lowering
         refuses them before MIR sees the constant.
         """
+        hit = self.cs.get(text)
+        if hit is not None:
+            return const_ref(hit)
         consts: list[MirConst] = self.fn.consts
-        for index in range(len(consts)):
-            const = consts[index]
-            if const.typ == MIR_S and const.sval == text:
-                return const_ref(index)
         consts.append(MirConst(MIR_S, 0, 0.0, text))
-        return const_ref(len(consts) - 1)
+        index = len(consts) - 1
+        self.cs[text] = index
+        return const_ref(index)
 
     def start_block(self, args: list[MirBlockArg] | None = None, hint: str = "", label_id: int = 0) -> int:
         """Open a block; returns its id. The first block is the entry.
