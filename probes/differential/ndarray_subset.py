@@ -190,3 +190,11 @@ pinf = np.array("float64", [1.0, -1.0]) / np.array("float64", [0.0, 0.0])
 print(np.nan_to_num(pinf).tolist())
 print(np.deg2rad(np.array("float64", [180.0, 90.0])).tolist())
 print(np.deg2rad(np.array("float32", [180.0])).tolist())
+
+# The scalar exponent: integer exponents wrap in the width, the float
+# scalar lifts an integer array to float64 - and x ** 2 is the idiom.
+pi2 = np.array("int32", [1, 2, 3])
+print((pi2**2).tolist())
+print((np.array("int32", [3]) ** 20).tolist())
+print((pi2**2.5).tolist())
+print((np.array("float64", [1.5, 2.0]) ** 0.5).tolist())

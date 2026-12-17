@@ -263,6 +263,56 @@ PsNd *ps_nd_le(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_LE, left, rig
 PsNd *ps_nd_gt(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_GT, left, right); }
 PsNd *ps_nd_ge(PsNd *left, PsNd *right) { return ps_nd_binop(PS_ND_GE, left, right); }
 
+static uint64_t ps_nd_pow_uint(uint64_t base, uint64_t exponent);
+
+/* `pow` with a scalar exponent: the integer arrays multiply in the
+   width's wrapping arithmetic - exact, the order fixed - and a negative
+   integer exponent raises the way numpy does. The float paths are one
+   libm pow per element. The `s` form is the weak integer scalar (the
+   array's dtype wins), the `f` form the float scalar. */
+static PsNd *ps_nd_pow_scalar(PsNd *a, double e, int64_t is_float_scalar) {
+    int64_t count = a->count;
+    int64_t i;
+    int64_t is_int = a->dtype == PS_ND_INT32 || a->dtype == PS_ND_INT64;
+    int64_t out_dtype = a->dtype;
+    PsNd *out;
+    if (is_int && is_float_scalar) {
+        out_dtype = PS_ND_FLOAT64;
+    }
+    out = ps_nd_alloc(count, ps_nd_width(out_dtype), out_dtype, a->ndim);
+    memcpy(out->shape, a->shape, sizeof out->shape);
+    if (out_dtype == PS_ND_INT32 || out_dtype == PS_ND_INT64) {
+        int64_t width = out_dtype == PS_ND_INT32 ? 4 : 8;
+        int64_t exponent = (int64_t)e;
+        if (exponent < 0) {
+            ps_raise_cstr(PS_VALUE, "Integers to negative integer powers are not allowed.");
+        }
+        for (i = 0; i < count; i++) {
+            uint64_t r = ps_nd_pow_uint((uint64_t)ps_nd_get_i64(a, i), (uint64_t)exponent);
+            if (width == 4) {
+                r = (uint64_t)(uint32_t)r;
+            }
+            ps_nd_set_i64(out, i, (int64_t)r);
+        }
+    } else {
+        int64_t is32 = out_dtype == PS_ND_FLOAT32;
+        for (i = 0; i < count; i++) {
+            double x = ps_nd_get(a, i);
+            double r;
+            if (is32) {
+                r = (double)powf((float)x, (float)e);
+            } else {
+                r = pow(x, e);
+            }
+            ps_nd_set(out, i, r);
+        }
+    }
+    return out;
+}
+
+PsNd *ps_nd_pow_s(PsNd *left, double s) { return ps_nd_pow_scalar(left, s, 0); }
+PsNd *ps_nd_pow_f(PsNd *left, double s) { return ps_nd_pow_scalar(left, s, 1); }
+
 PsNd *ps_nd_add_s(PsNd *left, double s) { return ps_nd_binop_scalar(PS_ND_ADD, left, s, 0); }
 PsNd *ps_nd_sub_s(PsNd *left, double s) { return ps_nd_binop_scalar(PS_ND_SUB, left, s, 0); }
 PsNd *ps_nd_mul_s(PsNd *left, double s) { return ps_nd_binop_scalar(PS_ND_MUL, left, s, 0); }

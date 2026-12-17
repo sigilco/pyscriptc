@@ -1785,3 +1785,63 @@ def test_nan_to_num_and_angle_conversions_match_numpy(tmp_path: Path) -> None:
         ),
     )
     assert got == expected
+
+
+def test_scalar_pow_matches_numpy(tmp_path: Path) -> None:
+    """The scalar exponent byte-matches numpy: the integer arrays
+    multiply in the width's wrapping arithmetic - exact, the order
+    fixed, the overflow wrapping - and a negative integer exponent on an
+    integer array raises the way numpy does. The float forms are one
+    libm pow per element, the weak integer scalar keeps the array's
+    dtype, the float scalar lifts an integer array to float64."""
+    numpy = pytest.importorskip("numpy")
+    a = numpy.array([1, 2, 3], dtype=numpy.int32)
+    f = numpy.array([1.5, 2.0])
+    f32 = numpy.array([2.0, 3.0], dtype=numpy.float32)
+    expected = (
+        "\n".join(
+            [
+                str((a**2).tolist()),
+                str((a**2).dtype),
+                str((a**0).tolist()),
+                str((numpy.array([3], dtype=numpy.int32) ** 20).tolist()),
+                str((a**2.0).dtype),
+                str((f**2).tolist()),
+                str((f**0.5).tolist()),
+                str((f**-1).tolist()),
+                str((f32**2).dtype),
+                str((f32**2).tolist()),
+                str((a**2.5).tolist()),
+                str((numpy.array([2, 3], dtype=numpy.int64) ** 3).tolist()),
+            ]
+        )
+        + "\n"
+    )
+    got = _run(
+        tmp_path,
+        "nd_scalar_pow.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array('int32', [1, 2, 3])",
+                "    print((a ** 2).tolist())",
+                "    print((a ** 2).dtype)",
+                "    print((a ** 0).tolist())",
+                "    print((np.array('int32', [3]) ** 20).tolist())",
+                "    print((a ** 2.0).dtype)",
+                "    f = np.array('float64', [1.5, 2.0])",
+                "    print((f ** 2).tolist())",
+                "    print((f ** 0.5).tolist())",
+                "    print((f ** -1).tolist())",
+                "    f32 = np.array('float32', [2.0, 3.0])",
+                "    print((f32 ** 2).dtype)",
+                "    print((f32 ** 2).tolist())",
+                "    print((a ** 2.5).tolist())",
+                "    print((np.array('int64', [2, 3]) ** 3).tolist())",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == expected

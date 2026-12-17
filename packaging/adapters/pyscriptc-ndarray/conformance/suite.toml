@@ -538,3 +538,22 @@ name = "deg2rad_halfturn"
 expr = "pyscriptc_ndarray.deg2rad(pyscriptc_ndarray.array('float64', [180.0])).tolist()"
 expected = "[3.141592653589793]"
 compare = "stdout"
+
+# The scalar exponent: the x ** 2 idiom.
+[[case]]
+name = "scalar_pow_int32"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3]) ** 2).tolist()"
+expected = "[1, 4, 9]"
+compare = "stdout"
+
+[[case]]
+name = "scalar_pow_wraps"
+expr = "(pyscriptc_ndarray.array('int32', [3]) ** 20).tolist()"
+expected = "[-808182895]"
+compare = "stdout"
+
+[[case]]
+name = "scalar_pow_float_sqrt"
+expr = "(pyscriptc_ndarray.array('float64', [4.0, 9.0]) ** 0.5).tolist()"
+expected = "[2.0, 3.0]"
+compare = "stdout"
