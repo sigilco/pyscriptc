@@ -470,7 +470,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         worklist: list[dict[str, Any]] = list(types)
         while worklist:
             typ = worklist.pop()
-            if not isinstance(typ, dict):
+            if not isinstance(typ, dict) and not hasattr(typ, "kind"):
                 continue
             if _maybe_type_kind(typ) != "class":
                 # A container element type can carry the class the consumer
@@ -481,7 +481,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 # the optional's elem.
                 for nested_key in ("elem", "key", "value"):
                     nested = tget(typ, nested_key)
-                    if isinstance(nested, dict):
+                    if isinstance(nested, dict) or (nested is not None and hasattr(nested, "kind")):
                         worklist.append(nested)
                 continue
             name = str(tacc(typ, "name"))
