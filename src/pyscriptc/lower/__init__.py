@@ -1634,7 +1634,7 @@ class Lowerer(
             if dispatched is not None:
                 return dispatched
             return _const_bool(True, span_of(node, self.filename))
-        if kind in _TRUTHY or tget(tacc(cond, "type"), "optional"):
+        if kind in _TRUTHY or kind == "dynval" or tget(tacc(cond, "type"), "optional"):
             return self._truthy(cond, span_of(node, self.filename))
         self.fail(node, "PS2004", "condition must be a bool, not a truthy value")
         raise AssertionError("unreachable")
