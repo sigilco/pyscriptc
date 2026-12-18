@@ -27,6 +27,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
     _type_value,
 )
+from pyscriptc.tacc import tacc, tget, thas, tset, tupdate
 
 _OPEN = {"r": 1, "w": 2, "rb": 3, "wb": 4, "a": 5, "ab": 6}
 
@@ -78,8 +79,8 @@ def _printable(lo: Any, typ: dict[str, Any]) -> bool:
         return True
     if _type_kind(typ) == "class":
         name = _type_name(typ)
-        if lo.classes.get(name, {}).get("tuple"):
-            return all(_printable(lo, _node_type(field)) for field in lo.classes[name]["fields"])
+        if tget(lo.classes.get(name, {}), "tuple"):
+            return all(_printable(lo, _node_type(field)) for field in tacc(lo.classes[name], "fields"))
     return False
 
 
@@ -135,7 +136,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # `sys.stdout` (the default) or `sys.stderr` as the stream tag.
             resolved = lo._resolve_module(kw.value)
             if resolved is not None and resolved[1] == "sys" and resolved[2] in {"stdout", "stderr"}:
-                extras["file"] = resolved[2]
+                tset(extras, "file", resolved[2])
                 continue
             lo.fail(kw, "PS2002", "print file= takes sys.stdout or sys.stderr")
         if kw.arg == "flush":
@@ -146,7 +147,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, bool):
                 lo.fail(kw, "PS2003", "print flush= takes a True or False literal")
             if kw.value.value:
-                extras["flush"] = True
+                tset(extras, "flush", True)
             continue
         if kw.arg not in {"sep", "end"}:
             lo.fail(
@@ -171,7 +172,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             )
     args = [lo._expr(arg) for arg in expanded]
     for index, arg in enumerate(args):
-        if _node_type_kind(arg) == "class" and lo.classes.get(_type_name(_node_type(arg)), {}).get("namedtuple"):
+        if _node_type_kind(arg) == "class" and tget(lo.classes.get(_type_name(_node_type(arg)), {}), "namedtuple"):
             # A namedtuple prints `P(x=1, y=2)` in CPython; the tuple-class
             # print here would show `(1, 2)`. Fence instead of diverging.
             lo.fail(node, "PS2003", "print of a namedtuple is not lowered; print its fields")
@@ -179,12 +180,12 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # The tagged dynamic value (issue #1267): print calls str(), and
             # str() of a dynamic value is its arm's str form (the str arm's
             # text, every other arm's repr).
-            args[index] = lo._abi_call("builtins", "dyn.str", [arg], _t_leaf("str"), "ps_dyn_str_form", span)
+            tset(args, index, lo._abi_call("builtins", "dyn.str", [arg], _t_leaf("str"), "ps_dyn_str_form", span))
             continue
         if not _printable(lo, _node_type(arg)):
             if _node_type_kind(arg) == "class":
                 called = None
-                if _node_type(arg).get("optional"):
+                if tget(_node_type(arg), "optional"):
                     # An optional value (`lineof` answers `int | None`):
                     # print unwraps the tag and prints the payload or
                     # `None`, the way CPython prints the value (issue
@@ -195,35 +196,39 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                         node, arg, "__repr__", [], _node_span(arg)
                     )
                 if called is not None:
-                    args[index] = called
+                    tset(args, index, called)
                     continue
                 if _type_name(_node_type(arg)) == "Path":
                     # print of a Path is its str form, the way str(p) lowers
                     # through the posix spelling (issue #1641).
-                    args[index] = lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span)
+                    tset(
+                        args,
+                        index,
+                        lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span),
+                    )
                     continue
                 dtname = _type_name(_node_type(arg))
                 # print of the datetime family is the str form, which is
                 # the isoformat spelling (issue #1819): the datetime with a
                 # space separator, the date and the time exactly.
                 if dtname == "DateTime":
-                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_dt_str", span)
+                    tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_dt_str", span))
                     continue
                 if dtname == "Date":
-                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_date_iso", span)
+                    tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_date_iso", span))
                     continue
                 if dtname == "Time":
-                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tod_iso", span)
+                    tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tod_iso", span))
                     continue
                 if dtname == "TimeDelta":
-                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_td_str", span)
+                    tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_td_str", span))
                     continue
                 if dtname == "TimeZone":
-                    args[index] = lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tz_str", span)
+                    tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tz_str", span))
                     continue
             container = _container_repr(lo, arg, span)
             if container is not None:
-                args[index] = container
+                tset(args, index, container)
                 continue
             if (
                 _node_type_kind(arg) == "list"
@@ -233,7 +238,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 # A list of models prints as the elementwise repr join
                 # (issue #1895), exactly CPython's list repr; a nested
                 # list element recurses through the same rewrite.
-                args[index] = lo._expr(elementwise_repr_ast(expanded[index]))
+                tset(args, index, lo._expr(elementwise_repr_ast(expanded[index])))
                 continue
             lo.fail(
                 node,
@@ -241,8 +246,9 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 f"print is lowered for str, int, float, bool, bytes and list/dict/set values,"
                 f" not {_node_type_kind(arg)}; wrap it in str(...)",
             )
+    # sep/end/file ride the extra side channel (schema completion, W2)
     expr = _call_builtin("print", args, _t_leaf("none"), span)
-    expr.update(extras)
+    tupdate(expr, extras)
     return expr
 
 
@@ -262,7 +268,7 @@ def _input(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "input expects at most 1 argument(s)")
     if node.args:
         prompt = lo._expr(node.args[0])
-        if _node_type(prompt).get("kind") != "str":
+        if tget(_node_type(prompt), "kind") != "str":
             lo.fail(node.args[0], "PS1003", "input's prompt is a str")
         return _call_module("builtins", "input", "ps_input_prompt", [prompt], _t_leaf("str"), span)
     return _call_module("builtins", "input", "ps_input_line", [], _t_leaf("str"), span)
@@ -295,7 +301,7 @@ def _named_temp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
             lo.fail(arg, "PS2002", "NamedTemporaryFile mode is one of r, w, rb, wb, a, ab, w+, w+b")
         mode = arg.value
     code = _TEMP_OPEN[mode]
-    cls = "BytesIO" if "b" in mode else "TextIO"
+    cls = "BytesIO" if thas(mode, "b") else "TextIO"
     args = [_const_json(code, span), _const_json(keep, span)]
     return lo._abi_call("tempfile", "NamedTemporaryFile", args, _class(cls), "ps_temp_named", span)
 
@@ -314,7 +320,7 @@ def _mkstemp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     record = lo._tuple_type([_t_leaf("int"), _t_leaf("str")], node)
     call = lo._abi_call("tempfile", "mkstemp", [], record, "ps_temp_mkstemp", span)
     box = lo._temp("mkst")
-    lo.locals[box] = record
+    tset(lo.locals, box, record)
     lo.prelude.append(_asg(box, call, span))
     rec = _nm(box, record, span)
     fd = _field(rec, "_0", _t_leaf("int"), span)
@@ -389,10 +395,10 @@ def _open(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         mode = mode_node.value
     if mode not in _OPEN:
         lo.fail(node, "PS2001", "open mode is not lowered")
-    cls = "BytesIO" if "b" in mode else "TextIO"
-    if encoding_seen and "b" in mode:
+    cls = "BytesIO" if thas(mode, "b") else "TextIO"
+    if encoding_seen and thas(mode, "b"):
         lo.fail(node, "PS2001", "binary mode doesn't take an encoding argument")
-    if errors_seen and "b" in mode:
+    if errors_seen and thas(mode, "b"):
         lo.fail(node, "PS2001", "binary mode doesn't take an errors argument")
     if codec_expr is not None:
         # The variable encoding (issue #415, the library receipt): the

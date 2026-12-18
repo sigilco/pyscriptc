@@ -25,6 +25,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._runtime import _declarations, _helpers
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas, tmerge, tset
 from pyscriptc.tirserde import dict_to_type
 
 # The runtime symbols the native handler surface lowers onto (issue #1347).
@@ -48,7 +49,7 @@ def _installs_signal(module: dict[str, Any]) -> bool:
             continue
         if not isinstance(node, dict):
             continue
-        symbol = node.get("symbol")
+        symbol = tget(node, "symbol")
         if isinstance(symbol, str) and symbol in _SIGNAL_SYMBOLS:
             return True
         stack.extend(node.values())
@@ -155,7 +156,7 @@ class CoreMixin(EmitterBase):
             self.globals.append(f"%cls.{cls_name} = type {{ {body} }}")
             for method in _items(cls, "methods"):
                 symbol = f"cls.{cls_name}.{_opt_str(method, 'name')}"
-                self.functions[symbol] = {**method, "name": symbol}
+                tset(self.functions, symbol, tmerge(method, {"name": symbol}))
         for fn in _items(self.module, "functions"):
             self.emit_function(fn)
         for cls in _items(self.module, "classes"):
@@ -259,7 +260,7 @@ class CoreMixin(EmitterBase):
     def _field(self, class_name: str, name: str) -> dict[str, Any]:
         for index, field in enumerate(_items(_record(self.class_index, class_name), "fields")):
             if _field_name(field) == name:
-                return {**field, "index": index}
+                return tmerge(field, {"index": index})
         raise IRError(f"{class_name}.{name} is not a field")
 
     def _field_ptr(self, class_name: str, obj: str, field: dict[str, Any]) -> str:
@@ -535,7 +536,7 @@ class CoreMixin(EmitterBase):
         """
         if self.dwarf is None or self.span is None:
             return ""
-        if ";" in text:
+        if thas(text, ";"):
             # `call void @ps_raise_code(i32 10) noreturn ; OverflowError`: the
             # metadata goes before the comment.
             head, _, tail = text.partition(";")

@@ -33,18 +33,17 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 def _try_stop(body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     """The try/except-StopIteration node the next() default paths spell."""
 
-    return node_to_dict(
-        _ir.try_stmt(
-            [dict_to_node(stmt) for stmt in body],
-            [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
-            _mk_span(span),
-        )
+    return _ir.try_stmt(
+        [dict_to_node(stmt) for stmt in body],
+        [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
+        _mk_span(span),
     )
 
 
@@ -74,19 +73,17 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
     cursor `next()`/`for`/`list()` advance. R24's eager model — the elements
     are computed up front; the record only tracks position."""
 
-    it_t = lo._iter_type(_node_type(seq)["elem"], node)
+    it_t = lo._iter_type(tacc(_node_type(seq), "elem"), node)
     itn = lo._temp("it")
-    lo.locals[itn] = it_t
-    made = node_to_dict(
-        _ir.call(
-            _ir.class_callee(_type_name(it_t)),
-            [],
-            dict_to_type(it_t),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+    tset(lo.locals, itn, it_t)
+    made = _ir.call(
+        _ir.class_callee(_type_name(it_t)),
+        [],
+        dict_to_type(it_t),
+        _mk_span(span),
+        "",
+        "",
+        -1,
     )
     lo.prelude.extend(
         [
@@ -108,7 +105,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "iter expects 1 argument(s)")
     source = lo._expr(node.args[0])
     src_t = _node_type(source)
-    if _type_kind(src_t) == "class" and lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) == "class" and tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         return source
     if _type_kind(src_t) == "class":
         called = lo._dunder_call(node, source, "__iter__", [], span)
@@ -117,7 +114,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if _type_kind(src_t) == "list":
         seq = source
     elif _type_kind(src_t) == "dict":
-        key_t = src_t["key"]
+        key_t = tacc(src_t, "key")
         if _type_kind(key_t) not in {"int", "str"}:
             lo.fail(node.args[0], "PS2002", "dict keys are int or str")
         # `iter(d)` is O(n) either way, so the materialized key list is the
@@ -147,13 +144,13 @@ def _dict_first_key(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     src_t = _node_type(src)
     if _type_kind(src_t) != "dict":
         return None
-    key_t = src_t["key"]
+    key_t = tacc(src_t, "key")
     if _type_kind(key_t) not in {"int", "str"}:
         return None
     opt_t = lo._opt_type(key_t, node)
     call = lo._abi_call("builtins", "dict.first_key", [src], opt_t, "ps_dict_first_key", span)
     box = lo._temp("dhead")
-    lo.locals[box] = opt_t
+    tset(lo.locals, box, opt_t)
     lo.prelude.append(_asg(box, call, span))
     opt = _nm(box, opt_t, span)
     # Empty map: StopIteration exactly like the drained cursor; the tag
@@ -161,7 +158,7 @@ def _dict_first_key(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     tag = _field(opt, "_tag", _t_leaf("bool"), span)
     val = _field(opt, "_val", key_t, span)
     out = lo._temp("nx")
-    lo.locals[out] = key_t
+    tset(lo.locals, out, key_t)
     lo.prelude.extend(
         [
             _if_stmt(
@@ -189,7 +186,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             return fast
     source = lo._expr(node.args[0])
     src_t = _node_type(source)
-    if _type_kind(src_t) == "class" and not lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) == "class" and not tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         # A user class with __next__ is an iterator itself; the 2-arg form
         # catches its StopIteration for the default. A default of a different
         # type than the element boxes the result into the tagged optional
@@ -202,7 +199,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             default = lo._expr(node.args[1])
             if types_equal(_node_type(default), elem):
                 out = lo._temp("nx")
-                lo.locals[out] = elem
+                tset(lo.locals, out, elem)
                 lo.prelude.append(_try_stop([_asg(out, called, span)], [_asg(out, default, span)], span))
                 return _nm(out, elem, span)
             if _node_type_kind(default) != "none":
@@ -225,9 +222,9 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 )
             )
             return _nm(box_id, opt_t, span)
-    if _type_kind(src_t) != "class" or not lo.classes.get(_type_name(src_t), {}).get("iterator"):
+    if _type_kind(src_t) != "class" or not tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
         lo.fail(node.args[0], "PS2002", "next takes an iterator value")
-    elem = src_t["elem"]
+    elem = tacc(src_t, "elem")
     itn = _pin(lo, source, span, "it")
     int_t = _t_leaf("int")
     seq_t = _t_list(elem)
@@ -236,7 +233,7 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     item = _sub(seq_r, idx_r, elem, span)
     advance = _set_field(itn, "idx", _incr(idx_r, 1, span), span)
     out = lo._temp("nx")
-    lo.locals[out] = elem
+    tset(lo.locals, out, elem)
     if len(node.args) == 1:
         lo.prelude.extend(
             [
@@ -275,7 +272,7 @@ def _fn_ref(lo: Any, fn: ast.expr, span: dict[str, Any], who: str) -> ast.expr:
     if _node_type_kind(value) != "func":
         lo.fail(fn, "PS2003", f"{who} takes a function name or an inline lambda")
     temp = lo._temp("fn")
-    lo.locals[temp] = _node_type(value)
+    tset(lo.locals, temp, _node_type(value))
     lo.prelude.append(_asg(temp, value, span))
     return ast.Name(id=temp, ctx=ast.Load())
 
@@ -362,7 +359,7 @@ def _reversed(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if _type_kind(src_t) == "list" and not _flag(src_t, "set"):
         seq = source
     elif _type_kind(src_t) == "dict":
-        key_t = src_t["key"]
+        key_t = tacc(src_t, "key")
         if _type_kind(key_t) not in {"int", "str"}:
             lo.fail(node.args[0], "PS2002", "dict keys are int or str")
         seq = lo._abi_call("builtins", "dict.keys", [source], _t_list(key_t), "ps_dict_keys", span)
@@ -371,7 +368,7 @@ def _reversed(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     else:
         lo.fail(node.args[0], "PS2002", "reversed takes a sequence")
         raise AssertionError("unreachable")
-    elem = _node_type(seq)["elem"]
+    elem = tacc(_node_type(seq), "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
     rev = lo._abi_call(

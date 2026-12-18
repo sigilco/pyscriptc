@@ -23,6 +23,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _while_stmt,
 )
+from pyscriptc.tacc import tacc, tset
 
 
 def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +52,7 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     ):
         lo.fail(node, "PS2001", "functools.reduce function is (T, T) -> T")
     seq = lo._expr(node.args[1])
-    if _node_type_kind(seq) != "list" or not _same(_node_type(seq)["elem"], ret):
+    if _node_type_kind(seq) != "list" or not _same(tacc(_node_type(seq), "elem"), ret):
         lo.fail(node, "PS1003", "functools.reduce takes a list of the function's type")
     args = [seq]
     if len(node.args) == 3:
@@ -59,15 +60,17 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo._expect(node, _node_type(init), ret, "functools.reduce initializer")
         args.append(init)
     expr = lo._abi_call("functools", "reduce", args, ret, "", span)
-    expr.pop("symbol", None)
-    expr["fn"] = fn.id
+    # the reduce spelling drops the symbol key (the empty string is the
+    # absent spelling) and carries fn on the extra channel
+    tset(expr, "symbol", "")
+    tset(expr, "fn", fn.id)
     return expr
 
 
 def _reduce_add(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     seq = lo._expr(node.args[1])
     seq_t = _node_type(seq)
-    if _type_kind(seq_t) != "list" or _flag(seq_t, "set") or _type_kind(seq_t["elem"]) != "int":
+    if _type_kind(seq_t) != "list" or _flag(seq_t, "set") or _type_kind(tacc(seq_t, "elem")) != "int":
         lo.fail(node, "PS1003", "functools.reduce takes a list of int")
     int_t = _t_leaf("int")
     list_t = seq_t
@@ -75,10 +78,10 @@ def _reduce_add(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     acc = lo._temp("reda")
     idx = lo._temp("redi")
     length = lo._temp("redn")
-    lo.locals[src] = list_t
-    lo.locals[acc] = int_t
-    lo.locals[idx] = int_t
-    lo.locals[length] = int_t
+    tset(lo.locals, src, list_t)
+    tset(lo.locals, acc, int_t)
+    tset(lo.locals, idx, int_t)
+    tset(lo.locals, length, int_t)
     src_n = _nm(src, list_t, span)
     acc_n = _nm(acc, int_t, span)
     idx_n = _nm(idx, int_t, span)

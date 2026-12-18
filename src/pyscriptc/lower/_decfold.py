@@ -41,6 +41,7 @@ import copy
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate_ast, execute_function
+from pyscriptc.tacc import tacc, thas, tset
 
 _SCALAR_TYPES = {"str": str, "int": int, "float": float, "bool": bool}
 
@@ -61,7 +62,7 @@ def _constant_container(node: ast.expr) -> Any:
             val = _constant_container(val_node)
             if key is MISSING or val is MISSING:
                 return MISSING
-            pairs[key] = val
+            tset(pairs, key, val)
         return pairs
     if isinstance(node, ast.List):
         elems = [_constant_container(elt) for elt in node.elts]
@@ -315,7 +316,7 @@ def fold_class_decorators(tree: ast.Module) -> None:
         node.decorator_list = []
         folded_names.add(applied_name)
         for name, table in written.items():
-            baked[name] = copy.deepcopy(table)
+            tset(baked, name, copy.deepcopy(table))
     # A decorator the fold applied is compile-time-only machinery: its
     # parameter can never carry a type the subset lowers (the class object
     # is no runtime value), so the definition itself leaves the module.
@@ -406,7 +407,7 @@ def _factory_decorator(
         expr = _materialize_ast(value)
         if expr is None:
             return None
-        mapping[param] = expr
+        tset(mapping, param, expr)
     substituted = copy.deepcopy(inner)
     _SubstituteNames(mapping).visit(substituted)
     return substituted
@@ -498,7 +499,10 @@ def _fold_one(
         lowered = lower_source(probe_src, "<ctfe-decfold>")
     except Exception:
         return None
-    fns = {f["name"]: ([p["name"] for p in f["params"]], f["body"]) for f in lowered["functions"]}
+    fns = {
+        tacc(f, "name"): ([tacc(p, "name") for p in tacc(f, "params")], tacc(f, "body"))
+        for f in tacc(lowered, "functions")
+    }
     if rewritten.name not in fns:
         return None
     globals_table: dict[str, Any] = {name: copy.deepcopy(live[name]) for name in tables}
@@ -512,13 +516,13 @@ def _fold_one(
         _initial, shape = tables[name]
         key_shape, val_shape = shape
         for key, value in seeded.items():
-            if key in live[name] and live[name][key] == value:
+            if thas(live[name], key) and tacc(live[name], key) == value:
                 continue
             if not _value_matches(key, key_shape) or not _value_matches(value, val_shape):
                 return None
             if _materialize_ast(key) is None or _materialize_ast(value) is None:
                 return None
-        written[name] = seeded
+        tset(written, name, seeded)
     # Commit: the live state accumulates in program order across every
     # folded class in the module.
     for name, table in written.items():

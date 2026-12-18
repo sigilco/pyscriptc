@@ -63,6 +63,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from pyscriptc.tacc import tacc, tget, thas, tset
+
 POSTHOG_HOST = "https://eu.i.posthog.com"
 
 _TIMEOUT_S = 1.5
@@ -80,7 +82,7 @@ _PRIVACY_PROPERTIES = {"$ip": None, "$geoip_disable": True, "$process_person_pro
 
 
 def _token() -> str:
-    return os.environ.get("PYSC_POSTHOG_TOKEN", "") or _BAKED_TOKEN
+    return tget(os.environ, "PYSC_POSTHOG_TOKEN", "") or _BAKED_TOKEN
 
 
 def _truthy(name: str) -> bool:
@@ -88,7 +90,7 @@ def _truthy(name: str) -> bool:
 
 
 def _config_path() -> Path:
-    base = os.environ.get("XDG_CONFIG_HOME") or str(Path.home() / ".config")
+    base = tget(os.environ, "XDG_CONFIG_HOME") or str(Path.home() / ".config")
     return Path(base) / "pyscriptc" / "config.toml"
 
 
@@ -98,7 +100,7 @@ def _read_config() -> dict[str, str]:
     try:
         for line in _config_path().read_text(encoding="utf-8").splitlines():
             line = line.split("#", 1)[0].strip()
-            if not line or "=" not in line:
+            if not line or not thas(line, "="):
                 continue
             key, _, value = line.partition("=")
             values[key.strip()] = value.strip().strip('"').strip("'")
@@ -150,7 +152,7 @@ def _install_id() -> str:
 
 
 def ci() -> bool:
-    return bool(os.environ.get("CI"))
+    return bool(tget(os.environ, "CI"))
 
 
 # Consent model switch. False (shipped default): on unless opted out, after a first-run notice.
@@ -173,10 +175,10 @@ def internal() -> bool:
     ci.yml and release.yml. CI itself is not internal: users running pyscriptc
     in their own pipelines count as usage, marked with `ci = true`.
     """
-    if os.environ.get("PYSC_INTERNAL"):
+    if tget(os.environ, "PYSC_INTERNAL"):
         return True
     for entry in sys.path:
-        if "__editable__" in entry or entry.rstrip("/").endswith("/src"):
+        if thas(entry, "__editable__") or entry.rstrip("/").endswith("/src"):
             return True
     return False
 
@@ -188,7 +190,7 @@ def _blocked() -> bool:
 def enabled() -> bool:
     if _blocked():
         return False
-    setting = _read_config().get("telemetry")
+    setting = tget(_read_config(), "telemetry")
     if setting == "false":
         return False
     return setting == "true" or not OPT_IN
@@ -225,15 +227,15 @@ def maybe_print_notice() -> None:
     run never shows it, so it never sends either.
     """
     global _notice_shown_now
-    if ci() or _blocked() or _read_config().get("telemetry") == "false":
+    if ci() or _blocked() or tget(_read_config(), "telemetry") == "false":
         return
-    if OPT_IN and _read_config().get("telemetry") != "true":
-        if _read_config().get("notice_seen") == "true" or not _stderr_tty():
+    if OPT_IN and tget(_read_config(), "telemetry") != "true":
+        if tget(_read_config(), "notice_seen") == "true" or not _stderr_tty():
             return
         print(NOTICE_OPT_IN, file=sys.stderr)
         _mark_notice_seen()
         return
-    if _read_config().get("notice_seen") == "true":
+    if tget(_read_config(), "notice_seen") == "true":
         return
     if not _stderr_tty():
         return
@@ -251,7 +253,7 @@ def _stderr_tty() -> bool:
 
 def _mark_notice_seen() -> None:
     config = _read_config()
-    config["notice_seen"] = "true"
+    tset(config, "notice_seen", "true")
     try:
         _write_config(config)
     except OSError:
@@ -261,7 +263,7 @@ def _mark_notice_seen() -> None:
 def _notice_acknowledged() -> bool:
     # CI has no TTY to show the notice on, so the interactive consent signal
     # cannot happen there; the events carry `ci = true` instead.
-    return _notice_shown_now or ci() or _read_config().get("notice_seen") == "true"
+    return _notice_shown_now or ci() or tget(_read_config(), "notice_seen") == "true"
 
 
 _queue_lock = threading.Lock()
@@ -281,7 +283,7 @@ def track(event: str, properties: dict | None = None) -> None:
         "properties": {**(properties or {}), **_PRIVACY_PROPERTIES},
     }
     if ci():
-        payload["properties"]["ci"] = True
+        tset(tacc(payload, "properties"), "ci", True)
     with _queue_lock:
         _queue.append(payload)
         running = _worker is not None and _worker.is_alive()
@@ -352,7 +354,7 @@ def __getattr__(name: str) -> Any:
     if name == "urllib":
         import urllib.request
 
-        globals()["urllib"] = urllib
+        tset(globals(), "urllib", urllib)
         return urllib
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
@@ -376,7 +378,7 @@ def win_explain_properties(*, outcome: str) -> dict:
     source, diagnostic code argument or coverage detail.
     """
     props = base_properties()
-    props["outcome"] = outcome
+    tset(props, "outcome", outcome)
     return props
 
 
@@ -417,11 +419,11 @@ def compile_properties(
         skip_check=skip_check,
     )
     if binary_bytes is not None:
-        props["binary_bytes"] = int(binary_bytes)
+        tset(props, "binary_bytes", int(binary_bytes))
     if checker:
-        props["checker"] = checker
+        tset(props, "checker", checker)
     if driver:
-        props["driver"] = driver
+        tset(props, "driver", driver)
     return props
 
 
@@ -449,11 +451,11 @@ def run_properties(
         skip_check=bool(skip_check),
     )
     if binary_bytes is not None:
-        props["binary_bytes"] = int(binary_bytes)
+        tset(props, "binary_bytes", int(binary_bytes))
     if driver:
-        props["driver"] = driver
+        tset(props, "driver", driver)
     if target:
-        props["target"] = target
+        tset(props, "target", target)
     return props
 
 
@@ -463,23 +465,23 @@ def coverage_properties(summary: dict) -> dict:
     Only aggregate counts and ratios; never per-fence entries, which
     carry file/definition/frame identifiers.
     """
-    definitions = int(summary.get("definitions", 0))
-    fenced_definitions = int(summary.get("fencedDefinitions", 0))
-    native_definitions = int(summary.get("nativeDefinitions", max(0, definitions - fenced_definitions)))
+    definitions = int(tget(summary, "definitions", 0))
+    fenced_definitions = int(tget(summary, "fencedDefinitions", 0))
+    native_definitions = int(tget(summary, "nativeDefinitions", max(0, definitions - fenced_definitions)))
     families: dict[str, int] = {}
-    for family, value in (summary.get("byFamily") or {}).items():
-        count = int(value.get("fences", 0)) if isinstance(value, dict) else int(value)
+    for family, value in (tget(summary, "byFamily") or {}).items():
+        count = int(tget(value, "fences", 0)) if isinstance(value, dict) else int(value)
         # `stdlib:<module>` embeds an imported module name taken from the source.
         if family.startswith("stdlib:"):
             family = "stdlib"
-        families[family] = families.get(family, 0) + count
+        tset(families, family, families.get(family, 0) + count)
     props = base_properties()
     props.update(
         definitions=definitions,
         nativeDefinitions=native_definitions,
         fencedDefinitions=fenced_definitions,
-        fences=int(summary.get("fences", 0)),
-        rootFences=int(summary.get("rootFences", 0)),
+        fences=int(tget(summary, "fences", 0)),
+        rootFences=int(tget(summary, "rootFences", 0)),
         byFamily=families,
     )
     return props
@@ -495,11 +497,11 @@ def telemetry_cmd(action: str) -> int:
             print("reason: PYSC_NO_TELEMETRY set")
         elif _truthy("DO_NOT_TRACK"):
             print("reason: DO_NOT_TRACK set")
-        elif config.get("telemetry") == "false":
+        elif tget(config, "telemetry") == "false":
             print("reason: telemetry = false in config")
         elif not _token():
             print("reason: no PostHog token (dev install)")
-        elif OPT_IN and config.get("telemetry") != "true":
+        elif OPT_IN and tget(config, "telemetry") != "true":
             print("reason: opt-in build, run `pyscriptc telemetry enable` to consent")
         return 0
     if action == "reset-id":
@@ -514,9 +516,9 @@ def telemetry_cmd(action: str) -> int:
         print("usage: pyscriptc telemetry disable|enable|status|reset-id", file=sys.stderr)
         return 2
     config = _read_config()
-    config["telemetry"] = "true" if action == "enable" else "false"
+    tset(config, "telemetry", "true" if action == "enable" else "false")
     if action == "enable":
-        config["notice_seen"] = "true"  # explicit consent counts as having seen the notice
+        tset(config, "notice_seen", "true")  # explicit consent counts as having seen the notice
     try:
         _write_config(config)
     except OSError as exc:

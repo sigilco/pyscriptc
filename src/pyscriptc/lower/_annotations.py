@@ -33,7 +33,8 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.reflection import kwargs_parameter_note
 from pyscriptc.restlower import alias_name
-from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type
 
 
 def _type(typ: dict[str, Any]) -> dict[str, Any]:
@@ -51,7 +52,7 @@ def _type(typ: dict[str, Any]) -> dict[str, Any]:
     """
     if _carries_tuple_template(typ):
         return typ
-    return node_to_dict(dict_to_type(typ))
+    return dict_to_type(typ)
 
 
 def _carries_tuple_template(typ: dict[str, Any]) -> bool:
@@ -61,21 +62,21 @@ def _carries_tuple_template(typ: dict[str, Any]) -> bool:
     dict until the substitution re-forms the concrete class."""
     if not isinstance(typ, dict):
         return False
-    if typ.get("union"):
+    if tget(typ, "union"):
         # A tagged-sum union type (issue #1677): the `arms` list has no typed
         # spelling, so the union stays a plain dict. The emitter only reads
         # the kind and name, which survive either way.
         return True
-    if typ.get("tuple_template") is not None or typ.get("tuple_var"):
+    if tget(typ, "tuple_template") is not None or tget(typ, "tuple_var"):
         return True
-    if typ.get("iterator_template") is not None:
+    if tget(typ, "iterator_template") is not None:
         return True
     for key in ("elem", "key", "value", "return"):
-        inner = typ.get(key)
+        inner = tget(typ, key)
         if isinstance(inner, dict) and _carries_tuple_template(inner):
             return True
     for key in ("params", "tuple_template"):
-        for inner in typ.get(key) or []:
+        for inner in tget(typ, key) or []:
             if isinstance(inner, dict) and _carries_tuple_template(inner):
                 return True
     return False
@@ -159,7 +160,7 @@ class AnnotationMixin:
             else:
                 param = _param(self, arg, fn, default)
             if pos_marks[index]:
-                param["posonly"] = True
+                tset(param, "posonly", True)
             if index >= missing:
                 self._param_default(arg, defaults[index - missing], param)
             params.append(param)
@@ -168,12 +169,12 @@ class AnnotationMixin:
             if vararg.annotation is None:
                 self.fail(vararg, "PS1001", f"parameter {vararg.arg} needs an annotation")
             elem = self._annotation(vararg.annotation)
-            if elem["kind"] == "bool":
+            if tacc(elem, "kind") == "bool":
                 self.fail(vararg, "PS2002", "list[bool] is not lowered")
             params.append({"name": vararg.arg, "type": _type({"kind": "list", "elem": elem}), "vararg": True})
         for karg, kdef in zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True):
             param = _param(self, karg, fn, kdef)
-            param["kwonly"] = True
+            tset(param, "kwonly", True)
             if kdef is not None:
                 self._param_default(karg, kdef, param)
             params.append(param)
@@ -182,7 +183,7 @@ class AnnotationMixin:
             if kwarg.annotation is None:
                 self.fail(fn, "PS1202", f"{fn.name} declares **{kwarg.arg}: {kwargs_parameter_note()}")
             value = self._annotation(kwarg.annotation)
-            if value["kind"] == "bool":
+            if tacc(value, "kind") == "bool":
                 self.fail(kwarg, "PS2002", "dict values of bool are not lowered")
             params.append(
                 {
@@ -231,7 +232,7 @@ class AnnotationMixin:
                 ret = narrowed
         # A callable return is heap-allocated (`ps_alloc` pair + env), so it
         # escapes the frame safely.
-        if class_name is not None and fn.name == "__init__" and ret["kind"] != "none":
+        if class_name is not None and fn.name == "__init__" and tacc(ret, "kind") != "none":
             self.fail(fn, "PS1003", "__init__ returns None")
         return params, ret
 
@@ -247,46 +248,48 @@ class AnnotationMixin:
         return self._concrete_opt(_subst_type(typ, mapping), node)
 
     def _concrete_opt(self, typ: dict[str, Any], node: ast.AST) -> dict[str, Any]:
-        kind = typ["kind"]
-        if kind == "class" and typ.get("tuple_template") is not None:
-            fields = typ["tuple_template"]
+        kind = tacc(typ, "kind")
+        if kind == "class" and tget(typ, "tuple_template") is not None:
+            fields = tacc(typ, "tuple_template")
             if any(_has_typevar(field) for field in fields):
                 return typ
             return self._tuple_type(fields, node)
-        if kind == "class" and typ.get("iterator_template") is not None:
+        if kind == "class" and tget(typ, "iterator_template") is not None:
             # The `Iterator[T]` template (issue #1432): once every TypeVar
             # is concrete, the cursor class is declared with the
             # substituted element.
-            elem = self._concrete_opt(typ["elem"], node)
+            elem = self._concrete_opt(tacc(typ, "elem"), node)
             return typ if _has_typevar(elem) else self._iter_type(elem, node)
-        if kind == "class" and typ.get("optional") and isinstance(typ.get("elem"), dict):
-            elem = self._concrete_opt(typ["elem"], node)
+        if kind == "class" and tget(typ, "optional") and isinstance(tget(typ, "elem"), dict):
+            elem = self._concrete_opt(tacc(typ, "elem"), node)
             return typ if _has_typevar(elem) else self._opt_type(elem, node)
         if kind == "list":
-            return {**typ, "elem": self._concrete_opt(typ["elem"], node)}
+            return {**typ, "elem": self._concrete_opt(tacc(typ, "elem"), node)}
         if kind == "dict":
             formed = {
                 **typ,
-                "key": self._concrete_opt(typ["key"], node),
-                "value": self._concrete_opt(typ["value"], node),
+                "key": self._concrete_opt(tacc(typ, "key"), node),
+                "value": self._concrete_opt(tacc(typ, "value"), node),
             }
             self._reject_banned_type(node, formed)
             return formed
         if kind == "func":
             return {
                 **typ,
-                "params": [self._concrete_opt(param, node) for param in typ["params"]],
-                "return": self._concrete_opt(typ["return"], node),
+                "params": [self._concrete_opt(param, node) for param in tacc(typ, "params")],
+                "return": self._concrete_opt(tacc(typ, "return"), node),
             }
         return typ
 
     def _reject_banned_type(self, node: ast.AST, typ: dict[str, Any]) -> None:
-        if typ["kind"] == "dict":
+        if tacc(typ, "kind") == "dict":
             # A TypeVar key (`Mapping[K, V]`, issue #412) is checked once it
             # is bound: `_concrete_opt` refuses a substituted non-int/str key.
-            if typ["key"]["kind"] not in {"int", "str", "typevar"} and not self._tuple_key_ok(typ["key"]):
+            if tacc(tacc(typ, "key"), "kind") not in {"int", "str", "typevar"} and not self._tuple_key_ok(
+                tacc(typ, "key")
+            ):
                 self.fail(node, "PS2002", "dict keys are int or str")
-            if typ["value"]["kind"] == "bool":
+            if tacc(tacc(typ, "value"), "kind") == "bool":
                 self.fail(node, "PS2002", "dict values of bool are not lowered")
 
     def _tuple_key_ok(self, key: dict[str, Any]) -> bool:
@@ -298,25 +301,25 @@ class AnnotationMixin:
         optional compares by its tag and its payload, so `(section, None)`
         is a key that equals another `(section, None)`.
         """
-        if key["kind"] != "class":
+        if tacc(key, "kind") != "class":
             return False
-        info = self.classes.get(key.get("name", ""))
-        if info is None or not info.get("tuple"):
+        info = self.classes.get(tget(key, "name", ""))
+        if info is None or not tget(info, "tuple"):
             return False
-        fields = info.get("fields", [])
+        fields = tget(info, "fields", [])
         if not fields:
             return False
-        return all(self._tuple_key_field_ok(field["type"]) for field in fields)
+        return all(self._tuple_key_field_ok(tacc(field, "type")) for field in fields)
 
     def _tuple_key_field_ok(self, field: dict[str, Any]) -> bool:
-        kind = field.get("kind")
+        kind = tget(field, "kind")
         if kind in {"int", "float", "bool", "str"}:
             return True
-        if kind == "class" and field.get("optional"):
-            elem = field.get("elem")
+        if kind == "class" and tget(field, "optional"):
+            elem = tget(field, "elem")
             if elem is None:
                 return False
-            return elem.get("kind") in {"int", "float", "bool", "str"}
+            return tget(elem, "kind") in {"int", "float", "bool", "str"}
         return False
 
     def _annotation(self, node: ast.AST) -> dict[str, Any]:
@@ -359,7 +362,7 @@ class AnnotationMixin:
         if isinstance(node, ast.Constant) and node.value is None:
             return _type({"kind": "none"})
         if isinstance(node, ast.Name) and (
-            node.id in EXCEPTIONS or node.id == "BaseException" or self.classes.get(node.id, {}).get("exception")
+            node.id in EXCEPTIONS or node.id == "BaseException" or tget(self.classes.get(node.id, {}), "exception")
         ):
             return _type({"kind": "exc"})
         # boxed:begin
@@ -381,7 +384,7 @@ class AnnotationMixin:
             # the annotation names takes an int and answers an int. StrEnum
             # and IntFlag answer the same way (issue #451): StrEnum members
             # are strs, IntFlag members are ints (the `|`/`&` subset).
-            base = self.classes.get(name, {}).get("base") if self.classes.get(name, {}).get("enum") else None
+            base = tget(self.classes.get(name, {}), "base") if tget(self.classes.get(name, {}), "enum") else None
             if base == "IntEnum" or base == "IntFlag":
                 return _type({"kind": "int"})
             if base == "StrEnum":
@@ -414,7 +417,7 @@ class AnnotationMixin:
             return self._bare_container_annotation(node)
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "set":
             elem = self._annotation(node.slice)
-            if elem["kind"] not in {"int", "str"}:
+            if tacc(elem, "kind") not in {"int", "str"}:
                 self.fail(node, "PS2002", "set elements are int or str")
             return _type({"kind": "list", "elem": elem, "set": True})
         if isinstance(node, ast.Subscript) and isinstance(node.value, ast.Name) and node.value.id == "tuple":
@@ -477,7 +480,7 @@ class AnnotationMixin:
         """
         if name in self.type_alias_types:
             self.fail(stmt, "PS2002", f"{name} is already bound")
-        self.type_alias_types[name] = value
+        tset(self.type_alias_types, name, value)
         self.declared.add(name)
 
     def _type_alias_type(self, node: ast.Name) -> dict[str, Any]:
@@ -557,7 +560,10 @@ class AnnotationMixin:
             del self.caught[caught_len:]
             return self._annotation(arms[0])
         if len(types) >= 2 and all(
-            typ["kind"] == "class" and not typ.get("optional") and not typ.get("union") and not typ.get("tuple")
+            tacc(typ, "kind") == "class"
+            and not tget(typ, "optional")
+            and not tget(typ, "union")
+            and not tget(typ, "tuple")
             for typ in types
         ):
             # Discriminated unions (issue #1677): a union of model classes is
@@ -575,28 +581,32 @@ class AnnotationMixin:
         representation is uniform across arms because class values are
         pointers, so a store of any arm is layout-correct.
         """
-        keyed = sorted(arms, key=lambda typ: str(typ.get("name") or ""))
-        names = [str(typ.get("name") or "") for typ in keyed]
+        keyed = sorted(arms, key=lambda typ: str(tget(typ, "name") or ""))
+        names = [str(tget(typ, "name") or "") for typ in keyed]
         if len(set(names)) != len(names):
             self.fail(node, "PS1103", "a union's arms must be distinct classes")
         name = "union_" + "_".join(names)
-        label = " | ".join(str(typ.get("name") or "?") for typ in keyed)
+        label = " | ".join(str(tget(typ, "name") or "?") for typ in keyed)
         existing = self.classes.get(name)
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with a union type")
-            self.classes[name] = {
-                "fields": [
-                    {"name": "_tag", "type": _type({"kind": "int"})},
-                    {"name": "_val", "type": keyed[0]},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "union": True,
-                "arms": keyed,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "_tag", "type": _type({"kind": "int"})},
+                        {"name": "_val", "type": keyed[0]},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "union": True,
+                    "arms": keyed,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("union"):
+        elif not tget(existing, "union"):
             self.fail(node, "PS2002", f"{name} clashes with a union type")
         return _type({"kind": "class", "name": name, "label": label, "union": True, "arms": keyed})
 
@@ -678,7 +688,7 @@ class AnnotationMixin:
         if not isinstance(node, ast.Subscript) or not isinstance(node.value, ast.Name):
             return None
         info = self.classes.get(node.value.id)
-        if info is None or not info.get("typevars"):
+        if info is None or not tget(info, "typevars"):
             return None
         elts = node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
         args = [self._annotation(elt) for elt in elts]
@@ -696,7 +706,7 @@ class AnnotationMixin:
             return _type({"kind": "class", "name": alias})
         if alias == "Deque":
             elem = self._annotation(node.slice)
-            if elem["kind"] == "bool":
+            if tacc(elem, "kind") == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
             return _type({"kind": "class", "name": "Deque", "elem": elem})
         if alias == "Task":
@@ -755,14 +765,14 @@ class AnnotationMixin:
             # The queue record holds element-sized slots, so the annotation
             # carries the element type the way a deque annotation does.
             elem = self._annotation(node.slice)
-            if elem["kind"] == "bool":
+            if tacc(elem, "kind") == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
             return _type({"kind": "class", "name": "Queue", "elem": elem})
         if alias == "AsyncQueue":
             # `asyncio.Queue[T]`: the same element-sized slots as the sync
             # queue, on the asyncio record.
             elem = self._annotation(node.slice)
-            if elem["kind"] == "bool":
+            if tacc(elem, "kind") == "bool":
                 self.fail(node, "PS2002", "list[bool] is not lowered")
             return _type({"kind": "class", "name": "AsyncQueue", "elem": elem})
         return None
@@ -830,18 +840,18 @@ class AnnotationMixin:
             return None
         _dotted, module, member, _status = resolved
         item = self._export_lookup(module, member)
-        if item is None or item.get("kind") != "class":
+        if item is None or tget(item, "kind") != "class":
             return None
-        if item.get("island"):
+        if tget(item, "island"):
             # boxed:begin
             # The defining module planned the class for its own island floor
             # (issue #628): the annotation is the cross-module handle type,
             # keyed by the defining module so two modules' same-named
             # classes stay distinct.
-            owner = str(item.get("module") or module)
+            owner = str(tget(item, "module") or module)
             return _type(island_class_type(f"{owner}.{member}"))
             # boxed:end
-        name = str(item["name"])
+        name = str(tacc(item, "name"))
         pending: list[Fence] = []
         self._install_class_export(member, item, node, pending, module)
         if pending:
@@ -946,7 +956,7 @@ class AnnotationMixin:
             return typ
         if alias in _SET_FORMS:
             elem = self._annotation(node.slice)
-            if elem["kind"] not in {"int", "str"}:
+            if tacc(elem, "kind") not in {"int", "str"}:
                 self.fail(node, "PS2002", "set elements are int or str")
             return _type({"kind": "list", "elem": elem, "set": True})
         if alias in _DICT_FORMS:
@@ -993,7 +1003,7 @@ class AnnotationMixin:
             if len(elts) != 2:
                 self.fail(node, "PS1001", "AsyncGenerator is AsyncGenerator[T, S]")
             send_t = self._annotation(elts[1])
-            if send_t.get("kind") == "none":
+            if tget(send_t, "kind") == "none":
                 return self._aiter_type(self._annotation(elts[0]), node)
             return self._agen_type(self._annotation(elts[0]), send_t, node)
         if alias in _UNWRAP_FORMS:
@@ -1162,30 +1172,30 @@ class AnnotationMixin:
         # they are program-wide and identical across modules.
         skip_island = self._boxed_island_unit
         for name, info in self.classes.items():
-            if name in seen or not info.get("synthetic"):
+            if name in seen or not tget(info, "synthetic"):
                 continue
-            if skip_island and info.get("namedtuple"):
+            if skip_island and tget(info, "namedtuple"):
                 continue
             # A deferred class (the argparse Namespace) grows fields while
             # the statements lower, so only the closing pass emits it.
-            if deferred_only != bool(info.get("deferred")):
+            if deferred_only != bool(tget(info, "deferred")):
                 continue
             record = {
                 "name": name,
-                "fields": info["fields"],
+                "fields": tacc(info, "fields"),
                 "methods": [],
                 "span": {"file": self.filename, "line": 1, "col": 1, "endLine": 1, "endCol": 1},
             }
-            if info.get("exception"):
-                record["exception"] = True
-                record["exc_code"] = info["exc_code"]
-                record["exc_parent"] = info.get("exc_parent", EXCEPTIONS["Exception"])
-            if info.get("union"):
+            if tget(info, "exception"):
+                tset(record, "exception", True)
+                tset(record, "exc_code", tacc(info, "exc_code"))
+                tset(record, "exc_parent", tget(info, "exc_parent", tacc(EXCEPTIONS, "Exception")))
+            if tget(info, "union"):
                 # The tagged-sum identity (issue #1677): the emitter reads
                 # the discriminator table off these keys, so the synthetic
                 # record keeps them past the fixed-schema copy.
-                record["union"] = True
-                record["arms"] = info["arms"]
+                tset(record, "union", True)
+                tset(record, "arms", tacc(info, "arms"))
             found.append(record)
         return found
 
@@ -1212,7 +1222,7 @@ class AnnotationMixin:
         return self._tuple_type([self._annotation(elt) for elt in elts], node)
 
     def _tuple_type(self, fields: list[dict[str, Any]], node: ast.AST) -> dict[str, Any]:
-        if any(field["kind"] == "func" for field in fields):
+        if any(tacc(field, "kind") == "func" for field in fields):
             self.fail(node, "PS2002", "callable members are not lowered")
         if any(_has_typevar(field) for field in fields):
             # A tuple over a TypeVar (issue #412) is a template, like the
@@ -1231,14 +1241,18 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with a tuple type")
-            self.classes[name] = {
-                "fields": [{"name": f"_{index}", "type": field} for index, field in enumerate(fields)],
-                "methods": {},
-                "synthetic": True,
-                "tuple": True,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [{"name": f"_{index}", "type": field} for index, field in enumerate(fields)],
+                    "methods": {},
+                    "synthetic": True,
+                    "tuple": True,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("tuple"):
+        elif not tget(existing, "tuple"):
             self.fail(node, "PS2002", f"{name} clashes with a tuple type")
         return _type({"kind": "class", "name": name, "label": label})
 
@@ -1269,17 +1283,21 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an iterator type")
-            self.classes[name] = {
-                "fields": [
-                    {"name": "seq", "type": _type({"kind": "list", "elem": elem})},
-                    {"name": "idx", "type": _type({"kind": "int"})},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "iterator": True,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "seq", "type": _type({"kind": "list", "elem": elem})},
+                        {"name": "idx", "type": _type({"kind": "int"})},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "iterator": True,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("iterator"):
+        elif not tget(existing, "iterator"):
             self.fail(node, "PS2002", f"{name} clashes with an iterator type")
         return _type({"kind": "class", "name": name, "elem": elem})
 
@@ -1303,21 +1321,25 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
-            self.classes[name] = {
-                "fields": [
-                    {"name": STATE, "type": {"kind": "int"}},
-                    {"name": TASK, "type": dict(_RESUME_FUNC)},
-                    {"name": RESULT, "type": elem},
-                    {"name": THROW, "type": {"kind": "int"}},
-                    {"name": YREADY, "type": {"kind": "int"}},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "aiter": True,
-                "elem": elem,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": STATE, "type": {"kind": "int"}},
+                        {"name": TASK, "type": dict(_RESUME_FUNC)},
+                        {"name": RESULT, "type": elem},
+                        {"name": THROW, "type": {"kind": "int"}},
+                        {"name": YREADY, "type": {"kind": "int"}},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "aiter": True,
+                    "elem": elem,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("aiter"):
+        elif not tget(existing, "aiter"):
             self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
         return _type({"kind": "class", "name": name, "elem": elem})
 
@@ -1338,24 +1360,28 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an async generator type")
-            self.classes[name] = {
-                "fields": [
-                    {"name": STATE, "type": {"kind": "int"}},
-                    {"name": TASK, "type": dict(_RESUME_FUNC)},
-                    {"name": RESULT, "type": elem},
-                    {"name": THROW, "type": {"kind": "int"}},
-                    {"name": YREADY, "type": {"kind": "int"}},
-                    {"name": SEND, "type": send},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "aiter": True,
-                "agen": True,
-                "elem": elem,
-                "send": send,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": STATE, "type": {"kind": "int"}},
+                        {"name": TASK, "type": dict(_RESUME_FUNC)},
+                        {"name": RESULT, "type": elem},
+                        {"name": THROW, "type": {"kind": "int"}},
+                        {"name": YREADY, "type": {"kind": "int"}},
+                        {"name": SEND, "type": send},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "aiter": True,
+                    "agen": True,
+                    "elem": elem,
+                    "send": send,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("agen"):
+        elif not tget(existing, "agen"):
             self.fail(node, "PS2002", f"{name} clashes with an async generator type")
         return _type({"kind": "class", "name": name, "elem": elem, "send": send})
 
@@ -1368,11 +1394,11 @@ class AnnotationMixin:
         # display, exactly the representation the annotation itself carries
         # (issue #2007). The same path serves a plain list annotation,
         # where the tuple spelling means the same shape.
-        if expect is not None and expect.get("optional") and isinstance(expect.get("elem"), dict):
-            inner = expect["elem"]
-            if inner.get("kind") == "list":
+        if expect is not None and tget(expect, "optional") and isinstance(tget(expect, "elem"), dict):
+            inner = tacc(expect, "elem")
+            if tget(inner, "kind") == "list":
                 expect = inner
-        if expect is not None and expect.get("kind") == "list":
+        if expect is not None and tget(expect, "kind") == "list":
             synth = ast.List(elts=list(node.elts))
             return self._list(synth, span, expect)
         if len(node.elts) < 1:
@@ -1392,15 +1418,13 @@ class AnnotationMixin:
         index = _const_int_index(node.slice)
         if index is None:
             self.fail(node, "PS2002", "a tuple index must be a constant")
-        fields = self.classes[value["type"]["name"]]["fields"]
+        fields = tacc(self.classes[tacc(tacc(value, "type"), "name")], "fields")
         if index < 0:
             index += len(fields)
         if index < 0 or index >= len(fields):
             self.fail(node, "PS2002", "tuple index is out of range")
         field = fields[index]
-        return node_to_dict(
-            _ir.attr(field["name"], dict_to_type(field["type"]), dict_to_node(value), dict_to_span(span))
-        )
+        return _ir.attr(tacc(field, "name"), dict_to_type(tacc(field, "type")), dict_to_node(value), dict_to_span(span))
 
     def _optional_pipe(self, node: ast.BinOp) -> dict[str, Any] | None:
         arms = []
@@ -1423,9 +1447,9 @@ class AnnotationMixin:
         return self._opt_type(self._annotation(rest[0]), node)
 
     def _opt_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
-        if elem["kind"] == "none":
+        if tacc(elem, "kind") == "none":
             return _type({"kind": "none"})
-        if elem.get("optional"):
+        if tget(elem, "optional"):
             return elem
         name = "opt_" + _type_slug(elem)
         if _has_typevar(elem):
@@ -1439,17 +1463,21 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an optional type")
-            self.classes[name] = {
-                "fields": [
-                    {"name": "_tag", "type": _type({"kind": "bool"})},
-                    {"name": "_val", "type": elem},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "optional": True,
-            }
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "_tag", "type": _type({"kind": "bool"})},
+                        {"name": "_val", "type": elem},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "optional": True,
+                },
+            )
             self.declared.add(name)
-        elif not existing.get("optional"):
+        elif not tget(existing, "optional"):
             self.fail(node, "PS2002", f"{name} clashes with an optional type")
         return _type({"kind": "class", "name": name, "label": _show(elem) + " | None", "optional": True, "elem": elem})
 
@@ -1467,7 +1495,7 @@ def _param(
         # bridge and the pin only ever rescue what it refused.
         if default is not None:
             inferred = lowerer._infer_type_of(default)
-            if inferred is not None and inferred["kind"] not in {"none", "func"}:
+            if inferred is not None and tacc(inferred, "kind") not in {"none", "func"}:
                 return {"name": arg.arg, "type": inferred}
         # Checker bridge: the checker inferred the parameter's type (from
         # the default, the callers, or the body). Without a bridged answer

@@ -19,15 +19,16 @@ from pyscriptc.restlower._shared import (
     _type_value,
 )
 from pyscriptc.stdmore import slot_size
+from pyscriptc.tacc import tacc, thas, tmerge
 
 
 def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
     if len(node.args) > 1:
         lo.fail(node, "PS2003", "deque expects 0 or 1 argument(s)")
     if not node.args:
-        if expect is None or _type_name(expect) != "Deque" or "elem" not in expect:
+        if expect is None or _type_name(expect) != "Deque" or not thas(expect, "elem"):
             lo.fail(node, "PS1001", "deque() needs a deque annotation")
-        elem = expect["elem"]
+        elem = tacc(expect, "elem")
         if _type_kind(elem) == "bool":
             lo.fail(node, "PS2002", "list[bool] is not lowered")
         size = _const_int(slot_size(elem), span)
@@ -35,7 +36,7 @@ def _deque(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any]
     arg = lo._expr(node.args[0])
     if _node_type_kind(arg) != "list":
         lo.fail(node, "PS1003", "deque() takes a list")
-    elem = _node_type(arg)["elem"]
+    elem = tacc(_node_type(arg), "elem")
     if _type_kind(elem) == "bool":
         lo.fail(node, "PS2002", "list[bool] is not lowered")
     typ = _class_elem("Deque", elem)
@@ -62,17 +63,17 @@ def _counter(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, An
     if not node.args:
         if expect is None or _type_kind(expect) != "dict":
             lo.fail(node, "PS1001", "Counter() needs a Counter annotation")
-        return _dict_node({**expect, "counter": True}, span)
+        return _dict_node(tmerge(expect, {"counter": True}), span)
     arg = lo._expr(node.args[0])
     at = _node_type(arg)
     if _type_kind(at) == "str":
         typ = _t_dict(_t_leaf("str"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_buf", span)
-    if _type_kind(at) == "list" and not _flag(at, "set") and _type_kind(at["elem"]) in {"int", "str"}:
-        typ = _t_dict(at["elem"], _t_leaf("int"), counter=True)
+    if _type_kind(at) == "list" and not _flag(at, "set") and _type_kind(tacc(at, "elem")) in {"int", "str"}:
+        typ = _t_dict(tacc(at, "elem"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_seq", span)
     if _type_kind(at) == "dict" and _type_kind(_type_value(at)) == "int":
-        typ = _t_dict(at["key"], _t_leaf("int"), counter=True)
+        typ = _t_dict(tacc(at, "key"), _t_leaf("int"), counter=True)
         return lo._abi_call("collections", "Counter", [arg], typ, "ps_counter_from_map", span)
     lo.fail(node, "PS1003", "Counter takes a str, a list of int or str, or a dict of int values")
     raise AssertionError("unreachable")
@@ -108,7 +109,7 @@ def _defaultdict(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str
     )
     if not ok:
         lo.fail(node, "PS1003", f"defaultdict({name}) needs a defaultdict annotation whose value is {name}-like")
-    return _dict_node({**expect, "defaultdict": True}, span)
+    return _dict_node(tmerge(expect, {"defaultdict": True}), span)
 
 
 def _ordered(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
@@ -124,4 +125,4 @@ def _ordered(lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, An
     if expect is not None and _type_kind(expect) != "dict":
         lo.fail(node, "PS1001", "OrderedDict needs a dict annotation")
     base = expect if expect is not None else _t_dict(_t_leaf("str"), _t_leaf("int"))
-    return _dict_node({**base, "ordered": True}, span)
+    return _dict_node(tmerge(base, {"ordered": True}), span)

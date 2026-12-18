@@ -6,6 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _binary, _class, _const_int
+from pyscriptc.tacc import tacc, tget, tset
 
 
 def _ints(
@@ -23,7 +24,7 @@ def _ints(
     for index, name in enumerate(names):
         param: dict[str, Any] = {"name": name, "type": {"kind": "int"}}
         if index >= minimum:
-            param["default"] = _const_int(0, span)
+            tset(param, "default", _const_int(0, span))
         params.append(param)
     args = lo._fill_args(node, params, f"{module}.{attr}")
     return lo._abi_call(module, attr, args, _class(cls), symbol, span)
@@ -41,8 +42,8 @@ def _now(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return lo._abi_call("datetime", "datetime.now", [], _class("DateTime"), "ps_dt_now", span)
     if len(node.args) == 1:
         arg = lo._expr(node.args[0])
-        typ = arg.get("type") or {}
-        if typ.get("kind") != "class" or typ.get("name") != "TimeZone":
+        typ = tget(arg, "type") or {}
+        if tget(typ, "kind") != "class" or tget(typ, "name") != "TimeZone":
             lo.fail(node, "PS1003", "datetime.datetime.now takes a timezone argument")
         return lo._abi_call("datetime", "datetime.now", [arg], _class("DateTime"), "ps_dt_now_tz", span)
     lo.fail(node, "PS2003", "datetime.datetime.now expects 0 or 1 argument(s)")
@@ -59,8 +60,8 @@ def _timezone_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "datetime.timezone expects 1 argument(s)")
     arg = lo._expr(node.args[0])
-    typ = arg.get("type") or {}
-    if typ.get("kind") != "class" or typ.get("name") != "TimeDelta":
+    typ = tget(arg, "type") or {}
+    if tget(typ, "kind") != "class" or tget(typ, "name") != "TimeDelta":
         lo.fail(node, "PS1003", "datetime.timezone takes a timedelta")
     return lo._abi_call("datetime", "timezone", [arg], _class("TimeZone"), "ps_tz_new", span)
 
@@ -80,10 +81,10 @@ def _timedelta(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     days, seconds, micros, millis, minutes, hours, weeks = lo._fill_args(node, params, "datetime.timedelta")
 
     def fold(base: dict[str, Any], extra: dict[str, Any], factor: int) -> dict[str, Any]:
-        if extra["kind"] == "const" and extra.get("value") == 0:
+        if tacc(extra, "kind") == "const" and tget(extra, "value") == 0:
             return base
         scaled = _binary("*", extra, _const_int(factor, span), {"kind": "int"}, span)
-        if base["kind"] == "const" and base.get("value") == 0:
+        if tacc(base, "kind") == "const" and tget(base, "value") == 0:
             return scaled
         return _binary("+", base, scaled, {"kind": "int"}, span)
 
@@ -129,14 +130,14 @@ def _datetime_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
     for index, name in enumerate(names):
         param: dict[str, Any] = {"name": name, "type": {"kind": "int"}}
         if index >= 3:
-            param["default"] = _const_int(0, span)
+            tset(param, "default", _const_int(0, span))
         params.append(param)
     base_args = lo._fill_args(base_node, params, "datetime.datetime")
     base = lo._abi_call("datetime", "datetime", base_args, _class("DateTime"), "ps_dt_new", span)
     if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
         return base
     tz = lo._expr(tz_node)
-    if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+    if tget(tacc(tz, "type"), "kind") != "class" or tget(tacc(tz, "type"), "name") != "TimeZone":
         lo.fail(node, "PS1003", "datetime tzinfo is a timezone or None")
     replace_args = [base] + [_const_int(-1, span) for _ in range(7)] + [tz]
     return lo._abi_call("datetime", "datetime.replace", replace_args, _class("DateTime"), "ps_dt_replace_tz", span)
@@ -167,7 +168,7 @@ def _fromtimestamp(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
     if tz_node is None or (isinstance(tz_node, ast.Constant) and tz_node.value is None):
         return lo._abi_call("datetime", "datetime.fromtimestamp", [ts], _class("DateTime"), "ps_dt_fromtimestamp", span)
     tz = lo._expr(tz_node)
-    if tz["type"].get("kind") != "class" or tz["type"].get("name") != "TimeZone":
+    if tget(tacc(tz, "type"), "kind") != "class" or tget(tacc(tz, "type"), "name") != "TimeZone":
         lo.fail(node, "PS1003", "datetime.fromtimestamp tz is a timezone")
     return lo._abi_call(
         "datetime", "datetime.fromtimestamp", [ts, tz], _class("DateTime"), "ps_dt_fromtimestamp_tz", span

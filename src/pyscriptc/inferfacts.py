@@ -25,6 +25,7 @@ import ast
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from pyscriptc.tacc import tacc, thas, tset
 from pyscriptc.typefacts import TypeFacts
 
 # The IR kinds a pinned parameter may carry. A union with more than one
@@ -186,7 +187,7 @@ def parse_pin_type(kind: str) -> TypeFacts | None:
         if len(args) == len(parts) and parts:
             return TypeFacts(kind="tuple", args=args, runtime_repr=text)
         return None
-    if text and text[0].isupper() and "." not in text and "[" not in text:
+    if text and text[0].isupper() and not thas(text, ".") and not thas(text, "["):
         return TypeFacts(kind="class", runtime_repr=text)
     return None
 
@@ -391,10 +392,10 @@ def pins_from_calls(
                 continue
             known = seen.get(key)
             if known is None:
-                seen[key] = widened
-                counts[key] = 1
+                tset(seen, key, widened)
+                tset(counts, key, 1)
             elif _same_shape(known, widened):
-                counts[key] += 1
+                tset(counts, key, tacc(counts, key) + (1))
             else:
                 refused.add(key)
     pins: dict[tuple[str, str], PinFacts] = {}
@@ -402,11 +403,15 @@ def pins_from_calls(
         if key in refused:
             continue
         callee, param = key
-        pins[key] = PinFacts(
-            module=callee.rpartition(".")[0],
-            callee=callee,
-            param=param,
-            kind=_render(facts),
-            sites=counts[key],
+        tset(
+            pins,
+            key,
+            PinFacts(
+                module=callee.rpartition(".")[0],
+                callee=callee,
+                param=param,
+                kind=_render(facts),
+                sites=counts[key],
+            ),
         )
     return pins

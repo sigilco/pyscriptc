@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.errors import IRError, VersionError
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 SCHEMA_VERSION: int = 1
 TARGET_CPYTHON: str = "3.14.9"
@@ -118,7 +119,7 @@ class Receipt:
     @property
     def match(self) -> bool:
         for check in self.checks:
-            m: bool = check["match"]
+            m: bool = tacc(check, "match")
             if not m:
                 return False
         return True
@@ -126,40 +127,40 @@ class Receipt:
     def as_dict(self) -> dict[str, Any]:
         micro_mismatch: bool = self.oracle.version != TARGET_CPYTHON
         oracle_dict: dict[str, Any] = {}
-        oracle_dict["executable"] = self.oracle.executable
-        oracle_dict["version"] = self.oracle.version
-        oracle_dict["minor"] = self.oracle.minor
-        oracle_dict["subsetOnly"] = self.oracle.subset_only
-        oracle_dict["targetVersion"] = TARGET_CPYTHON
-        oracle_dict["microMismatch"] = micro_mismatch
+        tset(oracle_dict, "executable", self.oracle.executable)
+        tset(oracle_dict, "version", self.oracle.version)
+        tset(oracle_dict, "minor", self.oracle.minor)
+        tset(oracle_dict, "subsetOnly", self.oracle.subset_only)
+        tset(oracle_dict, "targetVersion", TARGET_CPYTHON)
+        tset(oracle_dict, "microMismatch", micro_mismatch)
 
         native_dict: dict[str, Any] = {}
-        native_dict["binary"] = self.binary
-        native_dict["bytes"] = self.binary_bytes
+        tset(native_dict, "binary", self.binary)
+        tset(native_dict, "bytes", self.binary_bytes)
 
         compile_dict: dict[str, Any] = {}
-        compile_dict["cacheHit"] = bool(self.cache_hit)
-        compile_dict["milliseconds"] = self.compile_ms
+        tset(compile_dict, "cacheHit", bool(self.cache_hit))
+        tset(compile_dict, "milliseconds", self.compile_ms)
 
         stdin_dict: dict[str, Any] = {}
-        stdin_dict["path"] = self.stdin_path
-        stdin_dict["bytes"] = self.stdin_bytes
+        tset(stdin_dict, "path", self.stdin_path)
+        tset(stdin_dict, "bytes", self.stdin_bytes)
 
         res: dict[str, Any] = {}
-        res["schemaVersion"] = SCHEMA_VERSION
-        res["source"] = self.source
-        res["oracle"] = oracle_dict
-        res["native"] = native_dict
-        res["compile"] = compile_dict
-        res["argv"] = list(self.argv)
-        res["stdin"] = stdin_dict
-        res["timeoutSeconds"] = self.timeout_seconds
-        res["checks"] = self.checks
-        res["call"] = self.call
-        res["match"] = self.match
-        res["durationMs"] = self.duration_ms
-        res["targetVersion"] = TARGET_CPYTHON
-        res["microMismatch"] = micro_mismatch
+        tset(res, "schemaVersion", SCHEMA_VERSION)
+        tset(res, "source", self.source)
+        tset(res, "oracle", oracle_dict)
+        tset(res, "native", native_dict)
+        tset(res, "compile", compile_dict)
+        tset(res, "argv", list(self.argv))
+        tset(res, "stdin", stdin_dict)
+        tset(res, "timeoutSeconds", self.timeout_seconds)
+        tset(res, "checks", self.checks)
+        tset(res, "call", self.call)
+        tset(res, "match", self.match)
+        tset(res, "durationMs", self.duration_ms)
+        tset(res, "targetVersion", TARGET_CPYTHON)
+        tset(res, "microMismatch", micro_mismatch)
         return res
 
 
@@ -217,7 +218,7 @@ def _is_subset_minor(minor: tuple[int, int] | None) -> bool:
 
 def _env_allows_any() -> bool:
     """True when `PYSC_ORACLE_ANY=1` opts the run into an older oracle."""
-    return os.environ.get("PYSC_ORACLE_ANY", "").strip().lower() in {"1", "true", "yes", "on"}
+    return tget(os.environ, "PYSC_ORACLE_ANY", "").strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _parse_oracle_version(oracle_version: str | None) -> tuple[int, int] | None:
@@ -263,7 +264,7 @@ def _warn_subset(oracle: Oracle) -> None:
 def _candidate_paths(minor: str) -> list[str]:
     """Every place an interpreter of one minor can live, best first."""
     candidates: list[str] = []
-    oracle_dir = os.environ.get("PYSC_ORACLE_DIR")
+    oracle_dir = tget(os.environ, "PYSC_ORACLE_DIR")
     if oracle_dir:
         candidates += sorted([str(p) for p in Path(oracle_dir).glob(f"cpython-{minor}.*/bin/python3")])
     found = shutil.which(f"python{minor}")
@@ -396,7 +397,7 @@ def find_oracle(*, oracle_version: str | None = None, allow_any: bool | None = N
             f"--oracle-version={oracle_version!r} is newer than the {TARGET_MINOR} target; "
             f"the oracle is pinned to {ORACLE_NAME}"
         )
-    explicit = os.environ.get("PYSC_ORACLE")
+    explicit = tget(os.environ, "PYSC_ORACLE")
     if explicit:
         return _explicit_oracle(explicit, wanted, allow_any)
     if wanted is not None and wanted != ORACLE_PIN:
@@ -467,12 +468,12 @@ def first_difference(expected: bytes, actual: bytes) -> dict[str, Any] | None:
         if expected[i] == 10:
             line_count += 1
     res: dict[str, Any] = {}
-    res["offset"] = offset
-    res["line"] = line_count
-    res["oracle"] = _line_at(expected, offset)
-    res["native"] = _line_at(actual, offset)
-    res["oracleBytes"] = len(expected)
-    res["nativeBytes"] = len(actual)
+    tset(res, "offset", offset)
+    tset(res, "line", line_count)
+    tset(res, "oracle", _line_at(expected, offset))
+    tset(res, "native", _line_at(actual, offset))
+    tset(res, "oracleBytes", len(expected))
+    tset(res, "nativeBytes", len(actual))
     return res
 
 
@@ -485,21 +486,21 @@ def compare(oracle: Observation, native: Observation) -> list[dict[str, Any]]:
     ]
     for name, expected, actual in pairs:
         c: dict[str, Any] = {}
-        c["name"] = name
-        c["match"] = expected == actual
-        c["oracleBytes"] = len(expected)
-        c["nativeBytes"] = len(actual)
-        c["difference"] = first_difference(expected, actual)
+        tset(c, "name", name)
+        tset(c, "match", expected == actual)
+        tset(c, "oracleBytes", len(expected))
+        tset(c, "nativeBytes", len(actual))
+        tset(c, "difference", first_difference(expected, actual))
         checks.append(c)
     timed_out: bool = bool(oracle.timed_out) or bool(native.timed_out)
     exit_c: dict[str, Any] = {}
-    exit_c["name"] = "exit"
-    exit_c["match"] = oracle.exit_code == native.exit_code and not timed_out
-    exit_c["oracle"] = oracle.exit_code
-    exit_c["native"] = native.exit_code
-    exit_c["timedOut"] = timed_out
-    exit_c["oracleTimedOut"] = bool(oracle.timed_out)
-    exit_c["nativeTimedOut"] = bool(native.timed_out)
+    tset(exit_c, "name", "exit")
+    tset(exit_c, "match", oracle.exit_code == native.exit_code and not timed_out)
+    tset(exit_c, "oracle", oracle.exit_code)
+    tset(exit_c, "native", native.exit_code)
+    tset(exit_c, "timedOut", timed_out)
+    tset(exit_c, "oracleTimedOut", bool(oracle.timed_out))
+    tset(exit_c, "nativeTimedOut", bool(native.timed_out))
     checks.append(exit_c)
     return checks
 
@@ -545,7 +546,7 @@ def render_text(receipt: Receipt) -> str:
     """The short human receipt: one line per check, the diff when one differs."""
     differing: int = 0
     for check in receipt.checks:
-        m: bool = check["match"]
+        m: bool = tacc(check, "match")
         if not m:
             differing += 1
     verdict: str = "match" if receipt.match else f"divergence ({differing} of {len(receipt.checks)} checks differ)"
@@ -569,8 +570,8 @@ def render_text(receipt: Receipt) -> str:
     call_entry = receipt.call
     if call_entry is not None:
         call_dict: dict[str, Any] = call_entry
-        call_fn: str = call_dict["function"]
-        args_obj: list[Any] = call_dict["args"]
+        call_fn: str = tacc(call_dict, "function")
+        args_obj: list[Any] = tacc(call_dict, "args")
         pieces: list[str] = []
         index: int = 0
         while index < len(args_obj):
@@ -590,40 +591,40 @@ def render_text(receipt: Receipt) -> str:
 
 
 def _render_check(check: dict[str, Any]) -> list[str]:
-    name: str = check["name"]
-    is_match: bool = check["match"]
+    name: str = tacc(check, "name")
+    is_match: bool = tacc(check, "match")
     if name == "exit":
-        timed_out: bool = check["timedOut"]
+        timed_out: bool = tacc(check, "timedOut")
         if timed_out:
             ora_timed: bool = False
             nat_timed: bool = False
-            if "oracleTimedOut" in check:
-                ora_timed = check["oracleTimedOut"]
-            if "nativeTimedOut" in check:
-                nat_timed = check["nativeTimedOut"]
+            if thas(check, "oracleTimedOut"):
+                ora_timed = tacc(check, "oracleTimedOut")
+            if thas(check, "nativeTimedOut"):
+                nat_timed = tacc(check, "nativeTimedOut")
             if ora_timed and nat_timed:
                 return ["  exit: both sides timed out"]
             if ora_timed:
                 return ["  exit: the oracle timed out"]
             return ["  exit: the native run timed out"]
-        ora_code: int = check["oracle"]
-        nat_code: int = check["native"]
+        ora_code: int = tacc(check, "oracle")
+        nat_code: int = tacc(check, "native")
         if is_match:
             return [f"  exit: {ora_code}, match"]
         return [f"  exit: oracle {ora_code}, native {nat_code}"]
-    ora_bytes: int = check["oracleBytes"]
-    nat_bytes: int = check["nativeBytes"]
+    ora_bytes: int = tacc(check, "oracleBytes")
+    nat_bytes: int = tacc(check, "nativeBytes")
     if is_match:
         return [f"  {name}: {ora_bytes} bytes, match"]
-    diff_dict: dict[str, Any] | None = check["difference"]
+    diff_dict: dict[str, Any] | None = tacc(check, "difference")
     if diff_dict is not None:
-        line_num: int = diff_dict["line"]
-        offset_num: int = diff_dict["offset"]
+        line_num: int = tacc(diff_dict, "line")
+        offset_num: int = tacc(diff_dict, "offset")
         lines: list[str] = [
             f"  {name}: differs at line {line_num}, byte {offset_num} ({ora_bytes} vs {nat_bytes} bytes)"
         ]
-        ora_text: str = diff_dict["oracle"]
-        nat_text: str = diff_dict["native"]
+        ora_text: str = tacc(diff_dict, "oracle")
+        nat_text: str = tacc(diff_dict, "native")
         if ora_text or nat_text:
             lines.append(f"    oracle: {ora_text}")
             lines.append(f"    native: {nat_text}")
@@ -640,27 +641,27 @@ def failure_receipt(
     kind: str = "fences" if exit_code == 3 else "build"
     micro_mismatch: bool = oracle.version != TARGET_CPYTHON
     oracle_dict: dict[str, Any] = {}
-    oracle_dict["executable"] = oracle.executable
-    oracle_dict["version"] = oracle.version
-    oracle_dict["minor"] = oracle.minor
-    oracle_dict["subsetOnly"] = oracle.subset_only
-    oracle_dict["targetVersion"] = TARGET_CPYTHON
-    oracle_dict["microMismatch"] = micro_mismatch
+    tset(oracle_dict, "executable", oracle.executable)
+    tset(oracle_dict, "version", oracle.version)
+    tset(oracle_dict, "minor", oracle.minor)
+    tset(oracle_dict, "subsetOnly", oracle.subset_only)
+    tset(oracle_dict, "targetVersion", TARGET_CPYTHON)
+    tset(oracle_dict, "microMismatch", micro_mismatch)
 
     error_dict: dict[str, Any] = {}
-    error_dict["kind"] = kind
-    error_dict["exitCode"] = exit_code
-    error_dict["output"] = output
+    tset(error_dict, "kind", kind)
+    tset(error_dict, "exitCode", exit_code)
+    tset(error_dict, "output", output)
 
     res: dict[str, Any] = {}
-    res["schemaVersion"] = SCHEMA_VERSION
-    res["source"] = source
-    res["oracle"] = oracle_dict
-    res["match"] = False
-    res["error"] = error_dict
-    res["timeoutSeconds"] = timeout_seconds
-    res["targetVersion"] = TARGET_CPYTHON
-    res["microMismatch"] = micro_mismatch
+    tset(res, "schemaVersion", SCHEMA_VERSION)
+    tset(res, "source", source)
+    tset(res, "oracle", oracle_dict)
+    tset(res, "match", False)
+    tset(res, "error", error_dict)
+    tset(res, "timeoutSeconds", timeout_seconds)
+    tset(res, "targetVersion", TARGET_CPYTHON)
+    tset(res, "microMismatch", micro_mismatch)
     return res
 
 
@@ -703,12 +704,12 @@ def measure(
     call_entry: dict[str, Any] | None = None
     if call is not None:
         first_check: dict[str, Any] = checks[0]
-        first_match: bool = first_check["match"]
+        first_match: bool = tacc(first_check, "match")
         entry: dict[str, Any] = {}
-        entry["function"] = call
-        entry["args"] = call_args
-        entry["match"] = first_match
-        entry["comparedIn"] = "stdout"
+        tset(entry, "function", call)
+        tset(entry, "args", call_args)
+        tset(entry, "match", first_match)
+        tset(entry, "comparedIn", "stdout")
         call_entry = entry
     return Receipt(
         source=str(source),
@@ -728,15 +729,15 @@ def measure(
 
 
 def render_failure(receipt: dict[str, Any]) -> str:
-    error: dict[str, Any] = receipt["error"]
-    err_kind: str = error["kind"]
-    err_code: int = error["exitCode"]
+    error: dict[str, Any] = tacc(receipt, "error")
+    err_kind: str = tacc(error, "kind")
+    err_code: int = tacc(error, "exitCode")
     kind: str = "the compiler fenced this program" if err_kind == "fences" else "the build failed"
-    source_str: str = receipt["source"]
+    source_str: str = tacc(receipt, "source")
     lines: list[str] = [f"verify {source_str}: {kind} (exit {err_code})"]
     output_str: str = ""
-    if "output" in error:
-        output_str = error["output"]
+    if thas(error, "output"):
+        output_str = tacc(error, "output")
     output: str = output_str.rstrip()
     if output:
         for line in output.splitlines():

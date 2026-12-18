@@ -33,6 +33,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from pyscriptc.tacc import tget, thas
+
 # The fence families the engine's proofs can clear. The names are the
 # coverage report's own families (`pyscriptc.coverage.family_of`), so
 # the gate and the report classify a fence the same way.
@@ -80,8 +82,8 @@ def family_of(code: str, message: str) -> str:
 def is_rescuable(fence: dict[str, Any]) -> bool:
     """Whether the engine's proofs could clear this fence."""
 
-    code = str(fence.get("code", ""))
-    message = str(fence.get("message", ""))
+    code = str(tget(fence, "code", ""))
+    message = str(tget(fence, "message", ""))
     if code in RESCUABLE_CODES:
         return True
     if code == "PS1001":
@@ -90,7 +92,7 @@ def is_rescuable(fence: dict[str, Any]) -> bool:
         # The island fences ask for a destination annotation (the type the
         # caller puts the value in), not for a proof of the value's own
         # type: no checker fact answers them.
-        if "island" in message:
+        if thas(message, "island"):
             return False
         return True
     if code == "PS2002":
@@ -111,7 +113,7 @@ def needs_inference(module: dict[str, Any] | None) -> bool:
 
     if module is None:
         return False
-    fences = module.get("fences")
+    fences = tget(module, "fences")
     if not fences:
         return False
     for fence in fences:

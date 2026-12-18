@@ -51,6 +51,7 @@ from pyscriptc._irnode import (
     P_BOOL,
     P_NONE,
 )
+from pyscriptc.tacc import tacc, tget, thas
 
 # The JSON escape primitive is shared with the dict serializer: both byte
 # streams must spell strings identically.
@@ -203,7 +204,7 @@ def _write_class(write, cls: Any) -> None:
         first = False
         _write_str(write, key)
         write(b":")
-        value = cls[key]
+        value = tacc(cls, key)
         if key == "fields":
             _write_list(write, value, _write_field)
         elif key == "methods":
@@ -285,7 +286,7 @@ def _write_slot(write, slot: Any) -> None:
         first = False
         _write_str(write, key)
         write(b":")
-        value = slot[key]
+        value = tacc(slot, key)
         if key == "type":
             _write_type(write, value)
         elif key == "default":
@@ -311,7 +312,7 @@ def _write_env_slot(write, slot: Any) -> None:
         first = False
         _write_str(write, key)
         write(b":")
-        value = slot[key]
+        value = tacc(slot, key)
         if key == "type":
             _write_type(write, value)
         else:
@@ -361,8 +362,8 @@ def _fence_key(fence: Any) -> tuple:
     line = 0
     col = 0
     if isinstance(span, dict):
-        line = span.get("line") or 0
-        col = span.get("col") or 0
+        line = tget(span, "line") or 0
+        col = tget(span, "col") or 0
     return (code or "", message or "", function or "", line, col)
 
 
@@ -685,7 +686,7 @@ def _write_dict_node(write, node: dict) -> None:
     field order is the node id first, then the schema field order of the
     kind, then any extra keys the dict carries, in sorted order.
     """
-    kind = node.get("kind")
+    kind = tget(node, "kind")
     fields = _NODE_FIELDS.get(kind, ())
     write(b"{")
     _write_str(write, "kind")
@@ -693,19 +694,19 @@ def _write_dict_node(write, node: dict) -> None:
     _write_str(write, kind)
     extra = sorted(key for key in node if key != "kind" and key not in fields and key != "span")
     for field in fields:
-        if field not in node:
+        if not thas(node, field):
             continue
         write((',"' + field + '":').encode("ascii"))
         if field == "handlers":
             # The handler list owns the `codes` sort.
-            _write_list(write, node[field], _write_dict_handler)
+            _write_list(write, tacc(node, field), _write_dict_handler)
         else:
-            _write_dict_value(write, node[field])
+            _write_dict_value(write, tacc(node, field))
     for key in extra:
         write(b",")
         _write_str(write, key)
         write(b":")
-        _write_dict_value(write, node[key])
+        _write_dict_value(write, tacc(node, key))
     write(b"}")
 
 
@@ -713,7 +714,7 @@ def _write_dict_value(write, value: Any) -> None:
     """A value read out of a leftover dict node."""
     if value is None:
         write(b"null")
-    elif isinstance(value, dict) and "kind" in value:
+    elif isinstance(value, dict) and thas(value, "kind"):
         # A nested node: walk it in schema field order too.
         _write_dict_node(write, value)
     elif value is True:
@@ -828,7 +829,7 @@ def _write_dict_type(write, typ: dict) -> None:
         first = False
         _write_str(write, key)
         write(b":")
-        _write_dict_value(write, typ[key])
+        _write_dict_value(write, tacc(typ, key))
     write(b"}")
 
 
@@ -885,17 +886,17 @@ def _write_dict_handler(write, handler: Any) -> None:
     write(b"{")
     _write_str(write, "exc")
     write(b":")
-    _write_list(write, handler.get("exc") or [], _write_scalar)
+    _write_list(write, tget(handler, "exc") or [], _write_scalar)
     write(b',"body":')
-    _write_list(write, handler.get("body") or [], _write_node)
-    codes = handler.get("codes")
+    _write_list(write, tget(handler, "body") or [], _write_node)
+    codes = tget(handler, "codes")
     if codes is not None:
         write(b',"codes":')
         _write_list(write, sorted(codes), _write_scalar)
-    if handler.get("bare"):
+    if tget(handler, "bare"):
         write(b',"bare":true')
-    _write_type_text(write, "excslot", handler.get("excslot") or "")
-    _write_type_text(write, "bind", handler.get("bind") or "")
+    _write_type_text(write, "excslot", tget(handler, "excslot") or "")
+    _write_type_text(write, "bind", tget(handler, "bind") or "")
     write(b"}")
 
 

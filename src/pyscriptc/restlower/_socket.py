@@ -34,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _node_value,
     _t_leaf,
 )
+from pyscriptc.tacc import tset
 
 _SOCK = _class("Socket")
 _INT = _t_leaf("int")
@@ -149,7 +150,7 @@ def _socket_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         # comes after the accept that filled it: the accept call is bound
         # to a temp first, and the peer read rides the same order.
         conn_box = lo._temp("conn")
-        lo.locals[conn_box] = _SOCK
+        tset(lo.locals, conn_box, _SOCK)
         lo.prelude.append(
             _asg(conn_box, lo._abi_call("socket", "accept", [receiver], _SOCK, "ps_sock_accept", span), span)
         )

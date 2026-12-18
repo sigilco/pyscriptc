@@ -72,22 +72,23 @@ from pyscriptc.stdmore import (
     SYNTHETIC_EXCEPTION_PARENTS,
     SYNTHETIC_EXCEPTIONS,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, tget, thas, tmerge, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 def _const_str_node(value: str, span: dict[str, Any]) -> dict[str, Any]:
     """The const str node one dict-IR const spells."""
-    return node_to_dict(_ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span)))
+    return _ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span))
 
 
 def _const_int_node(value: int, span: dict[str, Any]) -> dict[str, Any]:
     """The const int node one dict-IR const spells."""
-    return node_to_dict(_ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span)))
+    return _ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span))
 
 
 def _return_node(value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The return statement node."""
-    return node_to_dict(_ir.return_stmt(dict_to_node(value), _mk_span(span)))
+    return _ir.return_stmt(dict_to_node(value), _mk_span(span))
 
 
 def _call_node(
@@ -97,16 +98,14 @@ def _call_node(
     span: dict[str, Any],
 ) -> dict[str, Any]:
     """The call node one dict-IR call spells."""
-    return node_to_dict(
-        _ir.call(
-            dict_to_node(callee),
-            [dict_to_node(arg) for arg in args],
-            _mk_type(typ),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+    return _ir.call(
+        dict_to_node(callee),
+        [dict_to_node(arg) for arg in args],
+        _mk_type(typ),
+        _mk_span(span),
+        "",
+        "",
+        -1,
     )
 
 
@@ -163,24 +162,24 @@ def _const_keyword_value(node: ast.expr) -> bool:
 
 def _attr_node(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The attribute read node."""
-    return node_to_dict(_ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span)))
+    return _ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span))
 
 
 def _setattr_node(obj: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The attribute write node."""
-    return node_to_dict(_ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span)))
+    return _ir.setattr_stmt(dict_to_node(obj), name, dict_to_node(value), _mk_span(span))
 
 
 def _binary_node(
     op: str, left: dict[str, Any], right: dict[str, Any], typ: dict[str, Any], span: dict[str, Any]
 ) -> dict[str, Any]:
     """The binary operation node."""
-    return node_to_dict(_ir.binary(op, dict_to_node(left), dict_to_node(right), _mk_type(typ), _mk_span(span)))
+    return _ir.binary(op, dict_to_node(left), dict_to_node(right), _mk_type(typ), _mk_span(span))
 
 
 def _expr_stmt_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The expression statement node."""
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _setter_method_name(prop: str) -> str:
@@ -195,7 +194,7 @@ def _setter_method_name(prop: str) -> str:
 
 def _type_rt(typ: dict[str, Any]) -> dict[str, Any]:
     """The exact type dict one dict-IR type spells, through the T record."""
-    return node_to_dict(dict_to_type(typ))
+    return dict_to_type(typ)
 
 
 def _leaf_type(kind: str) -> dict[str, Any]:
@@ -216,8 +215,8 @@ def _class_type(name: str) -> dict[str, Any]:
 def _param_row(name: str, typ: dict[str, Any]) -> dict[str, Any]:
     """The `{name, type}` parameter row one lowered parameter spells."""
     row: dict[str, Any] = {}
-    row["name"] = name
-    row["type"] = _type_rt(typ)
+    tset(row, "name", name)
+    tset(row, "type", _type_rt(typ))
     return row
 
 
@@ -233,7 +232,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
 
 def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     """The kind tag of a type record that may carry none."""
-    if "kind" not in typ:
+    if not thas(typ, "kind"):
         return None
     return _type_kind(typ)
 
@@ -245,7 +244,7 @@ def _node_kind(node: dict[str, Any]) -> str:
 
 def _maybe_node_kind(node: dict[str, Any] | None) -> str | None:
     """The kind tag of an IR node record that may carry none."""
-    if node is None or "kind" not in node:
+    if node is None or not thas(node, "kind"):
         return None
     return _node_kind(node)
 
@@ -257,7 +256,7 @@ def _record_kind(record: dict[str, Any]) -> str:
     node and has no typed record, so its tag stays a plain dict read, in
     one place.
     """
-    kind: str = record["kind"]
+    kind: str = tacc(record, "kind")
     return kind
 
 
@@ -289,7 +288,7 @@ DEFAULT_MARKERS = frozenset({"tuple-default", "factory-default", "field-const-de
 
 def _default_kind(default: dict[str, Any]) -> str:
     """The kind tag of a default value: an IR node or a default marker."""
-    kind = default.get("kind")
+    kind = tget(default, "kind")
     if kind in DEFAULT_MARKERS:
         return str(kind)
     return _node_kind(default)
@@ -321,9 +320,9 @@ def _tuple_default(elems: list[dict[str, Any]], typ: dict[str, Any]) -> dict[str
     elements, so the record stays a plain dict.
     """
     row: dict[str, Any] = {}
-    row["kind"] = "tuple-default"
-    row["elems"] = elems
-    row["type"] = typ
+    tset(row, "kind", "tuple-default")
+    tset(row, "elems", elems)
+    tset(row, "type", typ)
     return row
 
 
@@ -333,8 +332,8 @@ def _bare_leaf(kind: str) -> dict[str, Any]:
     The `bare` bit has no typed `T` slot, so the record stays a plain dict.
     """
     row: dict[str, Any] = {}
-    row["kind"] = kind
-    row["bare"] = True
+    tset(row, "kind", kind)
+    tset(row, "bare", True)
     return row
 
 
@@ -407,26 +406,26 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         fences: list[Fence],
         module: str | None = None,
     ) -> None:
-        name = str(item["name"])
-        if name in self.classes and not self.classes[name].get("imported"):
+        name = str(tacc(item, "name"))
+        if name in self.classes and not tget(self.classes[name], "imported"):
             fences.append(Fence("PS2002", f"{local} is already bound", span_of(stmt, self.filename), None))
             return
-        if item.get("island") or "info" not in item:
+        if tget(item, "island") or not thas(item, "info"):
             # An island class row carries no shape (the defining module plans
             # the body for its own island floor), so there is nothing to
             # install here; the call site fences it on its own.
             return
-        info = copy.deepcopy(item["info"])
-        info["imported"] = True
+        info = copy.deepcopy(tacc(item, "info"))
+        tset(info, "imported", True)
         # The export table carries the MRO list and the primary-base spine
         # (issue #732): a consumer that subclasses this class resolves an
         # inherited method's owner through them. The table stores the spine
         # as a list (the export rows are plain data), so it becomes a set
         # here, the shape the class records carry.
-        if "chain" in info and isinstance(info["chain"], list):
-            info["chain"] = set(info["chain"])
-        self.classes[name] = info
-        self.class_aliases[local] = name
+        if thas(info, "chain") and isinstance(tacc(info, "chain"), list):
+            tset(info, "chain", set(tacc(info, "chain")))
+        tset(self.classes, name, info)
+        tset(self.class_aliases, local, name)
         self.known_classes.add(local)
         self.known_classes.add(name)
         self.declared.add(local)
@@ -438,7 +437,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # program never spells) still needs that class's shape, or the
         # dunder dispatch on the result fences. The install recurses: the
         # method's own signatures may name further classes.
-        for method_sig in info.get("methods", {}).values():
+        for method_sig in tget(info, "methods", {}).values():
             self._install_signature_classes(module, method_sig[0], stmt, fences)
             self._install_signature_classes(module, [method_sig[1]], stmt, fences)
         # The same reachability for field types (issue #1926): the consumer's
@@ -448,9 +447,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # self.classes before the walk, so a pair of mutually typed fields
         # terminates.
         field_types: list[dict[str, Any]] = []
-        for row in info.get("fields", []):
-            if isinstance(row, dict) and isinstance(row.get("type"), dict):
-                field_types.append(row["type"])
+        for row in tget(info, "fields", []):
+            if isinstance(row, dict) and isinstance(tget(row, "type"), dict):
+                field_types.append(tacc(row, "type"))
         self._install_signature_classes(module, field_types, stmt, fences)
 
     def _install_signature_classes(
@@ -479,11 +478,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 # container spellings - list/set elem, dict key and value,
                 # the optional's elem.
                 for nested_key in ("elem", "key", "value"):
-                    nested = typ.get(nested_key)
+                    nested = tget(typ, nested_key)
                     if isinstance(nested, dict):
                         worklist.append(nested)
                 continue
-            name = str(typ["name"])
+            name = str(tacc(typ, "name"))
             if name in self.classes:
                 continue
             if module is None:
@@ -504,53 +503,66 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         way `_install_return_class` does for a generator function's frame
         (issue #441).
         """
-        methods = info.get("methods")
+        methods = tget(info, "methods")
         if not isinstance(methods, dict):
             return
         for _mname, sig in methods.items():
             if not isinstance(sig, (list, tuple)) or len(sig) != 2:
                 continue
             ret = sig[1]
-            if not isinstance(ret, dict) or ret.get("kind") != "class":
+            if not isinstance(ret, dict) or tget(ret, "kind") != "class":
                 continue
-            frame = str(ret.get("name", ""))
+            frame = str(tget(ret, "name", ""))
             if not frame.startswith(("gen.", "cm.")) or frame in self.classes:
                 continue
             item = self._export_lookup(module, frame)
-            if item is None or item.get("kind") != "class" or item.get("island"):
+            if item is None or tget(item, "kind") != "class" or tget(item, "island"):
                 continue
             self._install_class_export(frame, item, stmt, fences, module)
 
     def _install_synthetics(self, class_nodes: list[ast.ClassDef], fences: list[Fence]) -> None:
         self.synthetics.update(ALWAYS_CLASSES)
         specs: dict[str, list[dict[str, Any]]] = {}
-        if "Pattern" in self.synthetics:
-            specs["Pattern"] = [
-                {"name": "pattern", "type": _leaf_type("str")},
-                {"name": "flags", "type": _leaf_type("int")},
-            ]
-        if "Match" in self.synthetics:
+        if thas(self.synthetics, "Pattern"):
+            tset(
+                specs,
+                "Pattern",
+                [
+                    {"name": "pattern", "type": _leaf_type("str")},
+                    {"name": "flags", "type": _leaf_type("int")},
+                ],
+            )
+        if thas(self.synthetics, "Match"):
             # %cls.Match layout mirrors the runtime PsMatch: the subject
             # text plus a flat i64 span list, -1 for groups that did not take part.
-            specs["Match"] = [
-                {"name": "_text", "type": _leaf_type("str")},
-                {"name": "_spans", "type": _list_type(_leaf_type("int"))},
-            ]
-        if "SplitResult" in self.synthetics:
-            specs["SplitResult"] = [
-                {"name": name, "type": _leaf_type("str")} for name in ("scheme", "netloc", "path", "query", "fragment")
-            ]
-        if "HTTPError" in self.synthetics:
-            specs["HTTPError"] = _field_rows(CLASS_FIELDS["HTTPError"])
-        if "URLError" in self.synthetics:
-            specs["URLError"] = _field_rows(CLASS_FIELDS["URLError"])
+            tset(
+                specs,
+                "Match",
+                [
+                    {"name": "_text", "type": _leaf_type("str")},
+                    {"name": "_spans", "type": _list_type(_leaf_type("int"))},
+                ],
+            )
+        if thas(self.synthetics, "SplitResult"):
+            tset(
+                specs,
+                "SplitResult",
+                [
+                    {"name": name, "type": _leaf_type("str")}
+                    for name in ("scheme", "netloc", "path", "query", "fragment")
+                ],
+            )
+        if thas(self.synthetics, "HTTPError"):
+            tset(specs, "HTTPError", _field_rows(tacc(CLASS_FIELDS, "HTTPError")))
+        if thas(self.synthetics, "URLError"):
+            tset(specs, "URLError", _field_rows(tacc(CLASS_FIELDS, "URLError")))
         for name in sorted(self.synthetics):
             if name in CLASS_FIELDS:
-                specs[name] = _field_rows(CLASS_FIELDS[name])
+                tset(specs, name, _field_rows(CLASS_FIELDS[name]))
         user_names = {node.name for node in class_nodes}
         for name, fields in specs.items():
             existing = self.classes.get(name)
-            if existing is not None and existing.get("synthetic"):
+            if existing is not None and tget(existing, "synthetic"):
                 # The argparse handlers can declare their classes while the
                 # entry is split, before this pass runs; the same class twice
                 # is a re-install, not a clash.
@@ -580,27 +592,27 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if name in SYNTHETIC_EXCEPTIONS:
                 # The runtime registers the class so `except HTTPError`
                 # matches through the OSError chain like CPython's.
-                record["exception"] = True
-                record["exc_code"] = self.exc_n
+                tset(record, "exception", True)
+                tset(record, "exc_code", self.exc_n)
                 self.exc_n += 1
-                record["exc_parent"] = SYNTHETIC_EXCEPTIONS[name]
+                tset(record, "exc_parent", SYNTHETIC_EXCEPTIONS[name])
             elif name in SYNTHETIC_EXCEPTION_PARENTS:
                 # The same registration with an explicit parent: CPython's
                 # subprocess.TimeoutExpired derives from SubprocessError (a
                 # plain Exception), so `except TimeoutError` must not match
                 # it (issue #1223).
-                record["exception"] = True
-                record["exc_code"] = self.exc_n
+                tset(record, "exception", True)
+                tset(record, "exc_code", self.exc_n)
                 self.exc_n += 1
-                record["exc_parent"] = SYNTHETIC_EXCEPTION_PARENTS[name]
+                tset(record, "exc_parent", SYNTHETIC_EXCEPTION_PARENTS[name])
             elif name in RESERVED_CODE_EXCEPTIONS:
                 # A reserved-code exception (queue.Empty): the code is fixed
                 # at the top of the i32 space, so user codes never shift and
                 # the runtime needs no registration.
-                record["exception"] = True
-                record["exc_code"] = RESERVED_CODE_EXCEPTIONS[name]
-                record["exc_parent"] = 7
-            self.classes[name] = record
+                tset(record, "exception", True)
+                tset(record, "exc_code", RESERVED_CODE_EXCEPTIONS[name])
+                tset(record, "exc_parent", 7)
+            tset(self.classes, name, record)
 
     def _lower_initsub_hooks(self, class_nodes: list[ast.ClassDef], fences: list[Fence]) -> None:
         """Emit the `__init_subclass__` call of every class statement (issue #1709).
@@ -627,14 +639,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             span = span_of(node, self.filename)
             owner = None
             sig = None
-            for ancestor in info.get("mro", [node.name])[1:]:
+            for ancestor in tget(info, "mro", [node.name])[1:]:
                 ainfo = self.classes.get(ancestor)
                 if ainfo is None:
                     continue
-                owns_hook = ainfo.get("method_owner", {}).get("__init_subclass__") == ancestor
-                if owns_hook and "__init_subclass__" in ainfo.get("methods", {}):
+                owns_hook = tget(tget(ainfo, "method_owner", {}), "__init_subclass__") == ancestor
+                if owns_hook and thas(tget(ainfo, "methods", {}), "__init_subclass__"):
                     owner = ancestor
-                    sig = ainfo["methods"]["__init_subclass__"]
+                    sig = tacc(tacc(ainfo, "methods"), "__init_subclass__")
                     break
             kws = list(self.initsub_class_keywords.get(node.name, []))
             if owner is None or sig is None:
@@ -709,7 +721,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         would answer the unboxed literal — the regression of
         `v: object = 5`, whose constructor then rejected its own default.
         """
-        if typ.get("kind") not in ("int", "str", "float", "bool", "bytes"):
+        if tget(typ, "kind") not in ("int", "str", "float", "bool", "bytes"):
             return None
         value = evaluate_ast(node, self._resolve_module_constant)
         if value is MISSING:
@@ -746,7 +758,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
 
     def _is_tuple_annotation(self, typ: dict[str, Any]) -> bool:
         """Whether the annotation names a fixed-shape tuple class."""
-        return _maybe_type_kind(typ) == "class" and bool(self.classes.get(typ["name"], {}).get("tuple"))
+        return _maybe_type_kind(typ) == "class" and bool(tget(self.classes.get(tacc(typ, "name"), {}), "tuple"))
 
     def _tuple_field_default(self, node: ast.expr, typ: dict[str, Any], stmt: ast.AnnAssign) -> dict[str, Any]:
         """Lower a fixed-shape tuple default into the tuple-default marker.
@@ -756,13 +768,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         elements into a fresh record, the same rule the function default
         follows.
         """
-        field_rows = self.classes[typ["name"]]["fields"]
+        field_rows = tacc(self.classes[tacc(typ, "name")], "fields")
         if not isinstance(node, ast.Tuple) or len(node.elts) != len(field_rows):
             self.fail(stmt, "PS2002", "a tuple default must match the annotation's shape")
         elems = []
         for elt, frow in zip(node.elts, field_rows, strict=True):
-            ev = self._expr(elt, frow["type"])
-            self._expect(elt, ev["type"], frow["type"], stmt.target.id)
+            ev = self._expr(elt, tacc(frow, "type"))
+            self._expect(elt, tacc(ev, "type"), tacc(frow, "type"), stmt.target.id)
             if _node_kind(ev) != "const":
                 self.fail(elt, "PS2002", "a tuple default element must be a constant")
             elems.append(ev)
@@ -778,7 +790,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         follows: a constant, an `Optional` that takes `None`, or a
         fixed-shape tuple whose elements are constants.
         """
-        node = marker.get("default_ast")
+        node = tget(marker, "default_ast")
         if node is None:
             # `field(init=False)` with no default (issue #452): CPython
             # leaves the field unset, so the read raises `AttributeError`.
@@ -788,7 +800,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         assert isinstance(node, ast.expr)
         if self._is_tuple_annotation(typ):
             return self._tuple_field_default(node, typ, stmt)
-        value = self._expr(node, None if typ.get("optional") else typ)
+        value = self._expr(node, None if tget(typ, "optional") else typ)
         if _node_kind(value) != "const":
             self.fail(node, "PS2002", "a field default must be a constant")
         return value
@@ -804,9 +816,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         name = container_factory(marker)
         if name is None:
             return
-        if name == "list" and _type_kind(typ) == "list" and not typ.get("set") and typ.get("elem") is not None:
+        if name == "list" and _type_kind(typ) == "list" and not tget(typ, "set") and tget(typ, "elem") is not None:
             return
-        if name == "set" and _type_kind(typ) == "list" and typ.get("set") and typ.get("elem") is not None:
+        if name == "set" and _type_kind(typ) == "list" and tget(typ, "set") and tget(typ, "elem") is not None:
             return
         if name == "dict" and _type_kind(typ) == "dict":
             return
@@ -900,33 +912,33 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # Only a dataclass base lowers: a plain class base would mix
             # the two constructor shapes, and the base's own `__init__` is
             # not the dataclass one.
-            base_info = self.classes.get(str(base["name"]))
-            if base_info is None or base_info.get("generated_init") != "dataclass":
+            base_info = self.classes.get(str(tacc(base, "name")))
+            if base_info is None or tget(base_info, "generated_init") != "dataclass":
                 self.fail(node, "PS2002", "a dataclass base is not lowered")
         if base is not None and _base_kind(base) == "enum":
-            parent = str(base.get("parent", ""))
+            parent = str(tget(base, "parent", ""))
             if parent:
                 self.enum_parent_of[node.name] = parent
-                self.enum_base_members[node.name] = dict(self.classes.get(parent, {}).get("members", {}))
-            self._collect_enum(node, str(base["name"]))
+                self.enum_base_members[node.name] = dict(tget(self.classes.get(parent, {}), "members", {}))
+            self._collect_enum(node, str(tacc(base, "name")))
             return
         self.declared.add(node.name)
-        parent_name = base["name"] if base is not None else None
+        parent_name = tacc(base, "name") if base is not None else None
         parent = self.classes.get(parent_name) if parent_name and base and _base_kind(base) == "class" else None
-        inherited = list(parent["fields"]) if parent is not None else []
-        inherited_types = {field["name"]: field["type"] for field in inherited}
+        inherited = list(tacc(parent, "fields")) if parent is not None else []
+        inherited_types = {tacc(field, "name"): tacc(field, "type") for field in inherited}
         # Extra bases contribute the fields the earlier bases do not already
         # name: the primary base's layout stays a literal prefix, which is what
         # shared parent methods GEP against.
         for extra in bases[1:]:
-            for field in self.classes[extra["name"]]["fields"]:
-                prior = inherited_types.get(field["name"])
+            for field in tacc(self.classes[tacc(extra, "name")], "fields"):
+                prior = inherited_types.get(tacc(field, "name"))
                 if prior is not None:
-                    if not types_equal(prior, field["type"]):
-                        self.fail(node, "PS2002", f"base field {field['name']} has conflicting types")
+                    if not types_equal(prior, tacc(field, "type")):
+                        self.fail(node, "PS2002", f"base field {tacc(field, 'name')} has conflicting types")
                     continue
                 inherited.append(field)
-                inherited_types[field["name"]] = field["type"]
+                inherited_types[tacc(field, "name")] = tacc(field, "type")
         mro, chain = self._mro_chain(node, bases)
         fields: list[dict[str, Any]] = []
         methods: list[tuple[ast.FunctionDef, str]] = []
@@ -939,7 +951,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # follows.
         class_constants: dict[str, dict[str, Any]] = {}
         for ancestor in reversed(mro[1:]):
-            ancestor_constants = self.classes.get(ancestor, {}).get("constants")
+            ancestor_constants = tget(self.classes.get(ancestor, {}), "constants")
             if ancestor_constants:
                 class_constants.update(ancestor_constants)
         # The annotated types of the class body's constant attributes
@@ -950,7 +962,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # instance field shadows the class attribute (issue #444).
         const_types: dict[str, dict[str, Any]] = {}
         for ancestor in reversed(mro[1:]):
-            ancestor_types = self.classes.get(ancestor, {}).get("const_types")
+            ancestor_types = tget(self.classes.get(ancestor, {}), "const_types")
             if ancestor_types:
                 const_types.update(ancestor_types)
         # Class-body assignments with a runtime value (`x = f()`, a
@@ -1006,8 +1018,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     truthy = _const_truthy(self._module_fold(stmt.test))
                     if (
                         truthy is None
-                        and "TYPE_CHECKING" not in class_constants
-                        and "TYPE_CHECKING" not in runtime_bound
+                        and not thas(class_constants, "TYPE_CHECKING")
+                        and not thas(runtime_bound, "TYPE_CHECKING")
                     ):
                         if _type_checking_guard(stmt.test):
                             truthy = False
@@ -1073,7 +1085,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             # dataclass, so the call keeps its fence.
                             self.fail(stmt.value, "PS2002", "dataclasses.field lowers on a @dataclass only")
                         const = self._module_fold(stmt.value)
-                        if const is None or const.get("kind") not in {"const", "tuple-const"}:
+                        if const is None or tget(const, "kind") not in {"const", "tuple-const"}:
                             typ = self._annotation(stmt.annotation)
                             if _type_kind(typ) not in {"str", "int", "list", "dict", "dynval"}:
                                 self.fail(stmt, "PS1204", "class fields are declared with an annotation and no value")
@@ -1096,7 +1108,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             runtime_attrs.append((stmt.target.id, stmt))
                             seen.add(stmt.target.id)
                             continue
-                        if const.get("kind") == "tuple-const":
+                        if tget(const, "kind") == "tuple-const":
                             # A fixed-shape tuple constant (issue #444): the
                             # class attribute holds the tuple, and the
                             # annotation must name the same shape.
@@ -1105,17 +1117,21 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 # value still has to match it (an `int`
                                 # annotation over a tuple is the type
                                 # mismatch the fence names).
-                                self._expect(stmt, const["type"], typ, stmt.target.id)
+                                self._expect(stmt, tacc(const, "type"), typ, stmt.target.id)
                                 self.fail(stmt, "PS1204", "class fields are declared with an annotation and no value")
-                            if len(const["elems"]) != len(self.classes[typ["name"]]["fields"]):
+                            if len(tacc(const, "elems")) != len(tacc(self.classes[tacc(typ, "name")], "fields")):
                                 self.fail(stmt, "PS2002", "a tuple default must match the annotation's shape")
-                            for elem, frow in zip(const["elems"], self.classes[typ["name"]]["fields"], strict=True):
-                                self._expect(stmt, elem["type"], frow["type"], stmt.target.id)
-                        elif typ.get("optional"):
-                            if _type_kind(const["type"]) != "none" and not types_equal(const["type"], typ["elem"]):
+                            for elem, frow in zip(
+                                tacc(const, "elems"), tacc(self.classes[tacc(typ, "name")], "fields"), strict=True
+                            ):
+                                self._expect(stmt, tacc(elem, "type"), tacc(frow, "type"), stmt.target.id)
+                        elif tget(typ, "optional"):
+                            if _type_kind(tacc(const, "type")) != "none" and not types_equal(
+                                tacc(const, "type"), tacc(typ, "elem")
+                            ):
                                 self.fail(stmt, "PS1003", f"{stmt.target.id} default is not {_show(typ)}")
                         else:
-                            self._expect(stmt, const["type"], typ, stmt.target.id)
+                            self._expect(stmt, tacc(const, "type"), typ, stmt.target.id)
                         class_constants[stmt.target.id] = const
                         const_types[stmt.target.id] = typ
                         continue
@@ -1134,14 +1150,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # entry for the validation generator's membership
                         # check (issue #1666), the same seam the annotated
                         # metadata rides.
-                        field["literal"] = literal
+                        tset(field, "literal", literal)
                     annotated = self._annotated_metadata(stmt.annotation)
                     if annotated:
                         # Validation constraints ride the annotation (epic
                         # 1659, slice 1): the type erases them, so the
                         # statically analyzable metadata survives on the IR
                         # field entry for the validation generator.
-                        field["annotated"] = annotated
+                        tset(field, "annotated", annotated)
 
                     if stmt.value is not None:
                         saved_prelude = self.prelude
@@ -1168,12 +1184,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 # `__eq__` or the constructor.
                                 for flag_name in ("repr", "compare", "init"):
                                     if flag_name in default:
-                                        field[flag_name] = bool(default[flag_name])
+                                        tset(field, flag_name, bool(default[flag_name]))
                                 if _record_kind(default) == "field-const-default":
                                     default = self._field_const_default(default, typ, stmt)
                             elif self._is_tuple_annotation(typ):
                                 default = self._tuple_field_default(stmt.value, typ, stmt)
-                            elif typ.get("kind") == "list" and isinstance(stmt.value, ast.Tuple):
+                            elif tget(typ, "kind") == "list" and isinstance(stmt.value, ast.Tuple):
                                 # A variadic-tuple default (issue #2007):
                                 # `tuple[X, ...] = ()`. The annotation
                                 # carries the list representation, and the
@@ -1184,8 +1200,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 # one instance's append into every other.
                                 elems = []
                                 for elt in stmt.value.elts:
-                                    ev = self._expr(elt, typ["elem"])
-                                    self._expect(elt, ev["type"], typ["elem"], stmt.target.id)
+                                    ev = self._expr(elt, tacc(typ, "elem"))
+                                    self._expect(elt, tacc(ev, "type"), tacc(typ, "elem"), stmt.target.id)
                                     if _node_kind(ev) != "const":
                                         self.fail(elt, "PS2002", "a tuple default element must be a constant")
                                     elems.append(ev)
@@ -1193,7 +1209,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             else:
                                 default = self._fold_field_default(stmt.value, typ)
                                 if default is None:
-                                    default = self._expr(stmt.value, None if typ.get("optional") else typ)
+                                    default = self._expr(stmt.value, None if tget(typ, "optional") else typ)
                         finally:
                             self.prelude = saved_prelude
                         if _record_kind(default) == "factory-default":
@@ -1201,7 +1217,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             # factory's value per construction, so the
                             # annotation drives the factory's result type.
                             self._check_factory_default(stmt, default, typ)
-                            field["factory"] = default
+                            tset(field, "factory", default)
                         elif _type_kind(typ) == "dynval":
                             # A dynval field default (issue #1226): the value
                             # boxes into the tagged cell, so the default is
@@ -1218,18 +1234,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                             const_types[stmt.target.id] = typ
                         elif _default_kind(default) not in {"const", "tuple-default"}:
                             self.fail(stmt, "PS2002", "a dataclass default must be a constant")
-                        elif typ.get("optional"):
-                            if _type_kind(default["type"]) != "none" and not types_equal(default["type"], typ["elem"]):
+                        elif tget(typ, "optional"):
+                            if _type_kind(tacc(default, "type")) != "none" and not types_equal(
+                                tacc(default, "type"), tacc(typ, "elem")
+                            ):
                                 self.fail(stmt, "PS1003", f"{stmt.target.id} default is not {_show(typ)}")
-                            field["optdefault"] = True
+                            tset(field, "optdefault", True)
                         elif _default_kind(default) != "tuple-default":
-                            self._expect(stmt, default["type"], typ, stmt.target.id)
+                            self._expect(stmt, tacc(default, "type"), typ, stmt.target.id)
                         if _record_kind(default) != "factory-default":
-                            field["default"] = default
+                            tset(field, "default", default)
                         seen_default = True
                     elif seen_default:
                         self.fail(stmt, "PS2002", "a non-default field follows a default")
-                    elif any(("default" in base_field or "factory" in base_field) for base_field in inherited):
+                    elif any((thas(base_field, "default") or thas(base_field, "factory")) for base_field in inherited):
                         # The dataclass base (issue #452): CPython's rule
                         # spans base and child, so a required child field
                         # after a defaulted base field is the same
@@ -1241,11 +1259,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 if isinstance(stmt, ast.FunctionDef) or (isinstance(stmt, ast.AsyncFunctionDef) and coro.enabled()):
                     decos = {self._erased_deco_name(d) for d in stmt.decorator_list}
                     decos.discard(None)
-                    if "overload" in decos:
+                    if thas(decos, "overload"):
                         # typing.overload declares the shape; only the final
                         # undecorated implementation lowers.
                         continue
-                    if (protocol or "abstractmethod" in decos) and self._declaration_only(stmt):
+                    if (protocol or thas(decos, "abstractmethod")) and self._declaration_only(stmt):
                         # `def f(self) -> T: ...` on a Protocol or an
                         # abstractmethod declares the method; there is no
                         # body to emit and no runtime check to honor.
@@ -1330,7 +1348,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # class-body assignment of it has no slot protocol.
                         self.fail(stmt, "PS2002", f"duplicate field {stmt.targets[0].id}")
                     const = self._module_fold(stmt.value)
-                    if const is not None and const.get("kind") == "const":
+                    if const is not None and tget(const, "kind") == "const":
                         class_constants[stmt.targets[0].id] = const
                         # The constant rebind is the newest binding: reads
                         # after it fold again, even when the name was a
@@ -1405,9 +1423,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             ancestor_info = self.classes.get(ancestor)
             if ancestor_info is None:
                 continue
-            ancestor_mro = ancestor_info.get("mro", [ancestor])
-            for mname, sig in ancestor_info["methods"].items():
-                owner = ancestor_info["method_owner"].get(mname)
+            ancestor_mro = tget(ancestor_info, "mro", [ancestor])
+            for mname, sig in tacc(ancestor_info, "methods").items():
+                owner = tacc(ancestor_info, "method_owner").get(mname)
                 if mname in method_sigs:
                     continue
                 if owner != ancestor and owner not in ancestor_mro:
@@ -1420,18 +1438,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # `__eq__`/`__repr__` keeps it (the MRO loop skips the
                     # names the child defines).
                     continue
-                if sig[0] and sig[0][0]["name"] == "self":
+                if sig[0] and tacc(sig[0][0], "name") == "self":
                     sig = ([_self_param(node.name), *sig[0][1:]], sig[1])
-                method_sigs[mname] = sig
-                kinds[mname] = ancestor_info["method_kind"].get(mname, "method")
-                owners[mname] = owner if owner is not None else ancestor
+                tset(method_sigs, mname, sig)
+                tset(kinds, mname, tacc(ancestor_info, "method_kind").get(mname, "method"))
+                tset(owners, mname, owner if owner is not None else ancestor)
             # The setters follow the same MRO rule: the earliest ancestor
             # that defined a setter for a name owns the write path.
-            for sname, sig in ancestor_info.get("setters", {}).items():
+            for sname, sig in tget(ancestor_info, "setters", {}).items():
                 if sname in setter_sigs:
                     continue
-                setter_sigs[sname] = sig
-                setter_owners[sname] = ancestor_info.get("setter_owner", {}).get(sname, ancestor)
+                tset(setter_sigs, sname, sig)
+                tset(setter_owners, sname, tget(ancestor_info, "setter_owner", {}).get(sname, ancestor))
         wrote_init = False
         # A field fence leaves the field set unknown; a method signature fence
         # only drops that one method. Count each kind so the catalog pass can
@@ -1514,8 +1532,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 fields.extend(
                     self._init_fields(
                         init_fn,
-                        method_sigs.get("__init__"),
-                        {field["name"] for field in fields} | set(inherited_types),
+                        tget(method_sigs, "__init__"),
+                        {tacc(field, "name") for field in fields} | set(inherited_types),
                         const_types,
                     )
                 )
@@ -1530,7 +1548,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             fields.extend(
                 self._method_const_fields(
                     method,
-                    {field["name"] for field in fields} | set(inherited_types),
+                    {tacc(field, "name") for field in fields} | set(inherited_types),
                     const_types,
                 )
             )
@@ -1561,8 +1579,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         seed_init = (
             deco != "dataclass"
             and not wrote_init
-            and "__init__" not in method_sigs
-            and any(field["name"] in class_constants for field in fields)
+            and not thas(method_sigs, "__init__")
+            and any(tacc(field, "name") in class_constants for field in fields)
         )
         if seed_init:
             # The class body spells a constant attribute and a method
@@ -1570,9 +1588,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # write, the CPython class-attribute fallback. The class has
             # no written `__init__`, so the seeding one is synthesized
             # (issue #444).
-            method_sigs["__init__"] = ([_self_param(node.name)], _leaf_type("none"))
-            kinds["__init__"] = "method"
-            owners["__init__"] = node.name
+            tset(method_sigs, "__init__", ([_self_param(node.name)], _leaf_type("none")))
+            tset(kinds, "__init__", "method")
+            tset(owners, "__init__", node.name)
             generated = "const-seed"
         if deco == "dataclass":
             if wrote_init:
@@ -1591,35 +1609,35 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             params = [_self_param(node.name)]
             init_excluded: list[dict[str, Any]] = []
             for field in all_fields:
-                if field.get("init") is False:
+                if tget(field, "init") is False:
                     # `field(init=False)` (issue #452): the field is not a
                     # constructor parameter. CPython's generated `__init__`
                     # writes the field's default (or calls the factory) and
                     # takes no argument for it.
                     init_excluded.append(field)
                     continue
-                param: dict[str, Any] = {"name": field["name"], "type": field["type"]}
-                if "default" in field:
-                    param["default"] = field["default"]
-                    if field.get("optdefault"):
-                        param["optdefault"] = True
-                if "factory" in field:
+                param: dict[str, Any] = {"name": tacc(field, "name"), "type": tacc(field, "type")}
+                if thas(field, "default"):
+                    tset(param, "default", tacc(field, "default"))
+                    if tget(field, "optdefault"):
+                        tset(param, "optdefault", True)
+                if thas(field, "factory"):
                     # The per-instance default (issue #1279): the
                     # construction site that omits the argument calls the
                     # factory, so every instance gets its own value.
-                    param["factory"] = field["factory"]
+                    tset(param, "factory", tacc(field, "factory"))
                 params.append(param)
-            method_sigs["__init__"] = (params, _leaf_type("none"))
-            kinds["__init__"] = "method"
-            owners["__init__"] = node.name
+            tset(method_sigs, "__init__", (params, _leaf_type("none")))
+            tset(kinds, "__init__", "method")
+            tset(owners, "__init__", node.name)
             generated = "dataclass"
             if (
-                "__eq__" not in method_sigs
+                not thas(method_sigs, "__eq__")
                 and all_fields
                 and all(
-                    self._eq_comparable_field(field["type"], current=node.name)
+                    self._eq_comparable_field(tacc(field, "type"), current=node.name)
                     for field in all_fields
-                    if field.get("compare", True)
+                    if tget(field, "compare", True)
                 )
             ):
                 # The dataclass `__eq__` (issue #1279): CPython synthesizes
@@ -1633,14 +1651,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     _self_param(node.name),
                     {"name": "other", "type": _class_type(node.name)},
                 ]
-                method_sigs["__eq__"] = (eq_params, _leaf_type("bool"))
-                kinds["__eq__"] = "method"
-                owners["__eq__"] = node.name
+                tset(method_sigs, "__eq__", (eq_params, _leaf_type("bool")))
+                tset(kinds, "__eq__", "method")
+                tset(owners, "__eq__", node.name)
                 generated_eq = True
-        elif not wrote_init and "__init__" in method_sigs and not seed_init:
+        elif not wrote_init and thas(method_sigs, "__init__") and not seed_init:
             if fields:
                 self.fail(node, "PS1001", f"{node.name} needs __init__")
-            init_owner = owners["__init__"]
+            init_owner = tacc(owners, "__init__")
             if init_owner in chain:
                 # The primary chain shares the emitted init: cls.{C}.__init__
                 # is a trampoline to the first class in the MRO that emits it.
@@ -1649,17 +1667,21 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     xinfo = self.classes.get(name)
                     if xinfo is None:
                         continue
-                    if "__init__" in xinfo["methods"] and (
-                        name == init_owner or init_owner not in xinfo.get("chain", {name})
+                    if thas(tacc(xinfo, "methods"), "__init__") and (
+                        name == init_owner or not thas(tget(xinfo, "chain", {name}), init_owner)
                     ):
                         init_target = name
                         break
-                method_sigs["__init__"] = (
-                    [_self_param(node.name), *method_sigs["__init__"][0][1:]],
-                    _leaf_type("none"),
+                tset(
+                    method_sigs,
+                    "__init__",
+                    (
+                        [_self_param(node.name), *tacc(method_sigs, "__init__")[0][1:]],
+                        _leaf_type("none"),
+                    ),
                 )
-                kinds["__init__"] = "method"
-                owners["__init__"] = node.name
+                tset(kinds, "__init__", "method")
+                tset(owners, "__init__", node.name)
                 generated = "forward"
             # Otherwise the secondary base's init is monomorphized at emit
             # time: the definer's FunctionDef is re-lowered as cls.{C}.__init__
@@ -1671,10 +1693,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # A field default is also the class attribute CPython leaves
             # behind, so `C.x` reads it like any other class constant.
             for field in fields:
-                default = field.get("default")
-                if default is not None and default.get("kind") == "const":
-                    class_constants[field["name"]] = default
-        exception = bool(base and (_base_kind(base) == "exception" or (parent and parent.get("exception"))))
+                default = tget(field, "default")
+                if default is not None and tget(default, "kind") == "const":
+                    class_constants[tacc(field, "name")] = default
+        exception = bool(base and (_base_kind(base) == "exception" or (parent and tget(parent, "exception"))))
         info: dict[str, Any] = {
             "fields": [*inherited, *fields, *hidden_fields],
             "own_fields": fields,
@@ -1697,29 +1719,29 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # The cached properties of this class (issue #440): the read
             # site calls the synthesized accessor, and the accessor owns
             # the one-shot compute.
-            info["cached_props"] = cached_props
+            tset(info, "cached_props", cached_props)
         if generated is not None:
-            info["generated_init"] = generated
-            info["init_target"] = init_target
+            tset(info, "generated_init", generated)
+            tset(info, "init_target", init_target)
         if generated_eq:
-            info["generated_eq"] = True
+            tset(info, "generated_eq", True)
         if exception:
-            info["exception"] = True
-            info["exc_code"] = self.exc_n
+            tset(info, "exception", True)
+            tset(info, "exc_code", self.exc_n)
             self.exc_n += 1
             # The parent code lets the runtime walk the same parent chain the
             # builtins use, so a user class matches `except Exception` and
             # `except <its builtin base>` without a precomputed code list.
-            info["exc_parent"] = self._exception_parent_code(base, parent_name)
+            tset(info, "exc_parent", self._exception_parent_code(base, parent_name))
         if type_params:
-            info["typevars"] = type_params
+            tset(info, "typevars", type_params)
         if protocol:
-            info["protocol"] = True
+            tset(info, "protocol", True)
         if runtime_attrs:
             # The class-body assignments whose value the compiler computes.
             # They lower after the signature pass (the value may call a
             # module function), into the class's initializer.
-            info["runtime_attrs"] = runtime_attrs
+            tset(info, "runtime_attrs", runtime_attrs)
         self.classes[node.name] = info
 
     def _init_fields(
@@ -1755,7 +1777,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         plain = list(fn.args.posonlyargs) + list(fn.args.args)
         for index, arg in enumerate(plain):
             if index < len(params):
-                arg_types[arg.arg] = params[index]["type"]
+                arg_types[arg.arg] = tacc(params[index], "type")
         for stmt in ast.walk(fn):
             target: ast.expr | None = None
             typ: dict[str, Any] | None = None
@@ -1777,15 +1799,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # class body's annotation still wins when it exists -
                         # the fallback below runs after this arm.
                         const = self.constants.get(stmt.value.id)
-                        if const is not None and const.get("kind") == "const":
-                            const_type = const.get("type")
-                            if isinstance(const_type, dict) and const_type.get("kind"):
+                        if const is not None and tget(const, "kind") == "const":
+                            const_type = tget(const, "type")
+                            if isinstance(const_type, dict) and tget(const_type, "kind"):
                                 typ = const_type
                         if typ is None:
                             slot = self.global_slots.get(stmt.value.id)
-                            if slot is not None and slot.get("active"):
-                                slot_type = slot.get("type")
-                                if isinstance(slot_type, dict) and slot_type.get("kind"):
+                            if slot is not None and tget(slot, "active"):
+                                slot_type = tget(slot, "type")
+                                if isinstance(slot_type, dict) and tget(slot_type, "kind"):
                                     typ = slot_type
                             if typ is None and slot is not None:
                                 # A constructor call over literal arguments
@@ -1794,8 +1816,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 # the deferred pass: the derivation is
                                 # recorded on the slot by the call-assign
                                 # scan (issue #1890).
-                                ctor_type = slot.get("ctor_type")
-                                if isinstance(ctor_type, dict) and ctor_type.get("kind"):
+                                ctor_type = tget(slot, "ctor_type")
+                                if isinstance(ctor_type, dict) and tget(ctor_type, "kind"):
                                     typ = ctor_type
                 elif isinstance(stmt.value, ast.Constant):
                     # A literal is self-evidently typed: `self.count = 0`
@@ -1837,7 +1859,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # keeps the class-body fallback, which is usually no
                         # type.
                         ret = self.fn_return_types.get(stmt.value.func.id)
-                        if isinstance(ret, dict) and ret.get("kind"):
+                        if isinstance(ret, dict) and tget(ret, "kind"):
                             typ = ret
                 if typ is None:
                     continue
@@ -1894,8 +1916,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         ancestors' fields as a literal layout prefix, so their methods are
         shared; anything off it is monomorphized per class at emit time.
         """
-        base_names = [base["name"] for base in bases]
-        seqs = [list(self.classes.get(name, {}).get("mro", [name])) for name in base_names]
+        base_names = [tacc(base, "name") for base in bases]
+        seqs = [list(tget(self.classes.get(name, {}), "mro", [name])) for name in base_names]
         seqs.append(list(base_names))
         mro = [node.name]
         while True:
@@ -1910,7 +1932,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     seq.pop(0)
         chain = {node.name}
         if base_names:
-            chain |= self.classes.get(base_names[0], {}).get("chain", {base_names[0]})
+            chain |= tget(self.classes.get(base_names[0], {}), "chain", {base_names[0]})
         return mro, chain
 
     def _emit_owner(self, class_name: str, method: str) -> str:
@@ -1921,12 +1943,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         monomorphized copy. The first MRO class qualifying wins.
         """
         info = self.classes[class_name]
-        owner = info.get("method_owner", {}).get(method, class_name)
-        for name in info.get("mro", [class_name]):
+        owner = tget(info, "method_owner", {}).get(method, class_name)
+        for name in tget(info, "mro", [class_name]):
             xinfo = self.classes.get(name)
-            if xinfo is None or method not in xinfo["methods"]:
+            if xinfo is None or not thas(tacc(xinfo, "methods"), method):
                 continue
-            if name == owner or owner not in xinfo.get("chain", {name}):
+            if name == owner or not thas(tget(xinfo, "chain", {name}), owner):
                 return name
         return owner
 
@@ -1944,17 +1966,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         caller keeps its existing fence. Signature checks stay here so every
         dispatch site reports the same arity/type failures.
         """
-        info = self.classes.get(receiver["type"]["name"])
-        if info is None or info["methods"].get(name) is None:
+        info = self.classes.get(tacc(tacc(receiver, "type"), "name"))
+        if info is None or tacc(info, "methods").get(name) is None:
             return None
-        if info.get("method_kind", {}).get(name, "method") != "method":
+        if tget(info, "method_kind", {}).get(name, "method") != "method":
             return None
-        class_name = receiver["type"]["name"]
-        params, ret = info["methods"][name]
+        class_name = tacc(tacc(receiver, "type"), "name")
+        params, ret = tacc(tacc(info, "methods"), name)
         if len(params) - 1 != len(args):
             self.fail(node, "PS2003", f"{class_name}.{name} takes {len(params) - 1} argument(s)")
         for arg, param in zip(args, params[1:], strict=True):
-            self._expect(node, arg["type"], param["type"], f"{class_name}.{name} argument")
+            self._expect(node, tacc(arg, "type"), tacc(param, "type"), f"{class_name}.{name} argument")
         want = {
             "__str__": "str",
             "__repr__": "str",
@@ -1986,11 +2008,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         exception, a handler over several classes — keeps the base
         message the runtime record holds.
         """
-        class_name = receiver["type"].get("name")
-        if not class_name or receiver["type"].get("optional"):
+        class_name = tget(tacc(receiver, "type"), "name")
+        if not class_name or tget(tacc(receiver, "type"), "optional"):
             return None
         info = self.classes.get(class_name)
-        if info is None or not info.get("exception"):
+        if info is None or not tget(info, "exception"):
             return None
         if self._definer(class_name, "__str__") is None:
             return None
@@ -2016,18 +2038,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         lowers through the same scalar/class print walk. None means the
         payload shape is not printable and the caller keeps its fence.
         """
-        typ = arg["type"]
-        elem = typ.get("elem")
+        typ = tacc(arg, "type")
+        elem = tget(typ, "elem")
         if not isinstance(elem, dict):
             return None
         res = self._temp("optprint")
-        self.locals[res] = {"kind": "str"}
+        tset(self.locals, res, {"kind": "str"})
         self.prelude.append(_assign_node(res, _const_str("None", span), span))
         tag = _attr_node(arg, "_tag", {"kind": "bool"}, span)
         inner: dict[str, Any] | None = None
         if _type_kind(elem) in {"str", "int", "float", "bool", "bytes"}:
             inner = self._as_str(_attr_node(arg, "_val", elem, span), node)
-        elif _type_kind(elem) == "class" and not elem.get("optional"):
+        elif _type_kind(elem) == "class" and not tget(elem, "optional"):
             inner = self._dunder_call(
                 node, _attr_node(arg, "_val", elem, span), "__str__", [], span
             ) or self._dunder_call(node, _attr_node(arg, "_val", elem, span), "__repr__", [], span)
@@ -2055,11 +2077,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # A class record without an mro of its own (a generator frame
         # class, an exported record) still defines its own methods, so the
         # empty list falls back to the class itself.
-        for ancestor in info.get("mro") or [class_name]:
+        for ancestor in tget(info, "mro") or [class_name]:
             xinfo = self.classes.get(ancestor)
             if xinfo is None:
                 continue
-            if xinfo["methods"].get(name) is not None and xinfo.get("method_kind", {}).get(name, "method") == "method":
+            if (
+                tacc(xinfo, "methods").get(name) is not None
+                and tget(xinfo, "method_kind", {}).get(name, "method") == "method"
+            ):
                 return ancestor
         return None
 
@@ -2068,7 +2093,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(a)
         if info is None:
             return False
-        return b in info.get("mro", [a])
+        return thas(tget(info, "mro", [a]), b)
 
     def _class_accepts(self, definer: str, name: str, operand: str) -> bool:
         """True when the definer's dunder parameter accepts the operand class.
@@ -2080,16 +2105,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(definer)
         if info is None:
             return False
-        sig = info["methods"].get(name)
+        sig = tacc(info, "methods").get(name)
         if sig is None:
             return False
         params, _ret = sig
         if len(params) < 2:
             return False
-        param = params[1]["type"]
-        if param.get("kind") != "class":
+        param = tacc(params[1], "type")
+        if tget(param, "kind") != "class":
             return False
-        pname = str(param.get("name"))
+        pname = str(tget(param, "name"))
         return pname == operand or self._class_in_chain(operand, pname)
 
     def _compare_dispatch(
@@ -2121,8 +2146,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if op not in table:
             return None
         dunder, reflected = table[op]
-        lname = str(left["type"].get("name"))
-        rname = str(right["type"].get("name"))
+        lname = str(tget(tacc(left, "type"), "name"))
+        rname = str(tget(tacc(right, "type"), "name"))
         ldef = self._definer(lname, dunder)
         rdef = self._definer(rname, dunder)
         if op == "!=" and ldef is None and rdef is None:
@@ -2162,17 +2187,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """Pin a lowered operand to a temp so the protocol call reads it
         once; both compare arms and the bool test see the same value."""
         temp = self._temp("proto")
-        self.locals[temp] = expr["type"]
+        tset(self.locals, temp, tacc(expr, "type"))
         self.prelude.append(_assign_node(temp, expr, span))
-        return _name(temp, expr["type"], span)
+        return _name(temp, tacc(expr, "type"), span)
 
     def _truthy_dispatch(self, node: ast.AST, expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | None:
         """Truthiness of a class operand: the `__bool__` definer, else the
         `__len__` definer against zero, else None (the caller keeps the
         constant-True default the decision spells)."""
-        if expr["type"].get("optional") or expr["type"].get("island"):
+        if tget(tacc(expr, "type"), "optional") or tget(tacc(expr, "type"), "island"):
             return None
-        name = str(expr["type"]["name"])
+        name = str(tacc(tacc(expr, "type"), "name"))
         if self._definer(name, "__bool__") is None and self._definer(name, "__len__") is None:
             return None
         ref = self._pin_operand(expr, span)
@@ -2189,7 +2214,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """`hash(x)` on a class operand: the `__hash__` definer with -1
         mapped to -2, the unhashable fence for an eq-without-hash class,
         else None (the emit's identity hash answers)."""
-        name = str(arg["type"]["name"])
+        name = str(tacc(tacc(arg, "type"), "name"))
         if self._definer(name, "__hash__") is None:
             eqdef = self._definer(name, "__eq__")
             if eqdef is not None:
@@ -2206,7 +2231,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         neg_one = _compare("==", pinned, _const_int(-1, span), span)
         mapped = _binary_int("-", pinned, _const_int(1, span), span)
         temp = self._temp("hashmap")
-        self.locals[temp] = int_t
+        tset(self.locals, temp, int_t)
         self.prelude.append(
             _if_node(neg_one, [_assign_node(temp, mapped, span)], [_assign_node(temp, pinned, span)], span)
         )
@@ -2221,18 +2246,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         callable value is built here and stored on the `__init__` parameter
         the construction site replays.
         """
-        params = info.get("methods", {}).get("__init__")
+        params = tget(tget(info, "methods", {}), "__init__")
         if params is None:
             return
         # The `__init=False` fields (issue #452) carry no parameter, so
         # their factory rides the field row instead of a parameter row.
         markers: list[dict[str, Any]] = []
         for param in params[0]:
-            marker = param.get("factory")
+            marker = tget(param, "factory")
             if marker is not None:
                 markers.append(marker)
-        for field in info.get("fields", []):
-            marker = field.get("factory")
+        for field in tget(info, "fields", []):
+            marker = tget(field, "factory")
             if marker is not None:
                 markers.append(marker)
         for marker in markers:
@@ -2248,17 +2273,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             class_name = factory_node.id if isinstance(factory_node, ast.Name) else None
             if (
                 class_name is not None
-                and not field_type.get("optional")
+                and not tget(field_type, "optional")
                 and _type_kind(field_type) == "class"
-                and str(field_type.get("name")) == class_name
+                and str(tget(field_type, "name")) == class_name
                 and class_name in self.classes
             ):
-                marker["class_ctor"] = class_name
-                marker["factory_ast"] = None
+                tset(marker, "class_ctor", class_name)
+                tset(marker, "factory_ast", None)
                 continue
             ret = field_type
-            if ret.get("optional"):
-                ret = ret["elem"]
+            if tget(ret, "optional"):
+                ret = tacc(ret, "elem")
             ftype = {"kind": "func", "params": [], "return": ret}
             saved_prelude = self.prelude
             self.prelude = []
@@ -2268,10 +2293,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 self.prelude = saved_prelude
             if _node_type_kind(value) != "func":
                 self.fail(ast_node, "PS2002", "default_factory takes a callable with no parameters")
-            if _node_type(value)["params"]:
+            if tacc(_node_type(value), "params"):
                 self.fail(ast_node, "PS2003", "default_factory takes no arguments")
-            marker["factory"] = value
-            marker["factory_ast"] = None
+            tset(marker, "factory", value)
+            tset(marker, "factory_ast", None)
 
     def _resumable_shape_refused(self, method: ast.FunctionDef) -> bool:
         """True when a resumable method's body shape is outside today's scope.
@@ -2293,18 +2318,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
     def _lower_class(self, node: ast.ClassDef, emit_name: str | None = None) -> dict[str, Any] | None:
         own = emit_name or node.name
         info = self.classes[own]
-        if info.get("enum"):
+        if tget(info, "enum"):
             return self._lower_enum(node, own, info)
         self._lower_factories(info)
-        own_names = {field["name"] for field in info.get("own_fields", info["fields"])}
+        own_names = {tacc(field, "name") for field in tget(info, "own_fields", tacc(info, "fields"))}
         methods: list[dict[str, Any]] = []
-        setter_defs = info.get("setter_defs", {})
+        setter_defs = tget(info, "setter_defs", {})
         setter_stmts = {id(entry[0]) for entry in setter_defs.values()}
         for stmt in node.body:
             if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
             self.method_nodes.setdefault((own, stmt.name), stmt)
-            if info["method_owner"].get(stmt.name) != own:
+            if tacc(info, "method_owner").get(stmt.name) != own:
                 continue
             # A property setter's def is not a `methods` member (D4a, issue
             # #439): the setter loop below emits it under the mangled name.
@@ -2320,19 +2345,19 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             emitted = self._emit_class_method(own, stmt, info, own_names)
             if emitted is not None:
                 methods.append(emitted)
-        for mname in info["methods"]:
+        for mname in tacc(info, "methods"):
             # Monomorphize inherited instance methods whose owner sits off the
             # primary chain: the owner's fields are not a layout prefix of this
             # class, so its body is re-lowered with self typed as this class.
-            owner = info["method_owner"].get(mname, own)
-            if owner == own or owner in info.get("chain", {own}):
+            owner = tacc(info, "method_owner").get(mname, own)
+            if owner == own or thas(tget(info, "chain", {own}), owner):
                 continue
-            if info["method_kind"].get(mname, "method") not in {"method", "property"}:
+            if tacc(info, "method_kind").get(mname, "method") not in {"method", "property"}:
                 continue
             ostmt = next(
                 (
                     stmt
-                    for stmt in self.classes[owner].get("node", node).body
+                    for stmt in tget(self.classes[owner], "node", node).body
                     if isinstance(stmt, ast.FunctionDef) and stmt.name == mname
                 ),
                 None,
@@ -2344,17 +2369,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 methods.append(emitted)
         # D4a (issue #439): the property setters lower under their mangled
         # name, so the write site can call `cls.{C}.{name}.__set__`.
-        for sname, (sstmt, sparams, sret) in info.get("setter_defs", {}).items():
+        for sname, (sstmt, sparams, sret) in tget(info, "setter_defs", {}).items():
             emitted = self._emit_class_method(
                 own, sstmt, info, own_names, emit_name=_setter_method_name(sname), sig=(sparams, sret)
             )
             if emitted is not None:
                 methods.append(emitted)
-        for sname in info.get("setters", {}):
-            owner = info.get("setter_owner", {}).get(sname, own)
-            if owner == own or owner in info.get("chain", {own}):
+        for sname in tget(info, "setters", {}):
+            owner = tget(info, "setter_owner", {}).get(sname, own)
+            if owner == own or thas(tget(info, "chain", {own}), owner):
                 continue
-            sdefs = self.classes.get(owner, {}).get("setter_defs", {})
+            sdefs = tget(self.classes.get(owner, {}), "setter_defs", {})
             entry = sdefs.get(sname)
             if entry is None:
                 continue
@@ -2377,22 +2402,22 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # The cached-property accessors (issue #440): one method per cached
         # property, after the getter itself, so the emitter's function list
         # carries both.
-        for name in info.get("cached_props", []):
+        for name in tget(info, "cached_props", []):
             accessor = self._cached_accessor(node, info, name)
             if accessor is not None:
                 methods.append(accessor)
         record = {
             "name": own,
-            "fields": info["fields"],
+            "fields": tacc(info, "fields"),
             "methods": methods,
             "span": span_of(node, self.filename),
         }
-        if info.get("exception"):
+        if tget(info, "exception"):
             # The runtime registers the class so `except` matches it through
             # the same parent chain the builtins use.
-            record["exception"] = True
-            record["exc_code"] = info["exc_code"]
-            record["exc_parent"] = info.get("exc_parent", EXCEPTIONS["Exception"])
+            tset(record, "exception", True)
+            tset(record, "exc_code", tacc(info, "exc_code"))
+            tset(record, "exc_parent", tget(info, "exc_parent", tacc(EXCEPTIONS, "Exception")))
         return record
 
     def _lower_enum(self, node: ast.ClassDef, own: str, info: dict[str, Any]) -> dict[str, Any] | None:
@@ -2409,7 +2434,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         for stmt in node.body:
             if not isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef)):
                 continue
-            if info["method_owner"].get(stmt.name) != own:
+            if tacc(info, "method_owner").get(stmt.name) != own:
                 continue
             emitted = self._emit_class_method(own, stmt, info, own_names)
             if emitted is not None:
@@ -2460,12 +2485,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         saved_in_setattr_hook = self.in_setattr_hook
         self.in_setattr_hook = stmt.name == "__setattr__"
         if sig is None:
-            params, ret = info["methods"][stmt.name]
-            kind = info["method_kind"].get(stmt.name, "method")
+            params, ret = tacc(info, "methods")[stmt.name]
+            kind = tacc(info, "method_kind").get(stmt.name, "method")
         else:
             params, ret = sig
             kind = "method"
-        is_enum = bool(info.get("enum"))
+        is_enum = bool(tget(info, "enum"))
         if kind == "class":
             # The cls row rides the emitted signature; the body reads the id
             # through `self.cls_class`, not through a local (issue #447).
@@ -2475,16 +2500,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # lowered member is the value itself, so the row keeps the value
             # kind the signature pass gave it.
             pass
-        elif params and params[0]["name"] == "self":
+        elif params and tacc(params[0], "name") == "self":
             params = [_self_param(class_name), *params[1:]]
         # A generator method's body lowers under the None-returning resume
         # signature; the outward frame type rides in the method signature.
         params, ret = self._coro_method_body_sig(class_name, stmt.name, params, ret)
-        self.locals = {param["name"]: param["type"] for param in params}
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
         self.frozen_names = set()
         self.fn_body = list(stmt.body)
         if kind in {"method", "property"} and not is_enum:
-            self.locals["self"] = _class_type(class_name)
+            tset(self.locals, "self", _class_type(class_name))
         # A classmethod body lowers with the receiver class named: `cls`
         # reads the compile-time class id (issue #447, divergence 10).
         saved_cls_class = self.cls_class
@@ -2523,7 +2548,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 for fence in self.caught:
                     import os as _os
 
-                    if _os.environ.get("PYSC_DBG_TOL"):
+                    if tget(_os.environ, "PYSC_DBG_TOL"):
                         print(
                             "BODYFENCE", class_name, stmt.name, fence.code, fence.message, file=__import__("sys").stderr
                         )
@@ -2562,10 +2587,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             info = self.classes.get(class_name)
             if info is None:
                 continue
-            sig = info["methods"].get(method)
+            sig = tacc(info, "methods").get(method)
             if sig is None:
                 continue
-            params = [param for param in sig[0] if param["name"] != "self"]
+            params = [param for param in sig[0] if tacc(param, "name") != "self"]
             if slot >= len(params):
                 fences.append(Fence("PS2002", "the frame parameter is gone", span_of(stmt, self.filename), method))
                 continue
@@ -2581,11 +2606,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             self.fn_nonlocals = set()
             self.captures = {}
             copy_params = [dict(param) for param in params]
-            copy_params[slot]["type"] = frame_t
+            tset(copy_params[slot], "type", frame_t)
             copy_params = [_self_param(class_name), *copy_params]
             ret = sig[1]
             self.frame_sig = (copy_params, ret)
-            self.locals = {param["name"]: param["type"] for param in copy_params}
+            self.locals = {tacc(param, "name"): tacc(param, "type") for param in copy_params}
             self.frozen_names = set()
             self.fn_body = list(stmt.body)
             saved_bindings = dict(self.bindings)
@@ -2609,13 +2634,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 fences.extend(self.caught)
                 continue
             record = self._method_ir(emit, copy_params, ret, body, span_of(stmt, self.filename))
-            target = next((cls for cls in lowered_classes if cls["name"] == class_name), None)
+            target = next((cls for cls in lowered_classes if tacc(cls, "name") == class_name), None)
             if target is None:
                 fences.append(
                     Fence("PS2002", "the frame-specialized method has no class", span_of(stmt, self.filename), method)
                 )
                 continue
-            target["methods"].append(record)
+            tacc(target, "methods").append(record)
 
     def _seed_const_fields(
         self, class_name: str, info: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]
@@ -2631,15 +2656,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         assigned) take a seed, so a class attribute nothing writes keeps
         its compile-time read.
         """
-        constants = info.get("constants") or {}
+        constants = tget(info, "constants") or {}
         self_type = _class_type(class_name)
         seeds: list[dict[str, Any]] = []
-        for field in info.get("own_fields", []):
-            const = constants.get(field["name"])
-            if const is None or const.get("kind") != "const":
+        for field in tget(info, "own_fields", []):
+            const = constants.get(tacc(field, "name"))
+            if const is None or tget(const, "kind") != "const":
                 continue
-            if field["type"].get("optional") and (
-                _type_kind(const["type"]) == "none" or types_equal(const["type"], field["type"]["elem"])
+            if tget(tacc(field, "type"), "optional") and (
+                _type_kind(tacc(const, "type")) == "none"
+                or types_equal(tacc(const, "type"), tacc(tacc(field, "type"), "elem"))
             ):
                 # The class attribute holds the Optional's unwrapped value
                 # (`None` or the element, CPython's class dictionary) and
@@ -2648,25 +2674,29 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 seeds.append(
                     _setattr_node(
                         _name("self", self_type, span),
-                        field["name"],
-                        self._opt_box(None if _type_kind(const["type"]) == "none" else const, field["type"], span),
+                        tacc(field, "name"),
+                        self._opt_box(
+                            None if _type_kind(tacc(const, "type")) == "none" else const, tacc(field, "type"), span
+                        ),
                         span,
                     )
                 )
                 continue
-            if not types_equal(const["type"], field["type"]):
+            if not types_equal(tacc(const, "type"), tacc(field, "type")):
                 # The class attribute and the instance field disagree on
                 # the type (a re-annotation spells this in CPython, which
                 # keeps the class attribute and gives the instance its
                 # own). One struct slot cannot hold both, so the fence
                 # names the field and the two types.
                 self.fail(
-                    info.get("node"),
+                    tget(info, "node"),
                     "PS1003",
-                    f"{class_name}.{field['name']} is a {_show(const['type'])} class attribute "
-                    f"and a {_show(field['type'])} field",
+                    f"{class_name}.{tacc(field, 'name')} is a {_show(tacc(const, 'type'))} class attribute "
+                    f"and a {_show(tacc(field, 'type'))} field",
                 )
-            seeds.append(_setattr_node(_name("self", self_type, span), field["name"], {**const, "span": span}, span))
+            seeds.append(
+                _setattr_node(_name("self", self_type, span), tacc(field, "name"), tmerge(const, {"span": span}), span)
+            )
         if self.prelude:
             # The prelude builds the temps the seeds read (the Optional
             # cell), so it comes first.
@@ -2690,7 +2720,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             "returnType": ret,
             "locals": [{"name": local, "type": typ} for local, typ in self.locals.items()]
             if self.locals
-            else [{"name": param["name"], "type": param["type"]} for param in params],
+            else [{"name": tacc(param, "name"), "type": tacc(param, "type")} for param in params],
             "body": body,
             "span": span,
         }
@@ -2707,7 +2737,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if kind in {"str", "int", "list", "dict"}:
             return True
         if kind == "class":
-            return bool(typ.get("name") in PTR_CLASSES)
+            return bool(tget(typ, "name") in PTR_CLASSES)
         return False
 
     def _cached_accessor(self, node: ast.ClassDef, info: dict[str, Any], name: str) -> dict[str, Any] | None:
@@ -2719,7 +2749,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         value. The getter itself stays an ordinary method (`cls.{C}.{name}`),
         so the accessor calls it the way a `@property` read calls its getter.
         """
-        sig = info["methods"].get(name)
+        sig = tacc(info, "methods").get(name)
         if sig is None:
             return None
         ret = sig[1]
@@ -2730,7 +2760,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         flag_slot = f"__cached_{name}_set"
         flag = _attr_node(self_n, flag_slot, _leaf_type("bool"), span)
         value = _attr_node(self_n, value_slot, ret, span)
-        owner = info["method_owner"].get(name, node.name)
+        owner = tacc(info, "method_owner").get(name, node.name)
         getter = _function_call(f"cls.{owner}.{name}", [self_n], ret, span)
         # The computed value rides a local: the store writes the slot and
         # the return answers the same value, the way CPython's descriptor
@@ -2738,8 +2768,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         computed = f"__cached_{name}_value"
         params = [_self_param(node.name)]
         saved_locals = dict(self.locals)
-        self.locals = {param["name"]: param["type"] for param in params}
-        self.locals[computed] = ret
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
+        tset(self.locals, computed, ret)
         try:
             body = [
                 _if_node(
@@ -2774,7 +2804,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if owner is None:
             return None
         emit = self._emit_owner(node.name, "__post_init__")
-        sig = self.classes[owner]["methods"]["__post_init__"]
+        sig = tacc(tacc(self.classes[owner], "methods"), "__post_init__")
         if sig[1] is not None and _type_kind(sig[1]) != "none":
             self.fail(node, "PS1003", "__post_init__ returns None")
         self_type = _class_type(node.name)
@@ -2798,41 +2828,41 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """
         self_type = _class_type(node.name)
         target = _name("self", self_type, span)
-        if "factory" in field:
-            marker = field["factory"]
+        if thas(field, "factory"):
+            marker = tacc(field, "factory")
             saved_prelude = self.prelude
             self.prelude = []
             try:
-                value = self._factory_default(marker, field["type"], node)
+                value = self._factory_default(marker, tacc(field, "type"), node)
             finally:
                 inner = self.prelude
                 self.prelude = saved_prelude
-            return [*inner, _setattr_node(target, field["name"], value, span)]
-        default = field.get("default")
+            return [*inner, _setattr_node(target, tacc(field, "name"), value, span)]
+        default = tget(field, "default")
         if default is None:
             self.fail(node, "PS2002", "field(init=False) needs a default")
-        if field.get("optdefault"):
-            value = self._opt_box(default, field["type"], span)
+        if tget(field, "optdefault"):
+            value = self._opt_box(default, tacc(field, "type"), span)
         else:
             value = default
-        return [_setattr_node(target, field["name"], value, span)]
+        return [_setattr_node(target, tacc(field, "name"), value, span)]
 
     def _generated_method(self, node: ast.ClassDef, info: dict[str, Any]) -> dict[str, Any] | None:
-        mode = info.get("generated_init")
+        mode = tget(info, "generated_init")
         if mode is None:
             return None
-        params, ret = info["methods"]["__init__"]
+        params, ret = tacc(tacc(info, "methods"), "__init__")
         span = span_of(node, self.filename)
         self_type = _class_type(node.name)
-        self.locals = {param["name"]: param["type"] for param in params}
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
         if mode == "dataclass":
             # The dataclass base (issue #452): the base's fields are the
             # instance's leading slots, so the generated init writes them
             # before the child's own, the order the layout declares.
             body: list[dict[str, Any]] = []
-            param_names = {param["name"] for param in params}
-            for field in info.get("declared_fields", info["own_fields"]):
-                if field["name"] not in param_names:
+            param_names = {tacc(param, "name") for param in params}
+            for field in tget(info, "declared_fields", tacc(info, "own_fields")):
+                if tacc(field, "name") not in param_names:
                     # A `field(init=False)` field (issue #452): no
                     # parameter exists, so the init writes the default
                     # (the Optional cell for `None`) or calls the factory.
@@ -2841,8 +2871,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 body.append(
                     _setattr_node(
                         _name("self", self_type, span),
-                        field["name"],
-                        _name(field["name"], field["type"], span),
+                        tacc(field, "name"),
+                        _name(tacc(field, "name"), tacc(field, "type"), span),
                         span,
                     )
                 )
@@ -2855,8 +2885,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # #444).
             body = self._seed_const_fields(node.name, info, [], span)
         else:
-            parent = info.get("init_target") or info.get("base")
-            args = [_name(param["name"], param["type"], span) for param in params]
+            parent = tget(info, "init_target") or tget(info, "base")
+            args = [_name(tacc(param, "name"), tacc(param, "type"), span) for param in params]
             body = [_expr_stmt_node(_function_call(f"cls.{parent}.__init__", args, _leaf_type("none"), span), span)]
         return self._method_ir("__init__", params, ret, body, span)
 
@@ -2873,27 +2903,29 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         A field spelled `field(repr=False)` (issue #452) drops out of the
         body, the way CPython's `repr` flag drops it.
         """
-        mode = info.get("generated_init")
-        if mode != "dataclass" or "__repr__" in info["methods"] or "__str__" in info["methods"]:
+        mode = tget(info, "generated_init")
+        if mode != "dataclass" or thas(tacc(info, "methods"), "__repr__") or thas(tacc(info, "methods"), "__str__"):
             return None
-        fields = [field for field in info.get("declared_fields", info["own_fields"]) if field.get("repr", True)]
-        if any(not self._reprable_field(field["type"]) for field in fields):
+        fields = [
+            field for field in tget(info, "declared_fields", tacc(info, "own_fields")) if tget(field, "repr", True)
+        ]
+        if any(not self._reprable_field(tacc(field, "type")) for field in fields):
             return None
         span = span_of(node, self.filename)
         self_type = _class_type(node.name)
         params = [_self_param(node.name)]
-        self.locals = {param["name"]: param["type"] for param in params}
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
         parts: list[dict[str, Any]] = [_const_str_node(f"{node.name}(", span)]
         prelude_stmts: list[dict[str, Any]] = []
         for index, field in enumerate(fields):
             if index > 0:
                 parts.append(_const_str_node(", ", span))
-            parts.append(_const_str_node(f"{field['name']}=", span))
-            read = _attr_node(_name("self", self_type, span), field["name"], field["type"], span)
+            parts.append(_const_str_node(f"{tacc(field, 'name')}=", span))
+            read = _attr_node(_name("self", self_type, span), tacc(field, "name"), tacc(field, "type"), span)
             saved = self.prelude
             self.prelude = []
             try:
-                rendered = self._field_repr(read, field["type"], node, span, field["name"])
+                rendered = self._field_repr(read, tacc(field, "type"), node, span, tacc(field, "name"))
             finally:
                 inner = self.prelude
                 self.prelude = saved
@@ -2903,9 +2935,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             parts.append(rendered)
         parts.append(_const_str_node(")", span))
         body = [*prelude_stmts, _return_node(_concat_str(parts, span), span)]
-        info["methods"]["__repr__"] = (params, _leaf_type("str"))
-        info["method_kind"]["__repr__"] = "method"
-        info["method_owner"]["__repr__"] = node.name
+        tset(tacc(info, "methods"), "__repr__", (params, _leaf_type("str")))
+        tset(tacc(info, "method_kind"), "__repr__", "method")
+        tset(tacc(info, "method_owner"), "__repr__", node.name)
         return self._method_ir("__repr__", params, _leaf_type("str"), body, span)
 
     def _generated_eq(self, node: ast.ClassDef, info: dict[str, Any]) -> dict[str, Any] | None:
@@ -2922,25 +2954,27 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         lowering. A field spelled `field(compare=False)` (issue #452)
         drops out of the chain, the way CPython's `compare` flag drops it.
         """
-        if not info.get("generated_eq"):
+        if not tget(info, "generated_eq"):
             return None
-        fields = [field for field in info.get("declared_fields", info["own_fields"]) if field.get("compare", True)]
-        if any(not self._eq_comparable_field(field["type"], current=node.name) for field in fields):
+        fields = [
+            field for field in tget(info, "declared_fields", tacc(info, "own_fields")) if tget(field, "compare", True)
+        ]
+        if any(not self._eq_comparable_field(tacc(field, "type"), current=node.name) for field in fields):
             return None
         span = span_of(node, self.filename)
         self_type = _class_type(node.name)
-        params = info["methods"]["__eq__"][0]
-        self.locals = {param["name"]: param["type"] for param in params}
+        params = tacc(tacc(info, "methods"), "__eq__")[0]
+        self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
         self_n = _name("self", self_type, span)
         other_n = _name("other", self_type, span)
         bool_t = _leaf_type("bool")
         res = self._temp("eq")
-        self.locals[res] = bool_t
+        tset(self.locals, res, bool_t)
         res_n = _name(res, bool_t, span)
         field_stmts: list[dict[str, Any]] = []
         for field in fields:
-            f_self = _attr_node(self_n, field["name"], field["type"], span)
-            f_other = _attr_node(other_n, field["name"], field["type"], span)
+            f_self = _attr_node(self_n, tacc(field, "name"), tacc(field, "type"), span)
+            f_other = _attr_node(other_n, tacc(field, "name"), tacc(field, "type"), span)
             saved = self.prelude
             self.prelude = []
             try:
@@ -2976,11 +3010,11 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if kind in {"int", "float", "str", "bool", "bytes", "none"}:
             return True
         if kind == "list":
-            elem = typ.get("elem")
+            elem = tget(typ, "elem")
             return elem is not None and self._eq_comparable_field(elem, seen, current)
         if kind == "dict":
-            key = typ.get("key")
-            value = typ.get("value")
+            key = tget(typ, "key")
+            value = tget(typ, "value")
             return (
                 key is not None
                 and value is not None
@@ -2988,7 +3022,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 and self._eq_comparable_field(value, seen, current)
             )
         if kind == "class":
-            class_name = str(typ["name"])
+            class_name = str(tacc(typ, "name"))
             if class_name == current:
                 return True
             class_info = self.classes.get(class_name)
@@ -2997,12 +3031,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 # forward reference, and its own pass decides whether it
                 # gets an `__eq__`.
                 return False
-            if class_info.get("generated_eq"):
+            if tget(class_info, "generated_eq"):
                 return True
-            if class_info.get("generated_init") == "dataclass":
+            if tget(class_info, "generated_init") == "dataclass":
                 return True
-            if class_info.get("methods", {}).get("__eq__") is not None:
-                return class_info.get("method_kind", {}).get("__eq__") == "method"
+            if tget(tget(class_info, "methods", {}), "__eq__") is not None:
+                return tget(tget(class_info, "method_kind", {}), "__eq__") == "method"
             return False
         return False
 
@@ -3020,12 +3054,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if kind in {"int", "float", "str", "bool", "bytes", "none"}:
             return True
         if kind == "list":
-            elem = typ.get("elem")
+            elem = tget(typ, "elem")
             return elem is not None and self._reprable_field(elem, seen)
         if kind == "dict":
             return type_spec(typ, self.classes) is not None
         if kind == "class":
-            return self._nested_repr_callable(typ["name"], seen)
+            return self._nested_repr_callable(tacc(typ, "name"), seen)
         return False
 
     def _nested_repr_callable(self, class_name: str, seen: frozenset[str] = frozenset()) -> bool:
@@ -3035,12 +3069,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(class_name)
         if info is None:
             return False
-        if info.get("methods", {}).get("__repr__") is not None:
-            return info.get("method_kind", {}).get("__repr__") == "method"
-        if info.get("generated_init") != "dataclass" or class_name in seen:
+        if tget(tget(info, "methods", {}), "__repr__") is not None:
+            return tget(tget(info, "method_kind", {}), "__repr__") == "method"
+        if tget(info, "generated_init") != "dataclass" or class_name in seen:
             return False
         nested = frozenset({*seen, class_name})
-        return all(self._reprable_field(field["type"], nested) for field in info.get("own_fields", []))
+        return all(self._reprable_field(tacc(field, "type"), nested) for field in tget(info, "own_fields", []))
 
     def _field_repr(
         self, read: dict[str, Any], typ: dict[str, Any], node: ast.AST, span: dict[str, Any], field_name: str = ""
@@ -3059,12 +3093,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 _leaf_type("str"),
                 span,
             )
-            expr["symbol"] = "ps_str_format"
-            expr["format_style"] = "percent"
+            tset(expr, "symbol", "ps_str_format")
+            tset(expr, "format_style", "percent")
             return expr
         if kind == "list":
-            elem = typ.get("elem")
-            if elem is not None and _type_kind(elem) == "class" and not typ.get("set"):
+            elem = tget(typ, "elem")
+            if elem is not None and _type_kind(elem) == "class" and not tget(typ, "set"):
                 # A list of models reprs as the elementwise repr join
                 # (issue #1895): `[` + the elements' own reprs joined on
                 # ", " + `]`, which is exactly CPython's list repr. The
@@ -3079,14 +3113,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             spec = type_spec(elem, self.classes) if elem is not None else None
             if spec is None:
                 return None
-            is_set = _const_int_node(1 if typ.get("set") else 0, span)
+            is_set = _const_int_node(1 if tget(typ, "set") else 0, span)
             expr = _call_node(
                 {"kind": "module", "module": "builtins", "name": "seq_repr"},
                 [read, _const_str_node(spec, span), is_set],
                 _leaf_type("str"),
                 span,
             )
-            expr["symbol"] = "ps_seq_repr"
+            tset(expr, "symbol", "ps_seq_repr")
             return expr
         if kind == "dict":
             spec = type_spec(typ, self.classes)
@@ -3098,70 +3132,78 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 _leaf_type("str"),
                 span,
             )
-            expr["symbol"] = "ps_map_repr"
+            tset(expr, "symbol", "ps_map_repr")
             return expr
         if kind == "class":
-            if not self._nested_repr_callable(typ["name"]):
+            if not self._nested_repr_callable(tacc(typ, "name")):
                 return None
-            return _function_call(f"cls.{typ['name']}.__repr__", [read], _leaf_type("str"), span)
+            return _function_call(f"cls.{tacc(typ, 'name')}.__repr__", [read], _leaf_type("str"), span)
         return None
 
     def _param_default(self, arg: ast.arg, default_node: ast.expr, param: dict[str, Any]) -> None:
-        if param["type"].get("optional"):
+        if tget(tacc(param, "type"), "optional"):
             value = self._expr(default_node)
             if _node_kind(value) != "const":
                 self.fail(default_node, "PS2002", "a default must be a constant")
-            if _type_kind(value["type"]) != "none" and not types_equal(value["type"], param["type"]["elem"]):
-                self.fail(default_node, "PS1003", f"{arg.arg} is {_show(value['type'])}, not {_show(param['type'])}")
-            param["default"] = value
-            param["optdefault"] = True
-        elif _type_kind(param["type"]) == "dynval":
+            if _type_kind(tacc(value, "type")) != "none" and not types_equal(
+                tacc(value, "type"), tacc(tacc(param, "type"), "elem")
+            ):
+                self.fail(
+                    default_node,
+                    "PS1003",
+                    f"{arg.arg} is {_show(tacc(value, 'type'))}, not {_show(tacc(param, 'type'))}",
+                )
+            tset(param, "default", value)
+            tset(param, "optdefault", True)
+        elif _type_kind(tacc(param, "type")) == "dynval":
             # A dynval-parameter default (issue #1226): the value boxes into
             # the tagged cell, so the default is the box call and not a
             # const. It replays per call site like the tuple default does
             # (a fresh cell per omitted argument, value-identical), so the
             # const rule does not apply.
-            value = self._expr(default_node, param["type"])
+            value = self._expr(default_node, tacc(param, "type"))
             if _node_kind(value) == "assign":
                 self.fail(default_node, "PS2002", "a default must be a constant")
-            param["default"] = value
-        elif _maybe_type_kind(param["type"]) == "class" and self.classes.get(param["type"]["name"], {}).get("tuple"):
+            tset(param, "default", value)
+        elif _maybe_type_kind(tacc(param, "type")) == "class" and tget(
+            self.classes.get(tacc(tacc(param, "type"), "name"), {}), "tuple"
+        ):
             # A fixed-shape tuple default: the elements must each be
             # constants, and the shape must match the annotation. The
             # elements are stored, not a materialized record: every call
             # site that omits the argument materializes its own copy
             # (CPython shares one tuple; ours replays — value-identical
             # for the immutable shapes the subset allows).
-            fields = self.classes[param["type"]["name"]]["fields"]
+            fields = tacc(self.classes[tacc(tacc(param, "type"), "name")], "fields")
             if not isinstance(default_node, ast.Tuple) or len(default_node.elts) != len(fields):
                 self.fail(default_node, "PS2002", "a tuple default must match the annotation's shape")
             elems = []
             for elt, field in zip(default_node.elts, fields, strict=True):
-                value = self._expr(elt, field["type"])
-                self._expect(elt, value["type"], field["type"], arg.arg)
+                value = self._expr(elt, tacc(field, "type"))
+                self._expect(elt, tacc(value, "type"), tacc(field, "type"), arg.arg)
                 if _node_kind(value) != "const":
                     self.fail(elt, "PS2002", "a tuple default element must be a constant")
                 elems.append(value)
-            param["default"] = _tuple_default(elems, param["type"])
+            tset(param, "default", _tuple_default(elems, tacc(param, "type")))
         else:
-            value = self._expr(default_node, param["type"])
-            self._expect(default_node, value["type"], param["type"], arg.arg)
+            value = self._expr(default_node, tacc(param, "type"))
+            self._expect(default_node, tacc(value, "type"), tacc(param, "type"), arg.arg)
             if _node_kind(value) != "const":
                 self.fail(default_node, "PS2002", "a default must be a constant")
-            param["default"] = value
+            tset(param, "default", value)
 
     def _construct(self, node: ast.Call, span: dict[str, Any], name: str) -> dict[str, Any]:
         info = self.classes[name]
-        if info.get("namedtuple"):
+        if tget(info, "namedtuple"):
             return self._construct_namedtuple(node, span, name, info)
-        init = info["methods"].get("__init__")
-        if info.get("typevars"):
+        init = tget(tacc(info, "methods"), "__init__")
+        if tget(info, "typevars"):
             return self._construct_generic(node, span, name, init)
         if init is None:
             if node.args or node.keywords:
                 self.fail(node, "PS2003", f"{name} takes no arguments")
             return _class_call(name, [], _class_type(name), span)
-        params = [param for param in init[0] if param["name"] != "self"]
+        params = [param for param in init[0] if tacc(param, "name") != "self"]
         args = self._fill_args(node, params, name)
         return _class_call(name, args, _class_type(name), span)
 
@@ -3173,25 +3215,25 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         the specialized `Box_int`-style class record."""
         if init is None:
             self.fail(node, "PS1003", f"cannot infer type arguments for {name}")
-        params = [param for param in init[0] if param["name"] != "self"]
+        params = [param for param in init[0] if tacc(param, "name") != "self"]
         mapping: dict[str, dict[str, Any]] = {}
         args = self._fill_generic_args(node, params, mapping, name)
-        tvars = self.classes[name].get("typevars") or []
+        tvars = tget(self.classes[name], "typevars") or []
         for param in params:
-            for tv in _sig_typevars([param["type"]]):
+            for tv in _sig_typevars([tacc(param, "type")]):
                 if tv not in mapping:
                     bound = self._typevar_bound(tv, node)
                     if bound is None:
                         self.fail(node, "PS1003", f"cannot infer {tv} for {name}")
-                    mapping[tv] = bound
+                    tset(mapping, tv, bound)
         missing = [tv for tv in tvars if tv not in mapping]
         if missing:
             self.fail(node, "PS1003", f"cannot infer {missing[0]} for {name}")
         inst = self._instantiate_class(name, [mapping[tv] for tv in tvars], node)
         for arg, param in zip(args, params, strict=True):
-            want = self._subst(param["type"], mapping, node)
+            want = self._subst(tacc(param, "type"), mapping, node)
             if not _has_typevar(want):
-                self._expect(node, arg["type"], want, name)
+                self._expect(node, tacc(arg, "type"), want, name)
         return _class_call(inst, args, _class_type(inst), span)
 
     def _namedtuple_call(self, node: ast.expr) -> ast.Call | None:
@@ -3242,21 +3284,25 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         typename = type_node.value
         existing = self.classes.get(typename)
         if existing is not None:
-            if not existing.get("namedtuple") or existing["nt_fields"] != names:
+            if not tget(existing, "namedtuple") or tacc(existing, "nt_fields") != names:
                 self.fail(stmt, "PS2002", f"{typename} is already bound")
         elif typename in self.declared:
             self.fail(stmt, "PS2002", f"{typename} is already bound")
         else:
-            self.classes[typename] = {
-                "fields": [],
-                "methods": {},
-                "synthetic": True,
-                "tuple": True,
-                "namedtuple": True,
-                "nt_fields": names,
-            }
+            tset(
+                self.classes,
+                typename,
+                {
+                    "fields": [],
+                    "methods": {},
+                    "synthetic": True,
+                    "tuple": True,
+                    "namedtuple": True,
+                    "nt_fields": names,
+                },
+            )
             self.declared.add(typename)
-        self.class_aliases[target] = typename
+        tset(self.class_aliases, target, typename)
         self.declared.add(target)
 
     def _collect_namedtuple_class(self, node: ast.ClassDef) -> None:
@@ -3295,18 +3341,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 saved_prelude = self.prelude
                 self.prelude = []
                 try:
-                    default = self._expr(stmt.value, None if typ.get("optional") else typ)
+                    default = self._expr(stmt.value, None if tget(typ, "optional") else typ)
                 finally:
                     self.prelude = saved_prelude
                 if _node_kind(default) != "const":
                     self.fail(stmt, "PS2002", "a NamedTuple default must be a constant")
-                if typ.get("optional"):
-                    if _type_kind(default["type"]) != "none" and not types_equal(default["type"], typ["elem"]):
+                if tget(typ, "optional"):
+                    if _type_kind(tacc(default, "type")) != "none" and not types_equal(
+                        tacc(default, "type"), tacc(typ, "elem")
+                    ):
                         self.fail(stmt, "PS1003", f"{name} default is not {_show(typ)}")
-                    field["optdefault"] = True
+                    tset(field, "optdefault", True)
                 else:
-                    self._expect(stmt, default["type"], typ, name)
-                field["default"] = default
+                    self._expect(stmt, tacc(default, "type"), typ, name)
+                tset(field, "default", default)
                 seen_default = True
             elif seen_default:
                 self.fail(stmt, "PS2002", "a non-default field follows a default")
@@ -3326,7 +3374,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             "tuple": True,
             "namedtuple": True,
             "nt_fields": names,
-            "nt_defaults": {field["name"]: field["default"] for field in fields if "default" in field},
+            "nt_defaults": {tacc(field, "name"): tacc(field, "default") for field in fields if thas(field, "default")},
         }
 
     def _construct_namedtuple(
@@ -3338,8 +3386,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         not already filled. The first construction fixes the field types;
         later ones check against them, like a class without an `__init__`.
         """
-        fields = info["nt_fields"]
-        declared = {field["name"]: field["type"] for field in info["fields"]}
+        fields = tacc(info, "nt_fields")
+        declared = {tacc(field, "name"): tacc(field, "type") for field in tacc(info, "fields")}
         node.args = self._expand_starred(node)
         if len(node.args) > len(fields):
             self.fail(node, "PS2003", f"{name}() expects {len(fields)} argument(s)")
@@ -3348,33 +3396,33 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # The field annotation is the expectation (the class body fixes
             # the types), so a `T | None` field accepts a bare T or None and
             # the argument boxes into the optional like any parameter.
-            values[field] = self._expr(arg, declared.get(field))
+            tset(values, field, self._expr(arg, declared.get(field)))
         for kw in node.keywords:
             if kw.arg is None or kw.arg not in fields:
                 self.fail(node, "PS2003", f"{name}() keyword arguments name its fields")
             if kw.arg in values:
                 self.fail(node, "PS2003", f"{name}() field {kw.arg} is given twice")
             values[kw.arg] = self._expr(kw.value, declared.get(kw.arg))
-        defaults = info.get("nt_defaults") or {}
+        defaults = tget(info, "nt_defaults") or {}
         missing = [field for field in fields if field not in values and field not in defaults]
         if missing:
             self.fail(node, "PS2003", f"{name}() is missing field {missing[0]}")
         args = [values[field] if field in values else copy.deepcopy(defaults[field]) for field in fields]
-        if not info["fields"]:
+        if not tacc(info, "fields"):
             built: list[dict[str, Any]] = []
             for field, arg in zip(fields, args, strict=True):
-                if _type_kind(arg["type"]) in {"func", "none"}:
-                    self.fail(node, "PS2002", f"{name}() field {field} is {_show(arg['type'])}")
-                built.append({"name": field, "type": arg["type"]})
-            info["fields"].extend(built)
+                if _type_kind(tacc(arg, "type")) in {"func", "none"}:
+                    self.fail(node, "PS2002", f"{name}() field {field} is {_show(tacc(arg, 'type'))}")
+                built.append({"name": field, "type": tacc(arg, "type")})
+            tacc(info, "fields").extend(built)
         else:
-            if len(info["fields"]) != len(args):
-                self.fail(node, "PS2003", f"{name}() expects {len(info['fields'])} argument(s)")
-            for field, arg in zip(info["fields"], args, strict=True):
-                self._expect(node, arg["type"], field["type"], f"{name}.{field['name']}")
+            if len(tacc(info, "fields")) != len(args):
+                self.fail(node, "PS2003", f"{name}() expects {len(tacc(info, 'fields'))} argument(s)")
+            for field, arg in zip(tacc(info, "fields"), args, strict=True):
+                self._expect(node, tacc(arg, "type"), tacc(field, "type"), f"{name}.{tacc(field, 'name')}")
         typ = _class_type(name)
         dest = self._temp("nt").replace(".", "_")
-        self.locals[dest] = typ
+        tset(self.locals, dest, typ)
         made = _class_call(name, [], typ, span)
         self.prelude.append(_assign(dest, made, span))
         for field, arg in zip(fields, args, strict=True):
@@ -3420,8 +3468,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 continue
             else:
                 self.fail(kw.value, "PS2003", f"TypeVar keyword {kw.arg} is not lowered")
-        self.typevars[target] = None
-        self.typevar_bounds[target] = bound_node
+        tset(self.typevars, target, None)
+        tset(self.typevar_bounds, target, bound_node)
         self.declared.add(target)
 
     def _typevar_bound(self, tv: str, node: ast.AST) -> dict[str, Any] | None:
@@ -3438,7 +3486,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return None
         typ = self._annotation(bound_node)
         bound = typ if _type_kind(typ) != "typevar" else None
-        self.typevars[tv] = bound
+        tset(self.typevars, tv, bound)
         return bound
 
     def _is_generic_name(self, node: ast.expr) -> bool:
@@ -3465,7 +3513,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """Register (or reuse) `base` specialized at `arg_types` and return the
         emitted class name; the specialized record is queued to lower."""
         info = self.classes[base]
-        tvars = info.get("typevars") or []
+        tvars = tget(info, "typevars") or []
         if len(arg_types) != len(tvars):
             self.fail(node, "PS1003", f"{base} takes {len(tvars)} type argument(s)")
         mapping: dict[str, dict[str, Any]] = {}
@@ -3475,7 +3523,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             bound = self._typevar_bound(tv, node)
             if bound is not None and not types_equal(typ, bound):
                 self.fail(node, "PS1003", f"{_show(typ)} is outside the bound {_show(bound)} of {tv}")
-            mapping[tv] = typ
+            tset(mapping, tv, typ)
         key = (base, tuple(type_key(typ) for typ in arg_types))
         name = self.class_insts.get(key)
         if name is not None:
@@ -3484,37 +3532,56 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         if name in self.classes or name in self.declared:
             self.fail(node, "PS2002", f"{name} is already bound")
         inst = copy.deepcopy(info)
-        inst["fields"] = [{**field, "type": self._subst(field["type"], mapping, node)} for field in inst["fields"]]
-        inst["own_fields"] = [
-            {**field, "type": self._subst(field["type"], mapping, node)} for field in inst.get("own_fields", [])
-        ]
-        inst["declared_fields"] = [
-            {**field, "type": self._subst(field["type"], mapping, node)}
-            for field in inst.get("declared_fields", inst["own_fields"])
-        ]
-        for field in inst["fields"] + inst["own_fields"] + inst["declared_fields"]:
-            default = field.get("default")
+        tset(
+            inst,
+            "fields",
+            [{**field, "type": self._subst(tacc(field, "type"), mapping, node)} for field in tacc(inst, "fields")],
+        )
+        tset(
+            inst,
+            "own_fields",
+            [
+                {**field, "type": self._subst(tacc(field, "type"), mapping, node)}
+                for field in tget(inst, "own_fields", [])
+            ],
+        )
+        tset(
+            inst,
+            "declared_fields",
+            [
+                {**field, "type": self._subst(tacc(field, "type"), mapping, node)}
+                for field in tget(inst, "declared_fields", tacc(inst, "own_fields"))
+            ],
+        )
+        for field in tacc(inst, "fields") + tacc(inst, "own_fields") + tacc(inst, "declared_fields"):
+            default = tget(field, "default")
             if default is not None:
-                default["type"] = self._subst(default["type"], mapping, node)
-        inst["methods"] = {
-            mname: (
-                [{**param, "type": self._subst(param["type"], mapping, node)} for param in params],
-                self._subst(ret, mapping, node),
-            )
-            for mname, (params, ret) in inst["methods"].items()
-        }
-        inst["method_owner"] = {
-            mname: (name if owner == base else owner) for mname, owner in inst["method_owner"].items()
-        }
+                tset(default, "type", self._subst(tacc(default, "type"), mapping, node))
+        tset(
+            inst,
+            "methods",
+            {
+                mname: (
+                    [{**param, "type": self._subst(tacc(param, "type"), mapping, node)} for param in params],
+                    self._subst(ret, mapping, node),
+                )
+                for mname, (params, ret) in tacc(inst, "methods").items()
+            },
+        )
+        tset(
+            inst,
+            "method_owner",
+            {mname: (name if owner == base else owner) for mname, owner in tacc(inst, "method_owner").items()},
+        )
         inst.pop("typevars", None)
-        inst["instance_of"] = base
-        inst["mro"] = [name, base]
-        inst["chain"] = {name}
-        self.classes[name] = inst
+        tset(inst, "instance_of", base)
+        tset(inst, "mro", [name, base])
+        tset(inst, "chain", {name})
+        tset(self.classes, name, inst)
         self.declared.add(name)
         self.known_classes.add(name)
-        self.class_insts[key] = name
-        base_node = info.get("node")
+        tset(self.class_insts, key, name)
+        base_node = tget(info, "node")
         if base_node is not None:
             self.class_queue.append((base_node, name, mapping))
         return name
@@ -3532,18 +3599,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         dispatch reflected operators yet, so a mismatched operand fences rather
         than silently computing the wrong arm. Synthetic stdlib classes never
         enter here - their arithmetic is the hardcoded table above."""
-        left_name = left["type"].get("name")
+        left_name = tget(tacc(left, "type"), "name")
         info = self.classes.get(left_name or "")
-        if info is None or info.get("synthetic"):
+        if info is None or tget(info, "synthetic"):
             return None
-        sig = info.get("methods", {}).get(dunder)
-        kind = info.get("method_kind", {}).get(dunder, "method")
+        sig = tget(info, "methods", {}).get(dunder)
+        kind = tget(info, "method_kind", {}).get(dunder, "method")
         if sig is None or kind != "method":
             return None
-        params = [param for param in sig[0] if param["name"] != "self"]
+        params = [param for param in sig[0] if tacc(param, "name") != "self"]
         if len(params) != 1:
             return None
-        if not types_equal(params[0]["type"], right["type"]):
+        if not types_equal(tacc(params[0], "type"), tacc(right, "type")):
             return None
         owner = self._emit_owner(left_name, dunder)
         return _function_call(f"cls.{owner}.{dunder}", [left, right], sig[1], span)
@@ -3561,18 +3628,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         cannot appear statically here - the forward arm only wins when it
         type-matched, which is the same order CPython resolves for unrelated
         types."""
-        right_name = right["type"].get("name")
+        right_name = tget(tacc(right, "type"), "name")
         info = self.classes.get(right_name or "")
-        if info is None or info.get("synthetic"):
+        if info is None or tget(info, "synthetic"):
             return None
-        sig = info.get("methods", {}).get(rdunder)
-        kind = info.get("method_kind", {}).get(rdunder, "method")
+        sig = tget(info, "methods", {}).get(rdunder)
+        kind = tget(info, "method_kind", {}).get(rdunder, "method")
         if sig is None or kind != "method":
             return None
-        params = [param for param in sig[0] if param["name"] != "self"]
+        params = [param for param in sig[0] if tacc(param, "name") != "self"]
         if len(params) != 1:
             return None
-        if not types_equal(params[0]["type"], left["type"]):
+        if not types_equal(tacc(params[0], "type"), tacc(left, "type")):
             return None
         owner = self._emit_owner(right_name, rdunder)
         return _function_call(f"cls.{owner}.{rdunder}", [right, left], sig[1], span)
@@ -3581,23 +3648,23 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         self, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
     ) -> dict[str, Any]:
         op = type(node.op)
-        left_name = left["type"].get("name")
-        right_name = right["type"].get("name")
-        if left["type"].get("handle") or right["type"].get("handle"):
+        left_name = tget(tacc(left, "type"), "name")
+        right_name = tget(tacc(right, "type"), "name")
+        if tget(tacc(left, "type"), "handle") or tget(tacc(right, "type"), "handle"):
             # An opaque handle is a bare pointer at the ABI: arithmetic on it
             # would be pointer arithmetic on a foreign object (issue #224).
             self.fail(
                 node,
                 "PS4016",
-                f"{op.__name__} on the ffi handle {left_name if left['type'].get('handle') else right_name} "
+                f"{op.__name__} on the ffi handle {left_name if tget(tacc(left, 'type'), 'handle') else right_name} "
                 "is not lowered; a handle is an opaque token",
             )
         if op in {ast.Add, ast.Sub}:
             sign = "+" if op is ast.Add else "-"
             if left_name in {"Date", "DateTime"} and right_name == "TimeDelta":
-                return _binary_node(sign, left, right, left["type"], span)
+                return _binary_node(sign, left, right, tacc(left, "type"), span)
             if left_name == "TimeDelta" and right_name == "TimeDelta":
-                return _binary_node(sign, left, right, left["type"], span)
+                return _binary_node(sign, left, right, tacc(left, "type"), span)
             if op is ast.Sub and left_name == right_name and left_name in {"Date", "DateTime"}:
                 return _binary_node("-", left, right, _class_type("TimeDelta"), span)
         dunder = _DUNDER_BINARY.get(op)
@@ -3614,17 +3681,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     return reflected
         if op is ast.Div:
             # `p / x` is pathlib's __truediv__/__rtruediv__: joinpath each way.
-            if left_name == "Path" and _type_kind(right["type"]) == "str":
+            if left_name == "Path" and _type_kind(tacc(right, "type")) == "str":
                 return self._abi_call(
-                    "pathlib", "Path.__truediv__", [left, right], left["type"], "ps_path_joinpath", span
+                    "pathlib", "Path.__truediv__", [left, right], tacc(left, "type"), "ps_path_joinpath", span
                 )
             if left_name == "Path" and right_name == "Path":
                 return self._abi_call(
-                    "pathlib", "Path.__truediv__", [left, right], left["type"], "ps_path_joinpath_p", span
+                    "pathlib", "Path.__truediv__", [left, right], tacc(left, "type"), "ps_path_joinpath_p", span
                 )
-            if _type_kind(left["type"]) == "str" and right_name == "Path":
+            if _type_kind(tacc(left, "type")) == "str" and right_name == "Path":
                 return self._abi_call(
-                    "pathlib", "Path.__rtruediv__", [left, right], right["type"], "ps_path_rjoin", span
+                    "pathlib", "Path.__rtruediv__", [left, right], tacc(right, "type"), "ps_path_rjoin", span
                 )
         self.fail(node, "PS2004", f"{op.__name__} on {left_name} and {right_name} is not lowered")
         raise AssertionError("unreachable")
@@ -3642,7 +3709,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             # The dtype is static: it rides on the array's IR type, so the
             # attribute is the name, not a runtime read. numpy spells the
             # dtype as a type object, but the subset gives the name.
-            return _const_str(_nd_dtype_of(obj["type"]), span)
+            return _const_str(_nd_dtype_of(tacc(obj, "type")), span)
         if name == "shape":
             return self._abi_call(
                 "pyscriptc_ndarray", "shape", [obj], {"kind": "list", "elem": {"kind": "int"}}, "ps_nd_shape", span
@@ -3672,7 +3739,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """
         from pyscriptc.restlower._httpserver import handler_attr
 
-        if not self.is_http_handler_instance(obj["type"].get("name")):
+        if not self.is_http_handler_instance(tget(tacc(obj, "type"), "name")):
             return None
         return handler_attr(self, node, span, obj)
 
@@ -3684,7 +3751,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         node: ast.AST,
         expect: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        if _type_kind(obj["type"]) == "exc":
+        if _type_kind(tacc(obj, "type")) == "exc":
             if name == "args":
                 return self._abi_call("builtins", "exc.args", [obj], _list_type(_leaf_type("str")), "ps_exc_args", span)
             if name == "exceptions":
@@ -3695,7 +3762,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 # same answer CPython gives.
                 exc_list = {"kind": "list", "elem": {"kind": "exc"}}
                 return self._abi_call("builtins", "exc.exceptions", [obj], exc_list, "ps_exc_group_items", span)
-            bound = obj["type"].get("name")
+            bound = tget(tacc(obj, "type"), "name")
             if bound:
                 # `except C as e` over a user exception class (issue #448):
                 # the runtime record carries the class instance as its
@@ -3708,9 +3775,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 target = self.class_aliases.get(bound, bound)
                 info = self.classes.get(target)
                 if info is not None:
-                    for field in info["fields"]:
-                        if field["name"] == name:
-                            return _attr_node(obj, name, field["type"], span)
+                    for field in tacc(info, "fields"):
+                        if tacc(field, "name") == name:
+                            return _attr_node(obj, name, tacc(field, "type"), span)
                     # A class-body constant the class declares (`tag: str =
                     # "sub"`): CPython's instance read falls back to the
                     # class attribute (issue #444's rule), and the payload
@@ -3719,15 +3786,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # does.
                     const = self._class_const(target, name)
                     if const is not None:
-                        return {**const, "span": span}
+                        return tmerge(const, {"span": span})
             self.fail(node, "PS2001", f"exception has no attribute {name}")
-        if obj.get("symbol") == "ps_exc_class" and obj.get("attrtype") == "type":
+        if tget(obj, "symbol") == "ps_exc_class" and tget(obj, "attrtype") == "type":
             # type(e): the carrier holds the runtime class name. `.__name__`
             # is that name; any other attribute is not in the subset.
             if name == "__name__":
                 return obj
             self.fail(node, "PS2001", f"type(e) has no attribute {name}")
-        if _type_kind(obj["type"]) != "class":
+        if _type_kind(tacc(obj, "type")) != "class":
             # A lowered uuid call keeps the `.hex` attribute CPython's UUID
             # holds: the canonical text without the dashes.
             hexed = uuid_hex_attr(self, obj, name, span)
@@ -3737,12 +3804,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if note is not None:
                 self.fail(node, "PS2001", note)
             self.fail(node, "PS2001", f"attribute access is not lowered ({name})")
-        class_name = obj["type"]["name"]
+        class_name = tacc(tacc(obj, "type"), "name")
         # boxed:begin
-        if obj["type"].get("island"):
+        if tget(tacc(obj, "type"), "island"):
             return self._island_getattr(obj, name, span, node, expect)
         # boxed:end
-        if obj["type"].get("handle"):
+        if tget(tacc(obj, "type"), "handle"):
             # An opaque handle has no fields: it is a bare pointer at the
             # ABI, and reading a field would be a wild access (issue #224).
             # A manifest may declare read-only getters for a handle
@@ -3751,7 +3818,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if attr is not None:
                 return attr
             self.fail(node, "PS4015", f"{class_name} is an opaque ffi handle and has no attributes")
-        if class_name == "ndarray" and not obj["type"].get("handle"):
+        if class_name == "ndarray" and not tget(tacc(obj, "type"), "handle"):
             # The ndarray attribute surface (issue #496): the metadata reads
             # call the runtime; any other name fences.
             return self._ndarray_attr(obj, name, span, node)
@@ -3824,10 +3891,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             asyncio_hook = asyncio_server_attr(self, node, span, obj)
             if asyncio_hook is not None:
                 return asyncio_hook
-        for field in info["fields"]:
-            if field["name"] == name:
-                return _attr_node(obj, name, field["type"], span)
-        if obj["type"].get("optional") and _maybe_type_kind(obj["type"].get("elem", {})) == "class":
+        for field in tacc(info, "fields"):
+            if tacc(field, "name") == name:
+                return _attr_node(obj, name, tacc(field, "type"), span)
+        if tget(tacc(obj, "type"), "optional") and _maybe_type_kind(tget(tacc(obj, "type"), "elem", {})) == "class":
             # `x.f` on a `T | None` cell reads through `_val` once the tag
             # is proven set; an unset tag raises AttributeError.
             return self._lookup_attr(self._opt_payload(obj, name, span), name, span, node, expect)
@@ -3835,9 +3902,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # field shadows it.
         const = self._class_const(class_name, name)
         if const is not None:
-            if const.get("kind") == "tuple-const":
-                return self._materialize_tuple(const["elems"], span)
-            return {**const, "span": span}
+            if tget(const, "kind") == "tuple-const":
+                return self._materialize_tuple(tacc(const, "elems"), span)
+            return tmerge(const, {"span": span})
         # A runtime class attribute reads through the instance too: the value
         # lives in the class's slot, not in the instance's field table.
         runtime = self._class_runtime_attr(class_name, name)
@@ -3847,16 +3914,16 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if dispatched is not None:
                 return dispatched
             return self._class_attr_read(owner, name, attr_type, span)
-        if info.get("method_kind", {}).get(name) == "property":
-            sig = info["methods"][name]
+        if tget(info, "method_kind", {}).get(name) == "property":
+            sig = tacc(tacc(info, "methods"), name)
             owner = self._emit_owner(class_name, name)
             return _function_call(f"cls.{owner}.{name}", [obj], sig[1], span)
-        if info.get("method_kind", {}).get(name) == "cached_property":
+        if tget(info, "method_kind", {}).get(name) == "cached_property":
             # The cached property's read (issue #440): the accessor method
             # owns the first-read compute and every later read answers the
             # instance slot, the way CPython's descriptor does.
             owner = self._emit_owner(class_name, name)
-            sig = info["methods"][name]
+            sig = tacc(tacc(info, "methods"), name)
             return _function_call(f"cls.{owner}.__cached_{name}", [obj], sig[1], span)
         hook = self._getattr_hook(class_name)
         if hook is not None:
@@ -3871,13 +3938,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # class object (issue #447). The static answer is the closure over
         # the emitted method record; a classmethod's record already takes
         # the class id, an instance method's takes the implicit self.
-        sig = info["methods"].get(name)
-        if sig is not None and info.get("method_kind", {}).get(name) in {"class", "static", "method"}:
+        sig = tacc(info, "methods").get(name)
+        if sig is not None and tget(info, "method_kind", {}).get(name) in {"class", "static", "method"}:
             from pyscriptc.lower._expr import _closure_node
 
-            owner = info.get("method_owner", {}).get(name, class_name)
-            kind = info["method_kind"].get(name)
-            params = [param["type"] for param in sig[0][1:]] if kind == "class" else [param["type"] for param in sig[0]]
+            owner = tget(info, "method_owner", {}).get(name, class_name)
+            kind = tacc(info, "method_kind").get(name)
+            params = (
+                [tacc(param, "type") for param in sig[0][1:]]
+                if kind == "class"
+                else [tacc(param, "type") for param in sig[0]]
+            )
             return _closure_node(f"cls.{owner}.{name}", {"kind": "func", "params": params, "return": sig[1]}, span)
         note = annotation_note(name)
         if note is not None:
@@ -3897,15 +3968,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(class_name)
         if info is None:
             return None
-        sig = info.get("setters", {}).get(attr)
+        sig = tget(info, "setters", {}).get(attr)
         if sig is None:
             return None
-        owner = info.get("setter_owner", {}).get(attr, class_name)
+        owner = tget(info, "setter_owner", {}).get(attr, class_name)
         # The write path belongs to the property the receiver resolves, not
         # to any setter in the MRO: a subclass that redefines the getter
         # without a setter replaces the property, and CPython's write then
         # raises AttributeError.
-        prop_owner = info.get("method_owner", {}).get(attr, class_name)
+        prop_owner = tget(info, "method_owner", {}).get(attr, class_name)
         if prop_owner != owner:
             return None
         return owner, sig[0], sig[1]
@@ -3918,12 +3989,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         not contain the owner emits its own monomorphized copy.
         """
         info = self.classes[class_name]
-        owner = info.get("setter_owner", {}).get(attr, class_name)
-        for name in info.get("mro", [class_name]):
+        owner = tget(info, "setter_owner", {}).get(attr, class_name)
+        for name in tget(info, "mro", [class_name]):
             xinfo = self.classes.get(name)
-            if xinfo is None or attr not in xinfo.get("setters", {}):
+            if xinfo is None or not thas(tget(xinfo, "setters", {}), attr):
                 continue
-            if name == owner or owner not in xinfo.get("chain", {name}):
+            if name == owner or not thas(tget(xinfo, "chain", {name}), owner):
                 return name
         return owner
 
@@ -3937,8 +4008,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(class_name)
         if info is None:
             return None
-        const = (info.get("constants") or {}).get(attr)
-        if const is None or info.get("method_owner", {}).get(attr) == class_name:
+        const = (tget(info, "constants") or {}).get(attr)
+        if const is None or tget(info, "method_owner", {}).get(attr) == class_name:
             return None
         return const
 
@@ -3958,18 +4029,18 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(class_name)
         if info is None:
             return None
-        for ancestor in info.get("mro", [class_name]):
+        for ancestor in tget(info, "mro", [class_name]):
             ancestor_info = self.classes.get(ancestor)
             if ancestor_info is None:
                 continue
-            if ancestor_info.get("method_owner", {}).get("__getattr__") != ancestor:
+            if tget(tget(ancestor_info, "method_owner", {}), "__getattr__") != ancestor:
                 continue
-            if ancestor_info.get("method_kind", {}).get("__getattr__", "method") != "method":
+            if tget(tget(ancestor_info, "method_kind", {}), "__getattr__", "method") != "method":
                 return None
-            params, _ = ancestor_info["methods"]["__getattr__"]
-            if len(params) != 2 or _maybe_type_kind(params[1].get("type", {})) != "str":
+            params, _ = tacc(tacc(ancestor_info, "methods"), "__getattr__")
+            if len(params) != 2 or _maybe_type_kind(tget(params[1], "type", {})) != "str":
                 return None
-            return ancestor, ancestor_info["methods"]["__getattr__"]
+            return ancestor, tacc(tacc(ancestor_info, "methods"), "__getattr__")
         return None
 
     def _getattr_hook_call(
@@ -3990,7 +4061,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         a silent wrong-type load (issue #434).
         """
         owner, (params, ret) = hook
-        if ret.get("optional"):
+        if tget(ret, "optional"):
             self.fail(
                 node,
                 "PS4204",
@@ -4034,20 +4105,20 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         info = self.classes.get(class_name)
         if info is None:
             return None
-        for ancestor in info.get("mro", [class_name]):
+        for ancestor in tget(info, "mro", [class_name]):
             ancestor_info = self.classes.get(ancestor)
             if ancestor_info is None:
                 continue
-            if ancestor_info.get("method_owner", {}).get("__setattr__") != ancestor:
+            if tget(tget(ancestor_info, "method_owner", {}), "__setattr__") != ancestor:
                 continue
-            if ancestor_info.get("method_kind", {}).get("__setattr__", "method") != "method":
+            if tget(tget(ancestor_info, "method_kind", {}), "__setattr__", "method") != "method":
                 return None
-            params, ret = ancestor_info["methods"]["__setattr__"]
-            if len(params) != 3 or _maybe_type_kind(params[1].get("type", {})) != "str":
+            params, ret = tacc(tacc(ancestor_info, "methods"), "__setattr__")
+            if len(params) != 3 or _maybe_type_kind(tget(params[1], "type", {})) != "str":
                 return None
             if _maybe_type_kind(ret) != "none":
                 return None
-            return ancestor, ancestor_info["methods"]["__setattr__"]
+            return ancestor, tacc(tacc(ancestor_info, "methods"), "__setattr__")
         return None
 
     def _setattr_hook_call(
@@ -4074,15 +4145,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         )
 
     def _has_attr(self, obj: dict[str, Any], name: str) -> bool:
-        if _type_kind(obj["type"]) != "class":
+        if _type_kind(tacc(obj, "type")) != "class":
             return False
-        class_name = obj["type"]["name"]
+        class_name = tacc(tacc(obj, "type"), "name")
         info = self.classes.get(class_name)
         if info is None:
             return False
-        if any(field["name"] == name for field in info["fields"]):
+        if any(tacc(field, "name") == name for field in tacc(info, "fields")):
             return True
-        if info.get("method_kind", {}).get(name) == "property":
+        if tget(info, "method_kind", {}).get(name) == "property":
             return True
         if class_name == "Path" and path_attr(name) is not None:
             return True

@@ -46,6 +46,7 @@ from typing import Any, Dict
 from pyscriptc import depircache, depsource
 from pyscriptc.depsource import DepsError, Selection, StaleLockError, normalize_name, requirement_name
 from pyscriptc.log import emit_event
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.target import TARGET_MINOR
 
 LOCK_TOOL_KEY = "pyscriptc"
@@ -71,7 +72,7 @@ LANE_HINTS = {
 POLICY_HINTS = {
     "replace": "replaced by a curated pack",
     "extern": "bound through a C ABI extern manifest",
-    "island": LANE_HINTS["island"],
+    "island": tacc(LANE_HINTS, "island"),
     "refuse": "refused by the `[imports]` policy",
 }
 
@@ -215,60 +216,60 @@ def file_digest(data: bytes) -> str:
 
 def parse_pylock(text: str) -> list[LockedPackage]:
     data: Dict[str, Any] = _toml_loads(text)
-    if "lock-version" not in data:
+    if not thas(data, "lock-version"):
         raise DepsError("unsupported pylock lock-version None")
-    version: str = data["lock-version"]
+    version: str = tacc(data, "lock-version")
     if not str(version).startswith("1."):
         raise DepsError(f"unsupported pylock lock-version {version!r}")
     packages: list[LockedPackage] = []
     entries: list[Dict[str, Any]] = []
-    if "packages" in data:
-        entries = data["packages"]
+    if thas(data, "packages"):
+        entries = tacc(data, "packages")
     for entry in entries:
         e: Dict[str, Any] = entry
         wheels: list[LockedWheel] = []
         wheel_rows: list[Dict[str, Any]] = []
-        if "wheels" in e:
-            wheel_rows = e["wheels"]
+        if thas(e, "wheels"):
+            wheel_rows = tacc(e, "wheels")
         # A direct wheel reference locks as an `archive` entry (PEP 751).
-        if "archive" in e:
-            archive: Dict[str, Any] = e["archive"]
+        if thas(e, "archive"):
+            archive: Dict[str, Any] = tacc(e, "archive")
             if _archive_location(archive).endswith(".whl"):
                 wheel_rows = [archive]
         for wheel in wheel_rows:
             w: Dict[str, Any] = wheel
             url: str = ""
-            if "url" in w:
-                url = w["url"]
+            if thas(w, "url"):
+                url = tacc(w, "url")
             else:
                 path: str = ""
-                if "path" in w:
-                    path = w["path"]
+                if thas(w, "path"):
+                    path = tacc(w, "path")
                 url = path
             sha: str = ""
-            if "hashes" in w:
-                hashes: Dict[str, Any] = w["hashes"]
-                if "sha256" in hashes:
-                    sha = hashes["sha256"]
+            if thas(w, "hashes"):
+                hashes: Dict[str, Any] = tacc(w, "hashes")
+                if thas(hashes, "sha256"):
+                    sha = tacc(hashes, "sha256")
             if not sha:
-                name: str = e["name"]
+                name: str = tacc(e, "name")
                 raise DepsError(f"{name}: locked wheel without a sha256 hash ({url})")
             filename: str = ""
-            if "name" in w:
-                filename = w["name"]
+            if thas(w, "name"):
+                filename = tacc(w, "name")
             else:
                 filename = url.rsplit("/", 1)[-1]
             wheels.append(LockedWheel(url, sha.lower(), filename))
         marker: str | None = None
-        if "marker" in e:
-            marker_value: str = e["marker"]
+        if thas(e, "marker"):
+            marker_value: str = tacc(e, "marker")
             marker = marker_value
-        flags: int = SDIST if "sdist" in e else 0
-        if "directory" in e or "vcs" in e or ("archive" in e and not wheels):
+        flags: int = SDIST if thas(e, "sdist") else 0
+        if thas(e, "directory") or thas(e, "vcs") or (thas(e, "archive") and not wheels):
             flags = flags | LOCAL
         packages.append(
             LockedPackage(
-                normalize_name(e["name"]),
+                normalize_name(tacc(e, "name")),
                 _version_string(e),
                 wheels,
                 flags,
@@ -280,11 +281,11 @@ def parse_pylock(text: str) -> list[LockedPackage]:
 
 def _archive_location(archive: Dict[str, Any]) -> str:
     """The URL or path of an `archive` entry, "" when it names neither."""
-    if "url" in archive:
-        url: str = archive["url"]
+    if thas(archive, "url"):
+        url: str = tacc(archive, "url")
         return url
-    if "path" in archive:
-        path: str = archive["path"]
+    if thas(archive, "path"):
+        path: str = tacc(archive, "path")
         return path
     return ""
 
@@ -314,9 +315,9 @@ def _sort_packages_by_name(packages: list[LockedPackage]) -> list[LockedPackage]
 
 def _version_string(entry: Dict[str, Any]) -> str:
     """The locked version, "" when the row omits it."""
-    if "version" not in entry:
+    if not thas(entry, "version"):
         return ""
-    version: str = entry["version"]
+    version: str = tacc(entry, "version")
     return str(version)
 
 
@@ -331,9 +332,9 @@ def _locked_resolver(text: str) -> str | None:
 
 def _lock_tool_value(text: str, key: str) -> str | None:
     data: Dict[str, Any] = _toml_loads(text)
-    if "tool" not in data:
+    if not thas(data, "tool"):
         return None
-    tool_block: Dict[str, Any] = data["tool"]
+    tool_block: Dict[str, Any] = tacc(data, "tool")
     if LOCK_TOOL_KEY not in tool_block:
         return None
     tool: Dict[str, Any] = tool_block[LOCK_TOOL_KEY]
@@ -344,7 +345,7 @@ def _lock_tool_value(text: str, key: str) -> str | None:
 
 
 def uv_binary() -> str:
-    found = os.environ.get("PYSC_UV") or shutil.which("uv")
+    found = tget(os.environ, "PYSC_UV") or shutil.which("uv")
     if not found:
         raise DepsError("`uv` not found on PATH (set PYSC_UV); install it from https://docs.astral.sh/uv/")
     return found
@@ -381,7 +382,7 @@ def _uv(args: list[str], cwd: Path) -> str:
         if not detail:
             detail = proc.stdout.strip()
         hint = ""
-        if "building from source is disabled" in detail or "--no-build" in detail:
+        if thas(detail, "building from source is disabled") or thas(detail, "--no-build"):
             hint = "\nhint: a dependency publishes no wheel; pyscriptc never builds sdists (no setup.py execution)"
         raise DepsError(f"uv {args[0]} {args[1]} failed:\n{detail}{hint}")
     return proc.stdout
@@ -404,15 +405,15 @@ class Resolution:
         selection = self.spec.selection
         manifest = selection.manifest
         record: Dict[str, Any] = {}
-        record["kind"] = selection.kind
-        record["status"] = self.status
-        record["manifest"] = str(manifest) if manifest is not None else None
-        record["requirementFiles"] = [str(one) for one in selection.requirement_files]
-        record["lock"] = None if self.status == "none" else str(self.lock)
-        record["resolver"] = self.resolver
-        record["inputDigest"] = self.input_digest
-        record["lockDigest"] = self.lock_digest
-        record["shadowed"] = list(selection.shadowed)
+        tset(record, "kind", selection.kind)
+        tset(record, "status", self.status)
+        tset(record, "manifest", str(manifest) if manifest is not None else None)
+        tset(record, "requirementFiles", [str(one) for one in selection.requirement_files])
+        tset(record, "lock", None if self.status == "none" else str(self.lock))
+        tset(record, "resolver", self.resolver)
+        tset(record, "inputDigest", self.input_digest)
+        tset(record, "lockDigest", self.lock_digest)
+        tset(record, "shadowed", list(selection.shadowed))
         return record
 
 
@@ -445,7 +446,7 @@ def _check_lock_covers(selection: Selection, packages: list[LockedPackage], lock
         locked.add(package.name)
     missing: list[str] = []
     for requirement in selection.requirements:
-        if ";" in requirement:
+        if thas(requirement, ";"):
             continue
         name = requirement_name(requirement)
         if name != selection.package and name not in locked:
@@ -763,7 +764,7 @@ def inspect_wheel(data: bytes) -> tuple[bool, str]:
 def _safe_member(info: zipfile.ZipInfo) -> None:
     filename: str = info.filename
     parts = _posix_parts(filename)
-    if filename.startswith("/") or ".." in parts or "\\" in filename or ":" in parts[0]:
+    if filename.startswith("/") or thas(parts, "..") or thas(filename, "\\") or thas(parts[0], ":"):
         raise DepsError(f"unsafe path in wheel: {filename!r}")
     if stat.S_ISLNK(info.external_attr >> 16):
         raise DepsError(f"symlink in wheel: {filename!r}")
@@ -785,7 +786,7 @@ def cache_root(override: Path | None = None) -> Path:
         text: str = str(override)
         base = Path(text)
     if base is None:
-        env = os.environ.get("PYSC_CACHE_DIR")
+        env = tget(os.environ, "PYSC_CACHE_DIR")
         if env:
             base = Path(env)
     if base is None:
@@ -866,10 +867,10 @@ def fetch_wheel(wheel: LockedWheel, cache: Path, *, offline: bool = False, name:
 def _fetch_event(name: str | None, wheel: LockedWheel, *, cached: bool) -> None:
     """Emit the ``deps.fetch`` record for one wheel download or cache hit."""
     fields: dict[str, Any] = {}
-    fields["name"] = name or ""
-    fields["sha256"] = wheel.sha256
-    fields["wheel"] = wheel.filename
-    fields["cached"] = cached
+    tset(fields, "name", name or "")
+    tset(fields, "sha256", wheel.sha256)
+    tset(fields, "wheel", wheel.filename)
+    tset(fields, "cached", cached)
     emit_event("info", "deps.fetch", fields)
 
 
@@ -1022,17 +1023,17 @@ def _wheel_import_names(data: bytes) -> list[str]:
 def _materialise_event(name: str | None, sha256: str, dest: Path, skipped: list[str], top_level: list[str]) -> None:
     """Emit the `deps.materialise` record through the positional-fields seam."""
     skipped_fields: dict[str, Any] = {}
-    skipped_fields["count"] = len(skipped)
-    skipped_fields["paths"] = skipped
+    tset(skipped_fields, "count", len(skipped))
+    tset(skipped_fields, "paths", skipped)
     name_fields: dict[str, Any] = {}
-    name_fields["count"] = len(top_level)
-    name_fields["names"] = top_level
+    tset(name_fields, "count", len(top_level))
+    tset(name_fields, "names", top_level)
     fields: dict[str, Any] = {}
-    fields["name"] = name or ""
-    fields["sha256"] = sha256
-    fields["source_root"] = str(dest)
-    fields["skipped"] = skipped_fields
-    fields["importNames"] = name_fields
+    tset(fields, "name", name or "")
+    tset(fields, "sha256", sha256)
+    tset(fields, "source_root", str(dest))
+    tset(fields, "skipped", skipped_fields)
+    tset(fields, "importNames", name_fields)
     emit_event("info", "deps.materialise", fields)
 
 
@@ -1040,13 +1041,13 @@ def _resolve_event(resolution: Resolution) -> None:
     """Emit the ``deps.resolve`` record after the lock is loaded or written."""
     spec = resolution.spec
     fields: dict[str, Any] = {}
-    fields["source"] = str(spec.origin)
-    fields["kind"] = spec.kind
-    fields["input"] = spec.selection.kind
-    fields["provenance"] = resolution.status
-    fields["input_digest"] = resolution.input_digest
-    fields["lock_digest"] = resolution.lock_digest
-    fields["package_count"] = len(resolution.packages)
+    tset(fields, "source", str(spec.origin))
+    tset(fields, "kind", spec.kind)
+    tset(fields, "input", spec.selection.kind)
+    tset(fields, "provenance", resolution.status)
+    tset(fields, "input_digest", resolution.input_digest)
+    tset(fields, "lock_digest", resolution.lock_digest)
+    tset(fields, "package_count", len(resolution.packages))
     emit_event("info", "deps.resolve", fields)
 
 
@@ -1054,9 +1055,9 @@ def _lane_events(results: list[DepResult]) -> None:
     """Emit one ``deps.lane`` record per resolved package."""
     for result in results:
         fields: dict[str, Any] = {}
-        fields["name"] = result.name
-        fields["lane"] = result.lane
-        fields["reason"] = result.reason
+        tset(fields, "name", result.name)
+        tset(fields, "lane", result.lane)
+        tset(fields, "reason", result.reason)
         emit_event("info", "deps.lane", fields)
 
 
@@ -1202,7 +1203,7 @@ def analyse(
                     result.import_names = _unpacked_names(root)
                 else:
                     result.lane = "native"
-                    result.hint = LANE_HINTS["native"]
+                    result.hint = tacc(LANE_HINTS, "native")
                     # A native wheel is never unpacked, but its names are
                     # still the mapping (issue #408): read them while the
                     # wheel is open here.
@@ -1234,7 +1235,7 @@ def import_module_map(packages: list[DepResult]) -> dict[str, dict[str, str]]:
             key = import_name.lower()
             known = by_name.get(key)
             if known is None:
-                by_name[key] = [result]
+                tset(by_name, key, [result])
             else:
                 current = known
                 current.append(result)
@@ -1242,10 +1243,10 @@ def import_module_map(packages: list[DepResult]) -> dict[str, dict[str, str]]:
     for import_name, providers in by_name.items():
         entry = _map_entry(providers[0])
         if len(providers) > 1:
-            entry["ambiguous"] = ", ".join(sorted(p.name for p in providers))
+            tset(entry, "ambiguous", ", ".join(sorted(p.name for p in providers)))
         if len(providers[0].names()) > 1:
-            entry["provides"] = ", ".join(sorted(providers[0].names()))
-        mapping[import_name] = entry
+            tset(entry, "provides", ", ".join(sorted(providers[0].names())))
+        tset(mapping, import_name, entry)
     for result in packages:
         # Known import names are already in; a pure wheel with none of its
         # own is `unknown` keyed by its distribution-shaped module name, so
@@ -1258,7 +1259,7 @@ def import_module_map(packages: list[DepResult]) -> dict[str, dict[str, str]]:
         module = result.name.lower().replace("-", "_").replace(".", "_")
         entry = _map_entry(result)
         if result.lane == "pure":
-            entry["importNames"] = UNKNOWN_IMPORT_NAMES
+            tset(entry, "importNames", UNKNOWN_IMPORT_NAMES)
         mapping.setdefault(module, entry)
     return mapping
 
@@ -1327,13 +1328,13 @@ def write_artifact_manifest(cache: Path, resolution: Resolution, results: list[D
         for wheel in package.wheels:
             wheels.append({"filename": wheel.filename, "sha256": wheel.sha256})
         row = _report_row(result)
-        row["wheels"] = wheels
+        tset(row, "wheels", wheels)
         rows.append(row)
     document: Dict[str, Any] = {}
-    document["schema"] = MANIFEST_SCHEMA
-    document["python"] = host_python()
-    document["provenance"] = provenance
-    document["packages"] = rows
+    tset(document, "schema", MANIFEST_SCHEMA)
+    tset(document, "python", host_python())
+    tset(document, "provenance", provenance)
+    tset(document, "packages", rows)
     data = (json.dumps(document, indent=2, sort_keys=True) + "\n").encode("utf-8")
     path = cache / "manifests" / f"{file_digest(data)}.json"
     if not path.is_file():
@@ -1361,10 +1362,10 @@ def run_deps(
     mapping = import_module_map(results)
     sorted_lanes: dict[str, int] = {}
     for lane in sorted(lanes.keys()):
-        sorted_lanes[lane] = lanes[lane]
+        tset(sorted_lanes, lane, lanes[lane])
     sorted_names: dict[str, dict[str, str]] = {}
     for import_name in sorted(mapping.keys()):
-        sorted_names[import_name] = mapping[import_name]
+        tset(sorted_names, import_name, mapping[import_name])
     roots: list[str] = []
     for r in results:
         root = r.source_root
@@ -1376,20 +1377,20 @@ def run_deps(
     # The report holds values of several types, so the dict is built one
     # entry at a time: a mixed-value dict literal does not lower.
     report: Dict[str, Any] = {}
-    report["source"] = str(spec.origin)
-    report["kind"] = spec.kind
-    report["python"] = host_python()
-    report["requiresPython"] = spec.requires_python
-    report["dependencies"] = spec.requirement_list()
-    report["lock"] = None if resolution.status == "none" else str(resolution.lock)
-    report["lockProvenance"] = resolution.status
-    report["provenance"] = resolution.provenance()
-    report["artifactManifest"] = str(write_artifact_manifest(cache, resolution, results))
-    report["cache"] = str(cache)
-    report["lanes"] = sorted_lanes
-    report["packages"] = rows
-    report["sourceRoots"] = roots
-    report["importNames"] = sorted_names
+    tset(report, "source", str(spec.origin))
+    tset(report, "kind", spec.kind)
+    tset(report, "python", host_python())
+    tset(report, "requiresPython", spec.requires_python)
+    tset(report, "dependencies", spec.requirement_list())
+    tset(report, "lock", None if resolution.status == "none" else str(resolution.lock))
+    tset(report, "lockProvenance", resolution.status)
+    tset(report, "provenance", resolution.provenance())
+    tset(report, "artifactManifest", str(write_artifact_manifest(cache, resolution, results)))
+    tset(report, "cache", str(cache))
+    tset(report, "lanes", sorted_lanes)
+    tset(report, "packages", rows)
+    tset(report, "sourceRoots", roots)
+    tset(report, "importNames", sorted_names)
     # The pure-dependency IR cache (issue #416): its size, hit rate and the
     # cached state of each pure wheel.
     depircache.annotate(report, cache.parent)
@@ -1406,16 +1407,16 @@ def _report_row(result: DepResult) -> Dict[str, Any]:
     fences. The JSON consumers read a list the same way they read a tuple.
     """
     row: Dict[str, Any] = {}
-    row["name"] = result.name
-    row["version"] = result.version
-    row["lane"] = result.lane
-    row["reason"] = result.reason
-    row["wheel"] = result.wheel
-    row["sha256"] = result.sha256
-    row["source_root"] = result.source_root
-    row["marker"] = result.marker
-    row["import_names"] = list(result.names())
-    row["hint"] = result.hint
+    tset(row, "name", result.name)
+    tset(row, "version", result.version)
+    tset(row, "lane", result.lane)
+    tset(row, "reason", result.reason)
+    tset(row, "wheel", result.wheel)
+    tset(row, "sha256", result.sha256)
+    tset(row, "source_root", result.source_root)
+    tset(row, "marker", result.marker)
+    tset(row, "import_names", list(result.names()))
+    tset(row, "hint", result.hint)
     return row
 
 
@@ -1438,7 +1439,7 @@ def source_roots(source: Path, *, cache_dir: Path | None = None) -> list[Path]:
     """
 
     report: dict[str, Any] = run_deps(source, download=True, cache_dir=cache_dir)
-    roots: list[str] = report["sourceRoots"]
+    roots: list[str] = tacc(report, "sourceRoots")
     found: list[Path] = []
     for root in roots:
         found.append(Path(root))
@@ -1452,44 +1453,44 @@ def render_text(report: dict[str, Any]) -> str:
     is an `Any` container, so a read nothing proves is a fence.
     """
 
-    source: str = report["source"]
-    provenance: str = report["lockProvenance"]
-    packages: list[dict[str, Any]] = report["packages"]
-    lanes: dict[str, int] = report["lanes"]
+    source: str = tacc(report, "source")
+    provenance: str = tacc(report, "lockProvenance")
+    packages: list[dict[str, Any]] = tacc(report, "packages")
+    lanes: dict[str, int] = tacc(report, "lanes")
     lines: list[str] = [f"{source}: {len(packages)} locked distribution(s), lock {provenance}"]
-    if "provenance" in report:
-        record: dict[str, Any] = report["provenance"]
-        kind: str = record["kind"]
-        digest: str = record["lockDigest"]
+    if thas(report, "provenance"):
+        record: dict[str, Any] = tacc(report, "provenance")
+        kind: str = tacc(record, "kind")
+        digest: str = tacc(record, "lockDigest")
         locked: str = "none"
-        if record["lock"] is not None:
-            path: str = record["lock"]
+        if tacc(record, "lock") is not None:
+            path: str = tacc(record, "lock")
             locked = f"{path} (sha256 {digest[:12]})"
         lines.append(f"  input: {kind}, lock {locked}")
-        shadowed: list[str] = record["shadowed"]
+        shadowed: list[str] = tacc(record, "shadowed")
         if shadowed:
             lines.append(f"  not used: {', '.join(shadowed)}")
     if not packages:
         lines.append("  no dependencies")
     width: int = 1
     for p in packages:
-        name: str = p["name"]
-        version: str = p["version"]
+        name: str = tacc(p, "name")
+        version: str = tacc(p, "version")
         width = max(width, len(name) + len(version) + 1)
     for p in packages:
-        name = p["name"]
-        version = p["version"]
-        lane: str = p["lane"]
-        reason: str = p["reason"]
+        name = tacc(p, "name")
+        version = tacc(p, "version")
+        lane: str = tacc(p, "lane")
+        reason: str = tacc(p, "reason")
         label: str = f"{name} {version}".ljust(width)
         lines.append(f"  {label}  {lane:<6}  {reason}")
         if lane != "pure":
-            hint: str = p["hint"]
+            hint: str = tacc(p, "hint")
             lines.append(f"  {'':<{width}}  {'':<6}  hint: {hint}")
         if lane == "pure":
             provided: list[str] = []
-            if "import_names" in p:
-                names: list[str] = p["import_names"]
+            if thas(p, "import_names"):
+                names: list[str] = tacc(p, "import_names")
                 provided = names
             if provided:
                 lines.append(f"  {'':<{width}}  {'':<6}  provides: {', '.join(provided)}")
@@ -1538,10 +1539,10 @@ def deps_cmd(args: argparse.Namespace) -> int:
         cache_dir=cache_dir,
     )
     print(json.dumps(report, indent=2) if args.json else render_text(report))
-    packages: list[dict[str, Any]] = report["packages"]
+    packages: list[dict[str, Any]] = tacc(report, "packages")
     all_pure: bool = True
     for p in packages:
-        lane: str = p["lane"]
+        lane: str = tacc(p, "lane")
         if lane != "pure":
             all_pure = False
             break
@@ -1587,9 +1588,9 @@ def stage_data_files(
             shutil.rmtree(str(root))
         os.replace(str(tmp), str(root))
         fields: dict[str, Any] = {}
-        fields["binary"] = str(binary)
-        fields["root"] = str(root)
-        fields["files"] = len(members)
+        tset(fields, "binary", str(binary))
+        tset(fields, "root", str(root))
+        tset(fields, "files", len(members))
         emit_event("info", "deps.stage_data", fields)
     finally:
         if tmp.exists():

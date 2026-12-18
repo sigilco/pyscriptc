@@ -35,6 +35,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _assign, _mk_type
 from pyscriptc.lower._expr import _setitem_node
 from pyscriptc.stdmore import PTR_CLASSES
+from pyscriptc.tacc import tacc, tget, tset
 
 # The prefix of a synthesized class-attribute initializer. The name is
 # module-local: a program refuses two classes of the same name across
@@ -61,9 +62,9 @@ def storable_slot_type(typ: dict[str, Any]) -> bool:
     kind = _type_kind(typ)
     if kind in {"str", "int", "list", "dict", "func", "dynval"}:
         return True
-    if kind == "class" and (typ.get("name") == "Path" or typ.get("name") in PTR_CLASSES):
+    if kind == "class" and (tget(typ, "name") == "Path" or tget(typ, "name") in PTR_CLASSES):
         return True
-    if kind == "class" and not typ.get("name", "").startswith("tuple_"):
+    if kind == "class" and not tget(typ, "name", "").startswith("tuple_"):
         # A user-class instance is a heap pointer the same way a Path or a
         # PTR_CLASSES record is, so it rides the pointer slot: the registry
         # keeps the one object the class body created and every read sees
@@ -157,7 +158,7 @@ class ClassAttrsMixin:
             info = self.classes.get(node.name)
             if info is None:
                 continue
-            runtime_attrs = info.get("runtime_attrs")
+            runtime_attrs = tget(info, "runtime_attrs")
             if not runtime_attrs:
                 continue
             mark = len(fences)
@@ -259,13 +260,13 @@ class ClassAttrsMixin:
                     for used in derived:
                         load = self._class_attr_read(node.name, used, types[used], span)
                         body.append(_assign(used, load, span))
-                        self.locals[used] = types[used]
+                        tset(self.locals, used, types[used])
                     value = self._expr(value_node, want)
                     if want is not None:
-                        self._expect(stmt, value["type"], want, attr)
-                    if not storable_slot_type(value["type"]):
+                        self._expect(stmt, tacc(value, "type"), want, attr)
+                    if not storable_slot_type(tacc(value, "type")):
                         self.fail(stmt, "PS1204", f"{type(stmt).__name__} in a class body is not lowered")
-                    hook = self._set_name_call(node.name, attr, value["type"], span)
+                    hook = self._set_name_call(node.name, attr, tacc(value, "type"), span)
                 except Fence as exc:
                     fences.append(exc)
                     self.caught.append(exc)
@@ -276,10 +277,10 @@ class ClassAttrsMixin:
                 body.append(self._class_attr_store(key, value, span))
                 if hook is not None:
                     body.append(hook)
-                types[attr] = value["type"]
+                tset(types, attr, tacc(value, "type"))
                 info = self.classes.get(node.name)
                 if info is not None:
-                    info.setdefault("runtime_attr_types", {})[attr] = value["type"]
+                    tset(info.setdefault("runtime_attr_types", {}), attr, tacc(value, "type"))
             # The initializer's own locals are the value's temps: the scope
             # the values lowered in.
             scope = dict(self.locals)
@@ -316,13 +317,13 @@ class ClassAttrsMixin:
         everywhere (divergence 119). Only a method the value's own type
         defines fires; the protocol does not apply to scalar containers.
         """
-        if vtype.get("kind") != "class":
+        if tget(vtype, "kind") != "class":
             return None
-        vcls = vtype.get("name", "")
+        vcls = tget(vtype, "name", "")
         info = self.classes.get(vcls)
         if info is None:
             return None
-        sig = info.get("methods", {}).get("__set_name__")
+        sig = tget(tget(info, "methods", {}), "__set_name__")
         if sig is None:
             return None
         from pyscriptc.lower import _text_ir
@@ -330,7 +331,7 @@ class ClassAttrsMixin:
 
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         owner_param = params[1] if len(params) > 1 else None
-        owner_kind = _type_kind(owner_param.get("type", {})) if isinstance(owner_param, dict) else ""
+        owner_kind = _type_kind(tget(owner_param, "type", {})) if isinstance(owner_param, dict) else ""
         cls_id = _const_int_node(self._class_ids.of(owner), span)
         if owner_kind == "dynval":
             # An object-typed owner receives the class id boxed into the
@@ -343,14 +344,14 @@ class ClassAttrsMixin:
             # Skipping the hook silently would bind the attribute without
             # the protocol the class body promises, a wrong-answer shape.
             self.fail(
-                {"lineno": span.get("line", 0), "col_offset": span.get("col", 0)},
+                {"lineno": tget(span, "line", 0), "col_offset": tget(span, "col", 0)},
                 "PS1204",
                 f"__set_name__ on {vcls} annotates owner as {owner_kind};"
                 " the only owner spelling is the class id (int or object)",
             )
             return None
         reread = self._class_attr_read(owner, attr, vtype, span)
-        method_owner = info.get("method_owner", {}).get("__set_name__", vcls)
+        method_owner = tget(tget(info, "method_owner", {}), "__set_name__", vcls)
         call = _function_call(
             f"cls.{method_owner}.__set_name__",
             [reread, cls_id, _text_ir(attr, "str", span)],
@@ -368,16 +369,16 @@ class ClassAttrsMixin:
         plain slot read. A method inherited by the value's class counts —
         CPython looks the hook up on type(value) the same way.
         """
-        if attr_type.get("kind") != "class":
+        if tget(attr_type, "kind") != "class":
             return None
-        vcls = attr_type.get("name", "")
+        vcls = tget(attr_type, "name", "")
         info = self.classes.get(vcls)
         if info is None:
             return None
-        sig = info.get("methods", {}).get(dunder)
+        sig = tget(info, "methods", {}).get(dunder)
         if sig is None:
             return None
-        return vcls, info.get("method_owner", {}).get(dunder, vcls), sig
+        return vcls, tget(info, "method_owner", {}).get(dunder, vcls), sig
 
     def _descriptor_owner_arg(
         self, vcls: str, dunder: str, sig: Any, owner_class: str, span: dict[str, Any], report: ast.AST
@@ -394,7 +395,7 @@ class ClassAttrsMixin:
 
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         type_param = params[2] if len(params) > 2 else None
-        type_kind = _type_kind(type_param.get("type", {})) if isinstance(type_param, dict) else ""
+        type_kind = _type_kind(tget(type_param, "type", {})) if isinstance(type_param, dict) else ""
         cls_id = _const_int_node(self._class_ids.of(owner_class), span)
         if type_kind == "dynval":
             return self._abi_call("builtins", "dyn_box", [cls_id], {"kind": "dynval"}, "ps_dyn_new_int", span)
@@ -417,9 +418,9 @@ class ClassAttrsMixin:
         """
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         obj_param = params[1] if len(params) > 1 else None
-        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
-        optional = bool(ptype.get("optional"))
-        base = ptype.get("elem", {}) if optional else ptype
+        ptype = tget(obj_param, "type", {}) if isinstance(obj_param, dict) else {}
+        optional = bool(tget(ptype, "optional"))
+        base = tget(ptype, "elem", {}) if optional else ptype
         if _type_kind(base) != "class":
             self.fail(
                 report,
@@ -427,11 +428,11 @@ class ClassAttrsMixin:
                 f"{dunder} on {vcls} annotates obj as {_type_kind(ptype) or 'untyped'};"
                 f" the instance passes as itself, so annotate it {owner_class} or {owner_class} | None",
             )
-        pname = base.get("name", "")
+        pname = tget(base, "name", "")
         if pname == owner_class:
             return
         info = self.classes.get(owner_class) or {}
-        if pname in (info.get("mro") or []):
+        if pname in (tget(info, "mro") or []):
             return
         self.fail(
             report,
@@ -448,8 +449,8 @@ class ClassAttrsMixin:
         """
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         obj_param = params[1] if len(params) > 1 else None
-        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
-        if ptype.get("optional") and not obj["type"].get("optional"):
+        ptype = tget(obj_param, "type", {}) if isinstance(obj_param, dict) else {}
+        if tget(ptype, "optional") and not tget(tacc(obj, "type"), "optional"):
             return self._opt_box(obj, ptype, span)
         return obj
 
@@ -459,8 +460,8 @@ class ClassAttrsMixin:
         the parameter does not accept None."""
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         obj_param = params[1] if len(params) > 1 else None
-        ptype = obj_param.get("type", {}) if isinstance(obj_param, dict) else {}
-        if not ptype.get("optional"):
+        ptype = tget(obj_param, "type", {}) if isinstance(obj_param, dict) else {}
+        if not tget(ptype, "optional"):
             return None
         return self._opt_box(None, ptype, span)
 
@@ -525,9 +526,9 @@ class ClassAttrsMixin:
         params = sig[0] if isinstance(sig, (list, tuple)) else []
         if len(params) != 3:
             self.fail(report, "PS1204", f"__set__ on {vcls} takes (obj, value)")
-        want = params[2]["type"]
+        want = tacc(params[2], "type")
         value = self._expr(value_node, want)
-        self._expect(report, value["type"], want, attr)
+        self._expect(report, tacc(value, "type"), want, attr)
         reread = self._class_attr_read(owner, attr, attr_type, span)
         obj_arg = self._descriptor_obj_arg(obj, sig, span)
         call = _function_call(f"cls.{method_owner}.__set__", [reread, obj_arg, value], sig[1], span)
@@ -542,7 +543,7 @@ class ClassAttrsMixin:
             "global_set",
             [_text_ir(key, "str", span), value],
             {"kind": "none"},
-            slot_symbol(value["type"]),
+            slot_symbol(tacc(value, "type")),
             span,
         )
         return {"kind": "expr", "expr": set_call, "span": span}
@@ -588,14 +589,14 @@ class ClassAttrsMixin:
         info = self.classes.get(class_name)
         if info is None:
             return None
-        if info.get("method_owner", {}).get(attr) == class_name:
+        if tget(info, "method_owner", {}).get(attr) == class_name:
             return None
-        mro = info.get("mro") or [class_name]
+        mro = tget(info, "mro") or [class_name]
         for ancestor in mro:
             ancestor_info = self.classes.get(ancestor)
             if ancestor_info is None:
                 continue
-            found = (ancestor_info.get("runtime_attr_types") or {}).get(attr)
+            found = (tget(ancestor_info, "runtime_attr_types") or {}).get(attr)
             if found is not None:
                 return ancestor, found
         return None

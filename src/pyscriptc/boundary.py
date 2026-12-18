@@ -28,6 +28,7 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc.emit._ir import _str_map
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 BOUNDARY_SCHEMA_VERSION = 1
 
@@ -39,7 +40,7 @@ KIND_DELIBERATE = "deliberate"
 def _unowned_fences(fences: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """The fences no definition owns: the module top level's own refusals."""
 
-    return [f for f in fences if not f.get("definition")]
+    return [f for f in fences if not tget(f, "definition")]
 
 
 def _import_in_statement(statement: str, island_roots: set[str]) -> str:
@@ -94,11 +95,11 @@ def _classify(
 
     fence = fences_by_def.get(name)
     if fence is not None:
-        code = str(fence.get("code", ""))
-        idiom = fence.get("typedIdiom")
-        reflection = fence.get("rootCause") == "reflection" or fence.get("culprit")
+        code = str(tget(fence, "code", ""))
+        idiom = tget(fence, "typedIdiom")
+        reflection = tget(fence, "rootCause") == "reflection" or tget(fence, "culprit")
         kind = KIND_FORCED if reflection or not idiom else KIND_ACCIDENTAL
-        cause_label = str(fence.get("culprit") or fence.get("message") or code)
+        cause_label = str(tget(fence, "culprit") or tget(fence, "message") or code)
         suggestion = (
             f"apply the typed idiom: {idiom}"
             if kind == KIND_ACCIDENTAL
@@ -109,9 +110,9 @@ def _classify(
             f"{rel_path}: {cause_label}",
             {
                 "file": rel_path,
-                "line": int(fence.get("line", 1)),
+                "line": int(tget(fence, "line", 1)),
                 "code": code,
-                "statement": str(fence.get("statement", "")),
+                "statement": str(tget(fence, "statement", "")),
                 "message": cause_label,
             },
             1 if kind == KIND_ACCIDENTAL else 0,
@@ -119,8 +120,8 @@ def _classify(
         )
 
     if top_island:
-        stmt = str((top_fence or {}).get("statement", ""))
-        message = str((top_fence or {}).get("message", ""))
+        stmt = str(tget(top_fence or {}, "statement", ""))
+        message = str(tget(top_fence or {}, "message", ""))
         imp = _import_in_statement(stmt, island_roots)
         kind = KIND_FORCED if imp else KIND_ACCIDENTAL
         cause = f"{rel_path}: import {imp}" if imp else f"{rel_path}: module top level"
@@ -136,8 +137,8 @@ def _classify(
             cause,
             {
                 "file": rel_path,
-                "line": int((top_fence or {}).get("line", 1)),
-                "code": str((top_fence or {}).get("code", "")),
+                "line": int(tget(top_fence or {}, "line", 1)),
+                "code": str(tget(top_fence or {}, "code", "")),
                 "statement": stmt,
                 "message": message or "module top level is island",
             },
@@ -181,7 +182,7 @@ def _classify(
             f"split {name} from the {cls} object graph, or accept the class boundary",
         )
 
-    if "takes a mutable container argument" in reason:
+    if thas(reason, "takes a mutable container argument"):
         return (
             KIND_ACCIDENTAL,
             f"{rel_path}: mutable-container seam",
@@ -230,7 +231,7 @@ def build(
     """
 
     island_roots = {
-        str(imp.get("name", "")).split(".")[0] for imp in assessed_imports if imp.get("routing") == "island"
+        str(tget(imp, "name", "")).split(".")[0] for imp in assessed_imports if tget(imp, "routing") == "island"
     }
     island_roots.discard("")
 
@@ -239,24 +240,24 @@ def build(
     totals = {"island": 0, "forced": 0, "accidental": 0, "deliberate": 0}
 
     for file_result in file_results:
-        rel_path = str(file_result.get("file", ""))
-        plane = file_result.get("planeMap") or {}
+        rel_path = str(tget(file_result, "file", ""))
+        plane = tget(file_result, "planeMap") or {}
         planes = {**_str_map(plane, "functions"), **_str_map(plane, "classes")}
-        demoted_by = {str(k): str(v) for k, v in (plane.get("demotedBy") or {}).items()}
-        marked = set(plane.get("islandMarked") or [])
-        top_island = plane.get("moduleTopLevel") == "island"
+        demoted_by = {str(k): str(v) for k, v in (tget(plane, "demotedBy") or {}).items()}
+        marked = set(tget(plane, "islandMarked") or [])
+        top_island = tget(plane, "moduleTopLevel") == "island"
 
         all_fences: list[dict[str, Any]] = []
-        for group in (file_result.get("groupedFences") or {}).values():
+        for group in (tget(file_result, "groupedFences") or {}).values():
             all_fences.extend(group)
         top_fences = _unowned_fences(all_fences)
         top_fence = top_fences[0] if top_fences else None
-        fences_by_def = {str(f.get("definition")): f for f in all_fences if f.get("definition") is not None}
+        fences_by_def = {str(tget(f, "definition")): f for f in all_fences if tget(f, "definition") is not None}
 
         for name, target_plane in planes.items():
             if target_plane != "island":
                 continue
-            totals["island"] += 1
+            tset(totals, "island", tacc(totals, "island") + (1))
             kind, cause, root, recoverable, suggestion = _classify(
                 name,
                 rel_path,
@@ -270,12 +271,12 @@ def build(
             )
             totals[{"forced-island": "forced", "accidental": "accidental", "deliberate": "deliberate"}[kind]] += 1
             entry = causes.setdefault(cause, _cause_entry(kind, cause, root))
-            entry["definitions"].append(name)
-            if rel_path not in entry["files"]:
-                entry["files"].append(rel_path)
-            entry["recoverable"] += recoverable
-            if suggestion and not entry.get("suggestion"):
-                entry["suggestion"] = suggestion
+            tacc(entry, "definitions").append(name)
+            if not thas(tacc(entry, "files"), rel_path):
+                tacc(entry, "files").append(rel_path)
+            tset(entry, "recoverable", tacc(entry, "recoverable") + (recoverable))
+            if suggestion and not tget(entry, "suggestion"):
+                tset(entry, "suggestion", suggestion)
 
             boundary = boundaries.setdefault(
                 rel_path,
@@ -288,43 +289,43 @@ def build(
                 },
             )
             if kind == KIND_FORCED:
-                boundary["kind"] = KIND_FORCED
-            boundary["forcedBy"].add(cause.split(": ", 1)[1] if cause.startswith(f"{rel_path}: ") else cause)
-            boundary["demoted"].append(name)
-            boundary["recoverable"] += recoverable
+                tset(boundary, "kind", KIND_FORCED)
+            tacc(boundary, "forcedBy").add(cause.split(": ", 1)[1] if cause.startswith(f"{rel_path}: ") else cause)
+            tacc(boundary, "demoted").append(name)
+            tset(boundary, "recoverable", tacc(boundary, "recoverable") + (recoverable))
 
     top_causes = sorted(
         causes.values(),
-        key=lambda e: (-len(e["definitions"]), -len(e["files"]), e["cause"]),
+        key=lambda e: (-len(tacc(e, "definitions")), -len(tacc(e, "files")), tacc(e, "cause")),
     )
     for entry in top_causes:
-        entry["affectedDefinitions"] = len(entry["definitions"])
-        entry["affectedModules"] = len(entry["files"])
-        entry["definitions"] = sorted(entry["definitions"])
-        entry["files"] = sorted(entry["files"])
-        entry["extractionUnit"] = entry["root"].get("file", "")
+        tset(entry, "affectedDefinitions", len(tacc(entry, "definitions")))
+        tset(entry, "affectedModules", len(tacc(entry, "files")))
+        tset(entry, "definitions", sorted(tacc(entry, "definitions")))
+        tset(entry, "files", sorted(tacc(entry, "files")))
+        tset(entry, "extractionUnit", tget(tacc(entry, "root"), "file", ""))
 
     boundary_list = []
     for rel_path in sorted(boundaries):
         b = boundaries[rel_path]
-        forced_by = sorted(b["forcedBy"])
+        forced_by = sorted(tacc(b, "forcedBy"))
         boundary_list.append(
             {
                 "file": rel_path,
-                "kind": b["kind"],
+                "kind": tacc(b, "kind"),
                 "forcedBy": forced_by,
-                "demoted": sorted(b["demoted"]),
-                "recoverable": b["recoverable"],
+                "demoted": sorted(tacc(b, "demoted")),
+                "recoverable": tacc(b, "recoverable"),
             }
         )
 
     return {
         "schemaVersion": BOUNDARY_SCHEMA_VERSION,
         "summary": {
-            "islandDefinitions": totals["island"],
-            "forcedIsland": totals["forced"],
-            "accidental": totals["accidental"],
-            "deliberate": totals["deliberate"],
+            "islandDefinitions": tacc(totals, "island"),
+            "forcedIsland": tacc(totals, "forced"),
+            "accidental": tacc(totals, "accidental"),
+            "deliberate": tacc(totals, "deliberate"),
         },
         "topCauses": top_causes,
         "boundaries": boundary_list,

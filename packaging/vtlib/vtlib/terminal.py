@@ -559,6 +559,12 @@ class Terminal:
             self.fgs[lo:hi] = [self.cur_fg] * take
             self.bgs[lo:hi] = [self.cur_bg] * take
             self.attrs[lo:hi] = [self.cur_attrs] * take
+            # Per-cell copy of the differing character cells. A
+            # list(chunk) explosion plus slice assignment measured
+            # SLOWER than this loop compiled (the explosion
+            # materializes each one-character str the expensive way,
+            # sigilco/pyscriptc#1947), so the bulk treatment stays
+            # limited to the uniform color/attr arrays above.
             k: int = 0
             while k < take:
                 self.chars[lo + k] = chunk[k]

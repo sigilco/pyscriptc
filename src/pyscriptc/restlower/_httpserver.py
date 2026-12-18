@@ -64,7 +64,8 @@ from pyscriptc.restlower._shared import (
     _tname,
     _while_stmt,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 _SERVER = _class("HTTPServer")
 _REQUEST = _class("HttpServerRequest")
@@ -122,7 +123,7 @@ def _httpserver_call(
     # record, so the class name cannot live in it. The call node's `name`
     # field carries it, the assignment copies it onto the local, and the
     # method call reads it back.
-    value["name"] = handler
+    tset(value, "name", handler)
     return value
 
 
@@ -157,9 +158,9 @@ def _handler_class(lo: Any, arg: ast.expr) -> str:
         info = _ast_handler_info(lo, name)
         if info is None:
             lo.fail(arg, "PS1003", "http.server.HTTPServer handler is a handler class")
-    if info.get("base") != HANDLER_BASE:
+    if tget(info, "base") != HANDLER_BASE:
         lo.fail(arg, "PS2002", "the http.server handler class extends BaseHTTPRequestHandler")
-    methods = info.get("methods", {})
+    methods = tget(info, "methods", {})
     if not any(method in methods for method in HANDLER_METHODS):
         lo.fail(arg, "PS2002", "the http.server handler class defines no do_ verb method")
     return name
@@ -259,31 +260,31 @@ def _serve_forever(
     if handler is None:
         lo.fail(node, "PS2002", "the http server has no handler class")
     info = lo.classes.get(handler, {})
-    methods = info.get("methods", {})
+    methods = tget(info, "methods", {})
     # The handler instance: an ordinary class instance, created here so the
     # method call has its `self`. The instance is one per serve_forever,
     # the way CPython's BaseHTTPRequestHandler is one per request with the
     # connection state on it; the state the handler reads resets per
     # request below.
     instance_t = _tname(lo, "httpsrv_self")
-    lo.locals[instance_t] = _class(handler)
+    tset(lo.locals, instance_t, _class(handler))
     instance = _nm(instance_t, _class(handler), span)
     # The request: the runtime hands the parsed request back as an opaque
     # pointer, and the loop parks it in the instance's `_request` field.
     request_t = _tname(lo, "httpsrv_req")
-    lo.locals[request_t] = _REQUEST
+    tset(lo.locals, request_t, _REQUEST)
     request = _nm(request_t, _REQUEST, span)
     # The response: the handler's response record, one per request.
     response_t = _tname(lo, "httpsrv_resp")
-    lo.locals[response_t] = _RESPONSE
+    tset(lo.locals, response_t, _RESPONSE)
     response = _nm(response_t, _RESPONSE, span)
     # The stop flag: the flag-break while's own condition.
     stop_t = _tname(lo, "httpsrv_stop")
-    lo.locals[stop_t] = _BOOL
+    tset(lo.locals, stop_t, _BOOL)
     stop = _nm(stop_t, _BOOL, span)
     # The request's method name: the runtime parsed it off the request line.
     method_t = _tname(lo, "httpsrv_method")
-    lo.locals[method_t] = _STR
+    tset(lo.locals, method_t, _STR)
 
     body: list[dict[str, Any]] = []
     # The request: the runtime accepts, parses and reads the body.
@@ -326,16 +327,14 @@ def _serve_forever(
                 span,
             )
         )
-        call = node_to_dict(
-            _ir.call(
-                _ir.function_callee(f"cls.{handler}.{method}"),
-                [dict_to_node(instance)],
-                dict_to_type(_NONE),
-                _mk_span(span),
-                "",
-                "",
-                -1,
-            )
+        call = _ir.call(
+            _ir.function_callee(f"cls.{handler}.{method}"),
+            [dict_to_node(instance)],
+            dict_to_type(_NONE),
+            _mk_span(span),
+            "",
+            "",
+            -1,
         )
         dispatch.append(
             _if_stmt(
@@ -367,42 +366,40 @@ def _serve_forever(
 
 def _instance_of(handler: str, span: dict[str, Any]) -> dict[str, Any]:
     """The handler instance the loop drives: an ordinary construction."""
-    return node_to_dict(
-        _ir.call(
-            _ir.class_callee(handler),
-            [],
-            dict_to_type(_class(handler)),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+    return _ir.call(
+        _ir.class_callee(handler),
+        [],
+        dict_to_type(_class(handler)),
+        _mk_span(span),
+        "",
+        "",
+        -1,
     )
 
 
 def _not(operand: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The `not` unary."""
-    return node_to_dict(_ir.unary("not", dict_to_node(operand), dict_to_type(_BOOL), _mk_span(span)))
+    return _ir.unary("not", dict_to_node(operand), dict_to_type(_BOOL), _mk_span(span))
 
 
 def _const_none(span: dict[str, Any]) -> dict[str, Any]:
     """The `None` const node a None-returning call spells."""
-    return node_to_dict(_ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span)))
+    return _ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span))
 
 
 def _const_bool(value: bool, span: dict[str, Any]) -> dict[str, Any]:
     """The bool const node."""
-    return node_to_dict(_ir.const_node(_ir.P_BOOL, "true" if value else "false", _ir.t_leaf("bool"), _mk_span(span)))
+    return _ir.const_node(_ir.P_BOOL, "true" if value else "false", _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _const_int(value: int, span: dict[str, Any]) -> dict[str, Any]:
     """The int const node."""
-    return node_to_dict(_ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span)))
+    return _ir.const_node(_ir.P_INT, str(value), _ir.t_leaf("int"), _mk_span(span))
 
 
 def _const_text(value: str, span: dict[str, Any]) -> dict[str, Any]:
     """The str const node."""
-    return node_to_dict(_ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span)))
+    return _ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span))
 
 
 def _server_handler_class(lo: Any, receiver: dict[str, Any]) -> str | None:
@@ -413,7 +410,7 @@ def _server_handler_class(lo: Any, receiver: dict[str, Any]) -> str | None:
     records the class name under the local the server was assigned to,
     and the method call reads it back.
     """
-    name = receiver.get("id")
+    name = tget(receiver, "id")
     if name is None:
         return None
     return lo.httpsrv_handlers.get(name)

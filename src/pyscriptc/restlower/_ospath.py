@@ -21,6 +21,7 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _t_list,
 )
+from pyscriptc.tacc import tget, tset
 
 
 def _relpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -52,8 +53,8 @@ def _commonpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "posixpath.commonpath expects 1 argument(s)")
     arg = lo._expr(node.args[0])
-    typ = arg.get("type", {})
-    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or typ.get("elem", {}).get("kind") != "str":
+    typ = tget(arg, "type", {})
+    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or tget(tget(typ, "elem", {}), "kind") != "str":
         lo.fail(node, "PS1003", "posixpath.commonpath takes a list of str")
     return lo._abi_call("posixpath", "commonpath", [arg], _t_leaf("str"), "ps_path_commonpath", span)
 
@@ -127,7 +128,7 @@ def _os_pipe(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     record = lo._tuple_type([_t_leaf("int"), _t_leaf("int")], node)
     call = lo._abi_call("os", "pipe", [], record, "ps_os_pipe", span)
     box = lo._temp("pipe")
-    lo.locals[box] = record
+    tset(lo.locals, box, record)
     lo.prelude.append(_asg(box, call, span))
     rec = _nm(box, record, span)
     read_fd = _field(rec, "_0", _t_leaf("int"), span)

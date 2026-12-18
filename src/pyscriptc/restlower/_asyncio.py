@@ -29,6 +29,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, tset
 
 
 def _frame_of(lo: Any, node: ast.expr, what: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -71,7 +72,7 @@ def _asyncio_create_task(
     # Pin the frame: the task wraps one frame object, not a fresh call.
     slot = lo._temp("tsk")
     frame_t = _node_type(frame)
-    lo.locals[slot] = frame_t
+    tset(lo.locals, slot, frame_t)
     lo.prelude.append(_asg(slot, frame, span))
     pinned = _nm(slot, frame_t, span)
     task_t = _class_elem(TASK_CLASS, elem)
@@ -99,7 +100,7 @@ def _asyncio_wait_for(
         # A task handle: the deadline applies to the task the caller holds.
         task_t = awaited_t
         task_slot = lo._temp("wtk")
-        lo.locals[task_slot] = task_t
+        tset(lo.locals, task_slot, task_t)
         lo.prelude.append(_asg(task_slot, awaited, span))
     else:
         frame, elem = _frame_of(lo, node.args[0], "asyncio.wait_for")
@@ -107,17 +108,17 @@ def _asyncio_wait_for(
         # name the same coroutine.
         frame_slot = lo._temp("wfr")
         frame_t = _node_type(frame)
-        lo.locals[frame_slot] = frame_t
+        tset(lo.locals, frame_slot, frame_t)
         lo.prelude.append(_asg(frame_slot, frame, span))
         pinned = _nm(frame_slot, frame_t, span)
         task_t = _class_elem(TASK_CLASS, elem)
         task_slot = lo._temp("wtk")
-        lo.locals[task_slot] = task_t
+        tset(lo.locals, task_slot, task_t)
         task = lo._abi_call("asyncio", "create_task", [pinned], task_t, "ps_task_new", span)
         lo.prelude.append(_asg(task_slot, task, span))
     task_name = _nm(task_slot, task_t, span)
-    call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], task_t["elem"], span)
-    call["wait_for"] = True
+    call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], tacc(task_t, "elem"), span)
+    tset(call, "wait_for", True)
     return call
 
 
@@ -144,7 +145,7 @@ def _asyncio_run(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = No
     # result read cannot allocate two different coroutines.
     slot = lo._temp("run")
     frame_t = _node_type(frame)
-    lo.locals[slot] = frame_t
+    tset(lo.locals, slot, frame_t)
     lo.prelude.append(_asg(slot, frame, span))
     pinned = _nm(slot, frame_t, span)
     _run_stmt(lo, span, "ps_loop_run_root", [pinned])
@@ -179,7 +180,7 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
         args.append(result_expr)
     call = _call_builtin(SLEEP_MARKER, args, _t_leaf("none"), span)
     if result_expr is not None:
-        call["sleep_result"] = _node_type(result_expr)
+        tset(call, "sleep_result", _node_type(result_expr))
     return call
 
 
@@ -188,7 +189,7 @@ def _task_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[s
     `cancelled()`."""
     assert isinstance(node.func, ast.Attribute)
     attr = node.func.attr
-    elem = _node_type(receiver)["elem"]
+    elem = tacc(_node_type(receiver), "elem")
 
     if attr == "done":
         lo._reject_keywords(node)
@@ -261,11 +262,11 @@ def _asyncio_gather(
         # task so the arm calls and the result reads name the same child.
         frame_slot = lo._temp("gfr")
         frame_t = _node_type(frame)
-        lo.locals[frame_slot] = frame_t
+        tset(lo.locals, frame_slot, frame_t)
         lo.prelude.append(_asg(frame_slot, frame, span))
         task_t = _class_elem(TASK_CLASS, frame_elem)
         task_slot = lo._temp("gtk")
-        lo.locals[task_slot] = task_t
+        tset(lo.locals, task_slot, task_t)
         task = lo._abi_call("asyncio", "create_task", [_nm(frame_slot, frame_t, span)], task_t, "ps_task_new", span)
         lo.prelude.append(_asg(task_slot, task, span))
         tasks.append(_nm(task_slot, task_t, span))
@@ -275,5 +276,5 @@ def _asyncio_gather(
     # per-child result temps the continuation assigns (issue #1278 keeps
     # the argument order), and the checker reads the same list.
     call = _call_builtin(GATHER_MARKER, tasks, _t_list(elem), span)
-    call["gather"] = True
+    tset(call, "gather", True)
     return call

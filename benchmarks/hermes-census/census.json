@@ -1,0 +1,3491 @@
+{
+  "generated": "2026-12-18 00:09 UTC",
+  "elapsedSeconds": 207.6,
+  "hermes": "/home/ubuntu/repos/hermes-agent",
+  "command": "python benchmarks/hermes-census/census.py",
+  "totals": {
+    "modulesMeasured": 53,
+    "modulesErrored": 0,
+    "definitions": 60791,
+    "nativeDefinitions": 20056,
+    "fencedDefinitions": 40735,
+    "nativeShare": 32.99,
+    "fences": 100623,
+    "rootFences": 57523
+  },
+  "byCode": {
+    "PS2002": 50993,
+    "PS1001": 22613,
+    "PS2001": 7977,
+    "PS1107": 4442,
+    "PS1003": 4357,
+    "PS1106": 4249,
+    "PS2004": 2422,
+    "PS2003": 2061,
+    "PS1103": 675,
+    "PS1202": 170,
+    "PS4016": 165,
+    "PS1102": 138,
+    "PS1104": 98,
+    "PS1204": 90,
+    "PS2006": 53,
+    "PS1206": 40,
+    "PS1105": 36,
+    "PS1004": 19,
+    "PS1201": 19,
+    "PS4203": 3,
+    "PS4202": 2,
+    "PS4201": 1
+  },
+  "byFamily": {
+    "construct-other": 14623,
+    "param-inference": 9022,
+    "local-inference": 5218,
+    "unlowered-type-name": 4221,
+    "type-mismatch": 4059,
+    "unlowered-call": 3412,
+    "name-resolution": 2490,
+    "return-inference": 2394,
+    "operator": 2362,
+    "field-lookup": 1806,
+    "annotation-other": 1169,
+    "keyword-args": 1103,
+    "call-arity": 852,
+    "generic-alias": 659,
+    "module-assign": 543,
+    "generators": 456,
+    "module-value": 420,
+    "reflection": 345,
+    "stdlib:os": 293,
+    "enum": 250,
+    "stdlib:sys": 210,
+    "stdlib:dataclasses": 172,
+    "optional-types": 136,
+    "typing-value": 133,
+    "stdlib:urllib.parse": 105,
+    "dynamic-annotation": 98,
+    "stdlib:posixpath": 97,
+    "class-body": 88,
+    "stdlib:contextlib": 83,
+    "decorators": 72,
+    "stdlib:ctypes": 51,
+    "stdlib:threading": 51,
+    "with-as": 40,
+    "forward-reference": 36,
+    "stdlib:asyncio": 35,
+    "stdlib:pathlib": 34,
+    "stdlib:secrets": 20,
+    "fall-off-end": 19,
+    "async": 17,
+    "stdlib:hermes_cli.cloud_agents.state": 14,
+    "stdlib:stat": 14,
+    "stdlib:subprocess": 14,
+    "stdlib:socket": 13,
+    "uninitialized-field": 13,
+    "stdlib:gateway.config.Platform": 12,
+    "stdlib:tempfile": 11,
+    "stdlib:argparse": 9,
+    "stdlib:fcntl": 9,
+    "stdlib:inspect": 9,
+    "stdlib:itertools": 9,
+    "stdlib:logging": 9,
+    "stdlib:urllib.request": 9,
+    "stdlib:winreg": 9,
+    "stdlib:hermes_cli.kanban_db": 8,
+    "stdlib:msvcrt": 8,
+    "stdlib:shutil": 8,
+    "stdlib:html": 7,
+    "stdlib:hermes_cli.update_receipt": 5,
+    "stdlib:pm.receipt": 5,
+    "stdlib:sqlite3": 5,
+    "stdlib:zipfile": 5,
+    "stdlib:approval.write_approval": 4,
+    "stdlib:ast": 4,
+    "stdlib:atexit": 4,
+    "stdlib:codecs": 4,
+    "stdlib:fnmatch": 4,
+    "stdlib:platform": 4,
+    "stdlib:time": 4,
+    "refused-dynamic-attrs": 3,
+    "refused-finalizer": 3,
+    "stdlib:gateway.platforms.event.MessageType": 3,
+    "stdlib:json": 3,
+    "stdlib:persistence.conversation.messages.TranscriptView": 3,
+    "stdlib:random": 3,
+    "stdlib:resource": 3,
+    "stdlib:tui_gateway.server": 3,
+    "stdlib:agent.lsp.eventlog": 2,
+    "stdlib:bots.desktop.placement": 2,
+    "stdlib:email": 2,
+    "stdlib:functools": 2,
+    "stdlib:gateway.host_rendezvous": 2,
+    "stdlib:hashlib": 2,
+    "stdlib:hermes_cli.gateway_service_owner": 2,
+    "stdlib:hermes_cli.models": 2,
+    "stdlib:hermes_cli.observability.shared_metrics_contract": 2,
+    "stdlib:importlib": 2,
+    "stdlib:jwt": 2,
+    "stdlib:ssl": 2,
+    "stdlib:tools.connectors.operation": 2,
+    "stdlib:tools.mcp.models": 2,
+    "stdlib:PIL.Image.Resampling": 1,
+    "stdlib:agent.error_classifier.FailoverReason.content_policy_blocked": 1,
+    "stdlib:agent.pet.constants": 1,
+    "stdlib:agent.redact": 1,
+    "stdlib:agent.relay_runtime": 1,
+    "stdlib:agent.secret_sources.onepassword": 1,
+    "stdlib:approval.floors": 1,
+    "stdlib:approval.gate": 1,
+    "stdlib:base64": 1,
+    "stdlib:browser_harness._ipc": 1,
+    "stdlib:collections": 1,
+    "stdlib:cron.jobs.CRON_DIR": 1,
+    "stdlib:discord.http.Route": 1,
+    "stdlib:enum": 1,
+    "stdlib:errno": 1,
+    "stdlib:gateway.platforms.event.ProcessingOutcome": 1,
+    "stdlib:gateway.status": 1,
+    "stdlib:gateway.systemd_scope": 1,
+    "stdlib:hermes_cli.auth": 1,
+    "stdlib:hermes_cli.colors.Colors": 1,
+    "stdlib:hermes_cli.install_state": 1,
+    "stdlib:hermes_cli.kanban_workflow": 1,
+    "stdlib:hermes_cli.local_runtime.supervisor.LlamaServerSupervisor": 1,
+    "stdlib:hermes_cli.profiles": 1,
+    "stdlib:hermes_cli.web_server_gateway": 1,
+    "stdlib:http.server": 1,
+    "stdlib:httpx": 1,
+    "stdlib:importlib.metadata": 1,
+    "stdlib:mcp.client.auth": 1,
+    "stdlib:openai": 1,
+    "stdlib:persistence.sqlite._holder.StoreHolder": 1,
+    "stdlib:plugins.dashboard_auth.nous": 1,
+    "stdlib:plugins.platforms.a2a.protocol": 1,
+    "stdlib:providers": 1,
+    "stdlib:re": 1,
+    "stdlib:signal": 1,
+    "stdlib:string": 1,
+    "stdlib:termios": 1,
+    "stdlib:tokenize": 1,
+    "stdlib:tools.managed_tool_gateway": 1,
+    "stdlib:tools.skills_tool": 1,
+    "stdlib:tools.tts_tool": 1,
+    "stdlib:tui_gateway.contracts.registry": 1,
+    "stdlib:win32security": 1
+  },
+  "familyRanking": [
+    {
+      "family": "param-inference",
+      "fences": 9022,
+      "modulesTouched": 37,
+      "modulesCompleted": [
+        "hermes_state_registry.py",
+        "session_keys.py",
+        "session_rescue.py"
+      ]
+    },
+    {
+      "family": "operator",
+      "fences": 2362,
+      "modulesTouched": 30,
+      "modulesCompleted": [
+        "storage_limits.py"
+      ]
+    },
+    {
+      "family": "construct-other",
+      "fences": 14623,
+      "modulesTouched": 44,
+      "modulesCompleted": []
+    },
+    {
+      "family": "return-inference",
+      "fences": 2394,
+      "modulesTouched": 25,
+      "modulesCompleted": [
+        "setup.py"
+      ]
+    },
+    {
+      "family": "type-mismatch",
+      "fences": 4059,
+      "modulesTouched": 38,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:dataclasses",
+      "fences": 172,
+      "modulesTouched": 15,
+      "modulesCompleted": [
+        "session_retention.py"
+      ]
+    },
+    {
+      "family": "local-inference",
+      "fences": 5218,
+      "modulesTouched": 37,
+      "modulesCompleted": []
+    },
+    {
+      "family": "module-value",
+      "fences": 420,
+      "modulesTouched": 28,
+      "modulesCompleted": [
+        "storage_user_copy.py"
+      ]
+    },
+    {
+      "family": "stdlib:sys",
+      "fences": 210,
+      "modulesTouched": 23,
+      "modulesCompleted": [
+        "hermes_constants_scratch_detach.py"
+      ]
+    },
+    {
+      "family": "unlowered-call",
+      "fences": 3412,
+      "modulesTouched": 29,
+      "modulesCompleted": [
+        "toolsets.py"
+      ]
+    },
+    {
+      "family": "name-resolution",
+      "fences": 2490,
+      "modulesTouched": 28,
+      "modulesCompleted": [
+        "toolset_distributions.py"
+      ]
+    },
+    {
+      "family": "stdlib:asyncio",
+      "fences": 35,
+      "modulesTouched": 7,
+      "modulesCompleted": [
+        "hermes_state_loop_guard.py"
+      ]
+    },
+    {
+      "family": "unlowered-type-name",
+      "fences": 4221,
+      "modulesTouched": 31,
+      "modulesCompleted": []
+    },
+    {
+      "family": "annotation-other",
+      "fences": 1169,
+      "modulesTouched": 25,
+      "modulesCompleted": [
+        "hermes_yaml.py"
+      ]
+    },
+    {
+      "family": "call-arity",
+      "fences": 852,
+      "modulesTouched": 29,
+      "modulesCompleted": [
+        "batch_runner.py",
+        "hermes_time.py"
+      ]
+    },
+    {
+      "family": "field-lookup",
+      "fences": 1806,
+      "modulesTouched": 23,
+      "modulesCompleted": [
+        "process_identity.py"
+      ]
+    },
+    {
+      "family": "dynamic-annotation",
+      "fences": 98,
+      "modulesTouched": 9,
+      "modulesCompleted": [
+        "run_agent.py"
+      ]
+    },
+    {
+      "family": "stdlib:persistence.conversation.messages.TranscriptView",
+      "fences": 3,
+      "modulesTouched": 2,
+      "modulesCompleted": [
+        "lineage_adoption.py"
+      ]
+    },
+    {
+      "family": "keyword-args",
+      "fences": 1103,
+      "modulesTouched": 26,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:os",
+      "fences": 293,
+      "modulesTouched": 21,
+      "modulesCompleted": [
+        "hermes_startup_watchdog.py"
+      ]
+    },
+    {
+      "family": "module-assign",
+      "fences": 543,
+      "modulesTouched": 21,
+      "modulesCompleted": []
+    },
+    {
+      "family": "generic-alias",
+      "fences": 659,
+      "modulesTouched": 21,
+      "modulesCompleted": [
+        "registration_lifecycle.py"
+      ]
+    },
+    {
+      "family": "stdlib:posixpath",
+      "fences": 97,
+      "modulesTouched": 15,
+      "modulesCompleted": [
+        "hermes_constants_scratch_stuck.py"
+      ]
+    },
+    {
+      "family": "decorators",
+      "fences": 72,
+      "modulesTouched": 12,
+      "modulesCompleted": [
+        "hermes_agent"
+      ]
+    },
+    {
+      "family": "stdlib:logging",
+      "fences": 9,
+      "modulesTouched": 6,
+      "modulesCompleted": [
+        "hermes_constants_scratch.py"
+      ]
+    },
+    {
+      "family": "stdlib:threading",
+      "fences": 51,
+      "modulesTouched": 12,
+      "modulesCompleted": [
+        "hermes_logging.py"
+      ]
+    },
+    {
+      "family": "stdlib:sqlite3",
+      "fences": 5,
+      "modulesTouched": 5,
+      "modulesCompleted": [
+        "sqlite_support.py"
+      ]
+    },
+    {
+      "family": "optional-types",
+      "fences": 136,
+      "modulesTouched": 17,
+      "modulesCompleted": [
+        "storage_errors.py"
+      ]
+    },
+    {
+      "family": "class-body",
+      "fences": 88,
+      "modulesTouched": 13,
+      "modulesCompleted": [
+        "cli.py"
+      ]
+    },
+    {
+      "family": "reflection",
+      "fences": 345,
+      "modulesTouched": 17,
+      "modulesCompleted": []
+    },
+    {
+      "family": "typing-value",
+      "fences": 133,
+      "modulesTouched": 14,
+      "modulesCompleted": [
+        "hermes_scope.py"
+      ]
+    },
+    {
+      "family": "enum",
+      "fences": 250,
+      "modulesTouched": 9,
+      "modulesCompleted": [
+        "session_rules"
+      ]
+    },
+    {
+      "family": "generators",
+      "fences": 456,
+      "modulesTouched": 15,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tempfile",
+      "fences": 11,
+      "modulesTouched": 5,
+      "modulesCompleted": [
+        "trajectory_compressor.py"
+      ]
+    },
+    {
+      "family": "stdlib:persistence.sqlite._holder.StoreHolder",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "persistence_assembly.py"
+      ]
+    },
+    {
+      "family": "stdlib:ctypes",
+      "fences": 51,
+      "modulesTouched": 12,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:socket",
+      "fences": 13,
+      "modulesTouched": 6,
+      "modulesCompleted": [
+        "hermes_bootstrap.py"
+      ]
+    },
+    {
+      "family": "stdlib:win32security",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "hermes_dir_acl.py"
+      ]
+    },
+    {
+      "family": "stdlib:urllib.parse",
+      "fences": 105,
+      "modulesTouched": 12,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:urllib.request",
+      "fences": 9,
+      "modulesTouched": 5,
+      "modulesCompleted": [
+        "hermes_constants.py"
+      ]
+    },
+    {
+      "family": "async",
+      "fences": 17,
+      "modulesTouched": 9,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:json",
+      "fences": 3,
+      "modulesTouched": 3,
+      "modulesCompleted": [
+        "acp_adapter"
+      ]
+    },
+    {
+      "family": "stdlib:contextlib",
+      "fences": 83,
+      "modulesTouched": 11,
+      "modulesCompleted": []
+    },
+    {
+      "family": "forward-reference",
+      "fences": 36,
+      "modulesTouched": 10,
+      "modulesCompleted": [
+        "hermes_state.py"
+      ]
+    },
+    {
+      "family": "stdlib:shutil",
+      "fences": 8,
+      "modulesTouched": 6,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:providers",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "providers"
+      ]
+    },
+    {
+      "family": "with-as",
+      "fences": 40,
+      "modulesTouched": 10,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:stat",
+      "fences": 14,
+      "modulesTouched": 6,
+      "modulesCompleted": []
+    },
+    {
+      "family": "fall-off-end",
+      "fences": 19,
+      "modulesTouched": 5,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:pathlib",
+      "fences": 34,
+      "modulesTouched": 6,
+      "modulesCompleted": []
+    },
+    {
+      "family": "refused-finalizer",
+      "fences": 3,
+      "modulesTouched": 3,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.systemd_scope",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "terminal_backends"
+      ]
+    },
+    {
+      "family": "stdlib:platform",
+      "fences": 4,
+      "modulesTouched": 4,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:winreg",
+      "fences": 9,
+      "modulesTouched": 2,
+      "modulesCompleted": [
+        "hermes_platform"
+      ]
+    },
+    {
+      "family": "stdlib:subprocess",
+      "fences": 14,
+      "modulesTouched": 6,
+      "modulesCompleted": []
+    },
+    {
+      "family": "uninitialized-field",
+      "fences": 13,
+      "modulesTouched": 5,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tools.tts_tool",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "speech"
+      ]
+    },
+    {
+      "family": "stdlib:fcntl",
+      "fences": 9,
+      "modulesTouched": 3,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:msvcrt",
+      "fences": 8,
+      "modulesTouched": 3,
+      "modulesCompleted": [
+        "pm"
+      ]
+    },
+    {
+      "family": "stdlib:bots.desktop.placement",
+      "fences": 2,
+      "modulesTouched": 2,
+      "modulesCompleted": [
+        "browser"
+      ]
+    },
+    {
+      "family": "stdlib:itertools",
+      "fences": 9,
+      "modulesTouched": 5,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:resource",
+      "fences": 3,
+      "modulesTouched": 2,
+      "modulesCompleted": [
+        "persistence"
+      ]
+    },
+    {
+      "family": "stdlib:time",
+      "fences": 4,
+      "modulesTouched": 3,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:random",
+      "fences": 3,
+      "modulesTouched": 3,
+      "modulesCompleted": [
+        "utils"
+      ]
+    },
+    {
+      "family": "stdlib:fnmatch",
+      "fences": 4,
+      "modulesTouched": 3,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:re",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "approval"
+      ]
+    },
+    {
+      "family": "stdlib:secrets",
+      "fences": 20,
+      "modulesTouched": 5,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.config.Platform",
+      "fences": 12,
+      "modulesTouched": 3,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:errno",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:string",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "cron"
+      ]
+    },
+    {
+      "family": "stdlib:hashlib",
+      "fences": 2,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.error_classifier.FailoverReason.content_policy_blocked",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.status",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "gateway"
+      ]
+    },
+    {
+      "family": "stdlib:tools.connectors.operation",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.pet.constants",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tui_gateway.contracts.registry",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "tui_gateway"
+      ]
+    },
+    {
+      "family": "stdlib:importlib",
+      "fences": 2,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:approval.write_approval",
+      "fences": 4,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:ast",
+      "fences": 4,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:functools",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tools.mcp.models",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:browser_harness._ipc",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:mcp.client.auth",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tokenize",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tools.skills_tool",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "tools"
+      ]
+    },
+    {
+      "family": "stdlib:inspect",
+      "fences": 9,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:ssl",
+      "fences": 2,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.lsp.eventlog",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:PIL.Image.Resampling",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.redact",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.relay_runtime",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:base64",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:enum",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.local_runtime.supervisor.LlamaServerSupervisor",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "agent"
+      ]
+    },
+    {
+      "family": "stdlib:html",
+      "fences": 7,
+      "modulesTouched": 2,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.platforms.event.MessageType",
+      "fences": 3,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:email",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:jwt",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:discord.http.Route",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.platforms.event.ProcessingOutcome",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.colors.Colors",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:http.server",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:plugins.platforms.a2a.protocol",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tools.managed_tool_gateway",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "plugins"
+      ]
+    },
+    {
+      "family": "stdlib:hermes_cli.cloud_agents.state",
+      "fences": 14,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:argparse",
+      "fences": 9,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.kanban_db",
+      "fences": 8,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.update_receipt",
+      "fences": 5,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:pm.receipt",
+      "fences": 5,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:zipfile",
+      "fences": 5,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:atexit",
+      "fences": 4,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:codecs",
+      "fences": 4,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "refused-dynamic-attrs",
+      "fences": 3,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:tui_gateway.server",
+      "fences": 3,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:gateway.host_rendezvous",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.gateway_service_owner",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.models",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.observability.shared_metrics_contract",
+      "fences": 2,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:agent.secret_sources.onepassword",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:approval.floors",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:approval.gate",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:collections",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:cron.jobs.CRON_DIR",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.auth",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.install_state",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.kanban_workflow",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.profiles",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:hermes_cli.web_server_gateway",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:httpx",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:importlib.metadata",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:openai",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:plugins.dashboard_auth.nous",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:signal",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": []
+    },
+    {
+      "family": "stdlib:termios",
+      "fences": 1,
+      "modulesTouched": 1,
+      "modulesCompleted": [
+        "hermes_cli"
+      ]
+    }
+  ],
+  "modules": [
+    {
+      "module": "hermes_cli",
+      "definitions": 19762,
+      "nativeDefinitions": 5459,
+      "fencedDefinitions": 14303,
+      "fences": 37663,
+      "rootFences": 20636,
+      "byCode": {
+        "PS2002": 20142,
+        "PS1001": 8088,
+        "PS2001": 2475,
+        "PS1003": 1813,
+        "PS1107": 1750,
+        "PS1106": 1262,
+        "PS2004": 829,
+        "PS2003": 794,
+        "PS1103": 226,
+        "PS4016": 70,
+        "PS1102": 58,
+        "PS1202": 54,
+        "PS1104": 43,
+        "PS2006": 17,
+        "PS1004": 14,
+        "PS1206": 10,
+        "PS1105": 7,
+        "PS1204": 7,
+        "PS4202": 2,
+        "PS4201": 1,
+        "PS4203": 1
+      },
+      "rootFamilies": {
+        "construct-other": 5454,
+        "param-inference": 2887,
+        "local-inference": 2036,
+        "type-mismatch": 1699,
+        "unlowered-call": 1533,
+        "unlowered-type-name": 1257,
+        "name-resolution": 880,
+        "return-inference": 832,
+        "operator": 805,
+        "annotation-other": 474,
+        "field-lookup": 452,
+        "keyword-args": 409,
+        "call-arity": 343,
+        "generic-alias": 224,
+        "module-assign": 172,
+        "stdlib:os": 141,
+        "module-value": 111,
+        "stdlib:sys": 104,
+        "reflection": 101,
+        "generators": 63,
+        "optional-types": 58,
+        "stdlib:posixpath": 53,
+        "stdlib:dataclasses": 48,
+        "enum": 47,
+        "dynamic-annotation": 43,
+        "stdlib:urllib.parse": 38,
+        "typing-value": 35,
+        "stdlib:contextlib": 34,
+        "stdlib:ctypes": 24,
+        "stdlib:threading": 20,
+        "decorators": 17,
+        "fall-off-end": 14,
+        "stdlib:hermes_cli.cloud_agents.state": 14,
+        "stdlib:pathlib": 13,
+        "stdlib:secrets": 13,
+        "stdlib:asyncio": 11,
+        "with-as": 10,
+        "stdlib:argparse": 9,
+        "stdlib:hermes_cli.kanban_db": 8,
+        "class-body": 7,
+        "forward-reference": 7,
+        "stdlib:winreg": 7,
+        "stdlib:fcntl": 6,
+        "stdlib:subprocess": 6,
+        "async": 5,
+        "stdlib:hermes_cli.update_receipt": 5,
+        "stdlib:inspect": 5,
+        "stdlib:msvcrt": 5,
+        "stdlib:pm.receipt": 5,
+        "stdlib:socket": 5,
+        "stdlib:stat": 5,
+        "stdlib:zipfile": 5,
+        "uninitialized-field": 5,
+        "stdlib:atexit": 4,
+        "stdlib:codecs": 4,
+        "stdlib:tempfile": 4,
+        "stdlib:urllib.request": 4,
+        "refused-dynamic-attrs": 3,
+        "stdlib:html": 3,
+        "stdlib:logging": 3,
+        "stdlib:tui_gateway.server": 3,
+        "stdlib:approval.write_approval": 2,
+        "stdlib:ast": 2,
+        "stdlib:fnmatch": 2,
+        "stdlib:gateway.host_rendezvous": 2,
+        "stdlib:hermes_cli.gateway_service_owner": 2,
+        "stdlib:hermes_cli.models": 2,
+        "stdlib:hermes_cli.observability.shared_metrics_contract": 2,
+        "stdlib:itertools": 2,
+        "stdlib:shutil": 2,
+        "stdlib:time": 2,
+        "refused-finalizer": 1,
+        "stdlib:agent.secret_sources.onepassword": 1,
+        "stdlib:approval.floors": 1,
+        "stdlib:approval.gate": 1,
+        "stdlib:collections": 1,
+        "stdlib:cron.jobs.CRON_DIR": 1,
+        "stdlib:gateway.config.Platform": 1,
+        "stdlib:hashlib": 1,
+        "stdlib:hermes_cli.auth": 1,
+        "stdlib:hermes_cli.install_state": 1,
+        "stdlib:hermes_cli.kanban_workflow": 1,
+        "stdlib:hermes_cli.profiles": 1,
+        "stdlib:hermes_cli.web_server_gateway": 1,
+        "stdlib:httpx": 1,
+        "stdlib:importlib.metadata": 1,
+        "stdlib:json": 1,
+        "stdlib:openai": 1,
+        "stdlib:platform": 1,
+        "stdlib:plugins.dashboard_auth.nous": 1,
+        "stdlib:random": 1,
+        "stdlib:signal": 1,
+        "stdlib:sqlite3": 1,
+        "stdlib:ssl": 1,
+        "stdlib:termios": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 10837,
+        "local-inference": 1827,
+        "export-cascade": 1707,
+        "unlowered-call": 1674,
+        "construct-other": 475,
+        "class-cascade": 186,
+        "type-mismatch": 114,
+        "field-lookup": 53,
+        "annotation-other": 27,
+        "call-arity": 26,
+        "operator": 24,
+        "keyword-args": 16,
+        "reflection": 16,
+        "stdlib:os": 10,
+        "module-value": 7,
+        "unlowered-type-name": 5,
+        "stdlib:prompt_toolkit.input.vt100_parser": 4,
+        "generators": 2,
+        "generic-alias": 2,
+        "module-assign": 2,
+        "stdlib:subprocess": 2,
+        "stdlib:sys": 2,
+        "stdlib:urllib.request": 2,
+        "stdlib:ctypes": 1,
+        "stdlib:hermes_cli.cloud_agents.state": 1,
+        "stdlib:logging": 1,
+        "stdlib:msvcrt": 1,
+        "stdlib:posixpath": 1,
+        "stdlib:socket": 1,
+        "stdlib:stat": 1
+      }
+    },
+    {
+      "module": "agent",
+      "definitions": 9408,
+      "nativeDefinitions": 2841,
+      "fencedDefinitions": 6567,
+      "fences": 18840,
+      "rootFences": 10415,
+      "byCode": {
+        "PS2002": 9135,
+        "PS1001": 4126,
+        "PS2001": 2124,
+        "PS1107": 915,
+        "PS1003": 798,
+        "PS2004": 611,
+        "PS1106": 503,
+        "PS2003": 406,
+        "PS1103": 108,
+        "PS1202": 33,
+        "PS4016": 28,
+        "PS1102": 19,
+        "PS1204": 10,
+        "PS1104": 7,
+        "PS1201": 5,
+        "PS1206": 5,
+        "PS2006": 5,
+        "PS1004": 1,
+        "PS1105": 1
+      },
+      "rootFamilies": {
+        "construct-other": 3135,
+        "local-inference": 1295,
+        "param-inference": 1116,
+        "type-mismatch": 726,
+        "operator": 592,
+        "unlowered-call": 565,
+        "field-lookup": 515,
+        "unlowered-type-name": 493,
+        "name-resolution": 449,
+        "annotation-other": 251,
+        "keyword-args": 235,
+        "return-inference": 205,
+        "call-arity": 156,
+        "module-assign": 128,
+        "generic-alias": 106,
+        "reflection": 87,
+        "module-value": 83,
+        "enum": 36,
+        "stdlib:dataclasses": 36,
+        "stdlib:os": 24,
+        "generators": 21,
+        "stdlib:urllib.parse": 20,
+        "optional-types": 19,
+        "typing-value": 16,
+        "stdlib:sys": 15,
+        "class-body": 10,
+        "decorators": 10,
+        "stdlib:posixpath": 8,
+        "stdlib:threading": 8,
+        "dynamic-annotation": 7,
+        "with-as": 5,
+        "stdlib:contextlib": 4,
+        "stdlib:inspect": 4,
+        "stdlib:asyncio": 3,
+        "stdlib:itertools": 3,
+        "stdlib:pathlib": 3,
+        "stdlib:subprocess": 3,
+        "async": 2,
+        "stdlib:agent.lsp.eventlog": 2,
+        "stdlib:secrets": 2,
+        "fall-off-end": 1,
+        "forward-reference": 1,
+        "stdlib:PIL.Image.Resampling": 1,
+        "stdlib:agent.redact": 1,
+        "stdlib:agent.relay_runtime": 1,
+        "stdlib:base64": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:enum": 1,
+        "stdlib:hermes_cli.local_runtime.supervisor.LlamaServerSupervisor": 1,
+        "stdlib:importlib": 1,
+        "stdlib:logging": 1,
+        "stdlib:platform": 1,
+        "stdlib:random": 1,
+        "stdlib:socket": 1,
+        "stdlib:ssl": 1,
+        "stdlib:tempfile": 1,
+        "uninitialized-field": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 5514,
+        "local-inference": 1243,
+        "unlowered-call": 606,
+        "export-cascade": 466,
+        "construct-other": 351,
+        "field-lookup": 72,
+        "type-mismatch": 72,
+        "class-cascade": 25,
+        "operator": 19,
+        "annotation-other": 15,
+        "call-arity": 10,
+        "unlowered-type-name": 10,
+        "reflection": 8,
+        "keyword-args": 5,
+        "generic-alias": 2,
+        "module-value": 2,
+        "stdlib:dataclasses": 1,
+        "stdlib:os": 1,
+        "stdlib:posixpath": 1,
+        "stdlib:threading": 1,
+        "stdlib:urllib.request": 1
+      }
+    },
+    {
+      "module": "gateway",
+      "definitions": 8349,
+      "nativeDefinitions": 2903,
+      "fencedDefinitions": 5446,
+      "fences": 9558,
+      "rootFences": 6845,
+      "byCode": {
+        "PS1001": 3712,
+        "PS2002": 3609,
+        "PS2001": 699,
+        "PS1106": 477,
+        "PS1107": 293,
+        "PS1003": 279,
+        "PS2003": 173,
+        "PS2004": 173,
+        "PS1103": 63,
+        "PS1204": 24,
+        "PS4016": 16,
+        "PS1104": 11,
+        "PS2006": 7,
+        "PS1206": 6,
+        "PS1102": 5,
+        "PS1202": 5,
+        "PS1105": 3,
+        "PS1201": 3
+      },
+      "rootFamilies": {
+        "param-inference": 2302,
+        "construct-other": 994,
+        "return-inference": 779,
+        "unlowered-type-name": 474,
+        "local-inference": 339,
+        "generators": 266,
+        "type-mismatch": 264,
+        "unlowered-call": 232,
+        "field-lookup": 193,
+        "name-resolution": 188,
+        "operator": 169,
+        "keyword-args": 98,
+        "call-arity": 71,
+        "generic-alias": 63,
+        "annotation-other": 61,
+        "stdlib:dataclasses": 59,
+        "module-value": 38,
+        "module-assign": 33,
+        "enum": 31,
+        "stdlib:os": 25,
+        "class-body": 24,
+        "reflection": 21,
+        "typing-value": 17,
+        "stdlib:sys": 15,
+        "dynamic-annotation": 11,
+        "decorators": 10,
+        "stdlib:asyncio": 10,
+        "stdlib:contextlib": 10,
+        "with-as": 6,
+        "optional-types": 5,
+        "stdlib:stat": 4,
+        "stdlib:threading": 4,
+        "uninitialized-field": 4,
+        "async": 3,
+        "forward-reference": 3,
+        "stdlib:pathlib": 3,
+        "stdlib:posixpath": 3,
+        "stdlib:socket": 3,
+        "stdlib:urllib.request": 2,
+        "stdlib:agent.error_classifier.FailoverReason.content_policy_blocked": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:gateway.status": 1,
+        "stdlib:hashlib": 1,
+        "stdlib:json": 1,
+        "stdlib:logging": 1,
+        "stdlib:shutil": 1,
+        "stdlib:urllib.parse": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 1594,
+        "export-cascade": 514,
+        "local-inference": 223,
+        "unlowered-call": 204,
+        "construct-other": 84,
+        "class-cascade": 36,
+        "field-lookup": 15,
+        "type-mismatch": 15,
+        "generators": 7,
+        "annotation-other": 4,
+        "operator": 4,
+        "stdlib:os": 3,
+        "unlowered-type-name": 3,
+        "call-arity": 2,
+        "keyword-args": 2,
+        "module-value": 2,
+        "stdlib:shutil": 1
+      }
+    },
+    {
+      "module": "tools",
+      "definitions": 4667,
+      "nativeDefinitions": 1562,
+      "fencedDefinitions": 3105,
+      "fences": 8675,
+      "rootFences": 4653,
+      "byCode": {
+        "PS2002": 4683,
+        "PS1001": 1643,
+        "PS2001": 639,
+        "PS1003": 375,
+        "PS1107": 374,
+        "PS1106": 305,
+        "PS2004": 271,
+        "PS2003": 190,
+        "PS1103": 64,
+        "PS1202": 44,
+        "PS1104": 30,
+        "PS4016": 13,
+        "PS1102": 12,
+        "PS1204": 12,
+        "PS1206": 7,
+        "PS1201": 6,
+        "PS1105": 5,
+        "PS2006": 2
+      },
+      "rootFamilies": {
+        "construct-other": 1299,
+        "local-inference": 452,
+        "param-inference": 401,
+        "type-mismatch": 359,
+        "unlowered-call": 304,
+        "unlowered-type-name": 301,
+        "operator": 271,
+        "name-resolution": 221,
+        "field-lookup": 175,
+        "return-inference": 161,
+        "keyword-args": 119,
+        "annotation-other": 107,
+        "call-arity": 62,
+        "generic-alias": 62,
+        "reflection": 56,
+        "module-value": 47,
+        "dynamic-annotation": 30,
+        "generators": 29,
+        "module-assign": 27,
+        "stdlib:urllib.parse": 19,
+        "typing-value": 15,
+        "class-body": 12,
+        "optional-types": 12,
+        "stdlib:os": 12,
+        "stdlib:pathlib": 12,
+        "enum": 11,
+        "decorators": 8,
+        "stdlib:contextlib": 8,
+        "stdlib:dataclasses": 8,
+        "with-as": 7,
+        "stdlib:sys": 6,
+        "forward-reference": 5,
+        "stdlib:threading": 5,
+        "stdlib:asyncio": 3,
+        "async": 2,
+        "stdlib:approval.write_approval": 2,
+        "stdlib:ast": 2,
+        "stdlib:ctypes": 2,
+        "stdlib:functools": 2,
+        "stdlib:itertools": 2,
+        "stdlib:posixpath": 2,
+        "stdlib:secrets": 2,
+        "stdlib:tools.mcp.models": 2,
+        "stdlib:bots.desktop.placement": 1,
+        "stdlib:browser_harness._ipc": 1,
+        "stdlib:fnmatch": 1,
+        "stdlib:mcp.client.auth": 1,
+        "stdlib:stat": 1,
+        "stdlib:subprocess": 1,
+        "stdlib:tokenize": 1,
+        "stdlib:tools.skills_tool": 1,
+        "uninitialized-field": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 2564,
+        "local-inference": 515,
+        "export-cascade": 359,
+        "unlowered-call": 325,
+        "construct-other": 112,
+        "class-cascade": 77,
+        "field-lookup": 30,
+        "type-mismatch": 16,
+        "annotation-other": 6,
+        "call-arity": 5,
+        "keyword-args": 4,
+        "unlowered-type-name": 4,
+        "generic-alias": 2,
+        "module-value": 1,
+        "stdlib:socket": 1,
+        "typing-value": 1
+      }
+    },
+    {
+      "module": "tui_gateway",
+      "definitions": 3485,
+      "nativeDefinitions": 742,
+      "fencedDefinitions": 2743,
+      "fences": 5354,
+      "rootFences": 2806,
+      "byCode": {
+        "PS2002": 3149,
+        "PS1001": 1254,
+        "PS1107": 316,
+        "PS2001": 211,
+        "PS1106": 145,
+        "PS1003": 108,
+        "PS2004": 56,
+        "PS2003": 54,
+        "PS1103": 33,
+        "PS1202": 11,
+        "PS1204": 5,
+        "PS1102": 4,
+        "PS1206": 3,
+        "PS4016": 2,
+        "PS1104": 1,
+        "PS1105": 1,
+        "PS1201": 1
+      },
+      "rootFamilies": {
+        "param-inference": 782,
+        "construct-other": 599,
+        "name-resolution": 250,
+        "unlowered-call": 228,
+        "local-inference": 161,
+        "unlowered-type-name": 145,
+        "return-inference": 107,
+        "type-mismatch": 101,
+        "field-lookup": 70,
+        "enum": 56,
+        "operator": 54,
+        "annotation-other": 41,
+        "generic-alias": 33,
+        "keyword-args": 33,
+        "module-assign": 30,
+        "module-value": 19,
+        "call-arity": 16,
+        "reflection": 13,
+        "generators": 11,
+        "stdlib:os": 10,
+        "stdlib:sys": 6,
+        "stdlib:posixpath": 5,
+        "class-body": 4,
+        "optional-types": 4,
+        "typing-value": 4,
+        "stdlib:contextlib": 3,
+        "with-as": 3,
+        "stdlib:asyncio": 2,
+        "stdlib:dataclasses": 2,
+        "stdlib:secrets": 2,
+        "stdlib:threading": 2,
+        "stdlib:tools.connectors.operation": 2,
+        "decorators": 1,
+        "dynamic-annotation": 1,
+        "forward-reference": 1,
+        "stdlib:agent.pet.constants": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:itertools": 1,
+        "stdlib:time": 1,
+        "stdlib:tui_gateway.contracts.registry": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 944,
+        "class-cascade": 917,
+        "export-cascade": 291,
+        "local-inference": 161,
+        "unlowered-call": 133,
+        "construct-other": 74,
+        "type-mismatch": 7,
+        "field-lookup": 6,
+        "keyword-args": 4,
+        "annotation-other": 2,
+        "operator": 2,
+        "call-arity": 1,
+        "class-body": 1,
+        "module-assign": 1,
+        "module-value": 1,
+        "stdlib:os": 1,
+        "stdlib:tools.connectors.operation": 1,
+        "typing-value": 1
+      }
+    },
+    {
+      "module": "persistence",
+      "definitions": 4034,
+      "nativeDefinitions": 1685,
+      "fencedDefinitions": 2349,
+      "fences": 4640,
+      "rootFences": 2995,
+      "byCode": {
+        "PS2002": 2118,
+        "PS1106": 955,
+        "PS1001": 866,
+        "PS2001": 354,
+        "PS1003": 107,
+        "PS1107": 76,
+        "PS1103": 54,
+        "PS2004": 40,
+        "PS2003": 34,
+        "PS1204": 12,
+        "PS1202": 8,
+        "PS1105": 6,
+        "PS1102": 3,
+        "PS1004": 2,
+        "PS1201": 2,
+        "PS2006": 2,
+        "PS4203": 1
+      },
+      "rootFamilies": {
+        "unlowered-type-name": 954,
+        "param-inference": 640,
+        "construct-other": 504,
+        "unlowered-call": 128,
+        "type-mismatch": 104,
+        "field-lookup": 96,
+        "name-resolution": 95,
+        "local-inference": 79,
+        "generic-alias": 52,
+        "module-assign": 40,
+        "operator": 40,
+        "return-inference": 36,
+        "enum": 34,
+        "module-value": 21,
+        "reflection": 21,
+        "typing-value": 21,
+        "annotation-other": 19,
+        "keyword-args": 17,
+        "call-arity": 16,
+        "stdlib:contextlib": 13,
+        "class-body": 12,
+        "stdlib:posixpath": 8,
+        "stdlib:dataclasses": 7,
+        "stdlib:os": 7,
+        "forward-reference": 6,
+        "decorators": 4,
+        "optional-types": 3,
+        "fall-off-end": 2,
+        "generators": 2,
+        "stdlib:ctypes": 2,
+        "stdlib:resource": 2,
+        "stdlib:shutil": 2,
+        "stdlib:sys": 2,
+        "stdlib:threading": 2,
+        "refused-finalizer": 1,
+        "stdlib:itertools": 1,
+        "stdlib:sqlite3": 1,
+        "stdlib:tempfile": 1
+      },
+      "derivedFamilies": {
+        "export-cascade": 763,
+        "name-resolution": 558,
+        "unlowered-call": 117,
+        "local-inference": 91,
+        "class-cascade": 59,
+        "construct-other": 40,
+        "stdlib:posixpath": 4,
+        "type-mismatch": 3,
+        "field-lookup": 2,
+        "generic-alias": 2,
+        "annotation-other": 1,
+        "call-arity": 1,
+        "module-assign": 1,
+        "module-value": 1,
+        "stdlib:shutil": 1,
+        "unlowered-type-name": 1
+      }
+    },
+    {
+      "module": "plugins",
+      "definitions": 4065,
+      "nativeDefinitions": 2339,
+      "fencedDefinitions": 1726,
+      "fences": 3998,
+      "rootFences": 2388,
+      "byCode": {
+        "PS2002": 1941,
+        "PS1001": 800,
+        "PS2001": 379,
+        "PS1003": 208,
+        "PS1106": 200,
+        "PS1107": 172,
+        "PS2004": 136,
+        "PS2003": 110,
+        "PS1103": 17,
+        "PS4016": 12,
+        "PS1105": 7,
+        "PS1204": 6,
+        "PS1202": 4,
+        "PS1206": 3,
+        "PS1102": 2,
+        "PS2006": 1
+      },
+      "rootFamilies": {
+        "construct-other": 675,
+        "local-inference": 244,
+        "param-inference": 241,
+        "unlowered-type-name": 200,
+        "type-mismatch": 196,
+        "operator": 134,
+        "name-resolution": 87,
+        "unlowered-call": 87,
+        "return-inference": 73,
+        "field-lookup": 69,
+        "annotation-other": 63,
+        "call-arity": 56,
+        "generators": 46,
+        "keyword-args": 46,
+        "module-assign": 33,
+        "generic-alias": 17,
+        "module-value": 14,
+        "reflection": 12,
+        "stdlib:urllib.parse": 12,
+        "stdlib:gateway.config.Platform": 10,
+        "stdlib:sys": 9,
+        "forward-reference": 7,
+        "class-body": 5,
+        "stdlib:asyncio": 5,
+        "typing-value": 5,
+        "enum": 4,
+        "stdlib:html": 4,
+        "stdlib:gateway.platforms.event.MessageType": 3,
+        "with-as": 3,
+        "optional-types": 2,
+        "stdlib:contextlib": 2,
+        "stdlib:email": 2,
+        "stdlib:jwt": 2,
+        "stdlib:os": 2,
+        "stdlib:posixpath": 2,
+        "stdlib:socket": 2,
+        "async": 1,
+        "decorators": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:discord.http.Route": 1,
+        "stdlib:gateway.platforms.event.ProcessingOutcome": 1,
+        "stdlib:hermes_cli.colors.Colors": 1,
+        "stdlib:http.server": 1,
+        "stdlib:importlib": 1,
+        "stdlib:plugins.platforms.a2a.protocol": 1,
+        "stdlib:resource": 1,
+        "stdlib:secrets": 1,
+        "stdlib:subprocess": 1,
+        "stdlib:tools.managed_tool_gateway": 1,
+        "stdlib:urllib.request": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 1035,
+        "local-inference": 170,
+        "export-cascade": 136,
+        "unlowered-call": 102,
+        "class-cascade": 73,
+        "construct-other": 43,
+        "field-lookup": 12,
+        "type-mismatch": 12,
+        "annotation-other": 9,
+        "keyword-args": 5,
+        "stdlib:sys": 5,
+        "call-arity": 3,
+        "operator": 2,
+        "class-body": 1,
+        "generators": 1,
+        "stdlib:gateway.config.Platform": 1
+      }
+    },
+    {
+      "module": "cron",
+      "definitions": 1072,
+      "nativeDefinitions": 239,
+      "fencedDefinitions": 833,
+      "fences": 2344,
+      "rootFences": 1277,
+      "byCode": {
+        "PS2002": 1185,
+        "PS1001": 434,
+        "PS1107": 221,
+        "PS2001": 158,
+        "PS1003": 135,
+        "PS2004": 76,
+        "PS2003": 61,
+        "PS1106": 56,
+        "PS1103": 8,
+        "PS4016": 5,
+        "PS1102": 2,
+        "PS1202": 1,
+        "PS1204": 1,
+        "PS1206": 1
+      },
+      "rootFamilies": {
+        "construct-other": 408,
+        "local-inference": 135,
+        "param-inference": 126,
+        "type-mismatch": 121,
+        "name-resolution": 77,
+        "operator": 71,
+        "unlowered-type-name": 56,
+        "unlowered-call": 50,
+        "field-lookup": 47,
+        "keyword-args": 40,
+        "return-inference": 28,
+        "annotation-other": 26,
+        "call-arity": 19,
+        "module-value": 19,
+        "module-assign": 10,
+        "reflection": 9,
+        "generic-alias": 8,
+        "stdlib:os": 7,
+        "generators": 3,
+        "optional-types": 2,
+        "stdlib:threading": 2,
+        "async": 1,
+        "class-body": 1,
+        "stdlib:dataclasses": 1,
+        "stdlib:errno": 1,
+        "stdlib:gateway.config.Platform": 1,
+        "stdlib:posixpath": 1,
+        "stdlib:shutil": 1,
+        "stdlib:sqlite3": 1,
+        "stdlib:string": 1,
+        "stdlib:sys": 1,
+        "stdlib:urllib.parse": 1,
+        "typing-value": 1,
+        "with-as": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 714,
+        "local-inference": 114,
+        "unlowered-call": 101,
+        "construct-other": 52,
+        "export-cascade": 52,
+        "type-mismatch": 14,
+        "annotation-other": 5,
+        "field-lookup": 5,
+        "operator": 5,
+        "call-arity": 2,
+        "module-value": 2,
+        "stdlib:os": 1
+      }
+    },
+    {
+      "module": "pm",
+      "definitions": 1118,
+      "nativeDefinitions": 384,
+      "fencedDefinitions": 734,
+      "fences": 1930,
+      "rootFences": 1024,
+      "byCode": {
+        "PS2002": 978,
+        "PS1001": 400,
+        "PS2001": 238,
+        "PS1003": 137,
+        "PS2003": 52,
+        "PS1107": 37,
+        "PS1106": 34,
+        "PS1103": 22,
+        "PS2004": 20,
+        "PS4016": 6,
+        "PS1102": 2,
+        "PS1201": 1,
+        "PS1202": 1,
+        "PS1206": 1,
+        "PS2006": 1
+      },
+      "rootFamilies": {
+        "construct-other": 236,
+        "param-inference": 153,
+        "type-mismatch": 131,
+        "local-inference": 99,
+        "field-lookup": 55,
+        "unlowered-call": 52,
+        "name-resolution": 45,
+        "unlowered-type-name": 34,
+        "call-arity": 31,
+        "annotation-other": 28,
+        "return-inference": 27,
+        "generic-alias": 22,
+        "operator": 20,
+        "stdlib:os": 20,
+        "stdlib:sys": 15,
+        "keyword-args": 13,
+        "module-assign": 5,
+        "stdlib:contextlib": 5,
+        "module-value": 4,
+        "stdlib:ctypes": 4,
+        "stdlib:posixpath": 4,
+        "decorators": 2,
+        "optional-types": 2,
+        "reflection": 2,
+        "stdlib:fcntl": 2,
+        "stdlib:msvcrt": 2,
+        "stdlib:threading": 2,
+        "generators": 1,
+        "stdlib:dataclasses": 1,
+        "stdlib:pathlib": 1,
+        "stdlib:platform": 1,
+        "stdlib:stat": 1,
+        "stdlib:subprocess": 1,
+        "stdlib:urllib.parse": 1,
+        "typing-value": 1,
+        "with-as": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 622,
+        "local-inference": 93,
+        "unlowered-call": 68,
+        "export-cascade": 42,
+        "field-lookup": 25,
+        "construct-other": 17,
+        "class-cascade": 13,
+        "call-arity": 6,
+        "stdlib:sys": 6,
+        "type-mismatch": 6,
+        "stdlib:os": 4,
+        "keyword-args": 2,
+        "stdlib:urllib.request": 1,
+        "typing-value": 1
+      }
+    },
+    {
+      "module": "speech",
+      "definitions": 853,
+      "nativeDefinitions": 328,
+      "fencedDefinitions": 525,
+      "fences": 1629,
+      "rootFences": 861,
+      "byCode": {
+        "PS2002": 921,
+        "PS1001": 250,
+        "PS2001": 161,
+        "PS1107": 90,
+        "PS1003": 58,
+        "PS2004": 52,
+        "PS2003": 48,
+        "PS1106": 28,
+        "PS1103": 7,
+        "PS1102": 6,
+        "PS4016": 4,
+        "PS1206": 3,
+        "PS1104": 1
+      },
+      "rootFamilies": {
+        "construct-other": 284,
+        "local-inference": 92,
+        "name-resolution": 65,
+        "type-mismatch": 53,
+        "operator": 50,
+        "unlowered-call": 49,
+        "field-lookup": 48,
+        "param-inference": 42,
+        "keyword-args": 31,
+        "unlowered-type-name": 28,
+        "return-inference": 20,
+        "call-arity": 16,
+        "module-assign": 16,
+        "annotation-other": 15,
+        "module-value": 10,
+        "generic-alias": 7,
+        "optional-types": 6,
+        "stdlib:urllib.parse": 6,
+        "typing-value": 4,
+        "stdlib:tempfile": 3,
+        "with-as": 3,
+        "stdlib:subprocess": 2,
+        "uninitialized-field": 2,
+        "dynamic-annotation": 1,
+        "generators": 1,
+        "reflection": 1,
+        "stdlib:contextlib": 1,
+        "stdlib:dataclasses": 1,
+        "stdlib:stat": 1,
+        "stdlib:threading": 1,
+        "stdlib:tools.tts_tool": 1,
+        "stdlib:urllib.request": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 509,
+        "unlowered-call": 79,
+        "local-inference": 78,
+        "export-cascade": 58,
+        "construct-other": 20,
+        "class-cascade": 8,
+        "field-lookup": 5,
+        "type-mismatch": 5,
+        "operator": 2,
+        "stdlib:numpy": 2,
+        "annotation-other": 1,
+        "call-arity": 1
+      }
+    },
+    {
+      "module": "terminal_backends",
+      "definitions": 1076,
+      "nativeDefinitions": 494,
+      "fencedDefinitions": 582,
+      "fences": 1325,
+      "rootFences": 806,
+      "byCode": {
+        "PS2002": 679,
+        "PS1001": 266,
+        "PS2001": 87,
+        "PS1003": 80,
+        "PS1106": 80,
+        "PS2004": 45,
+        "PS1107": 24,
+        "PS1103": 22,
+        "PS2003": 22,
+        "PS1202": 5,
+        "PS4016": 5,
+        "PS1102": 4,
+        "PS1105": 2,
+        "PS1104": 1,
+        "PS1204": 1,
+        "PS1206": 1,
+        "PS4203": 1
+      },
+      "rootFamilies": {
+        "construct-other": 174,
+        "local-inference": 86,
+        "unlowered-type-name": 80,
+        "param-inference": 79,
+        "type-mismatch": 76,
+        "unlowered-call": 47,
+        "operator": 45,
+        "return-inference": 35,
+        "name-resolution": 30,
+        "field-lookup": 20,
+        "generic-alias": 20,
+        "annotation-other": 19,
+        "module-value": 13,
+        "reflection": 13,
+        "call-arity": 11,
+        "keyword-args": 11,
+        "module-assign": 11,
+        "stdlib:os": 8,
+        "typing-value": 5,
+        "generators": 3,
+        "optional-types": 3,
+        "stdlib:threading": 3,
+        "forward-reference": 2,
+        "stdlib:contextlib": 2,
+        "stdlib:pathlib": 2,
+        "stdlib:posixpath": 2,
+        "class-body": 1,
+        "dynamic-annotation": 1,
+        "refused-finalizer": 1,
+        "stdlib:gateway.systemd_scope": 1,
+        "stdlib:sys": 1,
+        "with-as": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 334,
+        "export-cascade": 58,
+        "unlowered-call": 57,
+        "local-inference": 47,
+        "construct-other": 8,
+        "field-lookup": 5,
+        "type-mismatch": 4,
+        "class-cascade": 2,
+        "generic-alias": 2,
+        "optional-types": 1,
+        "stdlib:os": 1
+      }
+    },
+    {
+      "module": "approval",
+      "definitions": 484,
+      "nativeDefinitions": 131,
+      "fencedDefinitions": 353,
+      "fences": 863,
+      "rootFences": 514,
+      "byCode": {
+        "PS2002": 490,
+        "PS1001": 163,
+        "PS2001": 51,
+        "PS1003": 48,
+        "PS2003": 28,
+        "PS2004": 28,
+        "PS1107": 22,
+        "PS1103": 12,
+        "PS1106": 12,
+        "PS1202": 3,
+        "PS1204": 3,
+        "PS1004": 1,
+        "PS1201": 1,
+        "PS4016": 1
+      },
+      "rootFamilies": {
+        "construct-other": 153,
+        "unlowered-call": 57,
+        "param-inference": 49,
+        "type-mismatch": 45,
+        "return-inference": 34,
+        "local-inference": 32,
+        "operator": 27,
+        "name-resolution": 21,
+        "annotation-other": 19,
+        "keyword-args": 13,
+        "unlowered-type-name": 12,
+        "call-arity": 11,
+        "module-assign": 9,
+        "field-lookup": 8,
+        "generic-alias": 6,
+        "module-value": 6,
+        "class-body": 3,
+        "reflection": 3,
+        "generators": 2,
+        "decorators": 1,
+        "fall-off-end": 1,
+        "stdlib:fnmatch": 1,
+        "stdlib:re": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 205,
+        "export-cascade": 63,
+        "unlowered-call": 31,
+        "local-inference": 29,
+        "construct-other": 6,
+        "generic-alias": 6,
+        "call-arity": 3,
+        "type-mismatch": 3,
+        "class-cascade": 1,
+        "keyword-args": 1,
+        "operator": 1
+      }
+    },
+    {
+      "module": "session_rules",
+      "definitions": 310,
+      "nativeDefinitions": 60,
+      "fencedDefinitions": 250,
+      "fences": 724,
+      "rootFences": 444,
+      "byCode": {
+        "PS2002": 377,
+        "PS1001": 115,
+        "PS1107": 76,
+        "PS2001": 72,
+        "PS1106": 23,
+        "PS1003": 19,
+        "PS2004": 19,
+        "PS1103": 11,
+        "PS1204": 6,
+        "PS2003": 6
+      },
+      "rootFamilies": {
+        "construct-other": 206,
+        "param-inference": 45,
+        "local-inference": 34,
+        "enum": 23,
+        "unlowered-call": 23,
+        "unlowered-type-name": 21,
+        "operator": 19,
+        "type-mismatch": 19,
+        "generic-alias": 11,
+        "module-assign": 10,
+        "name-resolution": 8,
+        "class-body": 6,
+        "call-arity": 4,
+        "module-value": 4,
+        "stdlib:dataclasses": 4,
+        "annotation-other": 3,
+        "reflection": 2,
+        "field-lookup": 1,
+        "keyword-args": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 189,
+        "unlowered-call": 39,
+        "local-inference": 33,
+        "construct-other": 12,
+        "export-cascade": 4,
+        "unlowered-type-name": 2,
+        "keyword-args": 1
+      }
+    },
+    {
+      "module": "browser",
+      "definitions": 372,
+      "nativeDefinitions": 119,
+      "fencedDefinitions": 253,
+      "fences": 652,
+      "rootFences": 325,
+      "byCode": {
+        "PS2002": 405,
+        "PS1001": 91,
+        "PS2001": 45,
+        "PS1003": 36,
+        "PS1107": 36,
+        "PS2004": 17,
+        "PS1106": 9,
+        "PS2003": 7,
+        "PS2006": 2,
+        "PS4016": 2,
+        "PS1004": 1,
+        "PS1105": 1
+      },
+      "rootFamilies": {
+        "construct-other": 97,
+        "name-resolution": 37,
+        "param-inference": 34,
+        "type-mismatch": 33,
+        "local-inference": 27,
+        "operator": 17,
+        "unlowered-call": 15,
+        "field-lookup": 14,
+        "unlowered-type-name": 9,
+        "annotation-other": 8,
+        "return-inference": 6,
+        "call-arity": 3,
+        "generators": 3,
+        "module-value": 3,
+        "stdlib:posixpath": 3,
+        "decorators": 2,
+        "keyword-args": 2,
+        "module-assign": 2,
+        "stdlib:os": 2,
+        "fall-off-end": 1,
+        "forward-reference": 1,
+        "stdlib:bots.desktop.placement": 1,
+        "stdlib:dataclasses": 1,
+        "stdlib:fcntl": 1,
+        "stdlib:msvcrt": 1,
+        "stdlib:sys": 1,
+        "stdlib:urllib.parse": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 215,
+        "unlowered-call": 64,
+        "export-cascade": 16,
+        "local-inference": 16,
+        "construct-other": 9,
+        "type-mismatch": 3,
+        "field-lookup": 2,
+        "call-arity": 1,
+        "keyword-args": 1
+      }
+    },
+    {
+      "module": "acp_adapter",
+      "definitions": 394,
+      "nativeDefinitions": 183,
+      "fencedDefinitions": 211,
+      "fences": 400,
+      "rootFences": 270,
+      "byCode": {
+        "PS2002": 142,
+        "PS1001": 100,
+        "PS1106": 63,
+        "PS2001": 29,
+        "PS1003": 23,
+        "PS1107": 16,
+        "PS2003": 14,
+        "PS2004": 8,
+        "PS1104": 3,
+        "PS1102": 1,
+        "PS1103": 1
+      },
+      "rootFamilies": {
+        "unlowered-type-name": 60,
+        "construct-other": 50,
+        "return-inference": 33,
+        "param-inference": 24,
+        "type-mismatch": 21,
+        "local-inference": 20,
+        "operator": 8,
+        "call-arity": 7,
+        "keyword-args": 7,
+        "name-resolution": 7,
+        "annotation-other": 5,
+        "module-value": 5,
+        "dynamic-annotation": 3,
+        "field-lookup": 3,
+        "stdlib:sys": 3,
+        "unlowered-call": 3,
+        "stdlib:os": 2,
+        "async": 1,
+        "generic-alias": 1,
+        "module-assign": 1,
+        "optional-types": 1,
+        "reflection": 1,
+        "stdlib:json": 1,
+        "stdlib:logging": 1,
+        "stdlib:urllib.parse": 1,
+        "typing-value": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 68,
+        "export-cascade": 23,
+        "local-inference": 18,
+        "class-cascade": 5,
+        "construct-other": 5,
+        "unlowered-call": 5,
+        "unlowered-type-name": 3,
+        "type-mismatch": 2,
+        "typing-value": 1
+      }
+    },
+    {
+      "module": "hermes_platform",
+      "definitions": 220,
+      "nativeDefinitions": 96,
+      "fencedDefinitions": 124,
+      "fences": 339,
+      "rootFences": 213,
+      "byCode": {
+        "PS2002": 162,
+        "PS2001": 47,
+        "PS1001": 42,
+        "PS1106": 19,
+        "PS2006": 15,
+        "PS1103": 14,
+        "PS2004": 12,
+        "PS2003": 11,
+        "PS1003": 10,
+        "PS1102": 7
+      },
+      "rootFamilies": {
+        "construct-other": 35,
+        "unlowered-type-name": 19,
+        "local-inference": 17,
+        "decorators": 15,
+        "generic-alias": 14,
+        "operator": 12,
+        "stdlib:ctypes": 12,
+        "field-lookup": 11,
+        "annotation-other": 10,
+        "type-mismatch": 10,
+        "enum": 8,
+        "name-resolution": 8,
+        "typing-value": 7,
+        "call-arity": 6,
+        "optional-types": 6,
+        "unlowered-call": 6,
+        "keyword-args": 4,
+        "stdlib:sys": 4,
+        "param-inference": 3,
+        "stdlib:os": 2,
+        "stdlib:winreg": 2,
+        "return-inference": 1,
+        "stdlib:platform": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 85,
+        "export-cascade": 17,
+        "local-inference": 10,
+        "unlowered-call": 6,
+        "class-cascade": 3,
+        "annotation-other": 1,
+        "construct-other": 1,
+        "keyword-args": 1,
+        "optional-types": 1,
+        "typing-value": 1
+      }
+    },
+    {
+      "module": "utils",
+      "definitions": 142,
+      "nativeDefinitions": 43,
+      "fencedDefinitions": 99,
+      "fences": 241,
+      "rootFences": 141,
+      "byCode": {
+        "PS2002": 112,
+        "PS2001": 42,
+        "PS1001": 36,
+        "PS1003": 27,
+        "PS2003": 10,
+        "PS1106": 7,
+        "PS2004": 4,
+        "PS1107": 2,
+        "PS1102": 1
+      },
+      "rootFamilies": {
+        "construct-other": 31,
+        "param-inference": 16,
+        "type-mismatch": 15,
+        "stdlib:os": 12,
+        "unlowered-call": 10,
+        "unlowered-type-name": 7,
+        "keyword-args": 6,
+        "annotation-other": 5,
+        "return-inference": 5,
+        "call-arity": 4,
+        "field-lookup": 4,
+        "operator": 4,
+        "stdlib:urllib.parse": 4,
+        "local-inference": 3,
+        "module-value": 3,
+        "name-resolution": 2,
+        "stdlib:stat": 2,
+        "async": 1,
+        "optional-types": 1,
+        "reflection": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:random": 1,
+        "stdlib:shutil": 1,
+        "stdlib:sys": 1,
+        "stdlib:time": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 54,
+        "unlowered-call": 19,
+        "type-mismatch": 12,
+        "local-inference": 7,
+        "construct-other": 4,
+        "class-cascade": 2,
+        "module-value": 1,
+        "stdlib:stat": 1
+      }
+    },
+    {
+      "module": "providers",
+      "definitions": 137,
+      "nativeDefinitions": 83,
+      "fencedDefinitions": 54,
+      "fences": 214,
+      "rootFences": 125,
+      "byCode": {
+        "PS2002": 130,
+        "PS1001": 25,
+        "PS1106": 20,
+        "PS1003": 11,
+        "PS2001": 11,
+        "PS2003": 8,
+        "PS1103": 4,
+        "PS2004": 4,
+        "PS1107": 1
+      },
+      "rootFamilies": {
+        "construct-other": 44,
+        "unlowered-type-name": 20,
+        "local-inference": 11,
+        "type-mismatch": 9,
+        "annotation-other": 5,
+        "unlowered-call": 5,
+        "generic-alias": 4,
+        "name-resolution": 4,
+        "operator": 4,
+        "call-arity": 3,
+        "keyword-args": 3,
+        "param-inference": 3,
+        "stdlib:sys": 3,
+        "field-lookup": 1,
+        "module-value": 1,
+        "return-inference": 1,
+        "stdlib:dataclasses": 1,
+        "stdlib:providers": 1,
+        "stdlib:shutil": 1,
+        "stdlib:threading": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 74,
+        "local-inference": 5,
+        "class-cascade": 3,
+        "keyword-args": 2,
+        "type-mismatch": 2,
+        "unlowered-call": 2,
+        "stdlib:sys": 1
+      }
+    },
+    {
+      "module": "hermes_constants.py",
+      "definitions": 115,
+      "nativeDefinitions": 42,
+      "fencedDefinitions": 73,
+      "fences": 169,
+      "rootFences": 94,
+      "byCode": {
+        "PS2002": 78,
+        "PS1001": 32,
+        "PS2001": 20,
+        "PS1003": 19,
+        "PS1102": 9,
+        "PS2003": 4,
+        "PS2004": 3,
+        "PS1103": 2,
+        "PS1106": 1,
+        "PS1202": 1
+      },
+      "rootFamilies": {
+        "construct-other": 19,
+        "type-mismatch": 17,
+        "param-inference": 10,
+        "optional-types": 9,
+        "local-inference": 7,
+        "stdlib:os": 5,
+        "annotation-other": 4,
+        "operator": 3,
+        "stdlib:posixpath": 3,
+        "call-arity": 2,
+        "generic-alias": 2,
+        "keyword-args": 2,
+        "module-value": 2,
+        "stdlib:sys": 2,
+        "field-lookup": 1,
+        "reflection": 1,
+        "return-inference": 1,
+        "stdlib:socket": 1,
+        "stdlib:urllib.parse": 1,
+        "stdlib:urllib.request": 1,
+        "unlowered-type-name": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 49,
+        "unlowered-call": 12,
+        "local-inference": 9,
+        "construct-other": 2,
+        "type-mismatch": 2,
+        "annotation-other": 1
+      }
+    },
+    {
+      "module": "cli.py",
+      "definitions": 71,
+      "nativeDefinitions": 39,
+      "fencedDefinitions": 32,
+      "fences": 136,
+      "rootFences": 99,
+      "byCode": {
+        "PS2002": 99,
+        "PS1001": 17,
+        "PS2001": 7,
+        "PS1003": 4,
+        "PS2003": 3,
+        "PS1102": 2,
+        "PS1106": 1,
+        "PS1204": 1,
+        "PS2004": 1,
+        "PS4016": 1
+      },
+      "rootFamilies": {
+        "construct-other": 61,
+        "param-inference": 9,
+        "local-inference": 6,
+        "module-value": 4,
+        "type-mismatch": 4,
+        "module-assign": 2,
+        "optional-types": 2,
+        "return-inference": 2,
+        "stdlib:sys": 2,
+        "call-arity": 1,
+        "class-body": 1,
+        "keyword-args": 1,
+        "name-resolution": 1,
+        "operator": 1,
+        "stdlib:os": 1,
+        "unlowered-type-name": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 14,
+        "unlowered-call": 12,
+        "construct-other": 8,
+        "class-cascade": 2,
+        "keyword-args": 1
+      }
+    },
+    {
+      "module": "hermes_logging.py",
+      "definitions": 60,
+      "nativeDefinitions": 23,
+      "fencedDefinitions": 37,
+      "fences": 129,
+      "rootFences": 65,
+      "byCode": {
+        "PS2002": 91,
+        "PS1001": 21,
+        "PS2001": 8,
+        "PS2003": 4,
+        "PS1106": 3,
+        "PS1003": 1,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "construct-other": 40,
+        "param-inference": 6,
+        "call-arity": 4,
+        "local-inference": 4,
+        "unlowered-type-name": 3,
+        "return-inference": 2,
+        "stdlib:logging": 2,
+        "stdlib:os": 1,
+        "stdlib:threading": 1,
+        "type-mismatch": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 43,
+        "local-inference": 8,
+        "class-cascade": 5,
+        "construct-other": 2,
+        "module-value": 2,
+        "annotation-other": 1,
+        "operator": 1,
+        "stdlib:logging": 1,
+        "unlowered-call": 1
+      }
+    },
+    {
+      "module": "hermes_dir_acl.py",
+      "definitions": 25,
+      "nativeDefinitions": 7,
+      "fencedDefinitions": 18,
+      "fences": 85,
+      "rootFences": 39,
+      "byCode": {
+        "PS2002": 51,
+        "PS1003": 16,
+        "PS1001": 10,
+        "PS2001": 5,
+        "PS2003": 2,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "type-mismatch": 13,
+        "construct-other": 7,
+        "local-inference": 5,
+        "name-resolution": 3,
+        "keyword-args": 2,
+        "stdlib:os": 2,
+        "unlowered-call": 2,
+        "annotation-other": 1,
+        "operator": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:posixpath": 1,
+        "stdlib:win32security": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 39,
+        "local-inference": 4,
+        "type-mismatch": 3
+      }
+    },
+    {
+      "module": "hermes_bootstrap.py",
+      "definitions": 30,
+      "nativeDefinitions": 8,
+      "fencedDefinitions": 22,
+      "fences": 75,
+      "rootFences": 46,
+      "byCode": {
+        "PS2002": 31,
+        "PS2001": 25,
+        "PS1001": 12,
+        "PS1106": 3,
+        "PS1003": 2,
+        "PS2003": 2
+      },
+      "rootFamilies": {
+        "stdlib:sys": 10,
+        "param-inference": 9,
+        "construct-other": 7,
+        "stdlib:os": 6,
+        "module-value": 5,
+        "unlowered-type-name": 3,
+        "type-mismatch": 2,
+        "call-arity": 1,
+        "keyword-args": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:socket": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 16,
+        "local-inference": 3,
+        "stdlib:sys": 3,
+        "construct-other": 2,
+        "unlowered-call": 2,
+        "class-cascade": 1,
+        "stdlib:ctypes": 1,
+        "stdlib:posixpath": 1
+      }
+    },
+    {
+      "module": "sqlite_support.py",
+      "definitions": 50,
+      "nativeDefinitions": 8,
+      "fencedDefinitions": 42,
+      "fences": 73,
+      "rootFences": 58,
+      "byCode": {
+        "PS2002": 29,
+        "PS1106": 21,
+        "PS1003": 8,
+        "PS1001": 6,
+        "PS2001": 6,
+        "PS2004": 3
+      },
+      "rootFamilies": {
+        "unlowered-type-name": 21,
+        "construct-other": 10,
+        "module-assign": 10,
+        "type-mismatch": 8,
+        "operator": 3,
+        "param-inference": 3,
+        "local-inference": 1,
+        "name-resolution": 1,
+        "stdlib:sqlite3": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 12,
+        "local-inference": 2,
+        "class-cascade": 1
+      }
+    },
+    {
+      "module": "batch_runner.py",
+      "definitions": 33,
+      "nativeDefinitions": 16,
+      "fencedDefinitions": 17,
+      "fences": 57,
+      "rootFences": 35,
+      "byCode": {
+        "PS2002": 24,
+        "PS1001": 13,
+        "PS1107": 13,
+        "PS1003": 2,
+        "PS1106": 2,
+        "PS2003": 2,
+        "PS2001": 1
+      },
+      "rootFamilies": {
+        "construct-other": 17,
+        "local-inference": 6,
+        "param-inference": 3,
+        "call-arity": 2,
+        "name-resolution": 2,
+        "type-mismatch": 2,
+        "unlowered-type-name": 2,
+        "annotation-other": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 18,
+        "local-inference": 3,
+        "unlowered-call": 1
+      }
+    },
+    {
+      "module": "hermes_state.py",
+      "definitions": 56,
+      "nativeDefinitions": 34,
+      "fencedDefinitions": 22,
+      "fences": 53,
+      "rootFences": 36,
+      "byCode": {
+        "PS2002": 33,
+        "PS1003": 6,
+        "PS2001": 5,
+        "PS1001": 3,
+        "PS1105": 3,
+        "PS2003": 3
+      },
+      "rootFamilies": {
+        "construct-other": 12,
+        "type-mismatch": 6,
+        "forward-reference": 3,
+        "unlowered-call": 3,
+        "keyword-args": 2,
+        "local-inference": 2,
+        "name-resolution": 2,
+        "stdlib:persistence.conversation.messages.TranscriptView": 2,
+        "async": 1,
+        "call-arity": 1,
+        "module-assign": 1,
+        "stdlib:contextlib": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 15,
+        "local-inference": 1,
+        "reflection": 1
+      }
+    },
+    {
+      "module": "hermes_startup_watchdog.py",
+      "definitions": 30,
+      "nativeDefinitions": 9,
+      "fencedDefinitions": 21,
+      "fences": 52,
+      "rootFences": 34,
+      "byCode": {
+        "PS2002": 23,
+        "PS2001": 16,
+        "PS1001": 7,
+        "PS2003": 4,
+        "PS1003": 1,
+        "PS1106": 1
+      },
+      "rootFamilies": {
+        "field-lookup": 14,
+        "construct-other": 8,
+        "keyword-args": 4,
+        "param-inference": 3,
+        "local-inference": 1,
+        "name-resolution": 1,
+        "stdlib:os": 1,
+        "type-mismatch": 1,
+        "unlowered-type-name": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 7,
+        "unlowered-call": 6,
+        "local-inference": 3,
+        "construct-other": 1,
+        "field-lookup": 1
+      }
+    },
+    {
+      "module": "trajectory_compressor.py",
+      "definitions": 49,
+      "nativeDefinitions": 31,
+      "fencedDefinitions": 18,
+      "fences": 44,
+      "rootFences": 28,
+      "byCode": {
+        "PS2002": 21,
+        "PS1001": 11,
+        "PS1003": 5,
+        "PS2001": 5,
+        "PS2004": 2
+      },
+      "rootFamilies": {
+        "type-mismatch": 5,
+        "construct-other": 4,
+        "local-inference": 4,
+        "unlowered-call": 3,
+        "generators": 2,
+        "operator": 2,
+        "param-inference": 2,
+        "return-inference": 2,
+        "stdlib:tempfile": 2,
+        "module-value": 1,
+        "stdlib:dataclasses": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 13,
+        "local-inference": 3
+      }
+    },
+    {
+      "module": "run_agent.py",
+      "definitions": 85,
+      "nativeDefinitions": 71,
+      "fencedDefinitions": 14,
+      "fences": 39,
+      "rootFences": 28,
+      "byCode": {
+        "PS2002": 16,
+        "PS1001": 9,
+        "PS2001": 4,
+        "PS2004": 4,
+        "PS1003": 3,
+        "PS2003": 2,
+        "PS1104": 1
+      },
+      "rootFamilies": {
+        "construct-other": 5,
+        "local-inference": 5,
+        "operator": 4,
+        "type-mismatch": 3,
+        "call-arity": 2,
+        "param-inference": 2,
+        "annotation-other": 1,
+        "dynamic-annotation": 1,
+        "field-lookup": 1,
+        "module-value": 1,
+        "name-resolution": 1,
+        "return-inference": 1,
+        "stdlib:sys": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 10,
+        "class-cascade": 1
+      }
+    },
+    {
+      "module": "hermes_scope.py",
+      "definitions": 35,
+      "nativeDefinitions": 20,
+      "fencedDefinitions": 15,
+      "fences": 36,
+      "rootFences": 17,
+      "byCode": {
+        "PS2002": 19,
+        "PS2001": 7,
+        "PS1001": 3,
+        "PS1003": 2,
+        "PS1204": 2,
+        "PS1103": 1,
+        "PS1106": 1,
+        "PS2003": 1
+      },
+      "rootFamilies": {
+        "field-lookup": 4,
+        "construct-other": 3,
+        "class-body": 2,
+        "call-arity": 1,
+        "generic-alias": 1,
+        "reflection": 1,
+        "stdlib:dataclasses": 1,
+        "type-mismatch": 1,
+        "typing-value": 1,
+        "unlowered-call": 1,
+        "unlowered-type-name": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 13,
+        "local-inference": 3,
+        "construct-other": 1,
+        "field-lookup": 1,
+        "type-mismatch": 1
+      }
+    },
+    {
+      "module": "hermes_constants_scratch.py",
+      "definitions": 21,
+      "nativeDefinitions": 5,
+      "fencedDefinitions": 16,
+      "fences": 33,
+      "rootFences": 22,
+      "byCode": {
+        "PS2002": 16,
+        "PS1001": 6,
+        "PS2001": 5,
+        "PS1003": 3,
+        "PS1103": 3
+      },
+      "rootFamilies": {
+        "construct-other": 5,
+        "generic-alias": 3,
+        "param-inference": 3,
+        "stdlib:os": 3,
+        "type-mismatch": 3,
+        "local-inference": 2,
+        "name-resolution": 1,
+        "stdlib:logging": 1,
+        "stdlib:posixpath": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 8,
+        "class-cascade": 1,
+        "local-inference": 1,
+        "unlowered-call": 1
+      }
+    },
+    {
+      "module": "persistence_assembly.py",
+      "definitions": 33,
+      "nativeDefinitions": 12,
+      "fencedDefinitions": 21,
+      "fences": 33,
+      "rootFences": 29,
+      "byCode": {
+        "PS2002": 11,
+        "PS1106": 10,
+        "PS1003": 3,
+        "PS1107": 3,
+        "PS2001": 3,
+        "PS1001": 1,
+        "PS2003": 1,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "unlowered-type-name": 10,
+        "construct-other": 7,
+        "generators": 3,
+        "type-mismatch": 3,
+        "keyword-args": 1,
+        "local-inference": 1,
+        "module-value": 1,
+        "operator": 1,
+        "stdlib:persistence.sqlite._holder.StoreHolder": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 4
+      }
+    },
+    {
+      "module": "hermes_agent",
+      "definitions": 28,
+      "nativeDefinitions": 14,
+      "fencedDefinitions": 14,
+      "fences": 28,
+      "rootFences": 14,
+      "byCode": {
+        "PS2002": 17,
+        "PS1001": 5,
+        "PS2001": 4,
+        "PS2003": 1,
+        "PS2006": 1
+      },
+      "rootFamilies": {
+        "construct-other": 3,
+        "stdlib:sys": 3,
+        "local-inference": 2,
+        "param-inference": 2,
+        "annotation-other": 1,
+        "call-arity": 1,
+        "decorators": 1,
+        "module-assign": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 7,
+        "class-cascade": 3,
+        "unlowered-call": 3,
+        "export-cascade": 1
+      }
+    },
+    {
+      "module": "hermes_constants_scratch_stuck.py",
+      "definitions": 14,
+      "nativeDefinitions": 1,
+      "fencedDefinitions": 13,
+      "fences": 24,
+      "rootFences": 17,
+      "byCode": {
+        "PS2002": 8,
+        "PS1001": 6,
+        "PS2001": 3,
+        "PS2003": 3,
+        "PS1107": 2,
+        "PS1003": 1,
+        "PS1103": 1
+      },
+      "rootFamilies": {
+        "construct-other": 3,
+        "local-inference": 3,
+        "keyword-args": 2,
+        "param-inference": 2,
+        "call-arity": 1,
+        "generic-alias": 1,
+        "return-inference": 1,
+        "stdlib:posixpath": 1,
+        "stdlib:sys": 1,
+        "type-mismatch": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 6,
+        "unlowered-call": 1
+      }
+    },
+    {
+      "module": "hermes_yaml.py",
+      "definitions": 15,
+      "nativeDefinitions": 5,
+      "fencedDefinitions": 10,
+      "fences": 24,
+      "rootFences": 17,
+      "byCode": {
+        "PS2001": 9,
+        "PS2002": 7,
+        "PS1001": 3,
+        "PS1003": 3,
+        "PS1106": 2
+      },
+      "rootFamilies": {
+        "construct-other": 9,
+        "type-mismatch": 3,
+        "local-inference": 2,
+        "unlowered-type-name": 2,
+        "annotation-other": 1
+      },
+      "derivedFamilies": {
+        "class-cascade": 3,
+        "unlowered-call": 2,
+        "construct-other": 1,
+        "name-resolution": 1
+      }
+    },
+    {
+      "module": "storage_user_copy.py",
+      "definitions": 7,
+      "nativeDefinitions": 1,
+      "fencedDefinitions": 6,
+      "fences": 19,
+      "rootFences": 10,
+      "byCode": {
+        "PS2002": 11,
+        "PS1001": 3,
+        "PS1003": 2,
+        "PS2001": 2,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "construct-other": 6,
+        "local-inference": 1,
+        "module-value": 1,
+        "operator": 1,
+        "type-mismatch": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 6,
+        "local-inference": 2,
+        "type-mismatch": 1
+      }
+    },
+    {
+      "module": "hermes_state_loop_guard.py",
+      "definitions": 11,
+      "nativeDefinitions": 4,
+      "fencedDefinitions": 7,
+      "fences": 17,
+      "rootFences": 10,
+      "byCode": {
+        "PS2002": 9,
+        "PS1001": 6,
+        "PS2001": 2
+      },
+      "rootFamilies": {
+        "construct-other": 3,
+        "param-inference": 3,
+        "local-inference": 2,
+        "module-value": 1,
+        "stdlib:asyncio": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 5,
+        "local-inference": 1,
+        "unlowered-call": 1
+      }
+    },
+    {
+      "module": "hermes_time.py",
+      "definitions": 11,
+      "nativeDefinitions": 1,
+      "fencedDefinitions": 10,
+      "fences": 15,
+      "rootFences": 11,
+      "byCode": {
+        "PS2002": 6,
+        "PS1106": 3,
+        "PS1001": 2,
+        "PS2001": 2,
+        "PS2003": 1,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "unlowered-type-name": 3,
+        "construct-other": 2,
+        "annotation-other": 1,
+        "call-arity": 1,
+        "local-inference": 1,
+        "module-value": 1,
+        "name-resolution": 1,
+        "operator": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 2,
+        "unlowered-call": 2
+      }
+    },
+    {
+      "module": "process_identity.py",
+      "definitions": 10,
+      "nativeDefinitions": 4,
+      "fencedDefinitions": 6,
+      "fences": 14,
+      "rootFences": 11,
+      "byCode": {
+        "PS2002": 8,
+        "PS2001": 5,
+        "PS1106": 1
+      },
+      "rootFamilies": {
+        "field-lookup": 4,
+        "construct-other": 3,
+        "unlowered-call": 3,
+        "unlowered-type-name": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 3
+      }
+    },
+    {
+      "module": "storage_errors.py",
+      "definitions": 8,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 8,
+      "fences": 13,
+      "rootFences": 13,
+      "byCode": {
+        "PS1001": 6,
+        "PS2002": 4,
+        "PS2001": 2,
+        "PS1102": 1
+      },
+      "rootFamilies": {
+        "param-inference": 6,
+        "construct-other": 2,
+        "module-assign": 1,
+        "module-value": 1,
+        "optional-types": 1,
+        "stdlib:sqlite3": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "hermes_constants_scratch_detach.py",
+      "definitions": 3,
+      "nativeDefinitions": 1,
+      "fencedDefinitions": 2,
+      "fences": 11,
+      "rootFences": 6,
+      "byCode": {
+        "PS2002": 5,
+        "PS2001": 3,
+        "PS1003": 2,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "stdlib:sys": 2,
+        "construct-other": 1,
+        "module-value": 1,
+        "operator": 1,
+        "type-mismatch": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 4,
+        "type-mismatch": 1
+      }
+    },
+    {
+      "module": "session_retention.py",
+      "definitions": 9,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 9,
+      "fences": 10,
+      "rootFences": 10,
+      "byCode": {
+        "PS1001": 8,
+        "PS1003": 1,
+        "PS2001": 1
+      },
+      "rootFamilies": {
+        "param-inference": 8,
+        "stdlib:dataclasses": 1,
+        "type-mismatch": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "toolset_distributions.py",
+      "definitions": 7,
+      "nativeDefinitions": 2,
+      "fencedDefinitions": 5,
+      "fences": 10,
+      "rootFences": 8,
+      "byCode": {
+        "PS2002": 6,
+        "PS1107": 3,
+        "PS1001": 1
+      },
+      "rootFamilies": {
+        "construct-other": 3,
+        "name-resolution": 3,
+        "local-inference": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 2
+      }
+    },
+    {
+      "module": "registration_lifecycle.py",
+      "definitions": 8,
+      "nativeDefinitions": 3,
+      "fencedDefinitions": 5,
+      "fences": 8,
+      "rootFences": 8,
+      "byCode": {
+        "PS2002": 3,
+        "PS1103": 2,
+        "PS1001": 1,
+        "PS2001": 1,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "construct-other": 3,
+        "generic-alias": 2,
+        "module-assign": 1,
+        "operator": 1,
+        "return-inference": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "setup.py",
+      "definitions": 5,
+      "nativeDefinitions": 2,
+      "fencedDefinitions": 3,
+      "fences": 7,
+      "rootFences": 3,
+      "byCode": {
+        "PS2002": 5,
+        "PS1001": 2
+      },
+      "rootFamilies": {
+        "construct-other": 2,
+        "return-inference": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 2,
+        "class-cascade": 1,
+        "local-inference": 1
+      }
+    },
+    {
+      "module": "lineage_adoption.py",
+      "definitions": 5,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 5,
+      "fences": 6,
+      "rootFences": 6,
+      "byCode": {
+        "PS1001": 3,
+        "PS1106": 2,
+        "PS2001": 1
+      },
+      "rootFamilies": {
+        "param-inference": 3,
+        "unlowered-type-name": 2,
+        "stdlib:persistence.conversation.messages.TranscriptView": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "toolsets.py",
+      "definitions": 1,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 1,
+      "fences": 5,
+      "rootFences": 5,
+      "byCode": {
+        "PS2001": 3,
+        "PS1003": 1,
+        "PS2002": 1
+      },
+      "rootFamilies": {
+        "stdlib:sys": 3,
+        "type-mismatch": 1,
+        "unlowered-call": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "storage_limits.py",
+      "definitions": 3,
+      "nativeDefinitions": 2,
+      "fencedDefinitions": 1,
+      "fences": 4,
+      "rootFences": 1,
+      "byCode": {
+        "PS2002": 3,
+        "PS2004": 1
+      },
+      "rootFamilies": {
+        "operator": 1
+      },
+      "derivedFamilies": {
+        "name-resolution": 3
+      }
+    },
+    {
+      "module": "hermes_state_registry.py",
+      "definitions": 3,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 3,
+      "fences": 3,
+      "rootFences": 3,
+      "byCode": {
+        "PS1001": 3
+      },
+      "rootFamilies": {
+        "param-inference": 3
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "session_keys.py",
+      "definitions": 1,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 1,
+      "fences": 1,
+      "rootFences": 1,
+      "byCode": {
+        "PS1001": 1
+      },
+      "rootFamilies": {
+        "param-inference": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "session_rescue.py",
+      "definitions": 1,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 1,
+      "fences": 1,
+      "rootFences": 1,
+      "byCode": {
+        "PS1001": 1
+      },
+      "rootFamilies": {
+        "param-inference": 1
+      },
+      "derivedFamilies": {}
+    },
+    {
+      "module": "hermes_state_common.py",
+      "definitions": 0,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 0,
+      "fences": 0,
+      "rootFences": 0,
+      "byCode": {},
+      "rootFamilies": {},
+      "derivedFamilies": {}
+    },
+    {
+      "module": "model_tools.py",
+      "definitions": 0,
+      "nativeDefinitions": 0,
+      "fencedDefinitions": 0,
+      "fences": 0,
+      "rootFences": 0,
+      "byCode": {},
+      "rootFamilies": {},
+      "derivedFamilies": {}
+    }
+  ],
+  "errors": [],
+  "baseline": {
+    "measured": "2026-12 ctfe arc",
+    "nativeShare": 10.88,
+    "fences": 442,
+    "note": "mass-demotion fell 19k -> 442 across the ctfe widening arc"
+  }
+}

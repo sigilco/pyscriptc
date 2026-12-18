@@ -42,6 +42,7 @@ from pyscriptc.emit._ir import (
     _type_of,
 )
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget
 
 # The limited-API floor: the oldest supported CPython minor. A module built
 # against it imports on 3.11 and every later CPython without a rebuild - the
@@ -73,7 +74,7 @@ def python_include_dir() -> Path:
     """
     import os
 
-    override = os.environ.get("PYSC_PYTHON_INCLUDE", "").strip()
+    override = tget(os.environ, "PYSC_PYTHON_INCLUDE", "").strip()
     if override:
         directory = Path(override)
     else:
