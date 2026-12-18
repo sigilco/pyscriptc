@@ -1524,19 +1524,22 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             sig_fences - tolerated_sigs and not self.cataloguing
         ):
             return
+        init_fn = next((method for method, _kind in methods if method.name == "__init__"), None)
         if wrote_init and deco != "dataclass":
             # A written `__init__` is the field declaration the corpus
             # spells: `self.x = <param>` takes the parameter's annotated
             # type, `self.x: T = v` takes the annotation. Fields the class
             # body already named keep their declared type.
-            init_fn = next((method for method, _kind in methods if method.name == "__init__"), None)
             if init_fn is not None:
+                from pyscriptc.coro import is_generator as _scan_is_generator  # noqa: PLC0415  # local import avoids the cycle
+
                 fields.extend(
                     self._init_fields(
                         init_fn,
                         tget(method_sigs, "__init__"),
                         {tacc(field, "name") for field in fields} | set(inherited_types),
                         const_types,
+                        {method.name for method, _kind in methods if _scan_is_generator(method)},
                     )
                 )
         # A method other than `__init__` may write a field the class body
@@ -1554,6 +1557,63 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     const_types,
                 )
             )
+        # The generator-frame narrowing (issue #1925): a field the class
+        # body annotated `Generator[T, S, R]`/`Iterator[T]` collapses to the
+        # synthetic iterator cursor, but a constructor write
+        # `self.x = counter()`/`self.x = self.make()` over a generator proves
+        # the value is the coro frame. The field keeps the frame type, the
+        # same rule `_narrows_to_generator` applies to locals, so reads
+        # dispatch `next`/`send`/`throw` on the frame's real methods instead
+        # of fencing on the cursor. The frame class itself only exists after
+        # the coro transform; its name is fixed by the transform's spelling
+        # and every consumer resolves the class after the transform has run.
+        if init_fn is not None:
+            from pyscriptc.coro import is_generator as _frame_is_generator  # noqa: PLC0415  # local import avoids the cycle
+
+            gen_method_names = {method.name for method, _kind in methods if _frame_is_generator(method)}
+            frame_writes: dict[str, str] = {}
+            for stmt in ast.walk(init_fn):
+                value = stmt.value if isinstance(stmt, (ast.Assign, ast.AnnAssign)) else None
+                targets = (
+                    stmt.targets
+                    if isinstance(stmt, ast.Assign)
+                    else ([stmt.target] if isinstance(stmt, ast.AnnAssign) else [])
+                )
+                if not isinstance(value, ast.Call):
+                    continue
+                frame_name = None
+                if isinstance(value.func, ast.Name):
+                    frame_name = self.fn_gen_frames.get(value.func.id)
+                elif (
+                    isinstance(value.func, ast.Attribute)
+                    and isinstance(value.func.value, ast.Name)
+                    and value.func.value.id == "self"
+                    and value.func.attr in gen_method_names
+                ):
+                    frame_name = f"gen.{node.name}.{value.func.attr}"
+                if frame_name is None:
+                    continue
+                for target in targets:
+                    if (
+                        isinstance(target, ast.Attribute)
+                        and isinstance(target.value, ast.Name)
+                        and target.value.id == "self"
+                    ):
+                        frame_writes[target.attr] = frame_name
+            for field in fields:
+                frame_name = frame_writes.get(tacc(field, "name"))
+                if frame_name is None:
+                    continue
+                typ = tacc(field, "type")
+                collapsed = (
+                    typ is not None
+                    and not isinstance(typ, (str, int, bool, list))
+                    and tget(typ, "kind") == "class"
+                    and isinstance(tget(typ, "name"), str)
+                    and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
+                )
+                if collapsed:
+                    tset(field, "type", {"kind": "class", "name": frame_name})
         # The cached properties' hidden struct slots (issue #440): the value
         # slot rides the getter's proven return type, the flag is the one
         # byte `ps_alloc`'s calloc zero-fills (false = never computed). The
@@ -1752,6 +1812,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         sig: tuple[list[dict[str, Any]], dict[str, Any]] | None,
         taken: set[str],
         const_types: dict[str, dict[str, Any]] | None = None,
+        gen_methods: set[str] | None = None,
     ) -> list[dict[str, Any]]:
         """Fields a written `__init__` proves by `self.<name>` targets.
 
@@ -1869,6 +1930,38 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         ret = self.fn_return_types.get(stmt.value.func.id)
                         if (ret is not None and not isinstance(ret, (str, int, bool, list))) and tget(ret, "kind"):
                             typ = ret
+                if isinstance(stmt.value, ast.Call):
+                    # `self.gen = counter()` / `self.gen = self.make()` where
+                    # the callee is a generator: the value is the coro frame,
+                    # not the annotation's iterator cursor (issue #1925). The
+                    # narrowing mirrors `_narrows_to_generator` for locals: an
+                    # unwritten type or the collapsed iterator spelling both
+                    # give way to the frame, so reads dispatch `next`/`send`
+                    # on the frame's real methods. The frame class only exists
+                    # after the coro transform, but its name is fixed by the
+                    # transform's spelling and every consumer resolves the
+                    # class after the transform has run.
+                    frame_name = None
+                    if isinstance(stmt.value.func, ast.Name):
+                        frame_name = self.fn_gen_frames.get(stmt.value.func.id)
+                    elif (
+                        isinstance(stmt.value.func, ast.Attribute)
+                        and isinstance(stmt.value.func.value, ast.Name)
+                        and stmt.value.func.value.id == "self"
+                        and gen_methods is not None
+                        and stmt.value.func.attr in gen_methods
+                        and self.function
+                    ):
+                        frame_name = f"gen.{self.function}.{stmt.value.func.attr}"
+                    if frame_name is not None:
+                        collapsed = (
+                            typ is not None
+                            and typ.get("kind") == "class"
+                            and isinstance(typ.get("name"), str)
+                            and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                        )
+                        if typ is None or collapsed:
+                            typ = {"kind": "class", "name": frame_name}
                 if typ is None:
                     continue
             else:

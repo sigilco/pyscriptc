@@ -196,6 +196,17 @@ class ModuleDriverMixin:
         # out and the field keeps its deferred typing, the same rule the
         # scan-time constructor derivation follows (#1980).
         for fn in functions:
+            if isinstance(fn, ast.FunctionDef) and any(
+                isinstance(inner, (ast.Yield, ast.YieldFrom)) for inner in ast.walk(fn)
+            ):
+                # A module-level generator's value is its frame: the class
+                # scan seeds a field written `self.x = make()` with the frame
+                # type directly (issue #1925). The frame class itself only
+                # exists after the coro transform, but its name is fixed by
+                # the transform's spelling, and every consumer of the field
+                # type resolves the class after the transform has run.
+                self.fn_gen_frames[fn.name] = f"gen.{fn.name}"
+        for fn in functions:
             if fn.returns is None or fn.name in self.fn_return_types:
                 continue
             if isinstance(fn, ast.AsyncFunctionDef) or any(
