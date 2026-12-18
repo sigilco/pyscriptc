@@ -1,0 +1,56 @@
+package pyscriptc:island@0.1.0;
+
+// The wasm island interface (issue #2068): untyped python running inside a
+// wasm32-wasi CPython component, crossed through the component model.
+// Mirrors the in-process island's vocabulary (ps_island.c): scalars, str,
+// bytes and flat scalar lists cross by value; everything else crosses as an
+// owned pyobject resource; exceptions cross as typed error-info. Resource
+// drop is the free operation - the island owns the object until the caller
+// side ends the ownership exactly the way ps_island_free does.
+
+interface types {
+    resource pyobject;
+
+    variant value {
+        int(s64),
+        flt(f64),
+        text(string),
+        truth(bool),
+        bytes(list<u8>),
+        ints(list<s64>),
+        flts(list<f64>),
+        texts(list<string>),
+        obj(own<pyobject>),
+    }
+
+    record error-info {
+        class-name: string,
+        message: string,
+    }
+}
+
+interface ops {
+    use types.{pyobject, value, error-info};
+
+    // exec source into the module table under name; later calls resolve
+    // against it. The unit result carries nothing, the error the exception.
+    exec-module: func(name: string, source: string) -> result<_, error-info>;
+
+    // invoke the named function of an exec'd module. args are positional,
+    // kwargs the (name, value) pairs in order.
+    call: func(module: string, name: string, args: list<value>, kwargs: list<tuple<string, value>>) -> result<value, error-info>;
+
+    // attribute and item mediation over a handle: the only operations the
+    // caller side may perform on an owned object, mirroring ps_island_getattr
+    // and ps_island_getitem.
+    getattr: func(obj: borrow<pyobject>, name: string) -> result<value, error-info>;
+    getitem: func(obj: borrow<pyobject>, key: value) -> result<value, error-info>;
+
+    // str() of the object, the rendering the caller prints.
+    repr-str: func(obj: borrow<pyobject>) -> result<string, error-info>;
+}
+
+world island {
+    export types;
+    export ops;
+}
