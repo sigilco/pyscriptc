@@ -185,6 +185,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             # materialization os.environ.copy() answers.
             str_pair = {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "str"}}
             return self._abi_call("os", "environ.copy", [], str_pair, "ps_os_environ_copy", span)
+        if name == "dict" and len(node.args) == 1 and not node.keywords:
+            # dict(d): the shallow copy constructor - keys and values are
+            # shared, exactly the copy.copy semantics ps_copy_map memcpy's.
+            # dict() of a non-dict iterable-of-pairs is not lowered.
+            copied_src = self._expr(node.args[0])
+            copied_t = tacc(copied_src, "type")
+            if _type_kind(copied_t) == "dict":
+                return self._abi_call("builtins", "dict", [copied_src], copied_t, "ps_copy_map", span)
         if name == "list":
             return self._list_call(node, span, expect)
         if name == "hash" and not node.keywords and len(node.args) == 1:
