@@ -2978,28 +2978,35 @@ def _partition_cascade(
             rhs_by_line: dict[int, set[str]] = {}
             defs_by_line: dict[int, str] = {}
             if tree is not None:
-                for node in ast.walk(tree):
+                # One role-tracked pass replaces the walk-per-assign shape:
+                # the old index paid a full ast.walk of every assign's
+                # target/value subtree on top of the outer walk, doubling the
+                # node visits over a literal-heavy module. Expressions never
+                # contain statements, so a Name belongs to at most one
+                # assign's bucket and the role can ride the descent.
+                stack: list[tuple[ast.AST, tuple[int, str] | None]] = [(tree, None)]
+                while stack:
+                    node, role = stack.pop()
+                    if isinstance(node, ast.Name) and role is not None:
+                        line_key, side = role
+                        bucket = targets_by_line if side == "target" else rhs_by_line
+                        bucket.setdefault(line_key, set()).add(node.id)
                     line = getattr(node, "lineno", None)
-                    if line is None:
+                    if isinstance(node, (ast.Assign, ast.AnnAssign)):
+                        if line is not None:
+                            targets_by_line.setdefault(line, set())
+                            target_nodes = node.targets if isinstance(node, ast.Assign) else [node.target]
+                            for target_node in target_nodes:
+                                stack.append((target_node, (line, "target")))
+                            if node.value is not None:
+                                rhs_by_line.setdefault(line, set())
+                                stack.append((node.value, (line, "value")))
                         continue
-                    if isinstance(node, ast.Assign):
-                        targets = targets_by_line.setdefault(line, set())
-                        for t in node.targets:
-                            for sub in ast.walk(t):
-                                if isinstance(sub, ast.Name):
-                                    targets.add(sub.id)
-                    elif isinstance(node, ast.AnnAssign):
-                        targets = targets_by_line.setdefault(line, set())
-                        for sub in ast.walk(node.target):
-                            if isinstance(sub, ast.Name):
-                                targets.add(sub.id)
-                    if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None:
-                        rhs = rhs_by_line.setdefault(line, set())
-                        for sub in ast.walk(node.value):
-                            if isinstance(sub, ast.Name):
-                                rhs.add(sub.id)
                     if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
-                        tset(defs_by_line, line, node.name)
+                        if line is not None:
+                            tset(defs_by_line, line, node.name)
+                    for child in ast.iter_child_nodes(node):
+                        stack.append((child, role))
             tset(index_cache, key, (targets_by_line, rhs_by_line, defs_by_line))
         return index_cache[key]
 
