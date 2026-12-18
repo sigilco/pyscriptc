@@ -70,6 +70,8 @@ def _threading_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) ->
         return _semaphore_value(lo, node, span)
     if attr == "Thread":
         return _thread_value(lo, node, span)
+    if attr == "Timer":
+        return _timer_value(lo, node, span)
     lo.fail(node, "PS2001", f"threading.{attr} is not in the lowered subset of threading")
     raise AssertionError("unreachable")
 
@@ -182,6 +184,85 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
         {
             "daemon": 1 if daemon else 0,
             "name": name_value,
+            "closure": _ir.closure(
+                "ps.thread",
+                env,
+                _ir.t_func([], dict_to_type(ret)),
+                _mk_span(span),
+                stub=_ir.Stub([dict_to_type(param) for param in bound], [], dict_to_type(ret)),
+            ),
+        },
+    )
+    return call
+
+
+def _timer_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`threading.Timer(interval, function, args=None, kwargs=None)` (issue #1819).
+
+    A Timer is a Thread whose body fires after the interval unless cancel()
+    lands first, so the value types as Thread and rides the unmodified thread
+    machinery - start, join, is_alive, the exit-time registry. The interval
+    expression is the one runtime argument; target and args bind into the
+    closure env exactly as Thread(target=..., args=...) does. The narrow
+    divergence: cancel on a plain Thread compiles to a no-op here, where
+    CPython raises AttributeError - Timer IS a Thread in CPython, so the
+    shared type cannot tell the two receivers apart.
+    """
+    params = ["interval", "function", "args", "kwargs"]
+    slots: list[ast.expr | None] = [None] * 4
+    for index, arg in enumerate(node.args):
+        if index >= 4:
+            lo.fail(node, "PS2003", "threading.Timer expects at most 4 argument(s)")
+        tset(slots, index, arg)
+    seen: set[str] = set()
+    for keyword in node.keywords:
+        assert keyword.arg is not None
+        if keyword.arg not in params:
+            lo.fail(node, "PS2003", f"threading.Timer has no keyword argument {keyword.arg}")
+        if keyword.arg in seen or slots[params.index(keyword.arg)] is not None:
+            lo.fail(node, "PS2003", f"threading.Timer argument {keyword.arg} is given more than once")
+        seen.add(keyword.arg)
+        slots[params.index(keyword.arg)] = keyword.value
+    if slots[0] is None:
+        lo.fail(node, "PS1003", "threading.Timer needs an interval")
+    if slots[1] is None:
+        lo.fail(node, "PS1003", "threading.Timer needs a function")
+    if slots[3] is not None:
+        lo.fail(slots[3], "PS2002", "threading.Timer kwargs are not lowered")
+    interval = lo._expr(slots[0])
+    if _node_type_kind(interval) not in {"int", "float"}:
+        lo.fail(slots[0], "PS1003", "threading.Timer interval is a number")
+    target = lo._expr(slots[1])
+    if _node_type_kind(target) != "func":
+        lo.fail(slots[1], "PS1003", "threading.Timer function is a callable")
+    args_node = slots[2]
+    fields: list[dict[str, Any]] = []
+    if args_node is not None:
+        if not isinstance(args_node, ast.Tuple):
+            lo.fail(args_node, "PS2002", "threading.Timer args is a tuple")
+        if any(isinstance(elt, ast.Starred) for elt in args_node.elts):
+            lo.fail(args_node, "PS2002", "threading.Timer args does not take star unpacking")
+        if len(args_node.elts) > 3:
+            lo.fail(args_node, "PS2002", "threading.Timer args takes at most 3 arguments")
+        fields = [lo._expr(elt) for elt in args_node.elts]
+    target_type = _node_type(target)
+    want = tacc(target_type, "params")
+    if len(want) != len(fields):
+        lo.fail(node, "PS2003", f"threading.Timer function expects {len(want)} argument(s)")
+    for field, expect in zip(fields, want, strict=True):
+        if _node_type_kind(field) != _type_kind(expect):
+            lo.fail(node, "PS1003", "threading.Timer arg has the wrong type for the function")
+    bound = tacc(target_type, "params")[: len(fields)]
+    env: list[_ir.EnvItem] = [_ir.EnvItem(dict_to_node(field), dict_to_type(_node_type(field))) for field in fields]
+    env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))
+    ret = tacc(target_type, "return")
+    call = lo._abi_call("threading", "Timer", [interval], _class("Thread"), "ps_timer_new", span)
+    tset(
+        call,
+        "thread",
+        {
+            "daemon": 0,
+            "name": "Timer",
             "closure": _ir.closure(
                 "ps.thread",
                 env,
@@ -374,6 +455,14 @@ def _thread_method(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
             lo._reject_keywords(node)
             _no_args(lo, node, "Thread.name")
             return call(_t_leaf("str"), "ps_thread_name2", [], "Thread.name")
+        if attr == "cancel":
+            # Timer.cancel (issue #1819): a Timer types as Thread, so the
+            # method answers here. On a plain Thread this compiles to a
+            # no-op where CPython raises AttributeError - the documented
+            # narrow divergence of the shared type.
+            lo._reject_keywords(node)
+            _no_args(lo, node, "Thread.cancel")
+            return call(_t_leaf("none"), "ps_timer_cancel", [], "Thread.cancel")
         lo.fail(node, "PS2001", f"Thread.{attr} is not lowered")
     if cls == "Event":
         if attr == "set":

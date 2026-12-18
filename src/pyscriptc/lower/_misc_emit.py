@@ -445,6 +445,24 @@ class MiscEmitMixin:
                 f"{class_name} is an island handle: mutate it on the island, or read the result back",
             )
         # boxed:end
+        if class_name == "Thread" and target.attr in {"daemon", "name"}:
+            # `thread.daemon = flag` / `thread.name = text` (issue #1819, the
+            # threading.Timer shape hermes spells): the runtime record holds
+            # both, the daemon write raising on an active thread like CPython.
+            value = self._expr(value_node)
+            if target.attr == "daemon":
+                if tacc(tacc(value, "type"), "kind") != "bool":
+                    self.fail(target, "PS1003", "Thread.daemon is a bool")
+                call = self._abi_call(
+                    "threading", "Thread.set_daemon", [obj, value], {"kind": "none"}, "ps_thread_set_daemon", span
+                )
+                return _expr_node(call, span)
+            if tacc(tacc(value, "type"), "kind") != "str":
+                self.fail(target, "PS1003", "Thread.name is a str")
+            call = self._abi_call(
+                "threading", "Thread.set_name", [obj, value], {"kind": "none"}, "ps_thread_set_name", span
+            )
+            return _expr_node(call, span)
         info = self.classes.get(class_name)
         if info is None:
             # Issue #1432: the class's own collection fenced (its fence is

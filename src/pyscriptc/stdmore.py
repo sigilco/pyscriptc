@@ -1583,6 +1583,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("os", "terminal_size"): "TerminalSize",
     ("subprocess", "CompletedProcess"): "CompletedProcess",
     ("threading", "Thread"): "Thread",
+    ("threading", "Timer"): "Thread",
     ("threading", "Event"): "Event",
     ("threading", "Condition"): "Condition",
     ("threading", "Semaphore"): "Semaphore",

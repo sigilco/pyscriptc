@@ -515,6 +515,8 @@ class CallsMixin(EmitterBase):
                 )
             if symbol == "ps_thread_new":
                 return self._emit_thread_new(expr)
+            if symbol == "ps_timer_new":
+                return self._emit_timer_new(expr, values)
             if symbol == "ps_cond_init":
                 # `Condition()`: the runtime owns the record; the value is its
                 # pointer, allocated here and initialized by ps_cond_init.
