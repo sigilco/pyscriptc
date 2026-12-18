@@ -54,7 +54,7 @@ def _commonpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]
         lo.fail(node, "PS2003", "posixpath.commonpath expects 1 argument(s)")
     arg = lo._expr(node.args[0])
     typ = tget(arg, "type", {})
-    if _node_type_kind(arg) != "list" or not isinstance(typ, dict) or tget(tget(typ, "elem", {}), "kind") != "str":
+    if _node_type_kind(arg) != "list" or tget(tget(typ, "elem", {}), "kind") != "str":
         lo.fail(node, "PS1003", "posixpath.commonpath takes a list of str")
     return lo._abi_call("posixpath", "commonpath", [arg], _t_leaf("str"), "ps_path_commonpath", span)
 

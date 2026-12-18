@@ -181,12 +181,7 @@ def _is_type_record(value: Any) -> bool:
     # `kind` discriminates the type record T from Stub, which likewise
     # carries params+ret but no span: the thread/partial shim spec is a
     # small record, not a type.
-    return (
-        hasattr(value, "params")
-        and hasattr(value, "ret")
-        and hasattr(value, "kind")
-        and not hasattr(value, "span")
-    )
+    return hasattr(value, "params") and hasattr(value, "ret") and hasattr(value, "kind") and not hasattr(value, "span")
 
 
 def _small_record_key(node: Any, key: str) -> Any:
@@ -391,5 +386,9 @@ def tmerge(node: Any, overrides: dict) -> Any:
 
 def tupdate(node: Any, mapping: dict) -> None:
     """``node.update(mapping)`` across representations, key by key."""
+    if not isinstance(mapping, dict) and hasattr(mapping, "kind"):
+        from pyscriptc.tirserde import node_to_dict
+
+        mapping = node_to_dict(mapping)
     for key, value in mapping.items():
         tset(node, key, value)

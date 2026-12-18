@@ -987,7 +987,7 @@ class CallsMoreMixin:
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
                     continue
-                if not isinstance(default, dict) or tget(default, "kind") != "const":
+                if default is None or isinstance(default, (str, int, bool, list)) or tget(default, "kind") != "const":
                     self.fail(
                         node,
                         "PS2002",

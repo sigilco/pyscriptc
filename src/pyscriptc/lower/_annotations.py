@@ -260,9 +260,13 @@ class AnnotationMixin:
             # substituted element.
             elem = self._concrete_opt(tacc(typ, "elem"), node)
             return typ if _has_typevar(elem) else self._iter_type(elem, node)
-        if kind == "class" and tget(typ, "optional") and isinstance(tget(typ, "elem"), dict):
+        if kind == "class" and tget(typ, "optional") and tget(typ, "elem") is not None:
             elem = self._concrete_opt(tacc(typ, "elem"), node)
             return typ if _has_typevar(elem) else self._opt_type(elem, node)
+        if kind in {"list", "dict", "func"} and not isinstance(typ, dict):
+            from pyscriptc.tirserde import node_to_dict
+
+            typ = node_to_dict(typ)
         if kind == "list":
             return {**typ, "elem": self._concrete_opt(tacc(typ, "elem"), node)}
         if kind == "dict":

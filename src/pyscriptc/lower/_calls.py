@@ -676,7 +676,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
     def _tuple_fields_of(self, typ: dict[str, Any]) -> list[dict[str, Any]] | None:
         """The field types of a concrete tuple-typed value, or None when the
         type is not a lowered tuple class the table declares."""
-        if not isinstance(typ, dict):
+        if typ is None or isinstance(typ, (str, int, bool, list)):
             return None
         info = self.classes.get(str(tget(typ, "name")))
         if info is None or not tget(info, "tuple"):
