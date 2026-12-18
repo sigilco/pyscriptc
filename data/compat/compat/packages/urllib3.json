@@ -11,13 +11,13 @@
     "blocked": 222
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 521,
+  "fences": 535,
   "definitions": 617,
   "fenced_definitions": 207,
   "top_families": [
     {
       "family": "construct-other",
-      "count": 66
+      "count": 76
     },
     {
       "family": "unlowered-type-name",
@@ -31,7 +31,7 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 314
+      "count": 326
     },
     {
       "code": "PS1106",

@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "other module members (dot, linalg, random, fft, einsum), other methods (argsort, clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array"
+    "other module members (linalg, random, fft, einsum), other methods (clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array"
   ],
   "fences": [
     "PS2001",
