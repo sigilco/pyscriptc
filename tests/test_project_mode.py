@@ -17,13 +17,12 @@ from pathlib import Path
 
 import pytest
 from tests.test_deps_compile import PURE_WHEEL, _pylock, _wheel_entry, sha
-
-from pyscriptc.tirserde import node_to_dict
 from tests.test_gates import run_cli
 
 from pyscriptc import cli, deps
 from pyscriptc.config import ConfigError, entry_points, project_roots
 from pyscriptc.project import _retarget_entry, lower_script
+from pyscriptc.tirserde import node_to_dict
 
 _IR_KEYS = frozenset({"kind", "functions", "classes", "body", "span"})
 _SRC = Path(__file__).resolve().parents[1] / "src" / "pyscriptc"
