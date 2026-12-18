@@ -1,6 +1,5 @@
 """`os.environ[key] = value` and `os.environ.setdefault` lower through setenv (issue #1819)."""
 
-import os
 
 from pathlib import Path
 
