@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "8134ce5c284b6e2b7af7c9511797d61a6aa97e46",
+  "commit": "062b9d55dfa4a279e06a60d333917e927dea0df8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -10,8 +10,8 @@
   "summary": {
     "builtins": {
       "green": 42,
-      "yellow": 7,
-      "red": 23
+      "yellow": 9,
+      "red": 21
     },
     "stdlib": {
       "green": 1,
@@ -166,10 +166,19 @@
       "codes": []
     },
     {
-      "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+      "label": "`callable`, `dict`",
+      "status": "🟡",
+      "count": 2,
+      "missing": "dict of a non-dict iterable",
+      "codes": [
+        "PS2002"
+      ]
+    },
+    {
+      "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
       "status": "🔴",
-      "count": 23,
-      "missing": "all (`dict` displays and `{}` work; `dict(...)` does not)",
+      "count": 21,
+      "missing": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)",
       "codes": [
         "PS2002"
       ]
@@ -708,10 +717,9 @@
       "label": "`secrets`",
       "status": "🟡",
       "count": 1,
-      "missing": "the count as a variable, names outside the subset",
+      "missing": "the count as a variable",
       "codes": [
-        "PS1003",
-        "PS2001"
+        "PS1003"
       ]
     },
     {
@@ -970,7 +978,7 @@
       "version": "4.1.1",
       "status": "🟡",
       "ratio": "225/641",
-      "blocking": "construct-other (92), field-lookup (50), unlowered-type-name (44)",
+      "blocking": "construct-other (92), field-lookup (51), unlowered-type-name (44)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1018,8 +1026,8 @@
       "version": "0.1.2",
       "status": "🟡",
       "ratio": "5/12",
-      "blocking": "construct-other (2), unlowered-type-name (2), operator (2)",
-      "codes": "PS2002, PS1106, PS2004"
+      "blocking": "construct-other (2), unlowered-type-name (2), call-arity (2)",
+      "codes": "PS2002, PS1106, PS2003"
     },
     {
       "name": "packaging",

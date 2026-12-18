@@ -136,15 +136,25 @@ except (ValueError, KeyError) as e:
     pass''', 'raise ExceptionGroup("a", [ValueError("x")])']
 
 [[builtin]]
-names = ["bytes", "bytearray", "memoryview", "callable", "complex", "dict", "format", "tuple", "type", "object", "super", "vars", "dir", "globals", "locals", "exec", "issubclass", "ascii", "setattr", "delattr", "slice", "hash", "__import__"]
+names = ["callable", "dict"]
+ok = [
+  'y: bool = callable(p)',
+  'y: bool = callable(n)',
+  'y: dict[str, int] = dict(d)',
+  'y2: dict[str, int] = dict(a=1, b=2)',
+]
+no = [
+  ["dict of a non-dict iterable", 'y: dict[int, int] = dict(xs)', "PS2002"],
+]
+
+[[builtin]]
+names = ["bytes", "bytearray", "memoryview", "complex", "format", "tuple", "type", "object", "super", "vars", "dir", "globals", "locals", "exec", "issubclass", "ascii", "setattr", "delattr", "slice", "hash", "__import__"]
 red = true
-note = "all (`dict` displays and `{}` work; `dict(...)` does not)"
+note = "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
 imports = []
 probes = [
   ['y: bytes = bytearray(3)', "PS2002"],
   ['y: int = memoryview(b)', "PS2002"],
-  ['y: bool = callable(p)', "PS2002"],
-  ['y: dict[str, int] = dict(d)', "PS2002"],
   ['y: str = format(n, "x")', "PS2002"],
   ['y: int = tuple(xs)', "PS2002"],
   ['y: int = type(n)', "PS2002"],
@@ -722,8 +732,8 @@ no = [["comments as a variable", "y: list[str] = shlex.split(s, comments=t)", "P
 
 [[stdlib]]
 names = ["secrets"]
-ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: int = secrets.randbelow(100)"]
-no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"], ["names outside the subset", "y: str = secrets.token_urlsafe(8)", "PS2001"]]
+ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: str = secrets.token_urlsafe(8)", "y: int = secrets.randbelow(100)"]
+no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"]]
 
 [[stdlib]]
 names = ["atexit"]

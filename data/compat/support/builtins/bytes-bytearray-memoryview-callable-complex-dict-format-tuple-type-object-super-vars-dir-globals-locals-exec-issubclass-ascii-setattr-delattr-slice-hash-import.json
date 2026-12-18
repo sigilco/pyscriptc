@@ -1,9 +1,0 @@
-{
-  "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
-  "status": "🔴",
-  "count": 23,
-  "missing": "all (`dict` displays and `{}` work; `dict(...)` does not)",
-  "codes": [
-    "PS2002"
-  ]
-}

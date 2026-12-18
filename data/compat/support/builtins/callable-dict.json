@@ -1,0 +1,9 @@
+{
+  "label": "`callable`, `dict`",
+  "status": "🟡",
+  "count": 2,
+  "missing": "dict of a non-dict iterable",
+  "codes": [
+    "PS2002"
+  ]
+}

@@ -152,3 +152,43 @@ def test_from_import_binds(tmp_path: Path) -> None:
         ]
     )
     assert _run(tmp_path, "from_import.py", source) == "4\nTrue\n0\n"
+
+
+def test_token_urlsafe_shape(tmp_path: Path) -> None:
+    source = "\n".join(
+        [
+            "import secrets",
+            "",
+            "def run() -> int:",
+            "    token = secrets.token_urlsafe(8)",
+            "    print(len(token))",
+            "    ok = True",
+            "    for c in token:",
+            "        if c not in 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_':",
+            "            ok = False",
+            "    print(ok)",
+            "    return 0",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "urlsafe.py", source) == "11\nTrue\n0\n"
+
+
+def test_token_urlsafe_lengths(tmp_path: Path) -> None:
+    # CPython's length arithmetic: 4 chars per 3-byte group, then 2 or 3
+    # for a 1- or 2-byte tail - the padding-stripped base64url count.
+    source = "\n".join(
+        [
+            "import secrets",
+            "",
+            "def run() -> int:",
+            "    print(len(secrets.token_urlsafe()))",
+            "    print(len(secrets.token_urlsafe(1)))",
+            "    print(len(secrets.token_urlsafe(2)))",
+            "    print(len(secrets.token_urlsafe(3)))",
+            "    print(len(secrets.token_urlsafe(4)))",
+            "    return 0",
+            "",
+        ]
+    )
+    assert _run(tmp_path, "urlsafe_lengths.py", source) == "43\n2\n3\n4\n6\n0\n"

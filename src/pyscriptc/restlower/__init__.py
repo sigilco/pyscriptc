@@ -218,6 +218,7 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("asyncio", "Queue"): _prim_call,
     ("asyncio", "TaskGroup"): _prim_call,
     ("secrets", "token_hex"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
+    ("secrets", "token_urlsafe"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
     ("secrets", "token_bytes"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
     ("secrets", "randbelow"): lambda lo, node, span, expect, attr: _secrets_call(lo, node, span, attr),
     ("shlex", "split"): lambda lo, node, span, expect, attr: _shlex_call(lo, node, span, attr),

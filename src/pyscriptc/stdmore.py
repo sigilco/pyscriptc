@@ -2384,7 +2384,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "shlex" and member in {"split", "quote", "join"}:
         return True
-    if module == "secrets" and member in {"token_hex", "token_bytes", "randbelow"}:
+    if module == "secrets" and member in {"token_hex", "token_bytes", "token_urlsafe", "randbelow"}:
         return True
     if module == "tomllib" and member in {"load", "loads"}:
         return True

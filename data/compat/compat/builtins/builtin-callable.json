@@ -1,0 +1,18 @@
+{
+  "id": "builtin.callable",
+  "kind": "builtin",
+  "label": "`callable`, `dict`",
+  "names": [
+    "callable",
+    "dict"
+  ],
+  "status": "partial",
+  "count": 2,
+  "unsupported": [
+    "dict of a non-dict iterable"
+  ],
+  "fences": [
+    "PS2002"
+  ],
+  "note": ""
+}
