@@ -520,17 +520,34 @@ def _split_tool_override(override: str) -> list[str]:
     """Split a tool-path override into argv.
 
     POSIX `shlex.split` treats the backslash as an escape, so on Windows it eats
-    every separator out of a plain `C:\\path\\tool.exe` value. There the
-    non-POSIX lexer keeps backslashes and the surrounding quotes it leaves on a
-    quoted token are stripped.
+    every separator out of a plain `C:\\path\\tool.exe` value. There the value
+    is lexed by hand, keeping backslashes and stripping quotes.
     """
     if os.name != "nt":
         return shlex.split(override)
+    # POSIX shlex treats the backslash as an escape and the non-POSIX keyword
+    # spelling is outside the compiled subset, so on Windows the override is
+    # lexed by hand: whitespace splits, single and double quotes group and are
+    # stripped, and the backslash is an ordinary character.
     tokens: list[str] = []
-    for token in shlex.split(override, posix=False):
-        if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
-            token = token[1:-1]
-        tokens.append(token)
+    current = ""
+    quote = ""
+    for ch in override:
+        if quote:
+            if ch == quote:
+                quote = ""
+            else:
+                current += ch
+        elif ch == '"' or ch == "'":
+            quote = ch
+        elif ch == " " or ch == "\t":
+            if current:
+                tokens.append(current)
+                current = ""
+        else:
+            current += ch
+    if current:
+        tokens.append(current)
     return tokens
 
 
