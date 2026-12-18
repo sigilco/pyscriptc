@@ -180,7 +180,7 @@ def factory_value(marker: dict[str, Any]) -> dict[str, Any] | None:
     value = tget(marker, "factory")
     if value is None:
         return None
-    assert isinstance(value, dict)
+    assert not isinstance(value, (str, int, bool, list))
     return value
 
 

@@ -215,7 +215,11 @@ class ModuleDriverMixin:
                 ret = self._annotation(fn.returns)
             except Fence:
                 continue
-            if isinstance(ret, dict) and tget(ret, "kind") and not self._type_tree_has_typevar(ret):
+            if (
+                (ret is not None and not isinstance(ret, (str, int, bool, list)))
+                and tget(ret, "kind")
+                and not self._type_tree_has_typevar(ret)
+            ):
                 self.fn_return_types[fn.name] = ret
         for node in class_nodes:
             self.function = node.name
