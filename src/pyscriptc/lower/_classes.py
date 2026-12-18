@@ -1801,13 +1801,17 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         const = self.constants.get(stmt.value.id)
                         if const is not None and tget(const, "kind") == "const":
                             const_type = tget(const, "type")
-                            if isinstance(const_type, dict) and tget(const_type, "kind"):
+                            if (const_type is not None and not isinstance(const_type, (str, int, bool, list))) and tget(
+                                const_type, "kind"
+                            ):
                                 typ = const_type
                         if typ is None:
                             slot = self.global_slots.get(stmt.value.id)
                             if slot is not None and tget(slot, "active"):
                                 slot_type = tget(slot, "type")
-                                if isinstance(slot_type, dict) and tget(slot_type, "kind"):
+                                if (
+                                    slot_type is not None and not isinstance(slot_type, (str, int, bool, list))
+                                ) and tget(slot_type, "kind"):
                                     typ = slot_type
                             if typ is None and slot is not None:
                                 # A constructor call over literal arguments
@@ -1817,7 +1821,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                                 # recorded on the slot by the call-assign
                                 # scan (issue #1890).
                                 ctor_type = tget(slot, "ctor_type")
-                                if isinstance(ctor_type, dict) and tget(ctor_type, "kind"):
+                                if (
+                                    ctor_type is not None and not isinstance(ctor_type, (str, int, bool, list))
+                                ) and tget(ctor_type, "kind"):
                                     typ = ctor_type
                 elif isinstance(stmt.value, ast.Constant):
                     # A literal is self-evidently typed: `self.count = 0`
@@ -1859,7 +1865,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         # keeps the class-body fallback, which is usually no
                         # type.
                         ret = self.fn_return_types.get(stmt.value.func.id)
-                        if isinstance(ret, dict) and tget(ret, "kind"):
+                        if (ret is not None and not isinstance(ret, (str, int, bool, list))) and tget(ret, "kind"):
                             typ = ret
                 if typ is None:
                     continue

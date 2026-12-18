@@ -152,7 +152,7 @@ def elementwise_reprable(elem: dict, classes: dict) -> bool:
     the caller's original fence. A nested list element always qualifies -
     its own elements are decided one level down, inside the rewrite.
     """
-    if not isinstance(elem, dict):
+    if elem is None or isinstance(elem, (str, int, bool, list)):
         return False
     kind = tget(elem, "kind")
     if kind == "list":

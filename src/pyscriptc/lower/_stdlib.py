@@ -2179,7 +2179,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             value = self._expr(ctor)
         except Fence:
             return None
-        if not isinstance(value, dict):
+        if value is None or isinstance(value, (str, int, bool, list)):
             return None
         if rebase and tget(value, "kind") == "call" and isinstance(tget(value, "args"), list) and tacc(value, "args"):
             tacc(value, "args")[0] = self._abi_call(
