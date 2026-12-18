@@ -33,6 +33,7 @@ from tests.test_deps_compile import (  # noqa: F401
 import pyscriptc
 from pyscriptc import cli, depircache, deps, package
 from pyscriptc.lower import lower_file
+from pyscriptc.tirserde import node_to_dict
 
 pytestmark = pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib")
 
@@ -89,7 +90,7 @@ def test_the_second_compile_hits_and_skips_the_dependency_lowering(
     assert _dep_files(dep_lowerings) == [], "a hit lowers no dependency module"
     assert events[-1]["state"] == "hit"
     assert events[-1]["hits"] > 0 and events[-1]["misses"] == 0
-    assert warm == cold, "the cached IR is the IR a fresh lowering produces"
+    assert node_to_dict(warm) == node_to_dict(cold), "the cached IR is the IR a fresh lowering produces"
 
 
 def test_the_cache_key_is_wheel_sha_compiler_and_target(
@@ -146,7 +147,7 @@ def test_a_new_wheel_hash_misses(fake: dict[str, Any], tmp_path: Path, events: l
     module = _lower(script, target=None)
     assert events[-1]["state"] == "miss"
     assert events[-1]["sha256"] == sha(newer)
-    assert any("hello" in json.dumps(fn) for fn in module["functions"])
+    assert any("hello" in json.dumps(node_to_dict(fn)) for fn in module["functions"])
 
 
 def test_a_different_target_misses(fake: dict[str, Any], tmp_path: Path, events: list[dict[str, Any]]) -> None:

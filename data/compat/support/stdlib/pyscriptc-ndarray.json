@@ -2,7 +2,7 @@
   "label": "`pyscriptc_ndarray`",
   "status": "🟡",
   "count": 1,
-  "missing": "other module members (dot, linalg, random, fft, einsum), other methods (argsort, clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array",
+  "missing": "other module members (linalg, random, fft, einsum), other methods (clip, cumsum, fill), dtype outside the four, negative slice step, an axis on a one-dimensional array",
   "codes": [
     "PS2001",
     "PS2003"

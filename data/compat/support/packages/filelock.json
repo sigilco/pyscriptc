@@ -3,6 +3,6 @@
   "version": "4.1.1",
   "status": "🟡",
   "ratio": "225/641",
-  "blocking": "construct-other (69), field-lookup (50), unlowered-type-name (44)",
+  "blocking": "construct-other (92), field-lookup (50), unlowered-type-name (44)",
   "codes": "PS2002, PS2001, PS1106"
 }
