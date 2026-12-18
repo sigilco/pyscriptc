@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pyscriptc.tirserde import node_to_dict
 import os
 import subprocess
 import sys
@@ -276,7 +277,7 @@ def test_generator_ir_is_plain_classes(monkeypatch: pytest.MonkeyPatch) -> None:
     module = lower_source(BASIC, "basic.py")
     assert module["fences"] == []
     validate_module(module)
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
     frames = {cls["name"]: cls for cls in module["classes"] if cls["name"].startswith("gen.")}
     assert set(frames) == {"gen.count", "gen.evens", "gen.chain"}
     for frame in frames.values():
@@ -403,7 +404,7 @@ def test_package_generator_lowers_and_cross_module_consumes(tmp_path: Path) -> N
     module, _ = lower_directory(root)
     assert module["fences"] == []
     validate_module(module)
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
 
     names = {fn["name"] for fn in module["functions"]}
     assert "pkg.mod.count" in names
@@ -480,7 +481,7 @@ print(go())
 """
     module = lower_source(source, "tc.py")
     assert module["fences"] == []
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
 
 
 # --- Generator protocol (#166) ----------------------------------------------
@@ -618,7 +619,7 @@ def test_generator_send_ir_has_frame_surface() -> None:
     frame = next(cls for cls in module["classes"] if cls["name"] == "gen.echo")
     assert {m["name"] for m in frame["methods"]} == {"__iter__", "__next__", "close", "send", "throw"}
     assert any(field["name"] == ".ps_send" for field in frame["fields"])
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
 
 
 def test_generator_close_ir_has_method() -> None:
@@ -626,7 +627,7 @@ def test_generator_close_ir_has_method() -> None:
     assert module["fences"] == []
     frame = next(cls for cls in module["classes"] if cls["name"] == "gen.g")
     assert "close" in {m["name"] for m in frame["methods"]}
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
 
 
 def test_generator_typed_send_annotation_lowers() -> None:
@@ -749,7 +750,7 @@ def test_contextmanager_ir_has_manager_class() -> None:
     # The outward type of `track` is the manager, not the generator frame.
     wrapper = next(fn for fn in module["functions"] if fn["name"].endswith("track"))
     assert wrapper["returnType"]["name"] == "cm.track"
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
 
 
 def test_contextmanager_method_ir_has_manager_class() -> None:
@@ -985,7 +986,7 @@ def test_generator_try_ir_is_plain_classes() -> None:
     module = lower_source(TRY_FINALLY, "tryfin.py")
     assert module["fences"] == []
     validate_module(module)
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
     frame = next(cls for cls in module["classes"] if cls["name"] == "gen.guarded")
     assert frame["fields"][0]["name"] == STATE
 
@@ -1633,7 +1634,7 @@ def test_g3b_ir_is_plain_classes(source: str) -> None:
     module = lower_source(source, "g3b.py")
     assert module["fences"] == []
     validate_module(module)
-    assert YIELD_MARKER not in json.dumps(module)
+    assert YIELD_MARKER not in json.dumps(node_to_dict(module))
     frames = {cls["name"] for cls in module["classes"] if cls["name"].startswith("gen.")}
     assert frames
     for frame in module["classes"]:

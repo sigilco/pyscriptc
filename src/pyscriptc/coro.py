@@ -1147,7 +1147,7 @@ class CoroMixin:
             # Dict-only marker keys: the typed call has no slot for them, so
             # they ride on the dict the boundary conversion produced.
             tset(call, "recv", recv)
-            tset(call, "recvType", dict(plan.send))
+            tset(call, "recvType", node_to_dict(plan.send))
         return [_expr_node(call, span)]
 
     def _coro_yield_from(self, stmt: ast.Expr, node: ast.YieldFrom) -> list[dict[str, Any]]:
@@ -3843,8 +3843,10 @@ def _mk_span(span: dict[str, Any]) -> Any:
 
 
 def _mk_type(typ: dict[str, Any]) -> Any:
-    """The T record one dict-IR type spells."""
+    """The T record one type spells: already-typed values pass through."""
 
+    if hasattr(typ, "params") and hasattr(typ, "ret"):
+        return typ
     return dict_to_type(typ)
 
 
