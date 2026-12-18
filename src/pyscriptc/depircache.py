@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import hashlib
 import json
-from pyscriptc.tirserde import node_to_dict
 import os
 import platform
 import shutil
@@ -42,6 +41,7 @@ from typing import Any
 from pyscriptc.cachetemp import sweep_stale_temps
 from pyscriptc.log import emit_event
 from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import node_to_dict
 
 SCHEMA = 1
 STATS_FILE = "stats.json"

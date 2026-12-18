@@ -13,7 +13,6 @@ emitted text.
 from __future__ import annotations
 
 import json
-from pyscriptc.tirserde import node_to_dict
 import os
 import time
 from pathlib import Path
@@ -32,6 +31,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.island_engine import EngineSummary
 from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import node_to_dict
 
 # The `noinfer` topic takes the inference engine out of a compile (issue
 # #1305). It is a developer bisect tool, not a user switch: it is not in
