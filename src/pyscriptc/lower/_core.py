@@ -398,20 +398,30 @@ def _module_closed(value: dict[str, Any]) -> bool:
     parser keeps runtime state (its registered options), and a list or dict
     keeps its elements, so every read has to be the same object. The
     assignment lowers inside the entry instead.
+
+    The stdin probe runs once at the entry: its walk already descends the
+    whole tree, so re-probing at every recursion level was the quadratic
+    compile-time walk of #2154. The structural recursion carries on without
+    it.
     """
+    if _reads_stdin(value):
+        return False
+    return _module_closed_inner(value)
+
+
+def _module_closed_inner(value: Any) -> bool:
+    """The structural half of `_module_closed`: names, identity, containers."""
     kind = _node_kind(value)
     if kind == "name":
         return False
     if _flag(value, "identity"):
         return False
-    if _reads_stdin(value):
-        return False
     if kind in {"list", "tuple-const"}:
         elems: list[dict[str, Any]] = tacc(value, "elems")
-        return all(_module_closed(elem) for elem in elems)
+        return all(_module_closed_inner(elem) for elem in elems)
     if kind == "dict":
         pairs: list[dict[str, Any]] = tacc(value, "pairs")
-        return all(_module_closed(tacc(pair, "key")) and _module_closed(tacc(pair, "value")) for pair in pairs)
+        return all(_module_closed_inner(tacc(pair, "key")) and _module_closed_inner(tacc(pair, "value")) for pair in pairs)
     return True
 
 
