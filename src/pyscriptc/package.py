@@ -74,6 +74,12 @@ from pyscriptc.tacc import tacc, tget, thas, tset
 _STAGED_DATA_TARGET: Path | None = None
 
 
+def _norm_rows(rows: list) -> list:
+    from pyscriptc.tirserde import node_to_dict
+
+    return [node_to_dict(row) for row in rows]
+
+
 def stage_program_data_target() -> Path | None:
     """The staged data root of the running compile, None when none."""
 
@@ -504,21 +510,14 @@ def _lower_units(
                 for cls in _items(module, "classes"):
                     previous = class_names.get(_node_name(cls))
                     if previous is not None:
-                        if _items(previous, "fields") == _items(cls, "fields"):
-                            if _items(previous, "methods") == _items(cls, "methods"):
+                        # The merge compares semantically: either side's field
+                        # or method records may carry the typed representation
+                        # or the legacy dict one depending on the lowering path
+                        # that produced them, and a representation difference is
+                        # not a class difference.
+                        if _norm_rows(_items(previous, "fields")) == _norm_rows(_items(cls, "fields")):
+                            if _norm_rows(_items(previous, "methods")) == _norm_rows(_items(cls, "methods")):
                                 continue
-                        import os as _dbg_os, json as _dbg_json
-                        if _dbg_os.environ.get("PS_COLLISION_DUMP"):
-                            with open(_dbg_os.environ["PS_COLLISION_DUMP"], "a") as _dbg_fh:
-                                _dbg_fh.write(_dbg_json.dumps({
-                                    "name": _node_name(cls),
-                                    "prev_fields": _items(previous, "fields"),
-                                    "cur_fields": _items(cls, "fields"),
-                                    "prev_methods": _items(previous, "methods"),
-                                    "cur_methods": _items(cls, "methods"),
-                                    "prev_extra": {k: v for k, v in previous.items() if k not in {"fields", "methods", "name", "span"}},
-                                    "cur_extra": {k: v for k, v in cls.items() if k not in {"fields", "methods", "name", "span"}},
-                                }) + "\n")
                         fences.append(
                             {
                                 "code": "PS2002",
