@@ -598,8 +598,107 @@ print(go())
 """
 
 
+CLASS_FIELD_SEND = """\
+from typing import Generator, Optional
+
+
+def counter() -> Generator[int, Optional[int], None]:
+    x = 0
+    while True:
+        received = yield x
+        if received is not None:
+            x = received
+        else:
+            x = x + 1
+
+
+class Parser:
+    gen: Generator[int, Optional[int], None]
+
+    def __init__(self) -> None:
+        self.gen = counter()
+
+
+class Machine:
+    gen: Generator[int, Optional[int], None]
+
+    def __init__(self) -> None:
+        self.gen = self.make()
+
+    def make(self) -> Generator[int, Optional[int], None]:
+        x = 100
+        while True:
+            received = yield x
+            if received is not None:
+                x = received
+            else:
+                x = x + 1
+
+
+def go() -> str:
+    out: str = ""
+    p = Parser()
+    out += str(next(p.gen))
+    out += " " + str(p.gen.send(10))
+    out += " " + str(next(p.gen))
+    m = Machine()
+    out += " " + str(next(m.gen))
+    out += " " + str(m.gen.send(200))
+    out += " " + str(next(m.gen))
+    p.gen.close()
+    try:
+        next(p.gen)
+        out += " not-closed"
+    except StopIteration:
+        out += " closed"
+    return out
+
+
+print(go())
+"""
+
+PARSER_PROTOCOL = """\
+from typing import Generator, Optional
+
+
+def parser() -> Generator[str, Optional[str], None]:
+    buf = ""
+    while True:
+        ch = yield buf
+        if ch is None:
+            continue
+        buf += ch
+
+
+def go() -> str:
+    out: str = ""
+    g = parser()
+    next(g)
+    out += g.send("a")
+    out += " " + g.send("b")
+    try:
+        g.throw(ValueError)
+        out += " no-raise"
+    except ValueError:
+        out += " thrown"
+    out += " " + str(next(g, "done"))
+    return out
+
+
+print(go())
+"""
+
+
 @pytest.mark.parametrize(
-    ("name", "source"), [("next", NEXT), ("send", SEND), ("close_throw", CLOSE_THROW), ("yf", YIELD_FROM_CHAIN)]
+    ("name", "source"),
+    [
+        ("next", NEXT),
+        ("send", SEND),
+        ("close_throw", CLOSE_THROW),
+        ("yf", YIELD_FROM_CHAIN),
+        ("class_field_send", CLASS_FIELD_SEND),
+        ("parser_protocol", PARSER_PROTOCOL),
+    ],
 )
 def test_generator_protocol_matches_cpython(tmp_path: Path, name: str, source: str) -> None:
     got, expected = _run_both(tmp_path, name, source)
