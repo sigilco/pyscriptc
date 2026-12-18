@@ -1398,7 +1398,11 @@ class AnnotationMixin:
         # display, exactly the representation the annotation itself carries
         # (issue #2007). The same path serves a plain list annotation,
         # where the tuple spelling means the same shape.
-        if expect is not None and tget(expect, "optional") and isinstance(tget(expect, "elem"), dict):
+        if (
+            expect is not None
+            and tget(expect, "optional")
+            and (tget(expect, "elem") is not None and not isinstance(tget(expect, "elem"), (str, int, bool, list)))
+        ):
             inner = tacc(expect, "elem")
             if tget(inner, "kind") == "list":
                 expect = inner

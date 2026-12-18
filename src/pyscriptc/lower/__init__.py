@@ -1776,7 +1776,12 @@ class Lowerer(
                 referenced: set[str] = set()
 
                 def _collect(node: Any) -> None:
-                    if isinstance(node, dict):
+                    if (
+                        node is not None
+                        and not isinstance(node, (str, int, float, bool))
+                        and hasattr(node, "kind")
+                        or isinstance(node, dict)
+                    ):
                         if tget(node, "kind") == "name" and str(tget(node, "id", "")).startswith(".ps_"):
                             referenced.add(str(tacc(node, "id")))
                         for child in node.values():
@@ -2152,7 +2157,9 @@ class Lowerer(
                     referenced: set[str] = set()
 
                     def _collect_temps(node: Any) -> None:
-                        if isinstance(node, dict):
+                        if (
+                            node is not None and not isinstance(node, (str, int, float, bool)) and hasattr(node, "kind")
+                        ) or isinstance(node, dict):
                             if tget(node, "kind") == "name" and str(tget(node, "id", "")).startswith(".ps_"):
                                 referenced.add(str(tacc(node, "id")))
                             for child in node.values():

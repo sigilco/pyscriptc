@@ -749,8 +749,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             _type_kind(want) == "class"
             and _type_kind(got) == "class"
             and tacc(got, "name") == tacc(want, "name")
-            and isinstance(tget(want, "elem"), dict)
-            and isinstance(tget(got, "elem"), dict)
+            and (tget(want, "elem") is not None and not isinstance(tget(want, "elem"), (str, int, bool, list)))
+            and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
         ):
             self._unify(tacc(got, "elem"), tacc(want, "elem"), mapping, node, arg_node)
             return
@@ -758,7 +758,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             _type_kind(want) == "class"
             and tget(want, "iterator_template") is not None
             and _type_kind(got) == "class"
-            and isinstance(tget(got, "elem"), dict)
+            and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
             and tget(self.classes.get(tacc(got, "name"), {}), "iterator")
         ):
             # The `Iterator[T]` template (issue #1432): the argument is a

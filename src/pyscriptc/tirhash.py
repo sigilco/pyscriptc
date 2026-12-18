@@ -46,6 +46,7 @@ from pyscriptc._irnode import (
     F_TMARK_HANDLE,
     F_TMARK_ISLAND,
     F_TMARK_ORDERED,
+    F_TMARK_VARTUPLE,
     F_TOPT,
     F_TSET,
     P_BOOL,
@@ -473,7 +474,16 @@ def _write_node_field(write, node: Any, kind: str, field: str) -> None:
         if typ is None:
             return
         write(b',"type":')
-        _write_type(write, typ)
+        # The legacy byte contract for a type inside a node body is the
+        # leftover-dict path: pre-migration the field was a plain dict, and
+        # `_write_dict_value` routed it through `_write_dict_node` (kind
+        # first, then node-schema fields, then sorted extras) rather than
+        # the sorted section-type writer. Converting the typed record back
+        # to its dict spelling and walking that path keeps the digest bytes
+        # frozen exactly.
+        from pyscriptc.tirserde import _type_dict
+
+        _write_dict_value(write, _type_dict(typ) if not isinstance(typ, dict) else typ)
         return
     if field == "value" and kind == "const":
         write(b',"value":')
@@ -756,58 +766,77 @@ def _write_type(write, typ: Any) -> None:
         _write_dict_type(write, typ)
         return
     kind = typ.kind
+    # The keys are emitted in sorted order, byte-identical to the legacy
+    # canonical form (`json.dumps` with `sort_keys=True` over the dict IR):
+    # the type record's fields sort ahead of or behind `kind` depending on
+    # the alphabet, never in schema field order. `name` on a class type is
+    # written even when empty because the dict IR carries the key
+    # unconditionally; the other string fields are omitted when empty, the
+    # same omission the dict serializer makes.
     write(b"{")
-    _write_str(write, "kind")
-    write(b":")
-    _write_str(write, kind)
+    fields: list[tuple[str, Any]] = []
     if kind == "class":
-        _write_type_text(write, "name", typ.name)
-        _write_type_text(write, "label", typ.label)
         if typ.elem is not None:
-            write(b',"elem":')
-            _write_type(write, typ.elem)
-        if typ.flags & F_TOPT:
-            write(b',"optional":true')
+            fields.append(("elem", ("type", typ.elem)))
         if typ.flags & F_TMARK_HANDLE:
-            write(b',"handle":true')
+            fields.append(("handle", ("flag", True)))
         if typ.flags & F_TMARK_ISLAND:
-            write(b',"island":true')
+            fields.append(("island", ("flag", True)))
+        if typ.label != "":
+            fields.append(("label", ("text", typ.label)))
+        fields.append(("name", ("text", typ.name)))
+        if typ.flags & F_TOPT:
+            fields.append(("optional", ("flag", True)))
     elif kind == "list":
         if typ.elem is not None:
-            write(b',"elem":')
-            _write_type(write, typ.elem)
+            fields.append(("elem", ("type", typ.elem)))
         if typ.flags & F_TSET:
-            write(b',"set":true')
+            fields.append(("set", ("flag", True)))
+        if typ.flags & F_TMARK_VARTUPLE:
+            fields.append(("vartuple", ("flag", True)))
     elif kind == "buffer":
         if typ.elem is not None:
-            write(b',"elem":')
-            _write_type(write, typ.elem)
+            fields.append(("elem", ("type", typ.elem)))
     elif kind == "dict":
-        if typ.key is not None:
-            write(b',"key":')
-            _write_type(write, typ.key)
-        if typ.value is not None:
-            write(b',"value":')
-            _write_type(write, typ.value)
         if typ.flags & F_TMARK_COUNTER:
-            write(b',"counter":true')
+            fields.append(("counter", ("flag", True)))
         if typ.flags & F_TMARK_DEFAULTDICT:
-            write(b',"defaultdict":true')
+            fields.append(("defaultdict", ("flag", True)))
+        if typ.key is not None:
+            fields.append(("key", ("type", typ.key)))
         if typ.flags & F_TMARK_ORDERED:
-            write(b',"ordered":true')
+            fields.append(("ordered", ("flag", True)))
+        if typ.value is not None:
+            fields.append(("value", ("type", typ.value)))
     elif kind == "func":
-        write(b',"params":')
-        _write_list(write, typ.params or [], _write_type)
+        fields.append(("params", ("typelist", typ.params or [])))
         if typ.ret is not None:
-            write(b',"return":')
-            _write_type(write, typ.ret)
-    elif kind == "typevar":
-        _write_type_text(write, "name", typ.name)
-    elif kind == "exc":
-        # The user exception class a bound `except C as e` carries (issue
-        # #448); empty for every builtin exception, so the bytes are stable
-        # for the existing surface.
-        _write_type_text(write, "name", typ.name)
+            fields.append(("return", ("type", typ.ret)))
+    elif kind in ("typevar", "exc"):
+        # The exc name is the user exception class a bound `except C as e`
+        # carries (issue #448); empty for every builtin exception, so the
+        # bytes are stable for the existing surface.
+        if typ.name != "":
+            fields.append(("name", ("text", typ.name)))
+    out: list[tuple[str, Any]] = [("kind", ("text", kind))]
+    out.extend(fields)
+    out.sort(key=lambda item: item[0])
+    first = True
+    for key, payload in out:
+        if not first:
+            write(b",")
+        first = False
+        _write_str(write, key)
+        write(b":")
+        shape, value = payload
+        if shape == "text":
+            _write_scalar(write, value)
+        elif shape == "flag":
+            write(b"true")
+        elif shape == "typelist":
+            _write_list(write, value, _write_type)
+        else:
+            _write_type(write, value)
     write(b"}")
 
 
