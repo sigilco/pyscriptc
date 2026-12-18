@@ -178,7 +178,15 @@ def _node_key(node: Any, key: str) -> Any:
 
 
 def _is_type_record(value: Any) -> bool:
-    return hasattr(value, "params") and hasattr(value, "ret") and not hasattr(value, "span")
+    # `kind` discriminates the type record T from Stub, which likewise
+    # carries params+ret but no span: the thread/partial shim spec is a
+    # small record, not a type.
+    return (
+        hasattr(value, "params")
+        and hasattr(value, "ret")
+        and hasattr(value, "kind")
+        and not hasattr(value, "span")
+    )
 
 
 def _small_record_key(node: Any, key: str) -> Any:
