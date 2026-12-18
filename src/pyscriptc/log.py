@@ -89,7 +89,11 @@ def _emit(level: str, event: str, kv: dict[str, Any]) -> None:
         with path.open("a", encoding="utf-8") as fh:
             fh.write(json.dumps(record, default=str) + "\n")
         _cap(path)
-    except OSError:
+    except (OSError, RuntimeError):
+        # OSError: the log file is unwritable. RuntimeError: Path.home() cannot
+        # resolve a home directory (a Windows session without USERPROFILE, a
+        # stripped `env -i` environment). Logging is diagnostics and never
+        # fatal: the compiler's answer does not depend on it.
         pass
 
 
