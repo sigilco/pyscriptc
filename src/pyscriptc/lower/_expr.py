@@ -731,7 +731,8 @@ class ExprMixin(ExprCompareMixin):
             return _unary_node("-", operand, {"kind": "float"}, span)
         if isinstance(node.op, ast.Not) and kind == "bool":
             return _unary_node("not", operand, {"kind": "bool"}, span)
-        if isinstance(node.op, ast.Not) and (kind in _TRUTHY or tget(tacc(operand, "type"), "optional")):
+        not_truthy = kind in _TRUTHY or kind == "dynval" or tget(tacc(operand, "type"), "optional")
+        if isinstance(node.op, ast.Not) and not_truthy:
             inner = self._truthy(operand, span)
             return _unary_node("not", inner, {"kind": "bool"}, span)
         if isinstance(node.op, ast.Not) and kind == "class" and not tget(tacc(operand, "type"), "island"):
@@ -1541,11 +1542,15 @@ class ExprMixin(ExprCompareMixin):
         if kind in {"str", "bytes", "list", "dict"}:
             length = _builtin_call("len", [expr], {"kind": "int"}, span)
             return _compare("!=", length, _const_int(0, span), span)
+        if kind == "dynval":
+            # The runtime dispatches on the cell's arm (ps_dyn_truth): the
+            # empty str/seq/map and the zero/none scalars are falsy.
+            return self._abi_call("builtins", "dyn.truth", [expr], {"kind": "bool"}, "ps_dyn_truth", span)
         self.fail(ast.Pass(), "PS2004", f"and/or on {kind} is not lowered")
         raise AssertionError("unreachable")
 
     def _mixed_cond_kind(self, kind: str) -> bool:
-        return kind == "bool" or kind in _TRUTHY
+        return kind == "bool" or kind in _TRUTHY or kind == "dynval"
 
     def _bool_operand(self, node: ast.expr, as_cond: bool) -> dict[str, Any]:
         if as_cond and isinstance(node, ast.BoolOp):
@@ -1570,7 +1575,7 @@ class ExprMixin(ExprCompareMixin):
             if len(node.values) != 2:
                 self.fail(node, "PS2004", "and/or on an optional joins two values")
             return self._opt_boolop(node, first, op_and, span)
-        if tacc(typ, "kind") not in _TRUTHY | {"bool", "float"}:
+        if tacc(typ, "kind") not in _TRUTHY | {"bool", "float", "dynval"}:
             self.fail(node, "PS2004", f"and/or on {tacc(typ, 'kind')} is not lowered")
         temp = self._temp("boolop")
         tset(self.locals, temp, typ)

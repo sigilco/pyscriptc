@@ -359,6 +359,13 @@ class CallsMixin(EmitterBase):
                 self._abi_decl("ps_dyn_is", "i32", ["ptr", "i32"])
                 raw = self._call_ret("i32", "ps_dyn_is", [f"ptr {values[0]}", f"i32 {arm}"])
                 return self._flag(raw)
+            if symbol == "ps_dyn_truth":
+                # Truthiness of a dynamic value: the runtime dispatches on
+                # the cell's arm, the same dispatch CPython's truth test runs.
+                self.needed.add("dyn")
+                self._abi_decl("ps_dyn_truth", "i32", ["ptr"])
+                raw_truth = self._call_ret("i32", "ps_dyn_truth", [f"ptr {values[0]}"])
+                return self._flag(raw_truth)
             if symbol == "ps_dyn_get_str":
                 # The narrowed read of the str arm (issue #1280): the cell
                 # carries the 16-byte prefix, the compiler's `str` value is
