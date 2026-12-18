@@ -1237,7 +1237,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         """
         want_ret = tget(want, "return")
         got_ret = tget(got, "return")
-        if not isinstance(want_ret, dict) or not isinstance(got_ret, dict):
+        if (
+            want_ret is None
+            or got_ret is None
+            or isinstance(want_ret, (str, int, bool))
+            or isinstance(got_ret, (str, int, bool))
+        ):
             return False
         if _type_kind(want_ret) != "class" or _type_kind(got_ret) != "class":
             return False
