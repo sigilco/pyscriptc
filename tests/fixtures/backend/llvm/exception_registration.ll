@@ -13,6 +13,7 @@ declare i32 @ps_exc_code()
 declare i32 @ps_exc_isa(i32, i32)
 declare void @ps_argv_init(i32, ptr)
 declare void @ps_exc_register(i32, i32, ptr)
+declare void @ps_thread_join_nondaemon()
 
 define void @raises_custom() {
 entry:
@@ -32,5 +33,6 @@ entry:
   %t6 = extractvalue %ps.str %t4, 1
   call void @ps_exc_register(i32 900, i32 0, ptr %t6)
   call void @raises_custom()
+  call void @ps_thread_join_nondaemon()
   ret i32 0
 }

@@ -254,6 +254,11 @@ class FuncsMixin(EmitterBase):
                 value = prepared[index]
                 values.append(self.materialize_arg(_type_of(param), value))
             self.call_function(fn, values)
+            # CPython blocks interpreter shutdown until non-daemon threads
+            # finish (#2061): the entry returning is an exit path, so join
+            # them here. Daemon threads still die with the process.
+            self._abi_decl("ps_thread_join_nondaemon", "void", [])
+            self._call_void("ps_thread_join_nondaemon", [])
             self.line("ret i32 0")
             self.out.append("}")
             self.out.append("")
@@ -295,6 +300,10 @@ class FuncsMixin(EmitterBase):
         return_type: dict[str, Any] = _return_type(fn)
         if self._type_kind(return_type) != "none":
             self.print_value(return_type, result)
+        # The normal-return exit path waits for non-daemon threads like
+        # CPython does (#2061); daemon threads still die at exit.
+        self._abi_decl("ps_thread_join_nondaemon", "void", [])
+        self._call_void("ps_thread_join_nondaemon", [])
         self.line("ret i32 0")
         self._flush_allocas()
         self.out.append("}")

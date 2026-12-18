@@ -203,6 +203,17 @@ typedef void (*ps_call_fn)(void *env);
 static int64_t ps_active_threads = 0;
 static pthread_mutex_t ps_active_lock = PTHREAD_MUTEX_INITIALIZER;
 
+/* The registry of every started thread, for the exit-time join (#2061).
+   Memory is never freed in this runtime, so the nodes and the records they
+   point at can live in the list forever; the walk re-reads the alive flag
+   under each record's own lock instead of trusting a snapshot. */
+typedef struct PsThreadReg {
+    void *rec;
+    struct PsThreadReg *next;
+} PsThreadReg;
+
+static PsThreadReg *ps_thread_registry = NULL;
+
 /* The body the root frame runs. ps_try_call pushes this thread's first
    PsJmp, so an exception in the target unwinds here instead of reaching
    ps_deliver's exit(1), which would kill the whole process. */
@@ -297,6 +308,51 @@ void ps_thread_start2(void *box) {
         rec->alive = 0;
         pthread_mutex_unlock(&rec->lock);
         ps_raise_cstr(PS_RUNTIME, "cannot start a new thread");
+    }
+    PsThreadReg *node = (PsThreadReg *)calloc(1, sizeof(PsThreadReg));
+    if (node != NULL) {
+        node->rec = rec;
+        pthread_mutex_lock(&ps_active_lock);
+        node->next = ps_thread_registry;
+        ps_thread_registry = node;
+        pthread_mutex_unlock(&ps_active_lock);
+    }
+}
+
+/* The exit-time join (#2061): CPython blocks interpreter shutdown until
+   non-daemon threads finish, so every process-exit path walks the registry
+   and joins each alive non-daemon thread, looping until quiet because a
+   joined thread may itself have spawned more. Daemon threads are never
+   joined - they die with the exit, as under CPython.
+
+   Deadlock rules: the walk never joins while holding the registry lock,
+   and a thread exiting through these paths skips itself (a join of self
+   would never return). The record outlives its thread, so the join target
+   stays valid across the unlock. */
+void ps_thread_join2(void *box, int64_t timeout_ns);
+
+void ps_thread_join_nondaemon(void) {
+    int64_t self = (int64_t)(uintptr_t)pthread_self();
+    for (;;) {
+        PsThreadRec *target = NULL;
+        pthread_mutex_lock(&ps_active_lock);
+        PsThreadReg *node = ps_thread_registry;
+        while (node != NULL) {
+            PsThreadRec *rec = (PsThreadRec *)node->rec;
+            pthread_mutex_lock(&rec->lock);
+            int64_t alive = rec->alive;
+            pthread_mutex_unlock(&rec->lock);
+            if (alive && !rec->daemon && (int64_t)(uintptr_t)rec->handle != self) {
+                target = rec;
+                break;
+            }
+            node = node->next;
+        }
+        pthread_mutex_unlock(&ps_active_lock);
+        if (target == NULL) {
+            return;
+        }
+        ps_thread_join2(target, -1);
     }
 }
 

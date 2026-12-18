@@ -6,6 +6,7 @@
 
 declare i32 @printf(ptr, ...)
 declare void @ps_argv_init(i32, ptr)
+declare void @ps_thread_join_nondaemon()
 
 define void @ps.user.main() {
 entry:
@@ -19,5 +20,6 @@ define i32 @main(i32 %argc, ptr %argv) {
 entry:
   call void @ps_argv_init(i32 %argc, ptr %argv)
   call void @ps.user.main()
+  call void @ps_thread_join_nondaemon()
   ret i32 0
 }
