@@ -31,6 +31,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.island_engine import EngineSummary
 from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import node_to_dict
 
 # The `noinfer` topic takes the inference engine out of a compile (issue
 # #1305). It is a developer bisect tool, not a user switch: it is not in
@@ -348,7 +349,7 @@ class Debug:
             return
         self.debug_dir.mkdir(parents=True, exist_ok=True)
         if module is not None:
-            (self.debug_dir / "ir.json").write_text(json.dumps(module, indent=2) + "\n", encoding="utf-8")
+            (self.debug_dir / "ir.json").write_text(json.dumps(node_to_dict(module), indent=2) + "\n", encoding="utf-8")
         if ll_text is not None:
             (self.debug_dir / "out.ll").write_text(ll_text, encoding="utf-8")
         if self.commands:

@@ -41,6 +41,7 @@ from typing import Any
 from pyscriptc.cachetemp import sweep_stale_temps
 from pyscriptc.log import emit_event
 from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import node_to_dict
 
 SCHEMA = 1
 STATS_FILE = "stats.json"
@@ -240,8 +241,9 @@ class DepIrCache:
             # One dump is the snapshot (the caller keeps mutating its module)
             # and the round-trip check: a payload JSON would change (a tuple,
             # an int key) is not cached, so a hit is always equal to a miss.
+            record["payload"] = node_to_dict(payload)
             text = json.dumps(record)
-            if tacc(json.loads(text), "payload") != payload:
+            if tacc(json.loads(text), "payload") != record["payload"]:
                 return False
             self._sweep(sha)
             path.parent.mkdir(parents=True, exist_ok=True)
