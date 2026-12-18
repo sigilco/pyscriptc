@@ -1320,9 +1320,8 @@ class CoroMixin:
             self.prelude.append(_expr_node(marker, span))
             return _name(result, tacc(task_t, "elem"), span)
         if (
-            isinstance(child, dict)
+            (isinstance(child, dict) or hasattr(child, "kind"))
             and tget(child, "kind") == "call"
-            and isinstance(tget(child, "callee"), dict)
             and tget(tacc(child, "callee"), "kind") == "builtin"
             and tget(tacc(child, "callee"), "name") == SLEEP_MARKER
         ):
