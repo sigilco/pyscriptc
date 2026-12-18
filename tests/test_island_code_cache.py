@@ -120,12 +120,26 @@ def test_a_cached_program_matches_cpython(tmp_path: Path) -> None:
 
 
 def test_the_compiled_program_carries_the_cache(tmp_path: Path) -> None:
-    """The IR of an island program carries the cache blob."""
+    """The IR of a whole-island program carries the cache blob.
+
+    The module-level `KW = keyword.kwlist` keeps the entry's top level in the
+    island, so the program runs in the whole-island shape the cache belongs
+    to: the per-module split shape seeds module sources directly, and whether
+    those seeds should carry the same marshalled-bytecode cache is its own
+    feature question.
+    """
     prog = tmp_path / "prog"
     _write(
         prog,
         {
-            "__main__.py": "from helper import greet\nprint(greet('world'))\n",
+            "__main__.py": (
+                "import keyword\n"
+                "from helper import greet\n"
+                "\n"
+                "KW = keyword.kwlist\n"
+                "\n"
+                "print(greet('world'))\n"
+            ),
             "helper.py": (
                 "import keyword\n"
                 "\n"

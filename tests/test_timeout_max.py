@@ -43,7 +43,7 @@ def test_other_threading_names_stay_fenced(tmp_path: Path) -> None:
     cases = [
         ("lock.py", "threading.Lock", "threading.Lock is a function and is not a value"),
         ("local.py", "threading.local", "threading.local is not in the lowered subset of threading"),
-        ("timer.py", "threading.Timer", "threading.Timer is not in the lowered subset of threading"),
+        ("timer.py", "threading.Timer", "threading.Timer is a function and is not a value"),
     ]
     for name, expr, text in cases:
         source = f"import threading\ndef probe() -> int:\n    {expr}\n    return 1\n"
