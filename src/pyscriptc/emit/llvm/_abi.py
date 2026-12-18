@@ -595,6 +595,10 @@ class AbiMixin(EmitterBase):
         # seed runs beside the single-namespace seed, in the merge's module
         # order (the import order the merge recorded).
         modules = _opt_record(self.module, "islandModules") or {}
+        mod_paths = _opt_record(self.module, "islandModulePaths") or {}
+        rebase = _opt_record(self.module, "dataRebase") or {}
+        rebase_root = rebase.get("root", "") if isinstance(rebase, dict) else ""
+        rebase_prog = rebase.get("prog", "") if isinstance(rebase, dict) else ""
         for mod_name, mod_source in modules.items():
             data = mod_name.encode("utf-8")
             mod_size = len(data)
@@ -602,10 +606,34 @@ class AbiMixin(EmitterBase):
             src = mod_source.encode("utf-8")
             src_size = len(src)
             src_symbol = self.format_global(f"island.seed.{mod_name}", src)
-            self._abi_decl("ps_island_mod_seed", "void", ["i64", "ptr", "i64", "ptr"])
+            # The seed's `__file__`: the module's absolute source path, with
+            # the staged-data rebase pair when the program carries one - the
+            # runtime answers the staged tree after a relocation and the
+            # frozen path otherwise, the native lane's exact semantics.
+            mod_path = mod_paths.get(mod_name, "")
+            path_data = mod_path.encode("utf-8")
+            path_symbol = self.format_global(f"island.seedpath.{mod_name}", path_data) if path_data else None
+            root_data = rebase_root.encode("utf-8")
+            root_symbol = self.format_global(f"island.rebaseroot.{mod_name}", root_data) if root_data else None
+            prog_data = rebase_prog.encode("utf-8")
+            prog_symbol = self.format_global(f"island.rebaseprog.{mod_name}", prog_data) if prog_data else None
+            self._abi_decl(
+                "ps_island_mod_seed", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"]
+            )
             self._call_void(
                 "ps_island_mod_seed",
-                [f"i64 {mod_size}", f"ptr {mod_symbol}", f"i64 {src_size}", f"ptr {src_symbol}"],
+                [
+                    f"i64 {mod_size}",
+                    f"ptr {mod_symbol}",
+                    f"i64 {src_size}",
+                    f"ptr {src_symbol}",
+                    f"i64 {len(path_data)}",
+                    f"ptr {path_symbol}" if path_symbol else "ptr null",
+                    f"i64 {len(root_data)}",
+                    f"ptr {root_symbol}" if root_symbol else "ptr null",
+                    f"i64 {len(prog_data)}",
+                    f"ptr {prog_symbol}" if prog_symbol else "ptr null",
+                ],
             )
 
     # boxed:end
