@@ -41,7 +41,7 @@ import copy
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate_ast, execute_function
-from pyscriptc.tacc import tacc, thas, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 _SCALAR_TYPES = {"str": str, "int": int, "float": float, "bool": bool}
 
@@ -250,6 +250,185 @@ def _foldable_function(fn: ast.FunctionDef) -> str | None:
     return param
 
 
+class _OwnerReadScanner(ast.NodeVisitor):
+    """Whether a `__set_name__` body reads its owner parameter — the v1
+    fold refuses those, since the compile-time owner datum (a token) and
+    the runtime owner spelling (the class-id int, divergence 119) are
+    different values and a body that observes it could diverge."""
+
+    def __init__(self, param: str) -> None:
+        self.param = param
+        self.reads = False
+
+    def visit_Name(self, node: ast.Name) -> None:
+        if node.id == self.param and isinstance(node.ctx, ast.Load):
+            self.reads = True
+        self.generic_visit(node)
+
+
+def _fold_set_name(
+    cls: ast.ClassDef,
+    classes: dict[str, ast.ClassDef],
+    tables: dict[str, tuple[Any, Any]],
+    initializers: dict[str, ast.stmt],
+    live: dict[str, dict],
+) -> dict[str, dict] | None:
+    """Compile-time execution of the `__set_name__` protocol for one
+    class's descriptor attributes (issue #1774, phase 2).
+
+    For each class-body attribute spelled `<attr> = Desc(args...)` where
+    Desc is a module-level class defining `__set_name__`, and the whole
+    chain — constructor arguments constant, `__init__` and `__set_name__`
+    pure apart from writes into the module tables — executes at compile
+    time, the registration effects accumulate into the live tables. The
+    runtime protocol still fires (nothing is erased): the baked writes
+    are idempotent re-writes of the same keys with the same values, so
+    the post-init table state matches CPython exactly, while compile-time
+    consumers observe the registration the erasure hid.
+
+    The v1 shape is narrow in the same spirit as the decorator fold:
+    the `__set_name__` body never reads its owner parameter (the
+    compile-time owner token and the runtime class-id int are different
+    values), every constructor argument is a compile-time constant, and
+    the write-target scan covers both method bodies. Any deviation
+    answers None and the attribute keeps its ordinary runtime lowering —
+    never a worse outcome.
+    """
+    driver_stmts: list[ast.stmt] = []
+    needed_classes: dict[str, ast.ClassDef] = {}
+    n = 0
+    for stmt in cls.body:
+        if not (
+            isinstance(stmt, ast.Assign)
+            and len(stmt.targets) == 1
+            and isinstance(stmt.targets[0], ast.Name)
+            and isinstance(stmt.value, ast.Call)
+            and isinstance(stmt.value.func, ast.Name)
+            and not stmt.value.keywords
+        ):
+            continue
+        desc_cls = classes.get(stmt.value.func.id)
+        if desc_cls is None:
+            continue
+        methods = {m.name: m for m in desc_cls.body if isinstance(m, ast.FunctionDef)}
+        set_name = methods.get("__set_name__")
+        if set_name is None or len(set_name.args.args) != 3:
+            continue
+        owner_param = set_name.args.args[1].arg
+        scanner = _OwnerReadScanner(owner_param)
+        scanner.visit(set_name)
+        if scanner.reads:
+            continue
+        init = methods.get("__init__")
+        body_fns = [set_name] + ([init] if init is not None else [])
+        if any(
+            any(isinstance(inner, (ast.Global, ast.Nonlocal, ast.Delete)) for inner in ast.walk(body_fn))
+            for body_fn in body_fns
+        ):
+            continue
+        if not all(_write_targets_only(body_fn, set(tables)) for body_fn in body_fns):
+            continue
+        const_args: list[ast.expr] = []
+        evaluatable = True
+        for arg in stmt.value.args:
+            value = evaluate_ast(arg)
+            if value is MISSING or not isinstance(value, (str, int, float, bool)) or value is None:
+                evaluatable = False
+                break
+            const_args.append(copy.deepcopy(arg))
+        if not evaluatable:
+            continue
+        n += 1
+        inst = f"__ctfe_desc_{n}"
+        attr_name = stmt.targets[0].id
+        driver_stmts.append(
+            ast.Assign(
+                targets=[ast.Name(id=inst, ctx=ast.Store())],
+                value=ast.Call(
+                    func=ast.Name(id=desc_cls.name, ctx=ast.Load()),
+                    args=const_args,
+                    keywords=[],
+                ),
+            )
+        )
+        driver_stmts.append(
+            ast.Expr(
+                value=ast.Call(
+                    func=ast.Attribute(
+                        value=ast.Name(id=inst, ctx=ast.Load()),
+                        attr="__set_name__",
+                        ctx=ast.Load(),
+                    ),
+                    args=[ast.Constant(value=0), ast.Constant(value=attr_name)],
+                    keywords=[],
+                )
+            )
+        )
+        needed_classes[desc_cls.name] = desc_cls
+    if not driver_stmts:
+        return None
+    driver = ast.FunctionDef(
+        name=f"__ctfe_setname_drive_{cls.name}",
+        args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
+        body=driver_stmts,
+        decorator_list=[],
+        returns=ast.Constant(value=None),
+    )
+    probe = ast.Module(
+        body=[copy.deepcopy(initializers[name]) for name in initializers]
+        + [copy.deepcopy(c) for c in needed_classes.values()]
+        + [driver],
+        type_ignores=[],
+    )
+    ast.fix_missing_locations(probe)
+    try:
+        probe_src = ast.unparse(probe)
+    except Exception:
+        return None
+    try:
+        from pyscriptc.lower import lower_source
+
+        lowered = lower_source(probe_src, "<ctfe-setname>")
+    except Exception:
+        return None
+    fns = {
+        tacc(f, "name"): ([tacc(p, "name") for p in tacc(f, "params")], tacc(f, "body"))
+        for f in tacc(lowered, "functions")
+    }
+    # The methods ride the classes table, not the functions list: flatten
+    # them under the cls.Class.method mangling the lowering emits at
+    # call sites, so the executor's ordinary function dispatch reaches
+    # them.
+    for probe_cls in tget(lowered, "classes", []):
+        for method in tget(probe_cls, "methods", []):
+            mangled = f"cls.{tacc(probe_cls, 'name')}.{tacc(method, 'name')}"
+            fns[mangled] = ([tacc(p, "name") for p in tacc(method, "params")], tacc(method, "body"))
+    if driver.name not in fns:
+        return None
+    globals_table: dict[str, Any] = {name: copy.deepcopy(live[name]) for name in tables}
+    result = execute_function(driver.name, [], fns, globals_table)
+    if result is MISSING:
+        return None
+    written: dict[str, dict] = {}
+    for name, seeded in globals_table.items():
+        if seeded == live[name]:
+            continue
+        _initial, shape = tables[name]
+        key_shape, val_shape = shape
+        for key, value in seeded.items():
+            if key in live[name] and live[name][key] == value:
+                continue
+            if not _value_matches(key, key_shape) or not _value_matches(value, val_shape):
+                return None
+            if _materialize_ast(key) is None or _materialize_ast(value) is None:
+                return None
+        written[name] = seeded
+    for name, table in written.items():
+        live[name].clear()
+        live[name].update(table)
+    return written
+
+
 def fold_class_decorators(tree: ast.Module) -> None:
     """Fold statically-applied class decorators in one module AST, in place.
 
@@ -294,7 +473,17 @@ def fold_class_decorators(tree: ast.Module) -> None:
     live: dict[str, dict] = {name: copy.deepcopy(initial) for name, (initial, _shape) in tables.items()}
     baked: dict[str, dict] = {}
     folded_names: set[str] = set()
+    classes = {node.name: node for node in tree.body if isinstance(node, ast.ClassDef)}
     for node in tree.body:
+        if isinstance(node, ast.ClassDef):
+            # The `__set_name__` registration fold: class-body attributes
+            # whose construction is compile-time-visible execute their
+            # protocol at compile time, and the registration effects bake
+            # into the tables exactly the way the decorator fold's do.
+            written_desc = _fold_set_name(node, classes, tables, initializers, live)
+            if written_desc is not None:
+                for name, table in written_desc.items():
+                    baked[name] = copy.deepcopy(table)
         if not isinstance(node, ast.ClassDef) or len(node.decorator_list) != 1:
             continue
         deco = node.decorator_list[0]
