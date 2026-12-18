@@ -1550,7 +1550,7 @@ class ExprMixin(ExprCompareMixin):
         raise AssertionError("unreachable")
 
     def _mixed_cond_kind(self, kind: str) -> bool:
-        return kind == "bool" or kind in _TRUTHY or kind == "dynval"
+        return kind == "bool" or kind in _TRUTHY or kind == "dynval" or kind == "class"
 
     def _bool_operand(self, node: ast.expr, as_cond: bool) -> dict[str, Any]:
         if as_cond and isinstance(node, ast.BoolOp):
@@ -1575,7 +1575,9 @@ class ExprMixin(ExprCompareMixin):
             if len(node.values) != 2:
                 self.fail(node, "PS2004", "and/or on an optional joins two values")
             return self._opt_boolop(node, first, op_and, span)
-        if tacc(typ, "kind") not in _TRUTHY | {"bool", "float", "dynval"}:
+        kind0 = tacc(typ, "kind")
+        classish = kind0 == "class" and not tget(typ, "island")
+        if kind0 not in _TRUTHY | {"bool", "float", "dynval"} and not classish:
             self.fail(node, "PS2004", f"and/or on {tacc(typ, 'kind')} is not lowered")
         temp = self._temp("boolop")
         tset(self.locals, temp, typ)
