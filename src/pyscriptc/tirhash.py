@@ -722,6 +722,19 @@ def _write_dict_node(write, node: dict) -> None:
 
 def _write_dict_value(write, value: Any) -> None:
     """A value read out of a leftover dict node."""
+    if (
+        value is not None
+        and not isinstance(value, (dict, list, str, int, float, bool))
+        and hasattr(value, "__dataclass_fields__")
+    ):
+        # A typed record in a leftover-dict position: the migration's
+        # transitional state mixes representations, and the canonical form
+        # of a dict position is the dict form, so the value normalizes
+        # through the serde before hashing - the payload of a compile is
+        # representation-blind, which is what the fixpoint measures.
+        from pyscriptc.tirserde import node_to_dict
+
+        value = node_to_dict(value)
     if value is None:
         write(b"null")
     elif isinstance(value, dict) and thas(value, "kind"):
