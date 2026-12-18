@@ -233,6 +233,37 @@ class IrNode:
     extra: dict | None = None
 
 
+# --- dict-IR read compatibility -----------------------------------------
+
+
+def _ir_getitem(self, key):
+    """`node[key]` in the dict-IR spelling: the migration's typed records
+    keep the read surface the dict IR carried, so consumers (and the
+    introspecting test suites) written against `node["kind"]` chains read
+    both tree shapes unchanged. Writes stay attribute-only."""
+    from pyscriptc.tacc import tacc
+
+    return tacc(self, key)
+
+
+def _ir_get(self, key, default=None):
+    from pyscriptc.tacc import tget
+
+    return tget(self, key, default)
+
+
+def _ir_contains(self, key):
+    from pyscriptc.tacc import thas
+
+    return thas(self, key)
+
+
+for _cls in (IrNode, T, Span, Pair, EnvItem, Stub, ThreadMeta, Handler):
+    _cls.__getitem__ = _ir_getitem
+    _cls.get = _ir_get
+    _cls.__contains__ = _ir_contains
+
+
 # --- type helpers -------------------------------------------------------
 
 

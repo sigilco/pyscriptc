@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from pyscriptc.tirserde import node_to_dict
 import os
 import platform
 import shutil
@@ -240,8 +241,9 @@ class DepIrCache:
             # One dump is the snapshot (the caller keeps mutating its module)
             # and the round-trip check: a payload JSON would change (a tuple,
             # an int key) is not cached, so a hit is always equal to a miss.
+            record["payload"] = node_to_dict(payload)
             text = json.dumps(record)
-            if tacc(json.loads(text), "payload") != payload:
+            if tacc(json.loads(text), "payload") != record["payload"]:
                 return False
             self._sweep(sha)
             path.parent.mkdir(parents=True, exist_ok=True)
