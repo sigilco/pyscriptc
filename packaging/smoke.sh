@@ -62,7 +62,11 @@ cp "$src" "$work/ref/prog.py"
 # use, which never consults HOME.
 homeenv=(HOME="$work")
 if [ "$os" = windows ]; then
-  homeenv+=(USERPROFILE="$work")
+  # USERPROFILE must be the WINDOWS spelling of the work directory: the
+  # binary is a native program, and an MSYS path like /tmp/tmp.x resolves
+  # drive-relative garbage in the CRT - the onefile bootstrapper extraction
+  # target included. cygpath converts; it is part of git bash.
+  homeenv+=(USERPROFILE="$(cygpath -w "$work")")
   # TEMP/TMP pass through: a Windows session without a temp directory is not a
   # functional session at all (the CRT, the driver and the toolchain all need
   # one), and the per-user temp path leaks nothing from the source tree.
@@ -71,9 +75,18 @@ if [ "$os" = windows ]; then
   [ -n "${SYSTEMROOT:-}" ] && homeenv+=(SYSTEMROOT="$SYSTEMROOT")
 fi
 
-# 1. the binary starts and answers without a Python install
-(cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name explain PS2002 >/dev/null) \
-  || fail "binary did not start (explain PS2002 failed)"
+# 1. the binary starts and answers without a Python install. The output is
+# captured, not dropped: a silent failure here is undiagnosable otherwise
+# (the first windows rehearsal round-trip proved it).
+if ! (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name explain PS2002 >"$work/explain.out" 2>"$work/explain.err"); then
+  echo "--- explain stdout ---" >&2
+  cat "$work/explain.out" >&2
+  echo "--- explain stderr ---" >&2
+  cat "$work/explain.err" >&2
+  echo "--- env passed to the binary ---" >&2
+  (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" env) >&2 || true
+  fail "binary did not start (explain PS2002 failed)"
+fi
 
 # 2. compile and run, preflight on. The -o target must be absolute: cli.py runs the
 # built program with `subprocess.run([str(binary)])`, and a bare name with no path
