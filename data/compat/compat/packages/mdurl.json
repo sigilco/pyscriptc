@@ -24,21 +24,21 @@
       "count": 2
     },
     {
-      "family": "operator",
+      "family": "call-arity",
       "count": 2
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 10
+      "count": 11
     },
     {
       "code": "PS1106",
       "count": 2
     },
     {
-      "code": "PS2004",
+      "code": "PS2003",
       "count": 2
     }
   ],

@@ -1,14 +1,12 @@
 {
   "id": "builtin.bytes",
   "kind": "builtin",
-  "label": "`bytes`, `bytearray`, `memoryview`, `callable`, `complex`, `dict`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+  "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
   "names": [
     "bytes",
     "bytearray",
     "memoryview",
-    "callable",
     "complex",
-    "dict",
     "format",
     "tuple",
     "type",
@@ -28,12 +26,12 @@
     "__import__"
   ],
   "status": "none",
-  "count": 23,
+  "count": 21,
   "unsupported": [
-    "all (`dict` displays and `{}` work; `dict(...)` does not)"
+    "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
   ],
   "fences": [
     "PS2002"
   ],
-  "note": "all (`dict` displays and `{}` work; `dict(...)` does not)"
+  "note": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)"
 }

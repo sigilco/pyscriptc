@@ -3,6 +3,6 @@
   "version": "0.1.2",
   "status": "🟡",
   "ratio": "5/12",
-  "blocking": "construct-other (2), unlowered-type-name (2), operator (2)",
-  "codes": "PS2002, PS1106, PS2004"
+  "blocking": "construct-other (2), unlowered-type-name (2), call-arity (2)",
+  "codes": "PS2002, PS1106, PS2003"
 }

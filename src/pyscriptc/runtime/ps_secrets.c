@@ -105,3 +105,52 @@ void ps_secrets_token_hex(int64_t n, PsBuf *out) {
     out->len = w;
     out->data = q;
 }
+
+/* `token_urlsafe(nbytes)`: the base64url text of the bytes, padding
+   stripped - exactly `base64.urlsafe_b64encode(tok).rstrip(b"=")` the way
+   CPython's secrets module composes it. */
+void ps_secrets_token_urlsafe(int64_t n, PsBuf *out) {
+    static const char kUrl[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+    if (n < 0) {
+        ps_raise_cstr(PS_VALUE, "negative count");
+    }
+    if (n > (INT64_MAX - 2) / 4 * 3) {
+        ps_raise_cstr(PS_OVERFLOW, "secrets: result does not fit");
+    }
+    unsigned char *raw = malloc((size_t)n + 1);
+    if (raw == NULL) {
+        abort();
+    }
+    ps_secrets_bytes(n, raw);
+    /* 4 chars per 3-byte group, then 2 or 3 for a 1- or 2-byte tail. */
+    int64_t groups = n / 3;
+    int64_t rem = n - groups * 3;
+    int64_t wlen = groups * 4 + (rem == 0 ? 0 : rem + 1);
+    char *q = malloc((size_t)wlen + 1);
+    if (q == NULL) {
+        abort();
+    }
+    int64_t w = 0;
+    int64_t i;
+    for (i = 0; i < groups * 3; i += 3) {
+        uint32_t v = ((uint32_t)raw[i] << 16) | ((uint32_t)raw[i + 1] << 8) | (uint32_t)raw[i + 2];
+        q[w++] = kUrl[(v >> 18) & 63];
+        q[w++] = kUrl[(v >> 12) & 63];
+        q[w++] = kUrl[(v >> 6) & 63];
+        q[w++] = kUrl[v & 63];
+    }
+    if (rem == 1) {
+        uint32_t v = (uint32_t)raw[i] << 16;
+        q[w++] = kUrl[(v >> 18) & 63];
+        q[w++] = kUrl[(v >> 12) & 63];
+    } else if (rem == 2) {
+        uint32_t v = ((uint32_t)raw[i] << 16) | ((uint32_t)raw[i + 1] << 8);
+        q[w++] = kUrl[(v >> 18) & 63];
+        q[w++] = kUrl[(v >> 12) & 63];
+        q[w++] = kUrl[(v >> 6) & 63];
+    }
+    q[w] = '\0';
+    free(raw);
+    out->len = w;
+    out->data = q;
+}

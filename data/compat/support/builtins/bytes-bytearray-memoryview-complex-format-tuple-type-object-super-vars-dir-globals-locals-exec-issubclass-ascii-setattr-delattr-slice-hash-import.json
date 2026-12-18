@@ -1,0 +1,9 @@
+{
+  "label": "`bytes`, `bytearray`, `memoryview`, `complex`, `format`, `tuple`, `type`, `object`, `super`, `vars`, `dir`, `globals`, `locals`, `exec`, `issubclass`, `ascii`, `setattr`, `delattr`, `slice`, `hash`, `__import__`",
+  "status": "🔴",
+  "count": 21,
+  "missing": "all (`dict` displays, the copy and keyword constructors work; `dict(...)` of a non-dict iterable does not)",
+  "codes": [
+    "PS2002"
+  ]
+}
