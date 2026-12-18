@@ -704,6 +704,22 @@ class ClassToken:
         self.record = record
 
 
+class InstanceToken:
+    """A compile-time instance of a user class in the executor's value
+    domain: the class name plus the mutable field store. Construction and
+    the dunder protocol execute at compile time when the whole chain is
+    compile-time-visible (the `__set_name__` fold's enabling slice). Like
+    ClassToken it never crosses into emitted code: materialize has no
+    spelling for it, so a value mentioning a token structurally cannot
+    leak into constants. Equality is object identity."""
+
+    __slots__ = ("cls", "fields")
+
+    def __init__(self, cls: str) -> None:
+        self.cls = cls
+        self.fields: dict[str, Any] = {}
+
+
 class ExecEnv:
     """One invocation's mutable store: the locals of the frame, the table
     of evaluatable functions, and the shared fuel/depth budget state."""
@@ -808,8 +824,11 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
                 return owner.name
             if attr == "__qualname__":
                 return owner.qualname
-        # Instance attribute reads have no compile-time meaning yet: the
-        # executor's values are plain containers, not objects.
+        if isinstance(owner, InstanceToken):
+            # A field the constructor or the protocol already wrote; a
+            # read of a field never written is a runtime AttributeError
+            # the program could catch, so the execution refuses whole.
+            return owner.fields.get(node.get("name", ""), MISSING)
         return MISSING
     if kind == "call":
         return _eval_call(node, env)
@@ -910,7 +929,7 @@ def _mentions_token(value: Any, depth: int = 0) -> bool:
 
     if depth > 16:
         return True
-    if isinstance(value, ClassToken):
+    if isinstance(value, (ClassToken, InstanceToken)):
         return True
     if isinstance(value, (list, tuple)):
         return any(_mentions_token(item, depth + 1) for item in value)
@@ -954,9 +973,37 @@ def _eval_call(node: Any, env: ExecEnv) -> Any:
             # registration patterns this layer exists for.
             return env.globals.get(args[0], MISSING)
         return MISSING
+    if callee.get("kind") == "class":
+        # Construction of a compile-time-visible instance: the token plus
+        # the `__init__` invocation when the class table carries one. The
+        # methods reach the frame through the functions table under their
+        # cls.Class.method spelling, the same mangling the lowering emits.
+        cls_name = callee.get("name", "")
+        instance = InstanceToken(cls_name)
+        init = f"cls.{cls_name}.__init__"
+        if init in env.functions:
+            result = _invoke(init, [instance] + args, env)
+            if result is MISSING and _init_present(env.functions, init):
+                # An __init__ that refuses execution abandons the whole
+                # construction: the object state would be partial.
+                return MISSING
+        elif args:
+            # Constructor arguments without an evaluatable __init__ have
+            # no honest compile-time meaning.
+            return MISSING
+        return instance
     if callee.get("kind") == "function":
         return _invoke(callee.get("name"), args, env)
     return MISSING
+
+
+def _init_present(functions: Any, name: str) -> bool:
+    """Whether the functions table carries this initializer body — the
+    refusal distinction: absent means the class spells no __init__ (the
+    construction is pure allocation), present means it exists and its own
+    execution decides."""
+
+    return name in functions
 
 
 def _invoke(name: str, args: list[Any], env: ExecEnv) -> Any:
@@ -999,6 +1046,15 @@ def execute_body(nodes: Any, env: ExecEnv) -> str:
             if value is MISSING:
                 raise ExecRefuse("assign value not evaluatable")
             env.store[target] = value
+            continue
+        if kind == "setattr":
+            owner = evaluate_in(node.get("object"), env)
+            value = evaluate_in(node.get("value"), env)
+            if owner is MISSING or value is MISSING:
+                raise ExecRefuse("setattr not evaluatable")
+            if not isinstance(owner, InstanceToken):
+                raise ExecRefuse("setattr on a non-instance")
+            owner.fields[node.get("name", "")] = value
             continue
         if kind == "setitem":
             container = evaluate_in(node.get("container"), env)
