@@ -30,6 +30,7 @@ from pyscriptc.ffi_manifest import load_manifests
 from pyscriptc.lower import lower_file
 from pyscriptc.package import lower_directory
 from pyscriptc.stdlib_queue import ffi_manifests
+from pyscriptc.tirserde import node_to_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "packaging" / "adapters" / "pyscriptc-sqlite"
@@ -102,7 +103,7 @@ def _function(module: dict[str, Any], name: str) -> dict[str, Any]:
 
 
 def _body_text(module: dict[str, Any], name: str) -> str:
-    return json.dumps(_function(module, name)["body"])
+    return json.dumps(node_to_dict(_function(module, name)["body"]))
 
 
 def test_a_sibling_signature_names_a_handle_type(tmp_path: Path) -> None:

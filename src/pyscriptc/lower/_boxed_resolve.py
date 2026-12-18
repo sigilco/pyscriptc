@@ -444,7 +444,9 @@ class BoxedResolveMixin:
                 self.consumed_handles = set()
                 self.returned_handles = set()
                 self.borrowed_handles = {
-                    name for name, typ in self.locals.items() if isinstance(typ, dict) and is_handle_type(typ)
+                    name
+                    for name, typ in self.locals.items()
+                    if typ is not None and not isinstance(typ, (str, int, bool, list)) and is_handle_type(typ)
                 }
                 body = self._body(list(fn.body))
                 if not self.caught:

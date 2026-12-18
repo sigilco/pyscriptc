@@ -467,7 +467,9 @@ class ModuleDriverMixin:
             self.consumed_handles = set()
             self.returned_handles = set()
             self.borrowed_handles = {
-                name for name, typ in self.locals.items() if isinstance(typ, dict) and is_handle_type(typ)
+                name
+                for name, typ in self.locals.items()
+                if typ is not None and not isinstance(typ, (str, int, bool, list)) and is_handle_type(typ)
             }
             # Function-local imports rebind module names: snapshot the
             # compile-time binding tables so they restore when the body ends.

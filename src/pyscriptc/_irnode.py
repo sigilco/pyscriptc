@@ -258,10 +258,31 @@ def _ir_contains(self, key):
     return thas(self, key)
 
 
+def _ir_keys(self):
+    """The keys the dict-IR spelling carries, so `dict(node)` and `{**node}`
+    keep working on typed records: the copy is shallow in the dict IR's own
+    sense (children shared by reference, read through the same access
+    layer)."""
+    from pyscriptc.tirserde import node_to_dict
+
+    return list(node_to_dict(self).keys())
+
+
+def _ir_items(self):
+    return [(key, self[key]) for key in self.keys()]
+
+
+def _ir_values(self):
+    return [self[key] for key in self.keys()]
+
+
 for _cls in (IrNode, T, Span, Pair, EnvItem, Stub, ThreadMeta, Handler):
     _cls.__getitem__ = _ir_getitem
     _cls.get = _ir_get
     _cls.__contains__ = _ir_contains
+    _cls.keys = _ir_keys
+    _cls.items = _ir_items
+    _cls.values = _ir_values
 
 
 # --- type helpers -------------------------------------------------------
