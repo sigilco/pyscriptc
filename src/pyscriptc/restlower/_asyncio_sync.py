@@ -424,7 +424,9 @@ def _to_thread_frame(
     poll the worker, and read the result back after the resume.
     """
     frames: dict[str, tuple[str, dict[str, Any]]] = lo.__dict__.setdefault("to_thread_frames", {})
-    digest = hashlib.sha1(json.dumps([ftype, bound], sort_keys=True).encode()).hexdigest()[:10]
+    from pyscriptc.tirserde import node_to_dict
+
+    digest = hashlib.sha1(json.dumps(node_to_dict([ftype, bound]), sort_keys=True).encode()).hexdigest()[:10]
     name = f"ps_to_thread_{digest}"
     frame = f"coro.{name}"
     hit = frames.get(name)
