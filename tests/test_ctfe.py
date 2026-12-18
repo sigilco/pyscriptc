@@ -10,8 +10,8 @@ machine semantics, bool arithmetic is a subset fence.
 from __future__ import annotations
 
 import pyscriptc._irnode as _ir
-from pyscriptc.tacc import tacc
 from pyscriptc.ctfe import MISSING, evaluate
+from pyscriptc.tacc import tacc
 from pyscriptc.tirserde import node_to_dict
 
 
