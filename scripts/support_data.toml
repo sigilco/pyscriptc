@@ -505,7 +505,12 @@ no = [["import_module, reload", 'y: int = importlib.import_module(s)', "PS2001"]
 
 [[stdlib]]
 names = ["inspect"]
-ok = ['y: str = inspect.cleandoc(s)']
+ok = ['y: str = inspect.cleandoc(s)', '''async def af() -> int:
+    return 1
+@@
+c = af()
+y: bool = inspect.isawaitable(c)
+y2: bool = inspect.isawaitable(n)''']
 no = [["getsource, isclass, signature, iscoroutinefunction", 'y: str = inspect.getsource(p)', "PS2001"]]
 
 [[stdlib]]

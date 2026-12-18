@@ -2271,6 +2271,8 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "time" and member in {"sleep", "gmtime", "localtime"}:
         return True
+    if module == "inspect" and member == "isawaitable":
+        return True
     if module == "asyncio" and member in {
         "run",
         "sleep",

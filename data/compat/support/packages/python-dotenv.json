@@ -2,7 +2,7 @@
   "name": "python-dotenv",
   "version": "1.2.4",
   "status": "🔴",
-  "ratio": "44/75",
-  "blocking": "construct-other (30), unlowered-type-name (8), stdlib:os (4)",
+  "ratio": "43/75",
+  "blocking": "construct-other (30), unlowered-type-name (8), local-inference (4)",
   "codes": "PS2002, PS2001, PS1106"
 }
