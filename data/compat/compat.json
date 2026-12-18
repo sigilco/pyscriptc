@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-18",
-  "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+  "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-18",
-    "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+    "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -940,11 +940,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "main_thread, Thread target is a callable, Timer"
+        "main_thread, Thread target is a callable"
       ],
       "fences": [
         "PS1003",
-        "PS1106",
         "PS2001"
       ],
       "note": ""
@@ -2949,7 +2948,7 @@
     },
     {
       "date": "2026-12-18",
-      "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+      "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
