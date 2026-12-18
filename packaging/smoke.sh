@@ -57,14 +57,28 @@ cp "$bin" "$work/run/$pyscriptc_name"
 cp "$src" "$work/run/prog.py"
 cp "$src" "$work/ref/prog.py"
 
+# The clean environment spells home per platform: HOME everywhere, plus
+# USERPROFILE on windows - the Win32 home lookup the CRT and pathlib both
+# use, which never consults HOME.
+homeenv=(HOME="$work")
+if [ "$os" = windows ]; then
+  homeenv+=(USERPROFILE="$work")
+  # TEMP/TMP pass through: a Windows session without a temp directory is not a
+  # functional session at all (the CRT, the driver and the toolchain all need
+  # one), and the per-user temp path leaks nothing from the source tree.
+  [ -n "${TEMP:-}" ] && homeenv+=(TEMP="$TEMP")
+  [ -n "${TMP:-}" ] && homeenv+=(TMP="$TMP")
+  [ -n "${SYSTEMROOT:-}" ] && homeenv+=(SYSTEMROOT="$SYSTEMROOT")
+fi
+
 # 1. the binary starts and answers without a Python install
-(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name explain PS2002 >/dev/null) \
+(cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name explain PS2002 >/dev/null) \
   || fail "binary did not start (explain PS2002 failed)"
 
 # 2. compile and run, preflight on. The -o target must be absolute: cli.py runs the
 # built program with `subprocess.run([str(binary)])`, and a bare name with no path
 # separator is resolved through PATH, never through the cwd.
-got="$(cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" 2>"$work/stderr.txt")" \
+got="$(cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" 2>"$work/stderr.txt")" \
   || { cat "$work/stderr.txt" >&2; fail "compile or run failed (exit $?)"; }
 if [ -z "$got" ]; then
   echo "--- stderr from compile --run (empty stdout) ---" >&2
@@ -72,7 +86,7 @@ if [ -z "$got" ]; then
   ls -la "$work/run" >&2
   echo "--- rerun with --debug=all ---" >&2
   rc=0
-  (cd "$work/run" && env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" --debug=all) >&2 || rc=$?
+  (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" --debug=all) >&2 || rc=$?
   echo "exit code: $rc" >&2
 fi
 

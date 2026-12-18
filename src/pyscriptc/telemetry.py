@@ -104,7 +104,10 @@ def _read_config() -> dict[str, str]:
                 continue
             key, _, value = line.partition("=")
             values[key.strip()] = value.strip().strip('"').strip("'")
-    except OSError:
+    except (OSError, RuntimeError):
+        # RuntimeError: Path.home() cannot resolve a home directory (a
+        # stripped `env -i` environment, a Windows session without
+        # USERPROFILE). A homeless process reads the empty config.
         pass
     return values
 
@@ -256,7 +259,7 @@ def _mark_notice_seen() -> None:
     tset(config, "notice_seen", "true")
     try:
         _write_config(config)
-    except OSError:
+    except (OSError, RuntimeError):
         pass
 
 
@@ -273,6 +276,16 @@ _worker: threading.Thread | None = None
 
 def track(event: str, properties: dict | None = None) -> None:
     """Queue one event for the batch post. Every failure is swallowed."""
+    try:
+        _track(event, properties)
+    except Exception:
+        # The payload construction reads the config and the install id off the
+        # home directory; a homeless process (Path.home raises RuntimeError)
+        # sends nothing, per the docstring contract.
+        return
+
+
+def _track(event: str, properties: dict | None = None) -> None:
     if not enabled() or not _notice_acknowledged():
         return
     global _worker

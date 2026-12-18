@@ -80,3 +80,37 @@ def test_tail_without_file(_isolate_log_dir: Path, capsys: pytest.CaptureFixture
     out = capsys.readouterr().out
     assert str(log_path()) in out
     assert "no records yet" in out
+
+
+def test_logging_is_never_fatal_when_home_is_unresolvable(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A homeless process (a stripped `env -i` environment, a Windows session
+    without USERPROFILE) still compiles: Path.home raises RuntimeError and the
+    diagnostics degrade instead of taking the compiler down at startup - the
+    failure the windows release smoke pinned."""
+    monkeypatch.delenv("PYSC_LOG_DIR", raising=False)
+
+    def _no_home() -> Path:
+        raise RuntimeError("Could not determine home directory")
+
+    monkeypatch.setattr(Path, "home", _no_home)
+    get_logger().info("compile.start", source="x.py")
+    get_logger().error("compile.end")
+
+
+def test_telemetry_track_is_never_fatal_when_home_is_unresolvable(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYSC_LOG_DIR", raising=False)
+
+    def _no_home() -> Path:
+        raise RuntimeError("Could not determine home directory")
+
+    monkeypatch.setattr(Path, "home", _no_home)
+    from pyscriptc import telemetry
+
+    # the config read degrades to empty instead of raising
+    assert telemetry._read_config() == {}
+    # track's own contract is that every failure is swallowed, the payload
+    # construction included
+    monkeypatch.setattr(telemetry, "enabled", lambda: True)
+    monkeypatch.setattr(telemetry, "_notice_acknowledged", lambda: True)
+    telemetry.track("cli.invoked", {"subcommand": "explain"})
+    telemetry.maybe_print_notice()
