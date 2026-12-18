@@ -192,7 +192,10 @@ class StmtAMixin:
         """
         if _type_kind(elem) != "class":
             return False
-        if tacc(elem, "name") == "Match":
+        if tacc(elem, "name") in {"Match", "Field"}:
+            # `dataclasses.fields` materializes each Field cell on the heap
+            # like a user-class record (issue #1819) - the same pointer
+            # shape Match carries.
             return True
         info = self.classes.get(tacc(elem, "name"), {})
         return bool(tget(info, "tuple")) or not tget(info, "synthetic")
