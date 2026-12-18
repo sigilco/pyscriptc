@@ -1,0 +1,21 @@
+{
+  "id": "top100",
+  "label": "PyPI packages",
+  "probes": 86,
+  "outcomes": {
+    "build-error": 5,
+    "fence": 79,
+    "pass": 2
+  },
+  "weighted_pass": 10.0,
+  "fence_codes": {
+    "PS2002": 63,
+    "PS1001": 8,
+    "PS1106": 2,
+    "PS1201": 2,
+    "PS1101": 1,
+    "PS1103": 1,
+    "PS1104": 1,
+    "PS1203": 1
+  }
+}

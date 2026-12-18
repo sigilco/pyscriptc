@@ -141,10 +141,13 @@ def test_method_call_and_imported_callee_gain_no_type() -> None:
 
 def test_generator_return_gains_no_scan_time_type() -> None:
     # A generator's runtime answer is the coro frame, not the annotation's
-    # synthetic iterator class: a field typed from the annotation would
-    # misread the frame's slots (the probe segfaulted before the
-    # exclusion). The derivation refuses and the field fences exactly as
-    # before the slice.
+    # synthetic iterator class: a field typed from the annotation alone
+    # would misread the frame's slots (the probe segfaulted before the
+    # exclusion). When no constructor write proves the frame — the field
+    # arrives as a parameter here, so nothing proves it — the annotation
+    # collapses to the iterator cursor and the protocol fences exactly as
+    # before the narrowing slice (#1925); the provable-write shape the
+    # narrowing handles is pinned byte-exact in test_coro_generators.
     fences = _fences(
         "\n".join(
             [
@@ -155,8 +158,8 @@ def test_generator_return_gains_no_scan_time_type() -> None:
                 "    yield x",
                 "",
                 "class Parser:",
-                "    def __init__(self) -> None:",
-                "        self.fsm = gen()",
+                "    def __init__(self, g: Generator[int, int, None]) -> None:",
+                "        self.fsm = g",
                 "",
                 "    def feed(self, c: int) -> None:",
                 "        self.fsm.send(c)",
@@ -167,7 +170,7 @@ def test_generator_return_gains_no_scan_time_type() -> None:
             ]
         )
     )
-    assert any("not a field" in fence.get("message", "") for fence in fences)
+    assert any("send is not a method" in fence.get("message", "") for fence in fences)
 
 
 def test_async_return_gains_no_scan_time_type() -> None:

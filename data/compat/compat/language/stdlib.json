@@ -1,0 +1,22 @@
+{
+  "id": "stdlib",
+  "label": "stdlib modules",
+  "probes": 12849,
+  "outcomes": {
+    "build-error": 1,
+    "excluded": 1395,
+    "fence": 10314,
+    "pass": 1139
+  },
+  "weighted_pass": 402.8,
+  "fence_codes": {
+    "PS2002": 6489,
+    "PS1106": 2720,
+    "PS2001": 966,
+    "PS2003": 55,
+    "PS1001": 37,
+    "PS1003": 33,
+    "PS1104": 12,
+    "PS1103": 2
+  }
+}
