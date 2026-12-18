@@ -738,6 +738,10 @@ class ExprMixin(ExprCompareMixin):
             return operand
         if isinstance(node.op, ast.Invert) and kind == "int":
             return _unary_node("~", operand, {"kind": "int"}, span)
+        if kind == "class" and operand["type"].get("name") == "ndarray":
+            from pyscriptc.lower._ndarray import _ndarray_unary
+
+            return _ndarray_unary(self, node, operand, span)
         self.fail(node, "PS2004", f"unary {_op_text(node.op)} on {kind} is not lowered")
         raise AssertionError("unreachable")
 

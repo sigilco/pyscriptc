@@ -1,0 +1,6 @@
+vendor/lib/
+vendor/include/*.h
+vendor/include/core/
+!vendor/include/ps_rt.h
+!vendor/include/ps_compat.h
+libort-shim.so

@@ -73,6 +73,307 @@ def _is_nd(typ: dict[str, Any]) -> bool:
     return tget(typ, "kind") == "class" and tget(typ, "name") == "ndarray"
 
 
+# The elementwise unary tier (the array-api standard's highest-frequency
+# entries). The float family promotes an integer input to float64 and keeps
+# float32 in float32; the preserving family keeps the array's dtype, both
+# exactly numpy's rules (probe-verified against numpy 2.x).
+_UNARY_FLOAT_FAMILY = {
+    "sqrt",
+    "exp",
+    "expm1",
+    "log",
+    "log2",
+    "log10",
+    "log1p",
+    "sin",
+    "cos",
+    "tan",
+    "asin",
+    "acos",
+    "atan",
+    "sinh",
+    "cosh",
+    "asinh",
+    "acosh",
+    "atanh",
+    "cbrt",
+    "exp2",
+}
+_UNARY_PRESERVING_FAMILY = {"abs", "sign", "floor", "ceil", "trunc", "round", "negative", "positive", "square"}
+
+
+def _stack(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+    """concatenate / vstack / hstack over the list of arrays, folded
+    pairwise: the exact memory-layout work composes, and the promotion
+    lattice of the pairwise folds is the lattice of the whole.
+
+    vstack of 1-D inputs promotes each to a single row, the answer always
+    rank two; hstack of 1-D inputs is the flat concatenation. The ranks of
+    the inputs must agree, since the answer rank rides in the type label."""
+    axis = None
+    arrays: list[dict[str, Any]] = []
+    if len(node.args) < 1:
+        lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list of arrays")
+    first = node.args[0]
+    if len(node.args) > 1:
+        if attr in {"concatenate", "stack"}:
+            if len(node.args) != 2:
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list and the axis")
+            axis = lo._expr(node.args[1])
+        else:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes the list of arrays only")
+    for keyword in node.keywords:
+        if keyword.arg == "axis" and attr in {"concatenate", "stack"}:
+            if axis is not None:
+                lo.fail(node, "PS2003", "pyscriptc_ndarray.concatenate takes the axis once")
+            axis = lo._expr(keyword.value)
+        else:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} keyword {keyword.arg} is not lowered")
+    if not (isinstance(first, ast.List) or isinstance(first, ast.Tuple)):
+        lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} takes a list of arrays")
+    for element in first.elts:
+        arrays.append(lo._expr(element))
+    if len(arrays) < 2:
+        lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} joins two arrays or more")
+    for arr in arrays:
+        if not _is_nd(tacc(arr, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} elements are arrays")
+    ndim = _ndim_of(arrays[0]["type"])
+    for arr in arrays[1:]:
+        if _ndim_of(tacc(arr, "type")) != ndim:
+            lo.fail(node, "PS2004", f"pyscriptc_ndarray.{attr} takes arrays of one rank")
+    dtype = _dtype_of(arrays[0]["type"])
+    out_ndim = ndim
+    if attr == "vstack" and ndim == 1:
+        out_ndim = 2
+    if attr == "stack":
+        out_ndim = ndim + 1
+    acc = arrays[0]
+    acc_dtype = dtype
+    for arr in arrays[1:]:
+        acc_dtype = _promote_pair(acc_dtype, _dtype_of(tacc(arr, "type")))
+        if attr == "stack":
+            # The inputs fold through the flat concatenation in input
+            # order; one re-striding pass inserts the new axis. Exact for
+            # any count, unlike the pairwise new-axis join, which does
+            # not compose: each fold would insert an axis of its own.
+            zero = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+            acc = lo._abi_call(
+                "pyscriptc_ndarray",
+                "concat2",
+                [acc, arr, zero],
+                _nd_type(acc_dtype, ndim),
+                "ps_nd_concat2",
+                span,
+            )
+        elif attr == "concatenate":
+            axis_arg = axis
+            if axis_arg is None:
+                axis_arg = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+            acc = lo._abi_call(
+                "pyscriptc_ndarray",
+                "concat2",
+                [acc, arr, axis_arg],
+                _nd_type(acc_dtype, out_ndim),
+                "ps_nd_concat2",
+                span,
+            )
+        elif attr == "vstack":
+            acc = lo._abi_call(
+                "pyscriptc_ndarray", "vstack", [acc, arr], _nd_type(acc_dtype, out_ndim), "ps_nd_vstack", span
+            )
+        else:
+            acc = lo._abi_call(
+                "pyscriptc_ndarray", "hstack", [acc, arr], _nd_type(acc_dtype, out_ndim), "ps_nd_hstack", span
+            )
+    if attr == "stack":
+        axis_arg = axis
+        if axis_arg is None:
+            axis_arg = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        count = {"kind": "const", "value": str(len(arrays)), "type": {"kind": "int"}, "span": span}
+        acc = lo._abi_call(
+            "pyscriptc_ndarray",
+            "stack_flat",
+            [arrays[0], acc, count, axis_arg],
+            _nd_type(acc_dtype, out_ndim),
+            "ps_nd_stack_flat",
+            span,
+        )
+    return acc
+
+
+def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`where(cond, x, y)`: the elementwise selection over three
+    broadcastable arrays. The dtype is the multiplication-table promotion
+    of the two value sides; a Python scalar in a value position rides the
+    weak promotion - an int scalar keeps the array dtype, a float scalar
+    lifts an integer array to float64 but keeps a float array's width.
+    The one-argument nonzero form stays fenced: it returns a tuple of
+    index arrays, a shape the abi call cannot yet name."""
+    if len(node.args) != 3 or node.keywords:
+        lo.fail(node, "PS2003", "pyscriptc_ndarray.where expects a condition and two value arrays")
+    cond = lo._expr(node.args[0])
+    x = lo._expr(node.args[1])
+    y = lo._expr(node.args[2])
+    if not _is_nd(tacc(cond, "type")):
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.where condition argument is an array")
+    x_arr = _is_nd(tacc(x, "type"))
+    y_arr = _is_nd(tacc(y, "type"))
+    for side, is_arr in ((x, x_arr), (y, y_arr)):
+        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.where value arguments are arrays or scalars")
+    if not x_arr and not y_arr:
+        # The both-scalars form answers numpy's zero-dimensional array, a
+        # shape the subset's ndarray does not spell.
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.where value arguments are arrays or scalars")
+    arr = x if x_arr else y
+    arr_dtype = _dtype_of(tacc(arr, "type"))
+
+    def _fabricate(scalar: dict[str, Any]) -> tuple[dict[str, Any], str]:
+        """The weak-scalar reading: an int scalar rides the array dtype,
+        a float scalar lifts an integer array to float64 but keeps the
+        float width of a float array. The fabrication is a count-one
+        array broadcasting replicates."""
+        kind = scalar["type"]["kind"]
+        if kind == "int":
+            fab_dtype = arr_dtype
+        elif arr_dtype in {"int32", "int64", "bool"}:
+            fab_dtype = "float64"
+        else:
+            fab_dtype = arr_dtype
+        tag = {"kind": "const", "value": str(_DTYPES[fab_dtype]), "type": {"kind": "int"}, "span": span}
+        filled = lo._abi_call("pyscriptc_ndarray", "fill1", [tag, scalar], _nd_type(fab_dtype, 1), "ps_nd_fill1", span)
+        return filled, fab_dtype
+
+    if x_arr:
+        ld = arr_dtype
+    else:
+        x, ld = _fabricate(x)
+    if y_arr:
+        rd = _dtype_of(tacc(y, "type"))
+    else:
+        y, rd = _fabricate(y)
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+    elif ld == "int64" or rd == "int64":
+        out_dtype = "int64"
+    else:
+        out_dtype = "int32"
+    out = _nd_type(out_dtype, _ndim_of(tacc(arr, "type")))
+    return lo._abi_call("pyscriptc_ndarray", "where", [cond, x, y], out, "ps_nd_where", span)
+
+
+def _matmul(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`matmul(a, b)`: the matrix product, the same lowering `@` spells.
+    The dtype follows the multiplication promotion table. The vector cases
+    read the numpy way: a 1-D operand promotes to the row or the column
+    and the answer drops the promoted dim. The vector-vector case answers
+    a scalar the ndarray type does not spell, and the n-D stacked form
+    stays fenced."""
+    if len(node.args) != 2 or node.keywords:
+        lo.fail(node, "PS2003", "pyscriptc_ndarray.matmul expects exactly two arrays")
+    left = lo._expr(node.args[0])
+    right = lo._expr(node.args[1])
+    if not _is_nd(tacc(left, "type")) or not _is_nd(tacc(right, "type")):
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.matmul arguments are arrays")
+    ln = _ndim_of(tacc(left, "type"))
+    rn = _ndim_of(tacc(right, "type"))
+    if ln == 1 and rn == 1:
+        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul of two vectors answers a scalar the subset does not spell")
+    if ln > 2 or rn > 2:
+        lo.fail(node, "PS2004", "pyscriptc_ndarray.matmul is the matrix product")
+    out_ndim = 2 if ln == 2 and rn == 2 else 1
+    ld = _dtype_of(tacc(left, "type"))
+    rd = _dtype_of(tacc(right, "type"))
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+    elif ld == "int64" or rd == "int64":
+        out_dtype = "int64"
+    else:
+        out_dtype = "int32"
+    out = _nd_type(out_dtype, out_ndim)
+    return lo._abi_call("pyscriptc_ndarray", "matmul", [left, right], out, "ps_nd_matmul", span)
+
+
+def _unary(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+    """`sqrt(a)` and the rest of the elementwise unary tier: one array in,
+    one array out, elementwise. The output dtype is numpy's promotion: the
+    transcendental family floats (float32 stays float32, everything else
+    float64), the abs/floor family preserves the input dtype."""
+    if len(node.args) != 1 or node.keywords:
+        lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+    recv = lo._expr(node.args[0])
+    if not _is_nd(tacc(recv, "type")):
+        lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+    dtype = _dtype_of(tacc(recv, "type"))
+    if attr in _UNARY_FLOAT_FAMILY and dtype != "float32":
+        dtype = "float64"
+    out = _nd_type(dtype, _ndim_of(tacc(recv, "type")))
+    return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+
+
+def _broadcast_ndim(left: dict[str, Any], right: dict[str, Any]) -> int:
+    """The output rank of an elementwise pair: numpy left-pads the
+    smaller-rank shape with ones, so the rank is the larger input rank -
+    and both input ranks are static in the type label."""
+    return max(_ndim_of(tacc(left, "type")), _ndim_of(tacc(right, "type")))
+
+
+def _scalar_operand(lo: Any, scalar: dict[str, Any], arr_dtype: str, span: dict[str, Any]) -> dict[str, Any]:
+    """The weak-scalar fabrication: an int scalar rides the array dtype,
+    a float scalar lifts an integer array to float64 but keeps a float
+    array width. The count-one array broadcasting replicates."""
+    kind = scalar["type"]["kind"]
+    if kind == "int":
+        fab_dtype = arr_dtype
+    elif arr_dtype in {"int32", "int64", "bool"}:
+        fab_dtype = "float64"
+    else:
+        fab_dtype = arr_dtype
+    tag = {"kind": "const", "value": str(_DTYPES[fab_dtype]), "type": {"kind": "int"}, "span": span}
+    return lo._abi_call("pyscriptc_ndarray", "fill1", [tag, scalar], _nd_type(fab_dtype, 1), "ps_nd_fill1", span)
+
+
+def _binary_operands(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> tuple[dict[str, Any], dict[str, Any]]:
+    """The two operands of an elementwise binary module function: arrays,
+    or a Python scalar riding the weak promotion as a fabricated count-one
+    array - numpy reads np.maximum(x, 0) the way the operator spellings
+    read x + 0. The both-scalars form answers a zero-dimensional array the
+    subset does not spell and stays fenced."""
+    left = lo._expr(node.args[0])
+    right = lo._expr(node.args[1])
+    l_arr = _is_nd(tacc(left, "type"))
+    r_arr = _is_nd(tacc(right, "type"))
+    if not l_arr and not r_arr:
+        lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
+    for side, is_arr in ((left, l_arr), (right, r_arr)):
+        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
+    arr_dtype = _dtype_of(tacc(left, "type")) if l_arr else _dtype_of(tacc(right, "type"))
+    if not l_arr:
+        left = _scalar_operand(lo, left, arr_dtype, span)
+    if not r_arr:
+        right = _scalar_operand(lo, right, arr_dtype, span)
+    return left, right
+
+
+def _promote_pair(ld: str, rd: str) -> str:
+    """The multiplication-table promotion of two dtype labels: a float
+    either side floats the result (float32 only when both are float32),
+    an int64 either side widens to int64."""
+    lf = ld in {"float32", "float64"}
+    rf = rd in {"float32", "float64"}
+    if lf or rf:
+        return "float32" if ld == "float32" and rd == "float32" else "float64"
+    if ld == "int64" or rd == "int64":
+        return "int64"
+    return "int32"
+
+
 def _ndarray_call(
     lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
 ) -> dict[str, Any]:
@@ -87,6 +388,283 @@ def _ndarray_call(
         return _full(lo, node, span)
     if attr == "arange":
         return _arange(lo, node, span)
+    if attr == "dot":
+        # The vector dot product of two 1-D arrays answers a scalar, the
+        # 2-D forms are the matrix product, the vector-matrix forms the
+        # matmul vector shapes. The ranks are static, so the answer rank
+        # is spellable here even though the operator spellings fence it.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.dot expects exactly two arrays")
+        x = lo._expr(node.args[0])
+        y = lo._expr(node.args[1])
+        if not _is_nd(tacc(x, "type")) or not _is_nd(tacc(y, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.dot arguments are arrays")
+        xn = _ndim_of(tacc(x, "type"))
+        yn = _ndim_of(tacc(y, "type"))
+        ld = _dtype_of(tacc(x, "type"))
+        rd = _dtype_of(tacc(y, "type"))
+        out_dtype = _promote_pair(ld, rd)
+        if xn == 1 and yn == 1:
+            scalar: dict[str, Any] = {"kind": "int"} if out_dtype in {"int32", "int64"} else {"kind": "float"}
+            return lo._abi_call("pyscriptc_ndarray", "dot", [x, y], scalar, "ps_nd_vdot", span)
+        if xn > 2 or yn > 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.dot is lowered for vectors and matrices")
+        out_ndim = 2 if xn == 2 and yn == 2 else 1
+        out = _nd_type(out_dtype, out_ndim)
+        return lo._abi_call("pyscriptc_ndarray", "dot", [x, y], out, "ps_nd_matmul", span)
+    if attr == "unique":
+        # The sorted unique values, the bare form. The tuple-returning
+        # keyword forms (return_index and company) stay fenced: the abi
+        # cannot spell the tuple. nan collapses to one the numpy way.
+        if len(node.args) != 1:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.unique expects exactly one array")
+        for keyword in node.keywords:
+            lo.fail(
+                node, "PS2001", f"pyscriptc_ndarray.unique keyword {keyword.arg} answers a tuple the abi cannot spell"
+            )
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.unique argument is an array")
+        if _ndim_of(tacc(recv, "type")) != 1:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.unique is lowered for 1-D arrays")
+        out = _nd_type(_dtype_of(tacc(recv, "type")), 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, "ps_nd_unique", span)
+    if attr == "flatnonzero":
+        # The flat indices of the nonzero elements: the common 1-D use
+        # of nonzero without the tuple the abi cannot spell.
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.flatnonzero expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.flatnonzero argument is an array")
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, "ps_nd_flatnonzero", span)
+    if attr == "count_nonzero":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.count_nonzero expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.count_nonzero argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "int"}, "ps_nd_count_nonzero", span)
+    if attr == "split":
+        # The 1-D division into pieces, answering the list of subarrays.
+        # The equal-sections form takes an int, the cut form the index
+        # array; multi-dimensional splitting stays fenced.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.split takes the array and the sections")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.split argument is an array")
+        if _ndim_of(tacc(recv, "type")) != 1:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.split is lowered for 1-D arrays")
+        dtype = _dtype_of(tacc(recv, "type"))
+        piece = _nd_type(dtype, 1)
+        out = {"kind": "list", "elem": piece}
+        sections = lo._expr(node.args[1])
+        if sections["type"]["kind"] == "int":
+            return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_n", span)
+        if _is_nd(sections["type"]):
+            return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_indices", span)
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.split sections are an int or an index array")
+    if attr in {"concatenate", "vstack", "hstack", "stack"}:
+        return _stack(lo, node, span, attr)
+    if attr == "take":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.take expects the array and the indices")
+        recv = lo._expr(node.args[0])
+        indices = lo._expr(node.args[1])
+        if not _is_nd(tacc(recv, "type")) or not _is_nd(tacc(indices, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.take arguments are arrays")
+        out = _nd_type(_dtype_of(tacc(recv, "type")), _ndim_of(tacc(indices, "type")))
+        return lo._abi_call("pyscriptc_ndarray", "take", [recv, indices], out, "ps_nd_take", span)
+    if attr == "pad":
+        # The constant zero border. The width spells: an int pads every
+        # dim both sides, a [before, after] pair the 1-D case.
+        constant = None
+        for keyword in node.keywords:
+            if keyword.arg == "constant_values":
+                constant = lo._expr(keyword.value)
+            else:
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.pad keyword {keyword.arg} is not lowered")
+        if constant is not None:
+            lo.fail(node, "PS2001", "pyscriptc_ndarray.pad constant_values is not yet lowered")
+        if len(node.args) != 2:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.pad expects the array and the width")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.pad argument is an array")
+        ndim = _ndim_of(tacc(recv, "type"))
+        width_node = node.args[1]
+        if isinstance(width_node, ast.Constant) and isinstance(width_node.value, int):
+            w = lo._expr(width_node)
+            widths = []
+            for _ in range(ndim):
+                widths.append(w)
+                widths.append(w)
+        elif isinstance(width_node, ast.List) and len(width_node.elts) == 2 and ndim == 1:
+            widths = [lo._expr(elt) for elt in width_node.elts]
+        else:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.pad width is an int or the 1-D [before, after] pair",
+            )
+        out = tacc(recv, "type")
+        return lo._abi_call("pyscriptc_ndarray", "pad", [recv, *widths], out, "ps_nd_pad", span)
+    if attr == "expand_dims":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.expand_dims expects the array and the axis")
+        recv = lo._expr(node.args[0])
+        axis = lo._expr(node.args[1])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.expand_dims argument is an array")
+        out = _nd_type(_dtype_of(tacc(recv, "type")), _ndim_of(tacc(recv, "type")) + 1)
+        return lo._abi_call("pyscriptc_ndarray", "expand_dims", [recv, axis], out, "ps_nd_expand_dims", span)
+    if attr == "squeeze":
+        # The bare squeeze drops every dim of one, a rank the runtime
+        # shape decides - not spellable in the static type label. The
+        # axis form drops the one named dim and the rank is static.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.squeeze lowers the axis form: the bare squeeze answer rank is shape-dependent",
+            )
+        recv = lo._expr(node.args[0])
+        axis = lo._expr(node.args[1])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.squeeze argument is an array")
+        if _ndim_of(tacc(recv, "type")) < 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.squeeze takes a multi-dimensional array")
+        out = _nd_type(_dtype_of(tacc(recv, "type")), _ndim_of(tacc(recv, "type")) - 1)
+        return lo._abi_call("pyscriptc_ndarray", "squeeze", [recv, axis], out, "ps_nd_squeeze_axis", span)
+    if attr == "tile":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.tile expects the array and the reps")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.tile argument is an array")
+        reps_node = node.args[1]
+        in_ndim = _ndim_of(tacc(recv, "type"))
+        if isinstance(reps_node, ast.List):
+            reps = [lo._expr(elt) for elt in reps_node.elts]
+            out_ndim = max(in_ndim, len(reps))
+        elif isinstance(reps_node, ast.Constant) and isinstance(reps_node.value, int):
+            reps = [lo._expr(reps_node)]
+            out_ndim = in_ndim
+        else:
+            lo.fail(
+                node,
+                "PS2003",
+                "pyscriptc_ndarray.tile reps are a literal int or list: the output rank is static",
+            )
+        # numpy left-pads the shorter of the shape and the reps; the
+        # runtime reads one entry per output dim, packed the way the
+        # creation extents pack.
+        padded = [{"kind": "const", "value": "1", "type": {"kind": "int"}, "span": span}] * (
+            out_ndim - len(reps)
+        ) + reps
+        data = {"kind": "const", "value": str(out_ndim), "type": {"kind": "int"}, "span": span}
+        out = _nd_type(_dtype_of(tacc(recv, "type")), out_ndim)
+        return lo._abi_call("pyscriptc_ndarray", "tile", [recv, data, *padded], out, "ps_nd_tile", span)
+    if attr == "repeat":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.repeat expects the array and the count or counts")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat argument is an array")
+        counts = lo._expr(node.args[1])
+        out = _nd_type(_dtype_of(tacc(recv, "type")), 1)
+        if _is_nd(counts["type"]):
+            return lo._abi_call("pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_counts", span)
+        if counts["type"]["kind"] == "int":
+            return lo._abi_call("pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_uniform", span)
+        lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat count is an int or an integer array")
+    if attr in {"triu", "tril", "diag"}:
+        if not 1 <= len(node.args) <= 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects the array and optionally the offset")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if len(node.args) == 2:
+            k = lo._expr(node.args[1])
+        else:
+            k = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        ndim = _ndim_of(tacc(recv, "type"))
+        if attr == "diag":
+            if ndim == 1:
+                out = _nd_type(_dtype_of(tacc(recv, "type")), 2)
+            elif ndim == 2:
+                out = _nd_type(_dtype_of(tacc(recv, "type")), 1)
+            else:
+                lo.fail(node, "PS2004", "pyscriptc_ndarray.diag takes a 1-D or 2-D array")
+        else:
+            if ndim != 2:
+                lo.fail(node, "PS2004", f"pyscriptc_ndarray.{attr} takes a 2-D array")
+            out = tacc(recv, "type")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv, k], out, f"ps_nd_{attr}", span)
+    if attr == "trace":
+        if not 1 <= len(node.args) <= 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.trace expects the array and optionally the offset")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.trace argument is an array")
+        if _ndim_of(tacc(recv, "type")) != 2:
+            lo.fail(node, "PS2004", "pyscriptc_ndarray.trace takes a 2-D array")
+        if len(node.args) == 2:
+            offset = lo._expr(node.args[1])
+        else:
+            offset = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        dt = _dtype_of(tacc(recv, "type"))
+        if dt in {"float32", "float64"}:
+            return lo._abi_call("pyscriptc_ndarray", "trace", [recv, offset], {"kind": "float"}, "ps_nd_trace", span)
+        return lo._abi_call("pyscriptc_ndarray", "trace", [recv, offset], {"kind": "int"}, "ps_nd_trace_i64", span)
+    if attr == "flip":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.flip expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.flip argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "flip", [recv], tacc(recv, "type"), "ps_nd_flip", span)
+    if attr == "roll":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.roll expects the array and the shift")
+        recv = lo._expr(node.args[0])
+        shift = lo._expr(node.args[1])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.roll argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "roll", [recv, shift], tacc(recv, "type"), "ps_nd_roll", span)
+    if attr in {"eye", "identity"}:
+        dtype = "float64"
+        positional = [lo._expr(arg) for arg in node.args]
+        kws = {}
+        for keyword in node.keywords:
+            if keyword.arg == "dtype":
+                dtype = _dtype_arg(lo, node, keyword.value, dtype)
+            elif keyword.arg in {"k", "m"}:
+                kws[keyword.arg] = lo._expr(keyword.value)
+            else:
+                lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} keyword {keyword.arg} is not lowered")
+        if attr == "identity":
+            if len(positional) != 1 or "m" in kws or "k" in kws:
+                lo.fail(node, "PS2003", "pyscriptc_ndarray.identity expects exactly one extent")
+            n = positional[0]
+            m = positional[0]
+            k = {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span}
+        else:
+            if not 1 <= len(positional) <= 2:
+                lo.fail(node, "PS2003", "pyscriptc_ndarray.eye expects the extents")
+            n = positional[0]
+            if len(positional) == 2:
+                m = positional[1]
+            elif "m" in kws:
+                m = kws["m"]
+            else:
+                m = positional[0]
+            k = kws.get("k", {"kind": "const", "value": "0", "type": {"kind": "int"}, "span": span})
+        tag = {"kind": "const", "value": str(_DTYPES[dtype]), "type": {"kind": "int"}, "span": span}
+        out = _nd_type(dtype, 2)
+        return lo._abi_call("pyscriptc_ndarray", attr, [tag, n, m, k], out, "ps_nd_eye", span)
     if attr == "linspace":
         return _linspace(lo, node, span)
     if attr == "concatenate":
@@ -95,6 +673,282 @@ def _ndarray_call(
         return _pair(lo, node, span, "stack", "ps_nd_stack")
     if attr == "fromlist":
         return _fromlist(lo, node, span)
+    if attr == "matmul":
+        return _matmul(lo, node, span)
+    if attr == "where":
+        return _where(lo, node, span)
+    if attr in {"all", "any"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
+    if attr == "nan_to_num":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.nan_to_num expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.nan_to_num argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], tacc(recv, "type"), "ps_nd_nan_to_num", span)
+    if attr in {"deg2rad", "rad2deg"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        dtype = _dtype_of(tacc(recv, "type"))
+        out_dtype = "float32" if dtype == "float32" else "float64"
+        out = _nd_type(out_dtype, _ndim_of(tacc(recv, "type")))
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr in {"logical_and", "logical_or", "logical_xor"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        out = _nd_type("bool", _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr == "logical_not":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.logical_not expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.logical_not argument is an array")
+        out = _nd_type("bool", _ndim_of(tacc(recv, "type")))
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, "ps_nd_logical_not", span)
+    if attr in {"bitwise_and", "bitwise_or", "bitwise_xor", "left_shift", "right_shift"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        for dtype in (ld, rd):
+            if dtype not in {"int32", "int64", "bool"}:
+                lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} operands are integer arrays")
+        if ld == "bool" and rd == "bool":
+            # numpy keeps a bool pair bool: the bitwise op is the logical
+            # one over the bits.
+            out_dtype = "bool"
+        else:
+            out_dtype = _promote_pair(ld if ld != "bool" else "int32", rd if rd != "bool" else "int32")
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr in {"bitwise_not", "invert"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if _dtype_of(tacc(recv, "type")) not in {"int32", "int64"}:
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} operand is an integer array")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], tacc(recv, "type"), "ps_nd_bitwise_not", span)
+    if attr in {"pow", "power", "atan2", "hypot"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        out_dtype = _promote_pair(ld, rd)
+        if attr in {"atan2", "hypot"} and out_dtype in {"int32", "int64"}:
+            out_dtype = "float64"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        symbol = "ps_nd_pow" if attr in {"pow", "power"} else f"ps_nd_{attr}"
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, symbol, span)
+    if attr == "clip":
+        if len(node.args) != 3 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.clip expects (array, min, max) with scalar bounds")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.clip's first argument is an array")
+        bounds = [lo._expr(node.args[1]), lo._expr(node.args[2])]
+        for bound in bounds:
+            if bound["type"]["kind"] not in {"int", "float"}:
+                lo.fail(node, "PS1003", "pyscriptc_ndarray.clip bounds are scalars")
+        dt = _dtype_of(tacc(recv, "type"))
+        has_float = any(bound["type"]["kind"] == "float" for bound in bounds)
+        if dt in {"float32", "float64"}:
+            out_dtype = dt
+        elif has_float:
+            out_dtype = "float64"
+        else:
+            out_dtype = dt
+        call_args = [
+            recv,
+            {"kind": "const", "value": str(_DTYPES[out_dtype]), "type": {"kind": "int"}, "span": span},
+            bounds[0],
+            bounds[1],
+        ]
+        out = _nd_type(out_dtype, _ndim_of(tacc(recv, "type")))
+        return lo._abi_call("pyscriptc_ndarray", "clip", call_args, out, "ps_nd_clip", span)
+    if attr == "copysign":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.copysign expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        else:
+            out_dtype = "float64"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", "copysign", [left, right], out, "ps_nd_copysign", span)
+    if attr in {"fmod", "fmax", "fmin"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr == "heaviside":
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.heaviside expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        # numpy answers float64 whatever the inputs spell.
+        out = _nd_type("float64", _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", "heaviside", [left, right], out, "ps_nd_heaviside", span)
+    if attr in {"ldexp", "nextafter"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        if attr == "ldexp" and _dtype_of(tacc(right, "type")) not in {"int32", "int64"}:
+            # The exponent scalar is always an integer in numpy's reading:
+            # a Python int in the exponent position fabricates as int32
+            # whatever the value side spells - the generic weak fabrication
+            # would ride the float dtype and refuse below.
+            right_orig = lo._expr(node.args[1])
+            if not _is_nd(right_orig["type"]) and right_orig["type"]["kind"] == "int":
+                tag = {"kind": "const", "value": str(_DTYPES["int32"]), "type": {"kind": "int"}, "span": span}
+                right = lo._abi_call(
+                    "pyscriptc_ndarray", "fill1", [tag, right_orig], _nd_type("int32", 1), "ps_nd_fill1", span
+                )
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        if attr == "ldexp":
+            # ldexp scales by a power of two: the exponent side is the
+            # integer array, the value side keeps its float width -
+            # float32 stays float32.
+            if rd not in {"int32", "int64"}:
+                lo.fail(node, "PS1003", "pyscriptc_ndarray.ldexp exponent argument is an integer array")
+            out_dtype = "float32" if ld == "float32" else "float64"
+        else:
+            if ld in {"float32", "float64"} or rd in {"float32", "float64"}:
+                out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+            else:
+                out_dtype = "float64"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr in {"gcd", "lcm"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        if ld in {"float32", "float64"} or rd in {"float32", "float64"}:
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} operands are integer arrays")
+        out_dtype = "int64" if ld == "int64" or rd == "int64" else "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr in {"signbit", "reciprocal"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        if attr == "signbit":
+            out = _nd_type("bool", _ndim_of(tacc(recv, "type")))
+        else:
+            out = tacc(recv, "type")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr in {"isnan", "isinf", "isfinite"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        out = _nd_type("bool", _ndim_of(tacc(recv, "type")))
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr in {"add", "subtract", "multiply", "divide", "true_divide", "floor_divide", "mod", "remainder"}:
+        # The module spellings of the arithmetic operators, over the same
+        # runtime symbols and the same promotion table. The scalar forms
+        # ride the weak fabrication the way np.maximum(x, 0) does.
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        symbol = {
+            "add": "add",
+            "subtract": "sub",
+            "multiply": "mul",
+            "divide": "div",
+            "true_divide": "div",
+            "floor_divide": "floordiv",
+            "mod": "mod",
+            "remainder": "mod",
+        }[attr]
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        if symbol == "div":
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld in {"float32", "float64"} or rd in {"float32", "float64"}:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{symbol}", span)
+    if attr in {"maximum", "minimum"}:
+        if len(node.args) != 2 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly two arrays")
+        left, right = _binary_operands(lo, node, span, attr)
+        ld = _dtype_of(tacc(left, "type"))
+        rd = _dtype_of(tacc(right, "type"))
+        lf = ld in {"float32", "float64"}
+        rf = rd in {"float32", "float64"}
+        if lf or rf:
+            out_dtype = "float32" if ld == "float32" and rd == "float32" else "float64"
+        elif ld == "int64" or rd == "int64":
+            out_dtype = "int64"
+        else:
+            out_dtype = "int32"
+        out = _nd_type(out_dtype, _broadcast_ndim(left, right))
+        return lo._abi_call("pyscriptc_ndarray", attr, [left, right], out, f"ps_nd_{attr}", span)
+    if attr in {"cumsum", "cumprod"}:
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} argument is an array")
+        in_dtype = _dtype_of(tacc(recv, "type"))
+        scan_dtype = "int64" if in_dtype in {"int32", "int64"} else in_dtype
+        out = _nd_type(scan_dtype, 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
+    if attr == "sort":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.sort expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.sort argument is an array")
+        return lo._abi_call("pyscriptc_ndarray", "sort", [recv], tacc(recv, "type"), "ps_nd_sort", span)
+    if attr == "argsort":
+        if len(node.args) != 1 or node.keywords:
+            lo.fail(node, "PS2003", "pyscriptc_ndarray.argsort expects exactly one array")
+        recv = lo._expr(node.args[0])
+        if not _is_nd(tacc(recv, "type")):
+            lo.fail(node, "PS1003", "pyscriptc_ndarray.argsort argument is an array")
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", "argsort", [recv], out, "ps_nd_argsort", span)
+    if attr in _UNARY_FLOAT_FAMILY or attr in _UNARY_PRESERVING_FAMILY:
+        return _unary(lo, node, span, attr)
     lo.fail(node, "PS2001", f"pyscriptc_ndarray.{attr} is not in the lowered subset of pyscriptc_ndarray")
     raise AssertionError("unreachable")
 
@@ -177,7 +1031,10 @@ def _array(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if dtype_node is not None:
         dtype = _dtype_arg(lo, node, dtype_node, dtype)
     data = lo._expr(data_node)
-    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {"int", "float"}:
+    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {
+        "int",
+        "float",
+    }:
         lo.fail(node, "PS1003", "pyscriptc_ndarray.array data is a flat list of numbers")
     is_int = tacc(tacc(tacc(data, "type"), "elem"), "kind") == "int"
     if dtype_node is None and is_int:
@@ -350,7 +1207,10 @@ def _fromlist(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(args_nodes) == 2:
         dtype = _dtype_arg(lo, node, args_nodes[1], dtype)
     data = lo._expr(args_nodes[0])
-    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {"int", "float"}:
+    if tacc(tacc(data, "type"), "kind") != "list" or tacc(tacc(tacc(data, "type"), "elem"), "kind") not in {
+        "int",
+        "float",
+    }:
         lo.fail(node, "PS1003", "pyscriptc_ndarray.fromlist data is a flat list of numbers")
     is_int = tacc(tacc(tacc(data, "type"), "elem"), "kind") == "int"
     args = [
@@ -377,7 +1237,11 @@ def _pair(lo: Any, node: ast.Call, span: dict[str, Any], what: str, symbol: str)
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arguments are arrays")
     if _dtype_of(tacc(left, "type")) != _dtype_of(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arrays have different dtypes")
-    out = tacc(left, "type") if what == "concatenate" else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
+    out = (
+        tacc(left, "type")
+        if what == "concatenate"
+        else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
+    )
     return lo._abi_call("pyscriptc_ndarray", what, [left, right], out, symbol, span)
 
 
@@ -391,7 +1255,11 @@ def _pair_direct(lo: Any, node: ast.Call, span: dict[str, Any], what: str, symbo
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arguments are arrays")
     if _dtype_of(tacc(left, "type")) != _dtype_of(tacc(right, "type")):
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{what} arrays have different dtypes")
-    out = tacc(left, "type") if what == "concatenate" else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
+    out = (
+        tacc(left, "type")
+        if what == "concatenate"
+        else _nd_type(_dtype_of(tacc(left, "type")), _ndim_of(tacc(left, "type")) + 1)
+    )
     return lo._abi_call("pyscriptc_ndarray", what, [left, right], out, symbol, span)
 
 
@@ -418,6 +1286,7 @@ def _ndarray_method(
 _METHODS = frozenset(
     {
         "sum",
+        "prod",
         "min",
         "max",
         "mean",
@@ -432,6 +1301,11 @@ _METHODS = frozenset(
         "astype",
         "tolist",
         "tobytes",
+        "argsort",
+        "cumsum",
+        "cumprod",
+        "all",
+        "any",
     }
 )
 
@@ -439,13 +1313,26 @@ _METHODS = frozenset(
 def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any], attr: str) -> dict[str, Any]:
     """The ndarray method calls."""
     dtype = _dtype_of(tacc(recv, "type"))
-    if attr in {"sum", "min", "max", "mean", "std", "var"}:
+    if attr in {"sum", "min", "max", "mean", "std", "var", "prod"}:
         return _reduce(lo, node, span, recv, attr, dtype)
+    if attr in {"all", "any"}:
+        if node.args or node.keywords:
+            lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} lowers the whole-array form only")
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], {"kind": "bool"}, f"ps_nd_{attr}", span)
     if attr in {"argmin", "argmax"}:
         return _arg_reduce(lo, node, span, recv, attr)
     if attr == "copy":
         _no_arguments(lo, node, attr)
         return lo._abi_call("pyscriptc_ndarray", "copy", [recv], tacc(recv, "type"), "ps_nd_copy", span)
+    if attr == "argsort":
+        _no_arguments(lo, node, attr)
+        out = _nd_type("int64", 1)
+        return lo._abi_call("pyscriptc_ndarray", "argsort", [recv], out, "ps_nd_argsort", span)
+    if attr in {"cumsum", "cumprod"}:
+        _no_arguments(lo, node, attr)
+        scan_dtype = "int64" if dtype in {"int32", "int64"} else dtype
+        out = _nd_type(scan_dtype, 1)
+        return lo._abi_call("pyscriptc_ndarray", attr, [recv], out, f"ps_nd_{attr}", span)
     if attr == "ravel":
         _no_arguments(lo, node, attr)
         out = _nd_type(dtype, 1)
@@ -455,7 +1342,12 @@ def _method(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
         # unchanged. The `axes` keyword numpy takes is outside the subset.
         _no_arguments(lo, node, attr)
         return lo._abi_call(
-            "pyscriptc_ndarray", "transpose", [recv], _nd_type(dtype, _ndim_of(tacc(recv, "type"))), "ps_nd_transpose", span
+            "pyscriptc_ndarray",
+            "transpose",
+            [recv],
+            _nd_type(dtype, _ndim_of(tacc(recv, "type"))),
+            "ps_nd_transpose",
+            span,
         )
     if attr == "reshape":
         return _reshape(lo, node, span, recv, dtype)
@@ -517,7 +1409,7 @@ def _reduce(
     # computes the value; the emitter reads the number only when the
     # lowering named a scalar.
     scalar: dict[str, Any]
-    if attr == "sum":
+    if attr in {"sum", "prod"}:
         scalar = {"kind": "int"} if dtype in {"int32", "int64"} else {"kind": "float"}
     elif attr in {"mean", "std", "var"}:
         scalar = {"kind": "float"}
@@ -531,7 +1423,7 @@ def _reduce(
             lo.fail(node, "PS2003", f"pyscriptc_ndarray.{attr} axis needs an array of two dimensions or more")
         if attr in {"mean", "std", "var"}:
             reduce_dtype = "float64"
-        elif attr == "sum" and dtype in {"int32", "int64"}:
+        elif attr in {"sum", "prod"} and dtype in {"int32", "int64"}:
             reduce_dtype = "int64"
         else:
             reduce_dtype = dtype
@@ -619,9 +1511,7 @@ def _tolist(lo: Any, node: ast.Call, span: dict[str, Any], recv: dict[str, Any],
         elem = {"kind": "bool"}
     else:
         elem = {"kind": "float"}
-    out: dict[str, Any]
-    if _ndim_of(tacc(recv, "type")) <= 1:
-        out = {"kind": "list", "elem": elem}
-    else:
-        out = {"kind": "list", "elem": {"kind": "list", "elem": elem}}
+    out: dict[str, Any] = elem
+    for _ in range(max(1, _ndim_of(tacc(recv, "type")))):
+        out = {"kind": "list", "elem": out}
     return lo._abi_call("pyscriptc_ndarray", "tolist", [recv], out, "ps_nd_tolist", span)

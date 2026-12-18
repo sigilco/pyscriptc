@@ -1,0 +1,57 @@
+# The layer-2 evidence probe of issue #2102: does ONNX Runtime build from
+# source with CMAKE_OSX_DEPLOYMENT_TARGET=11.0 and does the resulting dylib
+# stamp minos 11.0. Manual dispatch only - this is a probe, not a gate.
+name: ort-macos-probe
+
+on:
+  workflow_dispatch:
+
+jobs:
+  probe:
+    runs-on: macos-14
+    steps:
+      - name: Fetch ONNX Runtime source
+        run: |
+          curl -sL -o ort.tar.gz https://github.com/microsoft/onnxruntime/archive/refs/tags/v1.32.0.tar.gz
+          tar xzf ort.tar.gz
+          mv onnxruntime-1.32.0 ort
+
+      - name: Build with the 11.0 floor
+        run: |
+          cd ort
+          ./build.sh --config Release --build_shared_lib --parallel \
+            --cmake_extra_defines CMAKE_OSX_DEPLOYMENT_TARGET=11.0 onnxruntime_BUILD_UNIT_TESTS=OFF \
+            --skip_tests --compile_no_warning_as_error --disable_contrib_ops 2>&1 | tail -20
+
+      - name: Read the dylib floor stamp
+        run: |
+          dylib=$(find ort/build/MacOS/Release -name "libonnxruntime*.dylib" | head -1)
+          echo "dylib: $dylib"
+          otool -l "$dylib" | grep -A4 LC_VERSION_MIN_MACOSX || true
+          otool -l "$dylib" | grep -A4 LC_BUILD_VERSION | head -8
+          vtool -show "$dylib" 2>/dev/null || true
+
+      - name: Smoke-test the dylib
+        run: |
+          dylib=$(find ort/build/MacOS/Release -name "libonnxruntime*.dylib" | head -1)
+          cat > probe.c <<'PROBE'
+          #include <stdio.h>
+          #include <dlfcn.h>
+          typedef struct OrtApiBase OrtApiBase;
+          typedef const char* (*GetVersionString)(void);
+          struct OrtApiBase {
+            const void* (*GetApi)(unsigned int);
+            GetVersionString GetVersionString;
+          };
+          typedef OrtApiBase* (*GetBase)(void);
+          int main(void) {
+            void* h = dlopen("DYLIB_PATH", RTLD_NOW);
+            if (!h) { printf("dlopen failed: %s\n", dlerror()); return 1; }
+            GetBase gb = (GetBase)dlsym(h, "OrtGetApiBase");
+            if (!gb) { printf("no OrtGetApiBase\n"); return 1; }
+            printf("ORT version: %s\n", gb()->GetVersionString());
+            return 0;
+          }
+          PROBE
+          sed -i '' "s|DYLIB_PATH|$dylib|" probe.c 2>/dev/null || sed -i "s|DYLIB_PATH|$dylib|" probe.c
+          cc -o probe probe.c -ldl && ./probe

@@ -112,3 +112,684 @@ name = "stack_two"
 expr = "pyscriptc_ndarray.stack([pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]), pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0])]).tolist()"
 expected = "[[1.0, 2.0, 3.0, 4.0], [1.0, 2.0, 3.0, 4.0]]"
 compare = "stdout"
+
+# The elementwise unary tier: numpy-computed expectations, float32
+# computed in float32 like numpy. exp is absent for the compiler-rt
+# libm reason documented in probes/differential/ndarray_subset.py.
+[[case]]
+name = "unary_sqrt"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.7071067811865476, 1.4142135623730951, 1.9235384061671346, 10.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_expm1"
+expr = "pyscriptc_ndarray.expm1(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.6487212707001282, 6.38905609893065, 39.4473043600674, 2.6881171418161356e+43]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log"
+expr = "pyscriptc_ndarray.log(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-0.6931471805599453, 0.6931471805599453, 1.308332819650179, 4.605170185988092]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log2"
+expr = "pyscriptc_ndarray.log2(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-1.0, 1.0, 1.8875252707415875, 6.643856189774724]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log10"
+expr = "pyscriptc_ndarray.log10(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[-0.3010299956639812, 0.3010299956639812, 0.568201724066995, 2.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_log1p"
+expr = "pyscriptc_ndarray.log1p(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.4054651081081644, 1.0986122886681096, 1.547562508716013, 4.61512051684126]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sin"
+expr = "pyscriptc_ndarray.sin(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.479425538604203, 0.9092974268256817, -0.5298361409084934, -0.5063656411097588]"
+compare = "stdout"
+
+[[case]]
+name = "unary_cos"
+expr = "pyscriptc_ndarray.cos(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.8775825618903728, -0.4161468365471424, -0.848100031710408, 0.8623188722876839]"
+compare = "stdout"
+
+[[case]]
+name = "unary_tan"
+expr = "pyscriptc_ndarray.tan(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.5463024898437905, -2.185039863261519, 0.6247330752245639, -0.5872139151569291]"
+compare = "stdout"
+
+[[case]]
+name = "unary_abs"
+expr = "pyscriptc_ndarray.abs(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.5, 2.0, 3.7, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_floor"
+expr = "pyscriptc_ndarray.floor(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 3.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_ceil"
+expr = "pyscriptc_ndarray.ceil(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[1.0, 2.0, 4.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_trunc"
+expr = "pyscriptc_ndarray.trunc(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 3.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_round"
+expr = "pyscriptc_ndarray.round(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[0.0, 2.0, 4.0, 100.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sign"
+expr = "pyscriptc_ndarray.sign(pyscriptc_ndarray.array('float64', [0.5, 2.0, 3.7, 100.0])).tolist()"
+expected = "[1.0, 1.0, 1.0, 1.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_abs_int"
+expr = "pyscriptc_ndarray.abs(pyscriptc_ndarray.array('int64', [-5, 0, 3, 7])).tolist()"
+expected = "[5, 0, 3, 7]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sign_int"
+expr = "pyscriptc_ndarray.sign(pyscriptc_ndarray.array('int64', [-5, 0, 3, 7])).tolist()"
+expected = "[-1, 0, 1, 1]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sqrt_int_dtype_promotes"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('int32', [1, 4])).tolist()"
+expected = "[1.0, 2.0]"
+compare = "stdout"
+
+[[case]]
+name = "unary_sqrt_float32"
+expr = "pyscriptc_ndarray.sqrt(pyscriptc_ndarray.array('float32', [1.0, 4.0])).tolist()"
+expected = "[1.0, 2.0]"
+compare = "stdout"
+
+# matmul: the integer cases are order-exact (modular arithmetic is a
+# ring); the float case uses exactly-representable values, the one shape
+# where numpy's BLAS ordering cannot diverge from the naive order.
+[[case]]
+name = "matmul_int32"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]) @ pyscriptc_ndarray.array('int32', [5, 6, 7, 8]).reshape([2, 2])).tolist()"
+expected = "[[19, 22], [43, 50]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_module_form"
+expr = "pyscriptc_ndarray.matmul(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]), pyscriptc_ndarray.array('int32', [5, 6, 7, 8]).reshape([2, 2])).tolist()"
+expected = "[[19, 22], [43, 50]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_rectangular"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3]) @ pyscriptc_ndarray.array('int32', [7, 8, 9, 10, 11, 12]).reshape([3, 2])).tolist()"
+expected = "[[58, 64], [139, 154]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_int32_overflow_wraps"
+expr = "(pyscriptc_ndarray.array('int32', [2147483647, 2147483647]).reshape([1, 2]) @ pyscriptc_ndarray.array('int32', [1, 1]).reshape([2, 1])).tolist()"
+expected = "[[-2]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_float64"
+expr = "(pyscriptc_ndarray.array('float64', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2]) @ pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])).tolist()"
+expected = "[[1.125, 2.0625], [4.25, 6.625]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_float32"
+expr = "(pyscriptc_ndarray.array('float32', [0.5, 0.25, 1.5, 2.5]).reshape([2, 2]) @ pyscriptc_ndarray.array('float32', [2.0, 4.0, 0.5, 0.25]).reshape([2, 2])).tolist()"
+expected = "[[1.125, 2.0625], [4.25, 6.625]]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_dtype_promotion"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).reshape([2, 2]) @ pyscriptc_ndarray.array('int64', [1, 2, 3, 4]).reshape([2, 2])).dtype"
+expected = "int64"
+compare = "stdout"
+
+# where: numpy-computed expectations; the big int64 is the picked-side
+# conversion pin.
+[[case]]
+name = "where_int32"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('int32', [1, 0, 1]), pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [10, 20, 30])).tolist()"
+expected = "[1, 20, 3]"
+compare = "stdout"
+
+[[case]]
+name = "where_promotes_float64"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('int32', [1, 2]) > 1, pyscriptc_ndarray.array('float32', [1.5, 2.5]), pyscriptc_ndarray.array('int32', [10, 20])).dtype"
+expected = "float64"
+compare = "stdout"
+
+[[case]]
+name = "where_int64_passthrough"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('int32', [2, 1]) > 1, pyscriptc_ndarray.array('int64', [9007199254740993, 2]), pyscriptc_ndarray.array('int64', [5, 6])).tolist()"
+expected = "[9007199254740993, 6]"
+compare = "stdout"
+
+# sort/argsort: numpy-computed over distinct values; the tie permutation
+# is implementation-defined on both sides.
+[[case]]
+name = "sort_int32"
+expr = "pyscriptc_ndarray.sort(pyscriptc_ndarray.array('int32', [3, 1, 2, -5, 100])).tolist()"
+expected = "[-5, 1, 2, 3, 100]"
+compare = "stdout"
+
+[[case]]
+name = "argsort_int32"
+expr = "pyscriptc_ndarray.argsort(pyscriptc_ndarray.array('int32', [3, 1, 2, -5, 100])).tolist()"
+expected = "[3, 1, 2, 0, 4]"
+compare = "stdout"
+
+[[case]]
+name = "sort_float64"
+expr = "pyscriptc_ndarray.sort(pyscriptc_ndarray.array('float64', [3.5, -1.5, 2.25, 0.5])).tolist()"
+expected = "[-1.5, 0.5, 2.25, 3.5]"
+compare = "stdout"
+
+[[case]]
+name = "argsort_method_form"
+expr = "pyscriptc_ndarray.array('int64', [9007199254740993, -5, 0]).argsort().tolist()"
+expected = "[1, 2, 0]"
+compare = "stdout"
+
+# cumsum/cumprod: scan order is forced, so these are unconditional.
+[[case]]
+name = "cumsum_int32"
+expr = "pyscriptc_ndarray.cumsum(pyscriptc_ndarray.array('int32', [1, 2, 3, 4])).tolist()"
+expected = "[1, 3, 6, 10]"
+compare = "stdout"
+
+[[case]]
+name = "cumprod_int32_widens"
+expr = "pyscriptc_ndarray.cumprod(pyscriptc_ndarray.array('int32', [1, 2, 3, 4])).dtype"
+expected = "int64"
+compare = "stdout"
+
+[[case]]
+name = "cumsum_float64"
+expr = "pyscriptc_ndarray.cumsum(pyscriptc_ndarray.array('float64', [0.1, 0.2, 0.3])).tolist()"
+expected = "[0.1, 0.30000000000000004, 0.6000000000000001]"
+compare = "stdout"
+
+[[case]]
+name = "cumsum_float32_rounding"
+expr = "pyscriptc_ndarray.cumsum(pyscriptc_ndarray.array('float32', [100000000.0, 1.0, 1.0])).tolist()"
+expected = "[100000000.0, 100000000.0, 100000000.0]"
+compare = "stdout"
+
+[[case]]
+name = "cumsum_method_form"
+expr = "pyscriptc_ndarray.array('int32', [1, 2, 3, 4]).cumsum().tolist()"
+expected = "[1, 3, 6, 10]"
+compare = "stdout"
+
+# The exact batch: no libm, no ordering - unconditional.
+[[case]]
+name = "negative_int32_min_wraps"
+expr = "pyscriptc_ndarray.negative(pyscriptc_ndarray.array('int32', [2147483647, -2147483648])).tolist()"
+expected = "[-2147483647, -2147483648]"
+compare = "stdout"
+
+[[case]]
+name = "square_int32_wraps"
+expr = "pyscriptc_ndarray.square(pyscriptc_ndarray.array('int32', [2147483647, -2147483648])).tolist()"
+expected = "[1, 0]"
+compare = "stdout"
+
+[[case]]
+name = "maximum_int32"
+expr = "pyscriptc_ndarray.maximum(pyscriptc_ndarray.array('int32', [1, 5, 3]), pyscriptc_ndarray.array('int32', [2, 4, 6])).tolist()"
+expected = "[2, 5, 6]"
+compare = "stdout"
+
+[[case]]
+name = "minimum_float64"
+expr = "pyscriptc_ndarray.minimum(pyscriptc_ndarray.array('float64', [1.5, 2.5]), pyscriptc_ndarray.array('float64', [2.5, 1.5])).tolist()"
+expected = "[1.5, 1.5]"
+compare = "stdout"
+
+# The finite predicates: pure bit tests, unconditional.
+[[case]]
+name = "isnan_float64"
+expr = "pyscriptc_ndarray.isnan(pyscriptc_ndarray.log(pyscriptc_ndarray.array('float64', [-1.0, 1.0, 2.0]))).tolist()"
+expected = "[True, False, False]"
+compare = "stdout"
+
+[[case]]
+name = "isfinite_integer_constant"
+expr = "pyscriptc_ndarray.isfinite(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
+expected = "[True, True, True]"
+compare = "stdout"
+
+# copysign/signbit/reciprocal: bit operations and single roundings.
+[[case]]
+name = "copysign_float64"
+expr = "pyscriptc_ndarray.copysign(pyscriptc_ndarray.array('float64', [1.5, -2.5, 3.0]), pyscriptc_ndarray.array('float64', [-1.0, 1.0, -0.0])).tolist()"
+expected = "[-1.5, 2.5, -3.0]"
+compare = "stdout"
+
+[[case]]
+name = "signbit_negative_zero"
+expr = "pyscriptc_ndarray.signbit(pyscriptc_ndarray.array('float64', [-1.0, 0.0, -0.0, 1.0])).tolist()"
+expected = "[True, False, True, False]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_int32_zero_is_width_min"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('int32', [1, -1, 2, 0, -3])).tolist()"
+expected = "[1, -1, 0, -2147483648, 0]"
+compare = "stdout"
+
+[[case]]
+name = "reciprocal_float64"
+expr = "pyscriptc_ndarray.reciprocal(pyscriptc_ndarray.array('float64', [2.0, 4.0, 0.5])).tolist()"
+expected = "[0.5, 0.25, 2.0]"
+compare = "stdout"
+
+# clip: comparisons only, unconditional - with the weak-scalar
+# promotion rule in the dtype column.
+[[case]]
+name = "clip_int32_keeps_width"
+expr = "[str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).tolist()), str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0, 4).dtype)]"
+expected = "['[0, 1, 4, 2]', 'int32']"
+compare = "stdout"
+
+[[case]]
+name = "clip_float_scalar_upcasts_int"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('int32', [-5, 1, 9, 2]), 0.5, 2).dtype)"
+expected = "float64"
+compare = "stdout"
+
+[[case]]
+name = "clip_float32_stays_narrow"
+expr = "str(pyscriptc_ndarray.clip(pyscriptc_ndarray.array('float32', [1.5, 5.0]), 0.5, 2.5).dtype)"
+expected = "float32"
+compare = "stdout"
+
+# all/any: the truth reduction, unconditional.
+[[case]]
+name = "all_comparison"
+expr = "str((pyscriptc_ndarray.array('float64', [1.0, 2.0]) > pyscriptc_ndarray.array('float64', [0.5, 3.0])).all())"
+expected = "False"
+compare = "stdout"
+
+[[case]]
+name = "any_module_form"
+expr = "str(pyscriptc_ndarray.any(pyscriptc_ndarray.zeros([3])))"
+expected = "False"
+compare = "stdout"
+
+# The inverse-trig/hyperbolic tier: exact where glibc is the oracle on
+# both sides; tanh stays fenced over the compiler-rt ulp water.
+[[case]]
+name = "asin_float64"
+expr = "pyscriptc_ndarray.asin(pyscriptc_ndarray.array('float64', [0.5, -0.5, 0.999])).tolist()"
+expected = "[0.5235987755982989, -0.5235987755982989, 1.526071239626163]"
+compare = "stdout"
+
+[[case]]
+name = "cbrt_negative"
+expr = "pyscriptc_ndarray.cbrt(pyscriptc_ndarray.array('float64', [8.0, -27.0, 1.0])).tolist()"
+expected = "[2.0, -3.0000000000000004, 1.0]"
+compare = "stdout"
+
+[[case]]
+name = "exp2_exact_powers"
+expr = "pyscriptc_ndarray.exp2(pyscriptc_ndarray.array('float64', [0.0, 1.0, 10.0, -1.0])).tolist()"
+expected = "[1.0, 2.0, 1024.0, 0.5]"
+compare = "stdout"
+
+# pow/atan2/hypot: the integer exponent wraps in width, the float forms
+# are oracle-exact.
+[[case]]
+name = "pow_int32_wraps"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('int32', [10]), pyscriptc_ndarray.array('int32', [10])).tolist()"
+expected = "[1410065408]"
+compare = "stdout"
+
+[[case]]
+name = "pow_float64_exact"
+expr = "pyscriptc_ndarray.pow(pyscriptc_ndarray.array('float64', [2.0, 3.0]), pyscriptc_ndarray.array('float64', [3.0, 2.0])).tolist()"
+expected = "[8.0, 9.0]"
+compare = "stdout"
+
+[[case]]
+name = "hypot_integer_promotes"
+expr = "pyscriptc_ndarray.hypot(pyscriptc_ndarray.array('int32', [3, 4]), pyscriptc_ndarray.array('int32', [4, 3])).tolist()"
+expected = "[5.0, 5.0]"
+compare = "stdout"
+
+# The logical and bitwise families: bit-level, unconditional.
+[[case]]
+name = "bitwise_and_int32"
+expr = "pyscriptc_ndarray.bitwise_and(pyscriptc_ndarray.array('int32', [1, 0, 5, -1]), pyscriptc_ndarray.array('int32', [1, 1, 3, 1])).tolist()"
+expected = "[1, 0, 1, 1]"
+compare = "stdout"
+
+[[case]]
+name = "right_shift_sign_extends"
+expr = "pyscriptc_ndarray.right_shift(pyscriptc_ndarray.array('int32', [16, -16]), pyscriptc_ndarray.array('int32', [2, 2])).tolist()"
+expected = "[4, -4]"
+compare = "stdout"
+
+[[case]]
+name = "logical_and_bool_result"
+expr = "pyscriptc_ndarray.logical_and(pyscriptc_ndarray.array('int32', [1, 0]), pyscriptc_ndarray.array('int32', [1, 1])).tolist()"
+expected = "[True, False]"
+compare = "stdout"
+
+# The operator spellings: the mask composition and the pow operator.
+[[case]]
+name = "mask_composition_idiom"
+expr = "((pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]) > pyscriptc_ndarray.array('float64', [1.5, 1.5, 1.5, 1.5])) & (pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0]) < pyscriptc_ndarray.array('float64', [3.5, 3.5, 3.5, 3.5]))).tolist()"
+expected = "[False, True, True, False]"
+compare = "stdout"
+
+[[case]]
+name = "pow_operator_int32"
+expr = "(pyscriptc_ndarray.array('int32', [2, 3]) ** pyscriptc_ndarray.array('int32', [3, 2])).tolist()"
+expected = "[8, 9]"
+compare = "stdout"
+
+[[case]]
+name = "invert_mask"
+expr = "(~(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5, 1.5, 1.5]))).tolist()"
+expected = "[True, False, False]"
+compare = "stdout"
+
+# nan_to_num and the angle conversions: exact unconditionally.
+[[case]]
+name = "nan_to_num_extrema"
+expr = "pyscriptc_ndarray.nan_to_num(pyscriptc_ndarray.array('float64', [1.0, -1.0]) / pyscriptc_ndarray.array('float64', [0.0, 0.0])).tolist()"
+expected = "[1.7976931348623157e+308, -1.7976931348623157e+308]"
+compare = "stdout"
+
+[[case]]
+name = "deg2rad_halfturn"
+expr = "pyscriptc_ndarray.deg2rad(pyscriptc_ndarray.array('float64', [180.0])).tolist()"
+expected = "[3.141592653589793]"
+compare = "stdout"
+
+# The scalar exponent: the x ** 2 idiom.
+[[case]]
+name = "scalar_pow_int32"
+expr = "(pyscriptc_ndarray.array('int32', [1, 2, 3]) ** 2).tolist()"
+expected = "[1, 4, 9]"
+compare = "stdout"
+
+[[case]]
+name = "scalar_pow_wraps"
+expr = "(pyscriptc_ndarray.array('int32', [3]) ** 20).tolist()"
+expected = "[-808182895]"
+compare = "stdout"
+
+[[case]]
+name = "scalar_pow_float_sqrt"
+expr = "(pyscriptc_ndarray.array('float64', [4.0, 9.0]) ** 0.5).tolist()"
+expected = "[2.0, 3.0]"
+compare = "stdout"
+
+# Broadcasting: the shapes align from the right, a dim of one
+# replicates, the smaller rank left-pads. The expectations are
+# numpy-computed; the row/column pins cover the two stride-zero
+# directions and the outer-product shape.
+[[case]]
+name = "broadcast_count_one"
+expr = "(pyscriptc_ndarray.array('int32', [1, 0, 5, -1]) + pyscriptc_ndarray.array('int32', [3])).tolist()"
+expected = "[4, 3, 8, 2]"
+compare = "stdout"
+
+[[case]]
+name = "broadcast_row"
+expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]) + pyscriptc_ndarray.array('float64', [10.0, 20.0, 30.0])).tolist()"
+expected = "[[11.0, 22.0, 33.0], [14.0, 25.0, 36.0]]"
+compare = "stdout"
+
+[[case]]
+name = "broadcast_outer"
+expr = "(pyscriptc_ndarray.array('float64', [100.0, 200.0]).reshape([2, 1]) + pyscriptc_ndarray.array('float64', [10.0, 20.0, 30.0])).tolist()"
+expected = "[[110.0, 120.0, 130.0], [210.0, 220.0, 230.0]]"
+compare = "stdout"
+
+[[case]]
+name = "broadcast_where"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]) > pyscriptc_ndarray.array('float64', [2.5]), pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]), pyscriptc_ndarray.array('float64', [10.0, 20.0, 30.0])).tolist()"
+expected = "[[10.0, 20.0, 3.0], [4.0, 5.0, 6.0]]"
+compare = "stdout"
+
+# The misc exact remainder: bit manipulation (ldexp, nextafter) and
+# the width-wrapping gcd/lcm. numpy-computed expectations.
+[[case]]
+name = "ldexp_f64"
+expr = "pyscriptc_ndarray.ldexp(pyscriptc_ndarray.array('float64', [1.5, 0.1]), pyscriptc_ndarray.array('int32', [2, -1])).tolist()"
+expected = "[6.0, 0.05]"
+compare = "stdout"
+
+[[case]]
+name = "nextafter_step"
+expr = "pyscriptc_ndarray.nextafter(pyscriptc_ndarray.array('float64', [1.0, 0.0]), pyscriptc_ndarray.array('float64', [2.0, -1.0])).tolist()"
+expected = "[1.0000000000000002, -5e-324]"
+compare = "stdout"
+
+[[case]]
+name = "gcd_negative"
+expr = "pyscriptc_ndarray.gcd(pyscriptc_ndarray.array('int32', [12, 7, -12]), pyscriptc_ndarray.array('int32', [18, 0, 18])).tolist()"
+expected = "[6, 7, 6]"
+compare = "stdout"
+
+[[case]]
+name = "lcm_zero"
+expr = "pyscriptc_ndarray.lcm(pyscriptc_ndarray.array('int64', [4, 7]), pyscriptc_ndarray.array('int64', [6, 0])).tolist()"
+expected = "[12, 0]"
+compare = "stdout"
+
+# where scalar forms: the weak promotion numpy gives a Python scalar in
+# a value position. numpy-computed expectations.
+[[case]]
+name = "where_int_scalar"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5]), pyscriptc_ndarray.array('int32', [1, 2, 3]), 0).tolist()"
+expected = "[0, 2, 3]"
+compare = "stdout"
+
+[[case]]
+name = "where_float_scalar_lifts"
+expr = "pyscriptc_ndarray.where(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0]) > pyscriptc_ndarray.array('float64', [1.5]), pyscriptc_ndarray.array('int32', [1, 2, 3]), 0.5).tolist()"
+expected = "[0.5, 2.0, 3.0]"
+compare = "stdout"
+
+# The fmod family: truncated remainder, nan-ignoring extrema, the step.
+[[case]]
+name = "fmod_truncated"
+expr = "pyscriptc_ndarray.fmod(pyscriptc_ndarray.array('float64', [-7.5, 7.5]), pyscriptc_ndarray.array('float64', [2.0, -2.0])).tolist()"
+expected = "[-1.5, 1.5]"
+compare = "stdout"
+
+[[case]]
+name = "heaviside_step"
+expr = "pyscriptc_ndarray.heaviside(pyscriptc_ndarray.array('float64', [-1.0, 0.0, 1.0]), pyscriptc_ndarray.array('float64', [0.5, 0.5, 0.5])).tolist()"
+expected = "[0.0, 0.5, 1.0]"
+compare = "stdout"
+
+# The scalar forms across the binaries: weak promotion in the module
+# functions, the clamping idiom. numpy-computed expectations.
+[[case]]
+name = "maximum_scalar_clamp"
+expr = "pyscriptc_ndarray.maximum(pyscriptc_ndarray.array('int32', [1, -2, 3]), 0).tolist()"
+expected = "[1, 0, 3]"
+compare = "stdout"
+
+[[case]]
+name = "minimum_float_scalar_lifts"
+expr = "pyscriptc_ndarray.minimum(pyscriptc_ndarray.array('int32', [1, 2]), 0.5).tolist()"
+expected = "[0.5, 0.5]"
+compare = "stdout"
+
+[[case]]
+name = "scalar_reversed"
+expr = "pyscriptc_ndarray.maximum(2, pyscriptc_ndarray.array('int32', [1, 5])).tolist()"
+expected = "[2, 5]"
+compare = "stdout"
+
+# matmul vector forms: the matrix-vector products drop the promoted dim.
+[[case]]
+name = "matmul_mat_vec"
+expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3]) @ pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0])).tolist()"
+expected = "[14.0, 32.0]"
+compare = "stdout"
+
+[[case]]
+name = "matmul_vec_mat"
+expr = "(pyscriptc_ndarray.array('float64', [1.0, 2.0]) @ pyscriptc_ndarray.array('float64', [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]).reshape([2, 3])).tolist()"
+expected = "[9.0, 12.0, 15.0]"
+compare = "stdout"
+
+[[case]]
+name = "eye_square"
+expr = "pyscriptc_ndarray.eye(2).tolist()"
+expected = "[[1.0, 0.0], [0.0, 1.0]]"
+compare = "stdout"
+
+[[case]]
+name = "eye_offset"
+expr = "pyscriptc_ndarray.eye(3, k=1).tolist()"
+expected = "[[0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.0, 0.0, 0.0]]"
+compare = "stdout"
+
+# The manipulation batch: diag, trace, the triangle masks, flip, roll.
+[[case]]
+name = "diag_extract"
+expr = "pyscriptc_ndarray.diag(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])).tolist()"
+expected = "[1, 5, 9]"
+compare = "stdout"
+
+[[case]]
+name = "diag_create"
+expr = "pyscriptc_ndarray.diag(pyscriptc_ndarray.array('int32', [1, 2, 3])).tolist()"
+expected = "[[1, 0, 0], [0, 2, 0], [0, 0, 3]]"
+compare = "stdout"
+
+[[case]]
+name = "triu_mask"
+expr = "pyscriptc_ndarray.triu(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8, 9]).reshape([3, 3])).tolist()"
+expected = "[[1, 2, 3], [0, 5, 6], [0, 0, 9]]"
+compare = "stdout"
+
+[[case]]
+name = "roll_rotation"
+expr = "pyscriptc_ndarray.roll(pyscriptc_ndarray.array('int32', [1, 2, 3, 4]), 1).tolist()"
+expected = "[4, 1, 2, 3]"
+compare = "stdout"
+
+# The shape manipulation batch: expand_dims, tile, repeat.
+[[case]]
+name = "tile_flat"
+expr = "pyscriptc_ndarray.tile(pyscriptc_ndarray.array('int32', [1, 2, 3]), 2).tolist()"
+expected = "[1, 2, 3, 1, 2, 3]"
+compare = "stdout"
+
+[[case]]
+name = "tile_matrix"
+expr = "pyscriptc_ndarray.tile(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6]).reshape([2, 3]), [2, 2]).tolist()"
+expected = "[[1, 2, 3, 1, 2, 3], [4, 5, 6, 4, 5, 6], [1, 2, 3, 1, 2, 3], [4, 5, 6, 4, 5, 6]]"
+compare = "stdout"
+
+[[case]]
+name = "repeat_counts"
+expr = "pyscriptc_ndarray.repeat(pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int64', [1, 2, 3])).tolist()"
+expected = "[1, 2, 2, 3, 3, 3]"
+compare = "stdout"
+
+[[case]]
+name = "pad_border"
+expr = "pyscriptc_ndarray.pad(pyscriptc_ndarray.array('int32', [1, 2]), [1, 2]).tolist()"
+expected = "[0, 1, 2, 0, 0]"
+compare = "stdout"
+
+[[case]]
+name = "take_select"
+expr = "pyscriptc_ndarray.take(pyscriptc_ndarray.array('int32', [10, 20, 30]), pyscriptc_ndarray.array('int64', [2, 0])).tolist()"
+expected = "[30, 10]"
+compare = "stdout"
+
+[[case]]
+name = "concatenate_join"
+expr = "pyscriptc_ndarray.concatenate([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [4, 5])]).tolist()"
+expected = "[1, 2, 3, 4, 5]"
+compare = "stdout"
+
+[[case]]
+name = "vstack_rows"
+expr = "pyscriptc_ndarray.vstack([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [1, 2, 3])]).tolist()"
+expected = "[[1, 2, 3], [1, 2, 3]]"
+compare = "stdout"
+
+[[case]]
+name = "stack_newaxis"
+expr = "pyscriptc_ndarray.stack([pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [4, 5, 6])]).tolist()"
+expected = "[[1, 2, 3], [4, 5, 6]]"
+compare = "stdout"
+
+[[case]]
+name = "tolist_3d"
+expr = "pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6, 7, 8]).reshape([2, 2, 2]).tolist()"
+expected = "[[[1, 2], [3, 4]], [[5, 6], [7, 8]]]"
+compare = "stdout"
+
+[[case]]
+name = "add_alias"
+expr = "pyscriptc_ndarray.add(pyscriptc_ndarray.array('int32', [10, 20, 30]), pyscriptc_ndarray.array('int32', [1, 2, 4])).tolist()"
+expected = "[11, 22, 34]"
+compare = "stdout"
+
+[[case]]
+name = "split_sections"
+expr = "pyscriptc_ndarray.split(pyscriptc_ndarray.array('int32', [1, 2, 3, 4, 5, 6]), 3)[1].tolist()"
+expected = "[3, 4]"
+compare = "stdout"
+
+[[case]]
+name = "flatnonzero_idx"
+expr = "pyscriptc_ndarray.flatnonzero(pyscriptc_ndarray.array('int32', [0, 3, 0, 7])).tolist()"
+expected = "[1, 3]"
+compare = "stdout"
+
+[[case]]
+name = "unique_sorted"
+expr = "pyscriptc_ndarray.unique(pyscriptc_ndarray.array('int32', [3, 1, 2, 1, 3])).tolist()"
+expected = "[1, 2, 3]"
+compare = "stdout"
+
+[[case]]
+name = "dot_scalar"
+expr = "pyscriptc_ndarray.dot(pyscriptc_ndarray.array('int32', [1, 2, 3]), pyscriptc_ndarray.array('int32', [4, 5, 6]))"
+expected = "32"
+compare = "stdout"

@@ -23,7 +23,7 @@ repo = os.path.abspath(os.path.join(here, "..", ".."))
 # the app both worlds run: enter the terminal, paint a frame, echo keycodes
 # into a second frame until q, restore. Written so the same file compiles
 # and runs interpreted.
-APP = '''from tui.loop import emit, enter, leave
+APP = """from tui.loop import emit, enter, leave
 from tui import read_key
 
 scr = enter()
@@ -42,7 +42,7 @@ scr.write_text(0, 1, line, -1, -1, 0)
 emit(scr)
 leave()
 print("bye")
-'''
+"""
 
 
 def check(label: str, rc, out: bytes) -> bool:

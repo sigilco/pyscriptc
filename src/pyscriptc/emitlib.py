@@ -160,7 +160,10 @@ def library_flags(sanitize: list[str] | None = None) -> list[str]:
     into an app without leaking the whole runtime namespace. It has to happen
     at compile time: a consumer cannot hide symbols in a finished archive.
     """
-    return ["-O2", "-fvisibility=hidden", *sanitize_flags(sanitize)]
+    # `-ffp-contract=off` is the same strict-IEEE pin the desktop driver
+    # carries (emit/llvm/_driver.py): contraction would re-round float
+    # arithmetic away from the oracle by ulps.
+    return ["-O2", "-ffp-contract=off", "-fvisibility=hidden", *sanitize_flags(sanitize)]
 
 
 def runtime_sources(target: MobileTarget) -> list[Path]:

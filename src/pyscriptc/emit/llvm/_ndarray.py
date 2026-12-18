@@ -57,7 +57,7 @@ class NdArrayMixin:
         symbol = tget(expr, "symbol", "")
         if symbol == "ps_nd_tobytes":
             return self._nd_tobytes(values)
-        if symbol in {"ps_nd_sum", "ps_nd_min", "ps_nd_max", "ps_nd_mean", "ps_nd_std", "ps_nd_var"}:
+        if symbol in {"ps_nd_sum", "ps_nd_min", "ps_nd_max", "ps_nd_mean", "ps_nd_std", "ps_nd_var", "ps_nd_prod"}:
             return self._nd_reduce(expr, values, symbol)
         if symbol in {"ps_nd_argmin", "ps_nd_argmax"}:
             return self._nd_argreduce(expr, values, symbol)
@@ -96,14 +96,155 @@ class NdArrayMixin:
             return self._nd_arange(expr, values)
         if symbol == "ps_nd_linspace":
             return self._nd_linspace(expr, values)
-        if symbol in {"ps_nd_concatenate", "ps_nd_stack"}:
+        if symbol in {"ps_nd_concatenate", "ps_nd_stack", "ps_nd_matmul"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_where":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "ptr"])
+        if symbol in {"ps_nd_sort", "ps_nd_argsort", "ps_nd_cumsum", "ps_nd_cumprod"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_isnan", "ps_nd_isinf", "ps_nd_isfinite"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_all", "ps_nd_any"}:
+            # The truth reductions answer an int64 zero or one; the bool
+            # scalar of the lowering is the i1 narrowing of it.
+            self._abi_decl(symbol, "i64", ["ptr"])
+            wide = self._call_ret("i64", symbol, [f"ptr {values[0]}"])
+            reg = self.tmp()
+            self.line(f"{reg} = trunc i64 {wide} to i1")
+            return reg
+        if symbol in {"ps_nd_signbit", "ps_nd_reciprocal"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_copysign":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_clip":
+            lo = self._to_double(expr, 2, values[2])
+            hi = self._to_double(expr, 3, values[3])
+            params = ["ptr", "i64", "double", "double"]
+            self._abi_decl(symbol, "ptr", params)
+            return self._call_ret(
+                "ptr",
+                symbol,
+                [f"ptr {values[0]}", f"i64 {values[1]}", f"double {lo}", f"double {hi}"],
+            )
         if symbol == "ps_nd_copy" or symbol == "ps_nd_ravel" or symbol == "ps_nd_transpose":
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {
+            "ps_nd_sqrt",
+            "ps_nd_exp",
+            "ps_nd_expm1",
+            "ps_nd_log",
+            "ps_nd_log2",
+            "ps_nd_log10",
+            "ps_nd_log1p",
+            "ps_nd_sin",
+            "ps_nd_cos",
+            "ps_nd_tan",
+            "ps_nd_abs",
+            "ps_nd_sign",
+            "ps_nd_floor",
+            "ps_nd_ceil",
+            "ps_nd_trunc",
+            "ps_nd_round",
+            "ps_nd_negative",
+            "ps_nd_positive",
+            "ps_nd_square",
+            "ps_nd_asin",
+            "ps_nd_acos",
+            "ps_nd_atan",
+            "ps_nd_sinh",
+            "ps_nd_cosh",
+            "ps_nd_asinh",
+            "ps_nd_acosh",
+            "ps_nd_atanh",
+            "ps_nd_cbrt",
+            "ps_nd_exp2",
+        }:
             return self._nd_plain(symbol, values, ["ptr"])
         if symbol == "ps_nd_astype":
             return self._nd_plain(symbol, values, ["ptr", "i64"])
         if symbol in {"ps_nd_add", "ps_nd_sub", "ps_nd_mul", "ps_nd_div", "ps_nd_floordiv", "ps_nd_mod"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_maximum", "ps_nd_minimum"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_pow", "ps_nd_atan2", "ps_nd_hypot"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_ldexp", "ps_nd_nextafter", "ps_nd_gcd", "ps_nd_lcm"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_fmod", "ps_nd_fmax", "ps_nd_fmin", "ps_nd_heaviside"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_take":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_pad":
+            slot = self._nd_shape_slot(values[1:], len(values) - 1)
+            self._abi_decl(symbol, "ptr", ["ptr", "ptr"])
+            return self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"ptr {slot}"])
+        if symbol in {"ps_nd_expand_dims", "ps_nd_squeeze_axis"}:
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol == "ps_nd_tile":
+            slot = self._nd_shape_slot(values[2:], len(values) - 2)
+            self._abi_decl(symbol, "ptr", ["ptr", "i64", "ptr"])
+            return self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"i64 {values[1]}", f"ptr {slot}"])
+        if symbol in {"ps_nd_vstack", "ps_nd_hstack"}:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_concat2":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "i64"])
+        if symbol == "ps_nd_stack_flat":
+            return self._nd_plain(symbol, values, ["ptr", "ptr", "i64", "i64"])
+        if symbol == "ps_nd_split_n":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol == "ps_nd_split_indices":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_flatnonzero", "ps_nd_unique"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_vdot":
+            self._abi_decl(symbol, "ptr", ["ptr", "ptr"])
+            arr = self._call_ret("ptr", symbol, [f"ptr {values[0]}", f"ptr {values[1]}"])
+            result_type: Any = dict_to_node(expr).type
+            if result_type is not None and result_type.kind == "int":
+                self._abi_decl("ps_nd_scalar_i64", "i64", ["ptr"])
+                return self._call_ret("i64", "ps_nd_scalar_i64", [f"ptr {arr}"])
+            self._abi_decl("ps_nd_scalar", "double", ["ptr"])
+            return self._call_ret("double", "ps_nd_scalar", [f"ptr {arr}"])
+        if symbol == "ps_nd_count_nonzero":
+            self._abi_decl(symbol, "i64", ["ptr"])
+            return self._call_ret("i64", symbol, [f"ptr {values[0]}"])
+        if symbol == "ps_nd_repeat_uniform":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol == "ps_nd_repeat_counts":
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol == "ps_nd_diag":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_triu", "ps_nd_tril"}:
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_flip"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol == "ps_nd_roll":
+            return self._nd_plain(symbol, values, ["ptr", "i64"])
+        if symbol in {"ps_nd_trace", "ps_nd_trace_i64"}:
+            ret = "double" if symbol == "ps_nd_trace" else "i64"
+            self._abi_decl(symbol, ret, ["ptr", "i64"])
+            return self._call_ret(ret, symbol, [f"ptr {values[0]}", f"i64 {values[1]}"])
+        if symbol == "ps_nd_eye":
+            return self._nd_plain(symbol, values, ["i64", "i64", "i64", "i64"])
+        if symbol == "ps_nd_fill1":
+            fill = self._to_double(expr, 1, values[1])
+            self._abi_decl(symbol, "ptr", ["i64", "double"])
+            return self._call_ret("ptr", symbol, [f"i64 {values[0]}", f"double {fill}"])
+        if symbol in {
+            "ps_nd_logical_and",
+            "ps_nd_logical_or",
+            "ps_nd_logical_xor",
+            "ps_nd_bitwise_and",
+            "ps_nd_bitwise_or",
+            "ps_nd_bitwise_xor",
+            "ps_nd_left_shift",
+            "ps_nd_right_shift",
+        }:
+            return self._nd_plain(symbol, values, ["ptr", "ptr"])
+        if symbol in {"ps_nd_logical_not", "ps_nd_bitwise_not"}:
+            return self._nd_plain(symbol, values, ["ptr"])
+        if symbol in {"ps_nd_nan_to_num", "ps_nd_deg2rad", "ps_nd_rad2deg"}:
+            return self._nd_plain(symbol, values, ["ptr"])
         if symbol in {"ps_nd_eq", "ps_nd_ne", "ps_nd_lt", "ps_nd_le", "ps_nd_gt", "ps_nd_ge"}:
             return self._nd_plain(symbol, values, ["ptr", "ptr"])
         if symbol in {
@@ -119,6 +260,7 @@ class NdArrayMixin:
             "ps_nd_le_s",
             "ps_nd_gt_s",
             "ps_nd_ge_s",
+            "ps_nd_pow_s",
         }:
             return self._nd_scalar_op(expr, values, symbol)
         if symbol in {
@@ -134,6 +276,7 @@ class NdArrayMixin:
             "ps_nd_le_f",
             "ps_nd_gt_f",
             "ps_nd_ge_f",
+            "ps_nd_pow_f",
         }:
             return self._nd_scalar_op(expr, values, symbol)
         raise IRError(f"no pyscriptc_ndarray emission for {symbol}")

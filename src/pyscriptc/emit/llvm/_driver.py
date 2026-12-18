@@ -574,9 +574,19 @@ def link_binary(
     # The manifest units carry the manifest's own include dirs; the runtime
     # units keep the flags they always had, so a manifest-free build compiles
     # the runtime exactly as it did before the FFI gate.
+    # `-ffp-contract=off` pins strict IEEE evaluation in the C units
+    # (issue #2104): clang's default `fp-contract=on` fuses mul+add pairs
+    # into FMAs on hosts that have them, and the fused rounding differs
+    # from the oracle's by an ulp — the gamma family of ps_rt.c printed
+    # 1.329340388179137 for gamma(2.5) where CPython prints
+    # 1.3293403881791372. Byte-exactness is the contract, so contraction
+    # stays off even though the fused form is faster.
+    fp_flags: list[str] = ["-ffp-contract=off"]
     for source in sources:
         src = Path(source)
-        flags: list[str] = ["-O2"] + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
+        flags: list[str] = (
+            ["-O2"] + fp_flags + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
+        )
         extra_dirs: list[Path] = []
         if source in ffi_sources:
             flags.extend(ffi_include_flags)
