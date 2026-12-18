@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "urlparse, urljoin, urlunsplit, parse_qsl"
+    "urljoin, urlunsplit, parse_qsl"
   ],
   "fences": [
     "PS2001"
