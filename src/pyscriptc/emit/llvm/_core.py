@@ -26,7 +26,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._runtime import _declarations, _helpers
 from pyscriptc.errors import IRError
 from pyscriptc.tacc import tget, thas, tmerge, tset
-from pyscriptc.tirserde import dict_to_type
+from pyscriptc.tirserde import dict_to_type, node_to_dict
 
 # The runtime symbols the native handler surface lowers onto (issue #1347).
 # A program that calls one of them gets the safepoint poll in its bodies.
@@ -48,7 +48,13 @@ def _installs_signal(module: dict[str, Any]) -> bool:
             stack.extend(node)
             continue
         if not isinstance(node, dict):
-            continue
+            if isinstance(node, (str, int, float, bool)) or node is None:
+                continue
+            # A typed IR node: the walk reads its dict spelling (the
+            # serializer recurses into embedded typed children).
+            node = node_to_dict(node)
+            if not isinstance(node, dict):
+                continue
         symbol = tget(node, "symbol")
         if isinstance(symbol, str) and symbol in _SIGNAL_SYMBOLS:
             return True

@@ -821,7 +821,13 @@ def _used_names(body: list[dict[str, Any]]) -> set[str]:
             stack.extend(node)
             continue
         if not isinstance(node, dict):
-            continue
+            if isinstance(node, (str, int, float, bool)) or node is None:
+                continue
+            # A typed IR node: the walk reads its dict spelling (the
+            # serializer recurses into embedded typed children).
+            node = node_to_dict(node)
+            if not isinstance(node, dict):
+                continue
         kind = _maybe_node_kind(node)
         if kind == "name":
             names.add(_node_id(node))
