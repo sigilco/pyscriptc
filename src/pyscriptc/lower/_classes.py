@@ -3645,7 +3645,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         tset(
             inst,
             "fields",
-            [tmerge(field, {"type": self._subst(tacc(field, "type"), mapping, node)}) for field in tacc(inst, "fields")],
+            [
+                tmerge(field, {"type": self._subst(tacc(field, "type"), mapping, node)})
+                for field in tacc(inst, "fields")
+            ],
         )
         tset(
             inst,
