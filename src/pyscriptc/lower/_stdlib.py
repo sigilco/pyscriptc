@@ -2519,9 +2519,29 @@ class StdlibDispatchMixin(StdlibBindMixin):
                     if isinstance(target, ast.Name):
                         loop_vars.add(target.id)
         builtins_ok = {
-            "range", "len", "str", "int", "float", "bool", "list", "dict", "set", "tuple",
-            "enumerate", "zip", "sorted", "reversed", "min", "max", "sum", "abs", "round",
-            "isinstance", "repr", "ord", "chr",
+            "range",
+            "len",
+            "str",
+            "int",
+            "float",
+            "bool",
+            "list",
+            "dict",
+            "set",
+            "tuple",
+            "enumerate",
+            "zip",
+            "sorted",
+            "reversed",
+            "min",
+            "max",
+            "sum",
+            "abs",
+            "round",
+            "isinstance",
+            "repr",
+            "ord",
+            "chr",
         }
         for name in set(load_names):
             if name in loop_vars or name in state or name in fn_defs:

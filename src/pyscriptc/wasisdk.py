@@ -98,9 +98,7 @@ def sdk_dir() -> Path:
         digest = _sha256(tmp)
         if digest != expected:
             tmp.unlink(missing_ok=True)
-            raise IRError(
-                f"wasi-sdk from {url} has sha256 {digest}, expected {expected}; refusing to compile with it"
-            )
+            raise IRError(f"wasi-sdk from {url} has sha256 {digest}, expected {expected}; refusing to compile with it")
         tmp.replace(archive)
     # The tarball carries one top-level directory (`wasi-sdk-34.0-<suffix>`);
     # extract into a scratch dir and rename so a partial extraction never
