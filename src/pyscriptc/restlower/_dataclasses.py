@@ -32,9 +32,10 @@ import ast
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate_ast
-from pyscriptc.lower._core import _attr
+from pyscriptc.lower._core import _assign, _attr, _name
 from pyscriptc.lower._core import _show as _show_type
-from pyscriptc.lower._expr import _class_call
+from pyscriptc.lower._expr import _class_call, _list_node
+from pyscriptc.restlower._shared import _const_text, _node_type, _set_field, _t_leaf, _t_list, _type_kind
 from pyscriptc.tacc import tacc, tget, tset
 
 #: The container factories the marker names directly: the construction
@@ -200,6 +201,95 @@ def marker_type(marker: dict[str, Any]) -> dict[str, Any]:
 
     typ: dict[str, Any] = tacc(marker, "type")
     return typ
+
+
+def _install_field_class(lo: Any) -> None:
+    """Declare the `dataclasses.Field` record once per compile.
+
+    The lowered Field carries the two attributes the compile-native
+    consumers read (issue #1819): `name` and the `init` constructor
+    flag. CPython's type/default/default_factory/metadata attributes are
+    heterogeneous across the fields of one class - the type system cannot
+    spell one record shape for them, so reads of those attributes fence
+    as unknown fields, the honest subset answer.
+    """
+    if tget(lo.classes, "Field") is not None:
+        return
+    fields = [
+        {"name": "name", "type": _t_leaf("str")},
+        {"name": "init", "type": _t_leaf("bool")},
+    ]
+    tset(
+        lo.classes,
+        "Field",
+        {
+            "fields": fields,
+            "own_fields": list(fields),
+            "methods": {},
+            "method_kind": {},
+            "method_owner": {},
+            "synthetic": True,
+            "base": None,
+        },
+    )
+    lo.declared.add("Field")
+
+
+def _dataclass_fields(
+    lo: Any, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None, attr: str
+) -> dict[str, Any]:
+    """`dataclasses.fields(cls_or_instance)` (issue #1819) as the list of
+    Field records the class table already knows - a compile-time certain
+    answer, since the lowered subset fixes every class's fields statically.
+    The class argument resolves syntactically like isinstance's; an
+    instance answers through its static type, exactly CPython's rule that
+    both spellings answer the same tuple.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "dataclasses.fields expects 1 argument")
+    arg = node.args[0]
+    class_name: str | None = None
+    if isinstance(arg, ast.Name) and arg.id in lo.classes:
+        # The class object spelled as a bare name: `_isinstance_type` is
+        # not safe to probe here - it hard-fails an argument that is not a
+        # type at all, so the class spelling resolves by table membership
+        # instead.
+        class_name = arg.id
+    elif isinstance(arg, ast.Attribute):
+        dotted = _attr(arg)
+        if dotted in lo.classes:
+            class_name = dotted
+    if class_name is None:
+        # The instance spelling: CPython answers the same tuple for the
+        # class and for any of its instances, so the static type answers.
+        value = lo._expr(arg)
+        value_type = _node_type(value)
+        if _type_kind(value_type) == "class":
+            class_name = tacc(value_type, "name")
+    if class_name is None or class_name not in lo.classes:
+        lo.fail(node, "PS2001", "dataclasses.fields of a dynamic class is not lowered")
+    info = lo.classes[class_name]
+    if tget(info, "generated_init") != "dataclass":
+        lo.fail(node, "PS2001", f"dataclasses.fields: {class_name} is not a dataclass")
+    _install_field_class(lo)
+    field_type = {"kind": "class", "name": "Field"}
+    elems: list[dict[str, Any]] = []
+    for field in tacc(info, "fields"):
+        init_flag = tget(field, "init")
+        init_const = _const_text("false" if init_flag is False else "true", "bool", span)
+        name_const = _const_text(str(tacc(field, "name")), "str", span)
+        # The constructor ABI zero-fills and defers to `__init__`, which a
+        # synthetic record does not carry - so the record is allocated
+        # empty and the two fields write through the prelude, the same
+        # shape the argparse namespace construction follows.
+        holder = lo._temp("fld")
+        tset(lo.locals, holder, dict(field_type))
+        lo.prelude.append(_assign(holder, _class_call("Field", [], dict(field_type), span), span))
+        lo.prelude.append(_set_field(_name(holder, dict(field_type), span), "name", name_const, span))
+        lo.prelude.append(_set_field(_name(holder, dict(field_type), span), "init", init_const, span))
+        elems.append(_name(holder, dict(field_type), span))
+    return _list_node(elems, _t_list(dict(field_type)), span)
 
 
 def _dataclass_replace(

@@ -6,14 +6,14 @@
   "island": "runs",
   "plane": {
     "definitions": 558,
-    "native": 293,
+    "native": 294,
     "island": 0,
-    "blocked": 265
+    "blocked": 264
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 538,
+  "fences": 537,
   "definitions": 558,
-  "fenced_definitions": 250,
+  "fenced_definitions": 249,
   "top_families": [
     {
       "family": "construct-other",

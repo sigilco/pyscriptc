@@ -2273,6 +2273,8 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "inspect" and member == "isawaitable":
         return True
+    if module == "dataclasses" and member == "fields":
+        return True
     if module == "asyncio" and member in {
         "run",
         "sleep",

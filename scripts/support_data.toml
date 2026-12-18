@@ -305,7 +305,7 @@ ok = [
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nb = nd_a.tobytes()",
   "nd_m = pyscriptc_ndarray.arange(1, 7, 1).reshape([2, 3])\nn: int = nd_m.shape[0]",
   "nd_m = pyscriptc_ndarray.arange(1, 7, 1).reshape([2, 3])\nn: int = nd_m.ndim",
-  "nd_f = pyscriptc_ndarray.array(\"float64\", [1.0, 2.0, 3.0, 4.0])\ns: str = nd_f.dtype",
+  "nd_f = pyscriptc_ndarray.array(\"float64\", [1.0, 2.0, 3.0, 4.0])\ns: str = str(nd_f.dtype)",
 ]
 no = [
   ["other module members (linalg, random, fft, einsum)", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.linalg.norm(nd_a)", "PS2001"],
@@ -773,6 +773,14 @@ class D:
     b: str = "x"
 @@
 y: int = D(1).a''', '''@dataclasses.dataclass
+class D:
+    a: int
+    b: str = "x"
+@@
+names: list[str] = []
+for f in dataclasses.fields(D):
+    names.append(f.name)
+y: int = len(names)''', '''@dataclasses.dataclass
 class D:
     a: int
 @@

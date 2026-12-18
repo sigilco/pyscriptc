@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-18",
-  "commit": "2c4169f3576319faf24497ae51ea6ad1d24027d7",
+  "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-18",
-    "commit": "2c4169f3576319faf24497ae51ea6ad1d24027d7",
+    "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3422
+    "fences": 3419
   },
   "builtins": [
     {
@@ -1831,7 +1831,7 @@
         "blocked": 241
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 601,
+      "fences": 599,
       "definitions": 641,
       "fenced_definitions": 225,
       "top_families": [
@@ -1855,7 +1855,7 @@
         },
         {
           "code": "PS2001",
-          "count": 104
+          "count": 102
         },
         {
           "code": "PS1106",
@@ -2140,14 +2140,14 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 293,
+        "native": 294,
         "island": 0,
-        "blocked": 265
+        "blocked": 264
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 538,
+      "fences": 537,
       "definitions": 558,
-      "fenced_definitions": 250,
+      "fenced_definitions": 249,
       "top_families": [
         {
           "family": "construct-other",
@@ -2815,7 +2815,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 401,
+      "count": 399,
       "packages": 17
     },
     {
@@ -2851,7 +2851,7 @@
     {
       "code": "PS2003",
       "title": "call arguments not supported",
-      "count": 59,
+      "count": 58,
       "packages": 12
     },
     {
@@ -2948,12 +2948,12 @@
     },
     {
       "date": "2026-12-18",
-      "commit": "2c4169f3576319faf24497ae51ea6ad1d24027d7",
+      "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3422
+      "fences": 3419
     }
   ]
 }

@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "2c4169f3576319faf24497ae51ea6ad1d24027d7",
+  "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -1025,7 +1025,7 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "250/558",
+      "ratio": "249/558",
       "blocking": "construct-other (92), unlowered-type-name (84), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
     },
