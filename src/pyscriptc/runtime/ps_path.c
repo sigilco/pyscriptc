@@ -188,6 +188,12 @@ PsSeq *ps_path_splitext(int64_t n, const char *s) {
     return seq;
 }
 
+/* posixpath.normcase (issue #1819): CPython spells it os.fspath and nothing
+   more — the posix module never case-folds, on any platform. */
+void ps_path_normcase(int64_t n, const char *s, PsBuf *out) {
+    ps_buf_copy(out, s, n);
+}
+
 void ps_path_norm(int64_t n, const char *s, PsBuf *out) {
     int absolute = ps_abs(n, s);
     int64_t parts_at[64];

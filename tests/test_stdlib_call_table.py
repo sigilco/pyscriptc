@@ -234,6 +234,7 @@ PROBES: list[Probe] = [
     # pathlib, posixpath, stat, fnmatch
     _p("pathlib", "Path.cwd", "paths", "print(Path.cwd().is_absolute())"),
     _p("pathlib", "Path.home", "paths", "print(Path.home().is_absolute())"),
+    _p("posixpath", "normcase", "paths", "print(os.path.normcase('/A/b.txt'))"),
     _p("posixpath", "basename", "paths", "print(os.path.basename('/a/b.txt'))"),
     _p("posixpath", "dirname", "paths", "print(os.path.dirname('/a/b.txt'))"),
     _p("posixpath", "split", "paths", "print(len(os.path.split('/a/b.txt')))"),
