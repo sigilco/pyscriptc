@@ -1503,7 +1503,8 @@ def _call_str(node: dict[str, Any], key: str, default: str = "") -> str:
 
     if isinstance(node, dict):
         return tget(node, key, default)
-    return default
+    value = tget(node, key, default)
+    return value if isinstance(value, str) else default
 
 
 def _call_type(node: dict[str, Any], key: str) -> dict[str, Any]:
@@ -1513,11 +1514,10 @@ def _call_type(node: dict[str, Any], key: str) -> dict[str, Any]:
     consumer converts it through `dict_to_type` — so the shared `_NONE`
     spelling is safe."""
 
-    if isinstance(node, dict):
-        if thas(node, key):
-            typ: dict[str, Any] = tacc(node, key)
-            if typ:
-                return typ
+    if thas(node, key):
+        typ: dict[str, Any] = tacc(node, key)
+        if typ:
+            return node_to_dict(typ) if not isinstance(typ, dict) else typ
     return _NONE
 
 

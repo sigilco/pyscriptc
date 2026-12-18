@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-from pyscriptc.tirserde import node_to_dict
 import os
 import subprocess
 import sys
@@ -15,7 +14,7 @@ from pyscriptc.coro import EXC, STATE, STOP, YIELD_MARKER
 from pyscriptc.ir import validate_module
 from pyscriptc.lower import lower_source
 from pyscriptc.package import lower_directory
-from pyscriptc.tirserde import dict_to_type
+from pyscriptc.tirserde import dict_to_type, node_to_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}

@@ -2040,7 +2040,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         """
         typ = tacc(arg, "type")
         elem = tget(typ, "elem")
-        if not isinstance(elem, dict):
+        if not isinstance(elem, dict) and not hasattr(elem, "kind"):
             return None
         res = self._temp("optprint")
         tset(self.locals, res, {"kind": "str"})
