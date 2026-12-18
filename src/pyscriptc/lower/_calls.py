@@ -318,6 +318,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
                 if folded is not None:
                     return folded
+            if name in {"int", "float"} and len(args) == 1 and tget(tacc(args[0], "type"), "island"):
+                # float(island_scalar): the island holds the number (a numpy
+                # scalar is the shape that matters), so the conversion is
+                # the unmarshal into the annotated type - the value crosses
+                # the boundary once, as every island scalar read does.
+                return self._island_unmarshal(args[0], _t_leaf(name), span, node)
             spec = builtin_spec(name, [tacc(arg, "type") for arg in args])
             if spec is None and name == "str" and len(args) == 1 and tget(tacc(args[0], "type"), "optional"):
                 # str(next(it, None)): unbox the tagged optional, print

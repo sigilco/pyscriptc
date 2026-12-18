@@ -22,6 +22,7 @@ from pyscriptc.lower._core import (
     _assign,
     _attr,
     _const_bool,
+    _const_none,
     _const_str,
     _dotted,
     _is_none_expr,
@@ -268,6 +269,23 @@ class MiscEmitMixin:
             slc = target.slice
             container = self._expr(target.value)
             kind = _node_type_kind(container)
+            if tget(tacc(container, "type"), "island"):
+                # `arr[a:b] = v` on an island object: the slice object builds
+                # island-side and the write rides operator.setitem.
+                def slice_bound(expr: ast.expr | None) -> dict[str, Any]:
+                    if expr is None:
+                        return _const_none(span)
+                    return self._expr(expr)
+
+                start_arg = slice_bound(slc.lower)
+                stop_arg = slice_bound(slc.upper)
+                step_arg = slice_bound(slc.step)
+                fill_value = self._expr(stmt.value)
+                for arg in (start_arg, stop_arg, step_arg, fill_value):
+                    self._island_check_arg(stmt, arg)
+                slice_obj = self._island_module_invoke(stmt, "builtins", "slice", [start_arg, stop_arg, step_arg], span)
+                call = self._island_operator_invoke(stmt, "setitem", [container, slice_obj, fill_value], span)
+                return _expr_node(call, span)
             if kind == "list" and tget(tacc(container, "type"), "set"):
                 self.fail(target, "PS2002", "a set has no item assignment")
             if kind != "list":
@@ -336,6 +354,15 @@ class MiscEmitMixin:
         if kind == "dict" and self._tuple_key_ok(tacc(tacc(container, "type"), "key")):
             index_expect = tacc(tacc(container, "type"), "key")
         index = self._expr(target.slice, index_expect)
+        if tget(tacc(container, "type"), "island"):
+            # `arr[i] = v` on an island object: operator.setitem island-side
+            # reproduces PyObject_SetItem exactly - numpy's casting rules,
+            # mask writes, everything.
+            value = self._expr(stmt.value)
+            self._island_check_arg(stmt, index)
+            self._island_check_arg(stmt, value)
+            call = self._island_operator_invoke(stmt, "setitem", [container, index, value], span)
+            return _expr_node(call, span)
         if _nd_is_ndarray(tacc(container, "type")):
             # `a[i] = v` on an ndarray (issue #496): the element write. The
             # runtime converts the value to the array's dtype.

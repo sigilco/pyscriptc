@@ -79,6 +79,23 @@ class ExprCompareMixin:
             right = self._empty_display_like(node.comparators[0], left, span) or self._expr(
                 node.comparators[0], right_expect
             )
+        if left["type"].get("island") or right["type"].get("island"):
+            # An island operand (numpy arrays the showcase): the comparison
+            # runs island-side through the operator module, reproducing
+            # CPython dispatch exactly - elementwise array answers included.
+            fname = {
+                "<": "lt",
+                "<=": "le",
+                "==": "eq",
+                "!=": "ne",
+                ">": "gt",
+                ">=": "ge",
+            }.get(op)
+            if fname is None:
+                self.fail(node, "PS2004", f"{op} on island objects is not lowered")
+            self._island_check_arg(node, left)
+            self._island_check_arg(node, right)
+            return self._island_operator_invoke(node, fname, [left, right], span)
         return self._compare_values(node, op, left, right, span)
 
     def _empty_display_like(
