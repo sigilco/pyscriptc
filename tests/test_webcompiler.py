@@ -82,7 +82,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # one further module.
     # tacc.py (#2156) is the typed-or-dict IR access layer: the typed-HIR
     # migration's kernel machinery, reviewed as one further module.
-    assert len(payload["modules"]) <= 125  # the compat layer added _runtime_model and its annotations
+    # restlower/_inspect.py (#2196) is the inspect.isawaitable static fold:
+    # lowering machinery, reviewed as one further module.
+    assert len(payload["modules"]) <= 126  # the compat layer added _runtime_model and its annotations
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:

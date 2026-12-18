@@ -582,10 +582,16 @@ def test_island_floor_seed_imports_its_sibling(tmp_path: Path) -> None:
     binary, comp = _compile(tmp_path, prog)
     assert comp.returncode == 0, comp.stderr
     llvm = (binary.parent / f"{binary.name}.ll").read_text(encoding="utf-8")
-    # `leaf` finishes before `mid`, so its seed runs first.
-    leaf_pos = llvm.index("ps.fmt.island.mod.leaf")
-    mid_pos = llvm.index("ps.fmt.island.mod.mid")
-    assert leaf_pos < mid_pos
+    # `leaf` finishes before `mid`, so its seed runs first. The positions are
+    # the mod_seed call sites: the format constants hoist in their own order
+    # and the invoke trampolines reference the same symbols, so neither the
+    # constant nor the bare name positions say anything about seed order.
+    import re as _re
+
+    seed_order = [
+        m.group(1) for m in _re.finditer(r"call void @ps_island_mod_seed\([^\n]*?@ps\.fmt\.island\.mod\.(\w+)", llvm)
+    ]
+    assert seed_order.index("leaf") < seed_order.index("mid")
     got = subprocess.run([str(binary)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
     want = subprocess.run([sys.executable, str(prog)], capture_output=True, text=True, timeout=60, cwd=tmp_path)
     assert (got.returncode, got.stdout) == (want.returncode, want.stdout)

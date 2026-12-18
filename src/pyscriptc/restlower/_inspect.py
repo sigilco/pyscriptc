@@ -10,6 +10,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc.reflection import inspect_note
 from pyscriptc.restlower._shared import (
     _const_text,
     _node_type,
@@ -21,6 +22,13 @@ from pyscriptc.tacc import tacc, tget
 def _inspect_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any, attr: str) -> dict[str, Any]:
     if attr == "isawaitable":
         return _isawaitable_fold(lo, node, span)
+    # The reflection members keep their family note when the module routes
+    # through here: the note names the mechanism and the typed idiom, which
+    # the generic subset message does not, and the coverage grouping reads
+    # the family from the message text.
+    note = inspect_note(attr)
+    if note is not None:
+        lo.fail(node, "PS2001", note)
     lo.fail(node, "PS2001", f"inspect.{attr} is not in the lowered subset of inspect")
     raise AssertionError("unreachable")
 
