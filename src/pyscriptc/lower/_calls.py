@@ -193,6 +193,16 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             copied_t = tacc(copied_src, "type")
             if _type_kind(copied_t) == "dict":
                 return self._abi_call("builtins", "dict", [copied_src], copied_t, "ps_copy_map", span)
+        if name == "dict" and not node.args and node.keywords and all(kw.arg is not None for kw in node.keywords):
+            # dict(k=v, ...): the keyword constructor is exactly the dict
+            # display {"k": v} - string keys in written order, one entry per
+            # keyword - so the lowering is the display itself, the dynval
+            # boxing and the expect-driven value type included.
+            display = ast.Dict(
+                keys=[ast.Constant(value=kw.arg) for kw in node.keywords],
+                values=[kw.value for kw in node.keywords],
+            )
+            return self._dict(display, span, expect)
         if name == "list":
             return self._list_call(node, span, expect)
         if name == "hash" and not node.keywords and len(node.args) == 1:
