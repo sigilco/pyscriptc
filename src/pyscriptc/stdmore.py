@@ -2293,6 +2293,8 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "posixpath" and member == "join":
         return True
+    if module == "dataclasses" and member == "replace":
+        return True
     if module == "os" and member in {"pipe", "dup", "dup2"}:
         return True
     if module == "pathlib" and member == "Path":
