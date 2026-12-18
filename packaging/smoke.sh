@@ -93,8 +93,29 @@ if ! (cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" ./$pyscriptc_name
   cat "$work/explain.out" >&2
   echo "--- explain stderr ---" >&2
   cat "$work/explain.err" >&2
-  echo "--- env passed to the binary ---" >&2
-  (cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" env) >&2 || true
+  if [ "$os" = windows ]; then
+    # The windows leg iterates blind through CI, one environment hypothesis
+    # per 40-minute rehearsal round-trip. On failure, probe every plausible
+    # environment shape in ONE run and report the exit codes and output
+    # heads: which shape (if any) the binary actually starts under answers
+    # in a single rehearsal what a guess-per-round answers in five.
+    probe() {
+      local label="$1"; shift
+      local rc=0
+      : >"$work/probe.out"; : >"$work/probe.err"
+      (cd "$work/run" && "$@" >"$work/probe.out" 2>"$work/probe.err") || rc=$?
+      echo "--- probe $label: rc=$rc" >&2
+      sed 's/^/  out: /' "$work/probe.out" | head -4 >&2
+      sed 's/^/  err: /' "$work/probe.err" | head -4 >&2
+    }
+    echo "=== windows environment probe matrix ===" >&2
+    probe inherited ./$pyscriptc_name explain PS2002
+    probe msys-minimal env -i PATH="$PATH" HOME="$work" ./$pyscriptc_name explain PS2002
+    probe msys-path-win-home env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name explain PS2002
+    probe win-path-win-home env -i PATH="$binpath" "${homeenv[@]}" ./$pyscriptc_name explain PS2002
+    probe no-path-win-home env -i "${homeenv[@]}" ./$pyscriptc_name explain PS2002
+    probe bare env -i ./$pyscriptc_name explain PS2002
+  fi
   fail "binary did not start (explain PS2002 failed)"
 fi
 

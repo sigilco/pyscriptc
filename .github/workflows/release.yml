@@ -198,6 +198,15 @@ jobs:
           uv sync --group packaging
           packaging/build.sh
 
+      # Upload before the smoke, not after: a failing smoke is exactly when
+      # the binary is worth having (local reproduction, disassembly), and a
+      # passing smoke uploads the same bytes a moment later.
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ${{ matrix.target }}
+          path: packaging/dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
       - name: Smoke (full)
         if: matrix.platform == 'unix'
         shell: bash
@@ -225,12 +234,6 @@ jobs:
         env:
           PYSC_INTERNAL: "1"
         run: packaging/smoke.sh "packaging/dist/${{ matrix.artifact }}"
-
-      - uses: actions/upload-artifact@v6
-        with:
-          name: ${{ matrix.target }}
-          path: packaging/dist/${{ matrix.artifact }}
-          if-no-files-found: error
 
   # The pinned CPython runtime packs for --embed-python=bundle (issue #657).
   # One job per locked platform, from packaging/runtime.lock.toml. The pack
