@@ -298,6 +298,8 @@ ok = [
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = nd_a[nd_a > 1]",
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd_a[0] = 5",
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.concatenate([nd_a, nd_a])",
+  "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.dot(nd_a, nd_a)",
+  "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = nd_a.argsort()",
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.stack([nd_a, nd_a])",
   "nd_f = pyscriptc_ndarray.array(\"float64\", [1.0, 2.0, 3.0, 4.0])\nys_f = nd_f.tolist()",
   "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nb = nd_a.tobytes()",
@@ -306,8 +308,8 @@ ok = [
   "nd_f = pyscriptc_ndarray.array(\"float64\", [1.0, 2.0, 3.0, 4.0])\ns: str = nd_f.dtype",
 ]
 no = [
-  ["other module members (dot, linalg, random, fft, einsum)", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.dot(nd_a, nd_a)", "PS2001"],
-  ["other methods (argsort, clip, cumsum, fill)", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = nd_a.argsort()", "PS2001"],
+  ["other module members (linalg, random, fft, einsum)", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = pyscriptc_ndarray.linalg.norm(nd_a)", "PS2001"],
+  ["other methods (clip, cumsum, fill)", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = nd_a.clip(1, 3)", "PS2001"],
   ["dtype outside the four", 'nd = pyscriptc_ndarray.zeros([2], dtype="int16")', "PS2003"],
   ["negative slice step", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd: pyscriptc_ndarray.ndarray = nd_a[::-1]", "PS2001"],
   ["an axis on a one-dimensional array", "nd_a = pyscriptc_ndarray.array(\"int64\", [1, 2, 3, 4])\nnd = nd_a.argmax(axis=0)", "PS2003"],

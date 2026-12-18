@@ -2,7 +2,7 @@
   "name": "iniconfig",
   "version": "2.3.1",
   "status": "🟡",
-  "ratio": "2/34",
-  "blocking": "optional-types (2)",
-  "codes": "PS1102"
+  "ratio": "3/34",
+  "blocking": "construct-other (3), optional-types (2), annotation-other (1)",
+  "codes": "PS2002, PS1102, PS1001"
 }
