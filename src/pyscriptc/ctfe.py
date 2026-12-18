@@ -40,6 +40,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc._irnode import IrNode
 from pyscriptc.tacc import tget, tset
 
 #: The no-fold sentinel. A distinct object rather than None because None
@@ -59,7 +60,7 @@ def _in_i64(value: int) -> bool:
 
 
 def _node_kind(node: Any) -> str:
-    if not isinstance(node, dict):
+    if not isinstance(node, (dict, IrNode)):
         return ""
     kind = tget(node, "kind")
     return kind if isinstance(kind, str) else ""
@@ -78,7 +79,7 @@ def const_value(node: dict[str, Any]) -> Any:
     if _node_kind(node) != "const":
         return MISSING
     typ = tget(node, "type")
-    if not isinstance(typ, dict):
+    if not isinstance(typ, dict) and not hasattr(typ, "kind"):
         return MISSING
     kind = tget(typ, "kind")
     value = tget(node, "value")
@@ -750,7 +751,7 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
     mutation semantics need.
     """
 
-    if node is None or not isinstance(node, dict):
+    if node is None or not isinstance(node, (dict, IrNode)):
         return MISSING
     kind = _node_kind(node)
     if kind == "name":
