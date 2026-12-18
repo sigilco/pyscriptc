@@ -26,6 +26,7 @@ from pyscriptc.ir import IR_VERSION, SUBSET
 from pyscriptc.lower import lower_file
 from pyscriptc.package import _discover, _skip_note, _skip_reason, lower_directory
 from pyscriptc.reflection import mechanism_of, routes_to_island
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 SCHEMA_VERSION = 3
 
@@ -112,7 +113,7 @@ def hint_for(family: str, message: str) -> str:
         return known
     if family.startswith("stdlib:"):
         return f"Use a lowered attribute of {family.split(':', 1)[1]}, or hand-write the logic."
-    return _HINTS["construct-other"]
+    return tacc(_HINTS, "construct-other")
 
 
 def is_derived(family: str) -> bool:
@@ -157,9 +158,9 @@ def _innermost(defs: list[_Def], line: int) -> _Def | None:
 def _read(path: str, cache: dict[str, str | None]) -> str | None:
     if path not in cache:
         try:
-            cache[path] = Path(path).read_text(encoding="utf-8")
+            tset(cache, path, Path(path).read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError):
-            cache[path] = None
+            tset(cache, path, None)
     return cache[path]
 
 
@@ -231,11 +232,11 @@ def capabilities(module: dict[str, Any], files: list[str]) -> dict[str, Any]:
         for name in owned:
             inside = owned[name]
             if any(routes_to_island(_opt_str(fence, "message")) for fence in inside):
-                buckets[CAP_ISLAND] += 1
+                tset(buckets, CAP_ISLAND, tacc(buckets, CAP_ISLAND) + (1))
             elif inside:
-                buckets[CAP_FENCED] += 1
+                tset(buckets, CAP_FENCED, tacc(buckets, CAP_FENCED) + (1))
             else:
-                buckets[CAP_NATIVE] += 1
+                tset(buckets, CAP_NATIVE, tacc(buckets, CAP_NATIVE) + (1))
         codes = {_opt_str(fence, "code") for fence in local}
         mechanisms: set[str] = set()
         for fence in local:
@@ -247,36 +248,36 @@ def capabilities(module: dict[str, Any], files: list[str]) -> dict[str, Any]:
         all_codes |= codes
         all_mechanisms |= mechanisms
         entry: dict[str, Any] = {}
-        entry["file"] = path
-        entry["definitions"] = len(defs)
-        entry["native"] = buckets[CAP_NATIVE]
-        entry["fenced"] = buckets[CAP_FENCED]
-        entry["island"] = buckets[CAP_ISLAND]
-        entry["moduleFences"] = module_fences
-        entry["fences"] = len(local)
-        entry["codes"] = sorted(code_list)
-        entry["mechanisms"] = sorted(mechanism_list)
+        tset(entry, "file", path)
+        tset(entry, "definitions", len(defs))
+        tset(entry, "native", buckets[CAP_NATIVE])
+        tset(entry, "fenced", buckets[CAP_FENCED])
+        tset(entry, "island", buckets[CAP_ISLAND])
+        tset(entry, "moduleFences", module_fences)
+        tset(entry, "fences", len(local))
+        tset(entry, "codes", sorted(code_list))
+        tset(entry, "mechanisms", sorted(mechanism_list))
         by_file.append(entry)
-        totals["files"] += 1
+        tset(totals, "files", tacc(totals, "files") + (1))
         for key in ("definitions", "native", "fenced", "island", "moduleFences", "fences"):
             value: int = entry[key]
-            totals[key] += value
+            tset(totals, key, tacc(totals, key) + (value))
     totals_out: dict[str, Any] = {}
     for key in totals:
-        totals_out[key] = totals[key]
+        tset(totals_out, key, totals[key])
     all_codes_list: list[str] = [c for c in all_codes]
     all_mechanisms_list: list[str] = [m for m in all_mechanisms]
-    totals_out["codes"] = sorted(all_codes_list)
-    totals_out["mechanisms"] = sorted(all_mechanisms_list)
+    tset(totals_out, "codes", sorted(all_codes_list))
+    tset(totals_out, "mechanisms", sorted(all_mechanisms_list))
     result: dict[str, Any] = {}
-    result["byFile"] = by_file
-    result["totals"] = totals_out
+    tset(result, "byFile", by_file)
+    tset(result, "totals", totals_out)
     return result
 
 
 def _definition_capability(entries: list[dict[str, Any]], indexes: list[int]) -> str:
     inside = [entries[index] for index in indexes]
-    if any(routes_to_island(entry["message"]) for entry in inside):
+    if any(routes_to_island(tacc(entry, "message")) for entry in inside):
         return CAP_ISLAND
     if inside:
         return CAP_FENCED
@@ -350,7 +351,7 @@ def _lower(
         module, _ = lower_directory(
             target, bridge=bridge, ffi=ffi, config=config, exclude=exclude, unit_failures=unit_failures
         )
-        failed_paths = {item["file"] for item in unit_failures}
+        failed_paths = {tacc(item, "file") for item in unit_failures}
         resolved = target.resolve()
         units, skipped = _discover(target, exclude=exclude)
         files = [str(path) for _, path, _ in units if str(path) not in failed_paths]
@@ -363,7 +364,7 @@ def _lower(
             for relative in skipped
         ]
         failures.extend(unit_failures)
-        failures.sort(key=lambda item: item["file"])
+        failures.sort(key=lambda item: tacc(item, "file"))
         return module, files, failures, skipped_files
     if target.is_file():
         if bridge is not None and not hasattr(bridge, "inferred_type"):
@@ -394,7 +395,7 @@ def _policy_entries(target: Path) -> dict[str, dict[str, Any]]:
         if lane != "island":
             continue
         key = "*" if name == "*" else name.lower()
-        entries[key] = {"distribution": "", "lane": "island", "hint": hint, "policy": name}
+        tset(entries, key, {"distribution": "", "lane": "island", "hint": hint, "policy": name})
     return entries
 
 
@@ -429,22 +430,26 @@ def _wheel_map(report: dict[str, Any]) -> dict[str, dict[str, Any]]:
     from pyscriptc.deps import UNKNOWN_IMPORT_NAMES
 
     mapping: dict[str, dict[str, Any]] = {}
-    packages: list[dict[str, Any]] = report["packages"]
+    packages: list[dict[str, Any]] = tacc(report, "packages")
     for package in packages:
-        dist_name: str = package["name"]
+        dist_name: str = tacc(package, "name")
         module = str(dist_name).lower().replace("-", "_").replace(".", "_")
         names: list[str] = []
-        if "import_names" in package:
-            names = package["import_names"]
-        lane_name: str = package["lane"]
-        hint_text: str = package["hint"]
+        if thas(package, "import_names"):
+            names = tacc(package, "import_names")
+        lane_name: str = tacc(package, "lane")
+        hint_text: str = tacc(package, "hint")
         if not names:
-            mapping[module] = {
-                "distribution": dist_name,
-                "lane": lane_name,
-                "hint": hint_text,
-                "importNames": UNKNOWN_IMPORT_NAMES,
-            }
+            tset(
+                mapping,
+                module,
+                {
+                    "distribution": dist_name,
+                    "lane": lane_name,
+                    "hint": hint_text,
+                    "importNames": UNKNOWN_IMPORT_NAMES,
+                },
+            )
             continue
         for name in names:
             mapping[name.lower()] = {
@@ -478,8 +483,8 @@ def build_report(
     total_defs: dict[str, int] = {}
     for path in files:
         defs = _parse_defs(path, sources)
-        trees[path] = defs
-        total_defs[path] = len(defs)
+        tset(trees, path, defs)
+        tset(total_defs, path, len(defs))
 
     seen: set[tuple[Any, ...]] = set()
     entries: list[dict[str, Any]] = []
@@ -569,19 +574,25 @@ def build_report(
                 )
             )
     for entry in entries:
-        ekey = (entry["code"], entry["file"], entry["line"], entry["col"], entry["message"])
+        ekey = (
+            tacc(entry, "code"),
+            tacc(entry, "file"),
+            tacc(entry, "line"),
+            tacc(entry, "col"),
+            tacc(entry, "message"),
+        )
         if ekey in consequence_keys:
-            entry["derived"] = True
+            tset(entry, "derived", True)
 
     by_def: dict[tuple[str, str], list[int]] = defaultdict(list)
     for index, entry in enumerate(entries):
-        if entry["definition"] is not None:
-            by_def[(entry["file"], entry["definition"])].append(index)
+        if tacc(entry, "definition") is not None:
+            by_def[(tacc(entry, "file"), tacc(entry, "definition"))].append(index)
     definitions: list[dict[str, Any]] = []
     for (path, name), indexes in sorted(by_def.items()):
         owner = next(d for d in trees[path] if d.name == name)
         # A fence between the def line and the first body line sits in the signature or header.
-        header = any(entries[i]["line"] < owner.body_line for i in indexes)
+        header = any(tacc(entries[i], "line") < owner.body_line for i in indexes)
         definitions.append(
             {
                 "file": path,
@@ -594,7 +605,7 @@ def build_report(
                 "capability": _definition_capability(entries, indexes),
             }
         )
-    module_fences = [i for i, e in enumerate(entries) if e["definition"] is None]
+    module_fences = [i for i, e in enumerate(entries) if tacc(e, "definition") is None]
 
     return {
         "schemaVersion": SCHEMA_VERSION,
@@ -622,7 +633,7 @@ def _island_notes(module: dict[str, Any]) -> list[dict[str, Any]]:
     """
 
     notes: list[dict[str, Any]] = []
-    for text in module.get("_notes", []) or []:
+    for text in tget(module, "_notes", []) or []:
         raw: str = str(text)
         match = re.search(r"note: PS2002 \(([^)]+)\):", raw)
         if match is None:
@@ -641,9 +652,9 @@ def _annotate(entry: dict[str, Any], known: dict[str, dict[str, str]]) -> dict[s
     and lists the claimants.
     """
 
-    message: str = entry["message"]
-    entry_code: str = entry["code"]
-    if entry_code != "PS2002" or "is not in the closed import table" not in message:
+    message: str = tacc(entry, "message")
+    entry_code: str = tacc(entry, "code")
+    if entry_code != "PS2002" or not thas(message, "is not in the closed import table"):
         return entry
     for name in message.split():
         candidate = name
@@ -657,29 +668,29 @@ def _annotate(entry: dict[str, Any], known: dict[str, dict[str, str]]) -> dict[s
         if found is None:
             found = known.get(candidate.split(".", 1)[0].lower())
         if found is None:
-            found = known.get("*")
+            found = tget(known, "*")
         if found is None:
             continue
-        entry["dependency"] = found
+        tset(entry, "dependency", found)
         where: str = ""
-        if found.get("policy") is not None:
-            policy_name: str = found["policy"]
+        if tget(found, "policy") is not None:
+            policy_name: str = tacc(found, "policy")
             where = (
                 f" ({candidate} is on the island lane ({REQUIRES_LIBPYTHON}); "
                 f"the per-import policy {policy_name!r} routes it and the binary links the host interpreter)"
             )
         else:
-            dist_name: str = found["distribution"]
-            lane_name: str = found["lane"]
-            hint_text: str = found["hint"]
+            dist_name: str = tacc(found, "distribution")
+            lane_name: str = tacc(found, "lane")
+            hint_text: str = tacc(found, "hint")
             where = f" ({dist_name} provides {candidate}, on the {lane_name} lane: {hint_text})"
-        ambiguous: str | None = found.get("ambiguous")
+        ambiguous: str | None = tget(found, "ambiguous")
         if ambiguous:
             where = f" ({candidate} is claimed by more than one locked distribution: {ambiguous})"
-        entry["message"] = message + where
-        frame_text: str = entry["frame"]
-        new_message: str = entry["message"]
-        entry["frame"] = frame_text.replace(message, new_message)
+        tset(entry, "message", message + where)
+        frame_text: str = tacc(entry, "frame")
+        new_message: str = tacc(entry, "message")
+        tset(entry, "frame", frame_text.replace(message, new_message))
         break
     return entry
 
@@ -697,8 +708,8 @@ def _island_imports(target: Path, known: dict[str, dict[str, Any]]) -> list[str]
     own = target.name if target.is_dir() else ""
     found: list[str] = []
     for site in collect_imports(target):
-        name: str = site["name"]
-        level: int = site["level"]
+        name: str = tacc(site, "name")
+        level: int = tacc(site, "level")
         if not name or level > 0 or name.split(".", 1)[0] == own:
             continue
         root: str = name.split(".", 1)[0]
@@ -706,10 +717,10 @@ def _island_imports(target: Path, known: dict[str, dict[str, Any]]) -> list[str]
         if entry is None:
             entry = known.get(root.lower())
         if entry is None:
-            entry = known.get("*")
+            entry = tget(known, "*")
         if entry is None:
             continue
-        lane_value: str = entry["lane"]
+        lane_value: str = tacc(entry, "lane")
         if lane_value != "island":
             continue
         if name not in found:
@@ -731,12 +742,12 @@ def _class_base_census(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
     spellings: dict[str, set[str]] = {}
     total = 0
     for entry in entries:
-        kind = entry.get("baseKind")
+        kind = tget(entry, "baseKind")
         if not kind:
             continue
         total += 1
-        counts[kind] = counts.get(kind, 0) + 1
-        expression = entry.get("baseExpression") or ""
+        tset(counts, kind, counts.get(kind, 0) + 1)
+        expression = tget(entry, "baseExpression") or ""
         bucket = spellings.setdefault(kind, set())
         if expression:
             bucket.add(expression)
@@ -745,7 +756,7 @@ def _class_base_census(entries: list[dict[str, Any]]) -> dict[str, dict[str, Any
         count = counts.get(kind, 0)
         if not count:
             continue
-        rows[kind] = {"fences": count, "bases": sorted(spellings.get(kind) or set())}
+        tset(rows, kind, {"fences": count, "bases": sorted(spellings.get(kind) or set())})
     return rows
 
 
@@ -762,11 +773,11 @@ def _summary(
     code_counts: dict[str, int] = {}
     root_fences = 0
     for e in entries:
-        family: str = e["family"]
-        code: str = e["code"]
-        entry_derived: bool = e["derived"]
-        fences_by_family[family] = fences_by_family.get(family, 0) + 1
-        code_counts[code] = code_counts.get(code, 0) + 1
+        family: str = tacc(e, "family")
+        code: str = tacc(e, "code")
+        entry_derived: bool = tacc(e, "derived")
+        tset(fences_by_family, family, fences_by_family.get(family, 0) + 1)
+        tset(code_counts, code, code_counts.get(code, 0) + 1)
         if not entry_derived:
             root_fences += 1
     total_definitions = sum(total_defs.values())
@@ -774,7 +785,7 @@ def _summary(
     sorted_codes: list[str] = sorted([c for c in code_counts])
     by_code: dict[str, int] = {}
     for code in sorted_codes:
-        by_code[code] = code_counts[code]
+        tset(by_code, code, code_counts[code])
     family_rows: list[tuple[str, int]] = []
     for family in fences_by_family:
         family_rows.append((family, fences_by_family[family]))
@@ -793,44 +804,44 @@ def _summary(
                 right_family: str = right_row[0]
                 swap_rows = left_family > right_family
             if swap_rows:
-                family_rows[j] = right_row
+                tset(family_rows, j, right_row)
                 family_rows[j + 1] = left_row
     by_family: dict[str, Any] = {}
     for family, count in family_rows:
-        by_family[family] = _family_capability(count, family)
+        tset(by_family, family, _family_capability(count, family))
     result: dict[str, Any] = {}
-    result["files"] = len(files)
-    result["filesFailed"] = len(failed_files)
-    result["filesSkipped"] = len(skipped_files)
-    result["definitions"] = total_definitions
-    result["nativeDefinitions"] = max(0, total_definitions - fenced_definitions)
-    result["fencedDefinitions"] = fenced_definitions
-    result["fences"] = len(entries)
-    result["rootFences"] = root_fences
-    result["requiresLibpython"] = bool(island_imports)
-    result["islandImports"] = island_imports
-    result["byCode"] = by_code
-    result["byFamily"] = by_family
+    tset(result, "files", len(files))
+    tset(result, "filesFailed", len(failed_files))
+    tset(result, "filesSkipped", len(skipped_files))
+    tset(result, "definitions", total_definitions)
+    tset(result, "nativeDefinitions", max(0, total_definitions - fenced_definitions))
+    tset(result, "fencedDefinitions", fenced_definitions)
+    tset(result, "fences", len(entries))
+    tset(result, "rootFences", root_fences)
+    tset(result, "requiresLibpython", bool(island_imports))
+    tset(result, "islandImports", island_imports)
+    tset(result, "byCode", by_code)
+    tset(result, "byFamily", by_family)
     census = _class_base_census(entries)
-    result["classBaseTotal"] = sum(row["fences"] for row in census.values())
-    result["classBases"] = census
+    tset(result, "classBaseTotal", sum(tacc(row, "fences") for row in census.values()))
+    tset(result, "classBases", census)
     return result
 
 
 def _family_capability(count: int, family: str) -> dict[str, Any]:
     row: dict[str, Any] = {}
-    row["fences"] = count
-    row["derived"] = is_derived(family)
+    tset(row, "fences", count)
+    tset(row, "derived", is_derived(family))
     return row
 
 
 def _chain_row_less(left: dict[str, Any], right: dict[str, Any]) -> bool:
-    left_unblocked: int = left["definitionsUnblocked"]
-    right_unblocked: int = right["definitionsUnblocked"]
-    left_fences: int = left["fences"]
-    right_fences: int = right["fences"]
-    left_family: str = left["family"]
-    right_family: str = right["family"]
+    left_unblocked: int = tacc(left, "definitionsUnblocked")
+    right_unblocked: int = tacc(right, "definitionsUnblocked")
+    left_fences: int = tacc(left, "fences")
+    right_fences: int = tacc(right, "fences")
+    left_family: str = tacc(left, "family")
+    right_family: str = tacc(right, "family")
     if left_unblocked != right_unblocked:
         return left_unblocked < right_unblocked
     if left_fences != right_fences:
@@ -840,10 +851,10 @@ def _chain_row_less(left: dict[str, Any], right: dict[str, Any]) -> bool:
 
 def _chain_row(family: str, fence_count: int, unblocked: int, left: int) -> dict[str, Any]:
     row: dict[str, Any] = {}
-    row["family"] = family
-    row["fences"] = fence_count
-    row["definitionsUnblocked"] = unblocked
-    row["rootFencesLeft"] = left
+    tset(row, "family", family)
+    tset(row, "fences", fence_count)
+    tset(row, "definitionsUnblocked", unblocked)
+    tset(row, "rootFencesLeft", left)
     return row
 
 
@@ -852,21 +863,21 @@ def _chain(entries: list[dict[str, Any]], definitions: list[dict[str, Any]]) -> 
     root_total = 0
     root_by_family: dict[str, int] = {}
     for e in entries:
-        entry_derived: bool = e["derived"]
+        entry_derived: bool = tacc(e, "derived")
         if entry_derived:
             continue
         root_total += 1
-        family: str = e["family"]
-        root_by_family[family] = root_by_family.get(family, 0) + 1
+        family: str = tacc(e, "family")
+        tset(root_by_family, family, root_by_family.get(family, 0) + 1)
     alone: Counter[str] = Counter()
     for definition in definitions:
         families: set[str] = set()
-        def_fences: list[int] = definition["fences"]
+        def_fences: list[int] = tacc(definition, "fences")
         for i in def_fences:
             fence_entry: dict[str, Any] = entries[i]
-            fence_derived: bool = fence_entry["derived"]
+            fence_derived: bool = tacc(fence_entry, "derived")
             if not fence_derived:
-                fence_family: str = fence_entry["family"]
+                fence_family: str = tacc(fence_entry, "family")
                 families.add(fence_family)
         if len(families) == 1:
             alone[next(iter(families))] += 1
@@ -878,57 +889,57 @@ def _chain(entries: list[dict[str, Any]], definitions: list[dict[str, Any]]) -> 
         for j in range(chain_count - 1 - i):
             if _chain_row_less(chain[j], chain[j + 1]):
                 tmp_row: dict[str, Any] = chain[j]
-                chain[j] = chain[j + 1]
+                tset(chain, j, chain[j + 1])
                 chain[j + 1] = tmp_row
     return chain
 
 
 def render_text(report: dict[str, Any]) -> str:
-    summary: dict[str, Any] = report["summary"]
-    report_target: str = report["target"]
-    summary_fences: int = summary["fences"]
-    summary_root: int = summary["rootFences"]
-    summary_fenced_defs: int = summary["fencedDefinitions"]
-    summary_definitions: int = summary["definitions"]
-    summary_native_defs: int = summary["nativeDefinitions"]
+    summary: dict[str, Any] = tacc(report, "summary")
+    report_target: str = tacc(report, "target")
+    summary_fences: int = tacc(summary, "fences")
+    summary_root: int = tacc(summary, "rootFences")
+    summary_fenced_defs: int = tacc(summary, "fencedDefinitions")
+    summary_definitions: int = tacc(summary, "definitions")
+    summary_native_defs: int = tacc(summary, "nativeDefinitions")
     parts: list[str] = [
         f"{report_target}: {summary_fences} fences "
         f"({summary_root} root) in {summary_fenced_defs} of {summary_definitions} definitions "
         f"({summary_native_defs} native)"
     ]
-    report_caps: dict[str, Any] = report["capabilities"]
-    cap: dict[str, Any] = report_caps["totals"]
-    cap_native: int = cap["native"]
-    cap_fenced: int = cap["fenced"]
-    cap_island: int = cap["island"]
-    cap_definitions: int = cap["definitions"]
-    cap_files: int = cap["files"]
+    report_caps: dict[str, Any] = tacc(report, "capabilities")
+    cap: dict[str, Any] = tacc(report_caps, "totals")
+    cap_native: int = tacc(cap, "native")
+    cap_fenced: int = tacc(cap, "fenced")
+    cap_island: int = tacc(cap, "island")
+    cap_definitions: int = tacc(cap, "definitions")
+    cap_files: int = tacc(cap, "files")
     parts.append(
         f"capability: {cap_native} native, {cap_fenced} fenced, {cap_island} island "
         f"definitions of {cap_definitions} ({cap_files} files)"
     )
-    class_bases: dict[str, Any] = summary.get("classBases") or {}
+    class_bases: dict[str, Any] = tget(summary, "classBases") or {}
     if class_bases:
-        class_base_total: int = summary.get("classBaseTotal") or 0
+        class_base_total: int = tget(summary, "classBaseTotal") or 0
         parts.append(f"class bases by kind: {class_base_total} fenced")
         for kind, row in class_bases.items():
-            kind_fences: int = row["fences"]
-            bases: list[str] = row["bases"]
+            kind_fences: int = tacc(row, "fences")
+            bases: list[str] = tacc(row, "bases")
             shown = ""
             if bases:
                 shown = " (" + ", ".join(bases[:6]) + (f", +{len(bases) - 6} more" if len(bases) > 6 else "") + ")"
             parts.append(f"  {kind}: {kind_fences}{shown}")
-    by_file: list[dict[str, Any]] = report_caps["byFile"]
+    by_file: list[dict[str, Any]] = tacc(report_caps, "byFile")
     for item in by_file:
-        item_fences: int = item["fences"]
-        item_definitions: int = item["definitions"]
+        item_fences: int = tacc(item, "fences")
+        item_definitions: int = tacc(item, "definitions")
         if not (item_fences or item_definitions):
             continue
-        item_native: int = item["native"]
-        item_fenced_cap: int = item["fenced"]
-        item_island: int = item["island"]
-        item_file: str = item["file"]
-        item_mechanisms: list[str] = item["mechanisms"]
+        item_native: int = tacc(item, "native")
+        item_fenced_cap: int = tacc(item, "fenced")
+        item_island: int = tacc(item, "island")
+        item_file: str = tacc(item, "file")
+        item_mechanisms: list[str] = tacc(item, "mechanisms")
         mechanisms = ""
         if item_mechanisms:
             mechanisms = ", reflection: " + ", ".join(item_mechanisms)
@@ -937,40 +948,40 @@ def render_text(report: dict[str, Any]) -> str:
             f"of {item_definitions} definitions, {item_fences} fences{mechanisms}"
         )
     failed: list[dict[str, Any]] = []
-    if "failedFiles" in report:
-        failed = report["failedFiles"]
+    if thas(report, "failedFiles"):
+        failed = tacc(report, "failedFiles")
     if failed:
         parts.append(f"could not analyse {len(failed)} file(s):")
         for item in failed:
-            fail_file: str = item["file"]
-            fail_reason: str = item["reason"]
+            fail_file: str = tacc(item, "file")
+            fail_reason: str = tacc(item, "reason")
             parts.append(f"  {fail_file}: {fail_reason}")
     skipped: list[dict[str, Any]] = []
-    if "skippedFiles" in report:
-        skipped = report["skippedFiles"]
+    if thas(report, "skippedFiles"):
+        skipped = tacc(report, "skippedFiles")
     for item in skipped:
-        note_text: str = item["note"]
+        note_text: str = tacc(item, "note")
         parts.append(note_text)
-    entries: list[dict[str, Any]] = report["fences"]
+    entries: list[dict[str, Any]] = tacc(report, "fences")
     for entry in entries:
-        frame: str = entry["frame"]
-        entry_family: str = entry["family"]
-        entry_derived: bool = entry["derived"]
-        entry_definition: str | None = entry["definition"]
-        entry_hint: str = entry["hint"]
+        frame: str = tacc(entry, "frame")
+        entry_family: str = tacc(entry, "family")
+        entry_derived: bool = tacc(entry, "derived")
+        entry_definition: str | None = tacc(entry, "definition")
+        entry_hint: str = tacc(entry, "hint")
         parts.append(frame)
         owner = entry_definition or "<module>"
         parts.append(f"  family: {entry_family}{' (derived)' if entry_derived else ''}  in: {owner}")
         parts.append(f"  hint: {entry_hint}")
-    chain_all: list[dict[str, Any]] = report["chain"]
+    chain_all: list[dict[str, Any]] = tacc(report, "chain")
     chain_items = chain_all[:10]
     if chain_items:
         parts.append("blockers, most definitions first:")
         for item in chain_items:
-            item_family: str = item["family"]
-            item_fences: int = item["fences"]
-            item_unblocked: int = item["definitionsUnblocked"]
-            item_left: int = item["rootFencesLeft"]
+            item_family: str = tacc(item, "family")
+            item_fences: int = tacc(item, "fences")
+            item_unblocked: int = tacc(item, "definitionsUnblocked")
+            item_left: int = tacc(item, "rootFencesLeft")
             parts.append(
                 f"  {item_family}: {item_fences} fences, "
                 f"fixing it unblocks {item_unblocked} definitions "

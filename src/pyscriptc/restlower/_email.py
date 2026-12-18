@@ -28,6 +28,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf, _t_list
+from pyscriptc.tacc import tacc, tget
 
 _STR = {"kind": "str"}
 _LIST_STR = {"kind": "list", "elem": {"kind": "str"}}
@@ -50,7 +51,7 @@ def _email_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dic
     kind = _node_type_kind(arg)
     if attr == "message_from_file":
         typ = _node_type(arg)
-        if typ["kind"] != "class" or typ.get("name") != "TextIO":
+        if tacc(typ, "kind") != "class" or tget(typ, "name") != "TextIO":
             lo.fail(node, "PS1003", "email.message_from_file takes a text file")
         return lo._abi_call("email", attr, [arg], _MESSAGE, "ps_email_from_file", span)
     if attr == "message_from_bytes":
@@ -111,7 +112,7 @@ def _email_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str
         lo.fail(node, "PS1003", "Message.get name is str")
     opt_t = lo._opt_type(_t_leaf("str"), node)
     res = lo._opt_box(None, opt_t, span)
-    dest = res["id"]
+    dest = tacc(res, "id")
     hit = lo._abi_call("email", "get.hit", [receiver, name], _t_leaf("bool"), "ps_email_header_hit", span)
     got = lo._abi_call("email", "get.value", [receiver, name], _t_leaf("str"), "ps_email_header_get", span)
     lo.prelude.append(_if_node(hit, _opt_fill(dest, opt_t, got, span), [], span))
@@ -137,7 +138,7 @@ def _email_get_all(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
         lo.fail(node, "PS1003", "Message.get_all name is str")
     opt_t = lo._opt_type(_LIST_STR, node)
     res = lo._opt_box(None, opt_t, span)
-    dest = res["id"]
+    dest = tacc(res, "id")
     hit = lo._abi_call("email", "get_all.hit", [receiver, name], _t_leaf("bool"), "ps_email_header_hit", span)
     values = lo._abi_call("email", "get_all.values", [receiver, name], _LIST_STR, "ps_email_header_values", span)
     lo.prelude.append(_if_node(hit, _opt_fill(dest, opt_t, values, span), [], span))
@@ -230,7 +231,7 @@ def _email_get_filename(lo: Any, node: ast.Call, span: dict[str, Any], receiver:
         lo.fail(node, "PS2003", "Message.get_filename expects 0 argument(s)")
     opt_t = lo._opt_type(_t_leaf("str"), node)
     res = lo._opt_box(None, opt_t, span)
-    dest = res["id"]
+    dest = tacc(res, "id")
     hit = lo._abi_call("email", "filename.hit", [receiver], _t_leaf("bool"), "ps_email_filename_hit", span)
     got = lo._abi_call("email", "filename.get", [receiver], _t_leaf("str"), "ps_email_filename_get", span)
     lo.prelude.append(_if_node(hit, _opt_fill(dest, opt_t, got, span), [], span))

@@ -23,6 +23,7 @@ import urllib.request
 from pathlib import Path
 
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget
 
 # The wasmtime release that ships the adapter. Pinned with the wasmtime
 # version the smoke lane runs, so the adapter and the runtime agree on the
@@ -40,7 +41,7 @@ _ADAPTER_ENV = "PYSC_WASI_P1_ADAPTER"
 
 
 def cache_dir() -> Path:
-    override = os.environ.get("PYSC_WASI_CACHE_DIR")
+    override = tget(os.environ, "PYSC_WASI_CACHE_DIR")
     if override:
         return Path(override)
     return Path.home() / ".cache" / "pyscriptc" / "wasm"

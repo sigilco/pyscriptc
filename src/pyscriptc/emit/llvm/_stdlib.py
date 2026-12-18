@@ -22,6 +22,7 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
 from pyscriptc.sigrec import sig_for
 from pyscriptc.stdlib_queue import MATH_FUNCTIONS
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_type
 
 
@@ -37,8 +38,8 @@ class StdlibMixin(EmitterBase):
         None` type dict, which carries only `optional` and `elem`); its
         element is the dict's own `elem` key.
         """
-        if isinstance(typ, dict) and "kind" not in typ:
-            return typ.get("elem", None)
+        if isinstance(typ, dict) and not thas(typ, "kind"):
+            return tget(typ, "elem", None)
         record: Any = dict_to_type(typ)
         return record.elem
 
@@ -53,8 +54,8 @@ class StdlibMixin(EmitterBase):
         The `T` record carries the bit as the `F_TOPT` flag word; the
         kind-less wrapper spells it as the `optional` key.
         """
-        if isinstance(typ, dict) and "kind" not in typ:
-            return bool(typ.get("optional", False))
+        if isinstance(typ, dict) and not thas(typ, "kind"):
+            return bool(tget(typ, "optional", False))
         record: Any = dict_to_type(typ)
         return bool(record.flags & F_TOPT)
 
@@ -85,7 +86,7 @@ class StdlibMixin(EmitterBase):
             self.line(f"{reg} = and i1 {nn}, {ni}")
             return reg
         self.needed.add("math")
-        return self._call_ret(spec["llvm"], spec["symbol"], [f"double {value}" for value in values])
+        return self._call_ret(tacc(spec, "llvm"), tacc(spec, "symbol"), [f"double {value}" for value in values])
 
     def _emit_math_int(self, symbol: str, values: list[str]) -> str:
         """The `_abi_call` math symbols (`factorial`, `lcm`): i64 params in
@@ -301,14 +302,14 @@ class StdlibMixin(EmitterBase):
         # table - the opt record - but never models: they keep the dynamic
         # parse. The lower reaches the same answer through the optional
         # unwrap before the class branch.
-        if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
+        if self._t_kind(typ) == "class" and not tget(typ, "optional") and self._json_model_fields(typ) is not None:
             return self._emit_json_loads_model(text, typ, symbol_name)
-        elemtyp = typ.get("elem") if isinstance(typ, dict) else None
+        elemtyp = tget(typ, "elem") if isinstance(typ, dict) else None
         if (
             self._t_kind(typ) == "list"
             and isinstance(elemtyp, dict)
             and self._t_kind(elemtyp) == "class"
-            and not elemtyp.get("optional")
+            and not tget(elemtyp, "optional")
             and self._json_model_fields(elemtyp) is not None
         ):
             return self._emit_json_loads_model_list(text, elemtyp, symbol_name)
@@ -335,26 +336,26 @@ class StdlibMixin(EmitterBase):
                 return self._buf_out("ps_json_dumps_dyn_opts", [f"ptr {value}", f"i32 {flags}"])
             self._abi_decl("ps_json_dumps_dyn", "void", ["ptr", "ptr"])
             return self._buf_out("ps_json_dumps_dyn", [f"ptr {value}"])
-        if self._t_kind(typ) == "class" and not typ.get("optional") and self._json_model_fields(typ) is not None:
+        if self._t_kind(typ) == "class" and not tget(typ, "optional") and self._json_model_fields(typ) is not None:
             # The dumps mirror of the typed parse (issue #1666): the struct
             # serializes straight off the same field table the parse walks,
             # no dynval tree and no intermediate dict. The instance value is
             # already the struct pointer.
-            n = self._json_model_table(typ["name"], exclude=exclude, include=include)
+            n = self._json_model_table(tacc(typ, "name"), exclude=exclude, include=include)
             self._abi_decl("ps_json_dumps_model", "void", ["ptr", "ptr", "i32", "ptr"])
             return self._buf_out("ps_json_dumps_model", [f"ptr @ps.json.model.{n}", f"ptr {value}", f"i32 {flags}"])
-        elemtyp2 = typ.get("elem") if isinstance(typ, dict) else None
+        elemtyp2 = tget(typ, "elem") if isinstance(typ, dict) else None
         if (
             self._t_kind(typ) == "list"
             and isinstance(elemtyp2, dict)
             and self._t_kind(elemtyp2) == "class"
-            and not elemtyp2.get("optional")
+            and not tget(elemtyp2, "optional")
             and self._json_model_fields(elemtyp2) is not None
         ):
             # The root list-of-models dump: the seq serializes straight off
             # the element model's table, one object writer per entry.
             elemtyp = elemtyp2
-            n = self._json_model_table(elemtyp["name"], exclude=exclude, include=include)
+            n = self._json_model_table(tacc(elemtyp, "name"), exclude=exclude, include=include)
             self._abi_decl("ps_json_dumps_model_list", "void", ["ptr", "ptr", "i32", "ptr"])
             modelref = f"ptr @ps.json.model.{n}"
             return self._buf_out("ps_json_dumps_model_list", [modelref, f"ptr {value}", f"i32 {flags}"])
@@ -372,15 +373,15 @@ class StdlibMixin(EmitterBase):
         (str, int, float, bool); the lower fences every other shape before
         it reaches the emitter, so a mismatch here is the plain record
         absence of a non-model class."""
-        record = self.class_index.get(typ.get("name") or "")
+        record = self.class_index.get(tget(typ, "name") or "")
         if record is None:
             return None
         if (
-            record.get("synthetic")
-            or record.get("union")
-            or record.get("tuple")
-            or record.get("iterator")
-            or record.get("exception")
+            tget(record, "synthetic")
+            or tget(record, "union")
+            or tget(record, "tuple")
+            or tget(record, "iterator")
+            or tget(record, "exception")
         ):
             return None
         fields = _items(record, "fields")
@@ -389,19 +390,19 @@ class StdlibMixin(EmitterBase):
         for field in fields:
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
-            if fkind == "class" and ftype.get("optional"):
-                elemkind = self._t_kind(ftype["elem"])
+            if fkind == "class" and tget(ftype, "optional"):
+                elemkind = self._t_kind(tacc(ftype, "elem"))
                 if elemkind == "class":
                     # The optional nested composition: the child is a model
                     # of its own, validated by the lower.
                     continue
                 fkind = elemkind
             elif fkind == "list":
-                if self._t_kind(ftype["elem"]) == "class":
+                if self._t_kind(tacc(ftype, "elem")) == "class":
                     # The list-of-model arm: the elements are models of
                     # their own, validated by the lower.
                     continue
-                fkind = self._t_kind(ftype["elem"])
+                fkind = self._t_kind(tacc(ftype, "elem"))
             elif fkind == "class":
                 # A nested model field (issue #1666 slice 4): the child is
                 # a model of its own. The lower validates the whole graph;
@@ -420,18 +421,18 @@ class StdlibMixin(EmitterBase):
         annotated entry is the lower's fence - by the time a model reaches
         the emitter only these forms survive."""
         out: list[tuple[str, Any]] = []
-        for entry in field.get("annotated") or []:
-            if not isinstance(entry, dict) or entry.get("form") != "call":
+        for entry in tget(field, "annotated") or []:
+            if not isinstance(entry, dict) or tget(entry, "form") != "call":
                 continue
-            name = str(entry.get("name") or "")
+            name = str(tget(entry, "name") or "")
             short = name.rsplit(".", 1)[-1]
             if short == "Field":
                 for key in ("ge", "gt", "le", "lt", "min_length", "max_length", "pattern"):
-                    value = entry.get("kwargs", {}).get(key)
+                    value = tget(entry, "kwargs", {}).get(key)
                     if value is not None:
                         out.append((key, value))
-            elif short in {"Ge", "Gt", "Le", "Lt"} and entry.get("args"):
-                out.append((short.lower(), entry["args"][0]))
+            elif short in {"Ge", "Gt", "Le", "Lt"} and tget(entry, "args"):
+                out.append((short.lower(), tacc(entry, "args")[0]))
         return out
 
     def _json_wire_name(self, field: dict[str, Any]) -> str:
@@ -439,15 +440,15 @@ class StdlibMixin(EmitterBase):
         spelling renames the key both directions — the parse table matches
         the alias and the model writer writes it, since both walk the same
         table. The python-side attribute keeps the field name either way."""
-        for entry in field.get("annotated") or []:
-            if not isinstance(entry, dict) or entry.get("form") != "call":
+        for entry in tget(field, "annotated") or []:
+            if not isinstance(entry, dict) or tget(entry, "form") != "call":
                 continue
-            if str(entry.get("name") or "").rsplit(".", 1)[-1] != "Field":
+            if str(tget(entry, "name") or "").rsplit(".", 1)[-1] != "Field":
                 continue
-            alias = entry.get("kwargs", {}).get("alias")
+            alias = tget(tget(entry, "kwargs", {}), "alias")
             if isinstance(alias, str) and alias:
                 return alias
-        return str(field.get("name") or "")
+        return str(tget(field, "name") or "")
 
     def _json_constraint_value(self, ekind: str, slot: str) -> str:
         if ekind == "int":
@@ -498,7 +499,7 @@ class StdlibMixin(EmitterBase):
                 ok = self.fresh("jc.ok")
                 self.line(f"br i1 {reg}, label %{bad}, label %{ok}")
                 self.terminated = 1
-                fname = field.get("name", "?")
+                fname = tget(field, "name", "?")
                 fails.append((bad, f"JSON field '{fname}' violates the pattern constraint"))
                 self.block(ok)
                 continue
@@ -527,7 +528,7 @@ class StdlibMixin(EmitterBase):
             ok = self.fresh("jc.ok")
             self.line(f"br i1 {reg}, label %{bad}, label %{ok}")
             self.terminated = 1
-            fname = field.get("name", "?")
+            fname = tget(field, "name", "?")
             fails.append((bad, f"JSON field '{fname}' violates the {op} constraint"))
             self.block(ok)
 
@@ -542,7 +543,7 @@ class StdlibMixin(EmitterBase):
         freshly parsed value compares against each constant arm, and no
         match raises the ValueError family. `cell` is the pointer the value
         sits behind - the str length and data pointer ride its memory."""
-        values = field.get("literal") or []
+        values = tget(field, "literal") or []
         if not values:
             return
         matched = None
@@ -586,7 +587,7 @@ class StdlibMixin(EmitterBase):
         ok = self.fresh("jc.ok")
         self.line(f"br i1 {matched}, label %{ok}, label %{bad}")
         self.terminated = 1
-        fname = field.get("name", "?")
+        fname = tget(field, "name", "?")
         fails.append((bad, f"JSON field '{fname}' is not one of the literal values"))
         self.block(ok)
 
@@ -601,12 +602,12 @@ class StdlibMixin(EmitterBase):
         any_check = False
         for index, field in enumerate(fields):
             ftype0 = _field_type(field)
-            frecord0 = self.class_index.get(ftype0.get("name") or "") if self._t_kind(ftype0) == "class" else None
+            frecord0 = self.class_index.get(tget(ftype0, "name") or "") if self._t_kind(ftype0) == "class" else None
             if (
                 self._t_kind(ftype0) == "class"
-                and not ftype0.get("optional")
+                and not tget(ftype0, "optional")
                 and frecord0 is not None
-                and frecord0.get("union")
+                and tget(frecord0, "union")
             ):
                 # A union field (issue #1677): the slot holds the box
                 # (tag, payload), and the constraints of the arm behind the
@@ -630,7 +631,7 @@ class StdlibMixin(EmitterBase):
                     self.terminated = 1
                     self.block(arml)
                     armfields = self._json_model_fields(arm) or []
-                    self._emit_json_constraint_checks(arm["name"], armfields, payload)
+                    self._emit_json_constraint_checks(tacc(arm, "name"), armfields, payload)
                     self.line(f"br label %{uend}")
                     self.terminated = 1
                     self.block(nextl)
@@ -638,7 +639,7 @@ class StdlibMixin(EmitterBase):
                 self.terminated = 1
                 self.block(uend)
                 continue
-            if self._t_kind(ftype0) == "class" and not ftype0.get("optional"):
+            if self._t_kind(ftype0) == "class" and not tget(ftype0, "optional"):
                 # A nested model's constraints ride its own struct: the
                 # child parse happens inside the runtime recursion, so the
                 # checks walk the child after the root object is back.
@@ -646,8 +647,12 @@ class StdlibMixin(EmitterBase):
                 self.line(f"{childptrslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
                 childptr = self._load("ptr", childptrslot)
                 childfields = self._json_model_fields(ftype0) or []
-                self._emit_json_constraint_checks(ftype0["name"], childfields, childptr)
-            elif self._t_kind(ftype0) == "class" and ftype0.get("optional") and self._t_kind(ftype0["elem"]) == "class":
+                self._emit_json_constraint_checks(tacc(ftype0, "name"), childfields, childptr)
+            elif (
+                self._t_kind(ftype0) == "class"
+                and tget(ftype0, "optional")
+                and self._t_kind(tacc(ftype0, "elem")) == "class"
+            ):
                 # The optional nested composition: the child's constraints
                 # check only behind the tag - an absent value is the None
                 # the annotation allows. The payload is the child pointer.
@@ -666,19 +671,19 @@ class StdlibMixin(EmitterBase):
                 payl = self.tmp()
                 self.line(f"{payl} = getelementptr i8, ptr {cell}, i64 8")
                 childptr = self._load("ptr", payl)
-                childfields = self._json_model_fields(ftype0["elem"]) or []
-                self._emit_json_constraint_checks(ftype0["elem"]["name"], childfields, childptr)
+                childfields = self._json_model_fields(tacc(ftype0, "elem")) or []
+                self._emit_json_constraint_checks(tacc(tacc(ftype0, "elem"), "name"), childfields, childptr)
                 self.line(f"br label %{skip_l}")
                 self.terminated = 1
                 self.block(skip_l)
             constraints = self._json_constraints(field)
-            if not constraints and not field.get("literal"):
+            if not constraints and not tget(field, "literal"):
                 continue
             any_check = True
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
-            isopt = fkind == "class" and ftype.get("optional")
-            elemtyp = ftype["elem"] if isopt else ftype
+            isopt = fkind == "class" and tget(ftype, "optional")
+            elemtyp = tacc(ftype, "elem") if isopt else ftype
             ekind = self._t_kind(elemtyp)
             slot = self.tmp()
             self.line(f"{slot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
@@ -718,7 +723,9 @@ class StdlibMixin(EmitterBase):
             gep = self.tmp()
             self.line(f"{gep} = getelementptr [{len(data) + 1} x i8], ptr {msym}, i64 0, i64 0")
             self._abi_decl("ps_raise_msg", "void", ["i32", "i64", "ptr"])
-            self.line(f"call void @ps_raise_msg(i32 {EXCEPTIONS['ValueError']}, i64 {len(data)}, ptr {gep}) noreturn")
+            self.line(
+                f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, 'ValueError')}, i64 {len(data)}, ptr {gep}) noreturn"
+            )
             self.line("unreachable")
             self.terminated = 1
         self.block(done)
@@ -738,24 +745,24 @@ class StdlibMixin(EmitterBase):
             return self._json_union_tables[name]
         record = self.class_index[name]
         arms = _items(record, "arms")
-        if "%ps.json.unionarm = type { ptr, i64, ptr }" not in self.globals:
+        if not thas(self.globals, "%ps.json.unionarm = type { ptr, i64, ptr }"):
             self.globals.append("%ps.json.unionarm = type { ptr, i64, ptr }")
-        if "%ps.json.union = type { ptr, i64, i32, ptr }" not in self.globals:
+        if not thas(self.globals, "%ps.json.union = type { ptr, i64, i32, ptr }"):
             self.globals.append("%ps.json.union = type { ptr, i64, i32, ptr }")
         n = self.json_n
         self.json_n += 1
         discrim = ""
         entries = []
         for index, arm in enumerate(arms):
-            aname = str(arm.get("name") or "")
+            aname = str(tget(arm, "name") or "")
             arecord = self.class_index[aname]
             lit = None
             for afield in _items(arecord, "fields"):
-                values = afield.get("literal")
+                values = tget(afield, "literal")
                 if values and len(values) == 1 and isinstance(values[0], str):
                     lit = str(values[0])
                     if not discrim:
-                        discrim = str(afield.get("name") or "")
+                        discrim = str(tget(afield, "name") or "")
                     break
             assert lit is not None, f"union arm {aname} lost its literal discriminator"
             data = lit.encode("utf-8")
@@ -772,7 +779,7 @@ class StdlibMixin(EmitterBase):
             f"@ps.json.union.{n} = private constant %ps.json.union "
             f"{{ ptr {ksym}, i64 {len(kdata)}, i32 {len(entries)}, ptr {atable} }}"
         )
-        self._json_union_tables[name] = str(n)
+        tset(self._json_union_tables, name, str(n))
         return str(n)
 
     def _json_model_table(
@@ -803,9 +810,9 @@ class StdlibMixin(EmitterBase):
         kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
         record = self.class_index[name]
         fields = _items(record, "fields")
-        if "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }" not in self.globals:
+        if not thas(self.globals, "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }"):
             self.globals.append("%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }")
-        if "%ps.json.model = type { ptr, i32, i32, i64 }" not in self.globals:
+        if not thas(self.globals, "%ps.json.model = type { ptr, i32, i32, i64 }"):
             self.globals.append("%ps.json.model = type { ptr, i32, i32, i64 }")
         # The table number is allocated up front: a nested model recurses
         # inside the field loop, and the child's emission must not collide
@@ -814,22 +821,22 @@ class StdlibMixin(EmitterBase):
         self.json_n += 1
         entries: list[str] = []
         for index, field in enumerate(fields):
-            pyname = str(field.get("name") or "")
+            pyname = str(tget(field, "name") or "")
             if exclude and pyname in exclude:
                 continue
             if include and pyname not in include:
                 continue
             ftype = _field_type(field)
             fkind = self._t_kind(ftype)
-            isopt = 1 if fkind == "class" and ftype.get("optional") else 0
+            isopt = 1 if fkind == "class" and tget(ftype, "optional") else 0
             islist = fkind == "list"
-            elemtyp = ftype["elem"] if (isopt or islist) else ftype
-            frecord = self.class_index.get(ftype.get("name") or "") if fkind == "class" else None
-            isunion = bool(frecord and frecord.get("union")) and not isopt
+            elemtyp = tacc(ftype, "elem") if (isopt or islist) else ftype
+            frecord = self.class_index.get(tget(ftype, "name") or "") if fkind == "class" else None
+            isunion = bool(frecord and tget(frecord, "union")) and not isopt
             isnested = (fkind == "class" and not isopt and not isunion) or (
-                isopt and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
+                isopt and self._t_kind(elemtyp) == "class" and not tget(elemtyp, "optional")
             )
-            islistmodel = islist and self._t_kind(elemtyp) == "class" and not elemtyp.get("optional")
+            islistmodel = islist and self._t_kind(elemtyp) == "class" and not tget(elemtyp, "optional")
             kind = 0 if (isnested or islistmodel or isunion) else kinds[self._t_kind(elemtyp)]
             if islist:
                 kind |= 0x10
@@ -851,16 +858,16 @@ class StdlibMixin(EmitterBase):
             off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
             defbits = "0"
             hasdef = 0
-            factory = field.get("factory")
-            default = field.get("default")
+            factory = tget(field, "factory")
+            default = tget(field, "default")
             if isunion:
-                uni = self._json_union_table(str(ftype.get("name") or ""))
+                uni = self._json_union_table(str(tget(ftype, "name") or ""))
                 defbits = f"ptrtoint (ptr @ps.json.union.{uni} to i64)"
             elif isnested or islistmodel:
                 childtyp = elemtyp if (isopt or islist) else ftype
-                child = self._json_model_table(childtyp["name"], seen)
+                child = self._json_model_table(tacc(childtyp, "name"), seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
-                if islistmodel and isinstance(factory, dict) and factory.get("name") == "list":
+                if islistmodel and isinstance(factory, dict) and tget(factory, "name") == "list":
                     # The empty-list default of a model-list field: this
                     # branch claims the field ahead of the generic factory
                     # row below, so without the check here the default was
@@ -869,16 +876,16 @@ class StdlibMixin(EmitterBase):
                 elif (
                     isopt
                     and isinstance(default, dict)
-                    and default.get("kind") == "const"
-                    and default.get("value") is None
+                    and tget(default, "kind") == "const"
+                    and tget(default, "value") is None
                 ):
                     # The None default of an optional nested field: the
                     # runtime writes the zeroed cell, no bits needed.
                     hasdef = 2
-            elif isinstance(factory, dict) and factory.get("name") == "list":
+            elif isinstance(factory, dict) and tget(factory, "name") == "list":
                 hasdef = 3
-            elif isinstance(default, dict) and default.get("kind") == "const":
-                raw = default.get("value")
+            elif isinstance(default, dict) and tget(default, "kind") == "const":
+                raw = tget(default, "value")
                 if raw is None:
                     # The None default of an optional field: the runtime
                     # writes the zeroed cell, no bits needed.
@@ -921,7 +928,7 @@ class StdlibMixin(EmitterBase):
             f"@ps.json.model.{n} = private constant %ps.json.model "
             f"{{ ptr {table}, i32 {len(entries)}, i32 0, i64 {size} }}"
         )
-        self._json_model_tables[cache_key] = str(n)
+        tset(self._json_model_tables, cache_key, str(n))
         return str(n)
 
     def _emit_json_loads_model(self, text: str, typ: dict[str, Any], symbol_name: str) -> str:
@@ -932,7 +939,7 @@ class StdlibMixin(EmitterBase):
         model used at several loads sites emits once. The runtime scan
         dispatches a key by length and memcmp and writes the slot, so the
         per-key cost is the comparison, not a hash insert."""
-        name = typ["name"]
+        name = tacc(typ, "name")
         n = self._json_model_table(name)
         fields = self._json_model_fields(typ) or []
         table = f"@ps.json.fields.{n}"
@@ -962,7 +969,7 @@ class StdlibMixin(EmitterBase):
         list already carries. Constraint checks run per element off the
         seq once the parse returns — every element is its own document
         object, so every element's constraints apply."""
-        name = elemtyp["name"]
+        name = tacc(elemtyp, "name")
         n = self._json_model_table(name)
         fields = self._json_model_fields(elemtyp) or []
         table = f"@ps.json.fields.{n}"
@@ -1018,27 +1025,27 @@ class StdlibMixin(EmitterBase):
             entries.append(None)
             kind = self._t_kind(node)
             if kind == "int":
-                entries[idx] = (1, 0)
+                tset(entries, idx, (1, 0))
             elif kind == "bool":
-                entries[idx] = (2, 0)
+                tset(entries, idx, (2, 0))
             elif kind == "str":
-                entries[idx] = (3, 0)
+                tset(entries, idx, (3, 0))
             elif kind == "list":
                 child = add(self._t_elem_of(node))
-                entries[idx] = (4, child)
+                tset(entries, idx, (4, child))
             elif kind == "dict":
                 child = add(self._t_map_value(node))
-                entries[idx] = (5, child)
+                tset(entries, idx, (5, child))
             elif kind == "float":
-                entries[idx] = (6, 0)
+                tset(entries, idx, (6, 0))
             elif kind == "dynval":
                 # Issue #1267: a dynamic slot inside a typed shape (the
                 # `dict[str, object]` value). The runtime cell already
                 # carries the arm, so the table entry is the bare kind.
-                entries[idx] = (8, 0)
+                tset(entries, idx, (8, 0))
             elif self._t_is_optional(node):
                 child = add(self._t_elem_of(node))
-                entries[idx] = (7, child)
+                tset(entries, idx, (7, child))
             else:
                 raise IRError(f"no JSON type for {kind}")
             return idx
@@ -1055,7 +1062,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.json.{self.json_n}"
         self.json_n += 1
-        if "%ps.json.ty = type { i32, i32 }" not in self.globals:
+        if not thas(self.globals, "%ps.json.ty = type { i32, i32 }"):
             self.globals.append("%ps.json.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.json.ty] [{typed}]")
         return symbol, root
@@ -1107,19 +1114,19 @@ class StdlibMixin(EmitterBase):
             entries.append(None)
             kind = self._t_kind(node)
             if kind == "int":
-                entries[idx] = (1, 0)
+                tset(entries, idx, (1, 0))
             elif kind == "float":
-                entries[idx] = (2, 0)
+                tset(entries, idx, (2, 0))
             elif kind == "str":
-                entries[idx] = (3, 0)
+                tset(entries, idx, (3, 0))
             elif kind == "bytes":
-                entries[idx] = (4, 0)
+                tset(entries, idx, (4, 0))
             elif kind == "list":
                 child = add(self._t_elem_of(node))
-                entries[idx] = (5, child)
+                tset(entries, idx, (5, child))
             elif kind == "dict":
                 child = add(self._t_map_value(node))
-                entries[idx] = (6, child)
+                tset(entries, idx, (6, child))
             else:
                 raise IRError(f"no copy type for {kind}")
             return idx
@@ -1136,7 +1143,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.copy.{self.copy_n}"
         self.copy_n += 1
-        if "%ps.copy.ty = type { i32, i32 }" not in self.globals:
+        if not thas(self.globals, "%ps.copy.ty = type { i32, i32 }"):
             self.globals.append("%ps.copy.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.copy.ty] [{typed}]")
         return symbol, root

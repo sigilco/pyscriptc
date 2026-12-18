@@ -21,29 +21,29 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc.restlower._shared import _asg, _emit, _mk_span, _nm, _node_type, _t_leaf, _t_list, _tname
-from pyscriptc.tirserde import node_to_dict
+from pyscriptc.tacc import tacc, tset
 
 _HEAP_ELEM = {"int", "float", "str"}
 
 
 def _none(span: dict[str, Any]) -> dict[str, Any]:
     """The `None` const node a None-returning call spells."""
-    return node_to_dict(_ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span)))
+    return _ir.const_node(_ir.P_NONE, "", _ir.t_leaf("none"), _mk_span(span))
 
 
 def _heap_list(lo: Any, node: ast.AST, value: dict[str, Any], what: str) -> dict[str, Any]:
     """The heap is a list of one orderable scalar element kind: the
     emitted comparison is the raw `<` on that kind."""
     typ = _node_type(value)
-    if typ["kind"] != "list" or typ["elem"]["kind"] not in _HEAP_ELEM:
+    if tacc(typ, "kind") != "list" or tacc(tacc(typ, "elem"), "kind") not in _HEAP_ELEM:
         lo.fail(node, "PS1003", f"{what} takes a list of int, float or str")
     return value
 
 
 def _heap_item(lo: Any, node: ast.AST, value: dict[str, Any], elem: dict[str, Any], what: str) -> None:
     """The pushed item must carry the heap's element kind."""
-    if _node_type(value)["kind"] != elem["kind"]:
-        lo.fail(node, "PS1003", f"{what} item is {elem['kind']}")
+    if tacc(_node_type(value), "kind") != tacc(elem, "kind"):
+        lo.fail(node, "PS1003", f"{what} item is {tacc(elem, 'kind')}")
 
 
 def _heap_pin(lo: Any, value: dict[str, Any], span: dict[str, Any], hint: str) -> str:
@@ -51,7 +51,7 @@ def _heap_pin(lo: Any, value: dict[str, Any], span: dict[str, Any], hint: str) -
     block reads and mutates; returns the name (`_pin` mints a dotted IR
     temp the generated source cannot spell)."""
     name = _tname(lo, hint)
-    lo.locals[name] = _node_type(value)
+    tset(lo.locals, name, _node_type(value))
     lo.prelude.append(_asg(name, value, span))
     return name
 
@@ -120,12 +120,12 @@ def _heapify(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     n, i, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqn", "hqi", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[n] = _t_leaf("int")
-    lo.locals[i] = _t_leaf("int")
+    tset(lo.locals, n, _t_leaf("int"))
+    tset(lo.locals, i, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    elem = _node_type(heap)["elem"]
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    elem = tacc(_node_type(heap), "elem")
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -149,13 +149,13 @@ def _heappush(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "heapq.heappush expects 2 argument(s)")
     heap = _heap_list(lo, node, lo._expr(node.args[0]), "heapq.heappush")
     item = lo._expr(node.args[1])
-    elem = _node_type(heap)["elem"]
+    elem = tacc(_node_type(heap), "elem")
     _heap_item(lo, node, item, elem, "heapq.heappush")
     pid = _heap_pin(lo, heap, span, "hq")
     item_id = _heap_pin(lo, item, span, "hqi")
     pos, parent = (_tname(lo, h) for h in ("hqp", "hqpa"))
-    lo.locals[pos] = _t_leaf("int")
-    lo.locals[parent] = _t_leaf("int")
+    tset(lo.locals, pos, _t_leaf("int"))
+    tset(lo.locals, parent, _t_leaf("int"))
     _emit(
         lo,
         node,
@@ -176,16 +176,16 @@ def _heappop(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "heapq.heappop expects 1 argument(s)")
     heap = _heap_list(lo, node, lo._expr(node.args[0]), "heapq.heappop")
-    elem = _node_type(heap)["elem"]
+    elem = tacc(_node_type(heap), "elem")
     pid = _heap_pin(lo, heap, span, "hq")
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -216,18 +216,18 @@ def _heappushpop(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS2003", "heapq.heappushpop expects 2 argument(s)")
     heap = _heap_list(lo, node, lo._expr(node.args[0]), "heapq.heappushpop")
     item = lo._expr(node.args[1])
-    elem = _node_type(heap)["elem"]
+    elem = tacc(_node_type(heap), "elem")
     _heap_item(lo, node, item, elem, "heapq.heappushpop")
     pid = _heap_pin(lo, heap, span, "hq")
     item_id = _heap_pin(lo, item, span, "hqi")
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -254,18 +254,18 @@ def _heapreplace(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any
         lo.fail(node, "PS2003", "heapq.heapreplace expects 2 argument(s)")
     heap = _heap_list(lo, node, lo._expr(node.args[0]), "heapq.heapreplace")
     item = lo._expr(node.args[1])
-    elem = _node_type(heap)["elem"]
+    elem = tacc(_node_type(heap), "elem")
     _heap_item(lo, node, item, elem, "heapq.heapreplace")
     pid = _heap_pin(lo, heap, span, "hq")
     item_id = _heap_pin(lo, item, span, "hqi")
     out, n, pos, newitem, child, right, parent, start = (
         _tname(lo, h) for h in ("hqo", "hqn", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs")
     )
-    lo.locals[out] = elem
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, elem)
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
     _emit(
         lo,
         node,
@@ -292,24 +292,24 @@ def _nlargest_nsmallest(lo: Any, node: ast.Call, span: dict[str, Any], attr: str
     if len(node.args) != 2:
         lo.fail(node, "PS2003", f"heapq.{attr} expects 2 argument(s)")
     count = lo._expr(node.args[0])
-    if _node_type(count)["kind"] != "int":
+    if tacc(_node_type(count), "kind") != "int":
         lo.fail(node, "PS1003", f"heapq.{attr} count is int")
     pool = _heap_list(lo, node, lo._expr(node.args[1]), f"heapq.{attr}")
-    elem = _node_type(pool)["elem"]
+    elem = tacc(_node_type(pool), "elem")
     pid = _heap_pin(lo, pool, span, "hq")
     count_id = _heap_pin(lo, count, span, "hqn")
     out, copy, k, i, pos, newitem, child, right, parent, start, top, n = (
         _tname(lo, h) for h in ("hqo", "hqh", "hqk", "hqi", "hqp", "hqw", "hqc", "hqr", "hqpa", "hqs", "hqt", "hqn2")
     )
-    lo.locals[out] = _t_list(elem)
-    lo.locals[copy] = _t_list(elem)
-    lo.locals[k] = _t_leaf("int")
-    lo.locals[i] = _t_leaf("int")
-    lo.locals[n] = _t_leaf("int")
+    tset(lo.locals, out, _t_list(elem))
+    tset(lo.locals, copy, _t_list(elem))
+    tset(lo.locals, k, _t_leaf("int"))
+    tset(lo.locals, i, _t_leaf("int"))
+    tset(lo.locals, n, _t_leaf("int"))
     for t in (pos, child, right, parent, start):
-        lo.locals[t] = _t_leaf("int")
-    lo.locals[newitem] = elem
-    lo.locals[top] = elem
+        tset(lo.locals, t, _t_leaf("int"))
+    tset(lo.locals, newitem, elem)
+    tset(lo.locals, top, elem)
     maxheap = attr == "nlargest"
     _emit(
         lo,

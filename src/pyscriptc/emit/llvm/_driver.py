@@ -19,6 +19,7 @@ from typing import Any
 from pyscriptc.emit.llvm._emitter import Emitter as Emitter
 from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas, tset
 
 
 def _cc_argv(cc: str) -> list[str]:
@@ -44,7 +45,7 @@ def _cc_argv(cc: str) -> list[str]:
 def _apple_link_target(target: str | None) -> bool:
     """True when the final linker is Mach-O rather than ELF/COFF/wasm."""
     if target is not None:
-        return "macos" in target or "apple" in target or "darwin" in target
+        return thas(target, "macos") or thas(target, "apple") or thas(target, "darwin")
     return sys.platform == "darwin"
 
 
@@ -312,7 +313,7 @@ def link_binary(
     # points at the sysroot, so the compile and the link need only the
     # target triple. `PYSC_WASM_DRIVER=zig` keeps the legacy lane as an
     # escape hatch during the transition.
-    wasi_lane = (is_wasm or is_wasi_p2) and os.environ.get("PYSC_WASM_DRIVER", "wasi-sdk") != "zig"
+    wasi_lane = (is_wasm or is_wasi_p2) and tget(os.environ, "PYSC_WASM_DRIVER", "wasi-sdk") != "zig"
     if wasi_lane:
         from pyscriptc import wasisdk
 
@@ -376,7 +377,7 @@ def link_binary(
     # the CPython path byte-identical.
     defines: list[str] = [*curl_defines, *zlib_defines, *(engine_defines or [])]
     tail: list[str] = san_flags + ["-lm"] + curl_flags + zlib_flags + ["-o", str(output)]
-    if "ps_island_" in text:
+    if thas(text, "ps_island_"):
         if target is not None:
             raise IRError(
                 "island fallback embeds the host CPython; "
@@ -610,7 +611,7 @@ def link_binary(
     cc_started = time.perf_counter()
     proc: subprocess.CompletedProcess | None = rtcache.run_jobs(jobs)
     if timings is not None:
-        timings["cc_compile"] = round((time.perf_counter() - cc_started) * 1000.0, 3)
+        tset(timings, "cc_compile", round((time.perf_counter() - cc_started) * 1000.0, 3))
     ok: bool = proc is None
     if ok:
         # no -O on the link line: it is a compile flag and zig's Mach-O
@@ -632,7 +633,7 @@ def link_binary(
         link_started = time.perf_counter()
         proc = subprocess.run(argv, capture_output=True, text=True)
         if timings is not None:
-            timings["cc_link"] = round((time.perf_counter() - link_started) * 1000.0, 3)
+            tset(timings, "cc_link", round((time.perf_counter() - link_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
         detail: str = str((proc.stderr or proc.stdout).strip())
         raise IRError(f"{cc} failed to assemble LLVM IR: {detail}")
@@ -750,6 +751,6 @@ def compile_unit(
     started = time.perf_counter()
     proc = subprocess.run(argv, capture_output=True, text=True)
     if timings is not None:
-        timings["cc_compile"] = round((time.perf_counter() - started) * 1000.0, 3)
+        tset(timings, "cc_compile", round((time.perf_counter() - started) * 1000.0, 3))
     if proc.returncode != 0:
         raise IRError(f"{cc} failed to emit {kind}: {(proc.stderr or proc.stdout).strip()}")

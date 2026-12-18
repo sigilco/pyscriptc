@@ -13,6 +13,8 @@ import json
 from importlib import resources
 from pathlib import Path
 
+from pyscriptc.tacc import tacc
+
 
 def _read_target() -> dict[str, str]:
     direct = Path(__file__).with_name("target.json")
@@ -22,7 +24,7 @@ def _read_target() -> dict[str, str]:
 
 
 _TARGET = _read_target()
-TARGET_CPYTHON: str = _TARGET["cpython"]
-TARGET_MINOR: str = _TARGET["minor"]
+TARGET_CPYTHON: str = tacc(_TARGET, "cpython")
+TARGET_MINOR: str = tacc(_TARGET, "minor")
 TARGET_VERSION_INFO: tuple[int, int, int] = tuple(int(x) for x in TARGET_CPYTHON.split("."))  # type: ignore[assignment]
 TARGET_MINOR_INFO: tuple[int, int] = (TARGET_VERSION_INFO[0], TARGET_VERSION_INFO[1])

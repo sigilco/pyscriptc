@@ -28,6 +28,7 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
@@ -203,11 +204,11 @@ class StmtsMixin(EmitterBase):
             }
             orelse: list[dict[str, Any]] = _items(stmt, "orelse")
             if orelse:
-                inner["orelse"] = orelse
+                tset(inner, "orelse", orelse)
                 for flag in ["brk", "cont"]:
                     flag_name: str | None = _opt_str_or_none(stmt, flag)
                     if flag_name is not None:
-                        inner[flag] = flag_name
+                        tset(inner, flag, flag_name)
             outline, env_order = self._emit_outline([inner])
             env = self._pack_env(env_order)
             if self.flow_ptr is None:
@@ -277,7 +278,7 @@ class StmtsMixin(EmitterBase):
         merge_l = self.fresh("try.merge")
         ret_l = self.fresh("try.ret")
         handlers_all = _items(stmt, "handlers")
-        star = any(isinstance(h, dict) and h.get("star") for h in handlers_all)
+        star = any(isinstance(h, dict) and tget(h, "star") for h in handlers_all)
         if star:
             self._emit_star_handlers(stmt, handlers_all, merge_l)
         if not star:
@@ -398,14 +399,14 @@ class StmtsMixin(EmitterBase):
             self.terminated = True
             self.block(split_l)
             codes: list[int] = []
-            names = handler.get("exc", []) if isinstance(handler, dict) else []
+            names = tget(handler, "exc", []) if isinstance(handler, dict) else []
             for nm in names:
                 wanted = EXCEPTIONS.get(nm)
                 if wanted is None:
                     wanted = RESERVED_EXCEPTIONS.get(nm)
                 if wanted is not None:
                     codes.append(wanted)
-            for number in handler.get("codes", []) if isinstance(handler, dict) else []:
+            for number in tget(handler, "codes", []) if isinstance(handler, dict) else []:
                 if number >= USER_EXC_BASE and number not in codes:
                     codes.append(number)
             gv = f"@.star.codes.{self.star_n}"
@@ -550,7 +551,7 @@ class StmtsMixin(EmitterBase):
         self.slots = {}
         for index, name in enumerate(self.slot_order):
             loaded = self._load_env_ptr(env, index)
-            self.slots[name] = (loaded, self.slot_types[name])
+            tset(self.slots, name, (loaded, self.slot_types[name]))
         if self.ret_llvm is not None:
             self.ret_ptr = self._load_env_ptr(env, len(self.slot_order))
 
@@ -592,15 +593,15 @@ class StmtsMixin(EmitterBase):
         without one keeps the base message, so the record's message stays
         empty here and the runtime prints the class name alone.
         """
-        callee = dict_to_dict(payload).get("callee") or {}
-        if callee.get("kind") != "class":
+        callee = tget(dict_to_dict(payload), "callee") or {}
+        if tget(callee, "kind") != "class":
             return None
-        class_name = str(callee.get("name") or "")
+        class_name = str(tget(callee, "name") or "")
         record = _opt_record(self.class_index, class_name)
         if record is None:
             return None
         methods = {str(_opt_str(method, "name")) for method in _items(record, "methods")}
-        if "__str__" not in methods:
+        if not thas(methods, "__str__"):
             return None
         symbol = f"cls.{class_name}.__str__"
         fn = self.functions.get(symbol)
@@ -627,7 +628,7 @@ class StmtsMixin(EmitterBase):
         # code) rather than a literal. The dict-only `codeExpr` key rides
         # outside the typed node (the `code` slot holds an int), the way the
         # `suspend` and `recv` marker keys do.
-        code_expr = stmt.get("codeExpr")
+        code_expr = tget(stmt, "codeExpr")
         if code_expr is not None:
             value = self.emit_expr(dict_to_dict(code_expr))
             # The code is an int (i64 in the IR); the runtime takes an i32.

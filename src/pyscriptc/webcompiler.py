@@ -16,6 +16,7 @@ from pyscriptc.emit.llvm._emitter import emit_llvm
 from pyscriptc.errors import SpikeError
 from pyscriptc.ir import validate_module
 from pyscriptc.lower import lower_source, render_fences
+from pyscriptc.tacc import tget
 
 BROWSER_TARGET = "wasm32-wasi-musl"
 
@@ -59,7 +60,7 @@ def compile_source(source: str, filename: str = "main.py", target: str = BROWSER
         )
         if module is None:
             return _result(error={"code": "PSW003", "message": "lowering produced no module"})
-        if module.get("islandSource"):
+        if tget(module, "islandSource"):
             return _result(
                 error={
                     "code": "PSW004",
@@ -67,7 +68,7 @@ def compile_source(source: str, filename: str = "main.py", target: str = BROWSER
                 }
             )
         validate_module(module)
-        fences = list(module.get("fences", []))
+        fences = list(tget(module, "fences", []))
         if fences:
             return _result(
                 fences=fences,

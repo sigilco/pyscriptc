@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget
 
 WASI_SDK_VERSION = "34.0"
 # The digests are the release asset sha256s published by the wasi-sdk project
@@ -47,7 +48,7 @@ _SDK_ENV = "PYSC_WASI_SDK"
 
 
 def cache_dir() -> Path:
-    override = os.environ.get("PYSC_WASI_CACHE_DIR")
+    override = tget(os.environ, "PYSC_WASI_CACHE_DIR")
     if override:
         return Path(override)
     return Path.home() / ".cache" / "pyscriptc" / "wasm"

@@ -36,6 +36,7 @@ from typing import Any
 from pyscriptc.factsbridge import BridgeFacts, DefFacts
 from pyscriptc.inferfacts import CallSiteFacts, InferFacts, parse_pin_type, pins_from_calls
 from pyscriptc.inferrunner import _imported_names, _module_name, _qualified_signatures
+from pyscriptc.tacc import tset
 from pyscriptc.typefacts import TypeFacts
 
 _SCALARS = {"int", "float", "bool", "str", "bytes", "none"}
@@ -415,7 +416,7 @@ def bind_body_locals(
         if known is not None and not _same_shape(known, facts):
             locals_.pop(name, None)
             return
-        locals_[name] = facts
+        tset(locals_, name, facts)
 
     def _visit(body: list[ast.stmt]) -> None:
         for item in body:
@@ -507,7 +508,7 @@ class OwnEngine:
                     base = _param_defaults_facts(node)
                     slot = state.proven_params.setdefault(node.name, {})
                     for param, facts in base.items():
-                        slot[param] = facts
+                        tset(slot, param, facts)
         for current in range(rounds):
             self.rounds_run = current + 1
             # Returns from bodies.
@@ -539,7 +540,7 @@ class OwnEngine:
                 facts = parse_pin_type(pin.kind)
                 if facts is None:
                     continue
-                member.proven_params.setdefault(name, {})[param] = facts
+                tset(member.proven_params.setdefault(name, {}), param, facts)
 
     def _def_return_of(
         self,

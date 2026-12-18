@@ -44,6 +44,7 @@ from pathlib import Path
 from typing import Any, Dict
 
 from pyscriptc import licenses, sitedeps, stdlibzip
+from pyscriptc.tacc import tacc, tget
 from pyscriptc.target import TARGET_MINOR
 
 MODES = ("host", "bundle", "auto")
@@ -161,9 +162,9 @@ def lock_pack(platform_key: str | None = None, path: Path | None = None) -> Pack
     refuses with the same `EmbedError` messages as before the typing pass.
     """
     lock = read_lock(path)
-    cpython: str = lock["cpython"]
-    release: str = lock["release"]
-    runtime: Dict[str, Any] = lock["runtime"]
+    cpython: str = tacc(lock, "cpython")
+    release: str = tacc(lock, "release")
+    runtime: Dict[str, Any] = tacc(lock, "runtime")
     versions: Dict[str, Dict[str, str]] = runtime[cpython]
     key = platform_key or host_platform()
     if key not in versions:
@@ -173,8 +174,8 @@ def lock_pack(platform_key: str | None = None, path: Path | None = None) -> Pack
         known.sort()
         raise EmbedError(f"no runtime pack for {key} (locked platforms: {', '.join(known)})")
     entry: Dict[str, str] = versions[key]
-    asset: str = entry["pbs_asset"]
-    sha256: str = entry["sha256"]
+    asset: str = tacc(entry, "pbs_asset")
+    sha256: str = tacc(entry, "sha256")
     return Pack(platform=key, cpython=cpython, release=release, asset=asset, sha256=sha256)
 
 
@@ -238,7 +239,7 @@ def pack_root() -> Path:
     `PYSC_CACHE_DIR` moves the whole cache root; the packs live in its
     `runtime/` subdirectory.
     """
-    cache = os.environ.get("PYSC_CACHE_DIR")
+    cache = tget(os.environ, "PYSC_CACHE_DIR")
     if cache:
         return Path(cache) / "runtime"
     return Path.home() / ".cache" / "pyscriptc" / "runtime"
@@ -246,7 +247,7 @@ def pack_root() -> Path:
 
 def runtime_dir() -> Path | None:
     """The `PYSC_RUNTIME_DIR` override: an unpacked pack directory, or None."""
-    value = os.environ.get("PYSC_RUNTIME_DIR")
+    value = tget(os.environ, "PYSC_RUNTIME_DIR")
     if value is None:
         return None
     if value == "":
@@ -728,7 +729,7 @@ def read_pypy_lock(path: Path | None = None) -> Dict[str, Any]:
     `loads` entry only).
     """
     lock = read_lock(path)
-    table: Any = lock.get("pypy")
+    table: Any = tget(lock, "pypy")
     if not isinstance(table, dict):
         empty: Dict[str, Any] = {}
         return empty
@@ -745,10 +746,10 @@ def lock_pypy_pack(platform_key: str | None = None, path: Path | None = None) ->
     compiler reads refuses with an `EmbedError` that names the row.
     """
     table = read_pypy_lock(path)
-    schema: Any = table.get("schema")
+    schema: Any = tget(table, "schema")
     if isinstance(schema, int) and schema > PYPY_LOCK_SCHEMA:
         raise EmbedError(f"the runtime lock's pypy schema {schema} is newer than the supported {PYPY_LOCK_SCHEMA}")
-    versions: Any = table.get("releases")
+    versions: Any = tget(table, "releases")
     if not isinstance(versions, dict) or not versions:
         raise EmbedError("the runtime lock has no pypy releases pinned")
     key = platform_key or host_platform()
@@ -757,10 +758,10 @@ def lock_pypy_pack(platform_key: str | None = None, path: Path | None = None) ->
         known: list[str] = [name for name in versions if isinstance(name, str)]
         known.sort()
         raise EmbedError(f"no pypy runtime pack for {key} (locked platforms: {', '.join(known)})")
-    version: str = row["version"]
-    python: str = row["python"]
-    asset: str = row["asset"]
-    sha256: str = row["sha256"]
+    version: str = tacc(row, "version")
+    python: str = tacc(row, "python")
+    asset: str = tacc(row, "asset")
+    sha256: str = tacc(row, "sha256")
     for label, value in (("version", version), ("python", python), ("asset", asset), ("sha256", sha256)):
         if not isinstance(value, str) or not value:
             raise EmbedError(f"the runtime lock's pypy {key} row has no valid {label}")

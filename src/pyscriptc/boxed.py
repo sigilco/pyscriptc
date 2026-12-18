@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.emit._ir import _flag_of, _has, _node_name, _opt_record, _str_map
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The execution planes of the plane map (plan Decision D).
 NATIVE = "native"
@@ -90,11 +91,11 @@ def plane_map(
     top_import_fences = 0
     top_fence_message = ""
     for fence in fences:
-        owner = fence.get("function") or fence.get("definition")
+        owner = tget(fence, "function") or tget(fence, "definition")
         if owner is not None:
             fenced.add(owner)
-        elif fence.get("code") in ("PS2001", "PS2002"):
-            message = str(fence.get("message") or "")
+        elif tget(fence, "code") in ("PS2001", "PS2002"):
+            message = str(tget(fence, "message") or "")
             # Issue #678: an import outside the closed table island-binds
             # under the fallback tier (`island_policy` default), so the
             # lowerer's fence list never carries it and the compiler keeps
@@ -102,10 +103,10 @@ def plane_map(
             # policy and still reports the fence, so the inference must not
             # read it as a top-level trigger. A refused import keeps its
             # own PS2002 wording and still counts.
-            if fence.get("family") != "import-table" and "is not in the closed import table" not in message:
+            if tget(fence, "family") != "import-table" and not thas(message, "is not in the closed import table"):
                 top_import_fences += 1
                 if not top_fence_message:
-                    top_fence_message = message or str(fence.get("code") or "")
+                    top_fence_message = message or str(tget(fence, "code") or "")
 
     if not top_level_island and top_import_fences > 0:
         top_level_island = True
@@ -114,7 +115,7 @@ def plane_map(
         name = _node_name(record) if isinstance(record, dict) else str(record)
         if name == entry or (name.startswith("__") and name.endswith("__")):
             continue
-        planes[name] = ISLAND if name in fenced or top_level_island else NATIVE
+        tset(planes, name, ISLAND if name in fenced or top_level_island else NATIVE)
 
     # A class is island when its own definition fences (a decorator, class
     # keywords, a class-body statement, issue #628) or when a fence inside
@@ -133,7 +134,7 @@ def plane_map(
             is_island = bool(decided)
         else:
             is_island = top_level_island or name in fenced or any(owner.startswith(f"{name}.") for owner in fenced)
-        class_planes[name] = ISLAND if is_island else NATIVE
+        tset(class_planes, name, ISLAND if is_island else NATIVE)
         if is_island:
             island_classes.add(name)
 
@@ -143,7 +144,7 @@ def plane_map(
     # leaves every sibling on its own plane.
     for name in island_marked or ():
         if name in planes:
-            planes[name] = ISLAND
+            tset(planes, name, ISLAND)
             demotions.setdefault(name, "marked @island")
     if top_level_island:
         # Issue #678: an island top level demotes every definition that
@@ -176,7 +177,7 @@ def plane_map(
                 child.id for child in ast.walk(node) if isinstance(child, ast.Name) and child.id in island_classes
             )
             if used:
-                planes[name] = ISLAND
+                tset(planes, name, ISLAND)
                 demotions.setdefault(name, f"island class {used[0]}")
     if tree is not None and not top_level_island:
         changed = True
@@ -189,9 +190,9 @@ def plane_map(
                     if isinstance(child, ast.Call) and isinstance(child.func, ast.Name):
                         callee = child.func.id
                         if callee in fn_nodes and planes.get(callee) == NATIVE:
-                            planes[callee] = ISLAND
+                            tset(planes, callee, ISLAND)
                             if callee not in demotions:
-                                demotions[callee] = name
+                                tset(demotions, callee, name)
                             changed = True
 
         # Issue #674: the same demotion as the lowerer's `_boxed_resolve`:
@@ -212,7 +213,7 @@ def plane_map(
                         if callee_node is None or planes.get(callee_node.name) != ISLAND:
                             continue
                         if any(_annotation_is_mutable(arg.annotation) for arg in callee_node.args.args):
-                            planes[name] = ISLAND
+                            tset(planes, name, ISLAND)
                             demotions.setdefault(
                                 name,
                                 f"island function {callee_node.name} takes a mutable container argument",
@@ -518,7 +519,7 @@ def _class_base_refusal_kind(message: str) -> str | None:
         return BASE_KIND_STDLIB
     if message == ENUM_BASE_REFUSAL_MESSAGE:
         return BASE_KIND_ENUM
-    if message.startswith("class ") and "runs on the island floor of" in message:
+    if message.startswith("class ") and thas(message, "runs on the island floor of"):
         # The island-floor refusal (issue #628) already says the subclass
         # joins the island: that is the demotion this plan records.
         return BASE_KIND_ISLAND
@@ -556,11 +557,11 @@ def class_base_demotions(
         return []
     refused: list[tuple[int, str, str]] = []
     for fence in fences:
-        message = str(fence.get("message", ""))
+        message = str(tget(fence, "message", ""))
         kind = _class_base_refusal_kind(message)
         if kind is None:
             continue
-        line = int(fence.get("line", 0) or 0)
+        line = int(tget(fence, "line", 0) or 0)
         if line:
             refused.append((line, kind, message))
     if not refused:
@@ -613,7 +614,7 @@ def class_base_demotions(
                 "plan": plan,
             }
         )
-    plans.sort(key=lambda item: (item["line"], item["class"]))
+    plans.sort(key=lambda item: (tacc(item, "line"), tacc(item, "class")))
     return plans
 
 
@@ -691,7 +692,7 @@ def is_island_diagnostic(
     tmp_dir: Path | None = None,
 ) -> bool:
     """True when `err` is located inside an island definition or island top level."""
-    err_path_str = str(err.get("path", ""))
+    err_path_str = str(tget(err, "path", ""))
     target_file: Path | None = None
     if source_path.is_file():
         target_file = source_path
@@ -725,11 +726,11 @@ def is_island_diagnostic(
     if target_file is None:
         return False
 
-    line = int(err.get("line", 0) or 0)
+    line = int(tget(err, "line", 0) or 0)
     if line <= 0:
         return False
 
-    top_level_island = plane_map.get("moduleTopLevel") == ISLAND
+    top_level_island = tget(plane_map, "moduleTopLevel") == ISLAND
     defs = definition_spans(target_file)
     enclosing = find_enclosing_definition(defs, line)
 
@@ -741,7 +742,7 @@ def is_island_diagnostic(
     if enclosing in fns:
         return fns[enclosing] == ISLAND
     if enclosing in cls:
-        return cls[enclosing] == ISLAND
+        return tacc(cls, enclosing) == ISLAND
 
     parts = enclosing.split(".")
     for i in range(len(parts), 0, -1):
@@ -749,7 +750,7 @@ def is_island_diagnostic(
         if prefix in fns:
             return fns[prefix] == ISLAND
         if prefix in cls:
-            return cls[prefix] == ISLAND
+            return tacc(cls, prefix) == ISLAND
 
     return top_level_island
 
@@ -1105,7 +1106,7 @@ def program_island_source(
         # on how the compiler itself was invoked (`python -O`).
         code = compile(text, str(path), "exec", dont_inherit=True, optimize=0)
         blob = zlib.compress(marshal.dumps(code), 9)
-        index[name] = (str(path), is_package, len(body), len(blob))
+        tset(index, name, (str(path), is_package, len(body), len(blob)))
         body.extend(blob)
     source = _PROGRAM_BOOTSTRAP % {
         "data_dir": repr(staged_data[0] if staged_data is not None else None),
@@ -1169,7 +1170,7 @@ def program_island_module(
         "islandSeedBody": b64encode(body_blob).decode("ascii"),
     }
     if code_cache is not None:
-        module["islandCodeCache"] = code_cache.hex()
+        tset(module, "islandCodeCache", code_cache.hex())
     return module
 
 
@@ -1178,8 +1179,8 @@ def unit_needs_island(module: dict[str, Any]) -> bool:
 
     plan = _opt_record(module, "fallback") or {}
     return (
-        plan.get("moduleTopLevel") == ISLAND
-        or ISLAND in _str_map(plan, "functions").values()
-        or ISLAND in _str_map(plan, "classes").values()
-        or bool(module.get("islandSource"))
+        tget(plan, "moduleTopLevel") == ISLAND
+        or thas(_str_map(plan, "functions").values(), ISLAND)
+        or thas(_str_map(plan, "classes").values(), ISLAND)
+        or bool(tget(module, "islandSource"))
     )

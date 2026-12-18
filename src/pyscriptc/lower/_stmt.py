@@ -55,6 +55,7 @@ from pyscriptc.lower._stmt_b import (
     StmtBMixin,  # noqa: F401  # moved-verbatim import
     _is_docstring,  # noqa: F401  # re-exported for lower.__init__ and _classes
 )
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, node_to_dict  # noqa: F401  # moved-verbatim import
 
 if TYPE_CHECKING:
@@ -118,14 +119,14 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         if not any(_stmt_breaks_this_loop(stmt) for stmt in body):
             return None
         flag = self._temp("brk")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         return flag
 
     def _continue_loop_flag(self, body: list[ast.stmt]) -> str | None:
         if not any(_stmt_continues_this_loop(stmt) for stmt in body):
             return None
         flag = self._temp("cont")
-        self.locals[flag] = {"kind": "bool"}
+        tset(self.locals, flag, {"kind": "bool"})
         return flag
 
     def _continue_reset(self, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -179,7 +180,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         own_flag = False
         if flag is None:
             flag = self._temp("whl")
-            self.locals[flag] = {"kind": "bool"}
+            tset(self.locals, flag, {"kind": "bool"})
             own_flag = True
         loop = _while_loop(
             _not_bool(flag, span),
@@ -256,13 +257,13 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # raise a second, misleading PS2002 on top of the real
                 # fence. Bind the annotation's type so the name resolves,
                 # and re-raise the real fence.
-                if not (_maybe_type_kind(typ) == "class" and typ.get("name") == "Deque" and "elem" not in typ):
+                if not (_maybe_type_kind(typ) == "class" and tget(typ, "name") == "Deque" and not thas(typ, "elem")):
                     # A bare `collections.deque` annotation carries no element
                     # type; binding it would send a later `.append` into the
                     # synthetic-method path with no `elem` to check against.
                     self.locals[stmt.target.id] = typ
                 raise
-            covariant = self._covariant_slot_type(typ, value["type"])
+            covariant = self._covariant_slot_type(typ, tacc(value, "type"))
             if covariant is not None:
                 # Issue #1243: the annotation names a base class and the
                 # value is a nominal subclass of it (no added field). The
@@ -273,24 +274,24 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # purpose.
                 typ = covariant
             else:
-                self._expect(stmt, value["type"], typ, stmt.target.id)
+                self._expect(stmt, tacc(value, "type"), typ, stmt.target.id)
             if _type_kind(typ) == "any" or (
                 _type_kind(typ) in {"dict", "list"}
                 and _any_contains(typ)
                 and _node_type_kind(value) in {"dict", "list"}
-                and not _any_contains(value["type"])
+                and not _any_contains(tacc(value, "type"))
             ):
                 # Issue #781: a concrete initializer satisfies an Any
                 # container annotation; the annotation's shape (the key
                 # type, the element slots) is the container the IR keeps,
                 # and the reads resolve the element from the value facts.
-                typ = value["type"]
-            if self._narrows_to_generator(typ, value["type"]):
+                typ = tacc(value, "type")
+            if self._narrows_to_generator(typ, tacc(value, "type")):
                 # An Iterator[T]/Generator[T, None, None] local holding a
                 # generator keeps the frame type: every later use (next,
                 # send, for) dispatches on the frame's real shape, not the
                 # synthetic cursor.
-                typ = value["type"]
+                typ = tacc(value, "type")
             self.locals[stmt.target.id] = typ
             # A re-annotated assignment rebinds the handle: the dropped
             # value is freed first (issue #224).
@@ -310,7 +311,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         if isinstance(stmt, ast.Global):
             for name in stmt.names:
                 slot = self.global_slots.get(name)
-                if (slot is None or not slot.get("active")) and name not in self.global_aliases:
+                if (slot is None or not tget(slot, "active")) and name not in self.global_aliases:
                     self.fail(stmt, "PS2002", f"global {name} is not a module slot")
             return [_pass_stmt(span)]
         if isinstance(stmt, ast.Assign):
@@ -343,7 +344,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 return self._assign_global(stmt, target, span)
             if target in self.fn_nonlocals and target in self.captures:
                 value = self._expr(stmt.value, self.captures[target])
-                self._expect(stmt, value["type"], self.captures[target], target)
+                self._expect(stmt, tacc(value, "type"), self.captures[target], target)
                 return [_assign(target, value, span)]
             if target not in self.locals:
                 if isinstance(stmt.value, ast.Name) and stmt.value.id != target:
@@ -351,9 +352,9 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     # annotation; the variable becomes callable-typed.
                     ftype = self._callable_name_type(stmt.value.id)
                     if ftype is not None:
-                        self.locals[target] = ftype
+                        tset(self.locals, target, ftype)
                         value = self._expr(stmt.value, ftype)
-                        self._expect(stmt, value["type"], ftype, target)
+                        self._expect(stmt, tacc(value, "type"), ftype, target)
                         return [_assign(target, value, span)]
                 if isinstance(stmt.value, ast.Call):
                     # `p = functools.partial(f, 1)` / `p = dec()`: a call
@@ -384,12 +385,12 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     if _node_type_kind(value) == "func":
                         shape = "func"
                     # boxed:begin
-                    elif value["type"].get("island"):
+                    elif tget(tacc(value, "type"), "island"):
                         # An island call yields an opaque handle; the name owns
                         # it and the scope-exit free releases it (issue #553).
                         shape = "island"
                     # boxed:end
-                    elif _node_type_kind(value) == "class" and value["type"].get("name") in {
+                    elif _node_type_kind(value) == "class" and tget(tacc(value, "type"), "name") in {
                         "ArgParser",
                         "Namespace",
                         "SubParsers",
@@ -397,9 +398,9 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                         shape = "argparse"
                     if shape:
                         self.prelude = [*saved_prelude, *self.prelude]
-                        self.locals[target] = value["type"]
+                        tset(self.locals, target, tacc(value, "type"))
                         if shape == "island":
-                            self._own_handle(target, value["type"])
+                            self._own_handle(target, tacc(value, "type"))
                         return [_assign(target, value, span)]
                     # No shape matched: the speculative IR is dropped and the
                     # real pass below lowers the value once.
@@ -422,9 +423,9 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # single element type binds the name.
                 accumulated = self._infer_accumulated_type(stmt)
                 if accumulated is not None:
-                    self.locals[target] = accumulated
+                    tset(self.locals, target, accumulated)
                     value = self._expr(stmt.value, accumulated)
-                    self._expect(stmt, value["type"], accumulated, target)
+                    self._expect(stmt, tacc(value, "type"), accumulated, target)
                     dropped = self._rebind_handle(target, accumulated, stmt.value, span)
                     self._note_frozen(target, stmt.value)
                     weave = self._json_validator_weave(target, value, stmt)
@@ -445,9 +446,9 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     # fence stands.
                     inferred = self._infer_widened_none_type(stmt, target)
                 if inferred is not None and _type_kind(inferred) != "none":
-                    self.locals[target] = inferred
+                    tset(self.locals, target, inferred)
                     value = self._expr(stmt.value, inferred)
-                    self._expect(stmt, value["type"], inferred, target)
+                    self._expect(stmt, tacc(value, "type"), inferred, target)
                     dropped = self._rebind_handle(target, inferred, stmt.value, span)
                     self._note_frozen(target, stmt.value)
                     self._note_httpsrv_handler(target, value)
@@ -457,10 +458,10 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                     return [*seq, *weave]
                 self._infer_fence(stmt, target)
             value = self._expr(stmt.value, self.locals[target])
-            self._expect(stmt, value["type"], self.locals[target], target)
+            self._expect(stmt, tacc(value, "type"), self.locals[target], target)
             # Rebinding a handle frees the dropped value first: the new
             # value overwrites the slot after the free read it (issue #224).
-            dropped = self._rebind_handle(target, value["type"], stmt.value, span)
+            dropped = self._rebind_handle(target, tacc(value, "type"), stmt.value, span)
             self._note_frozen(target, stmt.value)
             self._note_httpsrv_handler(target, value)
             self._note_server_callback(target, value)
@@ -578,13 +579,11 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             else:
                 _params, ret = self._current_method()
             if stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None):
-                if ret.get("optional"):
-                    return [
-                        node_to_dict(_ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span)))
-                    ]
+                if tget(ret, "optional"):
+                    return [_ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span))]
                 if _type_kind(ret) != "none":
                     self.fail(stmt, "PS1003", "bare return is None, and this function does not return None")
-                return [node_to_dict(_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span)))]
+                return [_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span))]
             value = self._expr(stmt.value, ret)
             # The return site checks strictly (issue #1243): the signature
             # already decided whether the body proves one concrete
@@ -593,18 +592,18 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             # signature could not prove keeps the annotation, and the
             # static call would answer the base's body, so the return
             # fences here instead.
-            self._expect_return(stmt, value["type"], ret)
+            self._expect_return(stmt, tacc(value, "type"), ret)
             # A generator frame returned through an iterator-shaped
             # annotation keeps the frame type (the same narrow a local
             # binds with): every later read of the call's value dispatches
             # on the frame's real `__iter__`/`__next__`.
-            if self._narrows_to_generator(ret, value["type"]):
-                value = {**value, "type": dict(value["type"])}
+            if self._narrows_to_generator(ret, tacc(value, "type")):
+                value = {**value, "type": dict(tacc(value, "type"))}
             # A returned handle transfers ownership to the caller: the scope
             # exit must not free it too (issue #224).
-            if _node_kind(value) == "name" and is_handle_type(value["type"]):
-                self.returned_handles.add(value["id"])
-            return [node_to_dict(_ir.return_stmt(dict_to_node(value), _mk_span_of(span)))]
+            if _node_kind(value) == "name" and is_handle_type(tacc(value, "type")):
+                self.returned_handles.add(tacc(value, "id"))
+            return [_ir.return_stmt(dict_to_node(value), _mk_span_of(span))]
         if isinstance(stmt, ast.Expr):
             return [_expr_wrap(self._expr(stmt.value), span)]
         if isinstance(stmt, ast.Raise):
@@ -649,8 +648,8 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         raise AssertionError("unreachable")
 
     def _current_method(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        if self.function and "." in self.function:
+        if self.function and thas(self.function, "."):
             class_name, method = self.function.split(".", 1)
-            return self.classes[class_name]["methods"][method]
+            return tacc(tacc(self.classes[class_name], "methods"), method)
         self.fail(ast.Pass(), "PS2002", "return is outside a function")
         raise AssertionError("unreachable")

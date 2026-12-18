@@ -22,6 +22,7 @@ from typing import Any, NoReturn
 from packaging.tags import Tag, compatible_tags, cpython_tags, mac_platforms
 
 from pyscriptc.errors import SpikeError
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # boxed:begin
 BUNDLE_TARGET_CODE = "PS3105"
@@ -177,7 +178,7 @@ class BundleTarget:
             "sys_platform": sys_platform,
         }
         for name in HOST_ONLY_MARKERS:
-            environment[name] = ""
+            tset(environment, name, "")
         return environment
 
     def describe(self) -> str:
@@ -205,8 +206,8 @@ def target_from_lock(lock: Mapping[str, Any], platform_key: str) -> BundleTarget
 
     The lock's `cpython` key names the version; the row declares the rest.
     """
-    version = lock.get("cpython")
-    runtime = lock.get("runtime")
+    version = tget(lock, "cpython")
+    runtime = tget(lock, "runtime")
     if not isinstance(version, str) or not isinstance(runtime, Mapping):
         raise BundleTargetError("the runtime lock has no `cpython` version or no `runtime` table")
     rows = runtime.get(version)
@@ -219,15 +220,15 @@ def target_from_lock(lock: Mapping[str, Any], platform_key: str) -> BundleTarget
     row = rows[platform_key]
     required: dict[str, str] = {}
     for key in ("implementation", "abi", "system", "arch"):
-        if key not in row:
+        if not thas(row, key):
             raise BundleTargetError(f'runtime lock row runtime."{version}".{platform_key} is missing `{key}`')
-        required[key] = str(row[key])
+        tset(required, key, str(tacc(row, key)))
     return BundleTarget(
         platform=platform_key,
         python_version=version,
-        macos_floor=row.get("macos_floor"),
-        libc=row.get("libc"),
-        libc_floor=row.get("libc_floor"),
+        macos_floor=tget(row, "macos_floor"),
+        libc=tget(row, "libc"),
+        libc_floor=tget(row, "libc_floor"),
         **required,
     )
 

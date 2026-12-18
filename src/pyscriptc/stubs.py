@@ -38,6 +38,7 @@ from functools import cache
 from pathlib import Path
 
 from pyscriptc.stdlib_queue import QUEUE
+from pyscriptc.tacc import thas, tset
 from pyscriptc.target import TARGET_MINOR_INFO
 from pyscriptc.typefacts import _MISSING as _MISSING_DEFAULT
 from pyscriptc.typefacts import (
@@ -252,7 +253,7 @@ def load_stub(
         aliases=reader.aliases,
         star=tuple(reader.star),
         ignored=any(line < first for line in ignores),
-        incomplete="__getattr__" in reader.groups,
+        incomplete=thas(reader.groups, "__getattr__"),
     )
 
 
@@ -363,11 +364,11 @@ class _Reader:
 
     def _function(self, fn: ast.FunctionDef | ast.AsyncFunctionDef, prefix: str) -> None:
         decorators = _decorator_names(fn)
-        method = bool(prefix) and "staticmethod" not in decorators
+        method = bool(prefix) and not thas(decorators, "staticmethod")
         owner = prefix[:-1].rsplit(".", 1)[-1] if prefix else None
         facts = _signature(fn, drop_first=method, owner=owner)
         name = prefix + fn.name
-        overload = "overload" in decorators
+        overload = thas(decorators, "overload")
         group = self.groups.setdefault(name, [])
         if group and not overload and not group[-1][2]:
             group.clear()  # a later plain redefinition replaces the earlier one
@@ -379,15 +380,15 @@ class _Reader:
             return
         target = stmt.targets[0].id
         if isinstance(stmt.value, ast.Name) and stmt.value.id in self.groups:
-            self.groups[target] = list(self.groups[stmt.value.id])
+            tset(self.groups, target, list(self.groups[stmt.value.id]))
         elif isinstance(stmt.value, ast.Name) and stmt.value.id in self.reexports:
-            self.reexports[target] = self.reexports[stmt.value.id]
+            tset(self.reexports, target, self.reexports[stmt.value.id])
         elif isinstance(stmt.value, ast.Attribute) and isinstance(stmt.value.value, ast.Name):
             # `randint = _inst.randint`: a bound method of a module-level instance.
             owner = self.variables.get(stmt.value.value.id)
             method = f"{owner.kind}.{stmt.value.attr}" if owner is not None else ""
             if method in self.groups:
-                self.groups[target] = list(self.groups[method])
+                tset(self.groups, target, list(self.groups[method]))
 
     def _import_from(self, stmt: ast.ImportFrom) -> None:
         source = stmt.module or ""
@@ -412,15 +413,19 @@ class _Reader:
         out: dict[str, StubSignature] = {}
         for name, group in self.groups.items():
             variants = [item for item in group if item[2]] or group[-1:]
-            out[name] = StubSignature(
-                module=self.module,
-                qualname=name,
-                overloads=tuple(item[0] for item in variants),
-                origin=self.origin,
-                path=self.path,
-                line=variants[0][1],
-                method=variants[0][4],
-                ignored=any(item[3] for item in variants),
+            tset(
+                out,
+                name,
+                StubSignature(
+                    module=self.module,
+                    qualname=name,
+                    overloads=tuple(item[0] for item in variants),
+                    origin=self.origin,
+                    path=self.path,
+                    line=variants[0][1],
+                    method=variants[0][4],
+                    ignored=any(item[3] for item in variants),
+                ),
             )
         return out
 
@@ -500,4 +505,4 @@ def _record_default(out: dict[str, StaticValue], name: str, default: ast.expr | 
         return
     value = _default_static_value(ast.unparse(default))
     if value is not _MISSING_DEFAULT and value is not ...:
-        out[name] = value
+        tset(out, name, value)

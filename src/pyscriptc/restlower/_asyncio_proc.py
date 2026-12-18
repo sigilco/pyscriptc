@@ -33,6 +33,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.stdmore import module_constant
+from pyscriptc.tacc import tset
 
 # The process record: the runtime owns the child, so the value is the
 # record pointer (the shape the asyncio primitives use).
@@ -198,10 +199,10 @@ def _await_proc_wait(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
         lo.fail(node, "PS2002", "awaiting a process is only lowered inside a coroutine")
     typ = _node_type(receiver)
     slot = lo._temp("prc")
-    lo.locals[slot] = typ
+    tset(lo.locals, slot, typ)
     lo.prelude.append(_asg(slot, receiver, span))
     marker = _call_builtin(PROC_MARKER, [_nm(slot, typ, span)], _t_leaf("none"), span)
     lo.prelude.append(_expr_stmt(marker, span))
     result = _await_result_name(slot)
-    lo.locals[result] = _t_leaf("int")
+    tset(lo.locals, result, _t_leaf("int"))
     return _nm(result, _t_leaf("int"), span)

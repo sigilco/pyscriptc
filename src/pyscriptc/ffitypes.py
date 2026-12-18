@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.errors import SpikeError
+from pyscriptc.tacc import tacc, thas, tset
 
 
 class FfiManifestError(SpikeError):
@@ -105,23 +106,23 @@ def type_ir(type_name: str, handle_names: set[str] | None = None) -> dict[str, A
         return {"kind": "bytes"}
     if name == "list":
         ir: dict[str, Any] = {"kind": "list"}
-        ir["elem"] = {"kind": "none"}
+        tset(ir, "elem", {"kind": "none"})
         return ir
     if name == "dict":
         ir = {"kind": "dict"}
-        ir["key"] = {"kind": "none"}
-        ir["value"] = {"kind": "none"}
+        tset(ir, "key", {"kind": "none"})
+        tset(ir, "value", {"kind": "none"})
         return ir
     if name.startswith("list["):
         inner: str = name[5:-1].strip()
         ir = {"kind": "list"}
-        ir["elem"] = type_ir(inner, names)
+        tset(ir, "elem", type_ir(inner, names))
         return ir
     if name.startswith("dict["):
         pieces: list[str] = _split_params(name[5:-1].strip())
         ir = {"kind": "dict"}
-        ir["key"] = type_ir(pieces[0].strip(), names)
-        ir["value"] = type_ir(pieces[1].strip(), names)
+        tset(ir, "key", type_ir(pieces[0].strip(), names))
+        tset(ir, "value", type_ir(pieces[1].strip(), names))
         return ir
     if name == "None":
         return {"kind": "none"}
@@ -141,15 +142,15 @@ def handle_type(name: str) -> dict[str, Any]:
     opaque token, and to keep the handle out of the user-class machinery.
     """
     ir: dict[str, Any] = {"kind": "class"}
-    ir["name"] = name
-    ir["handle"] = True
+    tset(ir, "name", name)
+    tset(ir, "handle", True)
     return ir
 
 
 def is_handle_type(typ: dict[str, Any]) -> bool:
     """True when an IR type dict is an opaque manifest handle."""
-    if "kind" not in typ or "handle" not in typ:
+    if not thas(typ, "kind") or not thas(typ, "handle"):
         return False
-    kind: str = typ["kind"]
-    handle: bool = typ["handle"]
+    kind: str = tacc(typ, "kind")
+    handle: bool = tacc(typ, "handle")
     return kind == "class" and bool(handle)

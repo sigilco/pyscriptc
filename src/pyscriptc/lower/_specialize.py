@@ -31,6 +31,7 @@ from typing import Any
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _has_typevar
+from pyscriptc.tacc import tacc, tget, tset
 
 SPECIALIZE_FENCE_MESSAGE = (
     "@specialize marks a definition for per-call-site monomorphization, but "
@@ -61,11 +62,11 @@ class SpecializeMixin:
                 continue
             if isinstance(node, ast.ClassDef):
                 info = self.classes.get(name)
-                if info is not None and info.get("typevars"):
+                if info is not None and tget(info, "typevars"):
                     continue
             else:
                 sig = self.sigs.get(name)
-                if sig is not None and (_has_typevar(sig[1]) or any(_has_typevar(p["type"]) for p in sig[0])):
+                if sig is not None and (_has_typevar(sig[1]) or any(_has_typevar(tacc(p, "type")) for p in sig[0])):
                     continue
             fences.append(Fence("PS1207", SPECIALIZE_FENCE_MESSAGE, span_of(node, self.filename), name))
 
@@ -97,11 +98,11 @@ class SpecializeMixin:
                 # The class instantiation key holds the concrete type
                 # arguments; the TypeVar names they bind to are the class's
                 # own declared parameters, in order.
-                tvars = list((self.classes.get(name) or {}).get("typevars") or [])
+                tvars = list(tget(self.classes.get(name) or {}, "typevars") or [])
                 for (base, arg_keys), emit in sorted(self.class_insts.items()):
                     if base != name:
                         continue
-                    row["copies"].append(
+                    tacc(row, "copies").append(
                         {
                             "name": emit,
                             "typevars": [
@@ -115,8 +116,8 @@ class SpecializeMixin:
                     if fn_name != name:
                         continue
                     mapping = [{"typevar": tv, "type": key} for tv, key in tv_keys]
-                    row["copies"].append({"name": emit, "typevars": mapping})
-            row["count"] = len(row["copies"])
+                    tacc(row, "copies").append({"name": emit, "typevars": mapping})
+            tset(row, "count", len(tacc(row, "copies")))
             rows.append(row)
         self.specialization_rows = rows
 
@@ -136,13 +137,13 @@ def render_specializations(rows: list[dict[str, Any]]) -> str:
     lines: list[str] = []
     total = 0
     for row in rows:
-        total += row["count"]
-        head = f"{row['name']}: {row['count']} specialization(s)"
-        if row.get("line") is not None:
-            head += f" (line {row['line']})"
+        total += tacc(row, "count")
+        head = f"{tacc(row, 'name')}: {tacc(row, 'count')} specialization(s)"
+        if tget(row, "line") is not None:
+            head += f" (line {tacc(row, 'line')})"
         lines.append(head)
-        for copy in row["copies"]:
-            tvs = ", ".join(f"{item['typevar']}={item['type']}" for item in copy["typevars"])
-            lines.append(f"  {copy['name']}" + (f" [{tvs}]" if tvs else ""))
+        for copy in tacc(row, "copies"):
+            tvs = ", ".join(f"{tacc(item, 'typevar')}={tacc(item, 'type')}" for item in tacc(copy, "typevars"))
+            lines.append(f"  {tacc(copy, 'name')}" + (f" [{tvs}]" if tvs else ""))
     lines.append(f"total: {total} emitted cop{'y' if total == 1 else 'ies'} across {len(rows)} marked definition(s)")
     return "\n".join(lines)
