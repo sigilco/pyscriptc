@@ -11,7 +11,7 @@
     "blocked": 49
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 104,
+  "fences": 102,
   "definitions": 75,
   "fenced_definitions": 43,
   "top_families": [
@@ -24,18 +24,18 @@
       "count": 8
     },
     {
-      "family": "local-inference",
+      "family": "unlowered-call",
       "count": 4
     }
   ],
   "codes": [
     {
       "code": "PS2002",
-      "count": 64
+      "count": 63
     },
     {
       "code": "PS2001",
-      "count": 15
+      "count": 14
     },
     {
       "code": "PS1106",

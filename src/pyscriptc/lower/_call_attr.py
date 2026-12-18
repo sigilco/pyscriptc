@@ -309,6 +309,26 @@ class CallAttrMixin:
             and node.func.value.func.id == "super"
         ):
             return self._super_call(node, span)
+        if node.func.attr in {"copy", "items"} and self._is_environ(node.func.value):
+            # `os.environ.copy()` / `.items()` (issue #1819): the process
+            # environment materializes as a str:str snapshot map at the call
+            # site. CPython's environ is a live view; the snapshot matches
+            # how the consumers read it (a copy they mutate or iterate), the
+            # documented divergence. items() is the list-of-tuples the dict
+            # spelling answers in this subset, so iteration, sorted() and
+            # membership all ride the existing machinery.
+            self._reject_keywords(node)
+            if node.args:
+                self.fail(node, "PS2003", f"os.environ.{node.func.attr} expects 0 argument(s)")
+            str_t: dict[str, Any] = {"kind": "str"}
+            str_pair = {"kind": "dict", "key": dict(str_t), "value": dict(str_t)}
+            materialized = self._abi_call("os", "environ.copy", [], str_pair, "ps_os_environ_copy", span)
+            if node.func.attr == "copy":
+                return materialized
+            elem = self._tuple_type([dict(str_t), dict(str_t)], node)
+            return self._abi_call(
+                "builtins", "dict.items", [materialized], {"kind": "list", "elem": elem}, "ps_dict_items", span
+            )
         if node.func.attr == "setdefault" and self._is_environ(node.func.value):
             # `os.environ.setdefault(k, default)` is always a str: the
             # existing value when the key is set, the stored default otherwise.
