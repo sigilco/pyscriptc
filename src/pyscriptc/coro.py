@@ -1147,7 +1147,7 @@ class CoroMixin:
             # Dict-only marker keys: the typed call has no slot for them, so
             # they ride on the dict the boundary conversion produced.
             tset(call, "recv", recv)
-            tset(call, "recvType", dict(plan.send))
+            tset(call, "recvType", node_to_dict(plan.send))
         return [_expr_node(call, span)]
 
     def _coro_yield_from(self, stmt: ast.Expr, node: ast.YieldFrom) -> list[dict[str, Any]]:
@@ -1503,7 +1503,8 @@ def _call_str(node: dict[str, Any], key: str, default: str = "") -> str:
 
     if isinstance(node, dict):
         return tget(node, key, default)
-    return default
+    value = tget(node, key, default)
+    return value if isinstance(value, str) else default
 
 
 def _call_type(node: dict[str, Any], key: str) -> dict[str, Any]:
@@ -1513,11 +1514,10 @@ def _call_type(node: dict[str, Any], key: str) -> dict[str, Any]:
     consumer converts it through `dict_to_type` — so the shared `_NONE`
     spelling is safe."""
 
-    if isinstance(node, dict):
-        if thas(node, key):
-            typ: dict[str, Any] = tacc(node, key)
-            if typ:
-                return typ
+    if thas(node, key):
+        typ: dict[str, Any] = tacc(node, key)
+        if typ:
+            return node_to_dict(typ) if not isinstance(typ, dict) else typ
     return _NONE
 
 
@@ -3843,8 +3843,10 @@ def _mk_span(span: dict[str, Any]) -> Any:
 
 
 def _mk_type(typ: dict[str, Any]) -> Any:
-    """The T record one dict-IR type spells."""
+    """The T record one type spells: already-typed values pass through."""
 
+    if hasattr(typ, "params") and hasattr(typ, "ret"):
+        return typ
     return dict_to_type(typ)
 
 
