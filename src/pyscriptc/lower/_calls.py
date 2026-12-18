@@ -318,11 +318,16 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 folded = _static_builtin_fold(name, args[0], span, fence=self)
                 if folded is not None:
                     return folded
-            if name in {"int", "float"} and len(args) == 1 and tget(tacc(args[0], "type"), "island"):
+            if name == "float" and len(args) == 1 and tget(tacc(args[0], "type"), "island"):
                 # float(island_scalar): the island holds the number (a numpy
                 # scalar is the shape that matters), so the conversion is
                 # the unmarshal into the annotated type - the value crosses
-                # the boundary once, as every island scalar read does.
+                # the boundary once, as every island scalar read does. The
+                # float marshalling accepts every numeric arm (float, int,
+                # bool) exactly as CPython's float() does, so the fusion is
+                # sound; int() is NOT here because its valid inputs (bool,
+                # float) fail the strict int marshalling - int() of an
+                # island value fences instead of breaking at runtime.
                 return self._island_unmarshal(args[0], _t_leaf(name), span, node)
             spec = builtin_spec(name, [tacc(arg, "type") for arg in args])
             if spec is None and name == "str" and len(args) == 1 and tget(tacc(args[0], "type"), "optional"):
