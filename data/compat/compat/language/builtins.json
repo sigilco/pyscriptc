@@ -1,0 +1,20 @@
+{
+  "id": "builtins",
+  "label": "builtins",
+  "probes": 403,
+  "outcomes": {
+    "excluded": 2,
+    "fence": 233,
+    "pass": 168
+  },
+  "weighted_pass": 165.3,
+  "fence_codes": {
+    "PS1106": 108,
+    "PS2001": 56,
+    "PS2002": 33,
+    "PS2003": 23,
+    "PS1103": 9,
+    "PS1003": 3,
+    "PS1104": 1
+  }
+}
