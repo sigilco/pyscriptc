@@ -955,7 +955,11 @@ class ExprMixin(ExprCompareMixin):
         # does: the display builds the tagged cell's payload. The unwrap is
         # local to the display, so the optional itself still wraps the
         # result at the assignment (issue #415, iniconfig's ParsedLine).
-        if expect is not None and tget(expect, "optional") and isinstance(tget(expect, "elem"), dict):
+        if (
+            expect is not None
+            and tget(expect, "optional")
+            and (tget(expect, "elem") is not None and not isinstance(tget(expect, "elem"), (str, int, bool, list)))
+        ):
             inner = tacc(expect, "elem")
             if tget(inner, "kind") == "list":
                 expect = inner
@@ -1932,7 +1936,9 @@ class ExprMixin(ExprCompareMixin):
         # An island call in a placeholder (issue #733): the trampoline can
         # return the str the island produced directly, so the `want` rides
         # on the same call instead of the opaque handle.
-        if tget(tacc(arg, "type"), "island") and isinstance(tget(arg, "island_fn"), dict):
+        if tget(tacc(arg, "type"), "island") and (
+            tget(arg, "island_fn") is not None and not isinstance(tget(arg, "island_fn"), (str, int, bool, list))
+        ):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
             tset(arg, "type", want)
@@ -2014,7 +2020,9 @@ class ExprMixin(ExprCompareMixin):
         # An island call as the whole placeholder, `{digest(p)}` with no
         # conversion or spec (issue #733): same want-on-the-call rewrite as
         # `_fstring_arg`.
-        if tget(tacc(expr, "type"), "island") and isinstance(tget(expr, "island_fn"), dict):
+        if tget(tacc(expr, "type"), "island") and (
+            tget(expr, "island_fn") is not None and not isinstance(tget(expr, "island_fn"), (str, int, bool, list))
+        ):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
             tset(expr, "type", want)

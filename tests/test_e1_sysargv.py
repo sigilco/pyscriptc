@@ -15,7 +15,7 @@ from pathlib import Path
 from tests.test_gates import run_cli, write_case
 
 from pyscriptc.lower import lower_source
-from pyscriptc.tirserde import dict_to_node, dict_to_type
+from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
 def test_sys_argv_lowers_without_fences() -> None:
@@ -42,7 +42,7 @@ def probe() -> int:
             for value in node:
                 walk(value)
 
-    walk(probe["body"])
+    walk(node_to_dict(probe["body"]))
     assert calls
     for call in calls:
         callee = dict_to_node(call["callee"])

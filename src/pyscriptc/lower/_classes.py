@@ -448,7 +448,9 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         # terminates.
         field_types: list[dict[str, Any]] = []
         for row in tget(info, "fields", []):
-            if isinstance(row, dict) and isinstance(tget(row, "type"), dict):
+            if isinstance(row, dict) and (
+                tget(row, "type") is not None and not isinstance(tget(row, "type"), (str, int, bool, list))
+            ):
                 field_types.append(tacc(row, "type"))
         self._install_signature_classes(module, field_types, stmt, fences)
 
