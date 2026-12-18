@@ -371,8 +371,9 @@ def test_stub_guard_follows_the_target(cc: str, target: str, expected: bool) -> 
     # host's macOS sysroot from failing the iOS triples (the macros the
     # guard reads are set by the triple, not the sysroot).
     source = f"{_stub_guard()}\nGUARD_ON\n#endif\n"
+    driver = shutil.which("clang") or cc
     out = subprocess.run(
-        [cc, "-target", target, "-Wno-incompatible-sysroot", "-E", "-x", "c", "-"],
+        [driver, "-target", target, "-Wno-incompatible-sysroot", "-E", "-x", "c", "-"],
         input=source,
         capture_output=True,
         text=True,
