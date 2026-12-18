@@ -235,6 +235,25 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         return called
                     self.fail(node, "PS2002", f"{cname} defines neither __str__ nor __repr__")
                 self.fail(node, "PS2002", "a non-empty format spec on a class without __format__ is not lowered")
+        if name == "callable" and not node.keywords and len(node.args) == 1:
+            # callable(x) folds statically: the subset's types are closed,
+            # so the answer is the type's own fact - a func value or a class
+            # with a visible __call__ is callable, everything else is not.
+            # dynval's closed sum carries no callable arm. Island objects
+            # are arbitrary python: the fold stays honest and fences.
+            carg = self._expr(node.args[0])
+            ckind = _node_type_kind(carg)
+            ctype = tacc(carg, "type")
+            if ckind == "func":
+                return _const_bool(True, span)
+            if ckind == "class":
+                if tget(ctype, "island"):
+                    self.fail(node, "PS2002", "callable of an island value is not lowered")
+                cname = str(tget(ctype, "name"))
+                return _const_bool(self._definer(cname, "__call__") is not None, span)
+            if ckind in {"int", "float", "str", "bytes", "bool", "list", "dict", "tuple", "none", "dynval"}:
+                return _const_bool(False, span)
+            self.fail(node, "PS2002", f"callable of {ckind} is not lowered")
         found = builtin_call(self, node, span)
         if found is not None:
             return found
