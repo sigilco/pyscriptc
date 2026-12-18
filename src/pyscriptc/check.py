@@ -516,6 +516,24 @@ def _patched_typeshed_cached(fallback: Path) -> Path:
             shutil.rmtree(stage, ignore_errors=True)
 
 
+def _split_tool_override(override: str) -> list[str]:
+    """Split a tool-path override into argv.
+
+    POSIX `shlex.split` treats the backslash as an escape, so on Windows it eats
+    every separator out of a plain `C:\\path\\tool.exe` value. There the
+    non-POSIX lexer keeps backslashes and the surrounding quotes it leaves on a
+    quoted token are stripped.
+    """
+    if os.name != "nt":
+        return shlex.split(override)
+    tokens: list[str] = []
+    for token in shlex.split(override, posix=False):
+        if len(token) >= 2 and token[0] == token[-1] and token[0] in ("'", '"'):
+            token = token[1:-1]
+        tokens.append(token)
+    return tokens
+
+
 def _resolve_tool_argv(name: str, env_var: str, fallback: list[str]) -> list[str]:
     """argv that launches a checker binary, preferring the running interpreter's install.
 
@@ -534,7 +552,7 @@ def _resolve_tool(name: str, env_var: str, fallback: list[str]) -> tuple[list[st
     """
     override = os.environ.get(env_var)
     if override:
-        return shlex.split(override), "env"
+        return _split_tool_override(override), "env"
     exe: str = sysconfig.get_config_var("EXE") or ""
     scripts_dirs: list[tuple[str, str]] = [("interpreter", sysconfig.get_path("scripts"))]
     try:

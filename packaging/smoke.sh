@@ -72,6 +72,12 @@ homeenv=(HOME="$work")
 binpath="$PATH"
 if [ "$os" = windows ]; then
   wwork="$(cygpath -w "$work")"
+  # The onefile bootstrapper extracts under %USERPROFILE%\AppData\Local and
+  # does not create the intermediate AppData\Local: against a fresh hermetic
+  # home the mkdir fails with ERROR_PATH_NOT_FOUND and the binary exits 3
+  # silently, before Python ever runs. Pre-create it so the hermetic home
+  # has the shape of a real windows profile.
+  mkdir -p "$work/AppData/Local"
   homeenv+=(
     USERPROFILE="$wwork"
     TEMP="$wwork"
