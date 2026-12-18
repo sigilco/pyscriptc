@@ -1900,6 +1900,7 @@ static _Thread_local const char *ps_scan_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NU
 static _Thread_local int64_t ps_scan_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_scan_memo_chars[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int32_t ps_scan_memo_ascii[PS_MEMO_SLOTS] = {0, 0, 0, 0};
+static _Thread_local int64_t ps_scan_memo_lastna[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 
 static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
     /* Small strings are cheaper to scan than to key, and letting them
@@ -1929,11 +1930,36 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
             return;
         }
     }
+    /* Contained-suffix hit (issue #2158): a consuming loop slices a moving
+       window out of one backing - `rest = rest[50:]` and the next read -
+       so the (p, n) identity never repeats and the exact memo misses every
+       round, one O(len) rescan per round over the shrinking rest, O(n^2)
+       on the volume. The scan's answers are exact for any contained range
+       whose start sits past the cached extent's last non-ascii byte: that
+       range is all ascii, so its code-point count is its byte count. The
+       entries are immutable strings in never-reused memory, so the byte
+       comparison needs no revalidation. A contained range that does cross
+       a non-ascii byte cannot be answered exactly and falls through to
+       the scan. */
+    for (int slot = 0; slot < PS_MEMO_SLOTS; slot++) {
+        const char *base = ps_scan_memo_p[slot];
+        int64_t blen = ps_scan_memo_n[slot];
+        if (base == NULL || blen < 0) {
+            continue;
+        }
+        if (p >= base && p + n <= base + blen
+            && (ps_scan_memo_lastna[slot] < 0 || base + ps_scan_memo_lastna[slot] < p)) {
+            *nchars = n;
+            *ascii_out = 1;
+            return;
+        }
+    }
     /* Scanning without an early exit lets the compiler vectorize the
        reduction, which matters because the answer is almost always
        "all of it is ascii" and the scan reaches the end anyway. */
     int64_t chars = 0;
     int32_t ascii = 1;
+    int64_t lastna = -1;
     for (int64_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)p[i];
         if ((c & 0xC0) != 0x80) {
@@ -1941,6 +1967,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
         }
         if (c >= 0x80) {
             ascii = 0;
+            lastna = i;
         }
     }
     /* Same-string slot reuse, like the walk memo: the large source of a
@@ -1972,6 +1999,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
     ps_scan_memo_n[slot] = n;
     ps_scan_memo_chars[slot] = chars;
     ps_scan_memo_ascii[slot] = ascii;
+    ps_scan_memo_lastna[slot] = lastna;
     *nchars = chars;
     *ascii_out = ascii;
 }
