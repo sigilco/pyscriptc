@@ -1,30 +1,20 @@
 ---
 // The compat page (served at /compat/): "Are we native yet?" headline,
-// per-category heat grids, legend, then one searchable table in a fixed
-// height scroll box. Every number is baked in at build time from
-// data/compat/compat.json through lib/compat-explorer.ts; the table's
-// search, filters and row expansion are the CompatExplorer island.
+// then the interactive explorer: per-category heat grids whose squares
+// select their row, kind labels that filter, legend, and the searchable
+// table. Every number is baked in at build time from
+// data/compat/compat.json through lib/compat-explorer.ts; the interactivity
+// is the CompatExplorer island.
 import CompatLayout from "../../layouts/CompatLayout.astro";
-import CompatIcon from "../../components/compat/CompatIcon.astro";
 import CompatExplorer from "../../components/compat/CompatExplorer";
 import data from "../../../../../data/compat/compat.json";
 import { siteLinks } from "../../config/links";
-import {
-  buildEntries,
-  getCompatHeadline,
-  getHeatRows,
-  VERDICT_LABEL,
-  VERDICT_ORDER,
-  type CompatVerdict,
-} from "../../lib/compat-explorer";
+import { buildEntries, getCompatHeadline } from "../../lib/compat-explorer";
 
 const entries = buildEntries(data, siteLinks.github);
 const headline = getCompatHeadline(entries);
-const heat = getHeatRows(entries);
 const generated = data.generated;
 const commit = data.commit;
-const commitShort = commit.slice(0, 7);
-const verdicts: CompatVerdict[] = [...VERDICT_ORDER];
 ---
 
 <CompatLayout>
@@ -39,42 +29,12 @@ const verdicts: CompatVerdict[] = [...VERDICT_ORDER];
     </div>
   </header>
 
-  <section class="heat" aria-label="Support by category">
-    {
-      heat.map((row) => (
-        <div class="heat-row">
-          <span class="heat-label">
-            <CompatIcon name={row.kind} size={15} />
-            {row.label}
-          </span>
-          <span class="heat-squares">
-            {row.squares.map((square) => (
-              <span class={`heat-square v-${square.verdict}`} title={square.name} />
-            ))}
-          </span>
-          <span class="heat-count">
-            {row.ok}/{row.total}
-          </span>
-        </div>
-      ))
-    }
-  </section>
-
-  <div class="legend">
-    {
-      verdicts.map((verdict) => (
-        <span class={`legend-item v-${verdict}`}>
-          <CompatIcon name={verdict} size={14} />
-          {VERDICT_LABEL[verdict]}
-        </span>
-      ))
-    }
-    <span class="legend-meta">
-      Data {generated} ·{" "}
-      <a href={`${siteLinks.github}/commit/${commit}`}>commit {commitShort}</a> ·{" "}
-      <a href={`${siteLinks.docs}project/method-and-data/`}>Method and data</a>
-    </span>
-  </div>
-
-  <CompatExplorer client:load entries={entries} repo={siteLinks.github} commit={commit} />
+  <CompatExplorer
+    client:load
+    entries={entries}
+    repo={siteLinks.github}
+    commit={commit}
+    generated={generated}
+    docs={siteLinks.docs}
+  />
 </CompatLayout>
