@@ -912,6 +912,11 @@ void ps_to_thread_pump(void);
 void ps_to_thread_park(void *box);
 int32_t ps_threads_pending(void);
 
+/* ps_thread.c: the exit-time join of alive non-daemon threads (#2061).
+   Every process-exit path calls this first; it returns once no alive
+   non-daemon thread remains, so daemon threads alone never delay exit. */
+void ps_thread_join_nondaemon(void);
+
 /* ps_signal.c: the native handler surface (issue #1347). `install` hooks the
    C-level `sigaction` handler, which only records the number; the compiled
    handler runs at the safepoint the poll names, outside the signal context,

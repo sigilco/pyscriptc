@@ -49,7 +49,7 @@ def worker(q: queue.Queue, out: queue.Queue) -> None:
 
 **4. Event for one-shot signals.** Cancellation or shutdown requests: an `Event` the workers poll inside their loop. Do not use a plain bool global for this; under the memory model a plain bool read can be cached forever, so the worker may literally never observe the write.
 
-**5. Join-at-exit discipline.** Because process exit kills running threads immediately (unlike CPython, which waits for non-daemon threads), join every thread whose completion matters before the entry function returns.
+**5. Daemon for background work you do not join.** Process exit joins every alive non-daemon thread first, like CPython: a worker you never join still finishes its current work before the process exits, and one that never finishes blocks exit forever. Threads doing truly unbounded background work should be `daemon=True` so exit does not wait on them.
 
 ## Pitfalls the GIL never taught you
 

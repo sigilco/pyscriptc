@@ -74,9 +74,9 @@ The allocation facts shape what threaded programs cost:
 
 ## Threads and process exit
 
-A compiled process exits when the entry function returns, and exit terminates every thread immediately, including non-daemon threads still running. **This diverges from CPython**, which blocks interpreter shutdown until non-daemon threads finish. Measured on current master: a program whose main returns while a non-daemon thread sleeps 0.5s prints `main-exiting` and exits 0 without the thread's output; CPython prints the thread's output first. The gap is tracked as issue [#2061](https://github.com/sigilco/pyscriptc/issues/2061).
+A compiled process exits when the entry function returns, and exit follows CPython's rule: before the process exits, every alive non-daemon thread is joined, so its output and effects complete exactly as they do under CPython. Daemon threads still die at exit. The join loops until quiet, so a non-daemon thread that spawns further non-daemon threads keeps the process alive until the whole tree finishes.
 
-The discipline this imposes: a program must join the threads whose completion it relies on. If the work matters, `join()` it. Threads are otherwise anonymous background activity that the exit may cut off mid-statement, and since exit is immediate, there is no finalization window in which a dying thread can clean up. The `daemon` flag is accepted for source compatibility but currently has no observable effect, because both daemon and non-daemon threads die at the same point ([#2061](https://github.com/sigilco/pyscriptc/issues/2061)).
+The discipline this imposes relaxes to CPython's own: a program may still join the threads whose completion it relies on ordering against, but a non-daemon thread left running at exit finishes before the process exits rather than being cut off mid-statement. A thread that never finishes still blocks exit forever, exactly as under CPython; the `daemon` flag marks the threads exit does not wait for.
 
 ## Atomics and the absence of a relaxed tier
 

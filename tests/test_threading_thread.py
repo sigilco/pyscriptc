@@ -270,6 +270,55 @@ def checklist() -> int:
 """
 
 
+_EXIT_NONDAEMON_SOURCE = """
+import threading
+import time
+
+def work() -> None:
+    time.sleep(0.05)
+    print("worker-done")
+
+def checklist() -> int:
+    t: threading.Thread = threading.Thread(target=work, args=())
+    t.start()
+    return 0
+"""
+
+_EXIT_DAEMON_SOURCE = """
+import threading
+import time
+
+def work() -> None:
+    time.sleep(0.05)
+    print("daemon-done")
+
+def checklist() -> int:
+    t: threading.Thread = threading.Thread(target=work, args=(), daemon=True)
+    t.start()
+    return 0
+"""
+
+_EXIT_SPAWNER_SOURCE = """
+import threading
+import time
+
+def inner() -> None:
+    time.sleep(0.08)
+    print("inner-done")
+
+def outer() -> None:
+    time.sleep(0.03)
+    t2: threading.Thread = threading.Thread(target=inner, args=())
+    t2.start()
+    print("outer-done")
+
+def checklist() -> int:
+    t: threading.Thread = threading.Thread(target=outer, args=())
+    t.start()
+    return 0
+"""
+
+
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_thread_start_matches_cpython(tmp_path: Path) -> None:
     path = write_case(tmp_path, "start.py", _THREAD_START_SOURCE)
@@ -447,3 +496,34 @@ def test_unsupported_surface_stays_fenced(tmp_path: Path) -> None:
         )
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert text in got.stderr, f"{name}\n{got.stderr}"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_exit_joins_nondaemon_matches_cpython(tmp_path: Path) -> None:
+    """Issue #2061: CPython blocks interpreter shutdown until non-daemon
+    threads finish, so the worker output appears before the process exits."""
+    path = write_case(tmp_path, "exit_nondaemon.py", _EXIT_NONDAEMON_SOURCE)
+    got = compile_run(tmp_path, path, "checklist")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "checklist")
+    assert got.stdout == "0\nworker-done\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_exit_cuts_daemon_matches_cpython(tmp_path: Path) -> None:
+    path = write_case(tmp_path, "exit_daemon.py", _EXIT_DAEMON_SOURCE)
+    got = compile_run(tmp_path, path, "checklist")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "checklist")
+    assert got.stdout == "0\n"
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_exit_joins_spawned_threads_matches_cpython(tmp_path: Path) -> None:
+    """The exit join loops until quiet: a non-daemon thread that spawns a
+    further non-daemon thread keeps the process alive for both."""
+    path = write_case(tmp_path, "exit_spawner.py", _EXIT_SPAWNER_SOURCE)
+    got = compile_run(tmp_path, path, "checklist")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "checklist")
+    assert got.stdout == "0\nouter-done\ninner-done\n"

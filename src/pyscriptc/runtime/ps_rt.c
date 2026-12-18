@@ -333,6 +333,7 @@ void ps_report_current(const char *prefix) {
 __attribute__((noinline, noreturn)) static void ps_exit_system_exit(void) {
     PsExc *e = ps_current;
     if (e != NULL && (e->flags & PS_EXC_FLAG_EXIT_STATUS) != 0) {
+        ps_thread_join_nondaemon();
         exit((int)e->exit_status);
     }
     if (e != NULL && (e->flags & PS_EXC_FLAG_EXIT_MSG) != 0) {
@@ -341,8 +342,10 @@ __attribute__((noinline, noreturn)) static void ps_exit_system_exit(void) {
         }
         /* The newline is written whether or not the value ends in one. */
         fputc('\n', stderr);
+        ps_thread_join_nondaemon();
         exit(1);
     }
+    ps_thread_join_nondaemon();
     exit(0);
 }
 
@@ -353,6 +356,7 @@ __attribute__((noinline, noreturn)) static void ps_deliver(void) {
             ps_exit_system_exit();
         }
         ps_report_current(NULL);
+        ps_thread_join_nondaemon();
         exit(1);
     }
     ps_siglongjmp(ps_top->buf, PS_RAISED);
