@@ -33,8 +33,8 @@ from pyscriptc.lower._core import (
 )
 from pyscriptc.reflection import kwargs_parameter_note
 from pyscriptc.restlower import alias_name
-from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type
 
 
 def _type(typ: dict[str, Any]) -> dict[str, Any]:
@@ -160,7 +160,7 @@ class AnnotationMixin:
             else:
                 param = _param(self, arg, fn, default)
             if pos_marks[index]:
-                tset(param, 'posonly', True)
+                tset(param, "posonly", True)
             if index >= missing:
                 self._param_default(arg, defaults[index - missing], param)
             params.append(param)
@@ -174,7 +174,7 @@ class AnnotationMixin:
             params.append({"name": vararg.arg, "type": _type({"kind": "list", "elem": elem}), "vararg": True})
         for karg, kdef in zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True):
             param = _param(self, karg, fn, kdef)
-            tset(param, 'kwonly', True)
+            tset(param, "kwonly", True)
             if kdef is not None:
                 self._param_default(karg, kdef, param)
             params.append(param)
@@ -285,7 +285,9 @@ class AnnotationMixin:
         if tacc(typ, "kind") == "dict":
             # A TypeVar key (`Mapping[K, V]`, issue #412) is checked once it
             # is bound: `_concrete_opt` refuses a substituted non-int/str key.
-            if tacc(tacc(typ, "key"), "kind") not in {"int", "str", "typevar"} and not self._tuple_key_ok(tacc(typ, "key")):
+            if tacc(tacc(typ, "key"), "kind") not in {"int", "str", "typevar"} and not self._tuple_key_ok(
+                tacc(typ, "key")
+            ):
                 self.fail(node, "PS2002", "dict keys are int or str")
             if tacc(tacc(typ, "value"), "kind") == "bool":
                 self.fail(node, "PS2002", "dict values of bool are not lowered")
@@ -558,7 +560,10 @@ class AnnotationMixin:
             del self.caught[caught_len:]
             return self._annotation(arms[0])
         if len(types) >= 2 and all(
-            tacc(typ, "kind") == "class" and not tget(typ, "optional") and not tget(typ, "union") and not tget(typ, "tuple")
+            tacc(typ, "kind") == "class"
+            and not tget(typ, "optional")
+            and not tget(typ, "union")
+            and not tget(typ, "tuple")
             for typ in types
         ):
             # Discriminated unions (issue #1677): a union of model classes is
@@ -586,16 +591,20 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with a union type")
-            tset(self.classes, name, {
-                "fields": [
-                    {"name": "_tag", "type": _type({"kind": "int"})},
-                    {"name": "_val", "type": keyed[0]},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "union": True,
-                "arms": keyed,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "_tag", "type": _type({"kind": "int"})},
+                        {"name": "_val", "type": keyed[0]},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "union": True,
+                    "arms": keyed,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "union"):
             self.fail(node, "PS2002", f"{name} clashes with a union type")
@@ -1178,15 +1187,15 @@ class AnnotationMixin:
                 "span": {"file": self.filename, "line": 1, "col": 1, "endLine": 1, "endCol": 1},
             }
             if tget(info, "exception"):
-                tset(record, 'exception', True)
-                tset(record, 'exc_code', tacc(info, "exc_code"))
-                tset(record, 'exc_parent', tget(info, "exc_parent", tacc(EXCEPTIONS, "Exception")))
+                tset(record, "exception", True)
+                tset(record, "exc_code", tacc(info, "exc_code"))
+                tset(record, "exc_parent", tget(info, "exc_parent", tacc(EXCEPTIONS, "Exception")))
             if tget(info, "union"):
                 # The tagged-sum identity (issue #1677): the emitter reads
                 # the discriminator table off these keys, so the synthetic
                 # record keeps them past the fixed-schema copy.
-                tset(record, 'union', True)
-                tset(record, 'arms', tacc(info, "arms"))
+                tset(record, "union", True)
+                tset(record, "arms", tacc(info, "arms"))
             found.append(record)
         return found
 
@@ -1232,12 +1241,16 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with a tuple type")
-            tset(self.classes, name, {
-                "fields": [{"name": f"_{index}", "type": field} for index, field in enumerate(fields)],
-                "methods": {},
-                "synthetic": True,
-                "tuple": True,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [{"name": f"_{index}", "type": field} for index, field in enumerate(fields)],
+                    "methods": {},
+                    "synthetic": True,
+                    "tuple": True,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "tuple"):
             self.fail(node, "PS2002", f"{name} clashes with a tuple type")
@@ -1270,15 +1283,19 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an iterator type")
-            tset(self.classes, name, {
-                "fields": [
-                    {"name": "seq", "type": _type({"kind": "list", "elem": elem})},
-                    {"name": "idx", "type": _type({"kind": "int"})},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "iterator": True,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "seq", "type": _type({"kind": "list", "elem": elem})},
+                        {"name": "idx", "type": _type({"kind": "int"})},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "iterator": True,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "iterator"):
             self.fail(node, "PS2002", f"{name} clashes with an iterator type")
@@ -1304,19 +1321,23 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
-            tset(self.classes, name, {
-                "fields": [
-                    {"name": STATE, "type": {"kind": "int"}},
-                    {"name": TASK, "type": dict(_RESUME_FUNC)},
-                    {"name": RESULT, "type": elem},
-                    {"name": THROW, "type": {"kind": "int"}},
-                    {"name": YREADY, "type": {"kind": "int"}},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "aiter": True,
-                "elem": elem,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": STATE, "type": {"kind": "int"}},
+                        {"name": TASK, "type": dict(_RESUME_FUNC)},
+                        {"name": RESULT, "type": elem},
+                        {"name": THROW, "type": {"kind": "int"}},
+                        {"name": YREADY, "type": {"kind": "int"}},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "aiter": True,
+                    "elem": elem,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "aiter"):
             self.fail(node, "PS2002", f"{name} clashes with an async iterator type")
@@ -1339,22 +1360,26 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an async generator type")
-            tset(self.classes, name, {
-                "fields": [
-                    {"name": STATE, "type": {"kind": "int"}},
-                    {"name": TASK, "type": dict(_RESUME_FUNC)},
-                    {"name": RESULT, "type": elem},
-                    {"name": THROW, "type": {"kind": "int"}},
-                    {"name": YREADY, "type": {"kind": "int"}},
-                    {"name": SEND, "type": send},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "aiter": True,
-                "agen": True,
-                "elem": elem,
-                "send": send,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": STATE, "type": {"kind": "int"}},
+                        {"name": TASK, "type": dict(_RESUME_FUNC)},
+                        {"name": RESULT, "type": elem},
+                        {"name": THROW, "type": {"kind": "int"}},
+                        {"name": YREADY, "type": {"kind": "int"}},
+                        {"name": SEND, "type": send},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "aiter": True,
+                    "agen": True,
+                    "elem": elem,
+                    "send": send,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "agen"):
             self.fail(node, "PS2002", f"{name} clashes with an async generator type")
@@ -1438,15 +1463,19 @@ class AnnotationMixin:
         if existing is None:
             if name in self.declared:
                 self.fail(node, "PS2002", f"{name} clashes with an optional type")
-            tset(self.classes, name, {
-                "fields": [
-                    {"name": "_tag", "type": _type({"kind": "bool"})},
-                    {"name": "_val", "type": elem},
-                ],
-                "methods": {},
-                "synthetic": True,
-                "optional": True,
-            })
+            tset(
+                self.classes,
+                name,
+                {
+                    "fields": [
+                        {"name": "_tag", "type": _type({"kind": "bool"})},
+                        {"name": "_val", "type": elem},
+                    ],
+                    "methods": {},
+                    "synthetic": True,
+                    "optional": True,
+                },
+            )
             self.declared.add(name)
         elif not tget(existing, "optional"):
             self.fail(node, "PS2002", f"{name} clashes with an optional type")

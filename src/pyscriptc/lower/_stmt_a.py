@@ -47,8 +47,8 @@ from pyscriptc.lower._core import (
     _zero,  # noqa: F401  # moved-verbatim import
 )
 from pyscriptc.lower._misc_emit import _one_identity_note
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict  # noqa: F401  # moved-verbatim import
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 if TYPE_CHECKING:
     from pyscriptc.lower import Lowerer  # noqa: F401  # moved-verbatim import
@@ -135,11 +135,11 @@ def _if_stmt(
     from pyscriptc.tirserde import dict_to_span
 
     return _ir.if_stmt(
-            dict_to_node(cond),
-            [dict_to_node(item) for item in then],
-            [dict_to_node(item) for item in (else_ or [])],
-            dict_to_span(span),
-        )
+        dict_to_node(cond),
+        [dict_to_node(item) for item in then],
+        [dict_to_node(item) for item in (else_ or [])],
+        dict_to_span(span),
+    )
 
 
 def _while_loop(cond: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
@@ -215,7 +215,7 @@ class StmtAMixin:
         probe is not a narrowable optional. A `base.attr` key resolves
         the field's declared type on the base's class; globals stay out
         on either side of the dot."""
-        if not thas(key, '.'):
+        if not thas(key, "."):
             if key in self.fn_globals:
                 return None
             typ = self.locals.get(key)
@@ -229,7 +229,11 @@ class StmtAMixin:
         for field in tget(self.classes.get(tget(btyp, "name", ""), {}), "fields", []):
             if tget(field, "name") == attr:
                 ftyp = tget(field, "type")
-                return ftyp if (isinstance(ftyp, dict) or hasattr(ftyp, "__dataclass_fields__")) and tget(ftyp, "optional") else None
+                return (
+                    ftyp
+                    if (isinstance(ftyp, dict) or hasattr(ftyp, "__dataclass_fields__")) and tget(ftyp, "optional")
+                    else None
+                )
         return None
 
     def _key_rebinds(self, key: str, scopes: list[ast.stmt] | ast.expr) -> bool:
@@ -237,7 +241,7 @@ class StmtAMixin:
         the name itself, or for a `base.attr` key a Store/Del of the
         attribute or of the base name."""
         items = scopes if isinstance(scopes, list) else [scopes]
-        if not thas(key, '.'):
+        if not thas(key, "."):
             return any(
                 isinstance(inner, ast.Name) and inner.id == key and isinstance(inner.ctx, (ast.Store, ast.Del))
                 for item in items
@@ -669,10 +673,15 @@ class StmtAMixin:
             if tacc(state, "hit"):
                 return
             if node is delete:
-                tset(state, 'seen', True)
+                tset(state, "seen", True)
                 return
-            if tacc(state, "seen") and isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id == name:
-                tset(state, 'hit', True)
+            if (
+                tacc(state, "seen")
+                and isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and node.id == name
+            ):
+                tset(state, "hit", True)
                 return
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 return
@@ -820,9 +829,13 @@ class StmtAMixin:
                         return None
                     return default
             saved = dict(self.locals)
-            tset(self.locals, target, {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "int"}}
+            tset(
+                self.locals,
+                target,
+                {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "int"}}
                 if value is None
-                else {"kind": "dict", "key": {"kind": "str"}, "value": value})
+                else {"kind": "dict", "key": {"kind": "str"}, "value": value},
+            )
             try:
                 return self._infer_type_of(node)
             finally:
@@ -1028,14 +1041,14 @@ class StmtAMixin:
         owner = self._emit_owner(tacc(typ, "name"), idunder)
         receiver = _name(target, typ, span)
         value = _ir.call(
-                dict_to_node({"kind": "function", "name": f"cls.{owner}.{idunder}"}),
-                [dict_to_node(receiver), dict_to_node(right)],
-                dict_to_type(sig[1]),
-                _mk_span_of(span),
-                "",
-                "",
-                -1,
-            )
+            dict_to_node({"kind": "function", "name": f"cls.{owner}.{idunder}"}),
+            [dict_to_node(receiver), dict_to_node(right)],
+            dict_to_type(sig[1]),
+            _mk_span_of(span),
+            "",
+            "",
+            -1,
+        )
         self._expect(stmt, tacc(value, "type"), self.locals[target], target)
         return [_assign(target, value, span)]
 
@@ -1192,8 +1205,8 @@ class StmtAMixin:
             value = _name(seq, tacc(value, "type"), span)
         length = _len_call(value, span)
         got = _ir.call(
-                _ir.builtin("str"), [dict_to_node(length)], dict_to_type({"kind": "str"}), _mk_span_of(span), "", "", -1
-            )
+            _ir.builtin("str"), [dict_to_node(length)], dict_to_type({"kind": "str"}), _mk_span_of(span), "", "", -1
+        )
         need = len(elts) - 1 if star >= 0 else len(elts)
         checks: list[tuple[dict[str, Any], dict[str, Any]]] = []
         if star < 0:

@@ -41,16 +41,18 @@ ROOT_UNSUPPORTED = "unsupported-construct"
 
 def is_stdlib_partial(fence: dict[str, Any]) -> bool:
     """Return True if fence is an unlowered attribute of a partially lowered stdlib module."""
-    message: str = tget(fence, 'message', "")
-    family: str = tget(fence, 'family', "")
-    return thas(message, 'is not in the lowered subset of') or (family.startswith("stdlib:") and family != "queued-stdlib")
+    message: str = tget(fence, "message", "")
+    family: str = tget(fence, "family", "")
+    return thas(message, "is not in the lowered subset of") or (
+        family.startswith("stdlib:") and family != "queued-stdlib"
+    )
 
 
 def root_cause_of(fence: dict[str, Any]) -> str:
     """Classify a fence into reflection culprit, untyped import, or unsupported construct."""
-    message: str = tget(fence, 'message', "")
-    family: str = tget(fence, 'family', "")
-    code: str = tget(fence, 'code', "")
+    message: str = tget(fence, "message", "")
+    family: str = tget(fence, "family", "")
+    code: str = tget(fence, "code", "")
 
     if routes_to_island(message) or family == "reflection" or mechanism_of(message) is not None:
         return ROOT_REFLECTION
@@ -60,9 +62,12 @@ def root_cause_of(fence: dict[str, Any]) -> str:
 
     if (
         family in ("import-table", "queued-stdlib")
-        or thas(fence, 'dependency')
-        or thas(message, 'is not in the closed import table')
-        or (code == "PS2002" and (thas(message, 'import ') or thas(message, 'circular import') or thas(message, 'is not exported')))
+        or thas(fence, "dependency")
+        or thas(message, "is not in the closed import table")
+        or (
+            code == "PS2002"
+            and (thas(message, "import ") or thas(message, "circular import") or thas(message, "is not exported"))
+        )
     ):
         return ROOT_UNTYPED_IMPORT
 
@@ -71,10 +76,10 @@ def root_cause_of(fence: dict[str, Any]) -> str:
 
 def nearest_typed_idiom(fence: dict[str, Any]) -> str | None:
     """Extract the nearest typed idiom if one exists for this fence."""
-    message: str = tget(fence, 'message', "")
-    if thas(message, 'typed idiom: '):
+    message: str = tget(fence, "message", "")
+    if thas(message, "typed idiom: "):
         return message.split("typed idiom: ", 1)[1].strip()
-    hint: str = tget(fence, 'hint', "")
+    hint: str = tget(fence, "hint", "")
     if hint:
         return hint
     return None
@@ -82,13 +87,13 @@ def nearest_typed_idiom(fence: dict[str, Any]) -> str | None:
 
 def _extract_import_name(fence: dict[str, Any]) -> str:
     """Extract the import name from an import fence."""
-    dependency: dict[str, str] = tget(fence, 'dependency', {})
-    if tget(dependency, 'distribution'):
-        return str(tacc(dependency, 'distribution'))
-    if tget(dependency, 'policy'):
-        return str(tacc(dependency, 'policy'))
+    dependency: dict[str, str] = tget(fence, "dependency", {})
+    if tget(dependency, "distribution"):
+        return str(tacc(dependency, "distribution"))
+    if tget(dependency, "policy"):
+        return str(tacc(dependency, "policy"))
 
-    statement: str = tget(fence, 'statement', "")
+    statement: str = tget(fence, "statement", "")
     if statement:
         try:
             tree = ast.parse(statement)
@@ -105,7 +110,7 @@ def _extract_import_name(fence: dict[str, Any]) -> str:
         except Exception:
             pass
 
-    message: str = tget(fence, 'message', "")
+    message: str = tget(fence, "message", "")
     match = re.search(r"([\w.]+)\s+is not in the closed import table", message)
     if match:
         matched: str = match.group(1) or ""
@@ -355,7 +360,8 @@ def assess(
 
     # 3. Gather files
     capabilities_by_file = {
-        str(Path(tacc(item, 'file')).resolve()): item for item in tget(tget(cov_report, 'capabilities', {}), 'byFile', [])
+        str(Path(tacc(item, "file")).resolve()): item
+        for item in tget(tget(cov_report, "capabilities", {}), "byFile", [])
     }
     if target.is_file():
         target_files = [str(target.resolve())]
@@ -369,20 +375,22 @@ def assess(
         target_files = sorted(discovered_set)
 
     fences_by_file: dict[str, list[dict[str, Any]]] = {}
-    for fence in tget(cov_report, 'fences', []):
-        fpath = str(Path(tacc(fence, 'file')).resolve())
+    for fence in tget(cov_report, "fences", []):
+        fpath = str(Path(tacc(fence, "file")).resolve())
         fences_by_file.setdefault(fpath, []).append(fence)
 
     # Files the tree could not analyse at all (issue #730): each is a
     # refused file carrying the reason, not a silent zero.
     failed_by_file = {
-        str(Path(tacc(item, 'file')).resolve()): str(tacc(item, 'reason')) for item in tget(cov_report, 'failedFiles', [])
+        str(Path(tacc(item, "file")).resolve()): str(tacc(item, "reason"))
+        for item in tget(cov_report, "failedFiles", [])
     }
     # Files the tree walk skips by design (issue #764): a dunder `__main__`
     # or a name CPython cannot import. They are not refused; the report
     # names them skipped, the way the compile path notes them.
     skipped_by_file = {
-        str(Path(tacc(item, 'file')).resolve()): str(tget(item, 'reason', "")) for item in tget(cov_report, 'skippedFiles', [])
+        str(Path(tacc(item, "file")).resolve()): str(tget(item, "reason", ""))
+        for item in tget(cov_report, "skippedFiles", [])
     }
 
     from pyscriptc import boxed
@@ -398,10 +406,10 @@ def assess(
         cap = capabilities_by_file.get(fpath_resolved, {})
         local_fences = fences_by_file.get(fpath_resolved, [])
 
-        total_defs = tget(cap, 'definitions', 0)
-        native_defs = tget(cap, 'native', 0)
-        fenced_defs = tget(cap, 'fenced', 0)
-        island_defs = tget(cap, 'island', 0)
+        total_defs = tget(cap, "definitions", 0)
+        native_defs = tget(cap, "native", 0)
+        fenced_defs = tget(cap, "fenced", 0)
+        island_defs = tget(cap, "island", 0)
         fence_count = len(local_fences)
 
         skipped_reason = skipped_by_file.get(fpath_resolved)
@@ -414,7 +422,7 @@ def assess(
             except Exception:
                 pass
 
-        has_error = bool(tget(cov_report, 'error'))
+        has_error = bool(tget(cov_report, "error"))
         failed_reason = failed_by_file.get(fpath_resolved)
         if skipped_reason is not None:
             status = STATUS_SKIPPED
@@ -423,7 +431,7 @@ def assess(
             local_fences = [
                 {
                     "code": "PS3001",
-                    "message": failed_reason if failed_reason is not None else tacc(cov_report, 'error'),
+                    "message": failed_reason if failed_reason is not None else tacc(cov_report, "error"),
                     "family": "construct-other",
                     "line": 1,
                     "col": 1,
@@ -454,11 +462,11 @@ def assess(
         }
 
         for fence in local_fences:
-            is_not_exported = thas(tget(fence, 'message', ""), 'is not exported')
+            is_not_exported = thas(tget(fence, "message", ""), "is not exported")
             is_partial_stdlib = is_stdlib_partial(fence)
             root_cause = ROOT_UNSUPPORTED if is_partial_stdlib else root_cause_of(fence)
             idiom = nearest_typed_idiom(fence)
-            culprit = mechanism_of(tget(fence, 'message', "")) if root_cause == ROOT_REFLECTION else None
+            culprit = mechanism_of(tget(fence, "message", "")) if root_cause == ROOT_REFLECTION else None
             import_name = _extract_import_name(fence) if root_cause == ROOT_UNTYPED_IMPORT else ""
 
             # Filter out imports whose root is in the assessed package itself or in stdlib
@@ -477,12 +485,12 @@ def assess(
                 route_import_name = import_name
 
             item = {
-                "code": tget(fence, 'code', ""),
-                "message": tget(fence, 'message', ""),
-                "line": tget(fence, 'line', 1),
-                "col": tget(fence, 'col', 1),
-                "definition": tget(fence, 'definition'),
-                "statement": tget(fence, 'statement', ""),
+                "code": tget(fence, "code", ""),
+                "message": tget(fence, "message", ""),
+                "line": tget(fence, "line", 1),
+                "col": tget(fence, "col", 1),
+                "definition": tget(fence, "definition"),
+                "statement": tget(fence, "statement", ""),
                 "rootCause": root_cause,
                 "culprit": culprit,
                 "typedIdiom": idiom,
@@ -494,20 +502,24 @@ def assess(
 
             if root_cause == ROOT_UNTYPED_IMPORT and route_import_name:
                 if route_import_name not in untyped_imports_needed:
-                    tset(untyped_imports_needed, route_import_name, {
-                        "name": route_import_name,
-                        "policyLine": f'{route_import_name} = "island"',
-                        "construct": tget(fence, 'statement') or f"import {route_import_name}",
-                        "file": rel_path,
-                        "line": tget(fence, 'line', 1),
-                    })
+                    tset(
+                        untyped_imports_needed,
+                        route_import_name,
+                        {
+                            "name": route_import_name,
+                            "policyLine": f'{route_import_name} = "island"',
+                            "construct": tget(fence, "statement") or f"import {route_import_name}",
+                            "file": rel_path,
+                            "line": tget(fence, "line", 1),
+                        },
+                    )
             elif root_cause == ROOT_UNSUPPORTED:
                 reason = (
                     "partially lowered stdlib module keeps fence with named idiom"
                     if is_partial_stdlib
                     else "unsupported construct outside island routing"
                 )
-                if tget(fence, 'message', "") == boxed.BASE_REFUSAL_MESSAGE:
+                if tget(fence, "message", "") == boxed.BASE_REFUSAL_MESSAGE:
                     # Issue #1312: a class-base refusal is not a construct
                     # the island cannot route: the class demotes as one
                     # unit, and the demotion plan below names the base.
@@ -515,10 +527,10 @@ def assess(
                 stays_blocked.append(
                     {
                         "file": rel_path,
-                        "line": tget(fence, 'line', 1),
-                        "code": tget(fence, 'code', ""),
-                        "family": tget(fence, 'family', ""),
-                        "message": tget(fence, 'message', ""),
+                        "line": tget(fence, "line", 1),
+                        "code": tget(fence, "code", ""),
+                        "family": tget(fence, "family", ""),
+                        "message": tget(fence, "message", ""),
                         "hint": idiom,
                         "reason": reason,
                     }
@@ -549,7 +561,7 @@ def assess(
         # only (issue #1307): an `@island`-marked definition plans island,
         # so it is not native. The other definitions keep the coverage
         # classifier's counts, as before.
-        marked_here = tget(file_plane_map, 'islandMarked', [])
+        marked_here = tget(file_plane_map, "islandMarked", [])
         if marked_here:
             file_planes = {**_str_map(file_plane_map, "functions"), **_str_map(file_plane_map, "classes")}
             marked_island = sum(1 for name in marked_here if file_planes.get(name) == boxed.ISLAND)
@@ -577,8 +589,8 @@ def assess(
         )
 
     # 4. Summary calculation
-    cap_totals = tget(tget(cov_report, 'capabilities', {}), 'totals', {})
-    tot_defs = max(tget(cap_totals, 'definitions', 0), sum(tacc(f, 'definitions') for f in file_results))
+    cap_totals = tget(tget(cov_report, "capabilities", {}), "totals", {})
+    tot_defs = max(tget(cap_totals, "definitions", 0), sum(tacc(f, "definitions") for f in file_results))
     # The summary counts and the per-file plane maps must agree (issue #814):
     # the plane map is what the fallback tier actually plans (a fenced
     # definition rides the island, and the call cascade demotes its native
@@ -591,7 +603,7 @@ def assess(
     isl_defs = 0
     nat_defs = 0
     for f in file_results:
-        f_plane = tget(f, 'planeMap', {})
+        f_plane = tget(f, "planeMap", {})
         for plane in {**_str_map(f_plane, "functions"), **_str_map(f_plane, "classes")}.values():
             if plane == boxed.ISLAND:
                 isl_defs += 1
@@ -599,10 +611,10 @@ def assess(
                 nat_defs += 1
     blk_defs = max(tot_defs - isl_defs - nat_defs, 0)
 
-    files_fully = sum(1 for f in file_results if tacc(f, 'status') == STATUS_FULLY)
-    files_partly = sum(1 for f in file_results if tacc(f, 'status') == STATUS_PARTLY)
-    files_refused = sum(1 for f in file_results if tacc(f, 'status') == STATUS_REFUSED)
-    files_skipped = sum(1 for f in file_results if tacc(f, 'status') == STATUS_SKIPPED)
+    files_fully = sum(1 for f in file_results if tacc(f, "status") == STATUS_FULLY)
+    files_partly = sum(1 for f in file_results if tacc(f, "status") == STATUS_PARTLY)
+    files_refused = sum(1 for f in file_results if tacc(f, "status") == STATUS_REFUSED)
+    files_skipped = sum(1 for f in file_results if tacc(f, "status") == STATUS_SKIPPED)
 
     if tot_defs > 0:
         share_nat = round(nat_defs / tot_defs, 4)
@@ -614,7 +626,7 @@ def assess(
             if files_fully == len(file_results):
                 share_nat, share_isl, share_blk = 1.0, 0.0, 0.0
             else:
-                has_island = any(tacc(tacc(f, 'groupedFences'), ROOT_REFLECTION) for f in file_results)
+                has_island = any(tacc(tacc(f, "groupedFences"), ROOT_REFLECTION) for f in file_results)
                 if has_island:
                     share_nat, share_isl, share_blk = 0.0, 1.0, 0.0
                 else:
@@ -627,17 +639,17 @@ def assess(
     # notes, not fences. The coverage pass lowers under the default island
     # routing, so the fence list no longer carries them; what remains here
     # is the note list the lowerer recorded.
-    island_notes: list[dict[str, Any]] = list(tget(cov_report, 'notes', []))
+    island_notes: list[dict[str, Any]] = list(tget(cov_report, "notes", []))
 
     assessed_imports = []
-    for item in tget(imp_report, 'imports', []):
-        imp_name = tacc(item, 'name')
+    for item in tget(imp_report, "imports", []):
+        imp_name = tacc(item, "name")
         imp_root = imp_name.split(".")[0]
         is_own = imp_root in package_roots
 
-        cap = tget(item, 'capability', {})
-        routing = tget(cap, 'routing', "native")
-        codes = tget(cap, 'codes', [])
+        cap = tget(item, "capability", {})
+        routing = tget(cap, "routing", "native")
+        codes = tget(cap, "codes", [])
 
         if not is_own and (routing == "island" or imp_name in untyped_imports_needed):
             effective_routing = "island"
@@ -646,7 +658,7 @@ def assess(
         elif routing == "fenced" and codes:
             effective_routing = "fenced"
             ladder_text = f"native: fences ({', '.join(codes)})"
-            requires_libpython = tget(item, 'requiresLibpython', False)
+            requires_libpython = tget(item, "requiresLibpython", False)
         else:
             effective_routing = "native"
             ladder_text = "native"
@@ -659,36 +671,40 @@ def assess(
                 "routing": effective_routing,
                 "codes": codes,
                 "requiresLibpython": requires_libpython,
-                "distribution": tget(item, 'distribution', ""),
+                "distribution": tget(item, "distribution", ""),
             }
         )
         # A manifest-bound import has no island route to recommend, whatever
         # fences its uses carry.
-        extern_bound = tget(item, 'source', "") == imports.SOURCE_MANIFEST
+        extern_bound = tget(item, "source", "") == imports.SOURCE_MANIFEST
         if not is_own and not extern_bound and routing != "native" and imp_name not in untyped_imports_needed:
             if imp_name not in sys.stdlib_module_names and imp_name not in stdlib_queue.QUEUE:
-                tset(untyped_imports_needed, imp_name, {
-                    "name": imp_name,
-                    "policyLine": f'{imp_name} = "island"',
-                    "construct": f"import {imp_name}",
-                    "file": tget(tget(item, 'sites', [{}])[0], 'file', ""),
-                    "line": tget(tget(item, 'sites', [{}])[0], 'line', 1),
-                })
+                tset(
+                    untyped_imports_needed,
+                    imp_name,
+                    {
+                        "name": imp_name,
+                        "policyLine": f'{imp_name} = "island"',
+                        "construct": f"import {imp_name}",
+                        "file": tget(tget(item, "sites", [{}])[0], "file", ""),
+                        "line": tget(tget(item, "sites", [{}])[0], "line", 1),
+                    },
+                )
 
     # 6. Island Routing and per-definition plane map
-    all_fences = tget(cov_report, 'fences', [])
+    all_fences = tget(cov_report, "fences", [])
     all_defs: list[dict[str, Any]] = []
     for f in file_results:
-        f_plane = tget(f, 'planeMap', {})
+        f_plane = tget(f, "planeMap", {})
         for name in _str_map(f_plane, "functions"):
             all_defs.append({"name": name})
-    unique_all_defs = [{"name": n} for n in dict.fromkeys(tacc(d, 'name') for d in all_defs)]
+    unique_all_defs = [{"name": n} for n in dict.fromkeys(tacc(d, "name") for d in all_defs)]
     merged_demoted_by: dict[str, str] = {}
     merged_marked: set[str] = set()
     for f in file_results:
-        f_plane = tget(f, 'planeMap', {})
-        merged_demoted_by.update(tget(f_plane, 'demotedBy', {}))
-        merged_marked.update(tget(f_plane, 'islandMarked', []))
+        f_plane = tget(f, "planeMap", {})
+        merged_demoted_by.update(tget(f_plane, "demotedBy", {}))
+        merged_marked.update(tget(f_plane, "islandMarked", []))
     overall_plane_map = boxed.plane_map(
         all_fences,
         unique_all_defs,
@@ -701,8 +717,8 @@ def assess(
     policy_lines: list[str] = []
     if untyped_imports_needed:
         policy_lines.append("[tool.pyscriptc.imports]")
-        for route in sorted(untyped_imports_needed.values(), key=lambda r: tacc(r, 'name')):
-            policy_lines.append(f'{tacc(route, 'name')} = "island"')
+        for route in sorted(untyped_imports_needed.values(), key=lambda r: tacc(r, "name")):
+            policy_lines.append(f'{tacc(route, "name")} = "island"')
 
     island_fn_names = boxed.island_names(overall_plane_map)
     if island_fn_names:
@@ -717,7 +733,7 @@ def assess(
 
     island_routing = {
         "policyLines": policy_lines,
-        "routes": sorted(untyped_imports_needed.values(), key=lambda r: tacc(r, 'name')),
+        "routes": sorted(untyped_imports_needed.values(), key=lambda r: tacc(r, "name")),
         "staysBlocked": stays_blocked,
     }
 
@@ -727,16 +743,16 @@ def assess(
     seen_plans: set[tuple[str, str, int]] = set()
     unique_plans: list[dict[str, Any]] = []
     for item in demotion_plans:
-        key = (tget(item, 'file', ""), tget(item, 'class', ""), tget(item, 'line', 0))
+        key = (tget(item, "file", ""), tget(item, "class", ""), tget(item, "line", 0))
         if key in seen_plans:
             continue
         seen_plans.add(key)
         unique_plans.append(item)
 
     total_imports = len(assessed_imports)
-    isl_imports = sum(1 for i in assessed_imports if tacc(i, 'routing') == "island")
-    nat_imports = sum(1 for i in assessed_imports if tacc(i, 'routing') == "native")
-    fnc_imports = sum(1 for i in assessed_imports if tacc(i, 'routing') == "fenced")
+    isl_imports = sum(1 for i in assessed_imports if tacc(i, "routing") == "island")
+    nat_imports = sum(1 for i in assessed_imports if tacc(i, "routing") == "native")
+    fnc_imports = sum(1 for i in assessed_imports if tacc(i, "routing") == "fenced")
     share_import_island = round(isl_imports / total_imports, 4) if total_imports > 0 else 0.0
 
     # 7. Compilable entry points
@@ -745,19 +761,21 @@ def assess(
     rejected_entries: list[tuple[Path, str]] = []
     for entry in entry_points:
         entry_resolved = str(entry.resolve())
-        matching_file = next((f for f in file_results if tacc(f, 'absolutePath') == entry_resolved), None)
+        matching_file = next((f for f in file_results if tacc(f, "absolutePath") == entry_resolved), None)
         if matching_file is not None:
-            if tacc(matching_file, 'status') == STATUS_FULLY:
+            if tacc(matching_file, "status") == STATUS_FULLY:
                 compilable_entries.append(entry)
             else:
                 reason = f"status is {tacc(matching_file, 'status')}"
-                grouped = tget(matching_file, 'groupedFences') or {}
-                unsupported = tget(grouped, 'unsupported-construct') or []
+                grouped = tget(matching_file, "groupedFences") or {}
+                unsupported = tget(grouped, "unsupported-construct") or []
                 if unsupported:
                     first = unsupported[0]
-                    reason += f"; first fence line {tget(first, 'line')}: {tget(first, 'code')} {tget(first, 'message')}"
+                    reason += (
+                        f"; first fence line {tget(first, 'line')}: {tget(first, 'code')} {tget(first, 'message')}"
+                    )
                 rejected_entries.append((entry, reason))
-        elif not file_results or all(tacc(f, 'status') == STATUS_FULLY for f in file_results):
+        elif not file_results or all(tacc(f, "status") == STATUS_FULLY for f in file_results):
             compilable_entries.append(entry)
         else:
             rejected_entries.append((entry, "the entry is not part of the assessed file set"))
@@ -846,7 +864,7 @@ def assess(
                         call_entry = {
                             "function": call,
                             "args": call_args or [],
-                            "match": tacc(checks[0], 'match'),
+                            "match": tacc(checks[0], "match"),
                             "comparedIn": "stdout",
                         }
                     receipt = verify.Receipt(
@@ -906,7 +924,9 @@ def assess(
             "island": isl_imports,
             "share": share_import_island,
         },
-        "requiresLibpython": any(tacc(i, 'requiresLibpython') or tacc(i, 'routing') == "island" for i in assessed_imports)
+        "requiresLibpython": any(
+            tacc(i, "requiresLibpython") or tacc(i, "routing") == "island" for i in assessed_imports
+        )
         or isl_defs > 0
         or bool(island_fn_names),
     }
@@ -930,7 +950,7 @@ def assess(
         "boundary": boundary_report,
         "planeMap": overall_plane_map,
         "fallback": overall_plane_map,
-        "islandImports": [tacc(i, 'name') for i in assessed_imports if tacc(i, 'routing') == "island"],
+        "islandImports": [tacc(i, "name") for i in assessed_imports if tacc(i, "routing") == "island"],
         "files": file_results,
         "imports": assessed_imports,
         "islandRouting": island_routing,
@@ -951,8 +971,8 @@ def _plan_list(report: dict[str, Any]) -> list[dict[str, Any]]:
     """
 
     plans: list[dict[str, Any]] = []
-    if thas(report, 'demotionPlans'):
-        plan_items: list[dict[str, Any]] = tacc(report, 'demotionPlans')
+    if thas(report, "demotionPlans"):
+        plan_items: list[dict[str, Any]] = tacc(report, "demotionPlans")
         for item in plan_items:
             entry: dict[str, Any] = item
             plans.append(entry)
@@ -966,62 +986,62 @@ def render_text(
     top_n: int = DEFAULT_TOP_N,
 ) -> str:
     """Format the assessment report as human-readable text."""
-    target_name: str = tacc(report, 'target')
+    target_name: str = tacc(report, "target")
     lines: list[str] = [f"assess {target_name}:", ""]
 
-    summary: dict[str, Any] = tacc(report, 'summary')
-    shares: dict[str, float] = tacc(summary, 'shares')
-    defs: dict[str, int] = tacc(summary, 'definitions')
-    files_sum: dict[str, int] = tacc(summary, 'files')
-    imps_sum: dict[str, int] = tacc(summary, 'imports')
+    summary: dict[str, Any] = tacc(report, "summary")
+    shares: dict[str, float] = tacc(summary, "shares")
+    defs: dict[str, int] = tacc(summary, "definitions")
+    files_sum: dict[str, int] = tacc(summary, "files")
+    imps_sum: dict[str, int] = tacc(summary, "imports")
 
     lines.append("Summary:")
-    defs_total: int = tacc(defs, 'total')
+    defs_total: int = tacc(defs, "total")
     if defs_total > 0:
-        nat_defs: int = tacc(defs, 'native')
-        isl_defs: int = tacc(defs, 'island')
-        blk_defs: int = tacc(defs, 'blocked')
-        native_share: float = tacc(shares, 'native')
-        island_share: float = tacc(shares, 'island')
-        blocked_share: float = tacc(shares, 'blocked')
-        import_share: float = tacc(shares, 'importIsland')
+        nat_defs: int = tacc(defs, "native")
+        isl_defs: int = tacc(defs, "island")
+        blk_defs: int = tacc(defs, "blocked")
+        native_share: float = tacc(shares, "native")
+        island_share: float = tacc(shares, "island")
+        blocked_share: float = tacc(shares, "blocked")
+        import_share: float = tacc(shares, "importIsland")
         lines.append(f"  Native:   {native_share * 100:5.1f}% ({nat_defs} of {defs_total} definitions)")
-        imps_total: int = tacc(imps_sum, 'total')
+        imps_total: int = tacc(imps_sum, "total")
         import_note = f", {import_share * 100:5.1f}% import-level" if imps_total > 0 else ""
         lines.append(f"  Island:   {island_share * 100:5.1f}% ({isl_defs} of {defs_total} definitions{import_note})")
         lines.append(f"  Blocked:  {blocked_share * 100:5.1f}% ({blk_defs} of {defs_total} definitions)")
     else:
-        native_share2: float = tacc(shares, 'native')
-        island_share2: float = tacc(shares, 'island')
-        blocked_share2: float = tacc(shares, 'blocked')
-        import_share2: float = tacc(shares, 'importIsland')
-        files_total: int = tacc(files_sum, 'total')
+        native_share2: float = tacc(shares, "native")
+        island_share2: float = tacc(shares, "island")
+        blocked_share2: float = tacc(shares, "blocked")
+        import_share2: float = tacc(shares, "importIsland")
+        files_total: int = tacc(files_sum, "total")
         status_word = "compiles natively" if native_share2 == 1.0 else "fenced"
         lines.append(f"  Native:   {native_share2 * 100:5.1f}% ({files_total} files, {status_word})")
-        imps_total2: int = tacc(imps_sum, 'total')
+        imps_total2: int = tacc(imps_sum, "total")
         import_note = f" ({import_share2 * 100:5.1f}% import-level)" if imps_total2 > 0 else ""
         lines.append(f"  Island:   {island_share2 * 100:5.1f}%{import_note}")
         lines.append(f"  Blocked:  {blocked_share2 * 100:5.1f}%")
 
-    files_total2: int = tacc(files_sum, 'total')
-    files_fully: int = tacc(files_sum, 'fully')
-    files_partly: int = tacc(files_sum, 'partly')
-    files_refused: int = tacc(files_sum, 'refused')
-    files_skipped: int = tget(files_sum, 'skipped', 0)
+    files_total2: int = tacc(files_sum, "total")
+    files_fully: int = tacc(files_sum, "fully")
+    files_partly: int = tacc(files_sum, "partly")
+    files_refused: int = tacc(files_sum, "refused")
+    files_skipped: int = tget(files_sum, "skipped", 0)
     skipped_note = f", {files_skipped} skipped" if files_skipped else ""
     lines.append(
         f"  Files:    {files_total2} ({files_fully} lowers fully, {files_partly} partly, "
         f"{files_refused} refused{skipped_note})"
     )
-    imps_total3: int = tacc(imps_sum, 'total')
-    imps_native: int = tacc(imps_sum, 'native')
-    imps_fenced: int = tacc(imps_sum, 'fenced')
-    imps_island: int = tacc(imps_sum, 'island')
+    imps_total3: int = tacc(imps_sum, "total")
+    imps_native: int = tacc(imps_sum, "native")
+    imps_fenced: int = tacc(imps_sum, "fenced")
+    imps_island: int = tacc(imps_sum, "island")
     lines.append(f"  Imports:  {imps_total3} ({imps_native} native, {imps_fenced} fenced, {imps_island} island)")
     lines.append("")
 
     lines.append("Files:")
-    files_list: list[dict[str, Any]] = tacc(report, 'files')
+    files_list: list[dict[str, Any]] = tacc(report, "files")
     if not show_all and len(files_list) > 10:
         display_files: list[dict[str, Any]] = files_list[:10]
         files_overflow: int = len(files_list) - 10
@@ -1030,19 +1050,19 @@ def render_text(
         files_overflow = 0
 
     for f in display_files:
-        f_status: str = tacc(f, 'status')
-        f_file: str = tacc(f, 'file')
+        f_status: str = tacc(f, "status")
+        f_file: str = tacc(f, "file")
         if f_status == STATUS_SKIPPED:
-            skip_reason: str = tacc(f, 'skipReason')
+            skip_reason: str = tacc(f, "skipReason")
             suffix = f" ({skip_reason})" if skip_reason else ""
             lines.append(f"  {f_file}: skipped{suffix}")
             continue
         status_label: str = f"lowers {f_status}" if f_status in [STATUS_FULLY, STATUS_PARTLY] else STATUS_REFUSED
-        f_native: int = tacc(f, 'native')
-        f_fenced: int = tacc(f, 'fenced')
-        f_island: int = tacc(f, 'island')
-        f_definitions: int = tacc(f, 'definitions')
-        f_fences: int = tacc(f, 'fences')
+        f_native: int = tacc(f, "native")
+        f_fenced: int = tacc(f, "fenced")
+        f_island: int = tacc(f, "island")
+        f_definitions: int = tacc(f, "definitions")
+        f_fences: int = tacc(f, "fences")
         detail = (
             f"({f_native} native, {f_fenced} fenced, {f_island} island "
             f"of {f_definitions} definitions, {f_fences} fences)"
@@ -1051,7 +1071,7 @@ def render_text(
         )
         lines.append(f"  {f_file}: {status_label} {detail}")
 
-        grouped: dict[str, list[dict[str, Any]]] = tacc(f, 'groupedFences')
+        grouped: dict[str, list[dict[str, Any]]] = tacc(f, "groupedFences")
         for root_cause, label in (
             (ROOT_REFLECTION, "reflection"),
             (ROOT_UNTYPED_IMPORT, "untyped import"),
@@ -1069,33 +1089,33 @@ def render_text(
                 overflow = 0
 
             for item in to_show:
-                item_line: int = tacc(item, 'line')
+                item_line: int = tacc(item, "line")
                 if root_cause == ROOT_REFLECTION:
-                    culprit: str = tacc(item, 'culprit')
+                    culprit: str = tacc(item, "culprit")
                     culprit_str = f"{culprit}: " if culprit else ""
-                    item_message: str = tacc(item, 'message')
+                    item_message: str = tacc(item, "message")
                     lines.append(f"      - line {item_line}: {culprit_str}{item_message}")
-                    typed_idiom: str = tacc(item, 'typedIdiom')
+                    typed_idiom: str = tacc(item, "typedIdiom")
                     if typed_idiom:
                         lines.append(f"        typed idiom: {typed_idiom}")
                 elif root_cause == ROOT_UNTYPED_IMPORT:
-                    item_message2: str = tacc(item, 'message')
+                    item_message2: str = tacc(item, "message")
                     lines.append(f"      - line {item_line}: {item_message2}")
-                    import_name: str = tget(item, 'importName', "")
-                    name_missing: bool = tget(item, 'nameMissing', False)
-                    message_text: str = tget(item, 'message', "")
-                    if name_missing or thas(message_text, 'is not exported'):
+                    import_name: str = tget(item, "importName", "")
+                    name_missing: bool = tget(item, "nameMissing", False)
+                    message_text: str = tget(item, "message", "")
+                    if name_missing or thas(message_text, "is not exported"):
                         lines.append("        name is missing")
                     elif import_name:
                         lines.append(f'        island route: {import_name} = "island"')
                 else:  # ROOT_UNSUPPORTED
-                    item_code: str = tacc(item, 'code')
-                    item_message3: str = tacc(item, 'message')
+                    item_code: str = tacc(item, "code")
+                    item_message3: str = tacc(item, "message")
                     lines.append(f"      - line {item_line}: {item_code} {item_message3}")
-                    typed_idiom2: str = tacc(item, 'typedIdiom')
+                    typed_idiom2: str = tacc(item, "typedIdiom")
                     if typed_idiom2:
                         lines.append(f"        typed idiom: {typed_idiom2}")
-                    if tget(item, 'stdlibPartial', False):
+                    if tget(item, "stdlibPartial", False):
                         lines.append(
                             "        partially lowered stdlib module keeps fence with named idiom (no island route)"
                         )
@@ -1108,18 +1128,18 @@ def render_text(
 
     lines.append("")
 
-    typing_section: dict[str, Any] | None = tget(report, 'typing')
+    typing_section: dict[str, Any] | None = tget(report, "typing")
     if typing_section is not None:
         _render_assess_typing(lines, typing_section)
 
-    plane_map: dict[str, Any] = tacc(report, 'planeMap')
+    plane_map: dict[str, Any] = tacc(report, "planeMap")
     functions_map: dict[str, str] = _str_map(plane_map, "functions")
-    module_top_level_raw: str = tget(plane_map, 'moduleTopLevel', "")
+    module_top_level_raw: str = tget(plane_map, "moduleTopLevel", "")
     if len(plane_map) > 0 and (functions_map or module_top_level_raw):
         lines.append("Plane map:")
-        module_top: str = tget(plane_map, 'moduleTopLevel', "native")
+        module_top: str = tget(plane_map, "moduleTopLevel", "native")
         lines.append(f"  module top level: {module_top}")
-        demoted_by: dict[str, str] = tget(plane_map, 'demotedBy', {})
+        demoted_by: dict[str, str] = tget(plane_map, "demotedBy", {})
         for fn_name in sorted([name for name in functions_map]):
             plane: str = functions_map[fn_name]
             demoted_reason: str = demoted_by.get(fn_name, "")
@@ -1129,11 +1149,11 @@ def render_text(
                 lines.append(f"  {fn_name}: {plane}")
         lines.append("")
 
-    boundary_section: dict[str, Any] | None = tget(report, 'boundary')
+    boundary_section: dict[str, Any] | None = tget(report, "boundary")
     if boundary_section is not None:
         _render_boundary(lines, boundary_section, show_all=show_all, top_n=top_n)
 
-    imps_list: list[dict[str, Any]] = tacc(report, 'imports')
+    imps_list: list[dict[str, Any]] = tacc(report, "imports")
     if imps_list:
         lines.append("Imports:")
         if not show_all and len(imps_list) > 10:
@@ -1144,31 +1164,31 @@ def render_text(
             imps_overflow = 0
 
         for imp in display_imps:
-            imp_name: str = tacc(imp, 'name')
-            imp_ladder: str = tacc(imp, 'ladder')
+            imp_name: str = tacc(imp, "name")
+            imp_ladder: str = tacc(imp, "ladder")
             lines.append(f"  {imp_name}: {imp_ladder}")
         if imps_overflow > 0:
             lines.append(f"  ... and {imps_overflow} more import(s) (use --all for full list)")
         lines.append("")
 
-    island_routing: dict[str, Any] = tacc(report, 'islandRouting')
+    island_routing: dict[str, Any] = tacc(report, "islandRouting")
     lines.append("Path to the island:")
-    policy_lines: list[str] = tacc(island_routing, 'policyLines')
+    policy_lines: list[str] = tacc(island_routing, "policyLines")
     if policy_lines:
         lines.append("  Add to pyproject.toml:")
         for policy_line in policy_lines:
             lines.append(f"    {policy_line}")
-        routes: list[dict[str, Any]] = tacc(island_routing, 'routes')
+        routes: list[dict[str, Any]] = tacc(island_routing, "routes")
         if routes:
             for route in routes:
-                route_construct: str = tacc(route, 'construct')
-                route_file: str = tacc(route, 'file')
-                route_line: int = tacc(route, 'line')
+                route_construct: str = tacc(route, "construct")
+                route_file: str = tacc(route, "file")
+                route_line: int = tacc(route, "line")
                 lines.append(f"    # forced by: {route_construct} ({route_file}:{route_line})")
     else:
         lines.append("  (no island routes needed)")
 
-    notes: list[dict[str, Any]] = tget(report, 'notes', [])
+    notes: list[dict[str, Any]] = tget(report, "notes", [])
     if notes:
         lines.append("")
         lines.append("  Imports routed to the island by default:")
@@ -1177,7 +1197,7 @@ def render_text(
 
     lines.append("")
     lines.append("  Stays blocked (cannot route to island):")
-    stays_blocked: list[dict[str, Any]] = tacc(island_routing, 'staysBlocked')
+    stays_blocked: list[dict[str, Any]] = tacc(island_routing, "staysBlocked")
     if stays_blocked:
         blocked_list: list[dict[str, Any]] = stays_blocked
         if not show_all and len(blocked_list) > top_n:
@@ -1188,18 +1208,18 @@ def render_text(
             blocked_overflow = 0
 
         for blk in display_blocked:
-            blk_hint: str = tacc(blk, 'hint')
+            blk_hint: str = tacc(blk, "hint")
             hint_str = f" - {blk_hint}" if blk_hint else ""
-            blk_reason: str = tget(blk, 'reason', "")
+            blk_reason: str = tget(blk, "reason", "")
             reason_str = (
                 f" ({blk_reason})"
                 if blk_reason and blk_reason != "unsupported construct outside island routing"
                 else ""
             )
-            blk_file: str = tacc(blk, 'file')
-            blk_line: int = tacc(blk, 'line')
-            blk_code: str = tacc(blk, 'code')
-            blk_family: str = tacc(blk, 'family')
+            blk_file: str = tacc(blk, "file")
+            blk_line: int = tacc(blk, "line")
+            blk_code: str = tacc(blk, "code")
+            blk_family: str = tacc(blk, "family")
             lines.append(f"    {blk_file}:{blk_line}: {blk_code} {blk_family}{hint_str}{reason_str}")
 
         if blocked_overflow > 0:
@@ -1220,55 +1240,55 @@ def render_text(
             plan_list = plan_list[:top_n]
             plan_overflow = len(demotion_plans) - top_n
         for plan_item in plan_list:
-            plan_cls: str = tget(plan_item, 'class', "")
-            plan_kind: str = tget(plan_item, 'baseKind', "")
+            plan_cls: str = tget(plan_item, "class", "")
+            plan_kind: str = tget(plan_item, "baseKind", "")
             plan_kind_str = f" ({plan_kind})" if plan_kind else ""
-            plan_text: str = tget(plan_item, 'plan', "")
-            plan_file: str = tget(plan_item, 'file', "")
+            plan_text: str = tget(plan_item, "plan", "")
+            plan_file: str = tget(plan_item, "file", "")
             plan_where: str = f"{plan_file}:" if plan_file else ""
-            plan_line: int = tget(plan_item, 'line', 0)
+            plan_line: int = tget(plan_item, "line", 0)
             lines.append(f"  {plan_where}{plan_line}: {plan_cls}{plan_kind_str}: {plan_text}")
         if plan_overflow > 0:
             lines.append(f"  ... and {plan_overflow} more class demotion plan(s) (use --all for full list)")
 
-    verify_list: list[dict[str, Any]] | None = tacc(report, 'verify')
+    verify_list: list[dict[str, Any]] | None = tacc(report, "verify")
     if verify_list is not None:
         lines.append("")
         lines.append("Verify:")
         if not verify_list:
             lines.append("  (no compilable entry point to verify)")
         for rec in verify_list:
-            if thas(rec, 'error'):
-                rec_error_obj: dict[str, str] = tget(rec, 'error', {})
-                has_output: bool = thas(rec_error_obj, 'output')
+            if thas(rec, "error"):
+                rec_error_obj: dict[str, str] = tget(rec, "error", {})
+                has_output: bool = thas(rec_error_obj, "output")
             else:
                 has_output = True
-            if thas(rec, 'error') and not has_output:
-                rec_entry: str = tget(rec, 'entry', target_name)
-                rec_error: str = tacc(rec, 'error')
+            if thas(rec, "error") and not has_output:
+                rec_entry: str = tget(rec, "entry", target_name)
+                rec_error: str = tacc(rec, "error")
                 lines.append(f"  {rec_entry}: {rec_error}")
-            elif thas(rec, 'checks'):
+            elif thas(rec, "checks"):
                 from pyscriptc.verify import Oracle, Receipt
 
-                rec_source: str = tacc(rec, 'source')
-                oracle_info: dict[str, Any] = tacc(rec, 'oracle')
-                oracle_exe: str = tacc(oracle_info, 'executable')
-                oracle_ver: str = tacc(oracle_info, 'version')
-                oracle_minor: str = tget(oracle_info, 'minor', "")
-                oracle_subset: bool = bool(tget(oracle_info, 'subsetOnly', False))
-                native_info: dict[str, Any] = tacc(rec, 'native')
-                native_bin: str = tacc(native_info, 'binary')
-                native_bytes: int = tacc(native_info, 'bytes')
-                rec_argv: list[str] = tacc(rec, 'argv')
-                stdin_info: dict[str, Any] = tacc(rec, 'stdin')
-                stdin_path_v: str = tacc(stdin_info, 'path')
-                stdin_bytes_v: int = tacc(stdin_info, 'bytes')
-                rec_checks: list[dict[str, Any]] = tacc(rec, 'checks')
-                compile_info: dict[str, Any] = tacc(rec, 'compile')
-                compile_hit: bool = tacc(compile_info, 'cacheHit')
-                compile_ms: float = tacc(compile_info, 'milliseconds')
-                rec_duration: float = tacc(rec, 'durationMs')
-                rec_timeout: float = tacc(rec, 'timeoutSeconds')
+                rec_source: str = tacc(rec, "source")
+                oracle_info: dict[str, Any] = tacc(rec, "oracle")
+                oracle_exe: str = tacc(oracle_info, "executable")
+                oracle_ver: str = tacc(oracle_info, "version")
+                oracle_minor: str = tget(oracle_info, "minor", "")
+                oracle_subset: bool = bool(tget(oracle_info, "subsetOnly", False))
+                native_info: dict[str, Any] = tacc(rec, "native")
+                native_bin: str = tacc(native_info, "binary")
+                native_bytes: int = tacc(native_info, "bytes")
+                rec_argv: list[str] = tacc(rec, "argv")
+                stdin_info: dict[str, Any] = tacc(rec, "stdin")
+                stdin_path_v: str = tacc(stdin_info, "path")
+                stdin_bytes_v: int = tacc(stdin_info, "bytes")
+                rec_checks: list[dict[str, Any]] = tacc(rec, "checks")
+                compile_info: dict[str, Any] = tacc(rec, "compile")
+                compile_hit: bool = tacc(compile_info, "cacheHit")
+                compile_ms: float = tacc(compile_info, "milliseconds")
+                rec_duration: float = tacc(rec, "durationMs")
+                rec_timeout: float = tacc(rec, "timeoutSeconds")
                 receipt_obj = Receipt(
                     source=rec_source,
                     oracle=Oracle(oracle_exe, oracle_ver, oracle_minor, oracle_subset),
@@ -1278,7 +1298,7 @@ def render_text(
                     stdin_path=stdin_path_v,
                     stdin_bytes=stdin_bytes_v,
                     checks=rec_checks,
-                    call=tget(rec, 'call'),
+                    call=tget(rec, "call"),
                     cache_hit=compile_hit,
                     compile_ms=compile_ms,
                     duration_ms=rec_duration,
@@ -1287,32 +1307,32 @@ def render_text(
                 rendered = verify.render_text(receipt_obj)
                 for line in rendered.splitlines():
                     lines.append(f"  {line}")
-            elif thas(rec, 'error'):
+            elif thas(rec, "error"):
                 rendered = verify.render_failure(rec)
                 for line in rendered.splitlines():
                     lines.append(f"  {line}")
 
-    bench_list: list[dict[str, Any]] | None = tacc(report, 'bench')
+    bench_list: list[dict[str, Any]] | None = tacc(report, "bench")
     if bench_list is not None:
         lines.append("")
         lines.append("Benchmark:")
         if not bench_list:
             lines.append("  (no compilable entry point to benchmark)")
-            for entry, why in tget(report, 'rejectedEntries', []):
+            for entry, why in tget(report, "rejectedEntries", []):
                 lines.append(f"    {entry}: {why}")
-            if not tget(report, 'rejectedEntries'):
+            if not tget(report, "rejectedEntries"):
                 lines.append("    no entry point discovered: the bench looks for a top-level main.py,")
                 lines.append('    __main__.py or a script with an `if __name__ == "__main__"` guard')
         for b in bench_list:
-            b_entry: str = tacc(b, 'entry')
-            if thas(b, 'error'):
-                b_error: str = tacc(b, 'error')
+            b_entry: str = tacc(b, "entry")
+            if thas(b, "error"):
+                b_error: str = tacc(b, "error")
                 lines.append(f"  {b_entry}: skipped ({b_error})")
             else:
-                b_speedup: str = tacc(b, 'speedup')
-                b_native_ms: float = tacc(b, 'nativeMs')
-                b_cpython_ms: float = tacc(b, 'cpythonMs')
-                b_samples: int = tacc(b, 'samples')
+                b_speedup: str = tacc(b, "speedup")
+                b_native_ms: float = tacc(b, "nativeMs")
+                b_cpython_ms: float = tacc(b, "cpythonMs")
+                b_samples: int = tacc(b, "samples")
                 lines.append(
                     f"  {b_entry}: {b_speedup} "
                     f"(median native {b_native_ms}ms vs cpython {b_cpython_ms}ms, {b_samples} samples)"
@@ -1338,8 +1358,8 @@ def _render_boundary(
     candidate extraction unit a typed boundary would free.
     """
 
-    summary: dict[str, Any] = tget(boundary_section, 'summary', {})
-    island_defs: int = tget(summary, 'islandDefinitions', 0)
+    summary: dict[str, Any] = tget(boundary_section, "summary", {})
+    island_defs: int = tget(summary, "islandDefinitions", 0)
     if island_defs == 0:
         return
     lines.append("Offload boundaries:")
@@ -1348,7 +1368,7 @@ def _render_boundary(
         f"({tget(summary, 'forcedIsland', 0)} forced, {tget(summary, 'accidental', 0)} accidental, "
         f"{tget(summary, 'deliberate', 0)} deliberate)"
     )
-    causes: list[dict[str, Any]] = tget(boundary_section, 'topCauses', [])
+    causes: list[dict[str, Any]] = tget(boundary_section, "topCauses", [])
     overflow = 0
     shown = causes
     if not show_all and len(causes) > top_n:
@@ -1356,15 +1376,16 @@ def _render_boundary(
         overflow = len(causes) - top_n
     for entry in shown:
         kind: str = entry[_BOUNDARY_KIND]
-        root: dict[str, Any] = tget(entry, 'root', {})
-        root_file: str = tget(root, 'file', "")
-        root_line: int = int(tget(root, 'line', 0))
+        root: dict[str, Any] = tget(entry, "root", {})
+        root_file: str = tget(root, "file", "")
+        root_line: int = int(tget(root, "line", 0))
         where = f"{root_file}:{root_line}" if root_line else root_file
         lines.append(
             f"  - {tacc(entry, 'cause')} [{kind}]: "
-            f"{tacc(entry, 'affectedDefinitions')} definition(s) in {tacc(entry, 'affectedModules')} module(s) ({where})"
+            f"{tacc(entry, 'affectedDefinitions')} definition(s) in {tacc(entry, 'affectedModules')}"
+            f" module(s) ({where})"
         )
-        suggestion: str = tget(entry, 'suggestion', "")
+        suggestion: str = tget(entry, "suggestion", "")
         if suggestion:
             lines.append(f"      {suggestion}")
     if overflow > 0:
@@ -1379,13 +1400,16 @@ def _render_assess_typing(lines: list[str], typing_section: dict[str, Any]) -> N
     the level surfaces, with the severity the level gave it.
     """
 
-    summary: dict[str, Any] = tacc(typing_section, 'summary')
-    shown: int = tacc(summary, 'errors') + tacc(summary, 'warnings')
+    summary: dict[str, Any] = tacc(typing_section, "summary")
+    shown: int = tacc(summary, "errors") + tacc(summary, "warnings")
     lines.append(f"Typing (mode {tacc(typing_section, 'mode')}): {shown} finding(s)")
-    findings: list[dict[str, Any]] = tacc(typing_section, 'findings')
+    findings: list[dict[str, Any]] = tacc(typing_section, "findings")
     if not findings:
         lines.append("  (no typing findings)")
     for finding in findings:
-        severity: str = tacc(finding, 'severity')
-        lines.append(f"  {severity}: {tacc(finding, 'file')}:{tacc(finding, 'line')}: {tacc(finding, 'code')} {tacc(finding, 'message')}")
+        severity: str = tacc(finding, "severity")
+        lines.append(
+            f"  {severity}: {tacc(finding, 'file')}:{tacc(finding, 'line')}:"
+            f" {tacc(finding, 'code')} {tacc(finding, 'message')}"
+        )
     lines.append("")

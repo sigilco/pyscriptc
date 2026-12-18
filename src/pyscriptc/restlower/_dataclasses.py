@@ -35,7 +35,7 @@ from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.lower._core import _attr
 from pyscriptc.lower._core import _show as _show_type
 from pyscriptc.lower._expr import _class_call
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 #: The container factories the marker names directly: the construction
 #: site builds the empty container of the field's type, so no callable

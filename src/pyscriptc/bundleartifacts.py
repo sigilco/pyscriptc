@@ -162,7 +162,7 @@ def _settle_marker(marker: str, environment: Mapping[str, Any], target: BundleTa
     if not read:
         return marker
     forced = [
-        _HOST_ATOM.sub(lambda m, constant=constant: constant if tacc(m, 'atom') else tacc(m, 'string'), marker)
+        _HOST_ATOM.sub(lambda m, constant=constant: constant if tacc(m, "atom") else tacc(m, "string"), marker)
         for constant in (_ALWAYS, _NEVER)
     ]
     # A name left over is a comparison that cannot be forced (variable to variable).
@@ -207,7 +207,7 @@ def _listing(reasons: Sequence[str]) -> str:
 
 def _selected(package: Package, wheel: PackageWheel, priority: Mapping[Any, int], marker: str | None) -> SelectedWheel:
     _, version, _, tags = parse_wheel_filename(wheel.filename)
-    sha256 = tget(wheel.hashes, 'sha256')
+    sha256 = tget(wheel.hashes, "sha256")
     if not sha256:
         raise ArtifactError(f"{package.name}: {wheel.filename} has no sha256 hash in the lock")
     best = min((tag for tag in tags if tag in priority), key=priority.__getitem__)
@@ -247,10 +247,10 @@ def select_wheels(
     lock_environment = {**environment, "extras": frozenset(extras), "dependency_groups": frozenset(groups)}
     # Settle the host-only markers in the raw table, then parse what the target can answer.
     if written.environments:
-        tset(data, 'environments', [_settle_marker(str(m), lock_environment, target) for m in written.environments])
-    for row, package in zip(tacc(data, 'packages'), written.packages, strict=True):
+        tset(data, "environments", [_settle_marker(str(m), lock_environment, target) for m in written.environments])
+    for row, package in zip(tacc(data, "packages"), written.packages, strict=True):
         if package.marker is not None:
-            tset(row, 'marker', _settle_marker(str(package.marker), lock_environment, target))
+            tset(row, "marker", _settle_marker(str(package.marker), lock_environment, target))
     lock = _parse_lock(data)
     markers = {
         id(package): None if original.marker is None else str(original.marker)
@@ -330,7 +330,7 @@ def verify_wheel(wheel: SelectedWheel, data: bytes) -> Artifact:
     # `top_level.txt` or the RECORD names the packages; a root extension module
     # (`_cffi_backend.cpython-314-darwin.so`) is importable too.
     imports = set(deps._wheel_import_names(data))
-    imports.update(n.split(".", 1)[0] for n in names if not thas(n, '/') and n.endswith(_EXTENSION_MODULE_SUFFIXES))
+    imports.update(n.split(".", 1)[0] for n in names if not thas(n, "/") and n.endswith(_EXTENSION_MODULE_SUFFIXES))
     return Artifact(
         distribution=wheel.distribution,
         version=wheel.version,

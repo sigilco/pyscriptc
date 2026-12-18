@@ -22,7 +22,6 @@ import ast
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _call_builtin,
     _class,
@@ -35,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc
 
 
 def _argv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:

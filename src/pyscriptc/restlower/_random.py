@@ -17,8 +17,7 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _type_kind,
 )
-from pyscriptc.tirserde import node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc
 
 # attr -> (parameter names, defaults as float text or None for required).
 _DRAWS: dict[str, tuple[list[str], list[str | None]]] = {

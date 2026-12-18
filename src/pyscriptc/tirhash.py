@@ -51,11 +51,11 @@ from pyscriptc._irnode import (
     P_BOOL,
     P_NONE,
 )
+from pyscriptc.tacc import tacc, tget, thas
 
 # The JSON escape primitive is shared with the dict serializer: both byte
 # streams must spell strings identically.
 from pyscriptc.tirserde import write_json_str as _write_str
-from pyscriptc.tacc import tacc, tget, thas
 
 # The canonical-form version the digests are valid under (the sccache
 # FORMAT_VERSION pattern): a change to the canonicity rules rekeys every
@@ -362,8 +362,8 @@ def _fence_key(fence: Any) -> tuple:
     line = 0
     col = 0
     if isinstance(span, dict):
-        line = tget(span, 'line') or 0
-        col = tget(span, 'col') or 0
+        line = tget(span, "line") or 0
+        col = tget(span, "col") or 0
     return (code or "", message or "", function or "", line, col)
 
 
@@ -686,7 +686,7 @@ def _write_dict_node(write, node: dict) -> None:
     field order is the node id first, then the schema field order of the
     kind, then any extra keys the dict carries, in sorted order.
     """
-    kind = tget(node, 'kind')
+    kind = tget(node, "kind")
     fields = _NODE_FIELDS.get(kind, ())
     write(b"{")
     _write_str(write, "kind")
@@ -714,7 +714,7 @@ def _write_dict_value(write, value: Any) -> None:
     """A value read out of a leftover dict node."""
     if value is None:
         write(b"null")
-    elif isinstance(value, dict) and thas(value, 'kind'):
+    elif isinstance(value, dict) and thas(value, "kind"):
         # A nested node: walk it in schema field order too.
         _write_dict_node(write, value)
     elif value is True:
@@ -886,17 +886,17 @@ def _write_dict_handler(write, handler: Any) -> None:
     write(b"{")
     _write_str(write, "exc")
     write(b":")
-    _write_list(write, tget(handler, 'exc') or [], _write_scalar)
+    _write_list(write, tget(handler, "exc") or [], _write_scalar)
     write(b',"body":')
-    _write_list(write, tget(handler, 'body') or [], _write_node)
-    codes = tget(handler, 'codes')
+    _write_list(write, tget(handler, "body") or [], _write_node)
+    codes = tget(handler, "codes")
     if codes is not None:
         write(b',"codes":')
         _write_list(write, sorted(codes), _write_scalar)
-    if tget(handler, 'bare'):
+    if tget(handler, "bare"):
         write(b',"bare":true')
-    _write_type_text(write, "excslot", tget(handler, 'excslot') or "")
-    _write_type_text(write, "bind", tget(handler, 'bind') or "")
+    _write_type_text(write, "excslot", tget(handler, "excslot") or "")
+    _write_type_text(write, "bind", tget(handler, "bind") or "")
     write(b"}")
 
 

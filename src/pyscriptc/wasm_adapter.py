@@ -41,7 +41,7 @@ _ADAPTER_ENV = "PYSC_WASI_P1_ADAPTER"
 
 
 def cache_dir() -> Path:
-    override = tget(os.environ, 'PYSC_WASI_CACHE_DIR')
+    override = tget(os.environ, "PYSC_WASI_CACHE_DIR")
     if override:
         return Path(override)
     return Path.home() / ".cache" / "pyscriptc" / "wasm"

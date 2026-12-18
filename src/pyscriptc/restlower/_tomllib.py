@@ -9,8 +9,8 @@ from pyscriptc import _irnode as _ir
 from pyscriptc.lower._core import _mk_span, _mk_type, _show
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
-from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tget
+from pyscriptc.tirserde import dict_to_node
 
 
 def _tomllib_call(
@@ -40,14 +40,14 @@ def _tomllib_call(
         # inlined `tomllib.load(open(path, "rb"))` opens the file once.
         read_ir = lo._abi_call("io", "BytesIO.read", [source], _t_leaf("bytes"), "ps_io_read", span)
         text_ir = _ir.call(
-                _ir.method_callee("bytes", "decode"),
-                [dict_to_node(read_ir)],
-                _mk_type(_t_leaf("str")),
-                _mk_span(span),
-                "",
-                "",
-                -1,
-            )
+            _ir.method_callee("bytes", "decode"),
+            [dict_to_node(read_ir)],
+            _mk_type(_t_leaf("str")),
+            _mk_span(span),
+            "",
+            "",
+            -1,
+        )
         doc = _mod_call("tomllib", "load", [text_ir], _t_leaf("str"), span)
         doc.update({"symbol": "ps_toml_to_json"})
         return _mod_call("json", "loads", [doc], expect, span)

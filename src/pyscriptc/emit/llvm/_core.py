@@ -25,8 +25,8 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._runtime import _declarations, _helpers
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas, tmerge, tset
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 # The runtime symbols the native handler surface lowers onto (issue #1347).
 # A program that calls one of them gets the safepoint poll in its bodies.
@@ -536,7 +536,7 @@ class CoreMixin(EmitterBase):
         """
         if self.dwarf is None or self.span is None:
             return ""
-        if thas(text, ';'):
+        if thas(text, ";"):
             # `call void @ps_raise_code(i32 10) noreturn ; OverflowError`: the
             # metadata goes before the comment.
             head, _, tail = text.partition(";")

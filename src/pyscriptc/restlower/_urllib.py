@@ -43,8 +43,8 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
-from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tmerge
+from pyscriptc.tacc import tacc, tget, tmerge
+from pyscriptc.tirserde import dict_to_node
 
 _METHODS = {"GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"}
 
@@ -234,15 +234,21 @@ def _request_record(
     """Build the HttpRequest record the urlopen call reads back."""
     url_arg = _str_arg(lo, tacc(fields, "url"), "Request url")
     body = _bytes_arg(lo, tacc(fields, "data"), "Request data") if tacc(fields, "data") is not None else None
-    time_arg = _float_arg(lo, tacc(fields, "timeout"), "Request timeout") if tacc(fields, "timeout") is not None else None
-    method_arg = _method_arg(lo, tacc(fields, "method"), "Request method") if tacc(fields, "method") is not None else None
+    time_arg = (
+        _float_arg(lo, tacc(fields, "timeout"), "Request timeout") if tacc(fields, "timeout") is not None else None
+    )
+    method_arg = (
+        _method_arg(lo, tacc(fields, "method"), "Request method") if tacc(fields, "method") is not None else None
+    )
     if method_arg is None:
         default = "POST" if body is not None else "GET"
         method_arg = _const_text(default, "str", span)
     empty_bytes = _const_text("", "bytes", span)
     empty_str = _const_text("", "str", span)
     zero = _const_text("0.0", "float", span)
-    header_block = _headers_arg(lo, tacc(fields, "headers"), "Request headers") if tacc(fields, "headers") is not None else None
+    header_block = (
+        _headers_arg(lo, tacc(fields, "headers"), "Request headers") if tacc(fields, "headers") is not None else None
+    )
     return lo._abi_call(
         "urllib.request",
         "Request",
@@ -266,7 +272,9 @@ def _urllib_request_call(
         fields = _split_args(lo, node, "urlopen", ("headers",))
         if tacc(fields, "headers") is not None:
             lo.fail(node, "PS2003", "urlopen keyword headers is not lowered (put headers on the Request)")
-        return _emit_open(lo, node, span, tacc(fields, "url"), tacc(fields, "data"), tacc(fields, "timeout"), None, None)
+        return _emit_open(
+            lo, node, span, tacc(fields, "url"), tacc(fields, "data"), tacc(fields, "timeout"), None, None
+        )
     if attr == "Request":
         fields = _split_args(lo, node, "Request", ("headers",))
         return _request_record(lo, node, span, fields)

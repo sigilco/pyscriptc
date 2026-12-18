@@ -10,6 +10,7 @@ it; a name that never took a class body reads as 0.
 """
 
 from __future__ import annotations
+
 from pyscriptc.tacc import tset
 
 

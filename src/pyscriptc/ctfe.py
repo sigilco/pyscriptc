@@ -39,7 +39,8 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+
+from pyscriptc.tacc import tget, tset
 
 #: The no-fold sentinel. A distinct object rather than None because None
 #: is itself a constant value (`type(None)` nodes fold to it).
@@ -297,7 +298,6 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
     payload = const_payload(value)
     if payload is not None:
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import node_to_dict
 
         kind, text = payload
         ptag = {
@@ -319,13 +319,13 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
         if any(tget(elem, "type") != first_t for elem in elems):
             return MISSING
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+        from pyscriptc.tirserde import dict_to_node, dict_to_type
 
         return _ir.list_lit(
-                [dict_to_node(elem) for elem in elems],
-                _ir.t_list(dict_to_type(first_t)),
-                _mk_span_of(span),
-            )
+            [dict_to_node(elem) for elem in elems],
+            _ir.t_list(dict_to_type(first_t)),
+            _mk_span_of(span),
+        )
     if isinstance(value, dict):
         if not value:
             return MISSING
@@ -341,13 +341,13 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
         if any(tget(k, "type") != key_t or tget(v, "type") != val_t for k, v in pairs):
             return MISSING
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+        from pyscriptc.tirserde import dict_to_node, dict_to_type
 
         return _ir.dict_lit(
-                [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
-                _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
-                _mk_span_of(span),
-            )
+            [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
+            _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
+            _mk_span_of(span),
+        )
     return MISSING
 
 

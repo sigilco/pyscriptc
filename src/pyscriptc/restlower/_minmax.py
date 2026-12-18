@@ -7,7 +7,6 @@ import copy
 from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -35,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, tget, tmerge, tset
 
 
 def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[str, Any]:

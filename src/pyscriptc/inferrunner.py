@@ -33,8 +33,8 @@ from typing import Any
 
 from pyscriptc.check import CheckFailed, _resolve_pyrefly_binary
 from pyscriptc.inferfacts import InferFacts, collect_calls, has_unannotated_params, parse_pin_type, pins_from_calls
-from pyscriptc.typefacts import PyreflyTspFactsAdapter
 from pyscriptc.tacc import tset
+from pyscriptc.typefacts import PyreflyTspFactsAdapter
 
 # The TSP configuration the runner pins, so an unannotated def reports its
 # inferred return type and an unannotated parameter is still checked.

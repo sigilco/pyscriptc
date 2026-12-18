@@ -38,6 +38,7 @@ import subprocess
 import tempfile
 import zlib
 from pathlib import Path
+
 from pyscriptc.tacc import tget, thas
 
 MAGIC = b"PS1FILE\n"
@@ -50,10 +51,10 @@ class OnefileError(Exception):
 
 def cache_root() -> Path:
     """The extraction cache root: `$PYSC_ONEFILE_CACHE`, else the XDG/home cache."""
-    override = tget(os.environ, 'PYSC_ONEFILE_CACHE')
+    override = tget(os.environ, "PYSC_ONEFILE_CACHE")
     if override:
         return Path(override)
-    xdg = tget(os.environ, 'XDG_CACHE_HOME')
+    xdg = tget(os.environ, "XDG_CACHE_HOME")
     if xdg:
         return Path(xdg) / "pyscriptc" / "onefile"
     return Path.home() / ".cache" / "pyscriptc" / "onefile"
@@ -402,7 +403,7 @@ def _compile_stub(entry: str, workdir: Path) -> Path:
     )
     if done.returncode != 0:
         message = done.stderr.strip()
-        if thas(message, 'zlib.h') or thas(message, 'cannot find -lz'):
+        if thas(message, "zlib.h") or thas(message, "cannot find -lz"):
             raise OnefileError(
                 "the onefile stub needs zlib's development files (libz-dev on Debian, zlib-devel on Fedora): " + message
             )

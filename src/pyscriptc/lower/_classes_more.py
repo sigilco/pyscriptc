@@ -33,8 +33,8 @@ from pyscriptc.lower._expr import _const_of
 from pyscriptc.lower._stmt import _is_docstring
 from pyscriptc.restlower import alias_name
 from pyscriptc.restlower._httpserver import HANDLER_BASE
-from pyscriptc.tirserde import dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_type
 
 # The enum bases the subset lowers (issue #451): the plain and integer
 # ones the subset always carried, plus StrEnum and the two flag bases.
@@ -82,7 +82,7 @@ def _type_kind(typ: dict[str, Any]) -> str:
 
 def _maybe_type_kind(typ: dict[str, Any]) -> str | None:
     """The kind tag of a type record that may carry none."""
-    if not thas(typ, 'kind'):
+    if not thas(typ, "kind"):
         return None
     return _type_kind(typ)
 

@@ -11,8 +11,8 @@ import ast
 from typing import Any
 
 from pyscriptc import _irnode as _ir
-from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type
 
 _CMP = {"eq": ast.Eq, "ne": ast.NotEq, "lt": ast.Lt, "le": ast.LtE, "gt": ast.Gt, "ge": ast.GtE}
 
@@ -187,11 +187,11 @@ def _if_stmt(
     """The dict-IR if statement one condition and two arms spell."""
 
     return _ir.if_stmt(
-            dict_to_node(cond),
-            [dict_to_node(item) for item in then],
-            [dict_to_node(item) for item in else_],
-            _mk_span(span),
-        )
+        dict_to_node(cond),
+        [dict_to_node(item) for item in then],
+        [dict_to_node(item) for item in else_],
+        _mk_span(span),
+    )
 
 
 def _while_stmt(cond: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
@@ -204,14 +204,14 @@ def _call_builtin(name: str, args: list[dict[str, Any]], typ: dict[str, Any], sp
     """The dict-IR builtin call one name, argument run and result type spell."""
 
     return _ir.call(
-            _ir.builtin(name),
-            [dict_to_node(arg) for arg in args],
-            dict_to_type(typ),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+        _ir.builtin(name),
+        [dict_to_node(arg) for arg in args],
+        dict_to_type(typ),
+        _mk_span(span),
+        "",
+        "",
+        -1,
+    )
 
 
 def _raise_stmt(exc: str, message: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -262,14 +262,14 @@ def _call_module(
     """The dict-IR module call one module attribute, symbol, argument run and result type spell."""
 
     return _ir.call(
-            _ir.module_callee(module, name),
-            [dict_to_node(arg) for arg in args],
-            dict_to_type(typ),
-            _mk_span(span),
-            symbol,
-            "",
-            -1,
-        )
+        _ir.module_callee(module, name),
+        [dict_to_node(arg) for arg in args],
+        dict_to_type(typ),
+        _mk_span(span),
+        symbol,
+        "",
+        -1,
+    )
 
 
 def _span_to(node: ast.AST, sub: ast.AST) -> ast.AST:
@@ -347,14 +347,14 @@ def _sub(value: dict[str, Any], index: dict[str, Any], typ: dict[str, Any], span
 
 def _len_of(seq: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     return _ir.call(
-            _ir.builtin("len"),
-            [dict_to_node(seq)],
-            _ir.t_leaf("int"),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+        _ir.builtin("len"),
+        [dict_to_node(seq)],
+        _ir.t_leaf("int"),
+        _mk_span(span),
+        "",
+        "",
+        -1,
+    )
 
 
 def _set_field(obj: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

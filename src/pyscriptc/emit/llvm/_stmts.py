@@ -28,8 +28,8 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 def dict_to_dict(value: Any) -> dict[str, Any]:
@@ -204,7 +204,7 @@ class StmtsMixin(EmitterBase):
             }
             orelse: list[dict[str, Any]] = _items(stmt, "orelse")
             if orelse:
-                tset(inner, 'orelse', orelse)
+                tset(inner, "orelse", orelse)
                 for flag in ["brk", "cont"]:
                     flag_name: str | None = _opt_str_or_none(stmt, flag)
                     if flag_name is not None:
@@ -601,7 +601,7 @@ class StmtsMixin(EmitterBase):
         if record is None:
             return None
         methods = {str(_opt_str(method, "name")) for method in _items(record, "methods")}
-        if not thas(methods, '__str__'):
+        if not thas(methods, "__str__"):
             return None
         symbol = f"cls.{class_name}.__str__"
         fn = self.functions.get(symbol)

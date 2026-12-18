@@ -7,7 +7,6 @@ from typing import Any
 
 from pyscriptc.lower._core import _const_str
 from pyscriptc.reflection import kwargs_call_note
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _class,
     _node_type,
@@ -18,6 +17,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc
 
 
 # The row of a DictReader: a dict from a fieldname to the field text. The

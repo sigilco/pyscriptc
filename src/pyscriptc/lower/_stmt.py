@@ -55,8 +55,8 @@ from pyscriptc.lower._stmt_b import (
     StmtBMixin,  # noqa: F401  # moved-verbatim import
     _is_docstring,  # noqa: F401  # re-exported for lower.__init__ and _classes
 )
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, node_to_dict  # noqa: F401  # moved-verbatim import
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 if TYPE_CHECKING:
     from pyscriptc.lower import Lowerer  # noqa: F401  # moved-verbatim import
@@ -257,7 +257,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 # raise a second, misleading PS2002 on top of the real
                 # fence. Bind the annotation's type so the name resolves,
                 # and re-raise the real fence.
-                if not (_maybe_type_kind(typ) == "class" and tget(typ, "name") == "Deque" and not thas(typ, 'elem')):
+                if not (_maybe_type_kind(typ) == "class" and tget(typ, "name") == "Deque" and not thas(typ, "elem")):
                     # A bare `collections.deque` annotation carries no element
                     # type; binding it would send a later `.append` into the
                     # synthetic-method path with no `elem` to check against.
@@ -580,9 +580,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                 _params, ret = self._current_method()
             if stmt.value is None or (isinstance(stmt.value, ast.Constant) and stmt.value.value is None):
                 if tget(ret, "optional"):
-                    return [
-                        _ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span))
-                    ]
+                    return [_ir.return_stmt(dict_to_node(self._opt_box(None, ret, span)), _mk_span_of(span))]
                 if _type_kind(ret) != "none":
                     self.fail(stmt, "PS1003", "bare return is None, and this function does not return None")
                 return [_ir.return_stmt(dict_to_node(_const_none(span)), _mk_span_of(span))]
@@ -650,7 +648,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
         raise AssertionError("unreachable")
 
     def _current_method(self) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-        if self.function and thas(self.function, '.'):
+        if self.function and thas(self.function, "."):
             class_name, method = self.function.split(".", 1)
             return tacc(tacc(self.classes[class_name], "methods"), method)
         self.fail(ast.Pass(), "PS2002", "return is outside a function")

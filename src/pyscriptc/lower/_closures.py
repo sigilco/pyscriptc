@@ -14,8 +14,8 @@ from pyscriptc.errors import span_of
 from pyscriptc.ir import types_equal
 from pyscriptc.lower._core import Fence, _assign, _mk_span, _mk_type, _name
 from pyscriptc.lower._stmt import _always_returns
-from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_node
 
 
 def _pass_stmt(span: dict[str, Any]) -> dict[str, Any]:
@@ -135,14 +135,14 @@ class ClosuresMixin:
         self.locals[fn.name] = ftype
         self.local_sigs[id(ftype)] = (ftype, plan.params)
         saved_active = tget(self.__dict__, "_coro_active")
-        tset(self.__dict__, '_coro_active', plan)
+        tset(self.__dict__, "_coro_active", plan)
         try:
             built = self._build_callable(fn.name, plan.params, {"kind": "none"}, fn.body, fn)
         finally:
             if saved_active is None:
                 self.__dict__.pop("_coro_active", None)
             else:
-                tset(self.__dict__, '_coro_active', saved_active)
+                tset(self.__dict__, "_coro_active", saved_active)
         if built is None:
             return [_pass_stmt(span)]
         name, env, _ = built
@@ -232,7 +232,9 @@ class ClosuresMixin:
                 isinstance(tget(param_t, "params"), list)
                 and isinstance(tget(value_t, "params"), list)
                 and len(tacc(param_t, "params")) == len(tacc(value_t, "params"))
-                and all(types_equal(a, b) for a, b in zip(tacc(param_t, "params"), tacc(value_t, "params"), strict=True))
+                and all(
+                    types_equal(a, b) for a, b in zip(tacc(param_t, "params"), tacc(value_t, "params"), strict=True)
+                )
             )
             if not (
                 tget(param_t, "kind") == "func"
@@ -243,14 +245,14 @@ class ClosuresMixin:
                 self.fail(dec, "PS2002", "user decorators are not lowered")
             result = value_t
         return _ir.call(
-                _ir.value_callee(dict_to_node(dec_expr)),
-                [dict_to_node(value)],
-                _mk_type(result),
-                _mk_span(span),
-                "",
-                "",
-                -1,
-            )
+            _ir.value_callee(dict_to_node(dec_expr)),
+            [dict_to_node(value)],
+            _mk_type(result),
+            _mk_span(span),
+            "",
+            "",
+            -1,
+        )
 
     def _partial_callable(self, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         """`functools.partial(f, a, ...)`: a callable cell whose env holds the
@@ -284,16 +286,16 @@ class ClosuresMixin:
         result = _func_type(tacc(ftype, "params")[len(bound) :], tacc(ftype, "return"))
         typed_env = [_env_item(item) for item in env]
         return _closure_node(
-                "pa.partial",
-                env,
-                result,
-                span,
-                _ir.Stub(
-                    [item.type for item in typed_env[:-1]],
-                    [_mk_type(param) for param in tacc(result, "params")],
-                    _mk_type(tacc(result, "return")),
-                ),
-            )
+            "pa.partial",
+            env,
+            result,
+            span,
+            _ir.Stub(
+                [item.type for item in typed_env[:-1]],
+                [_mk_type(param) for param in tacc(result, "params")],
+                _mk_type(tacc(result, "return")),
+            ),
+        )
 
     def _callable_name_type(self, name: str) -> dict[str, Any] | None:
         """The func type a bare name carries, from any scope, else None."""
@@ -472,7 +474,7 @@ class ClosuresMixin:
                     "span": span_of(fn, self.filename),
                 }
                 if self.boxed_names:
-                    tset(record, 'boxed', sorted(self.boxed_names))
+                    tset(record, "boxed", sorted(self.boxed_names))
                 self.nested_fns.append(record)
         except Fence as exc:
             self.caught.append(exc)

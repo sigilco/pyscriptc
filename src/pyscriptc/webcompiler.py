@@ -60,7 +60,7 @@ def compile_source(source: str, filename: str = "main.py", target: str = BROWSER
         )
         if module is None:
             return _result(error={"code": "PSW003", "message": "lowering produced no module"})
-        if tget(module, 'islandSource'):
+        if tget(module, "islandSource"):
             return _result(
                 error={
                     "code": "PSW004",
@@ -68,7 +68,7 @@ def compile_source(source: str, filename: str = "main.py", target: str = BROWSER
                 }
             )
         validate_module(module)
-        fences = list(tget(module, 'fences', []))
+        fences = list(tget(module, "fences", []))
         if fences:
             return _result(
                 fences=fences,

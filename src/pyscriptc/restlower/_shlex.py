@@ -15,7 +15,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _const_int
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, tget
 
 _LIST_STR = {"kind": "list", "elem": {"kind": "str"}}
 

@@ -40,8 +40,8 @@ from pyscriptc.lower._core import (
     _zero,
 )
 from pyscriptc.lower._expr_compare import _assign_node, _if_node, _unary_node, _while_node
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class ProtocolsMixin:
@@ -112,7 +112,9 @@ class ProtocolsMixin:
         if called is None:
             return None
         if tacc(tacc(called, "type"), "kind") != "none":
-            self.fail(node, "PS1003", f"{tacc(typ, "name")}.__setitem__ returns {_show(tacc(called, "type"))}, not None")  # type: ignore[attr-defined]
+            self.fail(
+                node, "PS1003", f"{tacc(typ, 'name')}.__setitem__ returns {_show(tacc(called, 'type'))}, not None"
+            )  # type: ignore[attr-defined]
         return called
 
     def _setitem_value_type(self, typ: dict[str, Any], name: str) -> dict[str, Any] | None:
@@ -147,7 +149,9 @@ class ProtocolsMixin:
         if called is None:
             return None
         if tacc(tacc(called, "type"), "kind") != "none":
-            self.fail(node, "PS1003", f"{tacc(typ, "name")}.__delitem__ returns {_show(tacc(called, "type"))}, not None")  # type: ignore[attr-defined]
+            self.fail(
+                node, "PS1003", f"{tacc(typ, 'name')}.__delitem__ returns {_show(tacc(called, 'type'))}, not None"
+            )  # type: ignore[attr-defined]
         return called
 
     def _len_dispatch(
@@ -269,7 +273,9 @@ class ProtocolsMixin:
         body = [
             _assign_node(item, step, span),
             _if_node(
-                self._compare_values(node, "==", _name(item, elem, span), _name(held, tacc(needle, "type"), span), span),
+                self._compare_values(
+                    node, "==", _name(item, elem, span), _name(held, tacc(needle, "type"), span), span
+                ),
                 [_assign_node(found, _const_bool(True, span), span)],
                 [],
                 span,
@@ -351,17 +357,17 @@ class ProtocolsMixin:
             ]
         )
         push = _ir.expr_stmt(
-                _ir.call(
-                    _ir.module_callee("builtins", "list.append"),
-                    [dict_to_node(_name(dest, list_t, span)), dict_to_node(_name(item, elem, span))],
-                    dict_to_type({"kind": "none"}),
-                    _mk_span(span),
-                    "ps_list_push",
-                    "",
-                    -1,
-                ),
+            _ir.call(
+                _ir.module_callee("builtins", "list.append"),
+                [dict_to_node(_name(dest, list_t, span)), dict_to_node(_name(item, elem, span))],
+                dict_to_type({"kind": "none"}),
                 _mk_span(span),
-            )
+                "ps_list_push",
+                "",
+                -1,
+            ),
+            _mk_span(span),
+        )
         body = [_assign_node(item, step, span), push]
         self.prelude.append(
             _while_node(
@@ -498,10 +504,10 @@ def _try_stop_body(
 ) -> dict[str, Any]:
     """The try/except-StopIteration node the drain loops spell."""
     return _ir.try_stmt(
-            [dict_to_node(stmt) for stmt in body],
-            [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
-            _mk_span(span),
-        )
+        [dict_to_node(stmt) for stmt in body],
+        [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
+        _mk_span(span),
+    )
 
 
 # ----------------------------------------------------------------------

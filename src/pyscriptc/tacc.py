@@ -17,7 +17,6 @@ from typing import Any
 
 from pyscriptc._irnode import (
     F_BARE,
-    IrNode,
     F_FROZEN,
     F_IDENTITY,
     F_NEGATED,
@@ -33,6 +32,7 @@ from pyscriptc._irnode import (
     F_TSET,
     P_BOOL,
     P_NONE,
+    IrNode,
 )
 
 _ABSENT = object()
@@ -92,12 +92,35 @@ def _type_key(typ: Any, key: str) -> Any:
     return _ABSENT
 
 
-_CHILD_KEYS = frozenset((
-    "args", "elems", "then", "body", "orelse", "finalbody", "env", "pairs",
-    "handlers", "stub", "thread_stub", "thread", "cause", "payload", "cond",
-    "expr", "object", "callee", "operand", "left", "right", "hay", "needle",
-    "index", "target_node",
-))
+_CHILD_KEYS = frozenset(
+    (
+        "args",
+        "elems",
+        "then",
+        "body",
+        "orelse",
+        "finalbody",
+        "env",
+        "pairs",
+        "handlers",
+        "stub",
+        "thread_stub",
+        "thread",
+        "cause",
+        "payload",
+        "cond",
+        "expr",
+        "object",
+        "callee",
+        "operand",
+        "left",
+        "right",
+        "hay",
+        "needle",
+        "index",
+        "target_node",
+    )
+)
 
 
 def _node_key(node: Any, key: str) -> Any:
@@ -285,6 +308,8 @@ def titems(node: Any) -> Any:
         key = _FIELD_KEYS.get(fname, fname)
         out.append((key, value))
     return out
+
+
 def tset(node: Any, key: str, value: Any) -> None:
     """Write ``node[key] = value`` across representations.
 
@@ -330,6 +355,8 @@ def _install_write_fields() -> None:
 
 
 _install_write_fields()
+
+
 def tmerge(node: Any, overrides: dict) -> Any:
     """``{**node, **overrides}`` across representations: the copy-with-
     overrides splash the lowerer uses for derived type records.
@@ -344,7 +371,7 @@ def tmerge(node: Any, overrides: dict) -> Any:
         out.update(overrides)
         return out
     if hasattr(node, "__dataclass_fields__"):
-        from pyscriptc.tirserde import node_to_dict, dict_to_type, dict_to_node
+        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
         flat = node_to_dict(node)
         flat.update(overrides)
@@ -352,6 +379,8 @@ def tmerge(node: Any, overrides: dict) -> Any:
             return dict_to_type(flat)
         return dict_to_node(flat)
     raise TypeError(f"tmerge: unsupported {type(node).__name__}")
+
+
 def tupdate(node: Any, mapping: dict) -> None:
     """``node.update(mapping)`` across representations, key by key."""
     for key, value in mapping.items():

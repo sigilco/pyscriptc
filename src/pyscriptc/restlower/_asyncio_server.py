@@ -43,8 +43,8 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _while_stmt,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 # The server handle: the runtime record pointer, the same shape the
 # stream handles use (the runtime owns the listening socket).
@@ -172,7 +172,7 @@ def _start_server(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = N
     # runtime record, so the frame type cannot live in it. The call node's
     # `server_frame` field carries it, the binding copies it under the
     # local the server was assigned to, and the serve loop reads it back.
-    tset(record, 'server_frame', _callback_frame(cb_t))
+    tset(record, "server_frame", _callback_frame(cb_t))
     rec_slot = lo._temp("srv")
     tset(lo.locals, rec_slot, _SERVER)
     lo.prelude.append(_asg(rec_slot, record, span))
@@ -314,7 +314,7 @@ def _serve_forever(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict
     # was closed, the way CPython's `Server.close` cancels the
     # serve_forever future, so the loop ends there.
     marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-    tset(marker, 'prim_op', _ACCEPT_OP)
+    tset(marker, "prim_op", _ACCEPT_OP)
     body.append(_expr_stmt(marker, span))
     # The peer the accept produced.
     body.append(

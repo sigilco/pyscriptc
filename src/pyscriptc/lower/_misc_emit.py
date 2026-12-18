@@ -33,9 +33,9 @@ from pyscriptc.lower._core import (
     _type_kind,
 )
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+from pyscriptc.tacc import tacc, tget, tmerge, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
 
 
 class _CompTargetRenamer(ast.NodeTransformer):
@@ -154,14 +154,14 @@ def _one_identity_note(name: str, typ: dict[str, Any]) -> str:
 def _function_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The call node one dict-IR function callee spells."""
     return _ir.call(
-            _ir.function_callee(name),
-            [dict_to_node(arg) for arg in args],
-            dict_to_type(typ),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+        _ir.function_callee(name),
+        [dict_to_node(arg) for arg in args],
+        dict_to_type(typ),
+        _mk_span(span),
+        "",
+        "",
+        -1,
+    )
 
 
 class MiscEmitMixin:
@@ -307,7 +307,9 @@ class MiscEmitMixin:
                 )
                 return _expr_node(call, span)
             value = self._expr(stmt.value)
-            if _node_type_kind(value) != "list" or not types_equal(tacc(tacc(value, "type"), "elem"), tacc(tacc(container, "type"), "elem")):
+            if _node_type_kind(value) != "list" or not types_equal(
+                tacc(tacc(value, "type"), "elem"), tacc(tacc(container, "type"), "elem")
+            ):
                 self.fail(stmt, "PS1003", "slice assignment takes a list of the same element type")
             start, has_start = self._slice_bound(slc.lower, span)
             stop, has_stop = self._slice_bound(slc.upper, span)
@@ -383,7 +385,7 @@ class MiscEmitMixin:
                 called = self._setitem_dispatch(stmt, container, index, value, span)
                 if called is not None:
                     return _expr_node(called, span)
-            self.fail(target, "PS2002", f"{tacc(tacc(container, "type"), "name")} has no item assignment")
+            self.fail(target, "PS2002", f"{tacc(tacc(container, 'type'), 'name')} has no item assignment")
         else:
             self.fail(target, "PS2002", "item assignment targets a list or dict")
         return _setitem_node(container, index, value, span)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -24,7 +23,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _while_stmt,
 )
-from pyscriptc.tirserde import node_to_dict
+from pyscriptc.tacc import tacc, tset
 
 
 def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -64,7 +63,7 @@ def _reduce(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     # the reduce spelling drops the symbol key (the empty string is the
     # absent spelling) and carries fn on the extra channel
     tset(expr, "symbol", "")
-    tset(expr, 'fn', fn.id)
+    tset(expr, "fn", fn.id)
     return expr
 
 

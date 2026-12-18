@@ -91,11 +91,11 @@ def plane_map(
     top_import_fences = 0
     top_fence_message = ""
     for fence in fences:
-        owner = tget(fence, 'function') or tget(fence, 'definition')
+        owner = tget(fence, "function") or tget(fence, "definition")
         if owner is not None:
             fenced.add(owner)
-        elif tget(fence, 'code') in ("PS2001", "PS2002"):
-            message = str(tget(fence, 'message') or "")
+        elif tget(fence, "code") in ("PS2001", "PS2002"):
+            message = str(tget(fence, "message") or "")
             # Issue #678: an import outside the closed table island-binds
             # under the fallback tier (`island_policy` default), so the
             # lowerer's fence list never carries it and the compiler keeps
@@ -103,10 +103,10 @@ def plane_map(
             # policy and still reports the fence, so the inference must not
             # read it as a top-level trigger. A refused import keeps its
             # own PS2002 wording and still counts.
-            if tget(fence, 'family') != "import-table" and not thas(message, 'is not in the closed import table'):
+            if tget(fence, "family") != "import-table" and not thas(message, "is not in the closed import table"):
                 top_import_fences += 1
                 if not top_fence_message:
-                    top_fence_message = message or str(tget(fence, 'code') or "")
+                    top_fence_message = message or str(tget(fence, "code") or "")
 
     if not top_level_island and top_import_fences > 0:
         top_level_island = True
@@ -519,7 +519,7 @@ def _class_base_refusal_kind(message: str) -> str | None:
         return BASE_KIND_STDLIB
     if message == ENUM_BASE_REFUSAL_MESSAGE:
         return BASE_KIND_ENUM
-    if message.startswith("class ") and thas(message, 'runs on the island floor of'):
+    if message.startswith("class ") and thas(message, "runs on the island floor of"):
         # The island-floor refusal (issue #628) already says the subclass
         # joins the island: that is the demotion this plan records.
         return BASE_KIND_ISLAND
@@ -557,11 +557,11 @@ def class_base_demotions(
         return []
     refused: list[tuple[int, str, str]] = []
     for fence in fences:
-        message = str(tget(fence, 'message', ""))
+        message = str(tget(fence, "message", ""))
         kind = _class_base_refusal_kind(message)
         if kind is None:
             continue
-        line = int(tget(fence, 'line', 0) or 0)
+        line = int(tget(fence, "line", 0) or 0)
         if line:
             refused.append((line, kind, message))
     if not refused:
@@ -614,7 +614,7 @@ def class_base_demotions(
                 "plan": plan,
             }
         )
-    plans.sort(key=lambda item: (tacc(item, 'line'), tacc(item, 'class')))
+    plans.sort(key=lambda item: (tacc(item, "line"), tacc(item, "class")))
     return plans
 
 
@@ -692,7 +692,7 @@ def is_island_diagnostic(
     tmp_dir: Path | None = None,
 ) -> bool:
     """True when `err` is located inside an island definition or island top level."""
-    err_path_str = str(tget(err, 'path', ""))
+    err_path_str = str(tget(err, "path", ""))
     target_file: Path | None = None
     if source_path.is_file():
         target_file = source_path
@@ -726,11 +726,11 @@ def is_island_diagnostic(
     if target_file is None:
         return False
 
-    line = int(tget(err, 'line', 0) or 0)
+    line = int(tget(err, "line", 0) or 0)
     if line <= 0:
         return False
 
-    top_level_island = tget(plane_map, 'moduleTopLevel') == ISLAND
+    top_level_island = tget(plane_map, "moduleTopLevel") == ISLAND
     defs = definition_spans(target_file)
     enclosing = find_enclosing_definition(defs, line)
 
@@ -1170,7 +1170,7 @@ def program_island_module(
         "islandSeedBody": b64encode(body_blob).decode("ascii"),
     }
     if code_cache is not None:
-        tset(module, 'islandCodeCache', code_cache.hex())
+        tset(module, "islandCodeCache", code_cache.hex())
     return module
 
 
@@ -1179,8 +1179,8 @@ def unit_needs_island(module: dict[str, Any]) -> bool:
 
     plan = _opt_record(module, "fallback") or {}
     return (
-        tget(plan, 'moduleTopLevel') == ISLAND
+        tget(plan, "moduleTopLevel") == ISLAND
         or thas(_str_map(plan, "functions").values(), ISLAND)
         or thas(_str_map(plan, "classes").values(), ISLAND)
-        or bool(tget(module, 'islandSource'))
+        or bool(tget(module, "islandSource"))
     )

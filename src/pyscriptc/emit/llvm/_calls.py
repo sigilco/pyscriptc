@@ -32,8 +32,8 @@ from pyscriptc.emit.llvm._base import EmitterBase
 
 # boxed:end
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget, thas
 from pyscriptc.tirserde import dict_to_node, dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 def _has(expr: dict[str, Any], key: str) -> bool:

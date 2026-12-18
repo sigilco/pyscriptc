@@ -14,7 +14,6 @@ import ast
 from typing import Any
 
 from pyscriptc.ctfe import MISSING, evaluate
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _const_int,
     _const_text,
@@ -24,6 +23,7 @@ from pyscriptc.restlower._shared import (
     _node_type,
     _node_value,
 )
+from pyscriptc.tacc import tacc, thas
 
 _STATIC_MISSING: dict[str, str] = {"sentinel": "static-missing"}
 _PS2005_MESSAGE = "string literals with lone surrogates are not lowered"
@@ -158,7 +158,7 @@ def _static_len(arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | N
 def _node_is_const(node: dict[str, Any]) -> bool:
     """True when a dict-IR node spells a const."""
 
-    if not thas(node, 'kind'):
+    if not thas(node, "kind"):
         return False
     return _node_kind(node) == "const"
 

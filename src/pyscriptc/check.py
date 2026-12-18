@@ -47,8 +47,8 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.errors import CheckFailed
-from pyscriptc.target import TARGET_VERSION_INFO
 from pyscriptc.tacc import tacc, tget, thas
+from pyscriptc.target import TARGET_VERSION_INFO
 
 
 def plugin(version: str) -> type:
@@ -207,7 +207,7 @@ def run_checker(
     output: str = (proc.stdout or proc.stderr).strip()
     if not output:
         output = proc.stderr.strip() or f"mypy exited {proc.returncode}"
-    if thas(output, 'No module named mypy'):
+    if thas(output, "No module named mypy"):
         output = "mypy is not installed; install the extra: pip install 'pyscriptc[oracle-mypy]'"
     raise CheckFailed(output)
 
@@ -304,7 +304,7 @@ def _patched_typeshed(dest: Path) -> Path:
     shutil.copytree(_VENDORED_TYPESHED, dest)
     builtins = dest / "stdlib" / "builtins.pyi"
     text = builtins.read_text(encoding="utf-8")
-    if _BUILTINS_FROZENSET not in text or not thas(text, 'class range('):
+    if _BUILTINS_FROZENSET not in text or not thas(text, "class range("):
         raise CheckFailed("vendored typeshed builtins.pyi no longer matches the subset patch anchors")
     i: int = text.index(_BUILTINS_FROZENSET)
     text = text[:i] + "class frozenset(set[_T_co]):" + text[i + len(_BUILTINS_FROZENSET) :]
@@ -420,11 +420,11 @@ _TYPESHED_PATCH_KEY_PARTS = (
 
 
 def _typeshed_cache_enabled() -> bool:
-    return tget(os.environ, 'PYSC_NO_TYPESHED_CACHE', "") not in ("1", "true", "yes")
+    return tget(os.environ, "PYSC_NO_TYPESHED_CACHE", "") not in ("1", "true", "yes")
 
 
 def _typeshed_cache_root() -> Path:
-    override = tget(os.environ, 'PYSC_TYPESHED_CACHE_DIR')
+    override = tget(os.environ, "PYSC_TYPESHED_CACHE_DIR")
     if override:
         return Path(override)
     return Path.home() / ".cache" / "pyscriptc" / "typeshed"
@@ -455,7 +455,7 @@ def _typeshed_entry_valid(root: Path) -> bool:
         text = builtins.read_text(encoding="utf-8")
     except OSError:
         return False
-    if not thas(text, 'class frozenset(set[_T_co]):') or not thas(text, '-> list[int]:'):
+    if not thas(text, "class frozenset(set[_T_co]):") or not thas(text, "-> list[int]:"):
         return False
     tasks = root / "stdlib" / "asyncio" / "tasks.pyi"
     if not tasks.is_file():
@@ -472,7 +472,7 @@ def _typeshed_entry_valid(root: Path) -> bool:
         text = server.read_text(encoding="utf-8")
     except OSError:
         return False
-    return thas(text, 'headers: _HttpHeaders')
+    return thas(text, "headers: _HttpHeaders")
 
 
 def _patched_typeshed_cached(fallback: Path) -> Path:
@@ -570,13 +570,13 @@ _PEP765_MARKERS: set[str] = {"in a `finally` block will silence exceptions"}
 def _is_pep765(error: dict[str, Any]) -> bool:
     """True for the PEP 765 `finally`-block diagnostics, false otherwise."""
     name: str = ""
-    if thas(error, 'name'):
-        name = tacc(error, 'name')
+    if thas(error, "name"):
+        name = tacc(error, "name")
     if name != "invalid-syntax":
         return False
     description: str = ""
-    if thas(error, 'description'):
-        description = tacc(error, 'description')
+    if thas(error, "description"):
+        description = tacc(error, "description")
     for marker in _PEP765_MARKERS:
         if marker in description:
             return True
@@ -592,7 +592,7 @@ def _pyrefly_errors(stdout: str) -> list[dict[str, Any]] | None:
         data: dict[str, Any] = json.loads(text)
     except ValueError:
         return None
-    errors: list[dict[str, Any]] = tget(data, 'errors')
+    errors: list[dict[str, Any]] = tget(data, "errors")
     if not isinstance(errors, list):
         return None
     return [err for err in errors if isinstance(err, dict)]
@@ -601,17 +601,17 @@ def _pyrefly_errors(stdout: str) -> list[dict[str, Any]] | None:
 def _format_pyrefly_error(error: dict[str, Any]) -> str:
     """One diagnostic in the shape the CLI prints."""
     path: str = ""
-    if thas(error, 'path'):
-        path = tacc(error, 'path')
+    if thas(error, "path"):
+        path = tacc(error, "path")
     line: int = 0
-    if thas(error, 'line'):
-        line = tacc(error, 'line')
+    if thas(error, "line"):
+        line = tacc(error, "line")
     rule: str = ""
-    if thas(error, 'name'):
-        rule = tacc(error, 'name')
+    if thas(error, "name"):
+        rule = tacc(error, "name")
     description: str = ""
-    if thas(error, 'description'):
-        description = tacc(error, 'description')
+    if thas(error, "description"):
+        description = tacc(error, "description")
     if rule:
         return f"{path}:{line}: error: {description} [{rule}]"
     return f"{path}:{line}: error: {description}"
@@ -649,12 +649,12 @@ def _subset_notes(errors: list[dict[str, Any]]) -> list[str]:
     notes: list[str] = []
     for error in errors:
         rule: str = ""
-        if thas(error, 'name'):
-            rule = tacc(error, 'name')
+        if thas(error, "name"):
+            rule = tacc(error, "name")
         description: str = ""
-        if thas(error, 'description'):
-            description = tacc(error, 'description')
-        if rule in _OPTIONAL_CHECKER_RULES and thas(description, 'None'):
+        if thas(error, "description"):
+            description = tacc(error, "description")
+        if rule in _OPTIONAL_CHECKER_RULES and thas(description, "None"):
             notes.append(_OPTIONAL_NOTE)
             break
     notes.append(_PREFLIGHT_NOTE)
@@ -662,7 +662,7 @@ def _subset_notes(errors: list[dict[str, Any]]) -> list[str]:
 
 
 def _active_interpreter() -> str:
-    venv = tget(os.environ, 'VIRTUAL_ENV')
+    venv = tget(os.environ, "VIRTUAL_ENV")
     if venv:
         for candidate in (
             str(Path(venv) / "bin" / "python"),
@@ -677,12 +677,12 @@ def _active_interpreter() -> str:
 
 def _active_site_packages() -> list[str]:
     roots: list[str] = []
-    pythonpath = tget(os.environ, 'PYTHONPATH')
+    pythonpath = tget(os.environ, "PYTHONPATH")
     if pythonpath:
         for p in pythonpath.split(os.pathsep):
             if p and Path(p).is_dir() and p not in roots:
                 roots.append(p)
-    venv = tget(os.environ, 'VIRTUAL_ENV')
+    venv = tget(os.environ, "VIRTUAL_ENV")
     if not venv:
         return roots
     for sp_candidate in (
@@ -720,13 +720,13 @@ def _run_pyrefly(
         # boxed:begin
         if fallback:
             if program_dir is None:
-                p_env = tget(os.environ, 'PYSC_PROGRAM_DIR')
+                p_env = tget(os.environ, "PYSC_PROGRAM_DIR")
                 prog_path = Path(p_env).resolve() if p_env else (source if source.is_dir() else source.parent)
             else:
                 prog_path = Path(program_dir).resolve()
             if str(prog_path) not in search:
                 search.append(str(prog_path))
-            pythonpath = tget(os.environ, 'PYTHONPATH')
+            pythonpath = tget(os.environ, "PYTHONPATH")
             if pythonpath:
                 for p in pythonpath.split(os.pathsep):
                     if p:
@@ -809,7 +809,7 @@ def _run_pyrefly(
         raise CheckFailed("\n".join([_format_pyrefly_error(err) for err in kept] + _subset_notes(kept)))
     # Diagnostics go to stdout; stderr carries WARN/INFO progress lines.
     output: str = proc.stdout.strip() or proc.stderr.strip() or f"pyrefly exited {proc.returncode}"
-    if thas(output, 'usage: pyscriptc'):
+    if thas(output, "usage: pyscriptc"):
         # A self-compiled pyscriptc has no Python interpreter to run
         # `python -m pyrefly`: the fallback launched the compiler itself, and
         # the compiler printed its own usage. Name the remedy instead.
@@ -844,7 +844,7 @@ def _run_pyright(
         if program_dir is not None:
             prog_path = program_dir.resolve()
         else:
-            p_env: str = tget(os.environ, 'PYSC_PROGRAM_DIR') or ""
+            p_env: str = tget(os.environ, "PYSC_PROGRAM_DIR") or ""
             if p_env:
                 prog_path = Path(p_env).resolve()
             elif not source.is_dir():
@@ -852,7 +852,7 @@ def _run_pyright(
         prog_dir: str = str(prog_path)
         if prog_dir not in roots:
             roots.append(prog_dir)
-        pythonpath: str = tget(os.environ, 'PYTHONPATH') or ""
+        pythonpath: str = tget(os.environ, "PYTHONPATH") or ""
         if pythonpath:
             for p in pythonpath.split(os.pathsep):
                 if p:
@@ -899,21 +899,21 @@ def _run_pyright(
         output = (proc.stderr or proc.stdout).strip() or f"pyright exited {proc.returncode}"
         raise CheckFailed(output) from None
     summary: dict[str, Any] = {}
-    if thas(report, 'summary'):
-        summary = tacc(report, 'summary')
+    if thas(report, "summary"):
+        summary = tacc(report, "summary")
     errors: int = 0
-    if thas(summary, 'errorCount'):
-        errors = tacc(summary, 'errorCount')
+    if thas(summary, "errorCount"):
+        errors = tacc(summary, "errorCount")
     if errors == 0:
         return
     diagnostics: list[dict[str, Any]] = []
-    if thas(report, 'generalDiagnostics'):
-        diagnostics = tacc(report, 'generalDiagnostics')
+    if thas(report, "generalDiagnostics"):
+        diagnostics = tacc(report, "generalDiagnostics")
     lines: list[str] = []
     for diag in diagnostics:
         severity: str = ""
-        if thas(diag, 'severity'):
-            severity = tacc(diag, 'severity')
+        if thas(diag, "severity"):
+            severity = tacc(diag, "severity")
         if severity == "error":
             lines.append(_format_diagnostic(diag))
     non_empty: list[str] = []
@@ -926,30 +926,30 @@ def _run_pyright(
 
 def _format_diagnostic(diag: dict[str, Any]) -> str:
     rng: dict[str, Any] = {}
-    if thas(diag, 'range'):
-        rng = tacc(diag, 'range')
+    if thas(diag, "range"):
+        rng = tacc(diag, "range")
     start: dict[str, Any] = {}
-    if thas(rng, 'start'):
-        start = tacc(rng, 'start')
+    if thas(rng, "start"):
+        start = tacc(rng, "start")
     line: int = 0
-    if thas(start, 'line'):
-        line = tacc(start, 'line')
+    if thas(start, "line"):
+        line = tacc(start, "line")
     line += 1
     message: str = ""
-    if thas(diag, 'message'):
-        message = tacc(diag, 'message')
+    if thas(diag, "message"):
+        message = tacc(diag, "message")
     message_lines: list[str] = message.splitlines()
     if message_lines:
         message = message_lines[0]
     else:
         message = ""
     rule: str = ""
-    if thas(diag, 'rule'):
-        rule = tacc(diag, 'rule')
+    if thas(diag, "rule"):
+        rule = tacc(diag, "rule")
     suffix: str = ""
     if rule:
         suffix = f" [{rule}]"
     file: str = ""
-    if thas(diag, 'file'):
-        file = tacc(diag, 'file')
+    if thas(diag, "file"):
+        file = tacc(diag, "file")
     return f"{file}:{line}: error: {message}{suffix}"

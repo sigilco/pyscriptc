@@ -7,7 +7,7 @@ from typing import Any
 
 from pyscriptc.lower._core import _const_none
 from pyscriptc.restlower._shared import _asg, _emit, _nm, _tname
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tset
 
 _ORDERABLE = frozenset({"int", "float", "str"})
 _INSORT = frozenset({"insort", "insort_left", "insort_right"})
@@ -73,9 +73,9 @@ def _bisect_index(
         node,
         [
             f"{index} = 0",
-            f"{bound} = len({tacc(seq, "id")})",
+            f"{bound} = len({tacc(seq, 'id')})",
             f"while {index} < {bound}:",
-            f"    if {tacc(seq, "id")}[{index}] {op} {tacc(key, "id")}:",
+            f"    if {tacc(seq, 'id')}[{index}] {op} {tacc(key, 'id')}:",
             f"        {index} = {index} + 1",
             "    else:",
             "        break",
@@ -91,7 +91,7 @@ def _insort(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[st
     seq, key = _bisect_operands(lo, node, span, attr)
     left = attr == "insort_left"
     index = _bisect_index(lo, node, span, attr, seq, key, left)
-    _emit(lo, node, [f"{tacc(seq, "id")}.insert({tacc(index, "id")}, {tacc(key, "id")})"], span)
+    _emit(lo, node, [f"{tacc(seq, 'id')}.insert({tacc(index, 'id')}, {tacc(key, 'id')})"], span)
     return _const_none(span)
 
 

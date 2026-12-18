@@ -74,7 +74,7 @@ def python_include_dir() -> Path:
     """
     import os
 
-    override = tget(os.environ, 'PYSC_PYTHON_INCLUDE', "").strip()
+    override = tget(os.environ, "PYSC_PYTHON_INCLUDE", "").strip()
     if override:
         directory = Path(override)
     else:

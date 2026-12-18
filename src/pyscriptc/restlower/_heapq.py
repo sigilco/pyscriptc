@@ -21,8 +21,7 @@ from typing import Any
 
 from pyscriptc import _irnode as _ir
 from pyscriptc.restlower._shared import _asg, _emit, _mk_span, _nm, _node_type, _t_leaf, _t_list, _tname
-from pyscriptc.tirserde import node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tset
 
 _HEAP_ELEM = {"int", "float", "str"}
 
@@ -44,7 +43,7 @@ def _heap_list(lo: Any, node: ast.AST, value: dict[str, Any], what: str) -> dict
 def _heap_item(lo: Any, node: ast.AST, value: dict[str, Any], elem: dict[str, Any], what: str) -> None:
     """The pushed item must carry the heap's element kind."""
     if tacc(_node_type(value), "kind") != tacc(elem, "kind"):
-        lo.fail(node, "PS1003", f"{what} item is {tacc(elem, "kind")}")
+        lo.fail(node, "PS1003", f"{what} item is {tacc(elem, 'kind')}")
 
 
 def _heap_pin(lo: Any, value: dict[str, Any], span: dict[str, Any], hint: str) -> str:

@@ -16,7 +16,7 @@ from typing import Any
 
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
-from pyscriptc.tirserde import node_to_dict
+from pyscriptc.tacc import tset
 
 # The option subset. The writer's flag word is a different layout (bit 0
 # sort keys, bits 8-15 indent, bit 16 compact), so `_option` maps the orjson

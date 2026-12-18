@@ -28,6 +28,7 @@ import shutil
 import sys
 from collections.abc import Sequence
 from pathlib import Path
+
 from pyscriptc.tacc import tacc, thas
 
 
@@ -54,8 +55,8 @@ def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
     dropped = sorted(set(exclude))
     found: list[str] = []
     for site in collect_imports(source):
-        level: int = tacc(site, 'level')
-        name: str = tacc(site, 'name')
+        level: int = tacc(site, "level")
+        name: str = tacc(site, "name")
         if level > 0 or not name:
             continue
         root: str = name.split(".")[0]
@@ -221,7 +222,7 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
             except Exception:
                 requires = []
             for requirement in requires:
-                if thas(requirement, ';'):
+                if thas(requirement, ";"):
                     marker = requirement.split(";", 1)[1]
                     # An extra marker (`extra == "..."`) gates an optional
                     # requirement: the program opts in by importing the
@@ -230,7 +231,7 @@ def _closure(roots: list[str]) -> dict[str, list[str]]:
                     # not travel. A marker without an extra is an
                     # environment condition, and a failing one means the
                     # requirement does not apply here.
-                    if thas(marker, 'extra'):
+                    if thas(marker, "extra"):
                         continue
                     try:
                         import packaging.markers
@@ -287,7 +288,7 @@ def _record_roots(record: Path) -> set[str]:
     found: set[str] = set()
     for line in record.read_text(encoding="utf-8", errors="replace").splitlines():
         entry = line.split(",", 1)[0].strip()
-        if entry and thas(entry, '/'):
+        if entry and thas(entry, "/"):
             found.add(entry.split("/", 1)[0])
         elif entry:
             found.add(entry.rsplit(".py", 1)[0])

@@ -37,8 +37,8 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import FitError, IRError
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class FuncsMixin(EmitterBase):

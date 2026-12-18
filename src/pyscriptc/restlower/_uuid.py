@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+
+from pyscriptc.tacc import tacc, tget
 
 
 def uuid_hex_attr(lo: Any, obj: dict[str, Any], name: str, span: dict[str, Any]) -> dict[str, Any] | None:

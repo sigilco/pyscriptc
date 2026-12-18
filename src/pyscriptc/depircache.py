@@ -51,7 +51,7 @@ Reads = dict[tuple[str, str | None], Any]
 
 
 def enabled() -> bool:
-    return tget(os.environ, 'PYSC_NO_DEP_IR_CACHE', "") not in ("1", "true", "yes")
+    return tget(os.environ, "PYSC_NO_DEP_IR_CACHE", "") not in ("1", "true", "yes")
 
 
 def cache_dir_for(base: Path) -> Path:
@@ -188,8 +188,8 @@ class DepIrCache:
         # unit name -> wheel sha256, for the units that live in a wheel.
         self.shas = shas
         self.common = dict(common)
-        tset(self.common, 'wheels', digest_of(sorted(set(shas.values()))))
-        tset(self.common, 'triple', triple)
+        tset(self.common, "wheels", digest_of(sorted(set(shas.values()))))
+        tset(self.common, "triple", triple)
         self.wheels: dict[str, dict[str, int]] = {}
         # units whose catalog result came from the store this compile.
         self.cat_hits: set[str] = set()
@@ -223,9 +223,9 @@ class DepIrCache:
             record = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return None
-        if tget(record, 'schema') != SCHEMA or tget(record, 'ctx') != {**self.common, **ctx}:
+        if tget(record, "schema") != SCHEMA or tget(record, "ctx") != {**self.common, **ctx}:
             return None
-        payload = tget(record, 'payload')
+        payload = tget(record, "payload")
         return payload if isinstance(payload, dict) else None
 
     def store(self, kind: str, unit: str, ctx: dict[str, Any], payload: dict[str, Any]) -> bool:
@@ -241,7 +241,7 @@ class DepIrCache:
             # and the round-trip check: a payload JSON would change (a tuple,
             # an int key) is not cached, so a hit is always equal to a miss.
             text = json.dumps(record)
-            if tacc(json.loads(text), 'payload') != payload:
+            if tacc(json.loads(text), "payload") != payload:
                 return False
             self._sweep(sha)
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -300,17 +300,17 @@ class DepIrCache:
             fields: dict[str, Any] = {
                 "sha256": sha,
                 "imports": sorted(provides.get(sha, ())),
-                "state": "hit" if tacc(tally, 'hits') and not tacc(tally, 'misses') else "miss",
-                "hits": tacc(tally, 'hits'),
-                "misses": tacc(tally, 'misses'),
-                "stored": tacc(tally, 'stored'),
+                "state": "hit" if tacc(tally, "hits") and not tacc(tally, "misses") else "miss",
+                "hits": tacc(tally, "hits"),
+                "misses": tacc(tally, "misses"),
+                "stored": tacc(tally, "stored"),
                 "key": self.key,
                 "triple": self.triple,
             }
             tset(summary, sha, fields)
             emit_event("info", "deps.ir_cache", fields)
-            total_hits += tacc(tally, 'hits')
-            total_misses += tacc(tally, 'misses')
+            total_hits += tacc(tally, "hits")
+            total_misses += tacc(tally, "misses")
         if summary:
             _bump_stats(self.root, total_hits, total_misses)
         return summary
@@ -319,9 +319,9 @@ class DepIrCache:
 def _bump_stats(root: Path, hits: int, misses: int) -> None:
     path = root / STATS_FILE
     current = _read_stats(root)
-    tset(current, 'hits', tacc(current, 'hits') + (hits))
-    tset(current, 'misses', tacc(current, 'misses') + (misses))
-    tset(current, 'compiles', tacc(current, 'compiles') + (1))
+    tset(current, "hits", tacc(current, "hits") + (hits))
+    tset(current, "misses", tacc(current, "misses") + (misses))
+    tset(current, "compiles", tacc(current, "compiles") + (1))
     tmp: str | None = None
     try:
         root.mkdir(parents=True, exist_ok=True)
@@ -368,7 +368,7 @@ def report(base: Path, shas: list[str], target: str | None = None) -> dict[str, 
             entries += 1
             size += _size(path)
     stats = _read_stats(root)
-    lookups = tacc(stats, 'hits') + tacc(stats, 'misses')
+    lookups = tacc(stats, "hits") + tacc(stats, "misses")
     wheels: dict[str, dict[str, Any]] = {}
     for sha in shas:
         count = len(list((root / sha / key).glob("ir-*.json"))) if (root / sha / key).is_dir() else 0
@@ -380,10 +380,10 @@ def report(base: Path, shas: list[str], target: str | None = None) -> dict[str, 
         "triple": triple,
         "entries": entries,
         "bytes": size,
-        "hits": tacc(stats, 'hits'),
-        "misses": tacc(stats, 'misses'),
-        "compiles": tacc(stats, 'compiles'),
-        "hitRate": round(tacc(stats, 'hits') / lookups, 4) if lookups else None,
+        "hits": tacc(stats, "hits"),
+        "misses": tacc(stats, "misses"),
+        "compiles": tacc(stats, "compiles"),
+        "hitRate": round(tacc(stats, "hits") / lookups, 4) if lookups else None,
         "wheels": wheels,
     }
 
@@ -402,32 +402,35 @@ def annotate(deps_report: dict[str, Any], base: Path) -> None:
     pure distribution's row gains `ir_cache` (`hit` or `miss`) and
     `ir_modules` (the entries the store holds for its wheel).
     """
-    rows: list[dict[str, Any]] = tacc(deps_report, 'packages')
-    shas = [tacc(row, 'sha256') for row in rows if tacc(row, 'lane') == "pure" and tacc(row, 'sha256')]
+    rows: list[dict[str, Any]] = tacc(deps_report, "packages")
+    shas = [tacc(row, "sha256") for row in rows if tacc(row, "lane") == "pure" and tacc(row, "sha256")]
     block = report(base, shas)
-    tset(deps_report, 'irCache', block)
-    wheels = tacc(block, 'wheels')
+    tset(deps_report, "irCache", block)
+    wheels = tacc(block, "wheels")
     for row in rows:
-        found = wheels.get(tacc(row, 'sha256')) if tacc(row, 'lane') == "pure" and tacc(row, 'sha256') else None
+        found = wheels.get(tacc(row, "sha256")) if tacc(row, "lane") == "pure" and tacc(row, "sha256") else None
         if found is not None:
-            tset(row, 'ir_cache', tacc(found, 'state'))
-            tset(row, 'ir_modules', tacc(found, 'modules'))
+            tset(row, "ir_cache", tacc(found, "state"))
+            tset(row, "ir_modules", tacc(found, "modules"))
 
 
 def summary_lines(deps_report: dict[str, Any]) -> list[str]:
     """The text report's cache lines: totals, then one line per pure wheel."""
-    block = tget(deps_report, 'irCache')
+    block = tget(deps_report, "irCache")
     if not block:
         return []
-    rate = tacc(block, 'hitRate')
+    rate = tacc(block, "hitRate")
     rate_text = (
         "no compiles yet"
         if rate is None
         else f"hit rate {rate * 100:.0f}% ({tacc(block, 'hits')} hits, {tacc(block, 'misses')} misses)"
     )
-    state = "enabled" if tacc(block, 'enabled') else "disabled (PYSC_NO_DEP_IR_CACHE)"
+    state = "enabled" if tacc(block, "enabled") else "disabled (PYSC_NO_DEP_IR_CACHE)"
     lines = [f"ir cache: {state}, {tacc(block, 'entries')} entries, {tacc(block, 'bytes')} bytes, {rate_text}"]
-    for row in tacc(deps_report, 'packages'):
-        if thas(row, 'ir_cache'):
-            lines.append(f"  {tacc(row, 'name')} {tacc(row, 'version')}: {tacc(row, 'ir_cache')} ({tacc(row, 'ir_modules')} module(s) cached)")
+    for row in tacc(deps_report, "packages"):
+        if thas(row, "ir_cache"):
+            lines.append(
+                f"  {tacc(row, 'name')} {tacc(row, 'version')}: {tacc(row, 'ir_cache')}"
+                f" ({tacc(row, 'ir_modules')} module(s) cached)"
+            )
     return lines

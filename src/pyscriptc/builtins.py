@@ -7,6 +7,7 @@ list are different operations; both are listed. Anything else stays a fence.
 from __future__ import annotations
 
 from typing import Any
+
 from pyscriptc.tacc import tacc, tget
 
 # The builtin exception hierarchy. Codes match ps_rt.c and the PS_* constants
@@ -228,9 +229,9 @@ LEN_KINDS = {"str", "bytes", "list", "dict", "dynval"}
 
 
 def _len_ok(typ: dict[str, Any]) -> bool:
-    if tacc(typ, 'kind') in LEN_KINDS:
+    if tacc(typ, "kind") in LEN_KINDS:
         return True
-    return tacc(typ, 'kind') == "class" and tget(typ, 'name') == "Deque"
+    return tacc(typ, "kind") == "class" and tget(typ, "name") == "Deque"
 
 
 def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] | None:
@@ -238,14 +239,14 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
 
     if name == "len" and len(arg_types) == 1 and _len_ok(arg_types[0]):
         return {"kind": "int"}
-    if name == "int" and len(arg_types) == 1 and tacc(arg_types[0], 'kind') in {"int", "bool", "float", "bytes", "str"}:
+    if name == "int" and len(arg_types) == 1 and tacc(arg_types[0], "kind") in {"int", "bool", "float", "bytes", "str"}:
         return {"kind": "int"}
-    if name == "float" and len(arg_types) == 1 and tacc(arg_types[0], 'kind') in {"int", "bool", "float", "str"}:
+    if name == "float" and len(arg_types) == 1 and tacc(arg_types[0], "kind") in {"int", "bool", "float", "str"}:
         return {"kind": "float"}
     if (
         name == "str"
         and len(arg_types) == 1
-        and tacc(arg_types[0], 'kind')
+        and tacc(arg_types[0], "kind")
         in {
             "str",
             "int",
@@ -257,42 +258,47 @@ def builtin_spec(name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] |
         }
     ):
         return {"kind": "str"}
-    if name == "str" and len(arg_types) == 1 and tacc(arg_types[0], 'kind') == "class" and tget(arg_types[0], 'name') == "Path":
+    if (
+        name == "str"
+        and len(arg_types) == 1
+        and tacc(arg_types[0], "kind") == "class"
+        and tget(arg_types[0], "name") == "Path"
+    ):
         return {"kind": "str"}
     if (
         name == "id"
         and len(arg_types) == 1
-        and tacc(arg_types[0], 'kind') in {"list", "dict", "class", "exc", "str", "bytes"}
+        and tacc(arg_types[0], "kind") in {"list", "dict", "class", "exc", "str", "bytes"}
     ):
         return {"kind": "int"}
     return None
 
 
 def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, Any]]) -> dict[str, Any] | None:
-    if tacc(receiver, 'kind') in {"int", "float"} and not arg_types:
-        if tacc(receiver, 'kind') == "int" and name in {"bit_count", "bit_length"}:
+    if tacc(receiver, "kind") in {"int", "float"} and not arg_types:
+        if tacc(receiver, "kind") == "int" and name in {"bit_count", "bit_length"}:
             return {"kind": "int"}
-        if tacc(receiver, 'kind') == "float" and name == "hex":
+        if tacc(receiver, "kind") == "float" and name == "hex":
             return {"kind": "str"}
         if name == "is_integer":
             return {"kind": "bool"}
-    if tacc(receiver, 'kind') not in {"str", "bytes"}:
+    if tacc(receiver, "kind") not in {"str", "bytes"}:
         return None
     if name in {"encode", "encode_latin1", "encode_ascii"}:
         # One optional str encoding argument; the value is checked in _call_attr.
-        if tacc(receiver, 'kind') != "str" or len(arg_types) > 1:
+        if tacc(receiver, "kind") != "str" or len(arg_types) > 1:
             return None
-        if arg_types and tacc(arg_types[0], 'kind') != "str":
+        if arg_types and tacc(arg_types[0], "kind") != "str":
             return None
         return {"kind": "bytes"}
     if name == "hex":
-        if tacc(receiver, 'kind') != "bytes" or arg_types:
+        if tacc(receiver, "kind") != "bytes" or arg_types:
             return None
         return {"kind": "str"}
     if name in {"decode", "decode_latin1", "decode_ascii"}:
-        if tacc(receiver, 'kind') != "bytes" or len(arg_types) > 1:
+        if tacc(receiver, "kind") != "bytes" or len(arg_types) > 1:
             return None
-        if arg_types and tacc(arg_types[0], 'kind') != "str":
+        if arg_types and tacc(arg_types[0], "kind") != "str":
             return None
         return {"kind": "str"}
     if name in {"split", "rsplit"}:
@@ -300,80 +306,80 @@ def method_spec(receiver: dict[str, Any], name: str, arg_types: list[dict[str, A
         # whitespace form stays the 0-arg call.
         if len(arg_types) > 2:
             return None
-        if len(arg_types) >= 1 and tacc(arg_types[0], 'kind') != tacc(receiver, 'kind'):
+        if len(arg_types) >= 1 and tacc(arg_types[0], "kind") != tacc(receiver, "kind"):
             return None
-        if len(arg_types) == 2 and tacc(arg_types[1], 'kind') != "int":
+        if len(arg_types) == 2 and tacc(arg_types[1], "kind") != "int":
             return None
-        return {"kind": "list", "elem": {"kind": tacc(receiver, 'kind')}}
+        return {"kind": "list", "elem": {"kind": tacc(receiver, "kind")}}
     if name in {"ljust", "rjust", "center"}:
         if not 1 <= len(arg_types) <= 2:
             return None
-        if tacc(arg_types[0], 'kind') != "int":
+        if tacc(arg_types[0], "kind") != "int":
             return None
-        if len(arg_types) == 2 and tacc(arg_types[1], 'kind') != tacc(receiver, 'kind'):
+        if len(arg_types) == 2 and tacc(arg_types[1], "kind") != tacc(receiver, "kind"):
             return None
-        return {"kind": tacc(receiver, 'kind')}
+        return {"kind": tacc(receiver, "kind")}
     if name == "expandtabs":
-        if len(arg_types) > 1 or (arg_types and tacc(arg_types[0], 'kind') != "int"):
+        if len(arg_types) > 1 or (arg_types and tacc(arg_types[0], "kind") != "int"):
             return None
-        return {"kind": tacc(receiver, 'kind')}
+        return {"kind": tacc(receiver, "kind")}
     if name == "replace" and len(arg_types) == 3:
         # replace(old, new, count): count caps the replacements.
-        if tacc(arg_types[0], 'kind') != tacc(receiver, 'kind') or tacc(arg_types[1], 'kind') != tacc(receiver, 'kind'):
+        if tacc(arg_types[0], "kind") != tacc(receiver, "kind") or tacc(arg_types[1], "kind") != tacc(receiver, "kind"):
             return None
-        if tacc(arg_types[2], 'kind') != "int":
+        if tacc(arg_types[2], "kind") != "int":
             return None
-        return {"kind": tacc(receiver, 'kind')}
+        return {"kind": tacc(receiver, "kind")}
     if name in {"strip", "lstrip", "rstrip"} and len(arg_types) == 1:
         # strip([chars]): the chars argument is a set of code points (or
         # bytes), not an affix.
-        if tacc(arg_types[0], 'kind') != tacc(receiver, 'kind'):
+        if tacc(arg_types[0], "kind") != tacc(receiver, "kind"):
             return None
-        return {"kind": tacc(receiver, 'kind')}
+        return {"kind": tacc(receiver, "kind")}
     if name == "join":
-        if len(arg_types) != 1 or tacc(arg_types[0], 'kind') != "list":
+        if len(arg_types) != 1 or tacc(arg_types[0], "kind") != "list":
             return None
-        if tacc(tacc(arg_types[0], 'elem'), 'kind') != tacc(receiver, 'kind'):
+        if tacc(tacc(arg_types[0], "elem"), "kind") != tacc(receiver, "kind"):
             return None
-        return {"kind": tacc(receiver, 'kind')}
+        return {"kind": tacc(receiver, "kind")}
     if name in {"find", "rfind", "index", "rindex", "count"} and len(arg_types) in {2, 3}:
         # find family with [start [, end]] slice bounds (#1641).
-        if tacc(arg_types[0], 'kind') != tacc(receiver, 'kind'):
+        if tacc(arg_types[0], "kind") != tacc(receiver, "kind"):
             return None
         for extra in arg_types[1:]:
-            if tacc(extra, 'kind') != "int":
+            if tacc(extra, "kind") != "int":
                 return None
         return {"kind": "int"}
     if name == "find" and len(arg_types) == 2:
         # `s.find(needle, start)` (issue #1246): the start is a code-point
         # index the runtime wraps like a subscript.
-        if tacc(arg_types[0], 'kind') != tacc(receiver, 'kind') or tacc(arg_types[1], 'kind') != "int":
+        if tacc(arg_types[0], "kind") != tacc(receiver, "kind") or tacc(arg_types[1], "kind") != "int":
             return None
         return {"kind": "int"}
     if name not in STR_METHODS:
         return None
     spec = STR_METHODS[name]
-    if tacc(receiver, 'kind') not in tget(spec, 'kinds', {"str", "bytes"}):
+    if tacc(receiver, "kind") not in tget(spec, "kinds", {"str", "bytes"}):
         return None
-    if tget(spec, 'optional_bool'):
+    if tget(spec, "optional_bool"):
         # One optional bool argument (the `keepends` flag).
         if len(arg_types) > 1:
             return None
-        if arg_types and tacc(arg_types[0], 'kind') != "bool":
+        if arg_types and tacc(arg_types[0], "kind") != "bool":
             return None
-        if tacc(spec, 'return') == "self_list":
-            return {"kind": "list", "elem": {"kind": tacc(receiver, 'kind')}}
-        return {"kind": tacc(spec, 'return')}
-    if len(arg_types) != len(tacc(spec, 'params')):
+        if tacc(spec, "return") == "self_list":
+            return {"kind": "list", "elem": {"kind": tacc(receiver, "kind")}}
+        return {"kind": tacc(spec, "return")}
+    if len(arg_types) != len(tacc(spec, "params")):
         return None
-    for got, want in zip(arg_types, tacc(spec, 'params'), strict=True):
+    for got, want in zip(arg_types, tacc(spec, "params"), strict=True):
         if want == "self":
-            if tacc(got, 'kind') != tacc(receiver, 'kind'):
+            if tacc(got, "kind") != tacc(receiver, "kind"):
                 return None
-        elif tacc(got, 'kind') != want:
+        elif tacc(got, "kind") != want:
             return None
-    if tacc(spec, 'return') == "self":
-        return {"kind": tacc(receiver, 'kind')}
-    if tacc(spec, 'return') == "self_list":
-        return {"kind": "list", "elem": {"kind": tacc(receiver, 'kind')}}
-    return {"kind": tacc(spec, 'return')}
+    if tacc(spec, "return") == "self":
+        return {"kind": tacc(receiver, "kind")}
+    if tacc(spec, "return") == "self_list":
+        return {"kind": "list", "elem": {"kind": tacc(receiver, "kind")}}
+    return {"kind": tacc(spec, "return")}

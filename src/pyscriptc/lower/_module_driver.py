@@ -17,7 +17,7 @@ from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.lower._core import Fence, _has_typevar, _type_kind
 from pyscriptc.lower._stmt import _always_returns
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # Issue #587: the deepest AST nesting the recursive lowering passes handle.
 # Measured against the interpreter's own recursion limit: a chain around 250
@@ -496,7 +496,7 @@ class ModuleDriverMixin:
                     "span": span_of(fn, self.filename),
                 }
                 if self.boxed_names:
-                    tset(record, 'boxed', sorted(self.boxed_names))
+                    tset(record, "boxed", sorted(self.boxed_names))
                 lowered.append(record)
             except Fence as exc:
                 fences.append(exc)
@@ -550,9 +550,12 @@ class ModuleDriverMixin:
         if self.module_init and self.global_inits:
             for record in lowered:
                 if tacc(record, "name") == self._ir_name("__init__"):
-                    tset(record, 'body', [
-                        {"kind": "expr", "expr": init, "span": tget(init, "span", {})} for init in self.global_inits
-                    ] + tacc(record, "body"))
+                    tset(
+                        record,
+                        "body",
+                        [{"kind": "expr", "expr": init, "span": tget(init, "span", {})} for init in self.global_inits]
+                        + tacc(record, "body"),
+                    )
                     self.global_inits = []
                     break
             else:
@@ -564,7 +567,9 @@ class ModuleDriverMixin:
         lowered_classes.extend(self._synthetic_classes({tacc(item, "name") for item in lowered_classes}))
         # The deferred classes (the argparse namespace) grew their fields
         # while the statements lowered, so they close here.
-        lowered_classes.extend(self._synthetic_classes({tacc(item, "name") for item in lowered_classes}, deferred_only=True))
+        lowered_classes.extend(
+            self._synthetic_classes({tacc(item, "name") for item in lowered_classes}, deferred_only=True)
+        )
         # boxed:begin
         # The boxed per-definition planner (issue #612): the fence list of a
         # definition planned for the island leaves the module fence list and
@@ -669,20 +674,20 @@ class ModuleDriverMixin:
         }
         # boxed:begin
         if fallback_map is not None:
-            tset(module, 'fallback', fallback_map)
+            tset(module, "fallback", fallback_map)
             if module_plane:
-                tset(module, 'islandSource', module_plane)
+                tset(module, "islandSource", module_plane)
             if island_globals:
-                tset(module, 'islandGlobals', island_globals)
+                tset(module, "islandGlobals", island_globals)
         # boxed:end
         if self.global_inits:
-            tset(module, 'globals', self.global_inits)
+            tset(module, "globals", self.global_inits)
         if self.module_notes:
-            tset(module, '_notes', [*tget(module, "_notes", []), *self.module_notes])
+            tset(module, "_notes", [*tget(module, "_notes", []), *self.module_notes])
         # Issue #1309: the specialization report rows ride the module
         # record, so the CLI, `assess` and the package merge read the same
         # rows the lowering built. The section is absent when the source
         # marks nothing.
         if self.specialization_rows:
-            tset(module, 'specializations', self.specialization_rows)
+            tset(module, "specializations", self.specialization_rows)
         return self._coro_finish(module)

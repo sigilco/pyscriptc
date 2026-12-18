@@ -13,7 +13,8 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+
+from pyscriptc.tacc import tacc
 
 
 def _binascii_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:

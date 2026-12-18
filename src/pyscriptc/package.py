@@ -168,7 +168,7 @@ def lower_directory(
     notes = [*notes, *[_pruned_note(name, path) for name, path, _is_package in pruned]]
     notes = [*notes, *[_catalogued_note(name, path) for name, path, _is_package in catalogued]]
     if notes:
-        tset(merged, '_notes', notes)
+        tset(merged, "_notes", notes)
     return merged, ""
 
 
@@ -438,10 +438,10 @@ def _lower_units(
                         "island_unit": name in island_group,
                     }
                     payload = dep_cache.load("ir", name, ir_ctx)
-                    if payload is not None and _reads_hold(_depir.decode_reads(tacc(payload, 'reads')), exports):
-                        module = tacc(payload, 'module')
-                        unit_exc = tacc(payload, 'exc_used')
-                        unit_fence_dicts = tacc(payload, 'module_fences')
+                    if payload is not None and _reads_hold(_depir.decode_reads(tacc(payload, "reads")), exports):
+                        module = tacc(payload, "module")
+                        unit_exc = tacc(payload, "exc_used")
+                        unit_fence_dicts = tacc(payload, "module_fences")
                         dep_cache.hit(name)
                 if module is None:
                     module, unit_exc, unit_fence_dicts = _lower_one_unit(
@@ -479,16 +479,16 @@ def _lower_units(
                     plane_functions[_qualified_plane_name(name, fn_name)] = plane
                 for cls_name, plane in (_opt_record(plan, "classes") or {}).items():
                     plane_classes[_qualified_plane_name(name, cls_name)] = plane
-                for demoted, reason in (tget(plan, 'demotedBy') or {}).items():
+                for demoted, reason in (tget(plan, "demotedBy") or {}).items():
                     plane_demoted.setdefault(_qualified_plane_name(name, demoted), reason)
-                if name == (entry or "__main__") and tget(plan, 'moduleTopLevel') == _boxed.ISLAND:
+                if name == (entry or "__main__") and tget(plan, "moduleTopLevel") == _boxed.ISLAND:
                     plane_top_island = True
                 # Refs #641: the module-level island refusals (a cross-package
                 # import of a definition the other module planned for the island)
                 # belong to no definition, so the unit's own island planning
                 # drops them with the module-level fences. The merge keeps them.
                 if unit_fence_dicts:
-                    tset(module, 'fences', [*_items(module, "fences"), *unit_fence_dicts])
+                    tset(module, "fences", [*_items(module, "fences"), *unit_fence_dicts])
                 # boxed:end
                 exc_n += unit_exc
                 for fn in _items(module, "functions"):
@@ -585,12 +585,12 @@ def _lower_units(
         "fences": fences,
     }
     if unit_globals:
-        tset(merged, 'globals', unit_globals)
+        tset(merged, "globals", unit_globals)
     # Issue #1309: the units' specialization rows merged above ride the
     # merged module, so `compile DIR --specializations` reports the whole
     # tree the way the merged IR reports the whole program.
     if specializations:
-        tset(merged, 'specializations', specializations)
+        tset(merged, "specializations", specializations)
     # boxed:begin
     if island_modules or island_group:
         # The seeds run in the order CPython finishes the bodies: a seed
@@ -598,14 +598,18 @@ def _lower_units(
         # `sys.modules` (the runtime registers each seeded module under
         # its real name), so the defining module must be seeded first.
         finish = _program_finish_order(units, exports, entry=entry)
-        tset(merged, 'islandModules', {name: island_modules[name] for name in finish if name in island_modules})
-        tset(merged, 'fallback', {
-            "moduleTopLevel": _boxed.ISLAND if plane_top_island else _boxed.NATIVE,
-            "functions": plane_functions,
-            "classes": plane_classes,
-            "topLevelFences": 1 if plane_top_island else 0,
-            "demotedBy": plane_demoted,
-        })
+        tset(merged, "islandModules", {name: island_modules[name] for name in finish if name in island_modules})
+        tset(
+            merged,
+            "fallback",
+            {
+                "moduleTopLevel": _boxed.ISLAND if plane_top_island else _boxed.NATIVE,
+                "functions": plane_functions,
+                "classes": plane_classes,
+                "topLevelFences": 1 if plane_top_island else 0,
+                "demotedBy": plane_demoted,
+            },
+        )
     if island_group:
         # The island group: one bootstrap execs the group's module bodies
         # under CPython, with a finder over the group's own sources, so the
@@ -617,18 +621,22 @@ def _lower_units(
             name: path.read_text(encoding="utf-8") for name, path, _is_package in units if name in island_group
         }
         group_packages = {name: is_package for name, _path, is_package in units if name in island_group}
-        tset(merged, 'islandGroup', _boxed.island_group_bootstrap(
-            group_sources, group_packages, {name: str(path) for name, path, _ in units if name in island_group}
-        ))
+        tset(
+            merged,
+            "islandGroup",
+            _boxed.island_group_bootstrap(
+                group_sources, group_packages, {name: str(path) for name, path, _ in units if name in island_group}
+            ),
+        )
     # boxed:end
     if program:
         # The entry carries the injected init calls at its import sites, so
         # the list only matters for a `--call` entry: drop the entry
         # module's own init from the list.
-        entry_mod = tacc(merged, 'entry').rsplit(".", 1)[0] if tacc(merged, 'entry') else ""
+        entry_mod = tacc(merged, "entry").rsplit(".", 1)[0] if tacc(merged, "entry") else ""
         inits = [name for name in _module_init_order(owners, exports, functions) if name != f"{entry_mod}.__init__"]
         if inits:
-            tset(merged, 'moduleInits', inits)
+            tset(merged, "moduleInits", inits)
     return merged, notes
 
 
@@ -799,7 +807,7 @@ def _qualified_plane_name(module: str, name: str) -> str:
     (the merged IR's own function names) keeps its spelling.
     """
 
-    if not module or thas(name, '.') and name.startswith(module + "."):
+    if not module or thas(name, ".") and name.startswith(module + "."):
         return name
     return f"{module}.{name}"
 
@@ -816,7 +824,7 @@ def _module_init_order(
     import order: a module comes after the modules it imports.
     """
 
-    names: set[str] = {str(tacc(fn, 'name')) for fn in functions}
+    names: set[str] = {str(tacc(fn, "name")) for fn in functions}
     ordered: list[str] = []
     seen: set[str] = set()
 
@@ -912,7 +920,7 @@ def _program_island(
     # (`python DIR`) has no package namespace, so its argv[0] is the
     # directory as CPython records it.
     if package_mode:
-        tset(module, 'islandProgram', True)
+        tset(module, "islandProgram", True)
     return module
 
 
@@ -1150,7 +1158,7 @@ def _dep_distribution(module: str, dep_lane_report: dict[str, dict[str, str]] | 
     entry = dep_lane_report.get(module.split(".", 1)[0])
     if entry is None:
         return ""
-    return tget(entry, 'distribution', "")
+    return tget(entry, "distribution", "")
 
 
 def _mark_dep_fences(
@@ -1193,7 +1201,7 @@ def _mark_dep_fences(
             for key in fence:
                 item: dict[str, Any] = fence[key]
                 tset(copy, key, item)
-            tset(copy, 'message', f"{message} ({distribution} ships {module})")
+            tset(copy, "message", f"{message} ({distribution} ships {module})")
             out.append(copy)
             continue
         out.append(fence)
@@ -1252,7 +1260,7 @@ def _program_plan(
     inited: set[str] = set()
     for name in exports:
         bucket = exports[name]
-        if thas(bucket, '__init__'):
+        if thas(bucket, "__init__"):
             inited.add(name)
     # A definition-only module whose import-time edges reach an inited
     # module still runs a body at import: the injected init call of the
@@ -1486,7 +1494,7 @@ def _program_roots(trees: dict[str, Any], entry: str | None = None) -> list[str]
     """
 
     roots: list[str] = []
-    if thas(trees, '__main__'):
+    if thas(trees, "__main__"):
         roots.append("__main__")
     if entry is not None and entry in trees:
         rest: list[str] = []
@@ -1875,7 +1883,7 @@ def _note_unit_failure(unit_failures: list[dict[str, Any]] | None, path: Path, e
     if unit_failures is None:
         return False
     text = str(path)
-    if not any(tacc(item, 'file') == text for item in unit_failures):
+    if not any(tacc(item, "file") == text for item in unit_failures):
         unit_failures.append({"file": text, "reason": f"{type(exc).__name__}: {exc}"})
     return True
 
@@ -1935,15 +1943,19 @@ def _catalog(
             payload = dep_cache.load("cat", name, cat_ctx(name, is_package))
             if payload is None:
                 continue
-            reads = _depir.decode_reads(tacc(payload, 'reads'))
-            tset(seeded, name, _CatalogMemo(
-                reads=reads,
-                exports=tacc(payload, 'exports'),
-                failed=tacc(payload, 'failed'),
-                exc_used=tacc(payload, 'exc_used'),
-                exc_base=tacc(payload, 'exc_base'),
-            ))
-            tset(exports, name, tacc(payload, 'exports'))
+            reads = _depir.decode_reads(tacc(payload, "reads"))
+            tset(
+                seeded,
+                name,
+                _CatalogMemo(
+                    reads=reads,
+                    exports=tacc(payload, "exports"),
+                    failed=tacc(payload, "failed"),
+                    exc_used=tacc(payload, "exc_used"),
+                    exc_base=tacc(payload, "exc_base"),
+                ),
+            )
+            tset(exports, name, tacc(payload, "exports"))
         memo = dict(seeded)
     for _ in range(len(units) + 1):
         nxt, nxt_failed, round_memo = _catalog_once(
@@ -2080,18 +2092,22 @@ def _catalog_once(
             exc_used = lowerer.exc_n - exc_n
             exc_n = lowerer.exc_n
             tset(found, name, _exports_of(name, lowerer))
-            if lowerer.module_init and not thas(found[name], '__init__'):
+            if lowerer.module_init and not thas(found[name], "__init__"):
                 # The init entry is synthesized for every program module,
                 # including a definition-only one: its body can still carry
                 # the injected init calls of the modules it owns, so the
                 # export table promises it unconditionally (issue #1890).
-                tset(found[name], '__init__', {
-                    "kind": "func",
-                    "ir_name": f"{name}.__init__",
-                    "params": [],
-                    "return": {"kind": "none"},
-                })
-            tset(found[name], '__all__', {"kind": "all", "names": _all_names(tree)})
+                tset(
+                    found[name],
+                    "__init__",
+                    {
+                        "kind": "func",
+                        "ir_name": f"{name}.__init__",
+                        "params": [],
+                        "return": {"kind": "none"},
+                    },
+                )
+            tset(found[name], "__all__", {"kind": "all", "names": _all_names(tree)})
             # A re-export in an `__init__.py` (`from .core import where`,
             # issue #405) makes the name part of the package's public surface,
             # so `from pkg import where` binds the way it does in CPython.
@@ -2101,13 +2117,17 @@ def _catalog_once(
             missed = _unexported_definitions(tree, lowerer, _items(module, "fences"))
             if missed:
                 tset(failed, name, missed)
-            tset(round_memo, name, _CatalogMemo(
-                reads=_export_entries_read(lowerer, exports),
-                exports=found[name],
-                failed=failed.get(name, {}),
-                exc_used=exc_used,
-                exc_base=exc_n - exc_used,
-            ))
+            tset(
+                round_memo,
+                name,
+                _CatalogMemo(
+                    reads=_export_entries_read(lowerer, exports),
+                    exports=found[name],
+                    failed=failed.get(name, {}),
+                    exc_used=exc_used,
+                    exc_base=exc_n - exc_used,
+                ),
+            )
         except Exception as exc:
             if not _note_unit_failure(unit_failures, path, exc):
                 raise
@@ -2176,12 +2196,16 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
     for fn, sig in lowerer.sigs.items():
         params = sig[0]
         ret = sig[1]
-        tset(bucket, fn, {
-            "kind": "func",
-            "ir_name": f"{module_name}.{fn}",
-            "params": copy.deepcopy(params),
-            "return": copy.deepcopy(ret),
-        })
+        tset(
+            bucket,
+            fn,
+            {
+                "kind": "func",
+                "ir_name": f"{module_name}.{fn}",
+                "params": copy.deepcopy(params),
+                "return": copy.deepcopy(ret),
+            },
+        )
     # boxed:begin
     # Refs #641: the export table carries the defining module's island plan.
     # A definition the module planned for the island has no lowered body in
@@ -2193,20 +2217,24 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
     # island side receives them untyped).
     for fn in lowerer.island_fns:
         if fn in bucket:
-            tset(bucket[fn], 'island', True)
+            tset(bucket[fn], "island", True)
         else:
-            tset(bucket, fn, {
-                "kind": "func",
-                "ir_name": f"{module_name}.{fn}",
-                "params": [],
-                "return": {"kind": "any"},
-                "island": True,
-            })
+            tset(
+                bucket,
+                fn,
+                {
+                    "kind": "func",
+                    "ir_name": f"{module_name}.{fn}",
+                    "params": [],
+                    "return": {"kind": "any"},
+                    "island": True,
+                },
+            )
     # boxed:end
     for const_name, value in lowerer.constants.items():
         tset(bucket, const_name, {"kind": "const", "value": copy.deepcopy(value)})
     for class_name, info in lowerer.classes.items():
-        if tget(info, 'synthetic') or tget(info, 'imported'):
+        if tget(info, "synthetic") or tget(info, "imported"):
             continue
         tset(bucket, class_name, {"kind": "class", "name": class_name, "info": _class_export(info)})
     # boxed:begin
@@ -2221,12 +2249,16 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
     for class_name in sorted(lowerer.island_classes):
         if class_name in bucket:
             continue
-        tset(bucket, class_name, {
-            "kind": "class",
-            "name": class_name,
-            "island": True,
-            "module": module_name,
-        })
+        tset(
+            bucket,
+            class_name,
+            {
+                "kind": "class",
+                "name": class_name,
+                "island": True,
+                "module": module_name,
+            },
+        )
     # boxed:end
     # A module-level global that lives in a runtime slot (a list, a dict, a
     # threaded record) keeps one pointer for the process. A consumer in
@@ -2234,17 +2266,21 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
     # slot: the read is a `ps_global_get_*` on the defining module's
     # qualified key rather than a fence.
     for slot_name, slot in lowerer.global_slots.items():
-        if not tget(slot, 'active') or tget(slot, 'island'):
+        if not tget(slot, "active") or tget(slot, "island"):
             continue
-        typ = tget(slot, 'type')
+        typ = tget(slot, "type")
         if typ is None or not _exportable_global_type(typ):
             continue
-        tset(bucket, slot_name, {
-            "kind": "global",
-            "module": module_name,
-            "name": slot_name,
-            "type": copy.deepcopy(typ),
-        })
+        tset(
+            bucket,
+            slot_name,
+            {
+                "kind": "global",
+                "module": module_name,
+                "name": slot_name,
+                "type": copy.deepcopy(typ),
+            },
+        )
     # A re-export bound from a sibling (`from .core import where` in the
     # package `__init__.py`, issue #398): the name lands in `pkg_funcs`, so
     # it becomes the package's own export and `from pkg import where`
@@ -2262,7 +2298,7 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
         if local in bucket:
             continue
         info = lowerer.classes.get(canonical)
-        if info is None or not tget(info, 'imported') or tget(info, 'synthetic'):
+        if info is None or not tget(info, "imported") or tget(info, "synthetic"):
             continue
         tset(bucket, local, {"kind": "class", "name": canonical, "info": _class_export(info)})
     # Island classes never install a shape (there is no native body to
@@ -2273,12 +2309,16 @@ def _exports_of(module_name: str, lowerer: Lowerer) -> dict[str, dict[str, Any]]
         if local in bucket:
             continue
         owner, cls = owner_cls
-        tset(bucket, local, {
-            "kind": "class",
-            "name": cls,
-            "island": True,
-            "module": owner,
-        })
+        tset(
+            bucket,
+            local,
+            {
+                "kind": "class",
+                "name": cls,
+                "island": True,
+                "module": owner,
+            },
+        )
     return bucket
 
 
@@ -2350,8 +2390,8 @@ def _reexports_of(
                     # fences the star import itself; the export table only
                     # records the re-export so `from pkg import name`
                     # binds the way it does in CPython.
-                    declared = tget(exports.get(source, {}), '__all__', {})
-                    names = tget(declared, 'names') if isinstance(declared, dict) else None
+                    declared = tget(exports.get(source, {}), "__all__", {})
+                    names = tget(declared, "names") if isinstance(declared, dict) else None
                     for name, item in exports.get(source, {}).items():
                         if name == "__all__":
                             continue
@@ -2416,7 +2456,7 @@ def _exportable_global_type(typ: dict[str, Any]) -> bool:
     kind = _kind(typ)
     if kind in {"str", "int", "list", "dict", "func"}:
         return True
-    if kind == "class" and tget(typ, 'name') in PTR_CLASSES:
+    if kind == "class" and tget(typ, "name") in PTR_CLASSES:
         return True
     return False
 
@@ -2429,61 +2469,61 @@ def _class_export(info: dict[str, Any]) -> dict[str, Any]:
     # the key is there, the annotation proves the value's type.
     exported: dict[str, Any] = {}
     fields: list[dict[str, Any]] = []
-    if thas(info, 'fields'):
-        raw_fields: list[dict[str, Any]] = tacc(info, 'fields')
+    if thas(info, "fields"):
+        raw_fields: list[dict[str, Any]] = tacc(info, "fields")
         for field in raw_fields:
             fields.append(field)
-    tset(exported, 'fields', fields)
+    tset(exported, "fields", fields)
     own_fields: list[dict[str, Any]] = []
-    if thas(info, 'own_fields'):
-        raw_own: list[dict[str, Any]] = tacc(info, 'own_fields')
+    if thas(info, "own_fields"):
+        raw_own: list[dict[str, Any]] = tacc(info, "own_fields")
         for field in raw_own:
             own_fields.append(field)
-    tset(exported, 'own_fields', own_fields)
+    tset(exported, "own_fields", own_fields)
     methods: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = {}
-    if thas(info, 'methods'):
-        raw_methods: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = tacc(info, 'methods')
+    if thas(info, "methods"):
+        raw_methods: dict[str, tuple[list[dict[str, Any]], dict[str, Any]]] = tacc(info, "methods")
         for mname in raw_methods:
             tset(methods, mname, raw_methods[mname])
-    tset(exported, 'methods', methods)
+    tset(exported, "methods", methods)
     method_kind: dict[str, str] = {}
-    if thas(info, 'method_kind'):
-        raw_kind: dict[str, str] = tacc(info, 'method_kind')
+    if thas(info, "method_kind"):
+        raw_kind: dict[str, str] = tacc(info, "method_kind")
         for mname in raw_kind:
             tset(method_kind, mname, raw_kind[mname])
-    tset(exported, 'method_kind', method_kind)
+    tset(exported, "method_kind", method_kind)
     method_owner: dict[str, str] = {}
-    if thas(info, 'method_owner'):
-        raw_owner: dict[str, str] = tacc(info, 'method_owner')
+    if thas(info, "method_owner"):
+        raw_owner: dict[str, str] = tacc(info, "method_owner")
         for mname in raw_owner:
             tset(method_owner, mname, raw_owner[mname])
-    tset(exported, 'method_owner', method_owner)
+    tset(exported, "method_owner", method_owner)
     constants: dict[str, dict[str, Any]] = {}
-    if thas(info, 'constants'):
-        raw_constants: dict[str, dict[str, Any]] = tacc(info, 'constants')
+    if thas(info, "constants"):
+        raw_constants: dict[str, dict[str, Any]] = tacc(info, "constants")
         for cname in raw_constants:
             tset(constants, cname, raw_constants[cname])
-    tset(exported, 'constants', constants)
+    tset(exported, "constants", constants)
     runtime_attr_types: dict[str, dict[str, Any]] = {}
-    if thas(info, 'runtime_attr_types'):
-        raw_runtime: dict[str, dict[str, Any]] = tacc(info, 'runtime_attr_types')
+    if thas(info, "runtime_attr_types"):
+        raw_runtime: dict[str, dict[str, Any]] = tacc(info, "runtime_attr_types")
         for aname in raw_runtime:
             tset(runtime_attr_types, aname, raw_runtime[aname])
-    tset(exported, 'runtime_attr_types', runtime_attr_types)
+    tset(exported, "runtime_attr_types", runtime_attr_types)
     cached_props: list[str] = []
-    if thas(info, 'cached_props'):
-        raw_cached: list[str] = tacc(info, 'cached_props')
+    if thas(info, "cached_props"):
+        raw_cached: list[str] = tacc(info, "cached_props")
         for cname in raw_cached:
             cached_props.append(cname)
     if cached_props:
         # The cached properties (issue #440): the read site on the consumer
         # side resolves to the defining module's accessor, and the hidden
         # slots ride the exported field list.
-        tset(exported, 'cached_props', cached_props)
+        tset(exported, "cached_props", cached_props)
     base: str = ""
-    if thas(info, 'base'):
-        base = tacc(info, 'base')
-    tset(exported, 'base', base)
+    if thas(info, "base"):
+        base = tacc(info, "base")
+    tset(exported, "base", base)
     # The MRO list and the primary-base spine (issue #732): a consumer that
     # subclasses this class resolves an inherited method's owner through
     # `_emit_owner`, which walks the subclass's `mro` and asks each class on
@@ -2493,46 +2533,46 @@ def _class_export(info: dict[str, Any]) -> dict[str, Any]:
     # `cls.{Base}.{method}`. The names are the lowered classes' own names,
     # so the list stays plain strings like `base`.
     mro: list[str] = []
-    if thas(info, 'mro'):
-        raw_mro: list[str] = tacc(info, 'mro')
+    if thas(info, "mro"):
+        raw_mro: list[str] = tacc(info, "mro")
         for cname in raw_mro:
             mro.append(cname)
-    tset(exported, 'mro', mro)
+    tset(exported, "mro", mro)
     chain: list[str] = []
-    if thas(info, 'chain'):
+    if thas(info, "chain"):
         # `chain` is the primary-base spine, a set in the class record; the
         # export row carries it sorted, so the round trip is deterministic.
-        raw_chain: set[str] = tacc(info, 'chain')
+        raw_chain: set[str] = tacc(info, "chain")
         for cname in sorted(raw_chain):
             chain.append(cname)
-    tset(exported, 'chain', chain)
-    tset(exported, 'imported', True)
-    if thas(info, 'generated_init'):
-        generated_init: str = tacc(info, 'generated_init')
-        tset(exported, 'generated_init', generated_init)
-    if thas(info, 'exception'):
-        tset(exported, 'exception', True)
+    tset(exported, "chain", chain)
+    tset(exported, "imported", True)
+    if thas(info, "generated_init"):
+        generated_init: str = tacc(info, "generated_init")
+        tset(exported, "generated_init", generated_init)
+    if thas(info, "exception"):
+        tset(exported, "exception", True)
         exc_code: int = 0
-        if thas(info, 'exc_code'):
-            exc_code = tacc(info, 'exc_code')
-        tset(exported, 'exc_code', exc_code)
-    if thas(info, 'enum'):
-        tset(exported, 'enum', True)
+        if thas(info, "exc_code"):
+            exc_code = tacc(info, "exc_code")
+        tset(exported, "exc_code", exc_code)
+    if thas(info, "enum"):
+        tset(exported, "enum", True)
         members: dict[str, str] = {}
-        if thas(info, 'members'):
-            raw_members: dict[str, str] = tacc(info, 'members')
+        if thas(info, "members"):
+            raw_members: dict[str, str] = tacc(info, "members")
             for mname in raw_members:
                 tset(members, mname, raw_members[mname])
-        tset(exported, 'members', members)
-    if thas(info, 'coro'):
+        tset(exported, "members", members)
+    if thas(info, "coro"):
         # A coroutine frame class (issue #178, stage B). The consumer needs
         # the kind to tell a frame from a user class, and `coro_elem` (the
         # coroutine's result type) to know what the awaited value's type is.
-        coro: str = tacc(info, 'coro')
-        tset(exported, 'coro', coro)
-    if thas(info, 'coro_elem'):
-        coro_elem: dict[str, Any] = tacc(info, 'coro_elem')
-        tset(exported, 'coro_elem', copy.deepcopy(coro_elem))
+        coro: str = tacc(info, "coro")
+        tset(exported, "coro", coro)
+    if thas(info, "coro_elem"):
+        coro_elem: dict[str, Any] = tacc(info, "coro_elem")
+        tset(exported, "coro_elem", copy.deepcopy(coro_elem))
     return exported
 
 
@@ -2744,12 +2784,12 @@ def _discover(
 def _discover_event(root: Path, units: list[tuple[str, Path, bool]], skipped: list[str]) -> None:
     """Emit the ``package.discover`` record: the root, the modules found, the files skipped."""
     fields: dict[str, Any] = {}
-    tset(fields, 'root', str(root.resolve()))
-    tset(fields, 'module_count', len(units))
+    tset(fields, "root", str(root.resolve()))
+    tset(fields, "module_count", len(units))
     skipped_fields: dict[str, Any] = {}
-    tset(skipped_fields, 'count', len(skipped))
-    tset(skipped_fields, 'paths', skipped)
-    tset(fields, 'skipped', skipped_fields)
+    tset(skipped_fields, "count", len(skipped))
+    tset(skipped_fields, "paths", skipped)
+    tset(fields, "skipped", skipped_fields)
     emit_event("info", "package.discover", fields)
 
 
@@ -2768,10 +2808,10 @@ def _catalog_event(
     for names in failed.values():
         failed_count += len(names)
     fields: dict[str, Any] = {}
-    tset(fields, 'root', str(root.resolve()))
-    tset(fields, 'unit_count', len(units) + len(catalog_units))
-    tset(fields, 'export_count', export_count)
-    tset(fields, 'failed_count', failed_count)
+    tset(fields, "root", str(root.resolve()))
+    tset(fields, "unit_count", len(units) + len(catalog_units))
+    tset(fields, "export_count", export_count)
+    tset(fields, "failed_count", failed_count)
     emit_event("info", "package.catalog", fields)
 
 
@@ -2782,12 +2822,12 @@ def _plan_event(root: Path, reached: int, owners: dict[str, list[str]]) -> None:
         if owners[name]:
             owner_names.append(name)
     owner_fields: dict[str, Any] = {}
-    tset(owner_fields, 'count', len(owner_names))
-    tset(owner_fields, 'names', owner_names)
+    tset(owner_fields, "count", len(owner_names))
+    tset(owner_fields, "names", owner_names)
     fields: dict[str, Any] = {}
-    tset(fields, 'root', str(root.resolve()))
-    tset(fields, 'reached_count', reached)
-    tset(fields, 'init_owners', owner_fields)
+    tset(fields, "root", str(root.resolve()))
+    tset(fields, "reached_count", reached)
+    tset(fields, "init_owners", owner_fields)
     emit_event("info", "package.plan", fields)
 
 
@@ -2864,7 +2904,7 @@ def _unexported_definitions(
 ) -> dict[str, dict[str, Any]]:
     exported = set(lowerer.sigs)
     for class_name, info in lowerer.classes.items():
-        if tget(info, 'synthetic') or tget(info, 'imported'):
+        if tget(info, "synthetic") or tget(info, "imported"):
             continue
         exported.add(class_name)
     found: dict[str, dict[str, Any]] = {}

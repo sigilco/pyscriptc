@@ -1456,9 +1456,9 @@ SYNTHETIC_EXCEPTION_PARENTS: dict[str, int] = {"TimeoutExpired": 7}
 # `except Full:` match the runtime's reserved codes through the parent walk,
 # so user codes never shift. The value is the CPython builtin parent's code.
 RESERVED_CODE_EXCEPTIONS: dict[str, int] = {
-    "Empty": tacc(RESERVED_EXCEPTIONS, 'Empty'),
-    "Full": tacc(RESERVED_EXCEPTIONS, 'Full'),
-    "CancelledError": tacc(RESERVED_EXCEPTIONS, 'CancelledError'),
+    "Empty": tacc(RESERVED_EXCEPTIONS, "Empty"),
+    "Full": tacc(RESERVED_EXCEPTIONS, "Full"),
+    "CancelledError": tacc(RESERVED_EXCEPTIONS, "CancelledError"),
 }
 
 # i64 field packs compared lexicographically. Path compares its string.
@@ -2236,7 +2236,7 @@ def type_alias(module: str, member: str) -> str | None:
 
 
 def slot_size(typ: dict[str, Any]) -> int:
-    kind: str = tacc(typ, 'kind')
+    kind: str = tacc(typ, "kind")
     if kind in {"int", "float", "list", "dict", "class"}:
         return 8
     if kind in {"str", "bytes"}:

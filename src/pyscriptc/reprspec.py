@@ -35,8 +35,8 @@ import ast
 from typing import Any
 
 from pyscriptc._irnode import F_TMARK_DEFAULTDICT, F_TMARK_ORDERED, F_TMARK_VARTUPLE, F_TSET, T
-from pyscriptc.tirserde import dict_to_type
 from pyscriptc.tacc import tget
+from pyscriptc.tirserde import dict_to_type
 
 _SCALAR = {"int": "i", "float": "f", "str": "s", "bool": "b", "bytes": "y"}
 
@@ -55,12 +55,12 @@ def _tuple_spec(info: dict[str, Any], classes: dict[str, Any] | None) -> str | N
     """The `u` spec for one synthetic tuple class, or None when a field
     is outside the printable set."""
 
-    fields = tget(info, 'fields') or []
+    fields = tget(info, "fields") or []
     if not fields or len(fields) > _SPEC_BYTE_MAX:
         return None
     parts: list[str] = []
     for field in fields:
-        sub = _dict_spec(tget(field, 'type'), classes)
+        sub = _dict_spec(tget(field, "type"), classes)
         if sub is None or len(sub) > _SPEC_BYTE_MAX:
             return None
         parts.append(sub)
@@ -113,7 +113,7 @@ def _spec(t: T, classes: dict[str, Any] | None) -> str | None:
         return spec
     if kind == "class" and classes is not None:
         info = classes.get(t.name)
-        if info is not None and tget(info, 'tuple'):
+        if info is not None and tget(info, "tuple"):
             return _tuple_spec(info, classes)
     return None
 
@@ -154,12 +154,12 @@ def elementwise_reprable(elem: dict, classes: dict) -> bool:
     """
     if not isinstance(elem, dict):
         return False
-    kind = tget(elem, 'kind')
+    kind = tget(elem, "kind")
     if kind == "list":
-        return not tget(elem, 'set')
+        return not tget(elem, "set")
     if kind != "class":
         return False
-    if tget(elem, 'optional'):
+    if tget(elem, "optional"):
         return False
-    info = classes.get(tget(elem, 'name'), {})
-    return not tget(info, 'synthetic')
+    info = classes.get(tget(elem, "name"), {})
+    return not tget(info, "synthetic")

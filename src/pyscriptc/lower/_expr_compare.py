@@ -39,8 +39,8 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._ndarray import _is_ndarray as _nd_is_ndarray
 from pyscriptc.lower._ndarray import _ndarray_compare
 from pyscriptc.stdmore import COMPARE_CLASSES
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class ExprCompareMixin:
@@ -68,7 +68,11 @@ class ExprCompareMixin:
         else:
             left = self._expr(node.left)
             right_expect = {"kind": "dynval"} if tacc(tacc(left, "type"), "kind") == "dynval" else None
-            if right_expect is None and tacc(tacc(left, "type"), "kind") == "list" and isinstance(node.comparators[0], ast.Tuple):
+            if (
+                right_expect is None
+                and tacc(tacc(left, "type"), "kind") == "list"
+                and isinstance(node.comparators[0], ast.Tuple)
+            ):
                 # The mirror shape on the right (issue #2014): the literal
                 # carries the homogeneous sequence the list means.
                 right_expect = tacc(left, "type")
@@ -120,7 +124,9 @@ class ExprCompareMixin:
             # shape, or an array and a number. The result is a bool array.
             return _ndarray_compare(self, node, op, left, right, span)
         same_class = (
-            left_kind == "class" and right_kind == "class" and tget(tacc(left, "type"), "name") == tget(tacc(right, "type"), "name")
+            left_kind == "class"
+            and right_kind == "class"
+            and tget(tacc(left, "type"), "name") == tget(tacc(right, "type"), "name")
         )
         if same_class and tget(tacc(left, "type"), "name") in COMPARE_CLASSES:
             return _compare(op, left, right, span)
@@ -192,7 +198,7 @@ class ExprCompareMixin:
             other_info = {}
             if tacc(tacc(other, "type"), "kind") == "class":
                 other_info = self.classes.get(str(tget(tacc(other, "type"), "name")), {})
-            if not thas(tget(other_info, "methods", {}), '__eq__'):
+            if not thas(tget(other_info, "methods", {}), "__eq__"):
                 if tacc(tacc(other, "type"), "kind") == "none":
                     return _const_bool(op == "==", span)
                 return _const_bool(op == "!=", span)
@@ -203,7 +209,8 @@ class ExprCompareMixin:
             self.fail(
                 node,
                 "PS2004",
-                f"{op} on {tacc(tacc(left, "type"), "name")} and {tacc(tacc(right, "type"), "name")} cannot decide the dunder",
+                f"{op} on {tacc(tacc(left, 'type'), 'name')} and {tacc(tacc(right, 'type'), 'name')}"
+                + " cannot decide the dunder",
             )
         if left_kind != right_kind or left_kind not in {
             "int",
@@ -539,19 +546,25 @@ class ExprCompareMixin:
                 scanned = self._class_iteration_contains(node, needle, hay, span, negated)
                 if scanned is not None:
                     return scanned
-                self.fail(node, "PS2002", f"in on {tget(tacc(hay, "type"), "name")} needs __contains__ or __iter__")
+                self.fail(node, "PS2002", f"in on {tget(tacc(hay, 'type'), 'name')} needs __contains__ or __iter__")
         if hay_kind in {"str", "bytes"}:
             if tacc(tacc(needle, "type"), "kind") != hay_kind:
                 self.fail(node, "PS1003", f"in on {hay_kind} takes {hay_kind}")
         elif hay_kind == "list":
-            if tacc(tacc(tacc(hay, "type"), "elem"), "kind") not in _SCALAR or not types_equal(tacc(needle, "type"), tacc(tacc(hay, "type"), "elem")):
+            if tacc(tacc(tacc(hay, "type"), "elem"), "kind") not in _SCALAR or not types_equal(
+                tacc(needle, "type"), tacc(tacc(hay, "type"), "elem")
+            ):
                 self.fail(node, "PS1003", "in on a list takes an element of that list")
         elif hay_kind == "dict":
             if not types_equal(tacc(needle, "type"), tacc(tacc(hay, "type"), "key")):
                 self.fail(node, "PS1003", "in on a dict takes a key")
         else:
             self.fail(node, "PS2002", "in is lowered for str, bytes, list, and dict")
-        if hay_kind == "list" and not tget(tacc(hay, "type"), "set") and tacc(tacc(tacc(hay, "type"), "elem"), "kind") == "float":
+        if (
+            hay_kind == "list"
+            and not tget(tacc(hay, "type"), "set")
+            and tacc(tacc(tacc(hay, "type"), "elem"), "kind") == "float"
+        ):
             return self._float_list_membership(needle, hay, span, negated)
         return _contains_node(hay, needle, span, negated=negated)
 
@@ -589,7 +602,9 @@ class ExprCompareMixin:
                     [
                         _assign_node(
                             item,
-                            _subscript_node(_name(src, tacc(hay, "type"), span), _name(idx, int_t, span), float_t, span),
+                            _subscript_node(
+                                _name(src, tacc(hay, "type"), span), _name(idx, int_t, span), float_t, span
+                            ),
                             span,
                         ),
                         _if_node(
@@ -782,7 +797,9 @@ def _mk_type(typ: dict[str, Any]) -> _ir.T:
 
 def dict_to_span_local(span: dict[str, Any]) -> _ir.Span:
     """The typed span one dict-IR span spells."""
-    return _ir.Span(tacc(span, "file"), tacc(span, "line"), tacc(span, "col"), tacc(span, "endLine"), tacc(span, "endCol"))
+    return _ir.Span(
+        tacc(span, "file"), tacc(span, "line"), tacc(span, "col"), tacc(span, "endLine"), tacc(span, "endCol")
+    )
 
 
 def _compare_node(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -829,11 +846,11 @@ def _if_node(
 ) -> dict[str, Any]:
     """The if statement node."""
     return _ir.if_stmt(
-            dict_to_node(cond),
-            [dict_to_node(item) for item in then],
-            [dict_to_node(item) for item in else_],
-            _mk_span(span),
-        )
+        dict_to_node(cond),
+        [dict_to_node(item) for item in then],
+        [dict_to_node(item) for item in else_],
+        _mk_span(span),
+    )
 
 
 def _while_node(cond: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:

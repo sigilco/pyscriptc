@@ -20,8 +20,8 @@ from pyscriptc.emit._ir import (
 )
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import FitError, IRError
+from pyscriptc.tacc import tget
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 
 class PrintMixin(EmitterBase):

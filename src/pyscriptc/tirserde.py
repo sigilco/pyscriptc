@@ -256,53 +256,53 @@ def _type_dict(typ: T) -> dict[str, Any]:
         return {key: node_to_dict(item) for key, item in typ.items()}
     out: dict[str, Any] = {"kind": typ.kind}
     if typ.kind == "class":
-        tset(out, 'name', typ.name)
+        tset(out, "name", typ.name)
         if typ.label != "":
-            tset(out, 'label', typ.label)
+            tset(out, "label", typ.label)
         if typ.elem is not None:
-            tset(out, 'elem', _type_dict(typ.elem))
+            tset(out, "elem", _type_dict(typ.elem))
         if typ.flags & F_TOPT:
-            tset(out, 'optional', True)
+            tset(out, "optional", True)
         if typ.flags & F_TMARK_HANDLE:
-            tset(out, 'handle', True)
+            tset(out, "handle", True)
         if typ.flags & F_TMARK_ISLAND:
-            tset(out, 'island', True)
+            tset(out, "island", True)
         return out
     if typ.kind == "list":
         if typ.elem is not None:
-            tset(out, 'elem', _type_dict(typ.elem))
+            tset(out, "elem", _type_dict(typ.elem))
         if typ.flags & F_TSET:
-            tset(out, 'set', True)
+            tset(out, "set", True)
         if typ.flags & F_TMARK_VARTUPLE:
-            tset(out, 'vartuple', True)
+            tset(out, "vartuple", True)
         return out
     if typ.kind == "buffer":
         if typ.elem is not None:
-            tset(out, 'elem', _type_dict(typ.elem))
+            tset(out, "elem", _type_dict(typ.elem))
         return out
     if typ.kind == "dict":
         if typ.key is not None:
-            tset(out, 'key', _type_dict(typ.key))
+            tset(out, "key", _type_dict(typ.key))
         if typ.value is not None:
-            tset(out, 'value', _type_dict(typ.value))
+            tset(out, "value", _type_dict(typ.value))
         if typ.flags & F_TMARK_COUNTER:
-            tset(out, 'counter', True)
+            tset(out, "counter", True)
         if typ.flags & F_TMARK_DEFAULTDICT:
-            tset(out, 'defaultdict', True)
+            tset(out, "defaultdict", True)
         if typ.flags & F_TMARK_ORDERED:
-            tset(out, 'ordered', True)
+            tset(out, "ordered", True)
         return out
     if typ.kind == "func":
-        tset(out, 'params', [_type_dict(param) for param in typ.params or _EMPTY_PARAMS])
+        tset(out, "params", [_type_dict(param) for param in typ.params or _EMPTY_PARAMS])
         if typ.ret is not None:
-            tset(out, 'return', _type_dict(typ.ret))
+            tset(out, "return", _type_dict(typ.ret))
     if typ.kind == "typevar" and typ.name != "":
-        tset(out, 'name', typ.name)
+        tset(out, "name", typ.name)
     if typ.kind == "exc" and typ.name != "":
         # The user exception class a bound `except C as e` carries (issue
         # #448): the emitter reads the custom fields off the record's
         # payload with that class's layout.
-        tset(out, 'name', typ.name)
+        tset(out, "name", typ.name)
     return out
 
 
@@ -314,23 +314,23 @@ def _env_dict(item: Any) -> Any:
 
 def _stub_dict(stub: Stub) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    tset(out, 'bound', [_type_dict(item) for item in stub.bound])
-    tset(out, 'params', [_type_dict(item) for item in stub.params])
-    tset(out, 'return', _type_dict(stub.ret))
+    tset(out, "bound", [_type_dict(item) for item in stub.bound])
+    tset(out, "params", [_type_dict(item) for item in stub.params])
+    tset(out, "return", _type_dict(stub.ret))
     return out
 
 
 def _thread_dict(meta: Any) -> Any:
     out: dict[str, Any] = {}
     if meta.daemon:
-        tset(out, 'daemon', meta.daemon)
+        tset(out, "daemon", meta.daemon)
     if meta.name != "":
-        tset(out, 'name', meta.name)
+        tset(out, "name", meta.name)
     if meta.closure is not None:
-        tset(out, 'closure', node_to_dict(meta.closure))
+        tset(out, "closure", node_to_dict(meta.closure))
     if meta.result is not None:
-        tset(out, 'result', _type_dict(meta.result))
-        tset(out, 'size', meta.size)
+        tset(out, "result", _type_dict(meta.result))
+        tset(out, "size", meta.size)
     return out
 
 
@@ -340,15 +340,15 @@ def _handler_dict(handler: Any) -> Any:
         "body": [node_to_dict(item) for item in handler.body],
     }
     if handler.codes is not None:
-        tset(out, 'codes', handler.codes)
+        tset(out, "codes", handler.codes)
     if handler.flags & F_BARE:
-        tset(out, 'bare', True)
+        tset(out, "bare", True)
     if handler.flags & F_STAR:
-        tset(out, 'star', True)
+        tset(out, "star", True)
     if handler.excslot != "":
-        tset(out, 'excslot', handler.excslot)
+        tset(out, "excslot", handler.excslot)
     if handler.bind != "":
-        tset(out, 'bind', handler.bind)
+        tset(out, "bind", handler.bind)
     return out
 
 
@@ -445,14 +445,14 @@ def node_to_dict(value: Any) -> Any:
         if kind == "excmake":
             out: dict[str, Any] = {"kind": kind, "exc": value.exc}
             if value.code != -1:
-                tset(out, 'code', value.code)
-            tset(out, 'message', None if value.message is None else node_to_dict(value.message))
+                tset(out, "code", value.code)
+            tset(out, "message", None if value.message is None else node_to_dict(value.message))
             if value.payload is not None:
-                tset(out, 'payload', node_to_dict(value.payload))
+                tset(out, "payload", node_to_dict(value.payload))
             if value.type is not None:
-                tset(out, 'type', _type_dict(value.type))
+                tset(out, "type", _type_dict(value.type))
             if value.span is not None:
-                tset(out, 'span', _span_dict(value.span))
+                tset(out, "span", _span_dict(value.span))
             return out
         return _try_dict(value)
     if not hasattr(value, "span"):
@@ -477,11 +477,11 @@ def _node_dict(node: Any) -> Any:
 
 def _span_dict(span: Span) -> dict[str, Any]:
     out: dict[str, Any] = {}
-    tset(out, 'file', span.file)
-    tset(out, 'line', span.line)
-    tset(out, 'col', span.col)
-    tset(out, 'endLine', span.endLine)
-    tset(out, 'endCol', span.endCol)
+    tset(out, "file", span.file)
+    tset(out, "line", span.line)
+    tset(out, "col", span.col)
+    tset(out, "endLine", span.endLine)
+    tset(out, "endCol", span.endCol)
     return out
 
 
@@ -492,15 +492,15 @@ def _try_dict(node: Any) -> Any:
         "handlers": [_handler_dict(handler) for handler in node.handlers or []],
     }
     if node.orelse is not None:
-        tset(out, 'orelse', [node_to_dict(item) for item in node.orelse])
+        tset(out, "orelse", [node_to_dict(item) for item in node.orelse])
         if node.brk != "":
-            tset(out, 'brk', node.brk)
+            tset(out, "brk", node.brk)
         if node.cont != "":
-            tset(out, 'cont', node.cont)
+            tset(out, "cont", node.cont)
     if node.finalbody is not None:
-        tset(out, 'finalbody', [node_to_dict(item) for item in node.finalbody])
+        tset(out, "finalbody", [node_to_dict(item) for item in node.finalbody])
     if node.span is not None:
-        tset(out, 'span', _span_dict(node.span))
+        tset(out, "span", _span_dict(node.span))
     return out
 
 
@@ -523,7 +523,7 @@ def _callee_or_record(value: Any) -> Any:
     if hasattr(value, "receiver"):
         out: dict[str, Any] = {"kind": "method", "receiver": value.receiver, "name": value.name}
         if value.tuple_ != "":
-            tset(out, 'tuple', value.tuple_)
+            tset(out, "tuple", value.tuple_)
         return out
     if hasattr(value, "module"):
         return {"kind": "module", "module": value.module, "name": value.name}
@@ -532,18 +532,18 @@ def _callee_or_record(value: Any) -> Any:
     if value.kind == "excmake":
         out = {"kind": "excmake", "exc": value.exc}
         if value.code != -1:
-            tset(out, 'code', value.code)
-        tset(out, 'message', None if value.message is None else node_to_dict(value.message))
+            tset(out, "code", value.code)
+        tset(out, "message", None if value.message is None else node_to_dict(value.message))
         if value.payload is not None:
-            tset(out, 'payload', node_to_dict(value.payload))
+            tset(out, "payload", node_to_dict(value.payload))
         if value.type is not None:
-            tset(out, 'type', _type_dict(value.type))
+            tset(out, "type", _type_dict(value.type))
         if value.span is not None:
-            tset(out, 'span', _span_dict(value.span))
+            tset(out, "span", _span_dict(value.span))
         return out
     out = {"kind": value.kind, "name": value.name}
     if value.label != "":
-        tset(out, 'label', value.label)
+        tset(out, "label", value.label)
     return out
 
 
@@ -587,38 +587,38 @@ _PTAGS = {"str": P_STR, "int": P_INT, "float": P_FLOAT, "bool": P_BOOL, "none": 
 
 def dict_to_type(d: Any) -> Any:
     """The `T` record one dict-IR type spells; plain values pass through."""
-    if d is None or not isinstance(d, dict) or not thas(d, 'kind'):
+    if d is None or not isinstance(d, dict) or not thas(d, "kind"):
         return d
-    kind = tacc(d, 'kind')
+    kind = tacc(d, "kind")
     if kind == "class":
         return t_class(
-            tget(d, 'name', ""),
-            tget(d, 'label', ""),
-            dict_to_type(tget(d, 'elem')),
-            bool(tget(d, 'optional')),
-            bool(tget(d, 'handle')),
-            bool(tget(d, 'island')),
+            tget(d, "name", ""),
+            tget(d, "label", ""),
+            dict_to_type(tget(d, "elem")),
+            bool(tget(d, "optional")),
+            bool(tget(d, "handle")),
+            bool(tget(d, "island")),
         )
     if kind == "list":
-        return t_list(dict_to_type(tget(d, 'elem')), bool(tget(d, 'set')), bool(tget(d, 'vartuple')))
+        return t_list(dict_to_type(tget(d, "elem")), bool(tget(d, "set")), bool(tget(d, "vartuple")))
     if kind == "buffer":
-        return t_buffer(dict_to_type(tget(d, 'elem')))
+        return t_buffer(dict_to_type(tget(d, "elem")))
     if kind == "dict":
         return t_dict(
-            dict_to_type(tget(d, 'key')),
-            dict_to_type(tget(d, 'value')),
-            bool(tget(d, 'counter')),
-            bool(tget(d, 'defaultdict')),
-            bool(tget(d, 'ordered')),
+            dict_to_type(tget(d, "key")),
+            dict_to_type(tget(d, "value")),
+            bool(tget(d, "counter")),
+            bool(tget(d, "defaultdict")),
+            bool(tget(d, "ordered")),
         )
     if kind == "func":
-        return t_func([dict_to_type(param) for param in tget(d, 'params', [])], dict_to_type(tget(d, 'return')))
-    if kind == "typevar" and tget(d, 'name', "") != "":
+        return t_func([dict_to_type(param) for param in tget(d, "params", [])], dict_to_type(tget(d, "return")))
+    if kind == "typevar" and tget(d, "name", "") != "":
         # The `{"kind": "typevar", "name": T}` placeholder: T carries the
         # name so `_subst_type` can resolve it at the call site.
-        return T(kind=kind, elem=None, key=None, value=None, params=None, ret=None, name=tacc(d, 'name'))
+        return T(kind=kind, elem=None, key=None, value=None, params=None, ret=None, name=tacc(d, "name"))
     if kind == "exc":
-        return t_exc(tget(d, 'name', ""))
+        return t_exc(tget(d, "name", ""))
     return t_leaf(kind)
 
 
@@ -626,8 +626,7 @@ def dict_to_span(d: Any) -> Any:
     """The `Span` record one dict-IR span spells; None passes through."""
     if d is None:
         return None
-    return Span(tacc(d, 'file'), tacc(d, 'line'), tacc(d, 'col'), tacc(d, 'endLine'), tacc(d, 'endCol'))
-
+    return Span(tacc(d, "file"), tacc(d, "line"), tacc(d, "col"), tacc(d, "endLine"), tacc(d, "endCol"))
 
 
 def _extra_keys(d: Any, kind: str) -> dict | None:
@@ -647,6 +646,7 @@ def _attach_extra(node: Any, d: Any, kind: str) -> Any:
             node.extra = {key: dict_to_node(value) for key, value in extra.items()}
     return node
 
+
 def dict_to_node(d: Any) -> Any:
     """The typed record one dict-IR value spells: nodes, records, lists, dicts.
 
@@ -660,65 +660,70 @@ def dict_to_node(d: Any) -> Any:
         return [dict_to_node(item) for item in d]
     if not isinstance(d, dict):
         return d
-    kind = tget(d, 'kind')
+    kind = tget(d, "kind")
     if kind is None:
         # The record shapes: handler / env item / pair / stub / thread,
         # keyed by the fields only that record carries.
-        if thas(d, 'exc') and thas(d, 'body'):
-            flags = (F_BARE if tget(d, 'bare') else 0) | (F_STAR if tget(d, 'star') else 0)
+        if thas(d, "exc") and thas(d, "body"):
+            flags = (F_BARE if tget(d, "bare") else 0) | (F_STAR if tget(d, "star") else 0)
             return Handler(
-                tacc(d, 'exc'), tget(d, 'codes'), _node_list(tacc(d, 'body')), tget(d, 'excslot', ""), tget(d, 'bind', ""), flags
+                tacc(d, "exc"),
+                tget(d, "codes"),
+                _node_list(tacc(d, "body")),
+                tget(d, "excslot", ""),
+                tget(d, "bind", ""),
+                flags,
             )
-        if thas(d, 'init'):
-            return EnvItem(dict_to_node(tacc(d, 'init')), dict_to_type(tacc(d, 'type')), "")
-        if thas(d, 'name') and thas(d, 'type'):
-            return EnvItem(None, dict_to_type(tacc(d, 'type')), tacc(d, 'name'))
-        if thas(d, 'bound'):
+        if thas(d, "init"):
+            return EnvItem(dict_to_node(tacc(d, "init")), dict_to_type(tacc(d, "type")), "")
+        if thas(d, "name") and thas(d, "type"):
+            return EnvItem(None, dict_to_type(tacc(d, "type")), tacc(d, "name"))
+        if thas(d, "bound"):
             return Stub(
-                [dict_to_type(item) for item in tacc(d, 'bound')],
-                [dict_to_type(item) for item in tacc(d, 'params')],
-                dict_to_type(tacc(d, 'return')),
+                [dict_to_type(item) for item in tacc(d, "bound")],
+                [dict_to_type(item) for item in tacc(d, "params")],
+                dict_to_type(tacc(d, "return")),
             )
-        if thas(d, 'daemon') or thas(d, 'closure') or (thas(d, 'result') and thas(d, 'size')):
+        if thas(d, "daemon") or thas(d, "closure") or (thas(d, "result") and thas(d, "size")):
             return ThreadMeta(
-                dict_to_node(tget(d, 'closure')),
-                dict_to_type(tget(d, 'result')),
-                tget(d, 'size', 0),
-                tget(d, 'name', ""),
-                tget(d, 'daemon', 0),
+                dict_to_node(tget(d, "closure")),
+                dict_to_type(tget(d, "result")),
+                tget(d, "size", 0),
+                tget(d, "name", ""),
+                tget(d, "daemon", 0),
             )
-        if thas(d, 'key') and thas(d, 'value'):
-            return Pair(dict_to_node(tacc(d, 'key')), dict_to_node(tacc(d, 'value')))
+        if thas(d, "key") and thas(d, "value"):
+            return Pair(dict_to_node(tacc(d, "key")), dict_to_node(tacc(d, "value")))
         raise TypeError(f"a kindless dict is not dict IR: {sorted(d)}")
     if kind == "tuple-const":
         # A module tuple constant is a compile-time record shape the list and
         # dict literals carry until the emitter materializes it in place. Keep
         # the dict whole: it is not an expression record in the typed HIR.
         return d
-    if tget(d, 'kind') == "call" and not _CALL_KEYS.issuperset(d):
+    if tget(d, "kind") == "call" and not _CALL_KEYS.issuperset(d):
         # Some calls carry keys the typed call record has no slot for: the
         # island call's island_fn/island_npos/island_nkw, print's sep/end/file,
         # sys.exit's exitMessage, reduce's fn, json_flags. Keep the dict whole
         # so the round trip stays lossless (embed, print and exit regressions).
         return d
-    span = dict_to_span(tget(d, 'span'))
-    typ = dict_to_type(tget(d, 'type'))
+    span = dict_to_span(tget(d, "span"))
+    typ = dict_to_type(tget(d, "type"))
     flags = 0
-    if tget(d, 'negated'):
+    if tget(d, "negated"):
         flags |= F_NEGATED
-    if tget(d, 'set'):
+    if tget(d, "set"):
         flags |= F_SET
-    if tget(d, 'identity'):
+    if tget(d, "identity"):
         flags |= F_IDENTITY
-    if tget(d, 'reraise'):
+    if tget(d, "reraise"):
         flags |= F_RERAISE
-    if tget(d, 'bare'):
+    if tget(d, "bare"):
         flags |= F_BARE
-    if tget(d, 'frozen'):
+    if tget(d, "frozen"):
         flags |= F_FROZEN
     if kind == "const":
-        payload = tacc(tacc(d, 'type'), 'kind')
-        value = tacc(d, 'value')
+        payload = tacc(tacc(d, "type"), "kind")
+        value = tacc(d, "value")
         if payload == "bool":
             return const_node(P_BOOL, "true" if value else "false", typ, span)
         if payload == "any":
@@ -728,38 +733,38 @@ def dict_to_node(d: Any) -> Any:
         svalue = "" if payload == "none" else value
         return _attach_extra(const_node(_PTAGS[payload], svalue, typ, span), d, kind)
     if kind == "value":
-        return value_callee(dict_to_node(tacc(d, 'target')))
+        return value_callee(dict_to_node(tacc(d, "target")))
     if kind == "excmake":
         return _attach_extra(
             excmake(
-                tacc(d, 'exc'),
+                tacc(d, "exc"),
                 span,
-                tget(d, 'code', -1),
-                dict_to_node(tget(d, 'message')),
-                dict_to_type(tget(d, 'type')),
-                dict_to_node(tget(d, 'payload')),
+                tget(d, "code", -1),
+                dict_to_node(tget(d, "message")),
+                dict_to_type(tget(d, "type")),
+                dict_to_node(tget(d, "payload")),
             ),
             d,
             kind,
         )
     if kind == "method":
-        return method_callee(tacc(d, 'receiver'), tacc(d, 'name'), tget(d, 'tuple', ""))
+        return method_callee(tacc(d, "receiver"), tacc(d, "name"), tget(d, "tuple", ""))
     if kind == "module":
-        return module_callee(tacc(d, 'module'), tacc(d, 'name'))
+        return module_callee(tacc(d, "module"), tacc(d, "name"))
     if kind == "class":
-        return class_callee(tacc(d, 'name'))
+        return class_callee(tacc(d, "name"))
     if kind == "builtin":
-        return builtin(tacc(d, 'name'))
+        return builtin(tacc(d, "name"))
     if kind == "function":
-        return function_callee(tacc(d, 'name'))
+        return function_callee(tacc(d, "name"))
     if kind == "closure":
         return closure(
-            tacc(d, 'name'),
-            [dict_to_node(item) for item in tacc(d, 'env')],
+            tacc(d, "name"),
+            [dict_to_node(item) for item in tacc(d, "env")],
             typ,
             span,
-            dict_to_node(tget(d, 'stub')),
-            dict_to_node(tget(d, 'thread_stub')),
+            dict_to_node(tget(d, "stub")),
+            dict_to_node(tget(d, "thread_stub")),
         )
     # The kinds the IrNode factories carry one for one.
     made = _NODE_BUILDERS.get(kind)
@@ -773,15 +778,15 @@ def _node_list(items: Any) -> Any:
 
 
 def _b_assign(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return assign(tacc(d, 'target'), dict_to_node(tacc(d, 'value')), span)
+    return assign(tacc(d, "target"), dict_to_node(tacc(d, "value")), span)
 
 
 def _b_attr(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return attr(tacc(d, 'name'), typ, dict_to_node(tacc(d, 'value')), span)
+    return attr(tacc(d, "name"), typ, dict_to_node(tacc(d, "value")), span)
 
 
 def _b_binary(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return binary(tacc(d, 'op'), dict_to_node(tacc(d, 'left')), dict_to_node(tacc(d, 'right')), typ, span)
+    return binary(tacc(d, "op"), dict_to_node(tacc(d, "left")), dict_to_node(tacc(d, "right")), typ, span)
 
 
 _CALL_KEYS = {
@@ -799,15 +804,15 @@ _CALL_KEYS = {
 
 
 def _b_call(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    thread = dict_to_node(tget(d, 'thread'))
+    thread = dict_to_node(tget(d, "thread"))
     return call(
-        dict_to_node(tacc(d, 'callee')),
-        _node_list(tget(d, 'args')),
+        dict_to_node(tacc(d, "callee")),
+        _node_list(tget(d, "args")),
         typ,
         span,
-        tget(d, 'symbol', ""),
-        tget(d, 'format_style', ""),
-        tget(d, 'format_kwnames', -1),
+        tget(d, "symbol", ""),
+        tget(d, "format_style", ""),
+        tget(d, "format_kwnames", -1),
         thread,
         bool(flags & F_IDENTITY),
     )
@@ -816,84 +821,86 @@ def _b_call(d: Any, span: Any, typ: Any, flags: int) -> Any:
 def _b_cast(d: Any, span: Any, typ: Any, flags: int) -> Any:
     # Tolerate historical artifacts that omit the op key; a cast written
     # without one reads back as the empty spelling, so the round trip is lossless.
-    return cast(tget(d, 'op', ""), dict_to_node(tacc(d, 'value')), typ, span)
+    return cast(tget(d, "op", ""), dict_to_node(tacc(d, "value")), typ, span)
 
 
 def _b_compare(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return compare(tacc(d, 'op'), dict_to_node(tacc(d, 'left')), dict_to_node(tacc(d, 'right')), typ, span)
+    return compare(tacc(d, "op"), dict_to_node(tacc(d, "left")), dict_to_node(tacc(d, "right")), typ, span)
 
 
 def _b_contains(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return contains(dict_to_node(tacc(d, 'hay')), dict_to_node(tacc(d, 'needle')), typ, span, bool(flags & F_NEGATED))
+    return contains(dict_to_node(tacc(d, "hay")), dict_to_node(tacc(d, "needle")), typ, span, bool(flags & F_NEGATED))
 
 
 def _b_dict(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return dict_lit([dict_to_node(pair) for pair in tacc(d, 'pairs')], typ, span)
+    return dict_lit([dict_to_node(pair) for pair in tacc(d, "pairs")], typ, span)
 
 
 def _b_expr(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return expr_stmt(dict_to_node(tacc(d, 'expr')), span)
+    return expr_stmt(dict_to_node(tacc(d, "expr")), span)
 
 
 def _b_if(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return if_stmt(dict_to_node(tacc(d, 'cond')), _node_list(tacc(d, 'then')), _node_list(tget(d, 'else')), span)
+    return if_stmt(dict_to_node(tacc(d, "cond")), _node_list(tacc(d, "then")), _node_list(tget(d, "else")), span)
 
 
 def _b_list(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return list_lit(_node_list(tacc(d, 'elems')), typ, span, bool(flags & F_FROZEN))
+    return list_lit(_node_list(tacc(d, "elems")), typ, span, bool(flags & F_FROZEN))
 
 
 def _b_name(d: Any, span: Any, typ: Any, flags: int) -> Any:
     # The island peek handle (lower/_stdlib.py) spells a name node with a
     # `name` key and no `id`; accept it so the node builders never crash on
     # the compiler's own IR, and round trip it unchanged.
-    return name_expr(tget(d, 'id', tget(d, 'name', "")), typ, span)
+    return name_expr(tget(d, "id", tget(d, "name", "")), typ, span)
 
 
 def _b_raise(d: Any, span: Any, typ: Any, flags: int) -> Any:
     return raise_stmt(
-        tacc(d, 'exc'),
+        tacc(d, "exc"),
         span,
-        tget(d, 'code', -1),
-        dict_to_node(tget(d, 'message')),
+        tget(d, "code", -1),
+        dict_to_node(tget(d, "message")),
         bool(flags & F_RERAISE),
-        tget(d, 'excslot', ""),
-        dict_to_node(tget(d, 'cause')),
-        dict_to_node(tget(d, 'payload')),
+        tget(d, "excslot", ""),
+        dict_to_node(tget(d, "cause")),
+        dict_to_node(tget(d, "payload")),
     )
 
 
 def _b_return(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return return_stmt(dict_to_node(tget(d, 'value')), span)
+    return return_stmt(dict_to_node(tget(d, "value")), span)
 
 
 def _b_setattr(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return setattr_stmt(dict_to_node(tacc(d, 'object')), tacc(d, 'name'), dict_to_node(tacc(d, 'value')), span)
+    return setattr_stmt(dict_to_node(tacc(d, "object")), tacc(d, "name"), dict_to_node(tacc(d, "value")), span)
 
 
 def _b_setitem(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return setitem_stmt(dict_to_node(tacc(d, 'container')), dict_to_node(tacc(d, 'index')), dict_to_node(tacc(d, 'value')), span)
+    return setitem_stmt(
+        dict_to_node(tacc(d, "container")), dict_to_node(tacc(d, "index")), dict_to_node(tacc(d, "value")), span
+    )
 
 
 def _b_subscript(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return subscript(dict_to_node(tacc(d, 'value')), dict_to_node(tacc(d, 'index')), typ, span)
+    return subscript(dict_to_node(tacc(d, "value")), dict_to_node(tacc(d, "index")), typ, span)
 
 
 def _b_try(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    orelse = _node_list(tget(d, 'orelse'))
+    orelse = _node_list(tget(d, "orelse"))
     return try_stmt(
-        _node_list(tacc(d, 'body')),
-        [dict_to_node(item) for item in tacc(d, 'handlers')],
+        _node_list(tacc(d, "body")),
+        [dict_to_node(item) for item in tacc(d, "handlers")],
         span,
         orelse,
-        _node_list(tget(d, 'finalbody')),
-        tget(d, 'brk', "") if orelse is not None else "",
-        tget(d, 'cont', "") if orelse is not None else "",
+        _node_list(tget(d, "finalbody")),
+        tget(d, "brk", "") if orelse is not None else "",
+        tget(d, "cont", "") if orelse is not None else "",
     )
 
 
 def _b_unary(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return unary(tacc(d, 'op'), dict_to_node(tacc(d, 'operand')), typ, span)
+    return unary(tacc(d, "op"), dict_to_node(tacc(d, "operand")), typ, span)
 
 
 def _b_pass(d: Any, span: Any, typ: Any, flags: int) -> Any:
@@ -932,7 +939,7 @@ def _b_pass(d: Any, span: Any, typ: Any, flags: int) -> Any:
 
 
 def _b_while(d: Any, span: Any, typ: Any, flags: int) -> Any:
-    return while_stmt(dict_to_node(tacc(d, 'cond')), _node_list(tacc(d, 'body')), span)
+    return while_stmt(dict_to_node(tacc(d, "cond")), _node_list(tacc(d, "body")), span)
 
 
 _NODE_BUILDERS: dict[str, Any] = {

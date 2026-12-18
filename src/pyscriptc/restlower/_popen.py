@@ -43,7 +43,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
 )
 from pyscriptc.restlower._subprocess import _cwd
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc
 
 _POPEN = _class("Popen")
 _POPEN_TEXT = _class("PopenText")
@@ -185,7 +185,11 @@ def _env(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any] | None
                 return None
             env = lo._expr(value)
             env_t = _node_type(env)
-            if _type_kind(env_t) != "dict" or _type_kind(tacc(env_t, "key")) != "str" or _type_kind(tacc(env_t, "value")) != "str":
+            if (
+                _type_kind(env_t) != "dict"
+                or _type_kind(tacc(env_t, "key")) != "str"
+                or _type_kind(tacc(env_t, "value")) != "str"
+            ):
                 lo.fail(value, "PS1003", "subprocess.Popen env takes a dict[str, str]")
             return env
     return None

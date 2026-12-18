@@ -6,7 +6,6 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._iterators import _elem_list, _fn_ref, _lambda_params, _mk_iter
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _asg,
     _bin,
@@ -32,6 +31,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, tget, tset
 
 
 def _pool(lo: Any, node: ast.AST, source: dict[str, Any], span: dict[str, Any], hint: str) -> dict[str, Any]:

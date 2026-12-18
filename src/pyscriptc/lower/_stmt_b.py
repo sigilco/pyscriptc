@@ -57,8 +57,8 @@ from pyscriptc.lower._stmt_a import (
 )
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower import alias_name  # noqa: F401  # moved-verbatim import
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict  # noqa: F401  # moved-verbatim import
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 if TYPE_CHECKING:
     from pyscriptc.lower import Lowerer  # noqa: F401  # moved-verbatim import
@@ -292,7 +292,10 @@ class StmtBMixin:
             tup = self._temp("tup")
             tset(self.locals, tup, tacc(iterable, "type"))
             self.prelude.append(_assign(tup, iterable, span))
-            elems = [_attr(_name(tup, tacc(iterable, "type"), span), tacc(field, "name"), tacc(field, "type"), span) for field in tfields]
+            elems = [
+                _attr(_name(tup, tacc(iterable, "type"), span), tacc(field, "name"), tacc(field, "type"), span)
+                for field in tfields
+            ]
             iterable = {"kind": "list", "elems": elems, "type": {"kind": "list", "elem": first_t}, "span": span}
             kind = "list"
         if kind == "dict":
@@ -411,7 +414,9 @@ class StmtBMixin:
             item_t = self._temp("item")
             tset(self.locals, item_t, elem)
             fields = tacc(self.classes[tacc(elem, "name")], "fields")
-            values = [_attr(_name(item_t, elem, span), tacc(field, "name"), tacc(field, "type"), span) for field in fields]
+            values = [
+                _attr(_name(item_t, elem, span), tacc(field, "name"), tacc(field, "type"), span) for field in fields
+            ]
             bind = [
                 _assign(item_t, item, span),
                 *self._for_unpack(stmt, [tacc(field, "type") for field in fields], values, span),
@@ -477,7 +482,9 @@ class StmtBMixin:
             item_t = self._temp("item")
             tset(self.locals, item_t, elem)
             fields = tacc(self.classes[tacc(elem, "name")], "fields")
-            values = [_attr(_name(item_t, elem, span), tacc(field, "name"), tacc(field, "type"), span) for field in fields]
+            values = [
+                _attr(_name(item_t, elem, span), tacc(field, "name"), tacc(field, "type"), span) for field in fields
+            ]
             bind = [
                 _assign(item_t, item, span),
                 *self._for_unpack(stmt, [tacc(field, "type") for field in fields], values, span),
@@ -485,11 +492,11 @@ class StmtBMixin:
         else:
             bind = [_assign(target, item, span)]
         advance = _ir.setattr_stmt(
-                dict_to_node(itn_n),
-                "idx",
-                dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
-                _mk_span_of(span),
-            )
+            dict_to_node(itn_n),
+            "idx",
+            dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
+            _mk_span_of(span),
+        )
         body = self._loop_body(stmt)
         out = [_assign(itn, iterable, span)]
         if fresh:
@@ -507,7 +514,7 @@ class StmtBMixin:
         it_t = tacc(iterable, "type")
         nextdef = self._definer(tacc(it_t, "name"), "__next__")
         if nextdef is None:
-            self.fail(stmt, "PS2002", f"for over {tacc(it_t, "name")} needs a __next__ method")
+            self.fail(stmt, "PS2002", f"for over {tacc(it_t, 'name')} needs a __next__ method")
         elem = tacc(tacc(self.classes[nextdef], "methods"), "__next__")[1]
         if not isinstance(stmt.target, ast.Name):
             self.fail(stmt, "PS2002", "for unpacks a list of tuples or enumerate/zip")
@@ -519,7 +526,7 @@ class StmtBMixin:
         tset(self.locals, flag, {"kind": "bool"})
         step = self._dunder_call(stmt, _name(itn, it_t, span), "__next__", [], span)
         if step is None:
-            self.fail(stmt, "PS2001", f"{tacc(it_t, "name")}.__next__ is not a method")
+            self.fail(stmt, "PS2001", f"{tacc(it_t, 'name')}.__next__ is not a method")
         saved_break = self.break_flag
         self.break_flag = flag
         body = self._skip_on_break(self._loop_body(stmt), span)
@@ -529,25 +536,25 @@ class StmtBMixin:
             out.append(_assign(target, _zero(elem, span), span))
         out.append(
             _ir.while_stmt(
-                    dict_to_node(_not_bool(flag, span)),
-                    [
-                        dict_to_node(
-                            _ir.try_stmt(
-                                    [dict_to_node(_assign(target, step, span))],
-                                    [
-                                        _ir.Handler(
-                                            ["StopIteration"],
-                                            [8],
-                                            [dict_to_node(_assign(flag, _const_bool(True, span), span))],
-                                        )
-                                    ],
-                                    _mk_span_of(span),
+                dict_to_node(_not_bool(flag, span)),
+                [
+                    dict_to_node(
+                        _ir.try_stmt(
+                            [dict_to_node(_assign(target, step, span))],
+                            [
+                                _ir.Handler(
+                                    ["StopIteration"],
+                                    [8],
+                                    [dict_to_node(_assign(flag, _const_bool(True, span), span))],
                                 )
-                        ),
-                        *_body_nodes(body),
-                    ],
-                    _mk_span_of(span),
-                )
+                            ],
+                            _mk_span_of(span),
+                        )
+                    ),
+                    *_body_nodes(body),
+                ],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -605,23 +612,23 @@ class StmtBMixin:
             return self._async_for_loop(stmt, iterable, itn, it_t, step_pre, step, span)
         aiter_definer = self._definer(tacc(it_t, "name"), "__aiter__")
         if aiter_definer is None:
-            self.fail(stmt, "PS2002", f"async for over {tacc(it_t, "name")} needs an __aiter__ method")
+            self.fail(stmt, "PS2002", f"async for over {tacc(it_t, 'name')} needs an __aiter__ method")
         aiter_sig = tacc(tacc(self.classes[aiter_definer], "methods"), "__aiter__")
         # A `coro.*` return reads as an async def __aiter__ — except when the
         # iterable is itself a generated frame (an async generator): its
         # __aiter__ is the synchronous protocol method returning self.
         if str(tget(aiter_sig[1], "name", "")).startswith("coro.") and not tacc(it_t, "name").startswith("coro."):
-            self.fail(stmt, "PS2003", f"{tacc(it_t, "name")}.__aiter__ is synchronous in the async iterator protocol")
+            self.fail(stmt, "PS2003", f"{tacc(it_t, 'name')}.__aiter__ is synchronous in the async iterator protocol")
         iter_t = aiter_sig[1]
         anext_definer = self._definer(tacc(iter_t, "name"), "__anext__")
         if anext_definer is None:
-            self.fail(stmt, "PS2002", f"async for over {tacc(it_t, "name")} needs the iterator to carry __anext__")
+            self.fail(stmt, "PS2002", f"async for over {tacc(it_t, 'name')} needs the iterator to carry __anext__")
         anext_sig = tacc(tacc(self.classes[anext_definer], "methods"), "__anext__")
         if not str(tget(anext_sig[1], "name", "")).startswith("coro."):
-            self.fail(stmt, "PS2003", f"{tacc(iter_t, "name")}.__anext__ is async def in the async iterator protocol")
+            self.fail(stmt, "PS2003", f"{tacc(iter_t, 'name')}.__anext__ is async def in the async iterator protocol")
         aiter_call = self._dunder_call(stmt, iterable, "__aiter__", [], span)
         if aiter_call is None:
-            self.fail(stmt, "PS2001", f"{tacc(it_t, "name")}.__aiter__ is not a method")
+            self.fail(stmt, "PS2001", f"{tacc(it_t, 'name')}.__aiter__ is not a method")
         itn = self._temp("ait")
         tset(self.locals, itn, iter_t)
         step_pre, step = self._awaited_dunder(itn, "__anext__", [], stmt)
@@ -653,28 +660,28 @@ class StmtBMixin:
             out.append(_assign(target, _zero(elem, span), span))
         out.append(
             _ir.while_stmt(
-                    dict_to_node(_not_bool(flag, span)),
-                    [
-                        dict_to_node(
-                            _ir.try_stmt(
-                                    [
-                                        *[dict_to_node(pre) for pre in step_pre],
-                                        dict_to_node(_assign(target, step, span)),
-                                    ],
-                                    [
-                                        _ir.Handler(
-                                            ["StopAsyncIteration"],
-                                            [44],
-                                            [dict_to_node(_assign(flag, _const_bool(True, span), span))],
-                                        )
-                                    ],
-                                    _mk_span_of(span),
+                dict_to_node(_not_bool(flag, span)),
+                [
+                    dict_to_node(
+                        _ir.try_stmt(
+                            [
+                                *[dict_to_node(pre) for pre in step_pre],
+                                dict_to_node(_assign(target, step, span)),
+                            ],
+                            [
+                                _ir.Handler(
+                                    ["StopAsyncIteration"],
+                                    [44],
+                                    [dict_to_node(_assign(flag, _const_bool(True, span), span))],
                                 )
-                        ),
-                        *_body_nodes(body),
-                    ],
-                    _mk_span_of(span),
-                )
+                            ],
+                            _mk_span_of(span),
+                        )
+                    ),
+                    *_body_nodes(body),
+                ],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -930,11 +937,11 @@ class StmtBMixin:
                 node = _raise_node(resolved, span, message, code=tacc(info, "exc_code"))
                 payload = self._exc_payload(resolved, info, stmt, span)
                 if payload is not None:
-                    tset(node, 'payload', payload)
+                    tset(node, "payload", payload)
         if stmt.cause is not None:
             cause_node = stmt.cause
             if isinstance(cause_node, ast.Name) and _maybe_type_kind(self.locals.get(cause_node.id, {})) == "exc":
-                tset(node, 'cause', _ir.name_expr(cause_node.id, dict_to_type({"kind": "exc"}), _mk_span_of(span)))
+                tset(node, "cause", _ir.name_expr(cause_node.id, dict_to_type({"kind": "exc"}), _mk_span_of(span)))
             elif not (isinstance(cause_node, ast.Constant) and cause_node.value is None):
                 cexc = cause_node
                 if isinstance(cause_node, ast.Call):
@@ -942,13 +949,13 @@ class StmtBMixin:
                 if not isinstance(cexc, ast.Name):
                     self.fail(cause_node, "PS2002", "raise-from needs an exception or None")
                 if cexc.id in EXCEPTIONS:
-                    tset(node, 'cause', _excmake_node(cexc.id, span, cmessage))
+                    tset(node, "cause", _excmake_node(cexc.id, span, cmessage))
                 else:
                     cresolved = self.class_aliases.get(cexc.id, cexc.id)
                     cinfo = self.classes.get(cresolved)
                     if cinfo is None or not tget(cinfo, "exception"):
                         self.fail(cause_node, "PS2002", "raise-from needs an exception or None")
-                    tset(node, 'cause', _excmake_node(cresolved, span, cmessage, code=tacc(cinfo, "exc_code")))
+                    tset(node, "cause", _excmake_node(cresolved, span, cmessage, code=tacc(cinfo, "exc_code")))
         return node
 
     def _exc_payload(
@@ -973,7 +980,7 @@ class StmtBMixin:
                 # CPython's `C()` needs no arguments.
                 return self._exc_instance(resolved, span)
             params = [param for param in init[0] if tacc(param, "name") != "self"]
-            if any(not thas(param, 'default') for param in params):
+            if any(not thas(param, "default") for param in params):
                 self.fail(stmt, "PS1003", f"{resolved}() expects {len(params)} argument(s)")
             return self._exc_instance(resolved, span)
         if init is None:
@@ -1113,7 +1120,11 @@ class StmtBMixin:
         if len(super_calls) != 1:
             return None
         super_call = super_calls[0]
-        params = [tacc(param, "name") for param in tget(tacc(info, "methods"), "__init__", ([], None))[0] if tacc(param, "name") != "self"]
+        params = [
+            tacc(param, "name")
+            for param in tget(tacc(info, "methods"), "__init__", ([], None))[0]
+            if tacc(param, "name") != "self"
+        ]
         if len(params) != len(args):
             return None
         # This level's parameters bind to the arguments it was called with;
@@ -1137,7 +1148,11 @@ class StmtBMixin:
             if name in EXCEPTIONS:
                 return None
             candidate = self.classes.get(name)
-            if candidate is not None and tget(candidate, "exception") and thas(tget(candidate, "methods", {}), "__init__"):
+            if (
+                candidate is not None
+                and tget(candidate, "exception")
+                and thas(tget(candidate, "methods", {}), "__init__")
+            ):
                 return name, candidate
         return None
 
@@ -1151,7 +1166,7 @@ class StmtBMixin:
             codes: list[int] = []
             if handler.type is not None:
                 names = _handler_names(self, handler.type)
-                if not thas(names, 'Exception'):
+                if not thas(names, "Exception"):
                     for name in names:
                         codes.extend(self._exception_codes(name, handler.type))
             bind = handler.name
@@ -1163,7 +1178,7 @@ class StmtBMixin:
                 bound_class = self._bound_exc_class(names)
                 exc_type: dict[str, Any] = {"kind": "exc"}
                 if bound_class is not None:
-                    tset(exc_type, 'name', bound_class)
+                    tset(exc_type, "name", bound_class)
                 if prior is not None and _maybe_type_kind(prior) != "exc":
                     self.fail(handler, "PS1205", f"{bind} is {_show(prior)}, and except-as binds an exception")
                 # The binding takes the handler's own class: two handlers
@@ -1212,14 +1227,14 @@ class StmtBMixin:
         else:
             finalbody = None
         node = _ir.try_stmt(
-                _body_nodes(body),
-                handlers,
-                _mk_span_of(span),
-                None if orelse is None else [dict_to_node(item) for item in orelse],
-                None if finalbody is None else [dict_to_node(item) for item in finalbody],
-                brk_s,
-                cont_s,
-            )
+            _body_nodes(body),
+            handlers,
+            _mk_span_of(span),
+            None if orelse is None else [dict_to_node(item) for item in orelse],
+            None if finalbody is None else [dict_to_node(item) for item in finalbody],
+            brk_s,
+            cont_s,
+        )
         return node
 
     def _with(self, stmt: ast.With, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1244,10 +1259,10 @@ class StmtBMixin:
                 self.fail(ctx, "PS2002", "suppress takes one lowered exception")
             return [
                 _ir.try_stmt(
-                        _body_nodes(self._body(list(stmt.body))),
-                        [_ir.Handler([ctx.args[0].id], None, [])],
-                        _mk_span_of(span),
-                    )
+                    _body_nodes(self._body(list(stmt.body))),
+                    [_ir.Handler([ctx.args[0].id], None, [])],
+                    _mk_span_of(span),
+                )
             ]
         if self._is_mod(ctx, "contextlib", "nullcontext"):
             if item.optional_vars is not None:
@@ -1267,7 +1282,9 @@ class StmtBMixin:
             return self._with_socket(stmt, item, ctx_v, span)
         if _node_type_kind(ctx_v) == "class" and tget(tacc(ctx_v, "type"), "name") in {"Lock", "Semaphore"}:
             return self._with_lock(stmt, item, ctx_v, span)
-        if _node_type_kind(ctx_v) == "class" and thas(tget(self.classes.get(tget(tacc(ctx_v, "type"), "name"), {}), "methods", {}), "__enter__"):
+        if _node_type_kind(ctx_v) == "class" and thas(
+            tget(self.classes.get(tget(tacc(ctx_v, "type"), "name"), {}), "methods", {}), "__enter__"
+        ):
             return self._with_cm(stmt, item, ctx_v, span)
         if item.optional_vars is not None:
             self.fail(stmt, "PS1206", "with-as is not lowered")
@@ -1371,11 +1388,11 @@ class StmtBMixin:
                     _assign(
                         target,
                         _ir.subscript(
-                                dict_to_node(_name(seq, tacc(iterable, "type"), span)),
-                                dict_to_node(_name(idx, int_t, span)),
-                                dict_to_type(elem),
-                                _mk_span_of(span),
-                            ),
+                            dict_to_node(_name(seq, tacc(iterable, "type"), span)),
+                            dict_to_node(_name(idx, int_t, span)),
+                            dict_to_type(elem),
+                            _mk_span_of(span),
+                        ),
                         span,
                     ),
                     *body,
@@ -1500,29 +1517,32 @@ class StmtBMixin:
                 _assign(kslot, key, tacc(key, "span")),
                 _assign(vslot, elt, tacc(elt, "span")),
                 _ir.setitem_stmt(
-                        dict_to_node(_name(self.comp_dest, typ, tacc(elt, "span"))),
-                        dict_to_node(_name(kslot, tacc(key, "type"), tacc(elt, "span"))),
-                        dict_to_node(_name(vslot, elem, tacc(elt, "span"))),
-                        _mk_span_of(tacc(elt, "span")),
-                    ),
+                    dict_to_node(_name(self.comp_dest, typ, tacc(elt, "span"))),
+                    dict_to_node(_name(kslot, tacc(key, "type"), tacc(elt, "span"))),
+                    dict_to_node(_name(vslot, elem, tacc(elt, "span"))),
+                    _mk_span_of(tacc(elt, "span")),
+                ),
             ]
         elif self.comp_kind == "set":
-            kept = [*inner, *self._set_insert_stmts(_name(self.comp_dest, typ, tacc(elt, "span")), typ, elt, tacc(elt, "span"))]
+            kept = [
+                *inner,
+                *self._set_insert_stmts(_name(self.comp_dest, typ, tacc(elt, "span")), typ, elt, tacc(elt, "span")),
+            ]
         else:
             slot = self._temp("elt")
             tset(self.locals, slot, elem)
             push = _ir.expr_stmt(
-                    _ir.call(
-                        _ir.module_callee("builtins", "list.append"),
-                        _body_nodes([_name(self.comp_dest, typ, tacc(elt, "span")), _name(slot, elem, tacc(elt, "span"))]),
-                        dict_to_type({"kind": "none"}),
-                        _mk_span_of(tacc(elt, "span")),
-                        "ps_list_push",
-                        "",
-                        -1,
-                    ),
+                _ir.call(
+                    _ir.module_callee("builtins", "list.append"),
+                    _body_nodes([_name(self.comp_dest, typ, tacc(elt, "span")), _name(slot, elem, tacc(elt, "span"))]),
+                    dict_to_type({"kind": "none"}),
                     _mk_span_of(tacc(elt, "span")),
-                )
+                    "ps_list_push",
+                    "",
+                    -1,
+                ),
+                _mk_span_of(tacc(elt, "span")),
+            )
             kept = [*inner, _assign(slot, elt, tacc(elt, "span")), push]
         for cond in reversed(self.comp_ifs):
             saved_cond = self.prelude
@@ -1615,14 +1635,14 @@ class StmtBMixin:
             if value is not None:
                 stmts += [
                     _ir.setattr_stmt(
-                            dict_to_node(_name(temp, typ, span)),
-                            "_tag",
-                            dict_to_node(_const_bool(True, span)),
-                            _mk_span_of(span),
-                        ),
+                        dict_to_node(_name(temp, typ, span)),
+                        "_tag",
+                        dict_to_node(_const_bool(True, span)),
+                        _mk_span_of(span),
+                    ),
                     _ir.setattr_stmt(
-                            dict_to_node(_name(temp, typ, span)), "_val", dict_to_node(value), _mk_span_of(span)
-                        ),
+                        dict_to_node(_name(temp, typ, span)), "_val", dict_to_node(value), _mk_span_of(span)
+                    ),
                 ]
             return temp, stmts
 
@@ -1673,20 +1693,16 @@ class StmtBMixin:
         ]
         out.append(
             _ir.try_stmt(
-                    [
-                        *dict_to_list(et0_stmts),
-                        *dict_to_list(ev0_stmts),
-                        *dict_to_list(tb0_stmts),
-                        *dict_to_list(body),
-                        dict_to_node(_expr_wrap(clean_exit, span)),
-                    ],
-                    [
-                        _ir.Handler(
-                            ["Exception"], None, [dict_to_node(item) for item in handler_body], exc_slot, exc_slot
-                        )
-                    ],
-                    _mk_span_of(span),
-                )
+                [
+                    *dict_to_list(et0_stmts),
+                    *dict_to_list(ev0_stmts),
+                    *dict_to_list(tb0_stmts),
+                    *dict_to_list(body),
+                    dict_to_node(_expr_wrap(clean_exit, span)),
+                ],
+                [_ir.Handler(["Exception"], None, [dict_to_node(item) for item in handler_body], exc_slot, exc_slot)],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -1697,7 +1713,9 @@ class StmtBMixin:
             stmt = ast.copy_location(ast.AsyncWith(items=[stmt.items[0]], body=[inner]), stmt)
         item = stmt.items[0]
         ctx_v = self._expr(item.context_expr)
-        if _node_type_kind(ctx_v) == "class" and thas(tget(self.classes.get(tget(tacc(ctx_v, "type"), "name"), {}), "methods", {}), "__aenter__"):
+        if _node_type_kind(ctx_v) == "class" and thas(
+            tget(self.classes.get(tget(tacc(ctx_v, "type"), "name"), {}), "methods", {}), "__aenter__"
+        ):
             return self._async_with_cm(stmt, item, ctx_v, span)
         name = tget(tacc(ctx_v, "type"), "name", "")
         if name in {"AsyncLock", "AsyncSemaphore"}:
@@ -1824,11 +1842,11 @@ class StmtBMixin:
         rel = self._stmt(method_expr("release"))
         out.append(
             _ir.try_stmt(
-                    _body_nodes(self._body(list(stmt.body))),
-                    [],
-                    _mk_span_of(span),
-                    finalbody=dict_to_list(rel),
-                )
+                _body_nodes(self._body(list(stmt.body))),
+                [],
+                _mk_span_of(span),
+                finalbody=dict_to_list(rel),
+            )
         )
         return out
 
@@ -1882,11 +1900,11 @@ class StmtBMixin:
         rel = self._stmt(release_call)
         out.append(
             _ir.try_stmt(
-                    dict_to_list(body),
-                    [],
-                    _mk_span_of(span),
-                    finalbody=dict_to_list(rel),
-                )
+                dict_to_list(body),
+                [],
+                _mk_span_of(span),
+                finalbody=dict_to_list(rel),
+            )
         )
         return out
 
@@ -1938,25 +1956,25 @@ class StmtBMixin:
             _raise_node("Exception", span, reraise=True, excslot=slot),
         ]
         inner = _ir.try_stmt(
-                dict_to_list(body),
-                [
-                    _ir.Handler(
-                        ["CancelledError"],
-                        [tacc(RESERVED_EXCEPTIONS, "CancelledError")],
-                        dict_to_list(handler_body),
-                        excslot=slot,
-                    )
-                ],
-                _mk_span_of(span),
-            )
+            dict_to_list(body),
+            [
+                _ir.Handler(
+                    ["CancelledError"],
+                    [tacc(RESERVED_EXCEPTIONS, "CancelledError")],
+                    dict_to_list(handler_body),
+                    excslot=slot,
+                )
+            ],
+            _mk_span_of(span),
+        )
         out: list[dict[str, Any]] = [_assign(mgr, ctx_v, span), _expr_wrap(enter, span)]
         out.append(
             _ir.try_stmt(
-                    [dict_to_node(inner)],
-                    [],
-                    _mk_span_of(span),
-                    finalbody=[dict_to_node(_expr_wrap(leave, span))],
-                )
+                [dict_to_node(inner)],
+                [],
+                _mk_span_of(span),
+                finalbody=[dict_to_node(_expr_wrap(leave, span))],
+            )
         )
         return out
 
@@ -2442,9 +2460,9 @@ class StmtBMixin:
         enter_sig = tget(tacc(info, "methods"), "__aenter__")
         if enter_sig is None or tget(tget(info, "method_kind", {}), "__aenter__", "method") != "method":
             self.fail(stmt, "PS2001", f"{class_name}.__aenter__ is not a method")
-        if not str(tget(exit_sig[1], "name", "")).startswith("coro.") or not str(tget(enter_sig[1], "name", "")).startswith(
-            "coro."
-        ):
+        if not str(tget(exit_sig[1], "name", "")).startswith("coro.") or not str(
+            tget(enter_sig[1], "name", "")
+        ).startswith("coro."):
             self.fail(stmt, "PS2001", f"{class_name}.__aenter__ and {class_name}.__aexit__ are async def")
         params = exit_sig[0]
         if len(params) != 4:
@@ -2475,14 +2493,14 @@ class StmtBMixin:
             if value is not None:
                 stmts += [
                     _ir.setattr_stmt(
-                            dict_to_node(_name(temp, typ, span)),
-                            "_tag",
-                            dict_to_node(_const_bool(True, span)),
-                            _mk_span_of(span),
-                        ),
+                        dict_to_node(_name(temp, typ, span)),
+                        "_tag",
+                        dict_to_node(_const_bool(True, span)),
+                        _mk_span_of(span),
+                    ),
                     _ir.setattr_stmt(
-                            dict_to_node(_name(temp, typ, span)), "_val", dict_to_node(value), _mk_span_of(span)
-                        ),
+                        dict_to_node(_name(temp, typ, span)), "_val", dict_to_node(value), _mk_span_of(span)
+                    ),
                 ]
             return temp, stmts
 
@@ -2525,21 +2543,17 @@ class StmtBMixin:
         ]
         out.append(
             _ir.try_stmt(
-                    [
-                        *dict_to_list(et0_stmts),
-                        *dict_to_list(ev0_stmts),
-                        *dict_to_list(tb0_stmts),
-                        *dict_to_list(body),
-                        *dict_to_list(clean_pre),
-                        dict_to_node(_expr_wrap(clean_exit, span)),
-                    ],
-                    [
-                        _ir.Handler(
-                            ["Exception"], None, [dict_to_node(item) for item in handler_body], exc_slot, exc_slot
-                        )
-                    ],
-                    _mk_span_of(span),
-                )
+                [
+                    *dict_to_list(et0_stmts),
+                    *dict_to_list(ev0_stmts),
+                    *dict_to_list(tb0_stmts),
+                    *dict_to_list(body),
+                    *dict_to_list(clean_pre),
+                    dict_to_node(_expr_wrap(clean_exit, span)),
+                ],
+                [_ir.Handler(["Exception"], None, [dict_to_node(item) for item in handler_body], exc_slot, exc_slot)],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -2553,23 +2567,25 @@ class StmtBMixin:
             self.fail(item.optional_vars, "PS2002", f"{target} is already bound")
         tset(self.locals, target, tacc(opened, "type"))
         close = _expr_wrap(
-            self._abi_call("io", "close", [_name(target, tacc(opened, "type"), span)], {"kind": "none"}, "ps_io_close", span),
+            self._abi_call(
+                "io", "close", [_name(target, tacc(opened, "type"), span)], {"kind": "none"}, "ps_io_close", span
+            ),
             span,
         )
         body = self._inject_close(self._body(list(stmt.body)), close)
         return [
             _assign(target, opened, span),
             _ir.try_stmt(
-                    [*dict_to_list(body), dict_to_node(close)],
-                    [
-                        _ir.Handler(
-                            ["Exception"],
-                            None,
-                            [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
-                        )
-                    ],
-                    _mk_span_of(span),
-                ),
+                [*dict_to_list(body), dict_to_node(close)],
+                [
+                    _ir.Handler(
+                        ["Exception"],
+                        None,
+                        [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
+                    )
+                ],
+                _mk_span_of(span),
+            ),
         ]
 
     def _with_io(
@@ -2603,16 +2619,16 @@ class StmtBMixin:
         body = self._inject_close(self._body(list(stmt.body)), close)
         out.append(
             _ir.try_stmt(
-                    [*dict_to_list(body), dict_to_node(close)],
-                    [
-                        _ir.Handler(
-                            ["Exception"],
-                            None,
-                            [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
-                        )
-                    ],
-                    _mk_span_of(span),
-                )
+                [*dict_to_list(body), dict_to_node(close)],
+                [
+                    _ir.Handler(
+                        ["Exception"],
+                        None,
+                        [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
+                    )
+                ],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -2640,16 +2656,16 @@ class StmtBMixin:
         body = self._inject_close(self._body(list(stmt.body)), close)
         out.append(
             _ir.try_stmt(
-                    [*dict_to_list(body), dict_to_node(close)],
-                    [
-                        _ir.Handler(
-                            ["Exception"],
-                            None,
-                            [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
-                        )
-                    ],
-                    _mk_span_of(span),
-                )
+                [*dict_to_list(body), dict_to_node(close)],
+                [
+                    _ir.Handler(
+                        ["Exception"],
+                        None,
+                        [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
+                    )
+                ],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -2679,16 +2695,16 @@ class StmtBMixin:
         body = self._inject_close(self._body(list(stmt.body)), close)
         out.append(
             _ir.try_stmt(
-                    [*dict_to_list(body), dict_to_node(close)],
-                    [
-                        _ir.Handler(
-                            ["Exception"],
-                            None,
-                            [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
-                        )
-                    ],
-                    _mk_span_of(span),
-                )
+                [*dict_to_list(body), dict_to_node(close)],
+                [
+                    _ir.Handler(
+                        ["Exception"],
+                        None,
+                        [dict_to_node(close), dict_to_node(_raise_node("Exception", span, reraise=True))],
+                    )
+                ],
+                _mk_span_of(span),
+            )
         )
         return out
 
@@ -2807,11 +2823,11 @@ class StmtBMixin:
         for seq, source, elem in zip(seqs, sources, elems, strict=True):
             values.append(
                 _ir.subscript(
-                        dict_to_node(_name(seq, tacc(source, "type"), span)),
-                        dict_to_node(_name(idx, int_t, span)),
-                        dict_to_type(elem),
-                        _mk_span_of(span),
-                    )
+                    dict_to_node(_name(seq, tacc(source, "type"), span)),
+                    dict_to_node(_name(idx, int_t, span)),
+                    dict_to_type(elem),
+                    _mk_span_of(span),
+                )
             )
         if unpack:
             bind = self._for_unpack(stmt, fields, values, span)
@@ -2858,7 +2874,8 @@ class StmtBMixin:
             # The lengths read the pinned sources, so nothing re-evaluates,
             # and the flag rides as a value so a computed bool works.
             len_elems = [
-                _len_call(_name(seq, tacc(source, "type"), span), span) for seq, source in zip(seqs, sources, strict=True)
+                _len_call(_name(seq, tacc(source, "type"), span), span)
+                for seq, source in zip(seqs, sources, strict=True)
             ]
             lens = {"kind": "list", "elems": len_elems, "type": {"kind": "list", "elem": int_t}, "span": span}
             verify = self._abi_call(

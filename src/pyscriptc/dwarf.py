@@ -229,8 +229,12 @@ class DwarfEmitter:
 
     def render(self) -> list[str]:
         """The module-tail lines: named metadata and every record in order."""
-        tset(self._records, _CU, f"distinct !DICompileUnit(language: DW_LANG_Python, file: !{self.primary_file}, "
-            'producer: "pyscriptc", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)')
+        tset(
+            self._records,
+            _CU,
+            f"distinct !DICompileUnit(language: DW_LANG_Python, file: !{self.primary_file}, "
+            'producer: "pyscriptc", isOptimized: false, runtimeVersion: 0, emissionKind: FullDebug)',
+        )
         lines = [
             "",
             "!llvm.module.flags = !{!0, !1}",

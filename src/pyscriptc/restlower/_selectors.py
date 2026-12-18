@@ -18,7 +18,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _class
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc
 
 _SELECTOR = _class("DefaultSelector")
 _KEY = _class("SelectorKey")

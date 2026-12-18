@@ -27,7 +27,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tget
 
 # The handler-registration and process-signal forms the subset refuses.
 # The message names the boundary: the constants lower, the handler table does

@@ -77,25 +77,25 @@ def parse_descriptor(text: str, *, path: Path) -> DelegateDescriptor:
         data: dict[str, Any] = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise _err("PS4306", f"delegate descriptor {path} is not valid TOML: {exc}") from exc
-    header = tget(data, 'delegate')
+    header = tget(data, "delegate")
     if not isinstance(header, dict):
         raise _err("PS4306", f"delegate descriptor {path} has no [delegate] table")
     unknown = set(header) - {"schema", "name", "kind"}
     if unknown:
         raise _err("PS4306", f"delegate descriptor {path}: unknown [delegate] key {sorted(unknown)[0]}")
-    if tget(header, 'schema') != SUPPORTED_DELEGATE_SCHEMA:
+    if tget(header, "schema") != SUPPORTED_DELEGATE_SCHEMA:
         raise _err("PS4306", f"delegate descriptor {path} pins unsupported schema {tget(header, 'schema')!r}")
-    name = tget(header, 'name')
-    kind = tget(header, 'kind')
+    name = tget(header, "name")
+    kind = tget(header, "kind")
     if not isinstance(name, str) or not re.fullmatch(r"[a-z][a-z0-9_-]*", name):
         raise _err("PS4306", f"delegate descriptor {path}: [delegate].name must be a lowercase identifier")
     if kind not in _KINDS:
         raise _err("PS4306", f"delegate descriptor {path}: [delegate].kind must be one of {sorted(_KINDS)}")
-    gate = tget(data, 'gate', {})
+    gate = tget(data, "gate", {})
     if not isinstance(gate, dict) or set(gate) - {"skip"}:
         raise _err("PS4306", f"delegate descriptor {path}: [gate] accepts only skip")
-    compile_table = tget(data, 'compile', {})
-    run_table = tget(data, 'run', {})
+    compile_table = tget(data, "compile", {})
+    run_table = tget(data, "run", {})
     if not isinstance(compile_table, dict):
         raise _err("PS4306", f"delegate descriptor {path}: [compile] must be a table")
     if not isinstance(run_table, dict):
@@ -108,23 +108,23 @@ def parse_descriptor(text: str, *, path: Path) -> DelegateDescriptor:
         if unknown_keys:
             raise _err("PS4306", f"delegate descriptor {path}: unknown [{section}] key {unknown_keys[0]}")
     if kind == "compile":
-        if not isinstance(tget(compile_table, 'argv'), list):
+        if not isinstance(tget(compile_table, "argv"), list):
             raise _err("PS4306", f"delegate descriptor {path}: [compile].argv is required for a compile delegate")
-        if not isinstance(tget(run_table, 'argv'), list):
+        if not isinstance(tget(run_table, "argv"), list):
             raise _err("PS4306", f"delegate descriptor {path}: [run].argv is required for a compile delegate")
-    compile_argv = _argv(tget(compile_table, 'argv', []), path=path, section="compile")
-    run_argv = _argv(tget(run_table, 'argv', []), path=path, section="run")
-    suffix = tget(compile_table, 'artifact_suffix', "")
+    compile_argv = _argv(tget(compile_table, "argv", []), path=path, section="compile")
+    run_argv = _argv(tget(run_table, "argv", []), path=path, section="run")
+    suffix = tget(compile_table, "artifact_suffix", "")
     if not isinstance(suffix, str):
         raise _err("PS4306", f"delegate descriptor {path}: [compile].artifact_suffix must be a string")
-    pass_argv = tget(run_table, 'pass_argv', False)
+    pass_argv = tget(run_table, "pass_argv", False)
     if not isinstance(pass_argv, bool):
         raise _err("PS4306", f"delegate descriptor {path}: [run].pass_argv must be boolean")
     return DelegateDescriptor(
         name=name,
         kind=kind,
         path=path,
-        gate_skip=bool(tget(gate, 'skip', False)),
+        gate_skip=bool(tget(gate, "skip", False)),
         compile_argv=tuple(compile_argv),
         artifact_suffix=suffix,
         run_argv=tuple(run_argv),

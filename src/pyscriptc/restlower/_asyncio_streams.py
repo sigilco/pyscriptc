@@ -29,7 +29,6 @@ import ast
 from typing import Any
 
 from pyscriptc.coro import PRIM_MARKER, enabled
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -41,6 +40,7 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _type_kind,
 )
+from pyscriptc.tacc import tacc, tset
 
 # Both handles lower to the one record class: the pair halves differ by
 # the method surface, not by the type.
@@ -105,7 +105,7 @@ def _open_connection(
     if enabled() and lo._coro_current() is not None:
         pinned = _nm(record_slot, _STREAM, span)
         marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-        tset(marker, 'prim_op', "stream_connect")
+        tset(marker, "prim_op", "stream_connect")
         lo.prelude.append(_expr_stmt(marker, span))
     shared = _nm(record_slot, _STREAM, span)
     reader_slot = lo._temp("rd")
@@ -152,7 +152,7 @@ def _stream_read_marker(
         )
     )
     marker = _call_builtin(PRIM_MARKER, [pinned], _NONE, span)
-    tset(marker, 'prim_op', _READ_OP)
+    tset(marker, "prim_op", _READ_OP)
     lo.prelude.append(_expr_stmt(marker, span))
     if symbol == "ps_stream_readline":
         return lo._abi_call("asyncio", "StreamReader.readline", [pinned], _BYTES, symbol, span)

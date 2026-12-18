@@ -22,8 +22,8 @@ from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import IRError
 from pyscriptc.sigrec import sig_for
 from pyscriptc.stdlib_queue import MATH_FUNCTIONS
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 
 class StdlibMixin(EmitterBase):
@@ -38,7 +38,7 @@ class StdlibMixin(EmitterBase):
         None` type dict, which carries only `optional` and `elem`); its
         element is the dict's own `elem` key.
         """
-        if isinstance(typ, dict) and not thas(typ, 'kind'):
+        if isinstance(typ, dict) and not thas(typ, "kind"):
             return tget(typ, "elem", None)
         record: Any = dict_to_type(typ)
         return record.elem
@@ -54,7 +54,7 @@ class StdlibMixin(EmitterBase):
         The `T` record carries the bit as the `F_TOPT` flag word; the
         kind-less wrapper spells it as the `optional` key.
         """
-        if isinstance(typ, dict) and not thas(typ, 'kind'):
+        if isinstance(typ, dict) and not thas(typ, "kind"):
             return bool(tget(typ, "optional", False))
         record: Any = dict_to_type(typ)
         return bool(record.flags & F_TOPT)
@@ -648,7 +648,11 @@ class StdlibMixin(EmitterBase):
                 childptr = self._load("ptr", childptrslot)
                 childfields = self._json_model_fields(ftype0) or []
                 self._emit_json_constraint_checks(tacc(ftype0, "name"), childfields, childptr)
-            elif self._t_kind(ftype0) == "class" and tget(ftype0, "optional") and self._t_kind(tacc(ftype0, "elem")) == "class":
+            elif (
+                self._t_kind(ftype0) == "class"
+                and tget(ftype0, "optional")
+                and self._t_kind(tacc(ftype0, "elem")) == "class"
+            ):
                 # The optional nested composition: the child's constraints
                 # check only behind the tag - an absent value is the None
                 # the annotation allows. The payload is the child pointer.
@@ -719,7 +723,9 @@ class StdlibMixin(EmitterBase):
             gep = self.tmp()
             self.line(f"{gep} = getelementptr [{len(data) + 1} x i8], ptr {msym}, i64 0, i64 0")
             self._abi_decl("ps_raise_msg", "void", ["i32", "i64", "ptr"])
-            self.line(f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, "ValueError")}, i64 {len(data)}, ptr {gep}) noreturn")
+            self.line(
+                f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, 'ValueError')}, i64 {len(data)}, ptr {gep}) noreturn"
+            )
             self.line("unreachable")
             self.terminated = 1
         self.block(done)
@@ -739,9 +745,9 @@ class StdlibMixin(EmitterBase):
             return self._json_union_tables[name]
         record = self.class_index[name]
         arms = _items(record, "arms")
-        if not thas(self.globals, '%ps.json.unionarm = type { ptr, i64, ptr }'):
+        if not thas(self.globals, "%ps.json.unionarm = type { ptr, i64, ptr }"):
             self.globals.append("%ps.json.unionarm = type { ptr, i64, ptr }")
-        if not thas(self.globals, '%ps.json.union = type { ptr, i64, i32, ptr }'):
+        if not thas(self.globals, "%ps.json.union = type { ptr, i64, i32, ptr }"):
             self.globals.append("%ps.json.union = type { ptr, i64, i32, ptr }")
         n = self.json_n
         self.json_n += 1
@@ -804,9 +810,9 @@ class StdlibMixin(EmitterBase):
         kinds = {"int": 1, "bool": 2, "str": 3, "float": 6}
         record = self.class_index[name]
         fields = _items(record, "fields")
-        if not thas(self.globals, '%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }'):
+        if not thas(self.globals, "%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }"):
             self.globals.append("%ps.json.field = type { ptr, i64, i32, i32, i64, i32, i32 }")
-        if not thas(self.globals, '%ps.json.model = type { ptr, i32, i32, i64 }'):
+        if not thas(self.globals, "%ps.json.model = type { ptr, i32, i32, i64 }"):
             self.globals.append("%ps.json.model = type { ptr, i32, i32, i64 }")
         # The table number is allocated up front: a nested model recurses
         # inside the field loop, and the child's emission must not collide
@@ -1056,7 +1062,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.json.{self.json_n}"
         self.json_n += 1
-        if not thas(self.globals, '%ps.json.ty = type { i32, i32 }'):
+        if not thas(self.globals, "%ps.json.ty = type { i32, i32 }"):
             self.globals.append("%ps.json.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.json.ty] [{typed}]")
         return symbol, root
@@ -1137,7 +1143,7 @@ class StdlibMixin(EmitterBase):
         typed = ", ".join(parts)
         symbol = f"@ps.copy.{self.copy_n}"
         self.copy_n += 1
-        if not thas(self.globals, '%ps.copy.ty = type { i32, i32 }'):
+        if not thas(self.globals, "%ps.copy.ty = type { i32, i32 }"):
             self.globals.append("%ps.copy.ty = type { i32, i32 }")
         self.globals.append(f"{symbol} = private constant [{len(entries)} x %ps.copy.ty] [{typed}]")
         return symbol, root

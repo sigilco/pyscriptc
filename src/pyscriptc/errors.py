@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from typing import Any
+
 from pyscriptc.tacc import tacc
 
 
@@ -65,12 +66,12 @@ def span_of(node: Any, filename: str) -> dict[str, Any]:
 
 
 def format_diagnostic(diag: dict[str, Any], source: str | None = None) -> str:
-    span: dict[str, Any] = tacc(diag, 'span')
-    file_name: str = tacc(span, 'file')
-    line_no: int = tacc(span, 'line')
-    col: int = tacc(span, 'col')
-    code: str = tacc(diag, 'code')
-    message: str = tacc(diag, 'message')
+    span: dict[str, Any] = tacc(diag, "span")
+    file_name: str = tacc(span, "file")
+    line_no: int = tacc(span, "line")
+    col: int = tacc(span, "col")
+    code: str = tacc(diag, "code")
+    message: str = tacc(diag, "message")
     header: str = f"{file_name}:{line_no}:{col}: {code}: {message}"
     if source is None:
         return header

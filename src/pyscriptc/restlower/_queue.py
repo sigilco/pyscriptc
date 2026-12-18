@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 from pyscriptc.restlower._shared import (
     _binary,
@@ -35,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, thas
 
 # kind rides to ps_queue_new: 0 Queue, 1 LifoQueue, 2 SimpleQueue.
 _KINDS = {"Queue": 0, "LifoQueue": 1, "SimpleQueue": 2}
@@ -110,7 +110,7 @@ def _queue_call(
         maxsize = _const_number(lo, node.args[0], f"queue.{attr} maxsize")
     if maxsize < 0:
         lo.fail(node, "PS1003", f"queue.{attr} maxsize is a non-negative int")
-    if expect is None or _type_name(expect) != "Queue" or not thas(expect, 'elem'):
+    if expect is None or _type_name(expect) != "Queue" or not thas(expect, "elem"):
         lo.fail(node, "PS1001", f"queue.{attr}() needs a queue annotation")
     elem = tacc(expect, "elem")
     if _type_kind(elem) == "bool":
@@ -237,6 +237,6 @@ def _get_call(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[str,
         lo.fail(node, "PS1003", "'block' must be true when a timeout is given")
     wait = _const_int(0, span) if not block else _timeout_nanos(lo, timeout, span)
     typ = _node_type(receiver)
-    if not thas(typ, 'elem'):
+    if not thas(typ, "elem"):
         lo.fail(node, "PS2002", "this queue has no element type")
     return lo._abi_call("queue", "get", [receiver, wait], tacc(typ, "elem"), "ps_queue_get", span)

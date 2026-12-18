@@ -13,7 +13,6 @@ import ast
 from typing import Any, NoReturn
 
 from pyscriptc.ir import types_equal
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.lower._core import (
     Fence,
     _has_typevar,
@@ -25,6 +24,7 @@ from pyscriptc.lower._core import (
     _type_kind,
     _type_rt,
 )
+from pyscriptc.tacc import tacc, tget, tset
 
 
 class TypeInferMixin:
@@ -657,8 +657,8 @@ class TypeInferMixin:
         # The peek's Namespace layout is the registered one. The real
         # `add_argument` lowering overwrites it with the same records, so
         # the two agree; the peek never runs the real handler.
-        tset(info, 'fields', fields)
-        tset(info, 'own_fields', fields)
+        tset(info, "fields", fields)
+        tset(info, "own_fields", fields)
         return fields
 
     def _pin_call_site_params(
@@ -900,7 +900,9 @@ class TypeInferMixin:
                         if isinstance(item, ast.For) and isinstance(item.target, ast.Name):
                             iter_typ = self._infer_type_of(item.iter)
                             if iter_typ is not None and _maybe_type_kind(iter_typ) in {"list", "dict"}:
-                                elem = tacc(iter_typ, "elem") if _type_kind(iter_typ) == "list" else tacc(iter_typ, "key")
+                                elem = (
+                                    tacc(iter_typ, "elem") if _type_kind(iter_typ) == "list" else tacc(iter_typ, "key")
+                                )
                                 _bind(item.target.id, elem)
                         _visit(item.body)
                         _visit(item.orelse)

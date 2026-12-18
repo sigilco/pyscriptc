@@ -169,16 +169,16 @@ def verdict_row(verdict: Verdict) -> dict[str, Any]:
     """
 
     row: dict[str, Any] = {}
-    tset(row, 'name', verdict.name)
-    tset(row, 'kind', verdict.kind)
-    tset(row, 'lane', verdict.lane)
-    tset(row, 'ladder', verdict.ladder)
-    tset(row, 'requiresLibpython', verdict.requires_libpython)
-    tset(row, 'reason', verdict.reason)
-    tset(row, 'distribution', verdict.distribution)
-    tset(row, 'pack', verdict.pack)
-    tset(row, 'source', verdict.source)
-    tset(row, 'sites', verdict.sites)
+    tset(row, "name", verdict.name)
+    tset(row, "kind", verdict.kind)
+    tset(row, "lane", verdict.lane)
+    tset(row, "ladder", verdict.ladder)
+    tset(row, "requiresLibpython", verdict.requires_libpython)
+    tset(row, "reason", verdict.reason)
+    tset(row, "distribution", verdict.distribution)
+    tset(row, "pack", verdict.pack)
+    tset(row, "source", verdict.source)
+    tset(row, "sites", verdict.sites)
     return row
 
 
@@ -187,7 +187,7 @@ def native_packages() -> tuple[dict[str, Any], ...]:
     """The known native-backed distributions, from the data file."""
 
     payload: dict[str, Any] = json.loads(_DATA_FILE.read_text(encoding="utf-8"))
-    rows: list[dict[str, Any]] = tacc(payload, 'packages')
+    rows: list[dict[str, Any]] = tacc(payload, "packages")
     found: list[dict[str, Any]] = []
     for row in rows:
         found.append(row)
@@ -198,7 +198,7 @@ def native_packages() -> tuple[dict[str, Any], ...]:
 def _native_by_import() -> dict[str, dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     for package in native_packages():
-        names: list[str] = tacc(package, 'imports')
+        names: list[str] = tacc(package, "imports")
         for name in names:
             if name not in found:
                 tset(found, name, package)
@@ -209,7 +209,7 @@ def _native_by_import() -> dict[str, dict[str, Any]]:
 def _native_by_dist() -> dict[str, dict[str, Any]]:
     found: dict[str, dict[str, Any]] = {}
     for package in native_packages():
-        dist: str = tacc(package, 'dist')
+        dist: str = tacc(package, "dist")
         found[dist.lower().replace("_", "-")] = package
     return found
 
@@ -219,8 +219,8 @@ def curated_packs() -> dict[str, str]:
 
     found: dict[str, str] = {}
     for name, package in _native_by_import().items():
-        if tacc(package, 'pack'):
-            tset(found, name, tacc(package, 'pack'))
+        if tacc(package, "pack"):
+            tset(found, name, tacc(package, "pack"))
     return found
 
 
@@ -266,7 +266,7 @@ def collect_imports(target: Path) -> list[dict[str, Any]]:
             elif isinstance(node, ast.ImportFrom):
                 name = _relative_name(node, package)
                 sites.append(_site(path, node, lines, name, node.level))
-    sites.sort(key=lambda site: (tacc(site, 'file'), tacc(site, 'line'), tacc(site, 'name')))
+    sites.sort(key=lambda site: (tacc(site, "file"), tacc(site, "line"), tacc(site, "name")))
     return sites
 
 
@@ -343,7 +343,7 @@ def _read_wheel_record(path: Path) -> list[str] | None:
             files.append(line.split(",", 1)[0])
         has_separator: bool = False
         for line in body.splitlines():
-            if thas(line, ','):
+            if thas(line, ","):
                 has_separator = True
         if not has_separator:
             return None
@@ -400,9 +400,9 @@ def _metadata_of_tree(root: Path) -> dict[str, Any]:
     """Read the metadata of an unpacked distribution directory."""
 
     found: dict[str, Any] = {}
-    tset(found, 'dist', "")
-    tset(found, 'root', root)
-    tset(found, 'native', False)
+    tset(found, "dist", "")
+    tset(found, "root", root)
+    tset(found, "native", False)
     if not root.is_dir():
         return found
     for meta in (root / "PKG-INFO", root / "METADATA"):
@@ -414,9 +414,9 @@ def _metadata_of_tree(root: Path) -> dict[str, Any]:
             continue
         for line in body.splitlines():
             if line.lower().startswith("name:"):
-                tset(found, 'dist', line.split(":", 1)[1].strip())
+                tset(found, "dist", line.split(":", 1)[1].strip())
                 break
-        tset(found, 'native', _tree_has_extension(root))
+        tset(found, "native", _tree_has_extension(root))
         return found
     return found
 
@@ -453,8 +453,8 @@ def _installed_distributions() -> dict[str, dict[str, Any]]:
             continue
         for entry in sorted(root.iterdir()):
             metadata = _metadata_of_tree(entry)
-            if tacc(metadata, 'dist'):
-                key = tacc(metadata, 'dist').lower().replace("_", "-").replace(" ", "-")
+            if tacc(metadata, "dist"):
+                key = tacc(metadata, "dist").lower().replace("_", "-").replace(" ", "-")
                 if key not in found:
                     tset(found, key, metadata)
         for dist_info in sorted(root.glob("*.dist-info")):
@@ -476,7 +476,7 @@ def _installed_distributions() -> dict[str, dict[str, Any]]:
             if wheel.is_file():
                 files = _read_wheel_record(wheel)
                 if files is not None and _wheel_is_native(files):
-                    tset(metadata, 'native', True)
+                    tset(metadata, "native", True)
     return found
 
 
@@ -493,13 +493,13 @@ def distribution_is_native(name: str) -> tuple[bool, str]:
     key = name.lower().replace("_", "-").replace(" ", "-")
     found = _installed_distributions()
     metadata = found.get(key)
-    if metadata is None and thas(key, '-') and key.rsplit("-", 1)[-1][0].isdigit():
+    if metadata is None and thas(key, "-") and key.rsplit("-", 1)[-1][0].isdigit():
         # A versioned lookup (`nativelib-1.0`) matches the distribution key
         # the site metadata built (`nativelib`).
         metadata = found.get(key.rsplit("-", 1)[0])
     if metadata is None:
         return False, "not installed in this interpreter"
-    flag: bool = tacc(metadata, 'native')
+    flag: bool = tacc(metadata, "native")
     native: bool = bool(flag)
     if native:
         return True, "the installed distribution carries a compiled extension"
@@ -643,18 +643,18 @@ def _classify_base(name: str, distribution: str = "") -> Verdict:
     if known is None and distribution:
         known = _native_by_dist().get(distribution.lower().replace("_", "-"))
     if known is not None:
-        pack: str = tacc(known, 'pack')
+        pack: str = tacc(known, "pack")
         if pack:
             return _verdict(
                 name,
                 KIND_CURATED,
                 LANE_PACK,
                 f"curated replacement pack {pack} covers this import",
-                tacc(known, 'dist'),
+                tacc(known, "dist"),
                 pack,
                 SOURCE_DATA,
             )
-        dist_name: str = tacc(known, 'dist')
+        dist_name: str = tacc(known, "dist")
         return _verdict(
             name,
             KIND_NATIVE,
@@ -720,7 +720,7 @@ def _fence_entries(target: Path, ffi: list[FfiManifest] | None = None) -> list[d
     try:
         from pyscriptc.coverage import build_report as coverage_report
 
-        return tacc(coverage_report(target, ffi=ffi), 'fences')
+        return tacc(coverage_report(target, ffi=ffi), "fences")
     except Exception:
         return []
 
@@ -728,7 +728,7 @@ def _fence_entries(target: Path, ffi: list[FfiManifest] | None = None) -> list[d
 def _fence_root(entry: dict[str, Any], roots: list[str]) -> str | None:
     """The import root a fence belongs to, or None when it belongs to no import."""
 
-    raw_family: str = tacc(entry, 'family')
+    raw_family: str = tacc(entry, "family")
     family = str(raw_family)
     if family.startswith("stdlib:"):
         parts_all: list[str] = family.split(":")
@@ -737,7 +737,7 @@ def _fence_root(entry: dict[str, Any], roots: list[str]) -> str | None:
         if root in roots:
             return root
         return None
-    raw_message: str = tacc(entry, 'message')
+    raw_message: str = tacc(entry, "message")
     message = str(raw_message)
     for candidate in roots:
         if re.search(rf"\b{re.escape(candidate)}\b", message):
@@ -756,11 +756,11 @@ def _capability_of(lane: str, codes: list[str], reflection: bool) -> str:
 
 
 def _capability_ladder(capability: dict[str, Any]) -> str:
-    routing: str = tacc(capability, 'routing')
+    routing: str = tacc(capability, "routing")
     if routing == CAP_ISLAND:
         return "island (requires libpython)"
     if routing == CAP_FENCED:
-        raw_codes: list[str] = tacc(capability, 'codes')
+        raw_codes: list[str] = tacc(capability, "codes")
         codes = ", ".join(raw_codes)
         return f"native: fences ({codes})" if codes else "native: fences"
     return "native"
@@ -801,8 +801,8 @@ def build_report(
     grouped: dict[str, Verdict] = {}
     root_name = _package_root(target)
     for site in sites:
-        name: str = tacc(site, 'name')
-        level: int = tacc(site, 'level')
+        name: str = tacc(site, "name")
+        level: int = tacc(site, "level")
         if level > 0 or not name or _top_level(name) == root_name:
             # A relative import stays inside the tree, so it compiles from source.
             verdict = _verdict(
@@ -846,13 +846,13 @@ def build_report(
         else:
             tset(grouped, key, verdict)
         site_row: dict[str, Any] = {}
-        site_file: str = tacc(site, 'file')
-        site_line: int = tacc(site, 'line')
-        site_statement: str = tacc(site, 'statement')
-        tset(site_row, 'file', site_file)
-        tset(site_row, 'line', site_line)
-        tset(site_row, 'statement', site_statement)
-        tset(site_row, 'import', name if name else "<package>")
+        site_file: str = tacc(site, "file")
+        site_line: int = tacc(site, "line")
+        site_statement: str = tacc(site, "statement")
+        tset(site_row, "file", site_file)
+        tset(site_row, "line", site_line)
+        tset(site_row, "statement", site_statement)
+        tset(site_row, "import", name if name else "<package>")
         verdict_sites: list[dict[str, Any]] = existing.sites
         verdict_sites.append(site_row)
 
@@ -864,7 +864,7 @@ def build_report(
     fences = _fence_entries(target, ffi)
     roots: list[str] = []
     for item in rows:
-        item_name: str = tacc(item, 'name')
+        item_name: str = tacc(item, "name")
         roots.append(item_name)
     attributed: dict[str, list[dict[str, Any]]] = {}
     for root in roots:
@@ -883,47 +883,47 @@ def build_report(
     island_statements = 0
     by_capability: dict[str, int] = {}
     for item in rows:
-        item_name: str = tacc(item, 'name')
-        item_lane: str = tacc(item, 'lane')
-        item_kind: str = tacc(item, 'kind')
-        item_ladder: str = tacc(item, 'ladder')
-        item_needs: bool = tacc(item, 'requiresLibpython')
-        item_sites: list[dict[str, Any]] = tacc(item, 'sites')
+        item_name: str = tacc(item, "name")
+        item_lane: str = tacc(item, "lane")
+        item_kind: str = tacc(item, "kind")
+        item_ladder: str = tacc(item, "ladder")
+        item_needs: bool = tacc(item, "requiresLibpython")
+        item_sites: list[dict[str, Any]] = tacc(item, "sites")
         empty_fences: list[dict[str, Any]] = []
         item_fences: list[dict[str, Any]] = attributed.get(item_name, empty_fences)
         code_set: dict[str, str] = {}
         for fence in item_fences:
-            code_text: str = tacc(fence, 'code')
+            code_text: str = tacc(fence, "code")
             tset(code_set, code_text, code_text)
         keys_list: list[str] = code_set.keys()
         codes: list[str] = sorted(keys_list)
         reflection: bool = item_needs
         for fence in item_fences:
-            message_text: str = tacc(fence, 'message')
+            message_text: str = tacc(fence, "message")
             if routes_to_island(str(message_text)):
                 reflection = True
         # A manifest-bound import lowers natively: it takes the native
         # rule, not the island answer of an `extern` lane with no manifest.
-        item_source: str = tacc(item, 'source')
+        item_source: str = tacc(item, "source")
         capability_lane = LANE_NATIVE if item_source == SOURCE_MANIFEST else item_lane
         routing = _capability_of(capability_lane, codes, reflection)
         mechanism_set: dict[str, str] = {}
         for fence in item_fences:
-            message_text: str = tacc(fence, 'message')
+            message_text: str = tacc(fence, "message")
             found_mechanism = mechanism_of(str(message_text))
             if found_mechanism is not None:
                 tset(mechanism_set, found_mechanism, found_mechanism)
         file_set: dict[str, str] = {}
         for fence in item_fences:
-            file_text: str = tacc(fence, 'file')
+            file_text: str = tacc(fence, "file")
             tset(file_set, file_text, file_text)
         capability_row: dict[str, Any] = {}
-        tset(capability_row, 'routing', routing)
-        tset(capability_row, 'codes', codes)
-        tset(capability_row, 'mechanisms', sorted(mechanism_set.keys()))
-        tset(capability_row, 'files', sorted(file_set.keys()))
-        tset(capability_row, 'requires', "libpython" if routing == CAP_ISLAND else "")
-        tset(item, 'capability', capability_row)
+        tset(capability_row, "routing", routing)
+        tset(capability_row, "codes", codes)
+        tset(capability_row, "mechanisms", sorted(mechanism_set.keys()))
+        tset(capability_row, "files", sorted(file_set.keys()))
+        tset(capability_row, "requires", "libpython" if routing == CAP_ISLAND else "")
+        tset(item, "capability", capability_row)
         tset(by_lane, item_lane, by_lane.get(item_lane, 0) + 1)
         tset(by_kind, item_kind, by_kind.get(item_kind, 0) + 1)
         answer: str = item_ladder
@@ -935,47 +935,47 @@ def build_report(
         tset(by_capability, routing, by_capability.get(routing, 0) + 1)
 
     summary: dict[str, Any] = {}
-    tset(summary, 'imports', len(rows))
-    tset(summary, 'statements', len(sites))
-    tset(summary, 'byLane', _sorted_counts(by_lane))
-    tset(summary, 'byKind', _sorted_counts(by_kind))
-    tset(summary, 'byLadder', _sorted_counts(by_ladder))
-    tset(summary, 'requiresLibpython', bool(island_imports))
-    tset(summary, 'islandImports', island_imports)
-    tset(summary, 'islandStatements', island_statements)
-    tset(summary, 'reach', round(island_statements / len(sites), 4) if sites else 0.0)
-    tset(summary, 'byCapability', _sorted_counts(by_capability))
+    tset(summary, "imports", len(rows))
+    tset(summary, "statements", len(sites))
+    tset(summary, "byLane", _sorted_counts(by_lane))
+    tset(summary, "byKind", _sorted_counts(by_kind))
+    tset(summary, "byLadder", _sorted_counts(by_ladder))
+    tset(summary, "requiresLibpython", bool(island_imports))
+    tset(summary, "islandImports", island_imports)
+    tset(summary, "islandStatements", island_statements)
+    tset(summary, "reach", round(island_statements / len(sites), 4) if sites else 0.0)
+    tset(summary, "byCapability", _sorted_counts(by_capability))
     report: dict[str, Any] = {}
-    tset(report, 'schemaVersion', SCHEMA_VERSION)
-    tset(report, 'target', str(target))
-    tset(report, 'summary', summary)
-    tset(report, 'imports', rows)
+    tset(report, "schemaVersion", SCHEMA_VERSION)
+    tset(report, "target", str(target))
+    tset(report, "summary", summary)
+    tset(report, "imports", rows)
     return report
 
 
 def render_text(report: dict[str, Any]) -> str:
     """The capability ladder, one line per import."""
 
-    summary: dict[str, Any] = tacc(report, 'summary')
-    caps: dict[str, int] = tacc(summary, 'byCapability')
+    summary: dict[str, Any] = tacc(report, "summary")
+    caps: dict[str, int] = tacc(summary, "byCapability")
     capability = ", ".join(f"{name} {caps[name]}" for name in (CAP_NATIVE, CAP_FENCED, CAP_ISLAND) if name in caps)
     if not capability:
         capability = "none"
-    target_name: str = tacc(report, 'target')
-    import_count: int = tacc(summary, 'imports')
-    statement_count: int = tacc(summary, 'statements')
-    island_used: bool = tacc(summary, 'requiresLibpython')
+    target_name: str = tacc(report, "target")
+    import_count: int = tacc(summary, "imports")
+    statement_count: int = tacc(summary, "statements")
+    island_used: bool = tacc(summary, "requiresLibpython")
     parts: list[str] = [
         f"{target_name}: {import_count} imports ({statement_count} statements) by capability {capability}",
         f"island: {'requires libpython' if island_used else 'not used'}",
     ]
-    report_imports: list[dict[str, Any]] = tacc(report, 'imports')
+    report_imports: list[dict[str, Any]] = tacc(report, "imports")
     for item in report_imports:
-        item_name: str = tacc(item, 'name')
-        item_kind: str = tacc(item, 'kind')
-        item_lane: str = tacc(item, 'lane')
-        item_reason: str = tacc(item, 'reason')
-        item_capability: dict[str, Any] = tacc(item, 'capability')
+        item_name: str = tacc(item, "name")
+        item_kind: str = tacc(item, "kind")
+        item_lane: str = tacc(item, "lane")
+        item_reason: str = tacc(item, "reason")
+        item_capability: dict[str, Any] = tacc(item, "capability")
         parts.append(f"  {item_name}: {_capability_ladder(item_capability)} [{item_kind}, lane {item_lane}]")
         parts.append(f"    {item_reason}")
     return "\n".join(parts)
@@ -985,10 +985,10 @@ def island_statements(report: dict[str, Any]) -> int:
     """Import statements that reach the island lane, from a report."""
 
     total: int = 0
-    report_imports: list[dict[str, Any]] = tacc(report, 'imports')
+    report_imports: list[dict[str, Any]] = tacc(report, "imports")
     for item in report_imports:
-        sites: list[dict[str, Any]] = tacc(item, 'sites')
-        needs: bool = tacc(item, 'requiresLibpython')
+        sites: list[dict[str, Any]] = tacc(item, "sites")
+        needs: bool = tacc(item, "requiresLibpython")
         if needs:
             total = total + len(sites)
     return total
@@ -997,8 +997,8 @@ def island_statements(report: dict[str, Any]) -> int:
 def island_reach(report: dict[str, Any]) -> float:
     """Island statements as a share of all import statements, rounded to 4 places."""
 
-    summary: dict[str, Any] = tacc(report, 'summary')
-    total: int = tacc(summary, 'statements')
+    summary: dict[str, Any] = tacc(report, "summary")
+    total: int = tacc(summary, "statements")
     if not total:
         return 0.0
     return round(island_statements(report) / total, 4)
@@ -1014,15 +1014,15 @@ def export_reach(report: dict[str, Any], path: Path) -> dict[str, Any]:
 
     initial_series: list[Any] = []
     payload: dict[str, Any] = {}
-    tset(payload, 'boxed_only_reach', initial_series)
-    tset(payload, 'unit', "share")
+    tset(payload, "boxed_only_reach", initial_series)
+    tset(payload, "unit", "share")
     if path.is_file():
         existing: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
         if not isinstance(existing, dict):
             raise ValueError(f"{path}: the reach file must hold a JSON object")
         payload = existing
-        tset(payload, 'unit', "share")
-    reach_series: list[Any] = tacc(payload, 'boxed_only_reach')
+        tset(payload, "unit", "share")
+    reach_series: list[Any] = tacc(payload, "boxed_only_reach")
     reach_series.append(island_reach(report))
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
@@ -1033,19 +1033,19 @@ def pack_candidates(report: dict[str, Any]) -> list[dict[str, Any]]:
     """The imports that a curated pack could replace, most used first."""
 
     found: list[dict[str, Any]] = []
-    report_imports: list[dict[str, Any]] = tacc(report, 'imports')
+    report_imports: list[dict[str, Any]] = tacc(report, "imports")
     for item in report_imports:
-        item_pack: str = tacc(item, 'pack')
+        item_pack: str = tacc(item, "pack")
         if not item_pack:
             continue
-        item_name: str = tacc(item, 'name')
-        item_distribution: str = tacc(item, 'distribution')
+        item_name: str = tacc(item, "name")
+        item_distribution: str = tacc(item, "distribution")
         row: dict[str, Any] = {}
-        tset(row, 'import', item_name)
-        tset(row, 'pack', item_pack)
-        tset(row, 'distribution', item_distribution)
-        row_sites: list[dict[str, Any]] = tacc(item, 'sites')
-        tset(row, 'statements', len(row_sites))
+        tset(row, "import", item_name)
+        tset(row, "pack", item_pack)
+        tset(row, "distribution", item_distribution)
+        row_sites: list[dict[str, Any]] = tacc(item, "sites")
+        tset(row, "statements", len(row_sites))
         found.append(row)
-    found.sort(key=lambda item: (-tacc(item, 'statements'), tacc(item, 'import')))
+    found.sort(key=lambda item: (-tacc(item, "statements"), tacc(item, "import")))
     return found

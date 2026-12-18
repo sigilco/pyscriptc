@@ -27,7 +27,7 @@ import ast
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 SERVICE_MODULE = "pyscriptc.service"
 
@@ -140,7 +140,7 @@ def _segments(pattern: str, node: ast.AST, filename: str) -> list[tuple[str, str
             if not name.isidentifier():
                 _fail(node, "PS2003", f"route parameter {raw!r} is not a valid name", filename)
             out.append(("param", name))
-        elif thas(raw, '{') or thas(raw, '}'):
+        elif thas(raw, "{") or thas(raw, "}"):
             _fail(node, "PS2003", f"route segment {raw!r} mixes literal and parameter text", filename)
         else:
             out.append(("lit", raw))
@@ -220,31 +220,34 @@ def _handler_info(
             or not isinstance(value, (int, float, str))
         ):
             _fail(
-                node_default, "PS2003", f"serve query parameter {tacc(param, "name")} default is a scalar constant", filename
+                node_default,
+                "PS2003",
+                f"serve query parameter {tacc(param, 'name')} default is a scalar constant",
+                filename,
             )
         ptype = tacc(param, "type")
         if ptype == "int" and not isinstance(value, int):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {tacc(param, "name")} default does not match its int type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its int type",
                 filename,
             )
         if ptype == "float" and not isinstance(value, (int, float)):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {tacc(param, "name")} default does not match its float type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its float type",
                 filename,
             )
         if ptype == "str" and not isinstance(value, str):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {tacc(param, "name")} default does not match its str type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its str type",
                 filename,
             )
-        tset(param, 'default', value)
+        tset(param, "default", value)
     ret = _annotation_name(fn.returns)
     if ret is None:
         _fail(fn, "PS2003", f"serve handler {fn.name} needs a return annotation of a model class or str", filename)

@@ -36,7 +36,7 @@ from typing import Any, Dict
 from pyscriptc.log import emit_event
 from pyscriptc.mir import MirFunction, MirModule
 from pyscriptc.mirlower import lower_module, supported_expr, supported_fn, supported_stmt, supported_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, thas, tset
 
 # The reason walk's child tables, the same keys `scripts/mir_coverage.py`
 # used before the walk moved here. Lists iterate and the frozenset is the
@@ -74,7 +74,7 @@ def _expr_reason(expr: Dict[str, Any]) -> str:
         if raw is None:
             continue
         child: Dict[str, Any] = raw
-        if not thas(child, 'kind'):
+        if not thas(child, "kind"):
             continue
         if not supported_expr(child):
             return _expr_reason(child)
@@ -90,7 +90,7 @@ def _stmt_reason(stmt: Dict[str, Any]) -> str:
         if raw is None:
             continue
         child: Dict[str, Any] = raw
-        if not thas(child, 'kind'):
+        if not thas(child, "kind"):
             continue
         none_typed = False
         if thas(child, "type"):
@@ -212,11 +212,11 @@ def plan_module(module: Dict[str, Any]) -> Dict[str, Any]:
         fallbacks.append(rec)
     lowered: int = len(mir.functions)
     plan: Dict[str, Any] = {}
-    tset(plan, 'mir', mir)
-    tset(plan, 'fallbacks', fallbacks)
-    tset(plan, 'lowered', lowered)
-    tset(plan, 'source_file', source_file)
-    tset(_LAST_PLAN, 'plan', plan)
+    tset(plan, "mir", mir)
+    tset(plan, "fallbacks", fallbacks)
+    tset(plan, "lowered", lowered)
+    tset(plan, "source_file", source_file)
+    tset(_LAST_PLAN, "plan", plan)
     _log_plan(lowered, fallbacks)
     return plan
 
@@ -237,9 +237,9 @@ def _log_plan(lowered: int, fallbacks: list[Dict[str, Any]]) -> None:
         else:
             tset(reasons, reason, 1)
     payload: Dict[str, Any] = {}
-    tset(payload, 'lowered', lowered)
-    tset(payload, 'adapter', len(fallbacks))
-    tset(payload, 'reasons', reasons)
+    tset(payload, "lowered", lowered)
+    tset(payload, "adapter", len(fallbacks))
+    tset(payload, "reasons", reasons)
     emit_event("info", "emit.mir", payload)
     for record in fallbacks:
         emit_event("debug", "emit.mir.adapter", record)
@@ -252,7 +252,7 @@ _LAST_PLAN: Dict[str, Any] = {}
 
 def last_plan() -> Dict[str, Any] | None:
     """The plan the most recent `plan_module` call recorded, or None."""
-    if not thas(_LAST_PLAN, 'plan'):
+    if not thas(_LAST_PLAN, "plan"):
         return None
     plan: Dict[str, Any] = tacc(_LAST_PLAN, "plan")
     return plan

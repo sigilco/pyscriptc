@@ -78,9 +78,9 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import class_constant, member_callable, module_constant
+from pyscriptc.tacc import tacc, tget, thas, tmerge, tset
 from pyscriptc.target import TARGET_VERSION_INFO
-from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tmerge
+from pyscriptc.tirserde import dict_to_node
 
 _INT_BIN = {
     ast.Add: "+",
@@ -148,14 +148,14 @@ def _call_node(
 ) -> dict[str, Any]:
     """The call node one dict-IR call spells."""
     return _ir.call(
-            dict_to_node(callee),
-            [dict_to_node(arg) for arg in args],
-            _mk_type(typ),
-            _mk_span(span),
-            "",
-            format_style,
-            -1,
-        )
+        dict_to_node(callee),
+        [dict_to_node(arg) for arg in args],
+        _mk_type(typ),
+        _mk_span(span),
+        "",
+        format_style,
+        -1,
+    )
 
 
 def _builtin_call(name: str, args: list[dict[str, Any]], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -208,10 +208,10 @@ def _list_node(elems: list[dict[str, Any]], typ: dict[str, Any], span: dict[str,
 def _dict_node(pairs: list[Any], typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The dict display node; a pair is the `{"key": .., "value": ..}` dict."""
     return _ir.dict_lit(
-            [_ir.Pair(dict_to_node(tacc(pair, "key")), dict_to_node(tacc(pair, "value"))) for pair in pairs],
-            _mk_type(typ),
-            _mk_span(span),
-        )
+        [_ir.Pair(dict_to_node(tacc(pair, "key")), dict_to_node(tacc(pair, "value"))) for pair in pairs],
+        _mk_type(typ),
+        _mk_span(span),
+    )
 
 
 def _raise_node(exc: str, span: dict[str, Any]) -> dict[str, Any]:
@@ -738,7 +738,7 @@ class ExprMixin(ExprCompareMixin):
             return operand
         if isinstance(node.op, ast.Invert) and kind == "int":
             return _unary_node("~", operand, {"kind": "int"}, span)
-        if kind == "class" and operand["type"].get("name") == "ndarray":
+        if kind == "class" and tget(tacc(operand, "type"), "name") == "ndarray":
             from pyscriptc.lower._ndarray import _ndarray_unary
 
             return _ndarray_unary(self, node, operand, span)
@@ -764,10 +764,14 @@ class ExprMixin(ExprCompareMixin):
             # type. `(1,) + xs` and `xs + (3,)` both concatenate in CPython.
             if isinstance(node.right, ast.Tuple):
                 left = self._expr(node.left)
-                right = self._expr(node.right, tacc(left, "type") if tacc(tacc(left, "type"), "kind") == "list" else None)
+                right = self._expr(
+                    node.right, tacc(left, "type") if tacc(tacc(left, "type"), "kind") == "list" else None
+                )
             else:
                 right = self._expr(node.right)
-                left = self._expr(node.left, tacc(right, "type") if tacc(tacc(right, "type"), "kind") == "list" else None)
+                left = self._expr(
+                    node.left, tacc(right, "type") if tacc(tacc(right, "type"), "kind") == "list" else None
+                )
         else:
             left = self._expr(node.left)
             right = self._expr(node.right)
@@ -779,7 +783,10 @@ class ExprMixin(ExprCompareMixin):
         if isinstance(node.op, ast.Pow) and not has_class_operand:
             return self._pow(node, left, right, span)
         if isinstance(node.op, ast.Mod) and (left_kind not in _NUMERIC or right_kind not in _NUMERIC):
-            if not (_nd_is_ndarray(tacc(left, "type")) or _nd_is_ndarray(tacc(right, "type"))) and not has_class_operand:
+            if (
+                not (_nd_is_ndarray(tacc(left, "type")) or _nd_is_ndarray(tacc(right, "type")))
+                and not has_class_operand
+            ):
                 # Anything but a numeric `%` stays on the format-string path.
                 # An array operand is the array's elementwise modulo, which
                 # the ndarray path lowers.
@@ -878,7 +885,9 @@ class ExprMixin(ExprCompareMixin):
                 return self._abi_call("builtins", "repeat", [right, left], tacc(right, "type"), "ps_seq_repeat", span)
             for seq, count, seq_kind in ((left, right, left_kind), (right, left, right_kind)):
                 if seq_kind in {"str", "bytes"} and tacc(tacc(count, "type"), "kind") == "int":
-                    return self._abi_call("builtins", "str_repeat", [seq, count], tacc(seq, "type"), "ps_str_repeat", span)
+                    return self._abi_call(
+                        "builtins", "str_repeat", [seq, count], tacc(seq, "type"), "ps_str_repeat", span
+                    )
         self.fail(node, "PS2004", f"{_op_text(node.op)} on {left_kind} and {right_kind} is not lowered")
         raise AssertionError("unreachable")
 
@@ -1011,7 +1020,7 @@ class ExprMixin(ExprCompareMixin):
         for spread_node in spreads:
             spread = self._expr(spread_node, {"kind": "list", "elem": elem_type} if elem_type else None)
             if tacc(tacc(spread, "type"), "kind") != "list" or tget(tacc(spread, "type"), "set"):
-                self.fail(spread_node, "PS2002", f"a starred list element is {_show(tacc(spread, "type"))}, not a list")
+                self.fail(spread_node, "PS2002", f"a starred list element is {_show(tacc(spread, 'type'))}, not a list")
             if elem_type is None:
                 elem_type = tacc(tacc(spread, "type"), "elem")
             elif not types_equal(tacc(tacc(spread, "type"), "elem"), elem_type):
@@ -1105,11 +1114,11 @@ class ExprMixin(ExprCompareMixin):
                 self._expect(node, tacc(value, "type"), val_t, "dict")
                 self.prelude.append(
                     _ir.setitem_stmt(
-                            dict_to_node(_name_node(acc, typ, span)),
-                            dict_to_node(key),
-                            dict_to_node(value),
-                            _mk_span(span),
-                        )
+                        dict_to_node(_name_node(acc, typ, span)),
+                        dict_to_node(key),
+                        dict_to_node(value),
+                        _mk_span(span),
+                    )
                 )
         return _name_node(acc, typ, span)
 
@@ -1148,7 +1157,9 @@ class ExprMixin(ExprCompareMixin):
             # dict-value slot stays fenced.
             self.fail(node, "PS2002", "dict values of bool are not lowered")
         for pair in pairs[1:]:
-            if not types_equal(tacc(tacc(pair, "key"), "type"), key_t) or not types_equal(tacc(tacc(pair, "value"), "type"), val_t):
+            if not types_equal(tacc(tacc(pair, "key"), "type"), key_t) or not types_equal(
+                tacc(tacc(pair, "value"), "type"), val_t
+            ):
                 self.fail(node, "PS1003", "dict entries have one key type and one value type")
         typ = {"kind": "dict", "key": key_t, "value": val_t}
         if expect and tacc(expect, "kind") == "dict":
@@ -1223,7 +1234,7 @@ class ExprMixin(ExprCompareMixin):
         elif kind == "class" and tget(tacc(value, "type"), "name") == "Deque":
             if tacc(tacc(index, "type"), "kind") != "int":
                 self.fail(node, "PS1003", "a deque index is int")
-            if not thas(tacc(value, "type"), 'elem'):
+            if not thas(tacc(value, "type"), "elem"):
                 self.fail(node, "PS2002", "this deque has no element type")
             result = tacc(tacc(value, "type"), "elem")
         else:
@@ -1472,7 +1483,9 @@ class ExprMixin(ExprCompareMixin):
         if tacc(tacc(target, "type"), "kind") == "func":
             # `d["f"](x)`, `make()(x)`: an indirect call through a callable
             # cell. Callable annotations carry bare types, no names.
-            params = [{"name": f"_{index}", "type": typ} for index, typ in enumerate(tacc(tacc(target, "type"), "params"))]
+            params = [
+                {"name": f"_{index}", "type": typ} for index, typ in enumerate(tacc(tacc(target, "type"), "params"))
+            ]
             args = self._fill_args(node, params, "call")
             return _value_call(target, args, tacc(tacc(target, "type"), "return"), span)
         self.fail(node, "PS2002", "this call is not lowered")
@@ -1527,7 +1540,7 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(node, "PS2004", "and/or on an optional joins two values")
             return self._opt_boolop(node, first, op_and, span)
         if tacc(typ, "kind") not in _TRUTHY | {"bool", "float"}:
-            self.fail(node, "PS2004", f"and/or on {tacc(typ, "kind")} is not lowered")
+            self.fail(node, "PS2004", f"and/or on {tacc(typ, 'kind')} is not lowered")
         temp = self._temp("boolop")
         tset(self.locals, temp, typ)
         self.prelude.append(_assign_node(temp, first, span))
@@ -1780,7 +1793,7 @@ class ExprMixin(ExprCompareMixin):
             self.fail(value, "PS2002", "f-strings are not lowered")
         fmt = _const_of("".join(template), "str", span)
         expr = self._abi_call("builtins", "format", [fmt, *args], {"kind": "str"}, "ps_str_format", span)
-        tset(expr, 'format_style', "dot")
+        tset(expr, "format_style", "dot")
         return expr
 
     def _fstring_field(self, value: ast.FormattedValue, args: list[dict[str, Any]]) -> str:
@@ -1795,13 +1808,13 @@ class ExprMixin(ExprCompareMixin):
                     args.append(_builtin_call("str", [arg], {"kind": "str"}, tacc(arg, "span")))
                     converted = True
                 else:
-                    self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, "type"))} is not lowered")
+                    self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
             else:
                 # `{p!r}`/`{p!s}` stringify eagerly: the format engine cannot spell
                 # a class, and `!r` on the spelled str would double-quote it.
                 called = self._dunder_call(value, arg, "__repr__" if conv in "ra" else "__str__", [], tacc(arg, "span"))
                 if called is None:
-                    self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, "type"))} is not lowered")
+                    self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
                 args.append(called)
                 converted = True
         elif tacc(tacc(arg, "type"), "kind") == "exc" and value.conversion != -1:
@@ -1812,9 +1825,13 @@ class ExprMixin(ExprCompareMixin):
                 args.append(_builtin_call("str", [arg], {"kind": "str"}, tacc(arg, "span")))
                 converted = True
             else:
-                self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, "type"))} is not lowered")
+                self.fail(value, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
         if not converted:
-            if tacc(tacc(arg, "type"), "kind") == "class" and tget(tacc(arg, "type"), "name") != "Path" and not tget(tacc(arg, "type"), "island"):
+            if (
+                tacc(tacc(arg, "type"), "kind") == "class"
+                and tget(tacc(arg, "type"), "name") != "Path"
+                and not tget(tacc(arg, "type"), "island")
+            ):
                 # The format resolution (decision 2026-11-23, O3a): a user
                 # __format__ definer takes the spec (empty when the field
                 # spells none); without one only the empty spec is the plain
@@ -1838,13 +1855,16 @@ class ExprMixin(ExprCompareMixin):
                         converted = True
                 else:
                     self.fail(
-                        value.format_spec, "PS2004", f"f-string format spec is not supported for {_show(tacc(arg, "type"))}"
+                        value.format_spec,
+                        "PS2004",
+                        f"f-string format spec is not supported for {_show(tacc(arg, 'type'))}",
                     )
             if (
-                tacc(tacc(arg, "type"), "kind") == "exc" or (tacc(tacc(arg, "type"), "kind") == "class" and tget(tacc(arg, "type"), "name") == "Path")
+                tacc(tacc(arg, "type"), "kind") == "exc"
+                or (tacc(tacc(arg, "type"), "kind") == "class" and tget(tacc(arg, "type"), "name") == "Path")
             ) and value.format_spec is not None:
                 self.fail(
-                    value.format_spec, "PS2004", f"f-string format spec is not supported for {_show(tacc(arg, "type"))}"
+                    value.format_spec, "PS2004", f"f-string format spec is not supported for {_show(tacc(arg, 'type'))}"
                 )
             if (
                 not converted
@@ -1915,8 +1935,8 @@ class ExprMixin(ExprCompareMixin):
         if tget(tacc(arg, "type"), "island") and isinstance(tget(arg, "island_fn"), dict):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
-            tset(arg, 'type', want)
-            tset(tacc(arg, "island_fn"), 'want', want)
+            tset(arg, "type", want)
+            tset(tacc(arg, "island_fn"), "want", want)
             return arg
         # boxed:end
         if kind == "list":
@@ -1940,12 +1960,12 @@ class ExprMixin(ExprCompareMixin):
             if called is None:
                 called = self._dunder_call(node, arg, "__repr__", [], tacc(arg, "span"))
             if called is None:
-                self.fail(node, "PS2004", f"f-string formatting of {_show(tacc(arg, "type"))} is not lowered")
+                self.fail(node, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
             return called
         elif kind == "exc":
             return _builtin_call("str", [arg], {"kind": "str"}, tacc(arg, "span"))
         elif kind not in {"int", "float", "str", "bool", "bytes"}:
-            self.fail(node, "PS2004", f"f-string formatting of {_show(tacc(arg, "type"))} is not lowered")
+            self.fail(node, "PS2004", f"f-string formatting of {_show(tacc(arg, 'type'))} is not lowered")
         return arg
 
     def _as_str(self, expr: dict[str, Any], node: ast.AST) -> dict[str, Any]:
@@ -1997,8 +2017,8 @@ class ExprMixin(ExprCompareMixin):
         if tget(tacc(expr, "type"), "island") and isinstance(tget(expr, "island_fn"), dict):
             want = {"kind": "str"}
             self._island_validate_expect(node, want)
-            tset(expr, 'type', want)
-            tset(tacc(expr, "island_fn"), 'want', want)
+            tset(expr, "type", want)
+            tset(tacc(expr, "island_fn"), "want", want)
             return expr
         # boxed:end
         if kind in {"list", "dict"}:
@@ -2030,9 +2050,9 @@ class ExprMixin(ExprCompareMixin):
                 # renders it in one shot.
                 fmt = _const_str("%r", span)
                 out = self._abi_call("builtins", "format", [fmt, expr], {"kind": "str"}, "ps_str_format", span)
-                tset(out, 'format_style', "percent")
+                tset(out, "format_style", "percent")
                 return out
-        self.fail(node, "PS2002", f"formatting {_show(tacc(expr, "type"))} is not lowered")
+        self.fail(node, "PS2002", f"formatting {_show(tacc(expr, 'type'))} is not lowered")
         raise AssertionError("unreachable")
 
     def _str_around(self, elt: ast.expr) -> ast.Call:
@@ -2060,7 +2080,12 @@ class ExprMixin(ExprCompareMixin):
             kind = tacc(tacc(arg, "type"), "kind")
             if kind == "dict":
                 t = tacc(arg, "type")
-                if tacc(tacc(t, "key"), "kind") not in {"int", "str"} or tacc(tacc(t, "value"), "kind") not in {"int", "float", "str", "bytes"}:
+                if tacc(tacc(t, "key"), "kind") not in {"int", "str"} or tacc(tacc(t, "value"), "kind") not in {
+                    "int",
+                    "float",
+                    "str",
+                    "bytes",
+                }:
                     self.fail(node, "PS2002", "% mapping needs scalar dict keys and values")
                 if not isinstance(node.right, ast.Tuple):
                     style = "map"
@@ -2086,12 +2111,12 @@ class ExprMixin(ExprCompareMixin):
                 ):
                     arg = self._expr(self._str_around(elt))
                 else:
-                    self.fail(node, "PS2004", f"% formatting of {_show(tacc(arg, "type"))} is not lowered")
+                    self.fail(node, "PS2004", f"% formatting of {_show(tacc(arg, 'type'))} is not lowered")
             elif kind not in {"int", "float", "str", "bool", "bytes"}:
-                self.fail(node, "PS2004", f"% formatting of {_show(tacc(arg, "type"))} is not lowered")
+                self.fail(node, "PS2004", f"% formatting of {_show(tacc(arg, 'type'))} is not lowered")
             args.append(arg)
         expr = self._abi_call("builtins", "format", args, {"kind": "str"}, "ps_str_format", span)
-        tset(expr, 'format_style', style)
+        tset(expr, "format_style", style)
         return expr
 
     def _slice(self, node: ast.Subscript, span: dict[str, Any]) -> dict[str, Any]:
@@ -2179,7 +2204,7 @@ class ExprMixin(ExprCompareMixin):
             if _nd_dtype_of(tacc(index, "type")) != "bool":
                 self.fail(node, "PS1003", "an ndarray index is an int or a bool array")
             # The boolean mask selects elements: the result is flat.
-            out = {"kind": "class", "name": "ndarray", "label": f"ndarray[{_nd_dtype_of(tacc(value, "type"))},1]"}
+            out = {"kind": "class", "name": "ndarray", "label": f"ndarray[{_nd_dtype_of(tacc(value, 'type'))},1]"}
             return self._abi_call(
                 "pyscriptc_ndarray",
                 "boolean_index",
@@ -2218,7 +2243,11 @@ class ExprMixin(ExprCompareMixin):
         step = self._slice_step(slc.step, span)
         if tacc(step, "kind") == "const" and tget(step, "value") is not None and int(tacc(step, "value")) < 0:
             self.fail(node, "PS2001", "a negative slice step is not in the lowered subset of pyscriptc_ndarray")
-        if tacc(step, "kind") == "unary" and tget(step, "op") == "-" and tget(tget(step, "operand", {}), "kind") == "const":
+        if (
+            tacc(step, "kind") == "unary"
+            and tget(step, "op") == "-"
+            and tget(tget(step, "operand", {}), "kind") == "const"
+        ):
             # The unary minus of a constant folds to a constant, so `a[::-1]`
             # is the negative step the fence above refuses.
             self.fail(node, "PS2001", "a negative slice step is not in the lowered subset of pyscriptc_ndarray")

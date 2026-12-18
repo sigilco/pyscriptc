@@ -26,7 +26,6 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -38,6 +37,7 @@ from pyscriptc.restlower._shared import (
     _t_list,
     _tname,
 )
+from pyscriptc.tacc import tacc, tset
 
 _FUNCTIONS = frozenset(
     {
@@ -145,12 +145,12 @@ def _sorted_copy(
             f"{n} = len({name})",
             f"{i} = 1",
             f"while {i} < {n}:",
-            f"    {v} = {tacc(seq, "id")}[{i}]",
+            f"    {v} = {tacc(seq, 'id')}[{i}]",
             f"    {j} = {i}",
-            f"    while {j} > 0 and {tacc(seq, "id")}[{j} - 1] > {v}:",
-            f"        {tacc(seq, "id")}[{j}] = {tacc(seq, "id")}[{j} - 1]",
+            f"    while {j} > 0 and {tacc(seq, 'id')}[{j} - 1] > {v}:",
+            f"        {tacc(seq, 'id')}[{j}] = {tacc(seq, 'id')}[{j} - 1]",
             f"        {j} = {j} - 1",
-            f"    {tacc(seq, "id")}[{j}] = {v}",
+            f"    {tacc(seq, 'id')}[{j}] = {v}",
             f"    {i} = {i} + 1",
         ],
         span,
@@ -176,10 +176,10 @@ def _meanish(
         [
             f"{total} = 0.0",
             f"{i} = 0",
-            f"while {i} < {tacc(n, "id")}:",
-            f"    {total} = {total} + {tacc(seq, "id")}[{i}]",
+            f"while {i} < {tacc(n, 'id')}:",
+            f"    {total} = {total} + {tacc(seq, 'id')}[{i}]",
             f"    {i} = {i} + 1",
-            f"{result} = {total} / {tacc(n, "id")}",
+            f"{result} = {total} / {tacc(n, 'id')}",
         ],
         span,
     )
@@ -197,16 +197,16 @@ def _median(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any], 
     # the element type, matching CPython exactly.
     tset(lo.locals, result, _t_leaf("float" if attr == "median" else kind))
     if attr == "median_low":
-        lines = [f"{result} = {tacc(seq, "id")}[({tacc(n, "id")} - 1) // 2]"]
+        lines = [f"{result} = {tacc(seq, 'id')}[({tacc(n, 'id')} - 1) // 2]"]
     elif attr == "median_high":
-        lines = [f"{result} = {tacc(seq, "id")}[{tacc(n, "id")} // 2]"]
+        lines = [f"{result} = {tacc(seq, 'id')}[{tacc(n, 'id')} // 2]"]
     else:
         lines = [
-            f"{half} = {tacc(n, "id")} // 2",
-            f"if {tacc(n, "id")} % 2 == 1:",
-            f"    {result} = {tacc(seq, "id")}[{half}] * 1.0",
+            f"{half} = {tacc(n, 'id')} // 2",
+            f"if {tacc(n, 'id')} % 2 == 1:",
+            f"    {result} = {tacc(seq, 'id')}[{half}] * 1.0",
             "else:",
-            f"    {result} = ({tacc(seq, "id")}[{half} - 1] + {tacc(seq, "id")}[{half}]) / 2",
+            f"    {result} = ({tacc(seq, 'id')}[{half} - 1] + {tacc(seq, 'id')}[{half}]) / 2",
         ]
     _emit(lo, node, lines, span)
     return _nm(result, lo.locals[result], span)
@@ -232,7 +232,7 @@ def _mode(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any], at
         node,
         [
             f"{counts} = {{}}",
-            f"for {x} in {tacc(seq, "id")}:",
+            f"for {x} in {tacc(seq, 'id')}:",
             f"    if {x} in {counts}:",
             f"        {counts}[{x}] = {counts}[{x}] + 1",
             "    else:",
@@ -276,8 +276,8 @@ def _varianceish(
             f"{total} = 0",
             f"{sst} = 0",
             f"{i} = 0",
-            f"while {i} < {tacc(n, "id")}:",
-            f"    {x} = {tacc(seq, "id")}[{i}]",
+            f"while {i} < {tacc(n, 'id')}:",
+            f"    {x} = {tacc(seq, 'id')}[{i}]",
             f"    {total} = {total} + {x}",
             f"    {sst} = {sst} + {x} * {x}",
             f"    {i} = {i} + 1",
@@ -286,15 +286,15 @@ def _varianceish(
     )
     if attr in {"pvariance", "pstdev"}:
         lines = [
-            f"{num} = {tacc(n, "id")} * {sst} - {total} * {total}",
-            f"{den} = {tacc(n, "id")} * {tacc(n, "id")}",
+            f"{num} = {tacc(n, 'id')} * {sst} - {total} * {total}",
+            f"{den} = {tacc(n, 'id')} * {tacc(n, 'id')}",
         ]
     else:
         lines = [
-            f"if {tacc(n, "id")} < 2:",
+            f"if {tacc(n, 'id')} < 2:",
             f"    raise ValueError('{attr} requires at least two data points')",
-            f"{num} = {tacc(n, "id")} * {sst} - {total} * {total}",
-            f"{den} = {tacc(n, "id")} * ({tacc(n, "id")} - 1)",
+            f"{num} = {tacc(n, 'id')} * {sst} - {total} * {total}",
+            f"{den} = {tacc(n, 'id')} * ({tacc(n, 'id')} - 1)",
         ]
     result = _tname(lo, "v")
     tset(lo.locals, result, _t_leaf("float"))
@@ -313,7 +313,7 @@ def _stdevish(
     var = _varianceish(lo, node, span, arg, attr, kind)
     result = _tname(lo, "r")
     tset(lo.locals, result, _t_leaf("float"))
-    _emit(lo, node, [f"{result} = {tacc(var, "id")} ** 0.5"], span)
+    _emit(lo, node, [f"{result} = {tacc(var, 'id')} ** 0.5"], span)
     return _nm(result, _t_leaf("float"), span)
 
 
@@ -348,17 +348,17 @@ def _quantiles(lo: Any, node: ast.Call, span: dict[str, Any], arg: dict[str, Any
         node,
         [
             f"{out} = []",
-            f"{m} = {tacc(cnt, "id")} + 1",
+            f"{m} = {tacc(cnt, 'id')} + 1",
             f"{i} = 1",
             f"while {i} < {n}:",
             f"    {idx} = {i} * {m} // {n}",
             f"    if {idx} < 1:",
             f"        {idx} = 1",
-            f"    if {idx} > {tacc(cnt, "id")} - 1:",
-            f"        {idx} = {tacc(cnt, "id")} - 1",
+            f"    if {idx} > {tacc(cnt, 'id')} - 1:",
+            f"        {idx} = {tacc(cnt, 'id')} - 1",
             f"    {delta} = {i} * {m} - {idx} * {n}",
-            f"    {a} = {tacc(seq, "id")}[{idx} - 1]",
-            f"    {b} = {tacc(seq, "id")}[{idx}]",
+            f"    {a} = {tacc(seq, 'id')}[{idx} - 1]",
+            f"    {b} = {tacc(seq, 'id')}[{idx}]",
             f"    {out}.append(({a} * ({n} - {delta}) + {b} * {delta}) / {n})",
             f"    {i} = {i} + 1",
         ],

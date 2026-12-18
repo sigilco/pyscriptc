@@ -563,10 +563,10 @@ def load_manifests(paths: list[Path | str], *, ps_abi: int = CURRENT_PS_ABI) -> 
 
 def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManifest:
     where = "[manifest]"
-    if not thas(data, 'manifest'):
+    if not thas(data, "manifest"):
         raise FfiManifestError("PS4002", "the manifest has no [manifest] section", path, "")
     header_val: dict[str, Any] = {}
-    manifest_table: dict[str, Any] = tacc(data, 'manifest')
+    manifest_table: dict[str, Any] = tacc(data, "manifest")
     if isinstance(manifest_table, dict):
         header_val = manifest_table
     else:
@@ -600,7 +600,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     include_dirs = _optional_str_list(header, "include_dirs", path=path, where=where)
     aliases = _optional_str_list(header, "aliases", path=path, where=where)
     for alias in aliases:
-        if not _IDENT.match(alias) and not thas(alias, '.'):
+        if not _IDENT.match(alias) and not thas(alias, "."):
             raise FfiManifestError(
                 "PS4005",
                 f"the alias {alias!r} is not a module name",
@@ -673,11 +673,11 @@ def resolve_backend(manifests: list[FfiManifest] | tuple[FfiManifest, ...], capa
 
 def _build_backend(data: dict[str, Any], *, path: Path | None) -> BackendBinding | None:
     """Validate the optional pilot `[backend]` table."""
-    if not thas(data, 'backend'):
+    if not thas(data, "backend"):
         return None
     where = "[backend]"
     table_val: dict[str, Any] = {}
-    raw: Any = tacc(data, 'backend')
+    raw: Any = tacc(data, "backend")
     if isinstance(raw, dict):
         table_val = raw
     else:
@@ -849,9 +849,9 @@ def _build_consts(data: dict[str, Any], *, path: Path | None) -> tuple[ManifestC
                 path,
                 where,
             )
-        if not thas(entry, 'value'):
+        if not thas(entry, "value"):
             raise FfiManifestError("PS4005", "a const entry has no value", path, where)
-        value = tacc(entry, 'value')
+        value = tacc(entry, "value")
         if const_type == "int":
             if not isinstance(value, int) or isinstance(value, bool):
                 raise FfiManifestError("PS4005", "an int const needs an integer value", path, where)
@@ -1029,7 +1029,7 @@ def _build_methods(
                     path,
                     where,
                 )
-        consumes_receiver = bool(tget(entry, 'consumes_receiver', False))
+        consumes_receiver = bool(tget(entry, "consumes_receiver", False))
         probe = _optional_str(entry, "probe", path=path, where=where) or ""
         if probe and not _C_SYMBOL.match(probe):
             raise FfiManifestError(
@@ -1289,7 +1289,7 @@ def _check_container(
                 path,
                 where,
             )
-        if thas(inner, ',') and not _inside_brackets(inner):
+        if thas(inner, ",") and not _inside_brackets(inner):
             raise FfiManifestError(
                 "PS4006",
                 f"the type {name!r} takes one element type",
@@ -1527,4 +1527,4 @@ def _require_pin_int(table: dict[str, Any], key: str, *, code: str, path: Path |
 
 def _is_relative_path(candidate: str) -> bool:
     path = Path(candidate)
-    return not path.is_absolute() and not thas(path.parts, '..')
+    return not path.is_absolute() and not thas(path.parts, "..")

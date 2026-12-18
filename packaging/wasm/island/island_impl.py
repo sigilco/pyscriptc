@@ -9,9 +9,10 @@ Scope (the spike walls, issue #2068): pure-python dependencies only - the
 wasm32-wasi build carries no threads and no dynamic native extensions, so
 deps with C parts or threading are out of scope by construction.
 """
-from wit.exports.pyscriptc.island_v0_1 import types as wit_types
+
+from componentize_py_types import Err
 from wit.exports.pyscriptc.island_v0_1 import ops as wit_ops
-from componentize_py_types import Ok, Err
+from wit.exports.pyscriptc.island_v0_1 import types as wit_types
 
 MODULES = {}
 
@@ -35,7 +36,7 @@ def to_python(value):
         return list(value.value)
     if isinstance(value, wit_types.Value_Obj):
         return value.value.obj
-    raise TypeError("unknown value arm: %r" % type(value))
+    raise TypeError(f"unknown value arm: {type(value)!r}")
 
 
 def from_python(obj):
@@ -91,37 +92,37 @@ class Ops:
             MODULES[name] = ns
             return None
         except Exception as exc:
-            raise error_of(exc)
+            raise error_of(exc) from exc
 
     def call(self, module, name, args, kwargs):
         try:
             ns = MODULES.get(module)
             if ns is None:
-                raise KeyError("module not exec'd: %s" % module)
+                raise KeyError(f"module not exec'd: {module}")
             fn = ns.get(name)
             if fn is None:
-                raise AttributeError("no such name in %s: %s" % (module, name))
+                raise AttributeError(f"no such name in {module}: {name}")
             py_args = [to_python(a) for a in args]
             py_kwargs = {k: to_python(v) for (k, v) in kwargs}
             result = fn(*py_args, **py_kwargs)
             return from_python(result)
         except Exception as exc:
-            raise error_of(exc)
+            raise error_of(exc) from exc
 
     def getattr(self, obj, name):
         try:
             return from_python(getattr(obj.obj, name))
         except Exception as exc:
-            raise error_of(exc)
+            raise error_of(exc) from exc
 
     def getitem(self, obj, key):
         try:
             return from_python(obj.obj[to_python(key)])
         except Exception as exc:
-            raise error_of(exc)
+            raise error_of(exc) from exc
 
     def repr_str(self, obj):
         try:
             return str(obj.obj)
         except Exception as exc:
-            raise error_of(exc)
+            raise error_of(exc) from exc

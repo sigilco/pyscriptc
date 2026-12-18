@@ -155,28 +155,28 @@ def zdi_variants() -> dict[str, int]:
 def type_key(typ: dict[str, Any]) -> str:
     kind = _kind(typ)
     if kind == "list":
-        if not thas(typ, 'elem'):
+        if not thas(typ, "elem"):
             # An accumulated list whose element is still unknown (a bare
             # `[]` before the first append): key on the shape alone.
             return "list[?]"
-        head = "set" if tget(typ, 'set') else "list"
+        head = "set" if tget(typ, "set") else "list"
         return f"{head}[{type_key(tacc(typ, 'elem'))}]"
     if kind == "buffer":
-        if not thas(typ, 'elem'):
+        if not thas(typ, "elem"):
             return "buffer[?]"
         return f"buffer[{type_key(tacc(typ, 'elem'))}]"
     if kind == "dict":
-        if not thas(typ, 'key') or not thas(typ, 'value'):
+        if not thas(typ, "key") or not thas(typ, "value"):
             # A bare `dict` shape (the isinstance want record carries no
             # parameters): key on the shape alone, like `list[?]`.
             return "dict[?]"
         return f"dict[{type_key(tacc(typ, 'key'))}, {type_key(tacc(typ, 'value'))}]"
     if kind == "class":
-        if thas(typ, 'elem'):
+        if thas(typ, "elem"):
             return f"{tacc(typ, 'name')}[{type_key(tacc(typ, 'elem'))}]"
-        return str(tacc(typ, 'name'))
+        return str(tacc(typ, "name"))
     if kind == "func":
-        args = ", ".join(type_key(param) for param in tacc(typ, 'params'))
+        args = ", ".join(type_key(param) for param in tacc(typ, "params"))
         return f"({args}) -> {type_key(tacc(typ, 'return'))}"
     if kind == "any":
         # The unresolved slot matches only itself: an `any` value never
@@ -200,7 +200,7 @@ def _kind(typ: dict[str, Any]) -> str:
     Every type dispatch reads the record through this accessor instead of
     the raw dict key.
     """
-    kind: str = tacc(typ, 'kind')
+    kind: str = tacc(typ, "kind")
     return kind
 
 
@@ -210,7 +210,7 @@ def _node_kind(node: dict[str, Any]) -> str:
     Statement and expression dispatch reads the node through this accessor
     instead of the raw dict key.
     """
-    kind: str = tacc(node, 'kind')
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -220,15 +220,15 @@ def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     Optional-shape dispatch reads the node through this accessor instead of
     the raw dict key.
     """
-    if not thas(node, 'kind'):
+    if not thas(node, "kind"):
         return None
-    kind = tacc(node, 'kind')
+    kind = tacc(node, "kind")
     return kind if isinstance(kind, str) else None
 
 
 def _node_type_kind(node: dict[str, Any]) -> str:
     """The kind tag of the type record a typed IR node carries."""
-    typ: dict[str, Any] = tacc(node, 'type')
+    typ: dict[str, Any] = tacc(node, "type")
     return _kind(typ)
 
 
@@ -241,239 +241,239 @@ def _reject_forbidden(kind: str, where: str) -> None:
         raise IRError(f"{where}: kind {kind!r} is a JavaScript/scriptc type and is not in {SUBSET}")
 
 
-
 def _nodeish(value: Any) -> bool:
     """A dict-IR node or the typed record spelling one (post-migration both)."""
     return isinstance(value, dict) or hasattr(value, "__dataclass_fields__")
 
+
 def validate_type(typ: Any, where: str) -> None:
     if not isinstance(typ, dict) and not hasattr(typ, "__dataclass_fields__"):
         raise IRError(f"{where}: type must be an object with kind")
-    if not thas(typ, 'kind'):
+    if not thas(typ, "kind"):
         raise IRError(f"{where}: type must be an object with kind")
     kind = _kind(typ)
     _reject_forbidden(kind, where)
     if kind not in TYPE_KINDS:
         raise IRError(f"{where}: unknown type kind {kind!r}")
     if kind == "buffer":
-        if not thas(typ, 'elem'):
+        if not thas(typ, "elem"):
             raise IRError(f"{where}: buffer type needs elem")
-        elem = tacc(typ, 'elem')
+        elem = tacc(typ, "elem")
         elem_kind = _kind(elem) if isinstance(elem, dict) or hasattr(elem, "__dataclass_fields__") else None
         if elem_kind not in BUFFER_ELEM_KINDS:
             raise IRError(f"{where}: buffer element must be one of {sorted(BUFFER_ELEM_KINDS)}, got {elem_kind!r}")
         validate_type(elem, f"{where}.elem")
     elif kind == "list":
-        if not thas(typ, 'elem'):
+        if not thas(typ, "elem"):
             raise IRError(f"{where}: list type needs elem")
-        validate_type(tacc(typ, 'elem'), f"{where}.elem")
+        validate_type(tacc(typ, "elem"), f"{where}.elem")
     elif kind == "dict":
-        if not thas(typ, 'key') or not thas(typ, 'value'):
+        if not thas(typ, "key") or not thas(typ, "value"):
             raise IRError(f"{where}: dict type needs key and value")
-        validate_type(tacc(typ, 'key'), f"{where}.key")
-        validate_type(tacc(typ, 'value'), f"{where}.value")
+        validate_type(tacc(typ, "key"), f"{where}.key")
+        validate_type(tacc(typ, "value"), f"{where}.value")
     elif kind == "class":
-        if not isinstance(tget(typ, 'name'), str):
+        if not isinstance(tget(typ, "name"), str):
             raise IRError(f"{where}: class type needs a name")
-        if thas(typ, 'elem'):
-            validate_type(tacc(typ, 'elem'), f"{where}.elem")
+        if thas(typ, "elem"):
+            validate_type(tacc(typ, "elem"), f"{where}.elem")
     elif kind == "func":
-        params = tget(typ, 'params')
+        params = tget(typ, "params")
         if not isinstance(params, list):
             raise IRError(f"{where}: func type needs params")
         for i, param in enumerate(params):
             validate_type(param, f"{where}.params[{i}]")
-        validate_type(tget(typ, 'return'), f"{where}.return")
+        validate_type(tget(typ, "return"), f"{where}.return")
 
 
 def validate_expr(expr: Any, where: str) -> None:
-    if not _nodeish(expr) or not thas(expr, 'kind'):
+    if not _nodeish(expr) or not thas(expr, "kind"):
         raise IRError(f"{where}: expression must be an object with kind")
     kind = _node_kind(expr)
     _reject_forbidden(kind, where)
     if kind not in EXPR_KINDS:
         raise IRError(f"{where}: unknown expression kind {kind!r}")
-    validate_type(tget(expr, 'type'), f"{where}.type")
-    if not thas(expr, 'span'):
+    validate_type(tget(expr, "type"), f"{where}.type")
+    if not thas(expr, "span"):
         raise IRError(f"{where}: expression needs a span")
     if kind == "name":
-        if not isinstance(tget(expr, 'id'), str):
+        if not isinstance(tget(expr, "id"), str):
             raise IRError(f"{where}: name needs id")
     elif kind == "const":
-        if not thas(expr, 'value'):
+        if not thas(expr, "value"):
             raise IRError(f"{where}: const needs value")
     elif kind == "unary":
-        if tget(expr, 'op') not in {"-", "not", "~"}:
+        if tget(expr, "op") not in {"-", "not", "~"}:
             raise IRError(f"{where}: unsupported unary op")
-        validate_expr(tget(expr, 'operand'), f"{where}.operand")
+        validate_expr(tget(expr, "operand"), f"{where}.operand")
     elif kind == "binary":
-        if tget(expr, 'op') not in {"+", "-", "*", "//", "/", "%", "&", "|", "^", "<<", ">>", "**"}:
+        if tget(expr, "op") not in {"+", "-", "*", "//", "/", "%", "&", "|", "^", "<<", ">>", "**"}:
             raise IRError(f"{where}: unsupported binary op")
-        validate_expr(tget(expr, 'left'), f"{where}.left")
-        validate_expr(tget(expr, 'right'), f"{where}.right")
+        validate_expr(tget(expr, "left"), f"{where}.left")
+        validate_expr(tget(expr, "right"), f"{where}.right")
     elif kind == "compare":
-        if tget(expr, 'op') not in {"<", "<=", ">", ">=", "==", "!=", "is", "is not"}:
+        if tget(expr, "op") not in {"<", "<=", ">", ">=", "==", "!=", "is", "is not"}:
             raise IRError(f"{where}: unsupported compare")
-        validate_expr(tget(expr, 'left'), f"{where}.left")
-        validate_expr(tget(expr, 'right'), f"{where}.right")
+        validate_expr(tget(expr, "left"), f"{where}.left")
+        validate_expr(tget(expr, "right"), f"{where}.right")
     elif kind == "call":
-        _validate_callee(tget(expr, 'callee'), where)
-        args = tget(expr, 'args')
+        _validate_callee(tget(expr, "callee"), where)
+        args = tget(expr, "args")
         if not isinstance(args, list):
             raise IRError(f"{where}: call needs args")
         for i, arg in enumerate(args):
             validate_expr(arg, f"{where}.args[{i}]")
     elif kind == "tuple-const":
-        elems = tget(expr, 'elems')
+        elems = tget(expr, "elems")
         if not isinstance(elems, list):
             raise IRError(f"{where}: tuple-const needs elems")
         for i, elem in enumerate(elems):
             validate_expr(elem, f"{where}.elems[{i}]")
     elif kind == "list":
-        elems = tget(expr, 'elems')
+        elems = tget(expr, "elems")
         if not isinstance(elems, list):
             raise IRError(f"{where}: list needs elems")
         for i, elem in enumerate(elems):
             validate_expr(elem, f"{where}.elems[{i}]")
     elif kind == "dict":
-        pairs = tget(expr, 'pairs')
+        pairs = tget(expr, "pairs")
         if not isinstance(pairs, list):
             raise IRError(f"{where}: dict needs pairs")
         for i, pair in enumerate(pairs):
             if not _nodeish(pair):
                 raise IRError(f"{where}.pairs[{i}] must be an object")
-            validate_expr(tget(pair, 'key'), f"{where}.pairs[{i}].key")
-            validate_expr(tget(pair, 'value'), f"{where}.pairs[{i}].value")
+            validate_expr(tget(pair, "key"), f"{where}.pairs[{i}].key")
+            validate_expr(tget(pair, "value"), f"{where}.pairs[{i}].value")
     elif kind == "subscript":
-        validate_expr(tget(expr, 'value'), f"{where}.value")
-        validate_expr(tget(expr, 'index'), f"{where}.index")
+        validate_expr(tget(expr, "value"), f"{where}.value")
+        validate_expr(tget(expr, "index"), f"{where}.index")
     elif kind == "attr":
-        validate_expr(tget(expr, 'value'), f"{where}.value")
-        if not isinstance(tget(expr, 'name'), str):
+        validate_expr(tget(expr, "value"), f"{where}.value")
+        if not isinstance(tget(expr, "name"), str):
             raise IRError(f"{where}: attr needs a name")
     elif kind == "cast":
-        if tget(expr, 'op') != "int_to_float":
+        if tget(expr, "op") != "int_to_float":
             raise IRError(f"{where}: unsupported cast")
-        validate_expr(tget(expr, 'value'), f"{where}.value")
+        validate_expr(tget(expr, "value"), f"{where}.value")
     elif kind == "excmake":
-        if not isinstance(tget(expr, 'exc'), str):
+        if not isinstance(tget(expr, "exc"), str):
             raise IRError(f"{where}: excmake needs an exception name")
-        message = tget(expr, 'message')
+        message = tget(expr, "message")
         if message is not None:
             validate_expr(message, f"{where}.message")
-        payload = tget(expr, 'payload')
+        payload = tget(expr, "payload")
         if payload is not None:
             validate_expr(payload, f"{where}.payload")
     elif kind == "contains":
-        validate_expr(tget(expr, 'hay'), f"{where}.hay")
-        validate_expr(tget(expr, 'needle'), f"{where}.needle")
-        if not isinstance(tget(expr, 'negated'), bool):
+        validate_expr(tget(expr, "hay"), f"{where}.hay")
+        validate_expr(tget(expr, "needle"), f"{where}.needle")
+        if not isinstance(tget(expr, "negated"), bool):
             raise IRError(f"{where}: contains needs negated")
     elif kind == "closure":
-        if not isinstance(tget(expr, 'name'), str) or not _dotted_identifier(tacc(expr, 'name')):
+        if not isinstance(tget(expr, "name"), str) or not _dotted_identifier(tacc(expr, "name")):
             raise IRError(f"{where}: closure needs a function name")
         if _node_type_kind(expr) != "func":
             raise IRError(f"{where}: closure type must be func")
-        env = tget(expr, 'env')
+        env = tget(expr, "env")
         if not isinstance(env, list):
             raise IRError(f"{where}: closure needs an env list")
         for i, item in enumerate(env):
             if not _nodeish(item):
                 raise IRError(f"{where}.env[{i}] needs a name or an init")
-            if isinstance(tget(item, 'name'), str):
+            if isinstance(tget(item, "name"), str):
                 pass
-            elif tget(item, 'init') is not None:
-                validate_expr(tacc(item, 'init'), f"{where}.env[{i}].init")
+            elif tget(item, "init") is not None:
+                validate_expr(tacc(item, "init"), f"{where}.env[{i}].init")
             else:
                 raise IRError(f"{where}.env[{i}] needs a name or an init")
-            validate_type(tget(item, 'type'), f"{where}.env[{i}].type")
-        stub = tget(expr, 'stub')
+            validate_type(tget(item, "type"), f"{where}.env[{i}].type")
+        stub = tget(expr, "stub")
         if stub is not None:
             if not _nodeish(stub):
                 raise IRError(f"{where}: closure stub must be an object")
-            for i, typ in enumerate(tget(stub, 'bound', [])):
+            for i, typ in enumerate(tget(stub, "bound", [])):
                 validate_type(typ, f"{where}.stub.bound[{i}]")
-            for i, typ in enumerate(tget(stub, 'params', [])):
+            for i, typ in enumerate(tget(stub, "params", [])):
                 validate_type(typ, f"{where}.stub.params[{i}]")
-            validate_type(tget(stub, 'return'), f"{where}.stub.return")
+            validate_type(tget(stub, "return"), f"{where}.stub.return")
 
 
 def validate_stmt(stmt: Any, where: str) -> None:
-    if not _nodeish(stmt) or not thas(stmt, 'kind'):
+    if not _nodeish(stmt) or not thas(stmt, "kind"):
         raise IRError(f"{where}: statement must be an object with kind")
     kind = _node_kind(stmt)
     _reject_forbidden(kind, where)
     if kind not in STMT_KINDS:
         raise IRError(f"{where}: unknown statement kind {kind!r}")
-    if not thas(stmt, 'span'):
+    if not thas(stmt, "span"):
         raise IRError(f"{where}: statement needs a span")
     if kind == "assign":
-        if not isinstance(tget(stmt, 'target'), str):
+        if not isinstance(tget(stmt, "target"), str):
             raise IRError(f"{where}: assign needs a target name")
-        validate_expr(tget(stmt, 'value'), f"{where}.value")
+        validate_expr(tget(stmt, "value"), f"{where}.value")
     elif kind == "if":
-        validate_expr(tget(stmt, 'cond'), f"{where}.cond")
-        _validate_body(tget(stmt, 'then'), f"{where}.then")
-        _validate_body(tget(stmt, 'else'), f"{where}.else")
+        validate_expr(tget(stmt, "cond"), f"{where}.cond")
+        _validate_body(tget(stmt, "then"), f"{where}.then")
+        _validate_body(tget(stmt, "else"), f"{where}.else")
     elif kind == "while":
-        validate_expr(tget(stmt, 'cond'), f"{where}.cond")
-        _validate_body(tget(stmt, 'body'), f"{where}.body")
+        validate_expr(tget(stmt, "cond"), f"{where}.cond")
+        _validate_body(tget(stmt, "body"), f"{where}.body")
     elif kind == "return":
-        validate_expr(tget(stmt, 'value'), f"{where}.value")
+        validate_expr(tget(stmt, "value"), f"{where}.value")
     elif kind == "expr":
-        validate_expr(tget(stmt, 'expr'), f"{where}.expr")
+        validate_expr(tget(stmt, "expr"), f"{where}.expr")
     elif kind == "pass":
         return
     elif kind == "setitem":
-        validate_expr(tget(stmt, 'container'), f"{where}.container")
-        validate_expr(tget(stmt, 'index'), f"{where}.index")
-        validate_expr(tget(stmt, 'value'), f"{where}.value")
+        validate_expr(tget(stmt, "container"), f"{where}.container")
+        validate_expr(tget(stmt, "index"), f"{where}.index")
+        validate_expr(tget(stmt, "value"), f"{where}.value")
     elif kind == "setattr":
-        validate_expr(tget(stmt, 'object'), f"{where}.object")
-        if not isinstance(tget(stmt, 'name'), str):
+        validate_expr(tget(stmt, "object"), f"{where}.object")
+        if not isinstance(tget(stmt, "name"), str):
             raise IRError(f"{where}: setattr needs a name")
-        validate_expr(tget(stmt, 'value'), f"{where}.value")
+        validate_expr(tget(stmt, "value"), f"{where}.value")
     elif kind == "raise":
-        if not isinstance(tget(stmt, 'exc'), str):
+        if not isinstance(tget(stmt, "exc"), str):
             raise IRError(f"{where}: raise needs an exception name")
-        message = tget(stmt, 'message')
+        message = tget(stmt, "message")
         if message is not None:
             validate_expr(message, f"{where}.message")
-        cause = tget(stmt, 'cause')
+        cause = tget(stmt, "cause")
         if cause is not None:
             if not _nodeish(cause) or _maybe_node_kind(cause) not in {"name", "excmake"}:
                 raise IRError(f"{where}: raise cause must be a name or excmake")
             if _node_kind(cause) == "name":
                 validate_expr(cause, f"{where}.cause")
             else:
-                if not isinstance(tget(cause, 'exc'), str):
+                if not isinstance(tget(cause, "exc"), str):
                     raise IRError(f"{where}.cause: excmake needs an exception name")
-                if tget(cause, 'message') is not None:
-                    validate_expr(tacc(cause, 'message'), f"{where}.cause.message")
-        payload = tget(stmt, 'payload')
+                if tget(cause, "message") is not None:
+                    validate_expr(tacc(cause, "message"), f"{where}.cause.message")
+        payload = tget(stmt, "payload")
         if payload is not None:
             # The user exception's instance record: the raise site builds the
             # class instance (running its `__init__`) and the runtime carries
             # the record as the exception payload (issue #448).
             validate_expr(payload, f"{where}.payload")
-        if tget(stmt, 'reraise') is not None and not isinstance(tget(stmt, 'reraise'), bool):
+        if tget(stmt, "reraise") is not None and not isinstance(tget(stmt, "reraise"), bool):
             raise IRError(f"{where}: raise reraise must be a bool")
-        if tget(stmt, 'excslot') is not None and not isinstance(tget(stmt, 'excslot'), str):
+        if tget(stmt, "excslot") is not None and not isinstance(tget(stmt, "excslot"), str):
             raise IRError(f"{where}: raise excslot must be a local name")
     elif kind == "try":
-        _validate_body(tget(stmt, 'body'), f"{where}.body")
-        handlers = tget(stmt, 'handlers')
-        if not isinstance(handlers, list) or (not handlers and not tget(stmt, 'finalbody')):
+        _validate_body(tget(stmt, "body"), f"{where}.body")
+        handlers = tget(stmt, "handlers")
+        if not isinstance(handlers, list) or (not handlers and not tget(stmt, "finalbody")):
             raise IRError(f"{where}: try needs handlers or finally")
         for i, handler in enumerate(handlers):
-            if not _nodeish(handler) or not isinstance(tget(handler, 'exc'), list):
+            if not _nodeish(handler) or not isinstance(tget(handler, "exc"), list):
                 raise IRError(f"{where}.handlers[{i}] needs exc names")
             for key in ("bind", "excslot"):
                 if tget(handler, key) is not None and not isinstance(tget(handler, key), str):
                     raise IRError(f"{where}.handlers[{i}]: {key} must be a name")
-            if tget(handler, 'bare') is not None and not isinstance(tget(handler, 'bare'), bool):
+            if tget(handler, "bare") is not None and not isinstance(tget(handler, "bare"), bool):
                 raise IRError(f"{where}.handlers[{i}]: bare must be a bool")
-            _validate_body(tget(handler, 'body'), f"{where}.handlers[{i}].body")
+            _validate_body(tget(handler, "body"), f"{where}.handlers[{i}].body")
         for key in ("orelse", "finalbody"):
             if thas(stmt, key):
                 _validate_body(tget(stmt, key), f"{where}.{key}")
@@ -488,19 +488,19 @@ def _validate_callee(callee: Any, where: str) -> None:
     node: dict[str, Any] = callee
     kind = _maybe_node_kind(node)
     if kind in {"function", "builtin", "class"}:
-        if not isinstance(tget(node, 'name'), str):
+        if not isinstance(tget(node, "name"), str):
             raise IRError(f"{where}: call callee needs a name")
         return
     if kind == "module":
-        if not isinstance(tget(node, 'module'), str) or not isinstance(tget(node, 'name'), str):
+        if not isinstance(tget(node, "module"), str) or not isinstance(tget(node, "name"), str):
             raise IRError(f"{where}: module callee needs module and name")
         return
     if kind == "method":
-        if tget(node, 'receiver') not in {"str", "bytes", "int", "float"} or not isinstance(tget(node, 'name'), str):
+        if tget(node, "receiver") not in {"str", "bytes", "int", "float"} or not isinstance(tget(node, "name"), str):
             raise IRError(f"{where}: method callee needs a str, bytes or scalar receiver and a name")
         return
     if kind == "value":
-        validate_expr(tget(node, 'target'), f"{where}.callee")
+        validate_expr(tget(node, "target"), f"{where}.callee")
         return
     raise IRError(f"{where}: call callee must be function, builtin, module, method, or class")
 
@@ -515,72 +515,72 @@ def _validate_body(body: Any, where: str) -> None:
 def validate_module(module: Any) -> None:
     if not isinstance(module, dict):
         raise IRError("module must be an object")
-    if tget(module, 'irVersion') != IR_VERSION:
+    if tget(module, "irVersion") != IR_VERSION:
         raise IRError(f"irVersion must be {IR_VERSION}")
-    if tget(module, 'subset') != SUBSET:
+    if tget(module, "subset") != SUBSET:
         raise IRError(f"subset must be {SUBSET!r}")
-    if not isinstance(tget(module, 'cpython'), str):
+    if not isinstance(tget(module, "cpython"), str):
         raise IRError("cpython version string is required")
-    if not isinstance(tget(module, 'sourceFile'), str):
+    if not isinstance(tget(module, "sourceFile"), str):
         raise IRError("sourceFile is required")
-    functions = tget(module, 'functions')
+    functions = tget(module, "functions")
     if not isinstance(functions, list):
         raise IRError("functions must be a list")
     names: set[str] = set()
     for i, fn in enumerate(functions):
         if not isinstance(fn, dict):
             raise IRError(f"functions[{i}] must be an object")
-        name = tget(fn, 'name')
+        name = tget(fn, "name")
         if not isinstance(name, str) or not _dotted_identifier(name):
             raise IRError(f"functions[{i}] needs an identifier name")
         if name in names:
             raise IRError(f"duplicate function {name}")
         names.add(name)
-        validate_type(tget(fn, 'returnType'), f"{name}.returnType")
-        params = tget(fn, 'params')
+        validate_type(tget(fn, "returnType"), f"{name}.returnType")
+        params = tget(fn, "params")
         if not isinstance(params, list):
             raise IRError(f"{name}: params must be a list")
         for j, param in enumerate(params):
-            if not isinstance(param, dict) or not isinstance(tget(param, 'name'), str):
+            if not isinstance(param, dict) or not isinstance(tget(param, "name"), str):
                 raise IRError(f"{name}.params[{j}] needs a name")
-            validate_type(tget(param, 'type'), f"{name}.params[{j}].type")
-        locals_ = tget(fn, 'locals')
+            validate_type(tget(param, "type"), f"{name}.params[{j}].type")
+        locals_ = tget(fn, "locals")
         if not isinstance(locals_, list):
             raise IRError(f"{name}: locals must be a list")
         for j, local in enumerate(locals_):
-            if not isinstance(local, dict) or not isinstance(tget(local, 'name'), str):
+            if not isinstance(local, dict) or not isinstance(tget(local, "name"), str):
                 raise IRError(f"{name}.locals[{j}] needs a name")
-            validate_type(tget(local, 'type'), f"{name}.locals[{j}].type")
-        env = tget(fn, 'env')
+            validate_type(tget(local, "type"), f"{name}.locals[{j}].type")
+        env = tget(fn, "env")
         if env is not None:
             if not isinstance(env, list):
                 raise IRError(f"{name}: env must be a list")
             for j, item in enumerate(env):
-                if not isinstance(item, dict) or not isinstance(tget(item, 'name'), str):
+                if not isinstance(item, dict) or not isinstance(tget(item, "name"), str):
                     raise IRError(f"{name}.env[{j}] needs a name")
-                validate_type(tget(item, 'type'), f"{name}.env[{j}].type")
-        boxed = tget(fn, 'boxed')
+                validate_type(tget(item, "type"), f"{name}.env[{j}].type")
+        boxed = tget(fn, "boxed")
         if boxed is not None:
             if not isinstance(boxed, list) or not all(isinstance(item, str) for item in boxed):
                 raise IRError(f"{name}: boxed must be a list of names")
-        _validate_body(tget(fn, 'body'), f"{name}.body")
-    classes = tget(module, 'classes')
+        _validate_body(tget(fn, "body"), f"{name}.body")
+    classes = tget(module, "classes")
     if not isinstance(classes, list):
         raise IRError("classes must be a list")
     class_names: set[str] = set()
     for i, cls in enumerate(classes):
         if not isinstance(cls, dict) or not isinstance(cls.get("name"), str):
             raise IRError(f"classes[{i}] needs a name")
-        if tacc(cls, 'name') in class_names or tacc(cls, 'name') in names:
+        if tacc(cls, "name") in class_names or tacc(cls, "name") in names:
             raise IRError(f"duplicate class {tacc(cls, 'name')}")
-        class_names.add(tacc(cls, 'name'))
+        class_names.add(tacc(cls, "name"))
         fields = cls.get("fields")
         if not isinstance(fields, list):
             raise IRError(f"{tacc(cls, 'name')}: fields must be a list")
         for j, field in enumerate(fields):
-            if not isinstance(field, dict) or not isinstance(tget(field, 'name'), str):
+            if not isinstance(field, dict) or not isinstance(tget(field, "name"), str):
                 raise IRError(f"{tacc(cls, 'name')}.fields[{j}] needs a name")
-            validate_type(tget(field, 'type'), f"{tacc(cls, 'name')}.fields[{j}].type")
+            validate_type(tget(field, "type"), f"{tacc(cls, 'name')}.fields[{j}].type")
         methods = cls.get("methods")
         if not isinstance(methods, list):
             raise IRError(f"{tacc(cls, 'name')}: methods must be a list")
@@ -592,33 +592,33 @@ def validate_module(module: Any) -> None:
                 if not isinstance(value, int) or isinstance(value, bool):
                     raise IRError(f"{tacc(cls, 'name')}: {key} must be an int")
         for j, method in enumerate(methods):
-            if not isinstance(method, dict) or not isinstance(tget(method, 'name'), str):
+            if not isinstance(method, dict) or not isinstance(tget(method, "name"), str):
                 raise IRError(f"{tacc(cls, 'name')}.methods[{j}] needs a name")
             label = f"{tacc(cls, 'name')}.{tacc(method, 'name')}"
-            validate_type(tget(method, 'returnType'), f"{label}.returnType")
-            params = tget(method, 'params')
+            validate_type(tget(method, "returnType"), f"{label}.returnType")
+            params = tget(method, "params")
             if not isinstance(params, list):
                 raise IRError(f"{label}: params must be a list")
             for k, param in enumerate(params):
-                if not isinstance(param, dict) or not isinstance(tget(param, 'name'), str):
+                if not isinstance(param, dict) or not isinstance(tget(param, "name"), str):
                     raise IRError(f"{label}.params[{k}] needs a name")
-                validate_type(tget(param, 'type'), f"{label}.params[{k}].type")
-            locals_ = tget(method, 'locals')
+                validate_type(tget(param, "type"), f"{label}.params[{k}].type")
+            locals_ = tget(method, "locals")
             if not isinstance(locals_, list):
                 raise IRError(f"{label}: locals must be a list")
-            _validate_body(tget(method, 'body'), f"{label}.body")
-    entry = tget(module, 'entry')
+            _validate_body(tget(method, "body"), f"{label}.body")
+    entry = tget(module, "entry")
     if functions and entry not in names:
         raise IRError("entry must name a function")
     if not functions and entry is not None:
         raise IRError("entry must be null when there are no functions")
-    fences = tget(module, 'fences', [])
+    fences = tget(module, "fences", [])
     if not isinstance(fences, list):
         raise IRError("fences must be a list")
     for i, fence in enumerate(fences):
-        if not isinstance(fence, dict) or not isinstance(tget(fence, 'code'), str):
+        if not isinstance(fence, dict) or not isinstance(tget(fence, "code"), str):
             raise IRError(f"fences[{i}] needs a code")
-        if not thas(fence, 'message') or not thas(fence, 'span'):
+        if not thas(fence, "message") or not thas(fence, "span"):
             raise IRError(f"fences[{i}] needs a message and span")
 
 
@@ -641,7 +641,7 @@ def assert_same_cpython(module: dict[str, Any]) -> None:
 
     validate_module(module)
     running = cpython_version()
-    stamped = tacc(module, 'cpython')
+    stamped = tacc(module, "cpython")
 
     stamped_min = ".".join(stamped.split(".")[:2])
     running_min = ".".join(running.split(".")[:2])

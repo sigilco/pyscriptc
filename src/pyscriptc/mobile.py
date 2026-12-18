@@ -25,8 +25,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pyscriptc.errors import SpikeError
-from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tacc import tacc, thas
+from pyscriptc.targetfamilies import is_mobile_target_name
 
 # The stable diagnostic code for "this target has no executable build".
 # Registered in `pyscriptc.diagnostics`, so `pyscriptc explain PS4101` works.
@@ -312,12 +312,12 @@ def mobile_fence_hint(text: str) -> str | None:
     Matched on the surface key (`subprocess`, `osfd`), not on fence messages,
     so wording changes cannot silently unhook it.
     """
-    if thas(text.lower(), 'subprocess'):
-        return tacc(MOBILE_FENCE_HINTS, 'subprocess')
-    if thas(text.lower(), 'osfd'):
-        return tacc(MOBILE_FENCE_HINTS, 'osfd')
-    if thas(text.lower(), 'sock'):
-        return tacc(MOBILE_FENCE_HINTS, 'sock')
-    if thas(text.lower(), 'httpsrv'):
-        return tacc(MOBILE_FENCE_HINTS, 'httpsrv')
+    if thas(text.lower(), "subprocess"):
+        return tacc(MOBILE_FENCE_HINTS, "subprocess")
+    if thas(text.lower(), "osfd"):
+        return tacc(MOBILE_FENCE_HINTS, "osfd")
+    if thas(text.lower(), "sock"):
+        return tacc(MOBILE_FENCE_HINTS, "sock")
+    if thas(text.lower(), "httpsrv"):
+        return tacc(MOBILE_FENCE_HINTS, "httpsrv")
     return None

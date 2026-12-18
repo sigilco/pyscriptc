@@ -56,9 +56,6 @@ from __future__ import annotations
 from typing import Any, Dict
 
 from pyscriptc._irnode import IrNode
-from pyscriptc.tacc import tacc, thas, tisnode, titems, tset, tget
-from pyscriptc.tirserde import dict_to_node
-
 from pyscriptc.mir import (
     MIR_ADDD,
     MIR_ADDW,
@@ -118,6 +115,8 @@ from pyscriptc.mir import (
     MirFunction,
     MirModule,
 )
+from pyscriptc.tacc import tacc, tget, thas, tisnode, titems, tset
+from pyscriptc.tirserde import dict_to_node
 
 I64_MIN = -9223372036854775807 - 1
 I64_MAX = 9223372036854775807
@@ -1574,7 +1573,7 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
                 continue
             if tisnode(value) or isinstance(value, list):
                 stack.append(value)
-    if thas(names, ''):
+    if thas(names, ""):
         del names[""]
     return names
 
@@ -1599,7 +1598,7 @@ def _mir_node_cost(node: Any) -> int:
     if thas(node, "kind"):
         return _mir_stmt_cost(node)
     total = 0
-    for key, value in titems(node):
+    for _key, value in titems(node):
         total = total + _mir_node_cost(value)
     return total
 
@@ -1617,7 +1616,7 @@ def _mir_stmt_cost(stmt: Dict[str, Any]) -> int:
     if tacc(stmt, "kind") == "try":
         return _mir_try_cost(stmt)
     total: int = 0
-    for key, value in titems(stmt):
+    for _key, value in titems(stmt):
         total = total + _mir_node_cost(value)
     return total
 
@@ -2065,8 +2064,12 @@ class _FnLowerer:
         """
         name: str = "ps.try." + str(self.next_outline)
         import os as _os
-        if tget(_os.environ, 'PYSC_OUTLINE_DEBUG'):
-            print(f"[outline] mint {name} advance={advance} cost={_mir_try_cost(stmt) if advance is None else 'n/a'} fn={getattr(self, 'fn', {})}")
+
+        if tget(_os.environ, "PYSC_OUTLINE_DEBUG"):
+            print(
+                f"[outline] mint {name} advance={advance}"
+                f" cost={_mir_try_cost(stmt) if advance is None else 'n/a'} fn={getattr(self, 'fn', {})}"
+            )
         self.next_outline = self.next_outline + (advance if advance is not None else _mir_try_cost(stmt))
         return name
 
@@ -2215,7 +2218,7 @@ class _FnLowerer:
         }
         orelse: list[Dict[str, Any]] = _mir_items(stmt, "orelse")
         if orelse:
-            tset(inner, 'orelse', orelse)
+            tset(inner, "orelse", orelse)
         for flag in ("brk", "cont"):
             if thas(stmt, flag) and tacc(stmt, flag) is not None:
                 tset(inner, flag, tacc(stmt, flag))
@@ -2938,11 +2941,11 @@ def lower_module(module: Dict[str, Any]) -> MirModule:
     # with the direct emitter, which still reads dict bodies.
     typed: Dict[str, Any] = dict(module)
     typed_fns: list[Dict[str, Any]] = []
-    for _fn in tacc(typed, 'functions'):
+    for _fn in tacc(typed, "functions"):
         _fn_copy: Dict[str, Any] = dict(_fn)
-        tset(_fn_copy, 'body', dict_to_node(tacc(_fn, 'body')))
+        tset(_fn_copy, "body", dict_to_node(tacc(_fn, "body")))
         typed_fns.append(_fn_copy)
-    tset(typed, 'functions', typed_fns)
+    tset(typed, "functions", typed_fns)
     module = typed
     fns: list[Dict[str, Any]] = tacc(module, "functions")
     # Pass one: plain-shape candidates by name. A later def shadows an

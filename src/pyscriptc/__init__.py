@@ -8,6 +8,7 @@ natively — the same file behaves the same in both worlds.
 
 import importlib as _importlib
 from typing import TYPE_CHECKING as _TYPE_CHECKING
+
 from pyscriptc.tacc import tset
 
 if _TYPE_CHECKING:

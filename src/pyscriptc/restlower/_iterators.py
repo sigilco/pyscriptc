@@ -33,18 +33,18 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 def _try_stop(body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     """The try/except-StopIteration node the next() default paths spell."""
 
     return _ir.try_stmt(
-            [dict_to_node(stmt) for stmt in body],
-            [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
-            _mk_span(span),
-        )
+        [dict_to_node(stmt) for stmt in body],
+        [_ir.Handler(["StopIteration"], [8], [dict_to_node(stmt) for stmt in handler_body])],
+        _mk_span(span),
+    )
 
 
 def _elem_list(lo: Any, node: ast.Call, source: dict[str, Any], span: dict[str, Any], hint: str) -> dict[str, Any]:
@@ -77,14 +77,14 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
     itn = lo._temp("it")
     tset(lo.locals, itn, it_t)
     made = _ir.call(
-            _ir.class_callee(_type_name(it_t)),
-            [],
-            dict_to_type(it_t),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+        _ir.class_callee(_type_name(it_t)),
+        [],
+        dict_to_type(it_t),
+        _mk_span(span),
+        "",
+        "",
+        -1,
+    )
     lo.prelude.extend(
         [
             _asg(itn, made, span),

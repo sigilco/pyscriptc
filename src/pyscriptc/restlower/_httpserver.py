@@ -64,8 +64,8 @@ from pyscriptc.restlower._shared import (
     _tname,
     _while_stmt,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tget, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 _SERVER = _class("HTTPServer")
 _REQUEST = _class("HttpServerRequest")
@@ -123,7 +123,7 @@ def _httpserver_call(
     # record, so the class name cannot live in it. The call node's `name`
     # field carries it, the assignment copies it onto the local, and the
     # method call reads it back.
-    tset(value, 'name', handler)
+    tset(value, "name", handler)
     return value
 
 
@@ -328,14 +328,14 @@ def _serve_forever(
             )
         )
         call = _ir.call(
-                _ir.function_callee(f"cls.{handler}.{method}"),
-                [dict_to_node(instance)],
-                dict_to_type(_NONE),
-                _mk_span(span),
-                "",
-                "",
-                -1,
-            )
+            _ir.function_callee(f"cls.{handler}.{method}"),
+            [dict_to_node(instance)],
+            dict_to_type(_NONE),
+            _mk_span(span),
+            "",
+            "",
+            -1,
+        )
         dispatch.append(
             _if_stmt(
                 _cmp("==", _nm(method_t, _STR, span), _const_text(_METHOD_FOR[method], span), span),
@@ -367,14 +367,14 @@ def _serve_forever(
 def _instance_of(handler: str, span: dict[str, Any]) -> dict[str, Any]:
     """The handler instance the loop drives: an ordinary construction."""
     return _ir.call(
-            _ir.class_callee(handler),
-            [],
-            dict_to_type(_class(handler)),
-            _mk_span(span),
-            "",
-            "",
-            -1,
-        )
+        _ir.class_callee(handler),
+        [],
+        dict_to_type(_class(handler)),
+        _mk_span(span),
+        "",
+        "",
+        -1,
+    )
 
 
 def _not(operand: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

@@ -164,9 +164,14 @@ def check_requirement(requirement: str, where: str) -> None:
     url = ""
     if _SCHEME_RE.match(head):
         url = head
-    elif thas(head, '@'):
+    elif thas(head, "@"):
         url = head.split("@", 1)[1].strip()
-    elif head.startswith((".", "/", "~")) or thas(head, '/') or thas(head, '\\') or head.lower().endswith(_ARCHIVE_SUFFIXES):
+    elif (
+        head.startswith((".", "/", "~"))
+        or thas(head, "/")
+        or thas(head, "\\")
+        or head.lower().endswith(_ARCHIVE_SUFFIXES)
+    ):
         raise DepsError(f"{where}: local path requirement {spec!r} is refused; {_NO_BUILD}")
     if url:
         target = url.split("#", 1)[0]
@@ -240,7 +245,7 @@ def _option(line: str, short: str, long: str) -> str | None:
 def _include_path(value: str, parent: Path) -> Path:
     if not value:
         raise DepsError(f"{parent}: an include option without a file name")
-    if thas(value, '://'):
+    if thas(value, "://"):
         raise DepsError(f"{parent}: remote include {value!r} is refused; vendor the file")
 
     def expand(match: re.Match[str]) -> str:
@@ -313,14 +318,14 @@ class _Project:
 
 def _read_project(path: Path) -> _Project:
     data = _load_toml(path)
-    table = tget(data, 'project', {})
+    table = tget(data, "project", {})
     if not isinstance(table, dict):
         raise DepsError(f"{path}: [project] must be a table")
     dependencies: tuple[str, ...] | None = None
-    if thas(table, 'dependencies'):
-        dependencies = _requirement_list(tacc(table, 'dependencies'), "[project].dependencies")
-    wants = tget(table, 'requires-python')
-    name = tget(table, 'name')
+    if thas(table, "dependencies"):
+        dependencies = _requirement_list(tacc(table, "dependencies"), "[project].dependencies")
+    wants = tget(table, "requires-python")
+    name = tget(table, "name")
     return _Project(path, dependencies, wants, normalize_name(name) if isinstance(name, str) else None)
 
 
@@ -379,13 +384,13 @@ def workspace_root(project_dir: Path) -> Path | None:
             return None
         pyproject = parent / PYPROJECT
         if pyproject.is_file():
-            tool = tget(_load_toml(pyproject), 'tool', {})
-            uv = tget(tool, 'uv', {}) if isinstance(tool, dict) else {}
-            workspace = tget(uv, 'workspace') if isinstance(uv, dict) else None
+            tool = tget(_load_toml(pyproject), "tool", {})
+            uv = tget(tool, "uv", {}) if isinstance(tool, dict) else {}
+            workspace = tget(uv, "workspace") if isinstance(uv, dict) else None
             if isinstance(workspace, dict):
-                if _glob_matches(parent, tget(workspace, 'exclude'), project_dir):
+                if _glob_matches(parent, tget(workspace, "exclude"), project_dir):
                     return None
-                return parent if _glob_matches(parent, tget(workspace, 'members'), project_dir) else None
+                return parent if _glob_matches(parent, tget(workspace, "members"), project_dir) else None
         if (parent / ".git").exists():
             return None
     return None
@@ -546,13 +551,13 @@ def _ambiguous(project_dir: Path, names: list[str], what: str) -> AmbiguousSourc
 
 def _with_shadowed(selection: Selection, shadowed: list[str]) -> Selection:
     values = dict(vars(selection))
-    tset(values, 'shadowed', tuple(shadowed))
+    tset(values, "shadowed", tuple(shadowed))
     return Selection(**values)
 
 
 def _as_explicit(selection: Selection) -> Selection:
     values = dict(vars(selection))
-    tset(values, 'explicit', True)
+    tset(values, "explicit", True)
     return Selection(**values)
 
 
@@ -598,9 +603,9 @@ def script_block(source: Path) -> dict[str, Any] | None:
 
 
 def _block_override(block: dict[str, Any]) -> str | None:
-    tool = tget(block, 'tool', {})
-    table = tget(tool, 'pyscriptc', {}) if isinstance(tool, dict) else {}
-    value = tget(table, 'dependency-source') if isinstance(table, dict) else None
+    tool = tget(block, "tool", {})
+    table = tget(tool, "pyscriptc", {}) if isinstance(tool, dict) else {}
+    value = tget(table, "dependency-source") if isinstance(table, dict) else None
     return value if isinstance(value, str) else None
 
 
@@ -644,7 +649,7 @@ def discover(source: Path) -> Selection:
     own = _block_override(block)
     if own is not None and own not in (AUTO, PEP723):
         return _select_project(source.parent, own, source.parent)
-    requirements = _requirement_list(tget(block, 'dependencies'), "PEP 723 `dependencies`")
+    requirements = _requirement_list(tget(block, "dependencies"), "PEP 723 `dependencies`")
     lock = source.with_name(source.name + ".lock")
     if not lock.is_file():
         _check_buildless(requirements, "PEP 723 `dependencies`")
@@ -656,7 +661,7 @@ def discover(source: Path) -> Selection:
         manifest=source,
         lock=lock if lock.is_file() else None,
         requirements=requirements,
-        requires_python=tget(block, 'requires-python'),
+        requires_python=tget(block, "requires-python"),
     )
 
 
@@ -706,15 +711,15 @@ def imports_external_modules(source: Path) -> bool:
             continue
         seen.add(current)
         for site in collect_imports(current):
-            name: str = tacc(site, 'name')
-            if tacc(site, 'level') > 0:
+            name: str = tacc(site, "name")
+            if tacc(site, "level") > 0:
                 if current.is_file():
                     queue.extend(sorted(current.parent.glob("*.py")))
                 continue
             top = name.split(".", 1)[0]
             if not top or top in sys.stdlib_module_names:
                 continue
-            if top == "pyscriptc" and _compat_only_import(tacc(site, 'statement')):
+            if top == "pyscriptc" and _compat_only_import(tacc(site, "statement")):
                 # The compat spellings are intrinsic to the compiler — the
                 # import the program carries for CPython's sake drops in the
                 # lowering, so it is no dependency.

@@ -139,11 +139,11 @@ def _stack(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str
     for arr in arrays:
         if not _is_nd(tacc(arr, "type")):
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} elements are arrays")
-    ndim = _ndim_of(arrays[0]["type"])
+    ndim = _ndim_of(tacc(arrays[0], "type"))
     for arr in arrays[1:]:
         if _ndim_of(tacc(arr, "type")) != ndim:
             lo.fail(node, "PS2004", f"pyscriptc_ndarray.{attr} takes arrays of one rank")
-    dtype = _dtype_of(arrays[0]["type"])
+    dtype = _dtype_of(tacc(arrays[0], "type"))
     out_ndim = ndim
     if attr == "vstack" and ndim == 1:
         out_ndim = 2
@@ -221,7 +221,7 @@ def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     x_arr = _is_nd(tacc(x, "type"))
     y_arr = _is_nd(tacc(y, "type"))
     for side, is_arr in ((x, x_arr), (y, y_arr)):
-        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+        if not is_arr and tacc(tacc(side, "type"), "kind") not in {"int", "float"}:
             lo.fail(node, "PS1003", "pyscriptc_ndarray.where value arguments are arrays or scalars")
     if not x_arr and not y_arr:
         # The both-scalars form answers numpy's zero-dimensional array, a
@@ -235,7 +235,7 @@ def _where(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         a float scalar lifts an integer array to float64 but keeps the
         float width of a float array. The fabrication is a count-one
         array broadcasting replicates."""
-        kind = scalar["type"]["kind"]
+        kind = tacc(tacc(scalar, "type"), "kind")
         if kind == "int":
             fab_dtype = arr_dtype
         elif arr_dtype in {"int32", "int64", "bool"}:
@@ -328,7 +328,7 @@ def _scalar_operand(lo: Any, scalar: dict[str, Any], arr_dtype: str, span: dict[
     """The weak-scalar fabrication: an int scalar rides the array dtype,
     a float scalar lifts an integer array to float64 but keeps a float
     array width. The count-one array broadcasting replicates."""
-    kind = scalar["type"]["kind"]
+    kind = tacc(tacc(scalar, "type"), "kind")
     if kind == "int":
         fab_dtype = arr_dtype
     elif arr_dtype in {"int32", "int64", "bool"}:
@@ -352,7 +352,7 @@ def _binary_operands(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -
     if not l_arr and not r_arr:
         lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
     for side, is_arr in ((left, l_arr), (right, r_arr)):
-        if not is_arr and side["type"]["kind"] not in {"int", "float"}:
+        if not is_arr and tacc(tacc(side, "type"), "kind") not in {"int", "float"}:
             lo.fail(node, "PS1003", f"pyscriptc_ndarray.{attr} arguments are arrays or scalars")
     arr_dtype = _dtype_of(tacc(left, "type")) if l_arr else _dtype_of(tacc(right, "type"))
     if not l_arr:
@@ -462,9 +462,9 @@ def _ndarray_call(
         piece = _nd_type(dtype, 1)
         out = {"kind": "list", "elem": piece}
         sections = lo._expr(node.args[1])
-        if sections["type"]["kind"] == "int":
+        if tacc(tacc(sections, "type"), "kind") == "int":
             return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_n", span)
-        if _is_nd(sections["type"]):
+        if _is_nd(tacc(sections, "type")):
             return lo._abi_call("pyscriptc_ndarray", "split", [recv, sections], out, "ps_nd_split_indices", span)
         lo.fail(node, "PS1003", "pyscriptc_ndarray.split sections are an int or an index array")
     if attr in {"concatenate", "vstack", "hstack", "stack"}:
@@ -576,9 +576,9 @@ def _ndarray_call(
             lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat argument is an array")
         counts = lo._expr(node.args[1])
         out = _nd_type(_dtype_of(tacc(recv, "type")), 1)
-        if _is_nd(counts["type"]):
+        if _is_nd(tacc(counts, "type")):
             return lo._abi_call("pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_counts", span)
-        if counts["type"]["kind"] == "int":
+        if tacc(tacc(counts, "type"), "kind") == "int":
             return lo._abi_call("pyscriptc_ndarray", "repeat", [recv, counts], out, "ps_nd_repeat_uniform", span)
         lo.fail(node, "PS1003", "pyscriptc_ndarray.repeat count is an int or an integer array")
     if attr in {"triu", "tril", "diag"}:
@@ -762,10 +762,10 @@ def _ndarray_call(
             lo.fail(node, "PS1003", "pyscriptc_ndarray.clip's first argument is an array")
         bounds = [lo._expr(node.args[1]), lo._expr(node.args[2])]
         for bound in bounds:
-            if bound["type"]["kind"] not in {"int", "float"}:
+            if tacc(tacc(bound, "type"), "kind") not in {"int", "float"}:
                 lo.fail(node, "PS1003", "pyscriptc_ndarray.clip bounds are scalars")
         dt = _dtype_of(tacc(recv, "type"))
-        has_float = any(bound["type"]["kind"] == "float" for bound in bounds)
+        has_float = any(tacc(tacc(bound, "type"), "kind") == "float" for bound in bounds)
         if dt in {"float32", "float64"}:
             out_dtype = dt
         elif has_float:
@@ -827,7 +827,7 @@ def _ndarray_call(
             # whatever the value side spells - the generic weak fabrication
             # would ride the float dtype and refuse below.
             right_orig = lo._expr(node.args[1])
-            if not _is_nd(right_orig["type"]) and right_orig["type"]["kind"] == "int":
+            if not _is_nd(tacc(right_orig, "type")) and tacc(tacc(right_orig, "type"), "kind") == "int":
                 tag = {"kind": "const", "value": str(_DTYPES["int32"]), "type": {"kind": "int"}, "span": span}
                 right = lo._abi_call(
                     "pyscriptc_ndarray", "fill1", [tag, right_orig], _nd_type("int32", 1), "ps_nd_fill1", span

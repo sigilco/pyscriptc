@@ -14,7 +14,6 @@ from typing import Any
 
 from pyscriptc.coro import GATHER_MARKER, SLEEP_MARKER, TASK_CLASS, WAIT_FOR_MARKER, enabled
 from pyscriptc.ir import types_equal
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 from pyscriptc.restlower._shared import (
     _as_float,
     _asg,
@@ -30,6 +29,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, tset
 
 
 def _frame_of(lo: Any, node: ast.expr, what: str) -> tuple[dict[str, Any], dict[str, Any]]:
@@ -118,7 +118,7 @@ def _asyncio_wait_for(
         lo.prelude.append(_asg(task_slot, task, span))
     task_name = _nm(task_slot, task_t, span)
     call = _call_builtin(WAIT_FOR_MARKER, [task_name, delay], tacc(task_t, "elem"), span)
-    tset(call, 'wait_for', True)
+    tset(call, "wait_for", True)
     return call
 
 
@@ -180,7 +180,7 @@ def _asyncio_sleep(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = 
         args.append(result_expr)
     call = _call_builtin(SLEEP_MARKER, args, _t_leaf("none"), span)
     if result_expr is not None:
-        tset(call, 'sleep_result', _node_type(result_expr))
+        tset(call, "sleep_result", _node_type(result_expr))
     return call
 
 
@@ -276,5 +276,5 @@ def _asyncio_gather(
     # per-child result temps the continuation assigns (issue #1278 keeps
     # the argument order), and the checker reads the same list.
     call = _call_builtin(GATHER_MARKER, tasks, _t_list(elem), span)
-    tset(call, 'gather', True)
+    tset(call, "gather", True)
     return call

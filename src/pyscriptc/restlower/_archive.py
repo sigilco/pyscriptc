@@ -15,7 +15,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _const_text, _node_type_kind, _node_value
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc
 
 # The read modes: the runtime takes the mode text after the colon, so the
 # mode rides as written (CPython's `r:gz` and the bare `r` alias).

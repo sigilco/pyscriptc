@@ -79,7 +79,7 @@ def _ndk_sysroot() -> tuple[Path, tuple[str, ...], Path]:
     back too: the archive tool is the NDK's own `llvm-ar`, which is not on
     PATH.
     """
-    root = tget(os.environ, 'PYSC_ANDROID_NDK', "").strip()
+    root = tget(os.environ, "PYSC_ANDROID_NDK", "").strip()
     if not root:
         raise IRError(
             "--emit lib for aarch64-linux-android needs the Android NDK: set "
@@ -104,7 +104,7 @@ def _ndk_sysroot() -> tuple[Path, tuple[str, ...], Path]:
 
 def _android_api() -> int:
     """The Android API level the sysroot targets; 24 unless PYSC_ANDROID_API says otherwise."""
-    raw = tget(os.environ, 'PYSC_ANDROID_API', "").strip()
+    raw = tget(os.environ, "PYSC_ANDROID_API", "").strip()
     if not raw:
         return ANDROID_API_DEFAULT
     try:
@@ -243,7 +243,7 @@ def build_library(
     cc_started = time.perf_counter()
     proc = rtcache.run_jobs(jobs)
     if timings is not None:
-        tset(timings, 'cc_compile', round((time.perf_counter() - cc_started) * 1000.0, 3))
+        tset(timings, "cc_compile", round((time.perf_counter() - cc_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()
         raise IRError(f"{chain.cc[0]} failed to build a mobile object: {detail}")
@@ -257,7 +257,7 @@ def build_library(
     arch_started = time.perf_counter()
     proc = subprocess.run(argv, capture_output=True, text=True)
     if timings is not None:
-        tset(timings, 'archive', round((time.perf_counter() - arch_started) * 1000.0, 3))
+        tset(timings, "archive", round((time.perf_counter() - arch_started) * 1000.0, 3))
     if proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()
         raise IRError(f"archiving the mobile library failed: {detail}")

@@ -206,8 +206,8 @@ def target_from_lock(lock: Mapping[str, Any], platform_key: str) -> BundleTarget
 
     The lock's `cpython` key names the version; the row declares the rest.
     """
-    version = tget(lock, 'cpython')
-    runtime = tget(lock, 'runtime')
+    version = tget(lock, "cpython")
+    runtime = tget(lock, "runtime")
     if not isinstance(version, str) or not isinstance(runtime, Mapping):
         raise BundleTargetError("the runtime lock has no `cpython` version or no `runtime` table")
     rows = runtime.get(version)
@@ -226,9 +226,9 @@ def target_from_lock(lock: Mapping[str, Any], platform_key: str) -> BundleTarget
     return BundleTarget(
         platform=platform_key,
         python_version=version,
-        macos_floor=tget(row, 'macos_floor'),
-        libc=tget(row, 'libc'),
-        libc_floor=tget(row, 'libc_floor'),
+        macos_floor=tget(row, "macos_floor"),
+        libc=tget(row, "libc"),
+        libc_floor=tget(row, "libc_floor"),
         **required,
     )
 

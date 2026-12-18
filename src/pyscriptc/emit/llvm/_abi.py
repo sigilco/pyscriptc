@@ -51,8 +51,8 @@ from pyscriptc.emit.llvm._runtime import _prebaked_declarations
 from pyscriptc.emit.llvm._stmts import dict_to_dict
 from pyscriptc.errors import IRError
 from pyscriptc.stdmore import COMPARE_CLASSES
+from pyscriptc.tacc import tacc, thas, tset
 from pyscriptc.tirserde import dict_to_type
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 # The symbols `_declarations` already emits when their `needed` group is
 # active. A second declaration would be an invalid LLVM redefinition.
@@ -78,7 +78,7 @@ class AbiMixin(EmitterBase):
         class but not a call to a module-level function whose signature it
         cannot prove, so a module-level helper fences every call site.
         """
-        if isinstance(typ, dict) and not thas(typ, 'kind'):
+        if isinstance(typ, dict) and not thas(typ, "kind"):
             return "any"
         record: Any = dict_to_type(typ)
         kind: str = record.kind
@@ -1173,7 +1173,7 @@ class AbiMixin(EmitterBase):
         needed.add("exc")
         self._abi_decl("ps_raise_msg", "void", ["i32", "i64", "ptr"])
         length, ptr = self._buf_parts(message)
-        self.line(f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, "SystemExit")}, i64 {length}, ptr {ptr}) noreturn")
+        self.line(f"call void @ps_raise_msg(i32 {tacc(EXCEPTIONS, 'SystemExit')}, i64 {length}, ptr {ptr}) noreturn")
         self.line("unreachable")
         self.terminated = 1
         return ""
@@ -1338,7 +1338,7 @@ class AbiMixin(EmitterBase):
             self.block(bad)
             needed = self.needed
             needed.add("exc")
-            self.line(f"call void @ps_raise_code(i32 {tacc(EXCEPTIONS, "ValueError")}) noreturn")
+            self.line(f"call void @ps_raise_code(i32 {tacc(EXCEPTIONS, 'ValueError')}) noreturn")
             self.line("unreachable")
             self.terminated = 1
             self.block(ok)

@@ -126,7 +126,7 @@ def _exit(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         return lo._abi_call("sys", "exit", [arg], _t_leaf("none"), "exit", span)
     if kind == "str":
         expr = lo._abi_call("sys", "exit", [arg], _t_leaf("none"), "", span)
-        tset(expr, 'exitMessage', True)
+        tset(expr, "exitMessage", True)
         return expr
     lo.fail(node, "PS1003", "sys.exit argument is an int or a str")
     raise AssertionError("unreachable")

@@ -20,8 +20,8 @@ from typing import Any
 from pyscriptc import _irnode as _ir
 from pyscriptc.lower._core import _assign, _mk_span, _name
 from pyscriptc.restlower._shared import _class, _const_int, _node_type_kind, _t_leaf
-from pyscriptc.tirserde import dict_to_node, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tset
+from pyscriptc.tirserde import dict_to_node
 
 # The algorithm ids the runtime numbers (the hmac numbering: 1 md5, 2 sha1,
 # 3 sha256, 4 sha384, 5 sha512).

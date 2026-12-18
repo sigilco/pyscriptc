@@ -6,7 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _node_type, _type_kind, _type_value
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc
 
 _COPY_SCALARS = {"int", "float", "bool", "str", "bytes"}
 

@@ -10,7 +10,6 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
 
 from pyscriptc.restlower._shared import (
     _asg,
@@ -22,6 +21,7 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _t_list,
 )
+from pyscriptc.tacc import tget, tset
 
 
 def _relpath(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:

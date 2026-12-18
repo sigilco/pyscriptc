@@ -29,7 +29,7 @@ from typing import Any
 
 from pyscriptc.emit._ir import _field_type, _items, _record
 from pyscriptc.errors import IRError
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, tget
 
 # The field kinds, the codes the runtime's `ps_tupkey.c` spells. The
 # emitter writes them into the record's kind array.

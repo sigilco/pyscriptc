@@ -60,8 +60,8 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 # The primitive constructors and the class each one lowers to, spelled at
 # the call site: a module-level record would be a call, and a module
@@ -131,7 +131,7 @@ def _prim_call(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
         maxsize = _const_number(lo, node.args[0], "asyncio.Queue maxsize")
     if maxsize < 0:
         lo.fail(node, "PS1003", "asyncio.Queue maxsize is a non-negative int")
-    if expect is None or _type_name(expect) != "AsyncQueue" or not thas(expect, 'elem'):
+    if expect is None or _type_name(expect) != "AsyncQueue" or not thas(expect, "elem"):
         lo.fail(node, "PS1001", "asyncio.Queue() needs a queue annotation")
     from pyscriptc.stdmore import slot_size
 
@@ -158,7 +158,7 @@ def _prim_marker(lo: Any, span: dict[str, Any], prim: dict[str, Any], op: str) -
     tset(lo.locals, slot, prim_t)
     lo.prelude.append(_asg(slot, prim, span))
     marker = _call_builtin(PRIM_MARKER, [_nm(slot, prim_t, span)], _t_leaf("none"), span)
-    tset(marker, 'prim_op', op)
+    tset(marker, "prim_op", op)
     return marker, slot
 
 
@@ -189,7 +189,7 @@ def _await_queue_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
     reads after the resume.
     """
     typ = _node_type(receiver)
-    if not thas(typ, 'elem'):
+    if not thas(typ, "elem"):
         lo.fail(node, "PS2002", "this queue has no element type")
     elem = tacc(typ, "elem")
     if not enabled():
@@ -200,8 +200,8 @@ def _await_queue_get(lo: Any, node: ast.Call, span: dict[str, Any], receiver: di
     tset(lo.locals, slot, typ)
     lo.prelude.append(_asg(slot, receiver, span))
     marker = _call_builtin(PRIM_MARKER, [_nm(slot, typ, span)], _t_leaf("none"), span)
-    tset(marker, 'prim_op', "queue_get")
-    tset(marker, 'prim_elem', elem)
+    tset(marker, "prim_op", "queue_get")
+    tset(marker, "prim_elem", elem)
     lo.prelude.append(_expr_stmt(marker, span))
     result = _await_result_name(slot)
     tset(lo.locals, result, elem)
@@ -372,7 +372,7 @@ def _queue_put(
     if lo._coro_current() is None:
         lo.fail(node, "PS2002", "a queue put is only lowered inside a coroutine")
     call = _call_module("asyncio", "queue_put", "ps_aqueue_put", [receiver, item], _t_leaf("none"), span)
-    tset(call, 'prim_op', "queue_put")
+    tset(call, "prim_op", "queue_put")
     return call
 
 
@@ -398,7 +398,7 @@ def _to_thread(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any = None
         lo.fail(node, "PS1003", "asyncio.to_thread takes a callable")
     bound_nodes = list(node.args[1:])
     if len(bound_nodes) > len(tacc(ftype, "params")):
-        lo.fail(node, "PS2003", f"asyncio.to_thread target expects {len(tacc(ftype, "params"))} argument(s)")
+        lo.fail(node, "PS2003", f"asyncio.to_thread target expects {len(tacc(ftype, 'params'))} argument(s)")
     bound: list[dict[str, Any]] = []
     values: list[dict[str, Any]] = []
     for index, arg_node in enumerate(bound_nodes):
@@ -452,19 +452,19 @@ def _to_thread_frame(
     env.append(_ir.EnvItem(dict_to_node(_nm(".ps_th_f", ftype, span)), dict_to_type(ftype)))
     env.append(_ir.EnvItem(dict_to_node(_nm(record_slot, threadcall, span)), dict_to_type(threadcall)))
     made = _call_module("asyncio", "to_thread_new", "ps_to_thread_new", [], threadcall, span)
-    tset(made, 'thread', {"result": ret, "size": result_size})
+    tset(made, "thread", {"result": ret, "size": result_size})
     remaining = tacc(ftype, "params")[len(bound) :]
     pair = _ir.closure(
-            "ps.thread",
-            env,
-            _ir.t_func([dict_to_type(param) for param in remaining], dict_to_type(ret)),
-            _mk_span(span),
-            thread_stub=_ir.Stub(
-                [dict_to_type(param) for param in bound],
-                [dict_to_type(param) for param in remaining],
-                dict_to_type(ret),
-            ),
-        )
+        "ps.thread",
+        env,
+        _ir.t_func([dict_to_type(param) for param in remaining], dict_to_type(ret)),
+        _mk_span(span),
+        thread_stub=_ir.Stub(
+            [dict_to_type(param) for param in bound],
+            [dict_to_type(param) for param in remaining],
+            dict_to_type(ret),
+        ),
+    )
     start = _call_module(
         "asyncio",
         "to_thread_start",
@@ -473,9 +473,9 @@ def _to_thread_frame(
         _t_leaf("none"),
         span,
     )
-    tset(start, 'thread', {"result": ret, "size": result_size})
+    tset(start, "thread", {"result": ret, "size": result_size})
     marker = _call_builtin(THREAD_MARKER, [_nm(record_slot, threadcall, span)], _t_leaf("none"), span)
-    tset(marker, 'thread_elem', ret)
+    tset(marker, "thread_elem", ret)
     ret_mark = _call_node(_ir.builtin(RETURN_MARKER), [_nm(result, ret, span)], _t_leaf("none"), span)
     lo.nested_fns.append(
         {
@@ -493,16 +493,20 @@ def _to_thread_frame(
         }
     )
     tset(lo._coro_plans(), name, FramePlan("coroutine", name, frame, ret, params, ir_name))
-    tset(lo.classes, frame, {
-        "fields": [],
-        "own_fields": [],
-        "methods": {"resume": ([{"name": "self", "type": frame_t}], _t_leaf("int"))},
-        "method_kind": {},
-        "method_owner": {},
-        "base": None,
-        "coro": "coroutine",
-        "coro_elem": copy.deepcopy(ret),
-    })
+    tset(
+        lo.classes,
+        frame,
+        {
+            "fields": [],
+            "own_fields": [],
+            "methods": {"resume": ([{"name": "self", "type": frame_t}], _t_leaf("int"))},
+            "method_kind": {},
+            "method_owner": {},
+            "base": None,
+            "coro": "coroutine",
+            "coro_elem": copy.deepcopy(ret),
+        },
+    )
     lo.known_classes.add(frame)
     tset(frames, name, (ir_name, frame_t))
     return ir_name, frame_t

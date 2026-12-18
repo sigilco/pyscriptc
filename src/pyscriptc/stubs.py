@@ -38,6 +38,7 @@ from functools import cache
 from pathlib import Path
 
 from pyscriptc.stdlib_queue import QUEUE
+from pyscriptc.tacc import thas, tset
 from pyscriptc.target import TARGET_MINOR_INFO
 from pyscriptc.typefacts import _MISSING as _MISSING_DEFAULT
 from pyscriptc.typefacts import (
@@ -48,7 +49,6 @@ from pyscriptc.typefacts import (
     _default_static_value,
     _parse_type_text,
 )
-from pyscriptc.tacc import thas, tset
 
 TYPESHED_STDLIB = Path(__file__).with_name("_typeshed") / "stdlib"
 
@@ -253,7 +253,7 @@ def load_stub(
         aliases=reader.aliases,
         star=tuple(reader.star),
         ignored=any(line < first for line in ignores),
-        incomplete=thas(reader.groups, '__getattr__'),
+        incomplete=thas(reader.groups, "__getattr__"),
     )
 
 
@@ -364,11 +364,11 @@ class _Reader:
 
     def _function(self, fn: ast.FunctionDef | ast.AsyncFunctionDef, prefix: str) -> None:
         decorators = _decorator_names(fn)
-        method = bool(prefix) and not thas(decorators, 'staticmethod')
+        method = bool(prefix) and not thas(decorators, "staticmethod")
         owner = prefix[:-1].rsplit(".", 1)[-1] if prefix else None
         facts = _signature(fn, drop_first=method, owner=owner)
         name = prefix + fn.name
-        overload = thas(decorators, 'overload')
+        overload = thas(decorators, "overload")
         group = self.groups.setdefault(name, [])
         if group and not overload and not group[-1][2]:
             group.clear()  # a later plain redefinition replaces the earlier one
@@ -413,16 +413,20 @@ class _Reader:
         out: dict[str, StubSignature] = {}
         for name, group in self.groups.items():
             variants = [item for item in group if item[2]] or group[-1:]
-            tset(out, name, StubSignature(
-                module=self.module,
-                qualname=name,
-                overloads=tuple(item[0] for item in variants),
-                origin=self.origin,
-                path=self.path,
-                line=variants[0][1],
-                method=variants[0][4],
-                ignored=any(item[3] for item in variants),
-            ))
+            tset(
+                out,
+                name,
+                StubSignature(
+                    module=self.module,
+                    qualname=name,
+                    overloads=tuple(item[0] for item in variants),
+                    origin=self.origin,
+                    path=self.path,
+                    line=variants[0][1],
+                    method=variants[0][4],
+                    ignored=any(item[3] for item in variants),
+                ),
+            )
         return out
 
 

@@ -24,8 +24,8 @@ from pyscriptc.restlower._shared import (
     _t_leaf,
     _type_kind,
 )
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 # The record types are spelled at the call site through the `_class` and
 # `_t_leaf` builders: a module-level record would be a call, and a module
@@ -176,17 +176,21 @@ def _thread_value(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, An
     env.append(_ir.EnvItem(dict_to_node(target), dict_to_type(target_type)))
     ret = tacc(target_type, "return")
     call = lo._abi_call("threading", "Thread", [], _class("Thread"), "ps_thread_new", span)
-    tset(call, 'thread', {
-        "daemon": 1 if daemon else 0,
-        "name": name_value,
-        "closure": _ir.closure(
+    tset(
+        call,
+        "thread",
+        {
+            "daemon": 1 if daemon else 0,
+            "name": name_value,
+            "closure": _ir.closure(
                 "ps.thread",
                 env,
                 _ir.t_func([], dict_to_type(ret)),
                 _mk_span(span),
                 stub=_ir.Stub([dict_to_type(param) for param in bound], [], dict_to_type(ret)),
             ),
-    })
+        },
+    )
     return call
 
 

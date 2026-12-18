@@ -35,7 +35,7 @@ def make_module(
     """
 
     if entry is None and functions:
-        entry = tacc(functions[0], 'name')
+        entry = tacc(functions[0], "name")
     module: dict[str, Any] = {
         "irVersion": IR_VERSION,
         "subset": SUBSET,
@@ -70,9 +70,9 @@ def emit_ir_text(
     from pyscriptc.emit.llvm import Emitter
 
     assert_same_cpython(module)
-    if tacc(module, 'fences'):
+    if tacc(module, "fences"):
         raise IRError("refusing to emit LLVM while fences are present")
-    functions: list[dict[str, Any]] = tacc(module, 'functions')
+    functions: list[dict[str, Any]] = tacc(module, "functions")
     if not functions:
         raise IRError("module has no functions to emit")
     return Emitter(module).emit(call, [] if args is None else args, standalone=False)

@@ -31,7 +31,7 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import MODULE_CLASSES, class_constant, member_callable, module_constant
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 
 class StdlibBindMixin:
@@ -306,7 +306,11 @@ class StdlibBindMixin:
                 tset(self.bindings, local, Binding("func", module, alias.name, True))
                 continue
             if module == "math" and math_function(alias.name) is not None:
-                tset(self.bindings, local, Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return")))
+                tset(
+                    self.bindings,
+                    local,
+                    Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return")),
+                )
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:
                 tset(self.bindings, local, Binding("const", module, alias.name, False, {"kind": "float"}))
@@ -353,7 +357,7 @@ class StdlibBindMixin:
             )
 
     def _bind_package_import(self, stmt: ast.ImportFrom, fences: list[Fence]) -> None:
-        if self.program and not self.is_package and not thas(self.module_name, '.'):
+        if self.program and not self.is_package and not thas(self.module_name, "."):
             # A program's plain sibling module is not a package: CPython
             # refuses a relative import there ("attempted relative import
             # with no known parent package"). Import the sibling by name.
@@ -551,14 +555,18 @@ class StdlibBindMixin:
             {"name": "_request", "type": {"kind": "class", "name": "HttpServerRequest"}},
             {"name": "_response", "type": {"kind": "class", "name": "HttpServerResponse"}},
         ]
-        tset(self.classes, 'BaseHTTPRequestHandler', {
-            "fields": fields,
-            "own_fields": list(fields),
-            "methods": {},
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-        })
+        tset(
+            self.classes,
+            "BaseHTTPRequestHandler",
+            {
+                "fields": fields,
+                "own_fields": list(fields),
+                "methods": {},
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+            },
+        )
         self.declared.add("BaseHTTPRequestHandler")
 
 
@@ -581,7 +589,13 @@ def _dep_lane_hint(module: str, message: str) -> str:
     if entry is None:
         return message
     if tget(entry, "importNames") == "unknown":
-        return f"{message} ({tacc(entry, "distribution")} is locked, on the {tacc(entry, "lane")} lane: {tacc(entry, "hint")})"
+        return (
+            f"{message} ({tacc(entry, 'distribution')} is locked,"
+            f" on the {tacc(entry, 'lane')} lane: {tacc(entry, 'hint')})"
+        )
     if tget(entry, "ambiguous"):
-        return f"{message} ({tacc(entry, "ambiguous")} both provide {head}; lock only one)"
-    return f"{message} ({tacc(entry, "distribution")} provides {head}, on the {tacc(entry, "lane")} lane: {tacc(entry, "hint")})"
+        return f"{message} ({tacc(entry, 'ambiguous')} both provide {head}; lock only one)"
+    return (
+        f"{message} ({tacc(entry, 'distribution')} provides {head},"
+        f" on the {tacc(entry, 'lane')} lane: {tacc(entry, 'hint')})"
+    )

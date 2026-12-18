@@ -129,9 +129,9 @@ def coverage_report(root: Path, facts: InferFacts, policy: Any = None) -> dict[s
                 else:
                     row.pinned += 1
     modules = [row.as_dict() for row in sorted(rows.values(), key=lambda r: r.module)]
-    unannotated = sum(tacc(row, 'unannotated_params') for row in modules)
-    pinned = sum(tacc(row, 'pinned_params') for row in modules)
-    unpinned = sum(tacc(row, 'unpinned_params') for row in modules)
+    unannotated = sum(tacc(row, "unannotated_params") for row in modules)
+    pinned = sum(tacc(row, "pinned_params") for row in modules)
+    unpinned = sum(tacc(row, "unpinned_params") for row in modules)
     report: dict[str, Any] = {
         "provider": facts.provider,
         "modules": modules,
@@ -148,7 +148,7 @@ def coverage_report(root: Path, facts: InferFacts, policy: Any = None) -> dict[s
         findings: list[typinglevels.Finding] = []
         for path in paths:
             findings.extend(typinglevels.scan_file(path))
-        tset(report, 'typing', typinglevels.typing_report(policy, paths, findings))
+        tset(report, "typing", typinglevels.typing_report(policy, paths, findings))
     return report
 
 
@@ -163,31 +163,34 @@ def render_coverage_text(report: dict[str, Any]) -> str:
     lines: list[str] = []
     lines.append(f"inference coverage ({tacc(report, 'provider')})")
     lines.append(f"{'module':<40} {'unannotated':>11} {'pinned':>8} {'unpinned':>9} {'pin rate':>9}")
-    for row in tacc(report, 'modules'):
-        rate = "-" if tacc(row, 'pin_rate') is None else f"{tacc(row, 'pin_rate') * 100:.1f}%"
+    for row in tacc(report, "modules"):
+        rate = "-" if tacc(row, "pin_rate") is None else f"{tacc(row, 'pin_rate') * 100:.1f}%"
         lines.append(
             f"{tacc(row, 'module'):<40} {tacc(row, 'unannotated_params'):>11} {tacc(row, 'pinned_params'):>8} "
             f"{tacc(row, 'unpinned_params'):>9} {rate:>9}"
         )
-    total = tacc(report, 'total')
-    rate = "-" if tacc(total, 'pin_rate') is None else f"{tacc(total, 'pin_rate') * 100:.1f}%"
+    total = tacc(report, "total")
+    rate = "-" if tacc(total, "pin_rate") is None else f"{tacc(total, 'pin_rate') * 100:.1f}%"
     lines.append(
         f"{'total':<40} {tacc(total, 'unannotated_params'):>11} {tacc(total, 'pinned_params'):>8} "
         f"{tacc(total, 'unpinned_params'):>9} {rate:>9}"
     )
-    if thas(report, 'typing'):
-        _render_typing(lines, tacc(report, 'typing'))
+    if thas(report, "typing"):
+        _render_typing(lines, tacc(report, "typing"))
     return "\n".join(lines)
 
 
 def _render_typing(lines: list[str], section: dict[str, Any]) -> None:
     """The typing section of the text report: the mode, then the findings."""
 
-    summary: dict[str, Any] = tacc(section, 'summary')
-    count: int = tacc(summary, 'errors') + tacc(summary, 'warnings')
+    summary: dict[str, Any] = tacc(section, "summary")
+    count: int = tacc(summary, "errors") + tacc(summary, "warnings")
     lines.append("")
     lines.append(f"typing mode {tacc(section, 'mode')}: {count} finding(s)")
-    findings: list[dict[str, Any]] = tacc(section, 'findings')
+    findings: list[dict[str, Any]] = tacc(section, "findings")
     for finding in findings:
-        severity: str = tacc(finding, 'severity')
-        lines.append(f"  {severity}: {tacc(finding, 'file')}:{tacc(finding, 'line')}: {tacc(finding, 'code')} {tacc(finding, 'message')}")
+        severity: str = tacc(finding, "severity")
+        lines.append(
+            f"  {severity}: {tacc(finding, 'file')}:{tacc(finding, 'line')}:"
+            f" {tacc(finding, 'code')} {tacc(finding, 'message')}"
+        )

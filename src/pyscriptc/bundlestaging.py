@@ -191,12 +191,16 @@ def write_manifest(
     dep_bytes, dep_files = _tree_size(site_packages)
     bundle_bytes, bundle_files = _tree_size(staging)
     document: dict[str, Any] = manifest.to_dict()
-    tset(document, 'sizes', {
-        "dependencyBytes": dep_bytes,
-        "dependencyFiles": dep_files,
-        "runtimeBytes": bundle_bytes - dep_bytes,
-        "runtimeFiles": bundle_files - dep_files,
-    })
+    tset(
+        document,
+        "sizes",
+        {
+            "dependencyBytes": dep_bytes,
+            "dependencyFiles": dep_files,
+            "runtimeBytes": bundle_bytes - dep_bytes,
+            "runtimeFiles": bundle_files - dep_files,
+        },
+    )
     target = staging / MANIFEST_NAME
     target.write_text(json.dumps(document, indent=2) + "\n", encoding="utf-8")
     return target

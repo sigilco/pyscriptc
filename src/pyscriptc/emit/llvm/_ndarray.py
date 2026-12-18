@@ -16,8 +16,8 @@ from __future__ import annotations
 from typing import Any
 
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget
 from pyscriptc.tirserde import dict_to_node
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 
 # The dtype codes, the order the runtime's enum spells.
 _DTYPE_CODES = {"int32": 0, "int64": 1, "float32": 2, "float64": 3}

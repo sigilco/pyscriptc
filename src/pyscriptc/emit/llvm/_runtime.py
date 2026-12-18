@@ -14,7 +14,7 @@ from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import zdi_variants
 from pyscriptc.sigrec import sig_for
 from pyscriptc.stdlib_queue import MATH_FUNCTIONS
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+from pyscriptc.tacc import tacc, thas
 
 
 def _prebaked_declarations() -> list[str]:
@@ -83,7 +83,7 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         "ffloordiv",
         "fpow",
     }
-    if traps and not thas(needed, 'exc'):
+    if traps and not thas(needed, "exc"):
         lines.append("declare void @ps_raise_code(i32) noreturn")
     if traps:
         lines.append("declare void @ps_raise_zdi(i32) noreturn")
@@ -198,7 +198,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
             # row is float-in float-out (or float-in int-out).
             param_ty = "double" if tacc(tacc(spec, "params")[0], "kind") == "float" else "i64"
             params = ", ".join([param_ty] * len(tacc(spec, "params")))
-            lines.append(f"declare {tacc(spec, "llvm")} @{symbol}({params})")
+            lines.append(f"declare {tacc(spec, 'llvm')} @{symbol}({params})")
     if thas(needed, "fabs"):
         lines.append("declare double @llvm.fabs.f64(double)")
     if thas(needed, "re"):

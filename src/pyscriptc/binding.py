@@ -80,9 +80,9 @@ _C_ZERO_MAP = {
 def shared_library_suffix(target: str | None = None) -> str:
     """The shared library file extension for the host or target triple."""
     if target:
-        if thas(target, 'windows'):
+        if thas(target, "windows"):
             return ".dll"
-        if thas(target, 'macos') or thas(target, 'darwin') or thas(target, 'apple'):
+        if thas(target, "macos") or thas(target, "darwin") or thas(target, "apple"):
             return ".dylib"
         return ".so"
     if sys.platform == "darwin":
@@ -169,7 +169,7 @@ def analyze_binding(
             continue
 
         # Nested functions have an environment pointer or a dot in the name
-        if _has(fn, "env") or thas(name, '.'):
+        if _has(fn, "env") or thas(name, "."):
             skipped.append((name, "nested function cannot be exported as a top-level binding"))
             continue
 
@@ -224,9 +224,9 @@ def island_binding_violations(emitted: list[dict[str, Any]], plane_map: dict[str
     if not plane_map:
         return []
     violations: list[tuple[str, str]] = []
-    demoted: dict[str, str] = tget(plane_map, 'demotedBy') or {}
-    if tget(plane_map, 'moduleTopLevel') == "island":
-        reason = tget(demoted, '<module>', "the module top level routes to the island")
+    demoted: dict[str, str] = tget(plane_map, "demotedBy") or {}
+    if tget(plane_map, "moduleTopLevel") == "island":
+        reason = tget(demoted, "<module>", "the module top level routes to the island")
         violations.append(("<module>", reason))
     plane_functions = _opt_record(plane_map, "functions")
     planes: dict[str, str] = plane_functions if plane_functions is not None else {}

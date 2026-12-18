@@ -6,7 +6,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _binary, _class, _const_int
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 
 def _ints(
@@ -24,7 +24,7 @@ def _ints(
     for index, name in enumerate(names):
         param: dict[str, Any] = {"name": name, "type": {"kind": "int"}}
         if index >= minimum:
-            tset(param, 'default', _const_int(0, span))
+            tset(param, "default", _const_int(0, span))
         params.append(param)
     args = lo._fill_args(node, params, f"{module}.{attr}")
     return lo._abi_call(module, attr, args, _class(cls), symbol, span)
@@ -130,7 +130,7 @@ def _datetime_ctor(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, A
     for index, name in enumerate(names):
         param: dict[str, Any] = {"name": name, "type": {"kind": "int"}}
         if index >= 3:
-            tset(param, 'default', _const_int(0, span))
+            tset(param, "default", _const_int(0, span))
         params.append(param)
     base_args = lo._fill_args(base_node, params, "datetime.datetime")
     base = lo._abi_call("datetime", "datetime", base_args, _class("DateTime"), "ps_dt_new", span)

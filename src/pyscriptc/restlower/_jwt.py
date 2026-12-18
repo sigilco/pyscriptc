@@ -16,7 +16,6 @@ import ast
 from typing import Any
 
 from pyscriptc.lower._core import _show
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
 from pyscriptc.restlower._shared import (
     _const_text,
     _flag,
@@ -28,6 +27,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_value,
 )
+from pyscriptc.tacc import tacc, tget
 
 _STR: dict[str, Any] = _t_leaf("str")
 _LIST_STR: dict[str, Any] = _t_list(_STR)

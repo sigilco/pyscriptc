@@ -7,7 +7,6 @@ from typing import Any
 
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.reprspec import elementwise_repr_ast, elementwise_reprable, type_spec
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset, tupdate
 from pyscriptc.restlower._shared import (
     _asg,
     _call_builtin,
@@ -28,7 +27,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
     _type_value,
 )
-from pyscriptc.tirserde import node_to_dict
+from pyscriptc.tacc import tacc, tget, thas, tset, tupdate
 
 _OPEN = {"r": 1, "w": 2, "rb": 3, "wb": 4, "a": 5, "ab": 6}
 
@@ -137,7 +136,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # `sys.stdout` (the default) or `sys.stderr` as the stream tag.
             resolved = lo._resolve_module(kw.value)
             if resolved is not None and resolved[1] == "sys" and resolved[2] in {"stdout", "stderr"}:
-                tset(extras, 'file', resolved[2])
+                tset(extras, "file", resolved[2])
                 continue
             lo.fail(kw, "PS2002", "print file= takes sys.stdout or sys.stderr")
         if kw.arg == "flush":
@@ -148,7 +147,7 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             if not isinstance(kw.value, ast.Constant) or not isinstance(kw.value.value, bool):
                 lo.fail(kw, "PS2003", "print flush= takes a True or False literal")
             if kw.value.value:
-                tset(extras, 'flush', True)
+                tset(extras, "flush", True)
             continue
         if kw.arg not in {"sep", "end"}:
             lo.fail(
@@ -202,7 +201,11 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 if _type_name(_node_type(arg)) == "Path":
                     # print of a Path is its str form, the way str(p) lowers
                     # through the posix spelling (issue #1641).
-                    tset(args, index, lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span))
+                    tset(
+                        args,
+                        index,
+                        lo._abi_call("pathlib", "Path.as_posix", [arg], _t_leaf("str"), "ps_path_posix", span),
+                    )
                     continue
                 dtname = _type_name(_node_type(arg))
                 # print of the datetime family is the str form, which is

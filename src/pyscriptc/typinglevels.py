@@ -192,7 +192,7 @@ class TypingPolicy:
         """
 
         data: dict[str, Any] = table if isinstance(table, dict) else {}
-        mode: str = tget(data, 'mode', DEFAULT_LEVEL)
+        mode: str = tget(data, "mode", DEFAULT_LEVEL)
         check_level(mode)
         globs: dict[str, list[str]] = {}
         for level in LEVELS:

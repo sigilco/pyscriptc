@@ -46,8 +46,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from pyscriptc.target import TARGET_MINOR
 from pyscriptc.tacc import tget
+from pyscriptc.target import TARGET_MINOR
 
 STDLIB_MODES = ["safe", "minimal"]
 DEFAULT_MODE = "safe"
@@ -452,7 +452,7 @@ def write_zip(sources: list[Path], stdlib_dir: Path, zip_path: Path) -> Path:
     # even when nothing changed. The stamp is the reproducible-builds pin:
     # SOURCE_DATE_EPOCH when the environment sets one, the zip epoch
     # otherwise. The member bytes are unchanged either way.
-    epoch = tget(os.environ, 'SOURCE_DATE_EPOCH')
+    epoch = tget(os.environ, "SOURCE_DATE_EPOCH")
     if epoch is not None:
         import time as _time
 

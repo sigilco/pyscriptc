@@ -17,7 +17,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.lower._core import Fence, _maybe_type_kind, _type_kind
 from pyscriptc.lower._stmt import _always_returns
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 
 # boxed:begin
@@ -553,7 +553,7 @@ class BoxedResolveMixin:
                 self.global_slots.pop(name, None)
                 self.declared.discard(name)
                 continue
-            tset(slot, 'island', True)
+            tset(slot, "island", True)
             kind = _type_kind(typ)
             if kind == "list":
                 pad = self._boxed_island_pad_code(tacc(typ, "elem"))
@@ -566,7 +566,7 @@ class BoxedResolveMixin:
             typ = tget(slot, "type")
             if not self._boxed_unboxable_global(typ):
                 continue
-            tset(slot, 'island', True)
+            tset(slot, "island", True)
             kind = _type_kind(typ)
             if kind == "list":
                 pad = self._boxed_island_pad_code(tacc(typ, "elem"))

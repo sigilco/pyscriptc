@@ -215,17 +215,17 @@ def _ndarray_unary(lo: Any, node: ast.UnaryOp, operand: dict[str, Any], span: di
     """The unary operators over an array: `-a` is negative, `+a` positive,
     `~a` the bitwise invert of an integer array or the logical not of a
     bool one - numpy's reading of the tilde over a mask."""
-    dtype = _dtype_of(operand["type"])
+    dtype = _dtype_of(tacc(operand, "type"))
     if isinstance(node.op, ast.USub):
-        return lo._abi_call("pyscriptc_ndarray", "negative", [operand], operand["type"], "ps_nd_negative", span)
+        return lo._abi_call("pyscriptc_ndarray", "negative", [operand], tacc(operand, "type"), "ps_nd_negative", span)
     if isinstance(node.op, ast.UAdd):
-        return lo._abi_call("pyscriptc_ndarray", "positive", [operand], operand["type"], "ps_nd_positive", span)
+        return lo._abi_call("pyscriptc_ndarray", "positive", [operand], tacc(operand, "type"), "ps_nd_positive", span)
     if isinstance(node.op, ast.Invert):
         if dtype == "bool":
-            out = operand["type"]
+            out = tacc(operand, "type")
             return lo._abi_call("pyscriptc_ndarray", "logical_not", [operand], out, "ps_nd_logical_not", span)
         if dtype in {"int32", "int64"}:
-            out = operand["type"]
+            out = tacc(operand, "type")
             return lo._abi_call("pyscriptc_ndarray", "bitwise_not", [operand], out, "ps_nd_bitwise_not", span)
         lo.fail(node, "PS1003", "~ on a pyscriptc_ndarray array takes an integer or bool array")
     lo.fail(node, "PS2004", f"unary {_op_text(node.op)} on a pyscriptc_ndarray array is not lowered")

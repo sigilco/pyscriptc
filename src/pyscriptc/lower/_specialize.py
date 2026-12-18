@@ -31,7 +31,7 @@ from typing import Any
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _has_typevar
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 SPECIALIZE_FENCE_MESSAGE = (
     "@specialize marks a definition for per-call-site monomorphization, but "
@@ -117,7 +117,7 @@ class SpecializeMixin:
                         continue
                     mapping = [{"typevar": tv, "type": key} for tv, key in tv_keys]
                     tacc(row, "copies").append({"name": emit, "typevars": mapping})
-            tset(row, 'count', len(tacc(row, "copies")))
+            tset(row, "count", len(tacc(row, "copies")))
             rows.append(row)
         self.specialization_rows = rows
 
@@ -138,12 +138,12 @@ def render_specializations(rows: list[dict[str, Any]]) -> str:
     total = 0
     for row in rows:
         total += tacc(row, "count")
-        head = f"{tacc(row, "name")}: {tacc(row, "count")} specialization(s)"
+        head = f"{tacc(row, 'name')}: {tacc(row, 'count')} specialization(s)"
         if tget(row, "line") is not None:
-            head += f" (line {tacc(row, "line")})"
+            head += f" (line {tacc(row, 'line')})"
         lines.append(head)
         for copy in tacc(row, "copies"):
-            tvs = ", ".join(f"{tacc(item, "typevar")}={tacc(item, "type")}" for item in tacc(copy, "typevars"))
-            lines.append(f"  {tacc(copy, "name")}" + (f" [{tvs}]" if tvs else ""))
+            tvs = ", ".join(f"{tacc(item, 'typevar')}={tacc(item, 'type')}" for item in tacc(copy, "typevars"))
+            lines.append(f"  {tacc(copy, 'name')}" + (f" [{tvs}]" if tvs else ""))
     lines.append(f"total: {total} emitted cop{'y' if total == 1 else 'ies'} across {len(rows)} marked definition(s)")
     return "\n".join(lines)

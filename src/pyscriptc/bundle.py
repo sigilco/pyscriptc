@@ -17,6 +17,7 @@ from __future__ import annotations
 import ast
 from dataclasses import dataclass
 from pathlib import Path
+
 from pyscriptc.tacc import thas, tset
 
 
@@ -207,7 +208,7 @@ def _project_deps(path: Path, modules: dict[str, Path], modname: str) -> set[str
             if target in modules:
                 deps.add(target)
             elif head in modules:
-                while thas(target, '.'):
+                while thas(target, "."):
                     target = target.rsplit(".", 1)[0]
                     if target in modules:
                         deps.add(target)

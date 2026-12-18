@@ -21,6 +21,7 @@ The v1 constraints the rewrite refuses honestly:
 from __future__ import annotations
 
 import ast
+
 from pyscriptc.tacc import tset
 
 DB_MEMBERS = {"db_query", "db_query_one", "db_execute"}

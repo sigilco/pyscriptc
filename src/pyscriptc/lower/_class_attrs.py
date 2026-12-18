@@ -35,7 +35,7 @@ from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence, _assign, _mk_type
 from pyscriptc.lower._expr import _setitem_node
 from pyscriptc.stdmore import PTR_CLASSES
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 # The prefix of a synthesized class-attribute initializer. The name is
 # module-local: a program refuses two classes of the same name across

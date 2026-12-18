@@ -24,7 +24,7 @@ _MEM_DIGEST: str | None = None
 
 
 def cache_root() -> Path:
-    base = tget(os.environ, 'PYSC_CACHE_DIR')
+    base = tget(os.environ, "PYSC_CACHE_DIR")
     return Path(base) if base else Path.home() / ".cache" / "pyscriptc"
 
 
@@ -33,7 +33,7 @@ def cache_dir() -> Path:
 
 
 def enabled() -> bool:
-    return tget(os.environ, 'PYSC_NO_RUN_CACHE', "") not in ("1", "true", "yes")
+    return tget(os.environ, "PYSC_NO_RUN_CACHE", "") not in ("1", "true", "yes")
 
 
 def _compiler_stamp(root: Path) -> str:
@@ -86,8 +86,8 @@ def compiler_digest() -> str:
     if stamp_path.is_file():
         try:
             data = json.loads(stamp_path.read_text())
-            if tget(data, 'version') == pyscriptc.__version__ and tget(data, 'stamp') == stamp:
-                digest: str = tacc(data, 'digest')
+            if tget(data, "version") == pyscriptc.__version__ and tget(data, "stamp") == stamp:
+                digest: str = tacc(data, "digest")
                 _MEM_STAMP = stamp
                 _MEM_DIGEST = digest
                 return str(digest)

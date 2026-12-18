@@ -36,8 +36,8 @@ from typing import Any
 from pyscriptc.factsbridge import BridgeFacts, DefFacts
 from pyscriptc.inferfacts import CallSiteFacts, InferFacts, parse_pin_type, pins_from_calls
 from pyscriptc.inferrunner import _imported_names, _module_name, _qualified_signatures
-from pyscriptc.typefacts import TypeFacts
 from pyscriptc.tacc import tset
+from pyscriptc.typefacts import TypeFacts
 
 _SCALARS = {"int", "float", "bool", "str", "bytes", "none"}
 _CONTAINERS = {"list", "dict", "set", "tuple"}
