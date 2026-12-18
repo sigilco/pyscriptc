@@ -9,8 +9,6 @@ natively — the same file behaves the same in both worlds.
 import importlib as _importlib
 from typing import TYPE_CHECKING as _TYPE_CHECKING
 
-from pyscriptc.tacc import tset
-
 if _TYPE_CHECKING:
     from pyscriptc._runtime_db import (
         db_execute as db_execute,
@@ -94,7 +92,10 @@ def __getattr__(name: str):
     if module_name is None:
         raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
     value = getattr(_importlib.import_module(module_name), name)
-    tset(globals(), name, value)
+    # A plain dict write: `globals()` is never a typed record, so the
+    # access-layer spelling would only drag tacc into every package import
+    # (tests/test_shadow_annotations.py pins the lazy surface exactly).
+    globals()[name] = value
     return value
 
 

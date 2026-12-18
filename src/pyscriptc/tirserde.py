@@ -425,6 +425,9 @@ def node_to_dict(value: Any) -> Any:
     ):
         # T: a type dict passed at the top level.
         return _type_dict(value)
+    if kind is None and hasattr(value, "endLine") and hasattr(value, "endCol"):
+        # Span: a source range splatted or copied on its own.
+        return _span_dict(value)
     if kind is None and hasattr(value, "exc") and hasattr(value, "body") and hasattr(value, "codes"):
         # Handler: one try-handler record splatted or copied on its own.
         return _handler_dict(value)
