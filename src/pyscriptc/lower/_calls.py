@@ -330,6 +330,10 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 # island value fences instead of breaking at runtime.
                 return self._island_unmarshal(args[0], _t_leaf(name), span, node)
             spec = builtin_spec(name, [tacc(arg, "type") for arg in args])
+            if name == "str" and len(args) == 1 and tacc(tacc(args[0], "type"), "name") == "nddtype":
+                # str() of a dtype object is its name, numpy's spelling
+                # (`str(arr.dtype)` is the duck-typing interop reads).
+                return _attr(args[0], "name", _t_leaf("str"), span)
             if spec is None and name == "str" and len(args) == 1 and tget(tacc(args[0], "type"), "optional"):
                 # str(next(it, None)): unbox the tagged optional, print
                 # "None" for the untagged arm, str(_val) otherwise.

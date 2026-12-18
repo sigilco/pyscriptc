@@ -1373,6 +1373,22 @@ class ExprMixin(ExprCompareMixin):
                 self.fail(node, "PS2002", f"module {dotted} is not a value in the static subset")
             if module == "math" and member in MATH_CONSTANTS:
                 return _const_of(MATH_CONSTANTS[member], "float", span)
+            if member in {"int32", "int64", "float32", "float64", "bool_"}:
+                # `np.int32` as a value: the dtype object of the name (T3).
+                # The kwarg spellings (`dtype=np.int32`) fold syntactically
+                # upstream and never reach here; this arm is the object read
+                # itself - assignment, comparison, or passing the dtype as a
+                # value. `bool_` is numpy's spelling of the bool dtype.
+                from pyscriptc.restlower._ndarray import _DTYPES, _nddtype_construct  # noqa: PLC0415  # local import avoids the cycle
+
+                dtype_name = "bool" if member == "bool_" else member
+                if member in _DTYPES or member == "bool_":
+                    # Only the compile-native module: an `import numpy`
+                    # binding is the boxed island, where the attribute read
+                    # is the island's own object and marshalling a native
+                    # nddtype would fence.
+                    if module == "pyscriptc_ndarray":
+                        return _nddtype_construct(self, dtype_name, span)
             constant = module_constant(module, member)
             if constant is not None:
                 value, typ = constant

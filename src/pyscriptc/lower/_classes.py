@@ -3817,9 +3817,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return self._abi_call("pyscriptc_ndarray", "nbytes", [obj], {"kind": "int"}, "ps_nd_nbytes", span)
         if name == "dtype":
             # The dtype is static: it rides on the array's IR type, so the
-            # attribute is the name, not a runtime read. numpy spells the
-            # dtype as a type object, but the subset gives the name.
-            return _const_str(_nd_dtype_of(tacc(obj, "type")), span)
+            # attribute constructs the dtype object of the compile-time-known
+            # name, not a runtime read. numpy spells the dtype as an object;
+            # the object's `str` is the name, so the duck-typing spellings
+            # (`str(arr.dtype)`, printing it, comparing against the name)
+            # keep working (issue #496's T3).
+            from pyscriptc.restlower._ndarray import _nddtype_construct  # noqa: PLC0415  # local import avoids the cycle
+
+            return _nddtype_construct(self, _nd_dtype_of(tacc(obj, "type")), span)
         if name == "shape":
             return self._abi_call(
                 "pyscriptc_ndarray", "shape", [obj], {"kind": "list", "elem": {"kind": "int"}}, "ps_nd_shape", span
