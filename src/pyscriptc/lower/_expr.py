@@ -2147,7 +2147,7 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", "a set has no subscript")
         if _nd_is_ndarray(tacc(value, "type")):
             return self._ndarray_slice(node, slc, value, span)
-        if value["type"].get("island"):
+        if tget(tacc(value, "type"), "island"):
             # arr[1:3] on an island object: the slice object is built
             # island-side through builtins.slice and the read rides
             # operator.getitem - exact CPython semantics both steps.

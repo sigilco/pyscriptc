@@ -79,7 +79,7 @@ class ExprCompareMixin:
             right = self._empty_display_like(node.comparators[0], left, span) or self._expr(
                 node.comparators[0], right_expect
             )
-        if left["type"].get("island") or right["type"].get("island"):
+        if tget(tacc(left, "type"), "island") or tget(tacc(right, "type"), "island"):
             # An island operand (numpy arrays the showcase): the comparison
             # runs island-side through the operator module, reproducing
             # CPython dispatch exactly - elementwise array answers included.

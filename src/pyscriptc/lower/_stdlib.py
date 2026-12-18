@@ -956,15 +956,15 @@ class StdlibDispatchMixin(StdlibBindMixin):
             elem = tget(typ, "elem") or {}
             if tget(elem, "island") or tget(elem, "kind") in _ISLAND_SCALARS:
                 return
-            if elem.get("kind") == "list":
+            if tget(elem, "kind") == "list":
                 # Nested lists marshal recursively (numpy 2-D construction is
                 # the shape that matters): every nesting level down to the
                 # scalar leaf checks the same rule.
                 def leaf_ok(inner: dict[str, Any]) -> bool:
-                    inner_elem = inner.get("elem") or {}
-                    if inner_elem.get("island") or inner_elem.get("kind") in _ISLAND_SCALARS:
+                    inner_elem = tget(inner, "elem") or {}
+                    if tget(inner_elem, "island") or tget(inner_elem, "kind") in _ISLAND_SCALARS:
                         return True
-                    if inner_elem.get("kind") == "list":
+                    if tget(inner_elem, "kind") == "list":
                         return leaf_ok(inner_elem)
                     return False
 
@@ -1105,17 +1105,17 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 self.fail(node, "PS1003", opt_note)
             if tget(elem, "kind") in _ISLAND_SCALARS:
                 return
-            if elem.get("kind") == "list":
+            if tget(elem, "kind") == "list":
                 # Nested lists unmarshal through the same recursive pad the
                 # marshalling direction uses; the leaf level must be scalar,
                 # which is exactly the shape numpy 2-D tolist answers.
                 def leaf_scalar(inner: dict[str, Any]) -> bool:
-                    inner_elem = inner.get("elem") or {}
-                    if inner_elem.get("optional"):
+                    inner_elem = tget(inner, "elem") or {}
+                    if tget(inner_elem, "optional"):
                         return False
-                    if inner_elem.get("kind") in _ISLAND_SCALARS:
+                    if tget(inner_elem, "kind") in _ISLAND_SCALARS:
                         return True
-                    if inner_elem.get("kind") == "list":
+                    if tget(inner_elem, "kind") == "list":
                         return leaf_scalar(inner_elem)
                     return False
 
@@ -1351,10 +1351,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
             span,
             {"island": {"name": fname}, "island_npos": len(operands), "island_nkw": 0},
         )
-        if expect is not None and not expect.get("island"):
+        if expect is not None and not tget(expect, "island"):
             self._island_validate_expect(node, expect)
-            call_expr["type"] = expect
-            call_expr["island"]["want"] = expect
+            tset(call_expr, "type", expect)
+            island_meta = tacc(call_expr, "island")
+            if isinstance(island_meta, dict):
+                island_meta["want"] = expect
         return call_expr
 
     def _island_binop(
