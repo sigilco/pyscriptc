@@ -2,7 +2,7 @@
   "label": "`urllib.parse`",
   "status": "🟡",
   "count": 1,
-  "missing": "urlparse, urljoin, urlunsplit, parse_qsl",
+  "missing": "urljoin, urlunsplit, parse_qsl",
   "codes": [
     "PS2001"
   ]

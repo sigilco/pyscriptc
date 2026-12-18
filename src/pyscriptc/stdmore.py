@@ -1592,6 +1592,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("queue", "Empty"): "Empty",
     ("queue", "Full"): "Full",
     ("urllib.parse", "SplitResult"): "SplitResult",
+    ("urllib.parse", "ParseResult"): "ParseResult",
     ("urllib.request", "HTTPResponse"): "HttpResponse",
     ("urllib.request", "HttpResponse"): "HttpResponse",
     ("urllib.request", "HttpRequest"): "HttpRequest",

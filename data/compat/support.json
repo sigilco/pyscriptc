@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "fe087bb8cb1c45fbf2a66ac01f154807ee355d58",
+  "commit": "c4393078b6dd290a744c71d7f1d131b94d9e842b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -287,7 +287,7 @@
       "label": "`urllib.parse`",
       "status": "🟡",
       "count": 1,
-      "missing": "urlparse, urljoin, urlunsplit, parse_qsl",
+      "missing": "urljoin, urlunsplit, parse_qsl",
       "codes": [
         "PS2001"
       ]

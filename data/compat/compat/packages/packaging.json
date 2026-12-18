@@ -6,14 +6,14 @@
   "island": "runs",
   "plane": {
     "definitions": 558,
-    "native": 292,
+    "native": 293,
     "island": 0,
-    "blocked": 266
+    "blocked": 265
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 541,
+  "fences": 538,
   "definitions": 558,
-  "fenced_definitions": 251,
+  "fenced_definitions": 250,
   "top_families": [
     {
       "family": "construct-other",
@@ -31,11 +31,11 @@
   "codes": [
     {
       "code": "PS2002",
-      "count": 217
+      "count": 216
     },
     {
       "code": "PS2001",
-      "count": 94
+      "count": 93
     },
     {
       "code": "PS1106",

@@ -426,6 +426,9 @@ class EmitterBase:
     def _emit_urlsplit(self, value: str) -> str:
         raise NotImplementedError
 
+    def _emit_urlparse(self, value: str) -> str:
+        raise NotImplementedError
+
     def _emit_struct(self, name: str, values: list[str], args: list[dict[str, Any]], typ: dict[str, Any]) -> str:
         raise NotImplementedError
 

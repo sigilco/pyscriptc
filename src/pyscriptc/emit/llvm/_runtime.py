@@ -229,6 +229,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_url_encode(ptr, ptr)",
                 "declare ptr @ps_url_parse_qs(i64, ptr)",
                 "declare void @ps_url_split(i64, ptr, ptr)",
+                "declare void @ps_url_parse(i64, ptr, ptr)",
             ]
         )
     if thas(needed, "b64"):

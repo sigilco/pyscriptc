@@ -1,6 +1,6 @@
 /* Closed urllib.parse subset: quote, quote_plus, unquote, unquote_plus,
 urlencode of dict[str, str], parse_qs (blank values dropped, separator '&'),
-and urlsplit into five strings. Non-ASCII results are refused. */
+urlsplit into five strings, and urlparse into six (the uses_params semicolon split). Non-ASCII results are refused. */
 
 #include "ps_rt.h"
 
@@ -324,4 +324,67 @@ void ps_url_split(int64_t n, char *p, void *raw) {
     memcpy((char *)raw + 48, &query, 16);
     memcpy((char *)raw + 64, &fragment, 16);
     free(text);
+}
+
+/* urlparse (issue #1819): the six-field split. The parse is urlsplit's own
+plus the params arm of CPython's uses_params rule: when the scheme is in
+the uses_params list (the empty scheme included) and the path's last
+segment carries a semicolon, the text from the first semicolon of the last
+segment on is the params field and the path keeps the rest. The five-field
+split runs first and the params arm rewrites the path buf in place. */
+void ps_url_parse(int64_t n, char *p, void *raw) {
+    char five[80];
+    ps_url_split(n, p, five);
+    PsBuf scheme;
+    PsBuf netloc;
+    PsBuf path;
+    PsBuf query;
+    PsBuf fragment;
+    memcpy(&scheme, five, 16);
+    memcpy(&netloc, five + 16, 16);
+    memcpy(&path, five + 32, 16);
+    memcpy(&query, five + 48, 16);
+    memcpy(&fragment, five + 64, 16);
+    static const char *uses[] = {"",     "ftp",  "hdl",   "prospero", "http", "imap", "https", "shttp",
+                                 "rtsp", "rtsps", "rtspu", "sip",     "sips", "mms",  "sftp",  "tel"};
+    int member = 0;
+    for (size_t u = 0; u < sizeof(uses) / sizeof(uses[0]); u++) {
+        const char *name = uses[u];
+        size_t ln = strlen(name);
+        if ((int64_t)ln == scheme.len && (ln == 0 || memcmp(scheme.data, name, ln) == 0)) {
+            member = 1;
+            break;
+        }
+    }
+    PsBuf params;
+    ps_buf_copy(&params, "", 0);
+    if (member) {
+        int64_t last_slash = -1;
+        for (int64_t i = 0; i < path.len; i++) {
+            if (path.data[i] == '/') {
+                last_slash = i;
+            }
+        }
+        int64_t semi = -1;
+        for (int64_t i = last_slash + 1; i < path.len; i++) {
+            if (path.data[i] == ';') {
+                semi = i;
+                break;
+            }
+        }
+        if (semi >= 0) {
+            free(params.data);
+            ps_buf_copy(&params, path.data + semi + 1, path.len - semi - 1);
+            PsBuf trimmed;
+            ps_buf_copy(&trimmed, path.data, semi);
+            free(path.data);
+            path = trimmed;
+        }
+    }
+    memcpy(raw, &scheme, 16);
+    memcpy((char *)raw + 16, &netloc, 16);
+    memcpy((char *)raw + 32, &path, 16);
+    memcpy((char *)raw + 48, &params, 16);
+    memcpy((char *)raw + 64, &query, 16);
+    memcpy((char *)raw + 80, &fragment, 16);
 }
