@@ -200,11 +200,11 @@ class Parser:
                     else:
                         # Lead byte of a multibyte sequence: the whole
                         # sequence is one codepoint, one str index.
-                        if o >= 0xf0:
+                        if o >= 0xF0:
                             pos += 4
-                        elif o >= 0xe0:
+                        elif o >= 0xE0:
                             pos += 3
-                        elif o >= 0xc0:
+                        elif o >= 0xC0:
                             pos += 2
                         else:
                             # A bare continuation byte cannot occur in
@@ -217,11 +217,11 @@ class Parser:
                 o = b[pos]
                 if o < 0x80:
                     pos += 1
-                elif o >= 0xf0:
+                elif o >= 0xF0:
                     pos += 4
-                elif o >= 0xe0:
+                elif o >= 0xE0:
                     pos += 3
-                elif o >= 0xc0:
+                elif o >= 0xC0:
                     pos += 2
                 else:
                     pos += 1
