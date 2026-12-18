@@ -15,10 +15,22 @@ the shim speaks raw bytes.
     print(out[0].f32_values)
 """
 
+from __future__ import annotations
+
 import struct
 from dataclasses import dataclass, field
 
 import onnxio_low
+
+try:
+    import pyscriptc_ndarray as _nd
+except ImportError:
+    # CPython never carries pyscriptc_ndarray - it is the compile-time
+    # array shim - and never needs it: numpy arrays duck-type the same
+    # surface. The future-annotations import above keeps the annotation
+    # below from evaluating at runtime, so the unbound name is never
+    # observed on this path.
+    pass
 
 DTYPE_FLOAT32 = 1
 DTYPE_INT64 = 2
@@ -41,6 +53,10 @@ class Tensor:
     dtype: int
     f32_values: list[float] = field(default_factory=list)
     i64_values: list[int] = field(default_factory=list)
+    # The input_array fast path: the array's packed bytes straight from
+    # tobytes(), skipping the elementwise python pack loop. Empty means
+    # the value lists carry the input instead.
+    raw: bytes = b""
 
 
 def input_f32(name: str, values: list[float], shape: list[int]) -> Tensor:
@@ -61,6 +77,45 @@ def input_i32(name: str, values: list[int], shape: list[int]) -> Tensor:
 
 def input_bool(name: str, values: list[int], shape: list[int]) -> Tensor:
     return Tensor(name=name, shape=shape, dtype=DTYPE_BOOL, i64_values=values)
+
+
+def input_array(name: str, arr: _nd.ndarray, dtype: str) -> Tensor:
+    """Feed an ndarray straight into the model - the duck-typed interop
+    (issue #2102 layer 3): numpy arrays on CPython, pyscriptc_ndarray
+    arrays compiled, both answering shape/dtype/tobytes over the same
+    surface. The bytes ride tobytes() directly into the frame, skipping
+    the elementwise pack loop; both array libraries pack contiguous
+    little-endian in C order, which is exactly the frame layout.
+
+    dtype is arr.dtype read at the caller's own site: inside any callee
+    the compile-time dtype of a bare ndarray annotation erases to the
+    default, so the precise spelling only exists where the array was
+    created. On CPython pass arr.dtype as it is - the numpy dtype object
+    stringifies to the same vocabulary here.
+
+    Zero-copy is not promised in either world: the frame crossing copies
+    regardless. True zero-copy needs a raw-buffer-address crossing (the
+    #1209 DLPack seam) plus pinning guarantees - documented in the layer
+    roadmap.
+    """
+    dt = str(dtype)
+    code = 0
+    if dt == "float32":
+        code = DTYPE_FLOAT32
+    elif dt == "int64":
+        code = DTYPE_INT64
+    elif dt == "float64":
+        code = DTYPE_FLOAT64
+    elif dt == "int32":
+        code = DTYPE_INT32
+    elif dt == "bool":
+        code = DTYPE_BOOL
+    if code == 0:
+        raise ValueError("onnxio: unsupported array dtype " + dt)
+    shape: list[int] = []
+    for dim in arr.shape:
+        shape.append(dim)
+    return Tensor(name=name, shape=shape, dtype=code, raw=arr.tobytes())
 
 
 def _read_u32(frame: bytes, pos: int) -> tuple[int, int]:
@@ -161,7 +216,16 @@ class InferenceSession:
             for dim in tensor.shape:
                 desc += struct.pack("<q", dim)
                 elems *= dim
-            if tensor.dtype == DTYPE_FLOAT32 or tensor.dtype == DTYPE_FLOAT64:
+            if len(tensor.raw) > 0:
+                width = 4
+                if tensor.dtype == DTYPE_FLOAT64 or tensor.dtype == DTYPE_INT64:
+                    width = 8
+                if tensor.dtype == DTYPE_BOOL:
+                    width = 1
+                if len(tensor.raw) != elems * width:
+                    raise ValueError("onnxio: input " + tensor.name + " byte count != shape")
+                data += tensor.raw
+            elif tensor.dtype == DTYPE_FLOAT32 or tensor.dtype == DTYPE_FLOAT64:
                 if len(tensor.f32_values) != elems:
                     raise ValueError("onnxio: input " + tensor.name + " value count != shape")
                 for fvalue in tensor.f32_values:
