@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-18",
-  "commit": "78ba664acd5802da475939534b73da938d49511b",
+  "commit": "a9285c6eda3e2d6e68370977f2919830a33bedca",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-18",
-    "commit": "78ba664acd5802da475939534b73da938d49511b",
+    "commit": "a9285c6eda3e2d6e68370977f2919830a33bedca",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3312
+    "fences": 3302
   },
   "builtins": [
     {
@@ -1820,11 +1820,11 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 57
+          "count": 56
         },
         {
           "code": "PS2001",
-          "count": 14
+          "count": 15
         },
         {
           "code": "PS1106",
@@ -2147,14 +2147,14 @@
       "island": "runs",
       "plane": {
         "definitions": 558,
-        "native": 294,
+        "native": 296,
         "island": 0,
-        "blocked": 264
+        "blocked": 262
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 501,
+      "fences": 491,
       "definitions": 558,
-      "fenced_definitions": 249,
+      "fenced_definitions": 247,
       "top_families": [
         {
           "family": "unlowered-type-name",
@@ -2172,15 +2172,15 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 180
-        },
-        {
-          "code": "PS2001",
-          "count": 93
+          "count": 178
         },
         {
           "code": "PS1106",
           "count": 89
+        },
+        {
+          "code": "PS2001",
+          "count": 87
         }
       ],
       "pypi": "https://pypi.org/project/packaging/"
@@ -2342,7 +2342,7 @@
       "top_families": [
         {
           "family": "unlowered-type-name",
-          "count": 45
+          "count": 44
         },
         {
           "family": "construct-other",
@@ -2360,7 +2360,7 @@
         },
         {
           "code": "PS1106",
-          "count": 45
+          "count": 44
         },
         {
           "code": "PS2001",
@@ -2816,25 +2816,25 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1672,
+      "count": 1669,
       "packages": 18
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 399,
+      "count": 394,
       "packages": 17
     },
     {
       "code": "PS1001",
       "title": "annotation missing or not supported",
-      "count": 382,
+      "count": 380,
       "packages": 15
     },
     {
       "code": "PS1106",
       "title": "annotation names a type the compiler does not take",
-      "count": 332,
+      "count": 331,
       "packages": 12
     },
     {
@@ -2852,7 +2852,7 @@
     {
       "code": "PS1102",
       "title": "Optional annotation",
-      "count": 61,
+      "count": 62,
       "packages": 9
     },
     {
@@ -2955,12 +2955,12 @@
     },
     {
       "date": "2026-12-18",
-      "commit": "78ba664acd5802da475939534b73da938d49511b",
+      "commit": "a9285c6eda3e2d6e68370977f2919830a33bedca",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3312
+      "fences": 3302
     }
   ]
 }

@@ -195,7 +195,8 @@ def _fake_ndk(root: Path) -> Path:
     The clang shim drops `--sysroot` so the host SDK supplies the headers;
     the test asserts argv shape and the post-build note, not Android codegen.
     """
-    prebuilt = root / "ndk" / "toolchains" / "llvm" / "prebuilt" / ("darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64")
+    tag = "darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64"
+    prebuilt = root / "ndk" / "toolchains" / "llvm" / "prebuilt" / tag
     (prebuilt / "sysroot" / "usr").mkdir(parents=True)
     real_cc = shutil.which("clang") or shutil.which("cc")
     assert real_cc, "no host cc for the fake NDK"
