@@ -438,6 +438,42 @@ int32_t ps_env_has(int64_t n, const char *s) {
     return value != NULL ? 1 : 0;
 }
 
+/* os.environ[key] = value (issue #1819): setenv with overwrite, the same
+   cstring boundary the getenv pair uses. */
+void ps_os_setenv(int64_t n, const char *s, int64_t vn, const char *v) {
+    char *key = ps_cstr(n, s);
+    char *value = ps_cstr(vn, v);
+    if (ps_setenv(key, value, 1) != 0) {
+        free(key);
+        free(value);
+        ps_raise_cstr(PS_RUNTIME, "setenv failed");
+    }
+    free(key);
+    free(value);
+}
+
+/* os.environ.setdefault(key, default): the existing value when present, the
+   default stored and returned otherwise. overwrite=0 keeps the absent-check
+   and the store one atomic posix operation. */
+void ps_os_env_setdefault(int64_t n, const char *s, int64_t dn, const char *d, PsBuf *out) {
+    char *key = ps_cstr(n, s);
+    const char *value = getenv(key);
+    if (value != NULL) {
+        ps_env_decode(n, s, value, out);
+        free(key);
+        return;
+    }
+    char *dtext = ps_cstr(dn, d);
+    if (ps_setenv(key, dtext, 0) != 0) {
+        free(key);
+        free(dtext);
+        ps_raise_cstr(PS_RUNTIME, "setenv failed");
+    }
+    free(key);
+    free(dtext);
+    ps_buf_copy(out, d, dn);
+}
+
 void ps_os_getenv_or(int64_t n, const char *s, int64_t dn, const char *d, PsBuf *out) {
     char *text = ps_cstr(n, s);
     const char *value = getenv(text);

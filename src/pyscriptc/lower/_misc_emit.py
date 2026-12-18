@@ -254,6 +254,17 @@ class MiscEmitMixin:
     def _setitem(self, stmt: ast.Assign, span: dict[str, Any]) -> dict[str, Any]:
         target = stmt.targets[0]
         assert isinstance(target, ast.Subscript)
+        if self._is_environ(target.value):
+            # `os.environ[key] = value` (issue #1819): both sides str, the
+            # write rides setenv with overwrite.
+            key = self._expr(target.slice)
+            if tacc(tacc(key, "type"), "kind") != "str":
+                self.fail(target, "PS1003", "an os.environ key is str")
+            value = self._expr(stmt.value)
+            if tacc(tacc(value, "type"), "kind") != "str":
+                self.fail(stmt, "PS1003", "an os.environ value is str")
+            call = self._abi_call("os", "environ.setitem", [key, value], {"kind": "none"}, "ps_os_setenv", span)
+            return _expr_node(call, span)
         const = self._module_const_container(target.value)
         if const is not None:
             name, typ = const
