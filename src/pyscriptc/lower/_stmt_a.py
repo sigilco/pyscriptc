@@ -313,7 +313,7 @@ class StmtAMixin:
         if opt is None:
             return None
         payload = tget(opt, "elem")
-        if not isinstance(payload, dict):
+        if payload is None or isinstance(payload, (str, int, bool, list)):
             return None
         found: dict[str, Any] | None = None
         for stmt in _walk_assigns(body):

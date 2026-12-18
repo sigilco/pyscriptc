@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "7db62d3f54a2b1c774c39bf9a782c4289c2854cb",
+  "commit": "fc80522d8f0182ededc6aae5abfaef8b68cdad85",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -994,9 +994,9 @@
       "name": "iniconfig",
       "version": "2.3.1",
       "status": "🟡",
-      "ratio": "3/34",
-      "blocking": "construct-other (3), optional-types (2), annotation-other (1)",
-      "codes": "PS2002, PS1102, PS1001"
+      "ratio": "2/34",
+      "blocking": "construct-other (3), optional-types (2)",
+      "codes": "PS2002, PS1102"
     },
     {
       "name": "jmespath",
@@ -1026,8 +1026,8 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "253/558",
-      "blocking": "construct-other (92), unlowered-type-name (84), field-lookup (56)",
+      "ratio": "251/558",
+      "blocking": "construct-other (91), unlowered-type-name (84), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
