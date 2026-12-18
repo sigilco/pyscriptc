@@ -14,7 +14,14 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
+
+pytestmark = pytest.mark.skipif(
+    subprocess.run([sys.executable, "-c", "import numpy"], capture_output=True).returncode != 0,
+    reason="numpy is not importable on the host interpreter",
+)
 
 
 def _run_cli(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
