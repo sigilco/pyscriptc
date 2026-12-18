@@ -507,6 +507,18 @@ def _lower_units(
                         if _items(previous, "fields") == _items(cls, "fields"):
                             if _items(previous, "methods") == _items(cls, "methods"):
                                 continue
+                        import os as _dbg_os, json as _dbg_json
+                        if _dbg_os.environ.get("PS_COLLISION_DUMP"):
+                            with open(_dbg_os.environ["PS_COLLISION_DUMP"], "a") as _dbg_fh:
+                                _dbg_fh.write(_dbg_json.dumps({
+                                    "name": _node_name(cls),
+                                    "prev_fields": _items(previous, "fields"),
+                                    "cur_fields": _items(cls, "fields"),
+                                    "prev_methods": _items(previous, "methods"),
+                                    "cur_methods": _items(cls, "methods"),
+                                    "prev_extra": {k: v for k, v in previous.items() if k not in {"fields", "methods", "name", "span"}},
+                                    "cur_extra": {k: v for k, v in cls.items() if k not in {"fields", "methods", "name", "span"}},
+                                }) + "\n")
                         fences.append(
                             {
                                 "code": "PS2002",
@@ -599,6 +611,19 @@ def _lower_units(
         # its real name), so the defining module must be seeded first.
         finish = _program_finish_order(units, exports, entry=entry)
         tset(merged, "islandModules", {name: island_modules[name] for name in finish if name in island_modules})
+        # The module source paths ride beside the seeds: the per-module
+        # seed execs the source directly (no import machinery), so the
+        # runtime seeds `__file__` into the module namespace itself -
+        # rebased onto the staged data tree when the program carries one,
+        # exactly the native lane's answer.
+        unit_paths = {name: os.path.abspath(str(path)) for name, path, _is_package in units}
+        tset(
+            merged,
+            "islandModulePaths",
+            {name: unit_paths[name] for name in finish if name in island_modules and name in unit_paths},
+        )
+        if data_rebase_root:
+            tset(merged, "dataRebase", {"root": data_rebase_root, "prog": data_rebase_name})
         tset(
             merged,
             "fallback",

@@ -1788,7 +1788,11 @@ fail:
     return dict;
 }
 
-void ps_island_mod_seed(int64_t mod_n, const char *mod, int64_t src_n, const char *source) {
+extern void ps_data_rebase(int64_t pn, const char *path, int64_t rn, const char *root, int64_t progn,
+                           const char *prog, PsBuf *out);
+
+void ps_island_mod_seed(int64_t mod_n, const char *mod, int64_t src_n, const char *source, int64_t path_n,
+                        const char *path, int64_t root_n, const char *root, int64_t prog_n, const char *prog) {
     PyObject *text = NULL;
     PyObject *dict = NULL;
     PyObject *name_obj = NULL;
@@ -1814,6 +1818,32 @@ void ps_island_mod_seed(int64_t mod_n, const char *mod, int64_t src_n, const cha
         ps_island_fail();
     }
     Py_DECREF(name_obj);
+    /* `__file__` is the module's source path, rebased onto the staged data
+       tree when the binary relocated beside one - the same answer the
+       native lane's frozen paths give, so a module-level or in-function
+       `Path(__file__)` resolves its siblings whichever lane the reader
+       runs in. Without it the seed exec died with a NameError on any
+       module that reads the dunder (the whole-program island imports
+       through the real machinery, which sets it; the per-module seed
+       execs the source directly). */
+    if (path != NULL && path_n > 0) {
+        const char *fdata = path;
+        int64_t flen = path_n;
+        PsBuf rebased;
+        if (root != NULL && root_n > 0) {
+            ps_data_rebase(path_n, path, root_n, root, prog_n, prog, &rebased);
+            fdata = rebased.data;
+            flen = rebased.len;
+        }
+        PyObject *file_obj = PyUnicode_DecodeUTF8(fdata, (Py_ssize_t)flen, "strict");
+        if (file_obj == NULL || PyDict_SetItemString(dict, "__file__", file_obj) < 0) {
+            Py_XDECREF(file_obj);
+            Py_DECREF(text);
+            Py_DECREF(dict);
+            ps_island_fail();
+        }
+        Py_DECREF(file_obj);
+    }
     ps_island_seed_argv(NULL, 0);
     result = PyRun_String(PyUnicode_AsUTF8(text) != NULL ? PyUnicode_AsUTF8(text) : "",
                           Py_file_input, dict, dict);
