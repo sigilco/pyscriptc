@@ -3259,7 +3259,8 @@ def _static_int(expr: dict[str, Any]) -> int | None:
         and thas(expr, "op")
         and tacc(expr, "op") == "-"
         and thas(expr, "operand")
-        and isinstance(tacc(expr, "operand"), dict)
+        and tacc(expr, "operand") is not None
+        and not isinstance(tacc(expr, "operand"), (str, int, bool, list))
     ):
         inner = _static_int(tacc(expr, "operand"))
         if inner is not None:

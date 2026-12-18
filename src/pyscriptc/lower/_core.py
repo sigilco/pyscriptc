@@ -275,7 +275,7 @@ def _static_int(expr: dict[str, Any]) -> int | None:
     if _maybe_node_kind(expr) == "unary" and thas(expr, "op") and thas(expr, "operand"):
         op: str = tacc(expr, "op")
         operand: dict[str, Any] = tacc(expr, "operand")
-        if op == "-" and isinstance(operand, dict):
+        if op == "-" and operand is not None and not isinstance(operand, (str, int, bool, list)):
             inner = _static_int(operand)
             if inner is not None:
                 return -inner
