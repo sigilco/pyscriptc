@@ -24,6 +24,7 @@ from pyscriptc.boxed import boxed_definitions
 from pyscriptc.ir import validate_module
 from pyscriptc.lower import lower_source
 from pyscriptc.stdlib_queue import island_policy
+from pyscriptc.tirserde import node_to_dict
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -83,7 +84,7 @@ def test_module_island_value_binding_takes_one_slot(tmp_path: Path) -> None:
     assert handles[0]["island"] == {"name": "app"}
     # The entry carries no second construction of the island value.
     entry = next(fn for fn in module["functions"] if fn["name"] == "main")
-    body = json.dumps(entry["body"])
+    body = json.dumps(node_to_dict(entry["body"]))
     assert "ps_island_def_handle" not in body
 
 

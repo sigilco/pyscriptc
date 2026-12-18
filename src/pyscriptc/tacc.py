@@ -32,7 +32,14 @@ from pyscriptc._irnode import (
     F_TSET,
     P_BOOL,
     P_NONE,
+    EnvItem,
+    Handler,
     IrNode,
+    Pair,
+    Span,
+    Stub,
+    T,
+    ThreadMeta,
 )
 
 _ABSENT = object()
@@ -195,6 +202,10 @@ def _small_record_key(node: Any, key: str) -> Any:
         # The with-open/io close handlers spell no "codes" key at all; the
         # try spelling carries the empty list. None marks the absence.
         return node.codes if node.codes is not None else _ABSENT
+    if key == "return" and hasattr(node, "ret") and not hasattr(node, "kind"):
+        # The Stub record spells the field `ret` where the dict IR carries
+        # the key `return` (the same rename the func type record makes).
+        return node.ret if node.ret is not None else _ABSENT
     val = getattr(node, key, _ABSENT)
     # The dict spelling omits empty str scalars and empty-string defaults.
     if isinstance(val, str) and val == "":
@@ -392,3 +403,59 @@ def tupdate(node: Any, mapping: dict) -> None:
         mapping = node_to_dict(mapping)
     for key, value in mapping.items():
         tset(node, key, value)
+
+
+# --- dict-IR read compatibility -----------------------------------------
+#
+# The shim block lives here rather than in `_irnode.py` because the
+# dynamic class mutation (`cls.__getitem__ = ...`) is CPython-side access
+# glue that can never lower: `_irnode.py` carries the self-compile receipt
+# (tests/test_irnode_import.py) and stays pure record definitions, while
+# the access layer owns the read surface the dict IR spelled.
+
+# --- dict-IR read compatibility -----------------------------------------
+
+
+def _ir_getitem(self, key):
+    """`node[key]` in the dict-IR spelling: the migration's typed records
+    keep the read surface the dict IR carried, so consumers (and the
+    introspecting test suites) written against `node["kind"]` chains read
+    both tree shapes unchanged. Writes stay attribute-only."""
+    return tacc(self, key)
+
+
+def _ir_get(self, key, default=None):
+    return tget(self, key, default)
+
+
+def _ir_contains(self, key):
+    return thas(self, key)
+
+
+def _ir_keys(self):
+    """The keys the dict-IR spelling carries, so `dict(node)` and `{**node}`
+    keep working on typed records: the copy is shallow in the dict IR's own
+    sense (children shared by reference, read through the same access
+    layer)."""
+    from pyscriptc.tirserde import node_to_dict
+
+    return list(node_to_dict(self).keys())
+
+
+def _ir_items(self):
+    return [(key, self[key]) for key in self.keys()]
+
+
+def _ir_values(self):
+    return [self[key] for key in self.keys()]
+
+
+for _cls in (IrNode, T, Span, Pair, EnvItem, Stub, ThreadMeta, Handler):
+    _cls.__getitem__ = _ir_getitem
+    _cls.get = _ir_get
+    _cls.__contains__ = _ir_contains
+    _cls.keys = _ir_keys
+    _cls.items = _ir_items
+    _cls.values = _ir_values
+
+

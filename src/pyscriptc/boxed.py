@@ -1180,7 +1180,7 @@ def unit_needs_island(module: dict[str, Any]) -> bool:
     plan = _opt_record(module, "fallback") or {}
     return (
         tget(plan, "moduleTopLevel") == ISLAND
-        or thas(_str_map(plan, "functions").values(), ISLAND)
-        or thas(_str_map(plan, "classes").values(), ISLAND)
+        or ISLAND in _str_map(plan, "functions").values()
+        or ISLAND in _str_map(plan, "classes").values()
         or bool(tget(module, "islandSource"))
     )
