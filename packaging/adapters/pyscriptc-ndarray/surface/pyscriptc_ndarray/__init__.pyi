@@ -98,7 +98,6 @@ __all__ = [
     "nan_to_num",
     "deg2rad",
     "rad2deg",
-
     "int32",
     "int64",
     "float32",
