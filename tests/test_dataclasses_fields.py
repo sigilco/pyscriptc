@@ -42,7 +42,7 @@ def test_fields_instance_and_comprehensions_byte_exact(tmp_path: Path) -> None:
         "def probe() -> int:\n"
         "    r = Row(1)\n"
         "    print([f.name for f in dataclasses.fields(r)])\n"
-        "    print(sorted({\"zz\"} - {f.name for f in dataclasses.fields(Row)}))\n"
+        '    print(sorted({"zz"} - {f.name for f in dataclasses.fields(Row)}))\n'
         "    return 0\n"
     )
     case = write_case(tmp_path, "case.py", source)

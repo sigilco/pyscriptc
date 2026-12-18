@@ -10,13 +10,13 @@ def test_environ_copy_byte_exact(tmp_path: Path) -> None:
         "import os\n"
         "\n"
         "def probe() -> int:\n"
-        "    os.environ[\"ZZTEST\"] = \"hello\"\n"
+        '    os.environ["ZZTEST"] = "hello"\n'
         "    snap = os.environ.copy()\n"
-        "    print(snap[\"ZZTEST\"])\n"
-        "    print(\"ZZTEST\" in snap)\n"
-        "    snap[\"ZZTEST\"] = \"mutated\"\n"
-        "    print(os.environ[\"ZZTEST\"])\n"
-        "    print(snap[\"ZZTEST\"])\n"
+        '    print(snap["ZZTEST"])\n'
+        '    print("ZZTEST" in snap)\n'
+        '    snap["ZZTEST"] = "mutated"\n'
+        '    print(os.environ["ZZTEST"])\n'
+        '    print(snap["ZZTEST"])\n'
         "    return 0\n"
     )
     case = write_case(tmp_path, "case.py", source)
@@ -32,11 +32,11 @@ def test_environ_items_iteration_byte_exact(tmp_path: Path) -> None:
         "import os\n"
         "\n"
         "def probe() -> int:\n"
-        "    os.environ[\"ZZA_ONE\"] = \"1\"\n"
-        "    os.environ[\"ZZA_TWO\"] = \"2\"\n"
+        '    os.environ["ZZA_ONE"] = "1"\n'
+        '    os.environ["ZZA_TWO"] = "2"\n'
         "    hits: list[str] = []\n"
         "    for k, v in os.environ.items():\n"
-        "        if k.startswith(\"ZZA_\"):\n"
+        '        if k.startswith("ZZA_"):\n'
         "            hits.append(k + v)\n"
         "    print(sorted(hits))\n"
         "    return 0\n"
@@ -52,10 +52,10 @@ def test_dict_of_environ_byte_exact(tmp_path: Path) -> None:
         "import os\n"
         "\n"
         "def probe() -> int:\n"
-        "    os.environ[\"ZZTEST\"] = \"hello\"\n"
+        '    os.environ["ZZTEST"] = "hello"\n'
         "    d = dict(os.environ)\n"
-        "    print(d.get(\"ZZTEST\"))\n"
-        "    print(isinstance(d[\"ZZTEST\"], str))\n"
+        '    print(d.get("ZZTEST"))\n'
+        '    print(isinstance(d["ZZTEST"], str))\n'
         "    return 0\n"
     )
     case = write_case(tmp_path, "case.py", source)
@@ -65,13 +65,7 @@ def test_dict_of_environ_byte_exact(tmp_path: Path) -> None:
 
 
 def test_environ_copy_args_fence(tmp_path: Path) -> None:
-    source = (
-        "import os\n"
-        "\n"
-        "def probe() -> int:\n"
-        "    print(os.environ.copy(1))\n"
-        "    return 0\n"
-    )
+    source = "import os\n\ndef probe() -> int:\n    print(os.environ.copy(1))\n    return 0\n"
     case = write_case(tmp_path, "case.py", source)
     got = compile_run(tmp_path, case, "probe", extra=["--skip-check"])
     assert got.returncode != 0

@@ -13,7 +13,7 @@ def test_timer_fires_after_interval_byte_exact(tmp_path: Path) -> None:
         "    out: list[str] = []\n"
         "    def fire(msg: str) -> None:\n"
         "        out.append(msg)\n"
-        "    t = threading.Timer(0.02, fire, args=(\"done\",))\n"
+        '    t = threading.Timer(0.02, fire, args=("done",))\n'
         "    t.start()\n"
         "    t.join()\n"
         "    print(out)\n"
@@ -35,7 +35,7 @@ def test_timer_cancel_before_fire_byte_exact(tmp_path: Path) -> None:
         "    out: list[str] = []\n"
         "    def fire(msg: str) -> None:\n"
         "        out.append(msg)\n"
-        "    t = threading.Timer(5.0, fire, args=(\"never\",))\n"
+        '    t = threading.Timer(5.0, fire, args=("never",))\n'
         "    t.start()\n"
         "    t.cancel()\n"
         "    t.join()\n"
@@ -56,10 +56,10 @@ def test_timer_daemon_and_name_writes_byte_exact(tmp_path: Path) -> None:
         "\n"
         "def probe() -> int:\n"
         "    def fire() -> None:\n"
-        "        print(\"fired\")\n"
+        '        print("fired")\n'
         "    t = threading.Timer(0.01, fire)\n"
         "    t.daemon = True\n"
-        "    t.name = \"watchdog\"\n"
+        '    t.name = "watchdog"\n'
         "    print(t.daemon, t.name)\n"
         "    t.start()\n"
         "    t.join()\n"
@@ -78,7 +78,7 @@ def test_timer_from_import_byte_exact(tmp_path: Path) -> None:
         "def probe() -> int:\n"
         "    def fire(msg: str) -> None:\n"
         "        print(msg)\n"
-        "    t = Timer(0.01, fire, args=(\"x\",))\n"
+        '    t = Timer(0.01, fire, args=("x",))\n'
         "    t.start()\n"
         "    t.join()\n"
         "    return 0\n"
@@ -97,7 +97,7 @@ def test_timer_int_interval_byte_exact(tmp_path: Path) -> None:
         "\n"
         "def probe() -> int:\n"
         "    def fire() -> None:\n"
-        "        print(\"int-fire\")\n"
+        '        print("int-fire")\n'
         "    t = threading.Timer(0, fire)\n"
         "    t.start()\n"
         "    t.join()\n"

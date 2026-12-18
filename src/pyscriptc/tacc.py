@@ -457,5 +457,3 @@ for _cls in (IrNode, T, Span, Pair, EnvItem, Stub, ThreadMeta, Handler):
     _cls.keys = _ir_keys
     _cls.items = _ir_items
     _cls.values = _ir_values
-
-
