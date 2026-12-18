@@ -867,7 +867,12 @@ class StdlibMixin(EmitterBase):
                 childtyp = elemtyp if (isopt or islist) else ftype
                 child = self._json_model_table(tacc(childtyp, "name"), seen)
                 defbits = f"ptrtoint (ptr @ps.json.model.{child} to i64)"
-                if islistmodel and isinstance(factory, dict) and tget(factory, "name") == "list":
+                if (
+                    islistmodel
+                    and factory is not None
+                    and not isinstance(factory, (str, int, bool, list))
+                    and tget(factory, "name") == "list"
+                ):
                     # The empty-list default of a model-list field: this
                     # branch claims the field ahead of the generic factory
                     # row below, so without the check here the default was
@@ -875,16 +880,25 @@ class StdlibMixin(EmitterBase):
                     hasdef = 3
                 elif (
                     isopt
-                    and isinstance(default, dict)
+                    and default is not None
+                    and not isinstance(default, (str, int, bool, list))
                     and tget(default, "kind") == "const"
                     and tget(default, "value") is None
                 ):
                     # The None default of an optional nested field: the
                     # runtime writes the zeroed cell, no bits needed.
                     hasdef = 2
-            elif isinstance(factory, dict) and tget(factory, "name") == "list":
+            elif (
+                factory is not None
+                and not isinstance(factory, (str, int, bool, list))
+                and tget(factory, "name") == "list"
+            ):
                 hasdef = 3
-            elif isinstance(default, dict) and tget(default, "kind") == "const":
+            elif (
+                default is not None
+                and not isinstance(default, (str, int, bool, list))
+                and tget(default, "kind") == "const"
+            ):
                 raw = tget(default, "value")
                 if raw is None:
                     # The None default of an optional field: the runtime
