@@ -2363,7 +2363,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 # (issue #1824).
                 found = overlay[node.id]
                 if tget(found, "kind") == "const":
-                    return {**found, "span": span_of(node, self.filename)}
+                    return tmerge(found, {"span": span_of(node, self.filename)})
             shadow = getattr(self, "_fold_shadow", None)
             if shadow is not None and node.id in shadow:
                 # A class-local the body bound as a runtime attribute has no
@@ -2399,7 +2399,7 @@ class StdlibDispatchMixin(StdlibBindMixin):
             class_name = self.class_aliases.get(node.value.id, node.value.id)
             const = self._class_const(class_name, node.attr)
             if const is not None:
-                return {**const, "span": span_of(node, self.filename)}
+                return tmerge(const, {"span": span_of(node, self.filename)})
             return None
         if isinstance(node, ast.IfExp):
             truthy = _const_truthy(self._module_const(node.test))

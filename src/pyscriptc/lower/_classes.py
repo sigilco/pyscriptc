@@ -3645,13 +3645,13 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         tset(
             inst,
             "fields",
-            [{**field, "type": self._subst(tacc(field, "type"), mapping, node)} for field in tacc(inst, "fields")],
+            [tmerge(field, {"type": self._subst(tacc(field, "type"), mapping, node)}) for field in tacc(inst, "fields")],
         )
         tset(
             inst,
             "own_fields",
             [
-                {**field, "type": self._subst(tacc(field, "type"), mapping, node)}
+                tmerge(field, {"type": self._subst(tacc(field, "type"), mapping, node)})
                 for field in tget(inst, "own_fields", [])
             ],
         )
@@ -3659,7 +3659,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             inst,
             "declared_fields",
             [
-                {**field, "type": self._subst(tacc(field, "type"), mapping, node)}
+                tmerge(field, {"type": self._subst(tacc(field, "type"), mapping, node)})
                 for field in tget(inst, "declared_fields", tacc(inst, "own_fields"))
             ],
         )
@@ -3672,7 +3672,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             "methods",
             {
                 mname: (
-                    [{**param, "type": self._subst(tacc(param, "type"), mapping, node)} for param in params],
+                    [tmerge(param, {"type": self._subst(tacc(param, "type"), mapping, node)}) for param in params],
                     self._subst(ret, mapping, node),
                 )
                 for mname, (params, ret) in tacc(inst, "methods").items()

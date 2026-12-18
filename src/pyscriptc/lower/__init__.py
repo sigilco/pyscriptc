@@ -84,7 +84,7 @@ from pyscriptc.stdlib_queue import (
     staged_resources,
 )
 from pyscriptc.stdmore import PTR_CLASSES, member_callable, module_constant
-from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tacc import tacc, tget, thas, tmerge, tset
 from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tirserde import dict_to_node, dict_to_type
 from pyscriptc.tirserde import dict_to_span as dict_to_span_local
@@ -996,7 +996,7 @@ class Lowerer(
                 self.fn_nonlocals = set()
                 self.captures = {}
                 params, ret = self.sigs[fn_name]
-                params = [{**param, "type": self._subst(tacc(param, "type"), mapping, fn)} for param in params]
+                params = [tmerge(param, {"type": self._subst(tacc(param, "type"), mapping, fn)}) for param in params]
                 ret = self._subst(ret, mapping, fn)
                 # A param whose TypeVar resolved to none takes no runtime
                 # slot (void is not a value); it drops from the signature

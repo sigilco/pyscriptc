@@ -57,7 +57,7 @@ from pyscriptc.lower._stmt_a import (
 )
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower import alias_name  # noqa: F401  # moved-verbatim import
-from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tacc import tacc, tget, thas, tmerge, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict  # noqa: F401  # moved-verbatim import
 
 if TYPE_CHECKING:
@@ -2928,30 +2928,34 @@ class StmtBMixin:
                 tset(self.locals, temp, tacc(value, "type"))
                 out.append(_assign(temp, value, tacc(value, "span")))
                 out.append(close)
-                out.append({**stmt, "value": _name(temp, tacc(value, "type"), tacc(value, "span"))})
+                out.append(tmerge(stmt, {"value": _name(temp, tacc(value, "type"), tacc(value, "span"))}))
                 continue
             if _node_kind(stmt) == "if":
                 out.append(
-                    {
-                        **stmt,
-                        "then": self._inject_close(tacc(stmt, "then"), close),
-                        "else": self._inject_close(tacc(stmt, "else"), close),
-                    }
+                    tmerge(
+                        stmt,
+                        {
+                            "then": self._inject_close(tacc(stmt, "then"), close),
+                            "else": self._inject_close(tacc(stmt, "else"), close),
+                        },
+                    )
                 )
                 continue
             if _node_kind(stmt) == "while":
-                out.append({**stmt, "body": self._inject_close(tacc(stmt, "body"), close)})
+                out.append(tmerge(stmt, {"body": self._inject_close(tacc(stmt, "body"), close)}))
                 continue
             if _node_kind(stmt) == "try":
                 out.append(
-                    {
-                        **stmt,
-                        "body": self._inject_close(tacc(stmt, "body"), close),
-                        "handlers": [
-                            {**handler, "body": self._inject_close(tacc(handler, "body"), close)}
-                            for handler in tacc(stmt, "handlers")
-                        ],
-                    }
+                    tmerge(
+                        stmt,
+                        {
+                            "body": self._inject_close(tacc(stmt, "body"), close),
+                            "handlers": [
+                                tmerge(handler, {"body": self._inject_close(tacc(handler, "body"), close)})
+                                for handler in tacc(stmt, "handlers")
+                            ],
+                        },
+                    )
                 )
                 continue
             out.append(stmt)
