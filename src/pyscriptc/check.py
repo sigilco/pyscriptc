@@ -516,6 +516,41 @@ def _patched_typeshed_cached(fallback: Path) -> Path:
             shutil.rmtree(stage, ignore_errors=True)
 
 
+def _split_tool_override(override: str) -> list[str]:
+    """Split a tool-path override into argv.
+
+    POSIX `shlex.split` treats the backslash as an escape, so on Windows it eats
+    every separator out of a plain `C:\\path\\tool.exe` value. There the value
+    is lexed by hand, keeping backslashes and stripping quotes.
+    """
+    if os.name != "nt":
+        return shlex.split(override)
+    # POSIX shlex treats the backslash as an escape and the non-POSIX keyword
+    # spelling is outside the compiled subset, so on Windows the override is
+    # lexed by hand: whitespace splits, single and double quotes group and are
+    # stripped, and the backslash is an ordinary character.
+    tokens: list[str] = []
+    current = ""
+    quote = ""
+    for ch in override:
+        if quote:
+            if ch == quote:
+                quote = ""
+            else:
+                current += ch
+        elif ch == '"' or ch == "'":
+            quote = ch
+        elif ch == " " or ch == "\t":
+            if current:
+                tokens.append(current)
+                current = ""
+        else:
+            current += ch
+    if current:
+        tokens.append(current)
+    return tokens
+
+
 def _resolve_tool_argv(name: str, env_var: str, fallback: list[str]) -> list[str]:
     """argv that launches a checker binary, preferring the running interpreter's install.
 
@@ -534,7 +569,7 @@ def _resolve_tool(name: str, env_var: str, fallback: list[str]) -> tuple[list[st
     """
     override = os.environ.get(env_var)
     if override:
-        return shlex.split(override), "env"
+        return _split_tool_override(override), "env"
     exe: str = sysconfig.get_config_var("EXE") or ""
     scripts_dirs: list[tuple[str, str]] = [("interpreter", sysconfig.get_path("scripts"))]
     try:
