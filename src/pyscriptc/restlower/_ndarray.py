@@ -16,7 +16,8 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+
+from pyscriptc.tacc import tacc, tget
 
 # The dtypes of this subset, in the order the runtime's dtype codes spell.
 _DTYPES: dict[str, int] = {

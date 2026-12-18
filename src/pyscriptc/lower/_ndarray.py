@@ -15,7 +15,8 @@ from __future__ import annotations
 
 import ast
 from typing import Any
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems
+
+from pyscriptc.tacc import tacc, tget
 
 # The operator names the runtime symbols spell.
 _ARITH: dict[str, str] = {

@@ -38,8 +38,8 @@ from pyscriptc.lower._core import (
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.stdlib_queue import math_function
-from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
-from pyscriptc.tacc import tacc, thas, tget, tisnode, titems, tset
+from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
 class CallsMoreMixin:
@@ -807,7 +807,8 @@ class CallsMoreMixin:
                 self.fail(
                     node,
                     "PS2002",
-                    f"{what} model {name} keys {owner} and {tacc(field, 'name')} share the wire name '{wire}' (issue #1838)",
+                    f"{what} model {name} keys {owner} and {tacc(field, 'name')}"
+                    + f" share the wire name '{wire}' (issue #1838)",
                 )
             tset(wire_names, wire, str(tacc(field, "name")))
         for field in fields:
