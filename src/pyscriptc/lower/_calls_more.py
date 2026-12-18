@@ -674,6 +674,10 @@ class CallsMoreMixin:
         kind = _type_kind(typ)
         if kind == "any":
             return {"kind": "dynval"}
+        if not isinstance(typ, dict) and hasattr(typ, "kind"):
+            from pyscriptc.tirserde import node_to_dict
+
+            typ = node_to_dict(typ)
         if tget(typ, "optional"):
             return {**typ, "elem": self._json_codec_type(tacc(typ, "elem"))}
         if kind == "list":
