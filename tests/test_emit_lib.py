@@ -58,6 +58,8 @@ OSSYSTEM = 'import os\n\n\ndef main() -> int:\n    return os.system("ls")\n'
 
 
 def _sdk_present(sdk: str) -> bool:
+    if shutil.which("xcrun") is None:
+        return False
     proc = subprocess.run(["xcrun", "--sdk", sdk, "--show-sdk-path"], capture_output=True, text=True)
     return proc.returncode == 0 and bool(proc.stdout.strip())
 
@@ -193,9 +195,9 @@ def _fake_ndk(root: Path) -> Path:
     The clang shim drops `--sysroot` so the host SDK supplies the headers;
     the test asserts argv shape and the post-build note, not Android codegen.
     """
-    prebuilt = root / "ndk" / "toolchains" / "llvm" / "prebuilt" / "darwin-x86_64"
+    prebuilt = root / "ndk" / "toolchains" / "llvm" / "prebuilt" / ("darwin-x86_64" if sys.platform == "darwin" else "linux-x86_64")
     (prebuilt / "sysroot" / "usr").mkdir(parents=True)
-    real_cc = shutil.which("cc") or shutil.which("clang")
+    real_cc = shutil.which("clang") or shutil.which("cc")
     assert real_cc, "no host cc for the fake NDK"
     (prebuilt / "bin").mkdir(parents=True, exist_ok=True)
     shim = "\n".join(
@@ -342,6 +344,8 @@ def test_excluded_symbols_cover_both_excluded_files() -> None:
         "ps_sock_peer_host",
         "ps_sock_peer_port",
         "ps_sock_connect",
+        "ps_sock_connect_nb",
+        "ps_sock_connect_done",
         "ps_sock_recv",
         "ps_sock_send",
         "ps_sock_sendall",
@@ -352,6 +356,7 @@ def test_excluded_symbols_cover_both_excluded_files() -> None:
         # The asyncio stream surface (issue #1281) lives in ps_stream.c and
         # rides the same socket, so the sandbox fences it the same way.
         "ps_stream_open",
+        "ps_stream_connect_park",
         "ps_stream_park",
         "ps_stream_want",
         "ps_stream_read",
