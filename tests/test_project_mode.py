@@ -17,6 +17,8 @@ from pathlib import Path
 
 import pytest
 from tests.test_deps_compile import PURE_WHEEL, _pylock, _wheel_entry, sha
+
+from pyscriptc.tirserde import node_to_dict
 from tests.test_gates import run_cli
 
 from pyscriptc import cli, deps
@@ -310,7 +312,7 @@ def test_retarget_entry_builds_the_console_script_wrapper() -> None:
     assert wrapper["params"] == []
     assert wrapper["locals"] == []
     span = {"file": "src/mylib/hello.py", "line": 1, "col": 1, "endLine": 1, "endCol": 1}
-    assert wrapper["body"] == [
+    assert node_to_dict(wrapper["body"]) == [
         {
             "kind": "expr",
             "expr": {
