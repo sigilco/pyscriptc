@@ -75,7 +75,11 @@ class ModuleDriverMixin:
             return True
         for key in ("elem", "key", "value", "send", "return"):
             inner = tget(typ, key)
-            if inner is not None and not isinstance(inner, (str, int, bool, list)) and self._type_tree_has_typevar(inner):
+            if (
+                inner is not None
+                and not isinstance(inner, (str, int, bool, list))
+                and self._type_tree_has_typevar(inner)
+            ):
                 return True
         for key in ("params", "args", "fields"):
             inner_list = tget(typ, key)
