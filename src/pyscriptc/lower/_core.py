@@ -421,7 +421,9 @@ def _module_closed_inner(value: Any) -> bool:
         return all(_module_closed_inner(elem) for elem in elems)
     if kind == "dict":
         pairs: list[dict[str, Any]] = tacc(value, "pairs")
-        return all(_module_closed_inner(tacc(pair, "key")) and _module_closed_inner(tacc(pair, "value")) for pair in pairs)
+        return all(
+            _module_closed_inner(tacc(pair, "key")) and _module_closed_inner(tacc(pair, "value")) for pair in pairs
+        )
     return True
 
 
