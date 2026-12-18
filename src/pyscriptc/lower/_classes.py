@@ -1601,18 +1601,19 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     ):
                         frame_writes[target.attr] = frame_name
             for field in fields:
-                frame_name = frame_writes.get(field["name"])
+                frame_name = frame_writes.get(tacc(field, "name"))
                 if frame_name is None:
                     continue
-                typ = field["type"]
+                typ = tacc(field, "type")
                 collapsed = (
-                    isinstance(typ, dict)
-                    and typ.get("kind") == "class"
-                    and isinstance(typ.get("name"), str)
-                    and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                    typ is not None
+                    and not isinstance(typ, (str, int, bool, list))
+                    and tget(typ, "kind") == "class"
+                    and isinstance(tget(typ, "name"), str)
+                    and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
                 )
                 if collapsed:
-                    field["type"] = {"kind": "class", "name": frame_name}
+                    tset(field, "type", {"kind": "class", "name": frame_name})
         # The cached properties' hidden struct slots (issue #440): the value
         # slot rides the getter's proven return type, the flag is the one
         # byte `ps_alloc`'s calloc zero-fills (false = never computed). The
