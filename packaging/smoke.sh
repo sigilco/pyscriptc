@@ -60,38 +60,48 @@ cp "$src" "$work/ref/prog.py"
 # The clean environment spells home per platform: HOME everywhere, plus
 # USERPROFILE on windows - the Win32 home lookup the CRT and pathlib both
 # use, which never consults HOME.
+# The environment the binary runs in. On unix HOME is the whole home contract.
+# On windows the binary is a native program inside an MSYS shell: every path it
+# reads must be the WINDOWS spelling, because the CRT, the onefile bootstrapper
+# and pathlib all resolve drive-relative garbage out of MSYS spellings like
+# /tmp. rehearsal rounds two and three pinned this: USERPROFILE as /tmp/tmp.x
+# broke extraction silently, TEMP=/tmp kept it silent after USERPROFILE was
+# fixed. Everything windows-side therefore spells cygpath -w, and the spellings
+# point INSIDE the work directory so the clean environment stays hermetic.
 homeenv=(HOME="$work")
+binpath="$PATH"
 if [ "$os" = windows ]; then
-  # USERPROFILE must be the WINDOWS spelling of the work directory: the
-  # binary is a native program, and an MSYS path like /tmp/tmp.x resolves
-  # drive-relative garbage in the CRT - the onefile bootstrapper extraction
-  # target included. cygpath converts; it is part of git bash.
-  homeenv+=(USERPROFILE="$(cygpath -w "$work")")
-  # TEMP/TMP pass through: a Windows session without a temp directory is not a
-  # functional session at all (the CRT, the driver and the toolchain all need
-  # one), and the per-user temp path leaks nothing from the source tree.
-  [ -n "${TEMP:-}" ] && homeenv+=(TEMP="$TEMP")
-  [ -n "${TMP:-}" ] && homeenv+=(TMP="$TMP")
+  wwork="$(cygpath -w "$work")"
+  homeenv+=(
+    USERPROFILE="$wwork"
+    TEMP="$wwork"
+    TMP="$wwork"
+    LOCALAPPDATA="$wwork"
+  )
   [ -n "${SYSTEMROOT:-}" ] && homeenv+=(SYSTEMROOT="$SYSTEMROOT")
+  # PATH converts wholesale: the compiler subprocess-spawns zig and the
+  # driver through the native Windows PATH lookup, which reads nothing out
+  # of MSYS spellings like /c/hostedtoolcache. cygpath -p -w maps each entry.
+  binpath="$(cygpath -pw "$PATH")"
 fi
 
 # 1. the binary starts and answers without a Python install. The output is
 # captured, not dropped: a silent failure here is undiagnosable otherwise
 # (the first windows rehearsal round-trip proved it).
-if ! (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name explain PS2002 >"$work/explain.out" 2>"$work/explain.err"); then
+if ! (cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" ./$pyscriptc_name explain PS2002 >"$work/explain.out" 2>"$work/explain.err"); then
   echo "--- explain stdout ---" >&2
   cat "$work/explain.out" >&2
   echo "--- explain stderr ---" >&2
   cat "$work/explain.err" >&2
   echo "--- env passed to the binary ---" >&2
-  (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" env) >&2 || true
+  (cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" env) >&2 || true
   fail "binary did not start (explain PS2002 failed)"
 fi
 
 # 2. compile and run, preflight on. The -o target must be absolute: cli.py runs the
 # built program with `subprocess.run([str(binary)])`, and a bare name with no path
 # separator is resolved through PATH, never through the cwd.
-got="$(cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" 2>"$work/stderr.txt")" \
+got="$(cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" 2>"$work/stderr.txt")" \
   || { cat "$work/stderr.txt" >&2; fail "compile or run failed (exit $?)"; }
 if [ -z "$got" ]; then
   echo "--- stderr from compile --run (empty stdout) ---" >&2
@@ -99,7 +109,7 @@ if [ -z "$got" ]; then
   ls -la "$work/run" >&2
   echo "--- rerun with --debug=all ---" >&2
   rc=0
-  (cd "$work/run" && env -i PATH="$PATH" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" --debug=all) >&2 || rc=$?
+  (cd "$work/run" && env -i PATH="$binpath" "${homeenv[@]}" ./$pyscriptc_name compile prog.py --run --call "$func" --args "$fargs" -o "$work/run/$prog_out" --debug=all) >&2 || rc=$?
   echo "exit code: $rc" >&2
 fi
 
