@@ -1000,9 +1000,12 @@ def _has_typevar(typ: dict[str, Any]) -> bool:
         if inner is not None and _has_typevar(inner):
             return True
     for field in _list_field(typ, "tuple_template"):
-        if isinstance(field, dict) and _has_typevar(field):
+        if field is not None and not isinstance(field, (str, int, bool, list)) and _has_typevar(field):
             return True
-    return any(isinstance(param, dict) and _has_typevar(param) for param in _list_field(typ, "params"))
+    return any(
+        param is not None and not isinstance(param, (str, int, bool, list)) and _has_typevar(param)
+        for param in _list_field(typ, "params")
+    )
 
 
 def _sig_typevars(types: list[dict[str, Any]]) -> list[str]:
@@ -1020,10 +1023,10 @@ def _sig_typevars(types: list[dict[str, Any]]) -> list[str]:
             if inner is not None:
                 walk(inner)
         for field in _list_field(typ, "tuple_template"):
-            if isinstance(field, dict):
+            if field is not None and not isinstance(field, (str, int, bool, list)):
                 walk(field)
         for param in _list_field(typ, "params"):
-            if isinstance(param, dict):
+            if param is not None and not isinstance(param, (str, int, bool, list)):
                 walk(param)
 
     for typ in types:
