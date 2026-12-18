@@ -1841,6 +1841,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "split": sig([_S], _LS, "ps_path_split"),
         "splitext": sig([_S], _LS, "ps_path_splitext"),
         "normpath": sig([_S], _S, "ps_path_norm"),
+        "normcase": sig([_S], _S, "ps_path_normcase"),
         "isabs": sig([_S], _B, "ps_path_isabs"),
         "abspath": sig([_S], _S, "ps_path_abs"),
         "exists": sig([_S], _B, "ps_path_exists"),
