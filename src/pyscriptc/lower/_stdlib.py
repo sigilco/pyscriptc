@@ -2705,10 +2705,12 @@ class StdlibDispatchMixin(StdlibBindMixin):
         if not _literal_roundtrips(result):
             return False
         binding = bindings[exported]
-        try:
-            new_value = ast.parse(repr(result), mode="eval").body
-        except (SyntaxError, ValueError):
-            return False
+        new_value = _literal_ast(result)
+        if new_value is None:
+            try:
+                new_value = ast.parse(repr(result), mode="eval").body
+            except (SyntaxError, ValueError):
+                return False
         if isinstance(binding, ast.AnnAssign):
             binding.value = new_value
         else:
@@ -2778,6 +2780,56 @@ class StdlibDispatchMixin(StdlibBindMixin):
             elems.append(value)
         span = span_of(node, self.filename)
         return _set_list_literal(elems, kinds[0], span)
+
+
+def _literal_ast(value: Any) -> ast.expr | None:
+    """The AST spelling of a closed literal, built node by node - the exact
+    tree `ast.parse(repr(value), mode="eval")` yields, without the text
+    round trip. The repr+parse splice costs a full parse of the rendered
+    literal, which dominates the module fold over literal-heavy bindings
+    (the repr of a large table is itself a large source). None answers the
+    shapes whose repr is not a literal at all - the empty set reparses as a
+    `set()` call, a non-finite float as a name - so the caller can fall
+    back to the text path and keep its exact legacy answer there.
+    """
+    if value is None or isinstance(value, (str, bytes, bool)):
+        return ast.Constant(value=value)
+    if isinstance(value, int):
+        if value < 0:
+            return ast.UnaryOp(op=ast.USub(), operand=ast.Constant(value=-value))
+        return ast.Constant(value=value)
+    if isinstance(value, float):
+        if value != value or value in (float("inf"), float("-inf")):
+            return None
+        import math
+
+        if math.copysign(1.0, value) < 0:
+            return ast.UnaryOp(op=ast.USub(), operand=ast.Constant(value=-value if value != 0 else 0.0))
+        return ast.Constant(value=value)
+    if isinstance(value, list):
+        elts = [_literal_ast(item) for item in value]
+        if any(elt is None for elt in elts):
+            return None
+        return ast.List(elts=elts, ctx=ast.Load())
+    if isinstance(value, tuple):
+        elts = [_literal_ast(item) for item in value]
+        if any(elt is None for elt in elts):
+            return None
+        return ast.Tuple(elts=elts, ctx=ast.Load())
+    if isinstance(value, set):
+        if not value:
+            return None
+        elts = [_literal_ast(item) for item in value]
+        if any(elt is None for elt in elts):
+            return None
+        return ast.Set(elts=elts, ctx=ast.Load())
+    if isinstance(value, dict):
+        keys = [_literal_ast(item) for item in value.keys()]
+        values = [_literal_ast(item) for item in value.values()]
+        if any(key is None for key in keys) or any(item is None for item in values):
+            return None
+        return ast.Dict(keys=keys, values=values)
+    return None
 
 
 def _literal_roundtrips(value: Any) -> bool:
