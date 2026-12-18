@@ -75,15 +75,19 @@ class ModuleDriverMixin:
             return True
         for key in ("elem", "key", "value", "send", "return"):
             inner = tget(typ, key)
-            if isinstance(inner, dict) and self._type_tree_has_typevar(inner):
+            if inner is not None and not isinstance(inner, (str, int, bool, list)) and self._type_tree_has_typevar(inner):
                 return True
         for key in ("params", "args", "fields"):
             inner_list = tget(typ, key)
             if isinstance(inner_list, list):
                 for item in inner_list:
-                    if isinstance(item, dict):
+                    if item is not None and not isinstance(item, (str, int, bool, list)):
                         nested = tget(item, "type") if thas(item, "type") else item
-                        if isinstance(nested, dict) and self._type_tree_has_typevar(nested):
+                        if (
+                            nested is not None
+                            and not isinstance(nested, (str, int, bool, list))
+                            and self._type_tree_has_typevar(nested)
+                        ):
                             return True
         return False
 
