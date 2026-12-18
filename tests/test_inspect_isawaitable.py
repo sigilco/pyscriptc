@@ -16,7 +16,7 @@ def test_isawaitable_coroutine_and_scalars_byte_exact(tmp_path: Path) -> None:
         "    c = af()\n"
         "    print(inspect.isawaitable(c))\n"
         "    print(inspect.isawaitable(42))\n"
-        "    print(inspect.isawaitable(\"s\"))\n"
+        '    print(inspect.isawaitable("s"))\n'
         "    print(inspect.isawaitable([1]))\n"
         "    return 0\n"
     )

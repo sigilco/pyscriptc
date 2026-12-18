@@ -59,10 +59,7 @@ def _seed_of(ir: dict) -> tuple[dict, bytes]:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "design question: the migration shifted the plane engagement"
-        " to split seeds; tracked in issue #2214"
-    ),
+    reason=("design question: the migration shifted the plane engagement to split seeds; tracked in issue #2214"),
     strict=False,
 )
 def test_seed_carries_marshalled_bytecode_not_source(tmp_path: Path) -> None:
@@ -92,10 +89,7 @@ def test_seed_carries_marshalled_bytecode_not_source(tmp_path: Path) -> None:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "design question: the migration shifted the plane engagement"
-        " to split seeds; tracked in issue #2214"
-    ),
+    reason=("design question: the migration shifted the plane engagement to split seeds; tracked in issue #2214"),
     strict=False,
 )
 def test_seed_index_covers_every_module_and_bodies_are_disjoint(tmp_path: Path) -> None:
@@ -121,10 +115,7 @@ def test_seed_index_covers_every_module_and_bodies_are_disjoint(tmp_path: Path) 
 
 
 @pytest.mark.xfail(
-    reason=(
-        "design question: the migration shifted the plane engagement"
-        " to split seeds; tracked in issue #2214"
-    ),
+    reason=("design question: the migration shifted the plane engagement to split seeds; tracked in issue #2214"),
     strict=False,
 )
 def test_seed_module_bodies_load_lazily(tmp_path: Path) -> None:
@@ -203,10 +194,7 @@ def test_seed_preserves_module_semantics(tmp_path: Path) -> None:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "design question: the migration shifted the plane engagement"
-        " to split seeds; tracked in issue #2214"
-    ),
+    reason=("design question: the migration shifted the plane engagement to split seeds; tracked in issue #2214"),
     strict=False,
 )
 def test_seed_traceback_names_the_compile_time_file(tmp_path: Path) -> None:
@@ -247,10 +235,7 @@ def test_seed_traceback_names_the_compile_time_file(tmp_path: Path) -> None:
 
 
 @pytest.mark.xfail(
-    reason=(
-        "design question: the migration shifted the plane engagement"
-        " to split seeds; tracked in issue #2214"
-    ),
+    reason=("design question: the migration shifted the plane engagement to split seeds; tracked in issue #2214"),
     strict=False,
 )
 def test_seed_carries_no_module_source_in_the_binary(tmp_path: Path) -> None:

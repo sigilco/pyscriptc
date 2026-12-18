@@ -133,12 +133,7 @@ def test_the_compiled_program_carries_the_cache(tmp_path: Path) -> None:
         prog,
         {
             "__main__.py": (
-                "import keyword\n"
-                "from helper import greet\n"
-                "\n"
-                "KW = keyword.kwlist\n"
-                "\n"
-                "print(greet('world'))\n"
+                "import keyword\nfrom helper import greet\n\nKW = keyword.kwlist\n\nprint(greet('world'))\n"
             ),
             "helper.py": (
                 "import keyword\n"

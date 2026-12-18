@@ -1,6 +1,5 @@
 """`os.environ[key] = value` and `os.environ.setdefault` lower through setenv (issue #1819)."""
 
-
 from pathlib import Path
 
 from tests.test_gates import compile_run, oracle, write_case
