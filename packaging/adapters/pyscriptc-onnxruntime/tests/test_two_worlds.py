@@ -156,3 +156,45 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def test_input_array_duck_types_numpy():
+    veneer_src = os.path.abspath(os.path.join(ADAPTER, "..", "..", "..", "src"))
+    if veneer_src not in sys.path:
+        sys.path.insert(0, veneer_src)
+    import onnxio
+    """T5: input_array accepts anything carrying the numpy duck-type
+    surface (dtype str-able to the numpy name, shape, ravel().tolist()) -
+    here a hand-rolled stand-in proves the dispatch is dtype-name driven,
+    the same names pyscriptc's dtype objects spell."""
+    class FakeArray:
+        def __init__(self, dtype_name, shape, flat):
+            self.dtype = dtype_name
+            self.shape = shape
+            self._flat = flat
+
+        def ravel(self):
+            return self
+
+        def tolist(self):
+            return self._flat
+
+    tensor = onnxio.input_array("x", FakeArray("float32", [2, 2], [1.5, 2.5, 3.5, 4.5]))
+    assert tensor.dtype == onnxio.DTYPE_FLOAT32
+    assert tensor.shape == [2, 2]
+    assert tensor.f32_values == [1.5, 2.5, 3.5, 4.5]
+    tensor = onnxio.input_array("y", FakeArray("int64", [3], [1, 2, 3]))
+    assert tensor.dtype == onnxio.DTYPE_INT64
+    assert tensor.i64_values == [1, 2, 3]
+    tensor = onnxio.input_array("z", FakeArray("bool", [2], [True, False]))
+    assert tensor.dtype == onnxio.DTYPE_BOOL
+    assert tensor.i64_values == [1, 0]
+    tensor = onnxio.input_array("w", FakeArray("float64", [1], [0.25]))
+    assert tensor.dtype == onnxio.DTYPE_FLOAT64
+    tensor = onnxio.input_array("v", FakeArray("int32", [1], [7]))
+    assert tensor.dtype == onnxio.DTYPE_INT32
+    try:
+        onnxio.input_array("bad", FakeArray("complex128", [1], [1]))
+        raise AssertionError("complex should fence")
+    except ValueError as exc:
+        assert "complex128" in str(exc)

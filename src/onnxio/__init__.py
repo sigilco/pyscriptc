@@ -63,6 +63,64 @@ def input_bool(name: str, values: list[int], shape: list[int]) -> Tensor:
     return Tensor(name=name, shape=shape, dtype=DTYPE_BOOL, i64_values=values)
 
 
+def input_array(name: str, arr: object) -> Tensor:
+    """One input tensor from a duck-typed array (T5): anything carrying
+    `.dtype` (str-able to the numpy dtype name), `.shape` and
+    `.ravel().tolist()` - a real numpy array in the pure-python world,
+    where this helper exists for debugging.
+
+    The dtype-object surface is what makes the dispatch honest: numpy's
+    `str(arr.dtype)` spells the same names pyscriptc's dtype objects do
+    ("float32", "int64", ...), so one table drives both worlds.
+
+    Compile-native posture: this helper does not lower. A dtype-
+    polymorphic array parameter is not spellable in the compile-native
+    type system (every array carries its dtype in its static type, and
+    `tolist()` types per dtype), so a compiled program writes the
+    per-dtype dispatch at the call site - which the dtype objects now
+    spell idiomatically:
+
+        if arr.dtype == np.float32:
+            t = onnxio.input_f32("x", arr.ravel().tolist(), arr.shape)
+
+    The zero-copy fast path (reading the array's contiguous buffer into
+    the frame directly, one memcpy instead of elementwise packing) needs
+    runtime support for buffer access and is the follow-up the audit
+    names."""
+    dtype_name = str(arr.dtype)  # type: ignore[attr-defined]
+    shape_obj = arr.shape  # type: ignore[attr-defined]
+    shape: list[int] = []
+    for dim in shape_obj:
+        shape.append(int(dim))
+    flat_obj = arr.ravel().tolist()  # type: ignore[attr-defined]
+    if dtype_name == "float32":
+        f32vals: list[float] = []
+        for fv in flat_obj:
+            f32vals.append(float(fv))
+        return Tensor(name=name, shape=shape, dtype=DTYPE_FLOAT32, f32_values=f32vals)
+    if dtype_name == "float64":
+        f64vals: list[float] = []
+        for fv2 in flat_obj:
+            f64vals.append(float(fv2))
+        return Tensor(name=name, shape=shape, dtype=DTYPE_FLOAT64, f32_values=f64vals)
+    if dtype_name == "int32":
+        i32vals: list[int] = []
+        for iv in flat_obj:
+            i32vals.append(int(iv))
+        return Tensor(name=name, shape=shape, dtype=DTYPE_INT32, i64_values=i32vals)
+    if dtype_name == "int64":
+        i64vals: list[int] = []
+        for iv2 in flat_obj:
+            i64vals.append(int(iv2))
+        return Tensor(name=name, shape=shape, dtype=DTYPE_INT64, i64_values=i64vals)
+    if dtype_name == "bool":
+        bvals: list[int] = []
+        for bv in flat_obj:
+            bvals.append(1 if bv else 0)
+        return Tensor(name=name, shape=shape, dtype=DTYPE_BOOL, i64_values=bvals)
+    raise ValueError("onnxio: input_array dtype " + dtype_name + " is not in the subset")
+
+
 def _read_u32(frame: bytes, pos: int) -> tuple[int, int]:
     return struct.unpack_from("<I", frame, pos)[0], pos + 4
 
