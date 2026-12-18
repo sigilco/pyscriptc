@@ -225,19 +225,27 @@ class StdlibMixin(EmitterBase):
             return self._call_ret("ptr", "ps_url_parse_qs", [f"i64 {length}", f"ptr {ptr}"])
         if name == "urlsplit":
             return self._emit_urlsplit(values[0])
+        if name == "urlparse":
+            return self._emit_urlparse(values[0])
         raise IRError(f"no LLVM lowering for urllib.parse.{name}")
 
     def _emit_urlsplit(self, value: str) -> str:
+        return self._emit_url_result(value, "SplitResult", "ps_url_split")
+
+    def _emit_urlparse(self, value: str) -> str:
+        return self._emit_url_result(value, "ParseResult", "ps_url_parse")
+
+    def _emit_url_result(self, value: str, cls: str, symbol: str) -> str:
         self.needed.add("alloc")
         size_ptr = self.tmp()
         size = self.tmp()
-        self.line(f"{size_ptr} = getelementptr %cls.SplitResult, ptr null, i64 1")
+        self.line(f"{size_ptr} = getelementptr %cls.{cls}, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
         parts: tuple[str, str] = self._buf_parts(value)
         length = parts[0]
         ptr = parts[1]
-        self.line(f"call void @ps_url_split(i64 {length}, ptr {ptr}, ptr {mem})")
+        self.line(f"call void @{symbol}(i64 {length}, ptr {ptr}, ptr {mem})")
         return mem
 
     def _emit_struct(self, name: str, values: list[str], args: list[dict[str, Any]], typ: dict[str, Any]) -> str:

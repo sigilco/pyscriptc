@@ -554,6 +554,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     for name in ("scheme", "netloc", "path", "query", "fragment")
                 ],
             )
+        if thas(self.synthetics, "ParseResult"):
+            tset(
+                specs,
+                "ParseResult",
+                [
+                    {"name": name, "type": _leaf_type("str")}
+                    for name in ("scheme", "netloc", "path", "params", "query", "fragment")
+                ],
+            )
         if thas(self.synthetics, "HTTPError"):
             tset(specs, "HTTPError", _field_rows(tacc(CLASS_FIELDS, "HTTPError")))
         if thas(self.synthetics, "URLError"):

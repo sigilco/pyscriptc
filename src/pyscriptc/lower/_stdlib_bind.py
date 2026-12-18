@@ -509,6 +509,7 @@ class StdlibBindMixin:
         if module == "urllib" or module == "urllib.parse" or module.startswith("urllib."):
             if module_status("urllib.parse") == "lowered":
                 self.synthetics.add("SplitResult")
+                self.synthetics.add("ParseResult")
         if module == "urllib.request" and module_status("urllib.request") == "lowered":
             self.synthetics.add("HttpRequest")
             self.synthetics.add("HttpResponse")

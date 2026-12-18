@@ -175,6 +175,14 @@ PROBES: list[Probe] = [
     _p("urllib.parse", "urlencode", "url", "print(urllib.parse.urlencode({'a': 'b c', 'd': 'e'}))"),
     _p("urllib.parse", "parse_qs", "url", "print(len(urllib.parse.parse_qs('a=1&b=2')))"),
     _p("urllib.parse", "urlsplit", "url", "print(urllib.parse.urlsplit('http://h/a?q=1').path)"),
+    _p(
+        "urllib.parse",
+        "urlparse",
+        "url",
+        "print(urllib.parse.urlparse('https://h/p;a=1?q=2#f').params)",
+        "print(urllib.parse.urlparse('http://h/p;params/q').path)",
+        "print(urllib.parse.urlparse('scheme:p;x').params)",
+    ),
     # datetime
     _p("datetime", "date.today", "datetime", "print(datetime.date.today().year > 2020)"),
     _p(
@@ -654,8 +662,8 @@ def test_every_table_row_has_a_probe() -> None:
     extra = sorted(probed - inventory)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 206
-    assert len(PROBES) == 206
+    assert len(inventory) == 207
+    assert len(PROBES) == 207
 
 
 def _group_source(group: str) -> str:

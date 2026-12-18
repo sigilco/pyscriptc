@@ -194,6 +194,7 @@ _LIST_STR: T = t_list(_STR)
 _HASH: T = t_class("Hash")
 _PATTERN: T = t_class("Pattern")
 _SPLIT: T = t_class("SplitResult")
+_PARSE: T = t_class("ParseResult")
 _DICT_STR: T = t_dict(_STR, _STR)
 _QS: T = t_dict(_STR, _LIST_STR)
 
@@ -244,6 +245,7 @@ WAVE_FUNCTIONS: dict[str, dict[str, Sig]] = {
         "urlencode": _fixed([_DICT_STR], _STR),
         "parse_qs": _fixed([_STR], _QS),
         "urlsplit": _fixed([_STR], _SPLIT),
+        "urlparse": _fixed([_STR], _PARSE),
     },
 }
 
