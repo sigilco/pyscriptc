@@ -17,7 +17,7 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.tacc import tacc, tget
+from pyscriptc.tacc import tacc, tget, tset
 
 # The dtypes of this subset, in the order the runtime's dtype codes spell.
 _DTYPES: dict[str, int] = {
@@ -45,6 +45,43 @@ def _nd_type(dtype: str, ndim: int = 1) -> dict[str, Any]:
     between the lowering and the emitter, and a float32 array would then
     arithmetic in float64."""
     return {"kind": "class", "name": "ndarray", "label": f"ndarray[{dtype},{ndim}]"}
+
+
+def _nddtype_type(lo: Any) -> dict[str, Any]:
+    """The `nddtype` object type: numpy's dtype as a value (issue #1925's
+    T3 follow-up). A dtype is a small record carrying its name; the object
+    exists so `np.int32` reads as a value, `arr.dtype` answers it, and the
+    two compare equal - the spellings numpy programs write. The dtype of an
+    array is static in this subset (it rides the type label), so every
+    dtype object is constructed from a compile-time-known name."""
+    if "nddtype" not in lo.classes:
+        lo.classes["nddtype"] = {
+            "fields": [{"name": "name", "type": {"kind": "str"}}],
+            "methods": {},
+            "synthetic": True,
+        }
+        lo.declared.add("nddtype")
+    return {"kind": "class", "name": "nddtype", "label": "nddtype"}
+
+
+def _nddtype_construct(lo: Any, dtype_name: str, span: dict[str, Any]) -> dict[str, Any]:
+    """Construct the dtype object of a compile-time-known name.
+
+    The cell allocates in the prelude like an optional box: the object is
+    small (one str field) and the construction sites are the attribute read
+    and `arr.dtype`, never an elementwise loop."""
+    from pyscriptc.lower._core import _const_str  # noqa: PLC0415  # local import avoids the cycle
+    from pyscriptc.lower._expr import _class_call, _name_node, _setattr_node  # noqa: PLC0415
+    from pyscriptc.lower._expr_compare import _assign_node  # noqa: PLC0415
+
+    typ = _nddtype_type(lo)
+    dest = lo._temp("nddtype")
+    tset(lo.locals, dest, typ)
+    made = _class_call("nddtype", [], typ, span)
+    lo.prelude.append(_assign_node(dest, made, span))
+    box = _name_node(dest, typ, span)
+    lo.prelude.append(_setattr_node(_name_node(dest, typ, span), "name", _const_str(dtype_name, span), span))
+    return box
 
 
 def _dtype_of(typ: dict[str, Any]) -> str:

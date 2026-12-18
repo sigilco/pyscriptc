@@ -123,6 +123,23 @@ class ExprCompareMixin:
             # The ndarray comparison (issue #496): two arrays of the same
             # shape, or an array and a number. The result is a bool array.
             return _ndarray_compare(self, node, op, left, right, span)
+        left_is_dtype = tget(tacc(left, "type"), "name") == "nddtype"
+        right_is_dtype = tget(tacc(right, "type"), "name") == "nddtype"
+        if left_is_dtype or right_is_dtype:
+            # numpy's dtype equality is by name, and a dtype compares equal
+            # to the string of its name (`arr.dtype == "int32"` holds in
+            # numpy): the comparison reads the object side's name field and
+            # compares as strings. Ordering a dtype raises TypeError in
+            # numpy, so only the equality pair lowers.
+            if op not in {"==", "!="}:
+                self.fail(node, "PS2003", "ordering a dtype raises TypeError in numpy")
+            left_name = _attr(left, "name", {"kind": "str"}, span) if left_is_dtype else left
+            right_name = _attr(right, "name", {"kind": "str"}, span) if right_is_dtype else right
+            if not left_is_dtype and left_kind != "str":
+                self.fail(node, "PS1003", "a dtype compares against a dtype or a string")
+            if not right_is_dtype and right_kind != "str":
+                self.fail(node, "PS1003", "a dtype compares against a dtype or a string")
+            return _compare(op, left_name, right_name, span)
         same_class = (
             left_kind == "class"
             and right_kind == "class"
