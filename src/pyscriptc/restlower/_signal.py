@@ -27,6 +27,7 @@ import ast
 from typing import Any
 
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
+from pyscriptc.tacc import tget
 
 # The handler-registration and process-signal forms the subset refuses.
 # The message names the boundary: the constants lower, the handler table does
@@ -125,10 +126,10 @@ def _signal_install(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, 
     if _node_type_kind(handler) != "func":
         lo.fail(node.args[1], "PS1003", "signal.signal takes a callable handler or SIG_IGN/SIG_DFL")
     ftype = _node_type(handler)
-    params = ftype.get("params", [])
-    if not params or params[0].get("kind") != "int":
+    params = tget(ftype, "params", [])
+    if not params or tget(params[0], "kind") != "int":
         lo.fail(node.args[1], "PS1003", "signal.signal takes a handler with an int signal-number parameter")
-    if ftype.get("return", {}).get("kind") != "none":
+    if tget(tget(ftype, "return", {}), "kind") != "none":
         lo.fail(node.args[1], "PS1003", "signal.signal takes a handler that returns None")
     return lo._abi_call("signal", "signal", [signum, handler], _t_leaf("none"), "ps_signal_install", span)
 

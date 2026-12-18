@@ -16,6 +16,7 @@ from typing import Any
 
 from pyscriptc.lower._stdlib_shared import _mod_call
 from pyscriptc.restlower._shared import _node_type, _node_type_kind, _t_leaf
+from pyscriptc.tacc import tset
 
 # The option subset. The writer's flag word is a different layout (bit 0
 # sort keys, bits 8-15 indent, bit 16 compact), so `_option` maps the orjson
@@ -49,7 +50,7 @@ def _dumps(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     lo._json_plain_write_gate(node, _node_type(value), "orjson.dumps")
     lo._json_type(node, _node_type(value), "orjson.dumps", root=True)
     expr = _mod_call("orjson", "dumps", [value], _t_leaf("bytes"), span)
-    expr.update({"json_flags": flags})
+    tset(expr, "json_flags", flags)
     return expr
 
 

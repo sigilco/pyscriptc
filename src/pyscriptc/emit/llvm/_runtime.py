@@ -14,6 +14,7 @@ from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import zdi_variants
 from pyscriptc.sigrec import sig_for
 from pyscriptc.stdlib_queue import MATH_FUNCTIONS
+from pyscriptc.tacc import tacc, thas
 
 
 def _prebaked_declarations() -> list[str]:
@@ -62,9 +63,9 @@ def _prebaked_declarations() -> list[str]:
 
 def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
     lines: list[str] = []
-    if "printf" in needed:
+    if thas(needed, "printf"):
         lines.append("declare i32 @printf(ptr, ...)")
-    if "fprintf" in needed:
+    if thas(needed, "fprintf"):
         lines.append("declare i32 @fprintf(ptr, ptr, ...)")
         lines.append("declare ptr @ps_stderr_stream()")
     traps = needed & {
@@ -82,23 +83,23 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         "ffloordiv",
         "fpow",
     }
-    if traps and "exc" not in needed:
+    if traps and not thas(needed, "exc"):
         lines.append("declare void @ps_raise_code(i32) noreturn")
     if traps:
         lines.append("declare void @ps_raise_zdi(i32) noreturn")
-    if "iadd" in needed or "strconcat" in needed:
+    if thas(needed, "iadd") or thas(needed, "strconcat"):
         lines.append("declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)")
-    if "isub" in needed or "ineg" in needed:
+    if thas(needed, "isub") or thas(needed, "ineg"):
         lines.append("declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)")
-    if "imul" in needed:
+    if thas(needed, "imul"):
         lines.append("declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)")
-    if "ffloordiv" in needed:
+    if thas(needed, "ffloordiv"):
         lines.append("declare double @llvm.floor.f64(double)")
-    if "fmod" in needed or "ffloordiv" in needed:
+    if thas(needed, "fmod") or thas(needed, "ffloordiv"):
         lines.append("declare double @llvm.copysign.f64(double, double)")
-    if "fpow" in needed:
+    if thas(needed, "fpow"):
         lines.append("declare double @llvm.pow.f64(double, double)")
-    if "strconcat" in needed:
+    if thas(needed, "strconcat"):
         # `malloc` takes a `size_t`, and on wasm32 that is 32 bits. The
         # wrong width is a signature mismatch: wasi-libc's `malloc` is
         # never found and the call traps at run time (the receipt for
@@ -106,7 +107,7 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         size = "i32" if wasm else "i64"
         lines.append(f"declare ptr @malloc({size})")
         lines.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
-    if "dbg" in needed:
+    if thas(needed, "dbg"):
         lines.append("declare void @llvm.dbg.value(metadata, metadata, metadata)")
         lines.append("declare void @llvm.dbg.declare(metadata, metadata, metadata)")
     lines.extend(_runtime_declarations(needed))
@@ -115,7 +116,7 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
 
 def _runtime_declarations(needed: set[str]) -> list[str]:
     lines: list[str] = []
-    if "exc" in needed:
+    if thas(needed, "exc"):
         lines.append("declare i32 @ps_try_call(ptr, ptr, ptr)")
         lines.append("declare void @ps_raise(i32) noreturn")
         lines.append("declare void @ps_raise_code(i32) noreturn")
@@ -123,9 +124,9 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
         lines.append("declare void @ps_reraise() noreturn")
         lines.append("declare i32 @ps_exc_code()")
         lines.append("declare i32 @ps_exc_isa(i32, i32)")
-    if "alloc" in needed:
+    if thas(needed, "alloc"):
         lines.append("declare ptr @ps_alloc(i64)")
-    if "seq" in needed:
+    if thas(needed, "seq"):
         lines.extend(
             [
                 "declare ptr @ps_seq_new(i64, i64)",
@@ -137,7 +138,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare i32 @ps_seq_has_buf(ptr, i64, ptr)",
             ]
         )
-    if "map" in needed:
+    if thas(needed, "map"):
         lines.extend(
             [
                 "declare ptr @ps_map_new(i32, i64, i64, i64)",
@@ -151,7 +152,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare ptr @ps_tuple_key_data(ptr)",
             ]
         )
-    if "str" in needed:
+    if thas(needed, "str"):
         lines.extend(
             [
                 "declare void @ps_str_get(i64, ptr, i64, ptr)",
@@ -187,20 +188,20 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_str_replace(i64, ptr, i64, ptr, i64, ptr, ptr)",
             ]
         )
-    if "math" in needed:
+    if thas(needed, "math"):
         lines.append("declare i64 @ps_float_to_int(double)")
         for spec in (sig_for(row) for row in MATH_FUNCTIONS.values()):
-            symbol = spec["symbol"]
+            symbol = tacc(spec, "symbol")
             if not symbol:
                 continue
             # The int helpers carry i64 params (factorial, lcm); every other
             # row is float-in float-out (or float-in int-out).
-            param_ty = "double" if spec["params"][0]["kind"] == "float" else "i64"
-            params = ", ".join([param_ty] * len(spec["params"]))
-            lines.append(f"declare {spec['llvm']} @{symbol}({params})")
-    if "fabs" in needed:
+            param_ty = "double" if tacc(tacc(spec, "params")[0], "kind") == "float" else "i64"
+            params = ", ".join([param_ty] * len(tacc(spec, "params")))
+            lines.append(f"declare {tacc(spec, 'llvm')} @{symbol}({params})")
+    if thas(needed, "fabs"):
         lines.append("declare double @llvm.fabs.f64(double)")
-    if "re" in needed:
+    if thas(needed, "re"):
         lines.extend(
             [
                 "declare ptr @ps_re_findall(i64, ptr, i64, ptr, i64)",
@@ -209,7 +210,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_re_escape(i64, ptr, ptr)",
             ]
         )
-    if "json" in needed:
+    if thas(needed, "json"):
         lines.extend(
             [
                 "declare void @ps_json_loads(i64, ptr, ptr, i32, ptr)",
@@ -218,7 +219,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_json_dumps_opts(ptr, i32, ptr, i32, ptr)",
             ]
         )
-    if "url" in needed:
+    if thas(needed, "url"):
         lines.extend(
             [
                 "declare void @ps_url_quote(i64, ptr, i64, ptr, ptr)",
@@ -230,7 +231,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_url_split(i64, ptr, ptr)",
             ]
         )
-    if "b64" in needed:
+    if thas(needed, "b64"):
         lines.extend(
             [
                 "declare void @ps_b64_std_encode(i64, ptr, ptr)",
@@ -239,7 +240,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_b64_url_decode(i64, ptr, ptr)",
             ]
         )
-    if "hash" in needed:
+    if thas(needed, "hash"):
         lines.extend(
             [
                 "declare ptr @ps_hash_md5(i64, ptr)",
@@ -256,7 +257,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare void @ps_hash_hexdigest(ptr, ptr)",
             ]
         )
-    if "struct" in needed:
+    if thas(needed, "struct"):
         lines.extend(
             [
                 "declare void @ps_struct_pack(i64, ptr, ptr, i64, ptr)",
@@ -269,13 +270,13 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
 
 def _helpers(needed: set[str], wasm: bool = False) -> list[str]:
     chunks: list[str] = []
-    if "iadd" in needed:
+    if thas(needed, "iadd"):
         chunks.append(_overflow_helper("iadd", "sadd"))
-    if "isub" in needed:
+    if thas(needed, "isub"):
         chunks.append(_overflow_helper("isub", "ssub"))
-    if "imul" in needed:
+    if thas(needed, "imul"):
         chunks.append(_overflow_helper("imul", "smul"))
-    if "ineg" in needed:
+    if thas(needed, "ineg"):
         chunks.append(
             """define internal i64 @ps.ineg(i64 %a) {
 entry:
@@ -291,7 +292,7 @@ trap:
 }
 """
         )
-    if "floordiv" in needed:
+    if thas(needed, "floordiv"):
         chunks.append(
             """define internal i64 @ps.floordiv(i64 %a, i64 %b) {
 entry:
@@ -325,7 +326,7 @@ ovf:
 }
 """
         )
-    if "imod" in needed:
+    if thas(needed, "imod"):
         chunks.append(
             """define internal i64 @ps.imod(i64 %a, i64 %b) {
 entry:
@@ -354,7 +355,7 @@ trap:
 }
 """
         )
-    if "ishl" in needed:
+    if thas(needed, "ishl"):
         chunks.append(
             """define internal i64 @ps.ishl(i64 %a, i64 %b) {
 entry:
@@ -384,7 +385,7 @@ ovf:
 }
 """
         )
-    if "ishr" in needed:
+    if thas(needed, "ishr"):
         chunks.append(
             """define internal i64 @ps.ishr(i64 %a, i64 %b) {
 entry:
@@ -401,7 +402,7 @@ trap:
 }
 """
         )
-    if "fdiv" in needed:
+    if thas(needed, "fdiv"):
         chunks.append(
             """define internal double @ps.fdiv(double %a, double %b) {
 entry:
@@ -416,7 +417,7 @@ trap:
 }
 """
         )
-    if "fmod" in needed:
+    if thas(needed, "fmod"):
         chunks.append(
             """define internal double @ps.fmod(double %a, double %b) {
 entry:
@@ -440,7 +441,7 @@ trap:
 }
 """
         )
-    if "ffloordiv" in needed:
+    if thas(needed, "ffloordiv"):
         chunks.append(
             """define internal double @ps.ffloordiv(double %a, double %b) {
 entry:
@@ -473,7 +474,7 @@ trap:
 }
 """
         )
-    if "fpow" in needed:
+    if thas(needed, "fpow"):
         chunks.append(
             """define internal double @ps.fpow(double %a, double %b) {
 entry:
@@ -490,7 +491,7 @@ trap:
 }
 """
         )
-    if "strconcat" in needed:
+    if thas(needed, "strconcat"):
         # The `malloc` argument is a `size_t`, so its width is the
         # target's: 32 bits on wasm32, 64 everywhere else. The declared
         # signature in `_declarations` uses the same width, so the two
@@ -565,16 +566,16 @@ def _exc_codes(chunk: str) -> str:
 
     zdi = zdi_variants()
     for token, value in (
-        ("@OVF@", str(EXCEPTIONS["OverflowError"])),
-        ("@ZDI@", str(EXCEPTIONS["ZeroDivisionError"])),
-        ("@VAL@", str(EXCEPTIONS["ValueError"])),
-        ("@RUN@", str(EXCEPTIONS["RuntimeError"])),
-        ("@ZDI_idiv@", str(zdi["idiv"])),
-        ("@ZDI_imod@", str(zdi["imod"])),
-        ("@ZDI_fdiv@", str(zdi["fdiv"])),
-        ("@ZDI_fmod@", str(zdi["fmod"])),
-        ("@ZDI_ffloordiv@", str(zdi["ffloordiv"])),
-        ("@ZDI_fpow@", str(zdi["fpow"])),
+        ("@OVF@", str(tacc(EXCEPTIONS, "OverflowError"))),
+        ("@ZDI@", str(tacc(EXCEPTIONS, "ZeroDivisionError"))),
+        ("@VAL@", str(tacc(EXCEPTIONS, "ValueError"))),
+        ("@RUN@", str(tacc(EXCEPTIONS, "RuntimeError"))),
+        ("@ZDI_idiv@", str(tacc(zdi, "idiv"))),
+        ("@ZDI_imod@", str(tacc(zdi, "imod"))),
+        ("@ZDI_fdiv@", str(tacc(zdi, "fdiv"))),
+        ("@ZDI_fmod@", str(tacc(zdi, "fmod"))),
+        ("@ZDI_ffloordiv@", str(tacc(zdi, "ffloordiv"))),
+        ("@ZDI_fpow@", str(tacc(zdi, "fpow"))),
     ):
         chunk = chunk.replace(token, value)
     return chunk

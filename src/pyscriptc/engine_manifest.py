@@ -19,6 +19,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from pyscriptc.tacc import tget, tset
+
 MANIFEST_VERSION = 1
 
 
@@ -55,7 +57,7 @@ class EngineManifest:
             "freeThreaded": self.free_threaded,
         }
         if self.extra:
-            data["extra"] = self.extra
+            tset(data, "extra", self.extra)
         return data
 
     def stdlib_status(self, root: str) -> str:
@@ -77,7 +79,7 @@ def parse_manifest(data: object, *, source: Path | None = None) -> EngineManifes
     """Validate an already-parsed manifest document against schema v1."""
     if not isinstance(data, dict):
         raise ManifestError("engine manifest: top level must be a JSON object")
-    version = data.get("schema")
+    version = tget(data, "schema")
     if not isinstance(version, int) or isinstance(version, bool):
         raise ManifestError(f"engine manifest: schema must be an integer, got {version!r}")
     if version > MANIFEST_VERSION:
@@ -85,28 +87,28 @@ def parse_manifest(data: object, *, source: Path | None = None) -> EngineManifes
             f"engine manifest: schema {version} is newer than the supported "
             f"version {MANIFEST_VERSION}; upgrade pyscriptc to read this manifest"
         )
-    engine = data.get("engine")
+    engine = tget(data, "engine")
     if not isinstance(engine, dict):
         raise ManifestError("engine manifest: missing required [engine] object")
-    name = _require_str("engine", "name", engine.get("name"))
-    engine_version = _require_str("engine", "version", engine.get("version"))
-    language_level = _require_str("engine", "language_level", engine.get("language_level"))
-    platform_text = _require_str("engine", "platform", engine.get("platform"))
-    free_threaded = engine.get("free_threaded", False)
+    name = _require_str("engine", "name", tget(engine, "name"))
+    engine_version = _require_str("engine", "version", tget(engine, "version"))
+    language_level = _require_str("engine", "language_level", tget(engine, "language_level"))
+    platform_text = _require_str("engine", "platform", tget(engine, "platform"))
+    free_threaded = tget(engine, "free_threaded", False)
     if not isinstance(free_threaded, bool):
         raise ManifestError(f"engine manifest: [engine] free_threaded must be a boolean, got {free_threaded!r}")
-    stdlib = data.get("stdlib")
+    stdlib = tget(data, "stdlib")
     if not isinstance(stdlib, dict):
         raise ManifestError("engine manifest: missing required [stdlib] object")
-    available = stdlib.get("available")
-    missing = stdlib.get("missing")
+    available = tget(stdlib, "available")
+    missing = tget(stdlib, "missing")
     for key, value in (("available", available), ("missing", missing)):
         if not isinstance(value, list) or not all(isinstance(item, str) for item in value):
             raise ManifestError(f"engine manifest: [stdlib] {key} must be a list of strings, got {value!r}")
     overlap = sorted(set(available) & set(missing))
     if overlap:
         raise ManifestError(f"engine manifest: module(s) listed in both stdlib lists: {', '.join(overlap)}")
-    features = data.get("features")
+    features = tget(data, "features")
     if not isinstance(features, dict) or not all(isinstance(item, bool) for item in features.values()):
         raise ManifestError("engine manifest: [features] must be an object of booleans")
     known = {"schema", "engine", "stdlib", "features"}

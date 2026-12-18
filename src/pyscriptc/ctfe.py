@@ -40,6 +40,9 @@ from __future__ import annotations
 import ast
 from typing import Any
 
+from pyscriptc._irnode import IrNode
+from pyscriptc.tacc import tget, tset
+
 #: The no-fold sentinel. A distinct object rather than None because None
 #: is itself a constant value (`type(None)` nodes fold to it).
 MISSING: dict[str, str] = {"sentinel": "ctfe-missing"}
@@ -57,9 +60,9 @@ def _in_i64(value: int) -> bool:
 
 
 def _node_kind(node: Any) -> str:
-    if not isinstance(node, dict):
+    if not isinstance(node, (dict, IrNode)):
         return ""
-    kind = node.get("kind")
+    kind = tget(node, "kind")
     return kind if isinstance(kind, str) else ""
 
 
@@ -75,11 +78,11 @@ def const_value(node: dict[str, Any]) -> Any:
 
     if _node_kind(node) != "const":
         return MISSING
-    typ = node.get("type")
-    if not isinstance(typ, dict):
+    typ = tget(node, "type")
+    if not isinstance(typ, dict) and not hasattr(typ, "kind"):
         return MISSING
-    kind = typ.get("kind")
-    value = node.get("value")
+    kind = tget(typ, "kind")
+    value = tget(node, "value")
     if kind == "int" and isinstance(value, str):
         body = value[1:] if value.startswith("-") else value
         if body and body.isdigit():
@@ -296,7 +299,6 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
     payload = const_payload(value)
     if payload is not None:
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import node_to_dict
 
         kind, text = payload
         ptag = {
@@ -307,25 +309,23 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
             "bytes": _ir.P_BYTES,
             "none": _ir.P_NONE,
         }[kind]
-        return node_to_dict(_ir.const_node(ptag, text, _ir.t_leaf(kind), _mk_span_of(span)))
+        return _ir.const_node(ptag, text, _ir.t_leaf(kind), _mk_span_of(span))
     if isinstance(value, list):
         if not value:
             return MISSING
         elems = [materialize(item, span) for item in value]
         if any(elem is MISSING for elem in elems):
             return MISSING
-        first_t = elems[0].get("type")
-        if any(elem.get("type") != first_t for elem in elems):
+        first_t = tget(elems[0], "type")
+        if any(tget(elem, "type") != first_t for elem in elems):
             return MISSING
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+        from pyscriptc.tirserde import dict_to_node, dict_to_type
 
-        return node_to_dict(
-            _ir.list_lit(
-                [dict_to_node(elem) for elem in elems],
-                _ir.t_list(dict_to_type(first_t)),
-                _mk_span_of(span),
-            )
+        return _ir.list_lit(
+            [dict_to_node(elem) for elem in elems],
+            _ir.t_list(dict_to_type(first_t)),
+            _mk_span_of(span),
         )
     if isinstance(value, dict):
         if not value:
@@ -337,19 +337,17 @@ def materialize(value: Any, span: dict[str, Any]) -> Any:
             if key_node is MISSING or item_node is MISSING:
                 return MISSING
             pairs.append((key_node, item_node))
-        key_t = pairs[0][0].get("type")
-        val_t = pairs[0][1].get("type")
-        if any(k.get("type") != key_t or v.get("type") != val_t for k, v in pairs):
+        key_t = tget(pairs[0][0], "type")
+        val_t = tget(pairs[0][1], "type")
+        if any(tget(k, "type") != key_t or tget(v, "type") != val_t for k, v in pairs):
             return MISSING
         from pyscriptc import _irnode as _ir
-        from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
+        from pyscriptc.tirserde import dict_to_node, dict_to_type
 
-        return node_to_dict(
-            _ir.dict_lit(
-                [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
-                _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
-                _mk_span_of(span),
-            )
+        return _ir.dict_lit(
+            [_ir.Pair(dict_to_node(k), dict_to_node(v)) for k, v in pairs],
+            _ir.t_dict(dict_to_type(key_t), dict_to_type(val_t)),
+            _mk_span_of(span),
         )
     return MISSING
 
@@ -382,8 +380,8 @@ def evaluate(node: Any) -> Any:
     if kind == "const":
         return const_value(node)
     if kind == "unary":
-        op = node.get("op")
-        operand = evaluate(node.get("operand"))
+        op = tget(node, "op")
+        operand = evaluate(tget(node, "operand"))
         if operand is MISSING:
             return MISSING
         if op == "not":
@@ -406,9 +404,9 @@ def evaluate(node: Any) -> Any:
             return result if _in_i64(result) else MISSING
         return MISSING
     if kind == "binary":
-        op = node.get("op")
-        left = evaluate(node.get("left"))
-        right = evaluate(node.get("right"))
+        op = tget(node, "op")
+        left = evaluate(tget(node, "left"))
+        right = evaluate(tget(node, "right"))
         if left is MISSING or right is MISSING:
             return MISSING
         if isinstance(left, int) and isinstance(right, int):
@@ -440,11 +438,11 @@ def evaluate(node: Any) -> Any:
             return rep
         return MISSING
     if kind == "compare":
-        op = node.get("op")
+        op = tget(node, "op")
         if op not in _COMPARE_OPS:
             return MISSING
-        left = evaluate(node.get("left"))
-        right = evaluate(node.get("right"))
+        left = evaluate(tget(node, "left"))
+        right = evaluate(tget(node, "right"))
         if left is MISSING or right is MISSING:
             return MISSING
         # Comparisons fold only inside one scalar family: CPython's `1 ==
@@ -769,13 +767,13 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
     mutation semantics need.
     """
 
-    if node is None or not isinstance(node, dict):
+    if node is None or not isinstance(node, (dict, IrNode)):
         return MISSING
     kind = _node_kind(node)
     if kind == "name":
         # Temps the lowering introduces (`.ps_*`) are ordinary slots: the
         # desugared loop machinery rides them, so the executor must too.
-        return env.store.get(node.get("id"), MISSING)
+        return env.store.get(tget(node, "id"), MISSING)
     if kind in {"const", "unary", "binary", "compare"}:
         # The closed forms delegate — except their operands may now read
         # the frame, so the closed algebra only applies when no name is
@@ -784,7 +782,7 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
         return _eval_in_closed(node, env)
     if kind in {"list", "tuple"}:
         elems = []
-        for item in node.get("elems", []):
+        for item in tget(node, "elems", []):
             value = evaluate_in(item, env)
             if value is MISSING:
                 return MISSING
@@ -792,19 +790,19 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
         return tuple(elems) if kind == "tuple" else elems
     if kind == "dict":
         pairs = {}
-        for pair in node.get("pairs", []):
-            key = evaluate_in(pair.get("key"), env)
-            val = evaluate_in(pair.get("value"), env)
+        for pair in tget(node, "pairs", []):
+            key = evaluate_in(tget(pair, "key"), env)
+            val = evaluate_in(tget(pair, "value"), env)
             if key is MISSING or val is MISSING:
                 return MISSING
             try:
-                pairs[key] = val
+                tset(pairs, key, val)
             except TypeError:
                 return MISSING
         return pairs
     if kind == "subscript":
-        container = evaluate_in(node.get("value"), env)
-        index = evaluate_in(node.get("index"), env)
+        container = evaluate_in(tget(node, "value"), env)
+        index = evaluate_in(tget(node, "index"), env)
         if container is MISSING or index is MISSING:
             return MISSING
         try:
@@ -814,12 +812,12 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
             # error folding, so the execution refuses whole.
             return MISSING
     if kind == "attr":
-        owner = evaluate_in(node.get("value"), env)
+        owner = evaluate_in(tget(node, "value"), env)
         if owner is MISSING:
             return MISSING
         if isinstance(owner, ClassToken):
             # The registration-key shapes the decorator fold needs first.
-            attr = node.get("name", "")
+            attr = tget(node, "name", "")
             if attr == "__name__":
                 return owner.name
             if attr == "__qualname__":
@@ -828,7 +826,7 @@ def evaluate_in(node: Any, env: ExecEnv) -> Any:
             # A field the constructor or the protocol already wrote; a
             # read of a field never written is a runtime AttributeError
             # the program could catch, so the execution refuses whole.
-            return owner.fields.get(node.get("name", ""), MISSING)
+            return owner.fields.get(tget(node, "name", ""), MISSING)
         return MISSING
     if kind == "call":
         return _eval_call(node, env)
@@ -843,12 +841,12 @@ def _eval_in_closed(node: Any, env: ExecEnv) -> Any:
     if kind == "const":
         return const_value(node)
     if kind == "unary":
-        operand = evaluate_in(node.get("operand"), env)
+        operand = evaluate_in(tget(node, "operand"), env)
         if operand is MISSING:
             return MISSING
         # Reuse the closed unary table by routing through evaluate with a
         # constant-only spelling: cheaper to reimplement the three ops.
-        op = node.get("op")
+        op = tget(node, "op")
         if op == "not":
             return not _truthy(operand)
         if op in {"-", "+"}:
@@ -866,11 +864,11 @@ def _eval_in_closed(node: Any, env: ExecEnv) -> Any:
             return ~operand if _in_i64(~operand) else MISSING
         return MISSING
     if kind == "binary":
-        left = evaluate_in(node.get("left"), env)
-        right = evaluate_in(node.get("right"), env)
+        left = evaluate_in(tget(node, "left"), env)
+        right = evaluate_in(tget(node, "right"), env)
         if left is MISSING or right is MISSING:
             return MISSING
-        op = node.get("op")
+        op = tget(node, "op")
         if isinstance(left, int) and isinstance(right, int):
             if op in _INT_BINOPS:
                 return _eval_int_binop(op, left, right)
@@ -894,11 +892,11 @@ def _eval_in_closed(node: Any, env: ExecEnv) -> Any:
             return left + right
         return _eval_repetition(op, left, right)
     if kind == "compare":
-        op = node.get("op")
+        op = tget(node, "op")
         if op not in _COMPARE_OPS:
             return MISSING
-        left = evaluate_in(node.get("left"), env)
-        right = evaluate_in(node.get("right"), env)
+        left = evaluate_in(tget(node, "left"), env)
+        right = evaluate_in(tget(node, "right"), env)
         if left is MISSING or right is MISSING:
             return MISSING
         try:
@@ -939,17 +937,17 @@ def _mentions_token(value: Any, depth: int = 0) -> bool:
 
 
 def _eval_call(node: Any, env: ExecEnv) -> Any:
-    callee = node.get("callee", {})
+    callee = tget(node, "callee", {})
     args = []
-    for arg in node.get("args", []):
+    for arg in tget(node, "args", []):
         value = evaluate_in(arg, env)
         if value is MISSING:
             return MISSING
         args.append(value)
-    builtin_call = callee.get("kind") == "module" and callee.get("module") == "builtins"
-    plain_builtin = callee.get("kind") == "builtin"
+    builtin_call = tget(callee, "kind") == "module" and tget(callee, "module") == "builtins"
+    plain_builtin = tget(callee, "kind") == "builtin"
     if builtin_call or plain_builtin:
-        name = callee.get("name", "")
+        name = tget(callee, "name", "")
         # Container mutation rides the call shape in the lowered IR:
         # `xs.append(v)` is a builtins call whose first argument is the
         # receiver. The mutation is the point — the answer is None.
@@ -973,12 +971,12 @@ def _eval_call(node: Any, env: ExecEnv) -> Any:
             # registration patterns this layer exists for.
             return env.globals.get(args[0], MISSING)
         return MISSING
-    if callee.get("kind") == "class":
+    if tget(callee, "kind") == "class":
         # Construction of a compile-time-visible instance: the token plus
         # the `__init__` invocation when the class table carries one. The
         # methods reach the frame through the functions table under their
         # cls.Class.method spelling, the same mangling the lowering emits.
-        cls_name = callee.get("name", "")
+        cls_name = tget(callee, "name", "")
         instance = InstanceToken(cls_name)
         init = f"cls.{cls_name}.__init__"
         if init in env.functions:
@@ -992,8 +990,8 @@ def _eval_call(node: Any, env: ExecEnv) -> Any:
             # no honest compile-time meaning.
             return MISSING
         return instance
-    if callee.get("kind") == "function":
-        return _invoke(callee.get("name"), args, env)
+    if tget(callee, "kind") == "function":
+        return _invoke(tget(callee, "name"), args, env)
     return MISSING
 
 
@@ -1015,7 +1013,7 @@ def _invoke(name: str, args: list[Any], env: ExecEnv) -> Any:
         return MISSING
     frame = ExecEnv(env.functions, env.budget, env.depth + 1, env.globals)
     for param, value in zip(params, args, strict=True):
-        frame.store[param] = value
+        tset(frame.store, param, value)
     try:
         execute_body(body, frame)
     except _Return as ret:
@@ -1039,59 +1037,59 @@ def execute_body(nodes: Any, env: ExecEnv) -> str:
             raise ExecRefuse("fuel exhausted")
         kind = _node_kind(node)
         if kind == "assign":
-            target = node.get("target")
+            target = tget(node, "target")
             if not isinstance(target, str):
                 raise ExecRefuse("non-name assign target")
-            value = evaluate_in(node.get("value"), env)
+            value = evaluate_in(tget(node, "value"), env)
             if value is MISSING:
                 raise ExecRefuse("assign value not evaluatable")
-            env.store[target] = value
+            tset(env.store, target, value)
             continue
         if kind == "setattr":
-            owner = evaluate_in(node.get("object"), env)
-            value = evaluate_in(node.get("value"), env)
+            owner = evaluate_in(tget(node, "object"), env)
+            value = evaluate_in(tget(node, "value"), env)
             if owner is MISSING or value is MISSING:
                 raise ExecRefuse("setattr not evaluatable")
             if not isinstance(owner, InstanceToken):
                 raise ExecRefuse("setattr on a non-instance")
-            owner.fields[node.get("name", "")] = value
+            owner.fields[tget(node, "name", "")] = value
             continue
         if kind == "setitem":
-            container = evaluate_in(node.get("container"), env)
-            index = evaluate_in(node.get("index"), env)
-            value = evaluate_in(node.get("value"), env)
+            container = evaluate_in(tget(node, "container"), env)
+            index = evaluate_in(tget(node, "index"), env)
+            value = evaluate_in(tget(node, "value"), env)
             if container is MISSING or index is MISSING or value is MISSING:
                 raise ExecRefuse("setitem not evaluatable")
             try:
-                container[index] = value
+                tset(container, index, value)
             except (IndexError, TypeError, KeyError):
                 raise ExecRefuse("setitem raises at runtime") from None
             continue
         if kind == "expr":
-            value = evaluate_in(node.get("expr"), env)
+            value = evaluate_in(tget(node, "expr"), env)
             if value is MISSING:
                 raise ExecRefuse("expr not evaluatable")
             continue
         if kind == "if":
-            cond = evaluate_in(node.get("cond"), env)
+            cond = evaluate_in(tget(node, "cond"), env)
             if cond is MISSING:
                 raise ExecRefuse("if condition not evaluatable")
-            branch = node.get("then") if _truthy(cond) else node.get("else")
+            branch = tget(node, "then") if _truthy(cond) else tget(node, "else")
             execute_body(branch, env)
             continue
         if kind == "while":
             while True:
                 if not env.spend():
                     raise ExecRefuse("loop fuel exhausted")
-                cond = evaluate_in(node.get("cond"), env)
+                cond = evaluate_in(tget(node, "cond"), env)
                 if cond is MISSING:
                     raise ExecRefuse("while condition not evaluatable")
                 if not _truthy(cond):
                     break
-                execute_body(node.get("body"), env)
+                execute_body(tget(node, "body"), env)
             continue
         if kind == "return":
-            value = evaluate_in(node.get("value"), env)
+            value = evaluate_in(tget(node, "value"), env)
             if value is MISSING:
                 raise ExecRefuse("return value not evaluatable")
             raise _Return(value)

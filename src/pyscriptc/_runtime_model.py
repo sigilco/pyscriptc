@@ -26,6 +26,8 @@ import typing
 from dataclasses import MISSING
 from typing import Any
 
+from pyscriptc.tacc import tset
+
 
 class Field:
     """Wire-shape metadata for a model field, spelled inside Annotated.
@@ -253,7 +255,7 @@ def _wire_model(
         value = getattr(instance, f.name)
         if exclude_none and value is None:
             continue
-        out[key] = _wire_value_filtered(value, exclude_none)
+        tset(out, key, _wire_value_filtered(value, exclude_none))
     return out
 
 

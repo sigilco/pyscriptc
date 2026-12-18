@@ -155,23 +155,88 @@ class Parser:
             self._t_sharp[key] = _SHARP[key]
 
     def feed(self, data: str) -> None:
-        # Bulk fast path: in the ground state, printable ASCII (SP..~)
-        # can neither change the parser state nor invoke any control
-        # action - every such byte only draws. Scan the run and write
-        # it in one batch instead of dispatching per char; everything
-        # else falls back to the stepping machine. This is the design
-        # the fast emulators share (xterm.js, wezterm, alacritty scan
-        # printable runs in bulk); see sigilco/pyscriptc#1947.
+        # Bytes-level scanning (sigilco/pyscriptc#1947). Indexing a str
+        # materializes a fresh one-character str per byte in both
+        # worlds, and the allocation dominated the scan loop. UTF-8 is
+        # self-synchronizing: bytes 0x20..0x7e are exactly the printable
+        # ASCII codepoints, every control byte is < 0x20 or 0x7f, and
+        # every byte of a multibyte sequence is >= 0x80, so scanning the
+        # encoded bytes answers the same classification the str scan
+        # did - as integer compares against cached small ints, with no
+        # per-byte allocation in either world. ``sidx`` tracks the str
+        # index in parallel (one per ASCII byte, one per multibyte
+        # sequence), so anything outside the printable fast path steps
+        # the machine with the exact same character it always did.
+        try:
+            b: bytes = data.encode("utf-8")
+        except UnicodeEncodeError:
+            # Lone surrogates cannot encode; they are pathological in
+            # terminal input but must still draw exactly as before -
+            # fall back to the str scan for the whole chunk.
+            self._feed_str(data)
+            return
+        n: int = len(b)
+        pos: int = 0
+        sidx: int = 0
+        while pos < n:
+            if self.state == STATE_GROUND:
+                start: int = pos
+                while pos < n:
+                    o: int = b[pos]
+                    if 32 <= o and o <= 126:
+                        pos += 1
+                    else:
+                        break
+                if pos > start:
+                    self.listener.draw_run(b[start:pos].decode("ascii"))
+                    sidx += pos - start
+                else:
+                    o = b[pos]
+                    if o < 0x80:
+                        # ASCII control byte: one codepoint, one byte.
+                        self._step(data[sidx])
+                        pos += 1
+                        sidx += 1
+                    else:
+                        # Lead byte of a multibyte sequence: the whole
+                        # sequence is one codepoint, one str index.
+                        if o >= 0xf0:
+                            pos += 4
+                        elif o >= 0xe0:
+                            pos += 3
+                        elif o >= 0xc0:
+                            pos += 2
+                        else:
+                            # A bare continuation byte cannot occur in
+                            # valid UTF-8; treat it as one byte of
+                            # progress so the loop never stalls.
+                            pos += 1
+                        self._step(data[sidx])
+                        sidx += 1
+            else:
+                o = b[pos]
+                if o < 0x80:
+                    pos += 1
+                elif o >= 0xf0:
+                    pos += 4
+                elif o >= 0xe0:
+                    pos += 3
+                elif o >= 0xc0:
+                    pos += 2
+                else:
+                    pos += 1
+                self._step(data[sidx])
+                sidx += 1
+
+    def _feed_str(self, data: str) -> None:
+        # The pre-bytes scan path, kept verbatim for inputs the UTF-8
+        # encoder refuses (lone surrogates).
         n: int = len(data)
         pos: int = 0
         while pos < n:
             if self.state == STATE_GROUND:
                 start: int = pos
                 while pos < n:
-                    # ord plus integer comparison is the fast shape in both
-                    # worlds: indexing already materializes the one-character
-                    # str either way, and comparing it as an integer skips the
-                    # string-compare machinery (measured 1.5x compiled, #1947).
                     o: int = ord(data[pos])
                     if 32 <= o and o <= 126:
                         pos += 1

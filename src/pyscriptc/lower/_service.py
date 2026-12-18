@@ -27,6 +27,7 @@ import ast
 
 from pyscriptc.errors import span_of
 from pyscriptc.lower._core import Fence
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 SERVICE_MODULE = "pyscriptc.service"
 
@@ -139,7 +140,7 @@ def _segments(pattern: str, node: ast.AST, filename: str) -> list[tuple[str, str
             if not name.isidentifier():
                 _fail(node, "PS2003", f"route parameter {raw!r} is not a valid name", filename)
             out.append(("param", name))
-        elif "{" in raw or "}" in raw:
+        elif thas(raw, "{") or thas(raw, "}"):
             _fail(node, "PS2003", f"route segment {raw!r} mixes literal and parameter text", filename)
         else:
             out.append(("lit", raw))
@@ -192,7 +193,7 @@ def _handler_info(
                 _fail(arg, "PS2003", f"serve handler {fn.name} has more than one body parameter", filename)
             body_param = {"name": arg.arg, "kind": "body", "type": ann}
     for pname in path_names:
-        if not any(p["name"] == pname for p in params):
+        if not any(tacc(p, "name") == pname for p in params):
             _fail(
                 node,
                 "PS2003",
@@ -209,9 +210,9 @@ def _handler_info(
     for arg, default in zip(positional[len(positional) - ndefaults :], fn.args.defaults, strict=True):
         defaults[arg.arg] = default
     for param in params:
-        if param["kind"] != "query" or param["name"] not in defaults:
+        if tacc(param, "kind") != "query" or tacc(param, "name") not in defaults:
             continue
-        node_default = defaults[param["name"]]
+        node_default = defaults[tacc(param, "name")]
         value = node_default.value if isinstance(node_default, ast.Constant) else None
         if (
             not isinstance(node_default, ast.Constant)
@@ -219,31 +220,34 @@ def _handler_info(
             or not isinstance(value, (int, float, str))
         ):
             _fail(
-                node_default, "PS2003", f"serve query parameter {param['name']} default is a scalar constant", filename
+                node_default,
+                "PS2003",
+                f"serve query parameter {tacc(param, 'name')} default is a scalar constant",
+                filename,
             )
-        ptype = param["type"]
+        ptype = tacc(param, "type")
         if ptype == "int" and not isinstance(value, int):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {param['name']} default does not match its int type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its int type",
                 filename,
             )
         if ptype == "float" and not isinstance(value, (int, float)):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {param['name']} default does not match its float type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its float type",
                 filename,
             )
         if ptype == "str" and not isinstance(value, str):
             _fail(
                 node_default,
                 "PS2003",
-                f"serve query parameter {param['name']} default does not match its str type",
+                f"serve query parameter {tacc(param, 'name')} default does not match its str type",
                 filename,
             )
-        param["default"] = value
+        tset(param, "default", value)
     ret = _annotation_name(fn.returns)
     if ret is None:
         _fail(fn, "PS2003", f"serve handler {fn.name} needs a return annotation of a model class or str", filename)
@@ -286,9 +290,9 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     """The dispatch lines of one route inside its do_<METHOD> — condition
     and body. Path matching is generated straight-line code: the static
     segment count plus the literal comparisons, then the typed conversions."""
-    segments: list[tuple[str, str]] = route["segments"]  # type: ignore[assignment]
-    handler: dict[str, object] = route["handler"]  # type: ignore[assignment]
-    suv = "_" + str(handler["name"])
+    segments: list[tuple[str, str]] = tacc(route, "segments")  # type: ignore[assignment]
+    handler: dict[str, object] = tacc(route, "handler")  # type: ignore[assignment]
+    suv = "_" + str(tacc(handler, "name"))
 
     # '/users' splits to ['', 'users']: the split parts count is the segment
     # count plus one, and literal segment i sits at index i + 1.
@@ -301,10 +305,10 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     lines = [f"        if {cond}:"]
     call_args: list[str] = []
     body = None
-    for param in handler["params"]:  # type: ignore[union-attr]
-        pname: str = param["name"]  # type: ignore[assignment]
-        ptype: str = param["type"]  # type: ignore[assignment]
-        if param["kind"] == "query":
+    for param in tacc(handler, "params"):  # type: ignore[union-attr]
+        pname: str = tacc(param, "name")  # type: ignore[assignment]
+        ptype: str = tacc(param, "type")  # type: ignore[assignment]
+        if tacc(param, "kind") == "query":
             continue
         idx = next(i for i, (kind, text) in enumerate(segments) if kind == "param" and text == pname) + 1
         var = f"__ps_p{suv}_{pname}"
@@ -323,11 +327,11 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
     # path segment reads the urlencoded query. Required means absent is a
     # 422; a default makes the parameter optional. A failed numeric
     # conversion is a 422, not the path's route no-match 404.
-    for param in handler["params"]:  # type: ignore[union-attr]
-        if param["kind"] != "query":
+    for param in tacc(handler, "params"):  # type: ignore[union-attr]
+        if tacc(param, "kind") != "query":
             continue
-        qname: str = param["name"]  # type: ignore[assignment]
-        qtype: str = param["type"]  # type: ignore[assignment]
+        qname: str = tacc(param, "name")  # type: ignore[assignment]
+        qtype: str = tacc(param, "type")  # type: ignore[assignment]
         raw = f"__ps_qv{suv}_{qname}"
         has = f"__ps_has{suv}_{qname}"
         var = f"__ps_p{suv}_{qname}"
@@ -343,8 +347,8 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
             f"                        {raw} = urllib.parse.unquote_plus(__ps_kv[1])",
             f"                        {has} = True",
         ]
-        if "default" in param:
-            default = param["default"]
+        if thas(param, "default"):
+            default = tacc(param, "default")
             if qtype == "str":
                 lines.append(f"            {var}: str = {default!r}")
             else:
@@ -377,13 +381,13 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                     "                return",
                 ]
         call_args.append(f"{qname}={var}")
-    fname0: str = handler["name"]  # type: ignore[assignment]
+    fname0: str = tacc(handler, "name")  # type: ignore[assignment]
     sfx = "_" + fname0
-    if handler["body"] is not None:
-        body = handler["body"]
+    if tacc(handler, "body") is not None:
+        body = tacc(handler, "body")
     if body is not None:
-        bname: str = body["name"]  # type: ignore[union-attr]
-        btype: str = body["type"]  # type: ignore[assignment]
+        bname: str = tacc(body, "name")  # type: ignore[union-attr]
+        btype: str = tacc(body, "type")  # type: ignore[assignment]
         lines += [
             f'            __ps_length_raw{sfx} = self.headers.get("Content-Length")',
             f"            if __ps_length_raw{sfx} is None:",
@@ -409,9 +413,9 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
                 "                return",
             ]
         call_args.append(f"{bname}=__ps_body{sfx}")
-    ret: str = handler["return"]  # type: ignore[assignment]
-    fname: str = handler["name"]  # type: ignore[assignment]
-    status = route.get("status", 200)
+    ret: str = tacc(handler, "return")  # type: ignore[assignment]
+    fname: str = tacc(handler, "name")  # type: ignore[assignment]
+    status = tget(route, "status", 200)
     args_text = ", ".join(call_args)
     if ret == "str":
         lines += [
@@ -430,11 +434,11 @@ def _gen_route_check(route: dict[str, object]) -> list[str]:
 def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list[str] | None = None) -> str:
     """The desugared service source. Everything generated is ordinary
     lowered-subset Python; the runtime behaviors ride the verified lanes."""
-    methods = sorted({route["method"] for route in routes})  # type: ignore[type-var]
+    methods = sorted({tacc(route, "method") for route in routes})  # type: ignore[type-var]
     needs_query = any(
-        param["kind"] == "query"
+        tacc(param, "kind") == "query"
         for route in routes
-        for param in route["handler"]["params"]  # type: ignore[index,union-attr]
+        for param in tacc(tacc(route, "handler"), "params")  # type: ignore[index,union-attr]
     )
     out: list[str] = [
         "import json",
@@ -473,8 +477,8 @@ def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list
         # whatever the answer turns out to be.
         out.append("        __ps_headers: dict[str, str] = {}")
         for hook in hooks:
-            hname = hook["name"] if isinstance(hook, dict) else hook
-            hkind = hook["kind"] if isinstance(hook, dict) else "before"
+            hname = tacc(hook, "name") if isinstance(hook, dict) else hook
+            hkind = tacc(hook, "kind") if isinstance(hook, dict) else "before"
             if hkind == "before":
                 out.append(f'        __ps_hook_{hname}: int = {hname}("{method}", __ps_qparts[0])')
                 out.append(f"        if __ps_hook_{hname} != 0:")
@@ -487,7 +491,7 @@ def _generate(routes: list[dict[str, object]], host: str, port: int, hooks: list
                 out.append(f"        for __ps_hk in __ps_hh_{hname}:")
                 out.append(f"            __ps_headers[__ps_hk] = __ps_hh_{hname}[__ps_hk]")
         for route in routes:
-            if route["method"] == method:
+            if tacc(route, "method") == method:
                 out.extend(_gen_route_check(route))
         out.append('        __ps_svc_respond(self, 404, \'{"error":"not found"}\', __ps_headers)')
         out.append("")

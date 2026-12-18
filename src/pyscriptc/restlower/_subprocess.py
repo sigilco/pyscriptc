@@ -34,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc
 
 
 def _argv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -44,7 +45,7 @@ def _argv(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     arg_t = _node_type(arg)
     if _type_kind(arg_t) != "list" or _flag(arg_t, "set"):
         lo.fail(node, "PS1003", "subprocess takes a list of str")
-    if _type_kind(arg_t["elem"]) != "str":
+    if _type_kind(tacc(arg_t, "elem")) != "str":
         lo.fail(node, "PS1003", "subprocess takes a list of str")
     return arg
 

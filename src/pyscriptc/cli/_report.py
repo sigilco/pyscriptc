@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 
 from pyscriptc.config import entry_points, load_config
 from pyscriptc.log import get_logger, tail
+from pyscriptc.tacc import tacc, tget, tset
 from pyscriptc.typinglevels import TypingPolicy
 
 if TYPE_CHECKING:
@@ -36,16 +37,16 @@ def coverage_cmd(args: argparse.Namespace) -> int:
     report = _cli().build_report(Path(args.source))
     log.info("coverage.report", source=args.source)
     print(json.dumps(report, indent=2) if args.json else _cli().render_text(report))
-    summary = report["summary"]
+    summary = tacc(report, "summary")
     _cli().telemetry.track("coverage.reported", _cli().telemetry.coverage_properties(summary))
     mode = args.fail_on
     if mode is None:
         config = load_config(Path(args.source))
         mode = config.fail_on
     rc = 0
-    if mode == "any" and summary["fences"]:
+    if mode == "any" and tacc(summary, "fences"):
         rc = 1
-    elif mode == "blockers" and summary["rootFences"]:
+    elif mode == "blockers" and tacc(summary, "rootFences"):
         rc = 1
     _cli().telemetry.track("win.explain", _cli().telemetry.win_explain_properties(outcome="fences" if rc else "ok"))
     return rc
@@ -54,7 +55,7 @@ def coverage_cmd(args: argparse.Namespace) -> int:
 def _family_fences(by_family: dict[str, dict[str, int]]) -> dict[str, int]:
     """The fence count of every family row in a coverage summary."""
 
-    return {family: row["fences"] for family, row in by_family.items()}
+    return {family: tacc(row, "fences") for family, row in by_family.items()}
 
 
 def _fence_deltas(base: dict[str, int], inferred: dict[str, int]) -> dict[str, dict[str, int]]:
@@ -78,11 +79,15 @@ def _fence_deltas(base: dict[str, int], inferred: dict[str, int]) -> dict[str, d
     for key in sorted(keys):
         base_count = base.get(key, 0)
         inferred_count = inferred.get(key, 0)
-        deltas[key] = {
-            "baseline": base_count,
-            "inferred": inferred_count,
-            "delta": inferred_count - base_count,
-        }
+        tset(
+            deltas,
+            key,
+            {
+                "baseline": base_count,
+                "inferred": inferred_count,
+                "delta": inferred_count - base_count,
+            },
+        )
     return deltas
 
 
@@ -163,7 +168,7 @@ def infer_cmd(args: argparse.Namespace) -> int:
     started = time.perf_counter()
     base_report = build_report(source)
     base_seconds = time.perf_counter() - started
-    base_summary = base_report["summary"]
+    base_summary = tacc(base_report, "summary")
 
     # With inference: the pins lower through `_checker_pin_type`, the
     # bridge (per file) proves returns and locals the checker types. The
@@ -203,7 +208,7 @@ def infer_cmd(args: argparse.Namespace) -> int:
         infer_seconds = time.perf_counter() - started
     finally:
         provider.close()
-    inferred_summary = inferred_report["summary"]
+    inferred_summary = tacc(inferred_report, "summary")
 
     # The records the lowerer accepted, gathered through the provider.
     # The catalog passes lower a unit more than once, so the same fact is
@@ -211,7 +216,7 @@ def infer_cmd(args: argparse.Namespace) -> int:
     seen_records: set[tuple[Any, ...]] = set()
     records = []
     for record in provider.records:
-        key = (_record_kind(record), record["module"], record["name"], record["type"])
+        key = (_record_kind(record), tacc(record, "module"), tacc(record, "name"), tacc(record, "type"))
         if key in seen_records:
             continue
         seen_records.add(key)
@@ -225,17 +230,17 @@ def infer_cmd(args: argparse.Namespace) -> int:
         "baseline_seconds": round(base_seconds, 2),
         "inferred_seconds": round(infer_seconds, 2),
         "pins": facts.pin_summary(),
-        "native_baseline": base_summary["nativeDefinitions"],
-        "native_inferred": inferred_summary["nativeDefinitions"],
-        "native_delta": inferred_summary["nativeDefinitions"] - base_summary["nativeDefinitions"],
-        "fences_baseline": base_summary["fences"],
-        "fences_inferred": inferred_summary["fences"],
-        "fences_delta": inferred_summary["fences"] - base_summary["fences"],
+        "native_baseline": tacc(base_summary, "nativeDefinitions"),
+        "native_inferred": tacc(inferred_summary, "nativeDefinitions"),
+        "native_delta": tacc(inferred_summary, "nativeDefinitions") - tacc(base_summary, "nativeDefinitions"),
+        "fences_baseline": tacc(base_summary, "fences"),
+        "fences_inferred": tacc(inferred_summary, "fences"),
+        "fences_delta": tacc(inferred_summary, "fences") - tacc(base_summary, "fences"),
         "fences_by_family": _fence_deltas(
-            _family_fences(base_summary["byFamily"]), _family_fences(inferred_summary["byFamily"])
+            _family_fences(tacc(base_summary, "byFamily")), _family_fences(tacc(inferred_summary, "byFamily"))
         ),
-        "fences_by_code": _fence_deltas(base_summary["byCode"], inferred_summary["byCode"]),
-        "definitions": base_summary["definitions"],
+        "fences_by_code": _fence_deltas(tacc(base_summary, "byCode"), tacc(inferred_summary, "byCode")),
+        "definitions": tacc(base_summary, "definitions"),
         "pinned_params": sorted({f"{callee}.{param}" for callee, param in pins}),
         "records": len(records),
         "records_detail": records,
@@ -248,22 +253,25 @@ def infer_cmd(args: argparse.Namespace) -> int:
             pin = pins[(callee, param)]
             lines.append(f"# {callee}: {param}: {pin.kind} ({pin.sites} call site(s))")
         Path(args.overlay).write_text("\n".join(lines) + "\n", encoding="utf-8")
-        summary["overlay"] = args.overlay
+        tset(summary, "overlay", args.overlay)
     if args.json:
         print(json.dumps(summary, indent=2))
         return 0
-    print(f"source: {summary['source']}")
-    print(f"provider: {summary['provider']} ({summary['checker_seconds']:.2f}s to collect facts)")
-    print(f"call sites resolved: {summary['pins']['call_sites']}")
-    print(f"parameters pinned: {summary['pins']['pinned_params']}")
+    print(f"source: {tacc(summary, 'source')}")
+    print(f"provider: {tacc(summary, 'provider')} ({tacc(summary, 'checker_seconds'):.2f}s to collect facts)")
+    print(f"call sites resolved: {tacc(tacc(summary, 'pins'), 'call_sites')}")
+    print(f"parameters pinned: {tacc(tacc(summary, 'pins'), 'pinned_params')}")
     print(
-        f"native definitions: {summary['native_baseline']} -> {summary['native_inferred']}"
-        f" ({summary['native_delta']:+d}) of {summary['definitions']}"
+        f"native definitions: {tacc(summary, 'native_baseline')} -> {tacc(summary, 'native_inferred')}"
+        f" ({tacc(summary, 'native_delta'):+d}) of {tacc(summary, 'definitions')}"
     )
-    print(f"fences: {summary['fences_baseline']} -> {summary['fences_inferred']} ({summary['fences_delta']:+d})")
-    if summary["pinned_params"]:
+    print(
+        f"fences: {tacc(summary, 'fences_baseline')} -> {tacc(summary, 'fences_inferred')}"
+        f" ({tacc(summary, 'fences_delta'):+d})"
+    )
+    if tacc(summary, "pinned_params"):
         print("pinned parameters:")
-        for item in summary["pinned_params"]:
+        for item in tacc(summary, "pinned_params"):
             print(f"  {item}")
     return 0
 
@@ -315,17 +323,17 @@ def _annotate_with_manifest(report: dict[str, Any], manifest: EngineManifest) ->
     Unknown stdlib names (third party) stay : existence in the
     manifest is not loadability, packages need their own wheel/ABI check.
     """
-    rows = report.get("imports")
+    rows = tget(report, "imports")
     if not isinstance(rows, list):
         return
     for item in rows:
         if not isinstance(item, dict):
             continue
-        name = item.get("name")
+        name = tget(item, "name")
         if not isinstance(name, str) or not name:
             continue
         root = name.split(".")[0]
-        item["engine"] = {"stdlib": manifest.stdlib_status(root)}
+        tset(item, "engine", {"stdlib": manifest.stdlib_status(root)})
 
 
 def _engine_note(manifest: EngineManifest) -> str:
@@ -351,7 +359,7 @@ def imports_cmd(args: argparse.Namespace) -> int:
     log.info("imports.report", source=args.source)
     if args.json:
         if manifest is not None:
-            report["engine"] = manifest.as_dict()
+            tset(report, "engine", manifest.as_dict())
         print(json.dumps(report, indent=2))
     else:
         text = _cli().render_import_text(report)
@@ -360,7 +368,7 @@ def imports_cmd(args: argparse.Namespace) -> int:
         print(text)
     if args.reach:
         payload = _cli().export_reach(report, Path(args.reach))
-        share = payload["boxed_only_reach"][-1]
+        share = tacc(payload, "boxed_only_reach")[-1]
         log.info("imports.reach", path=args.reach, reach=share)
         print(f"island reach {share:.4f} appended to {args.reach}", file=sys.stderr)
     return 0
@@ -391,30 +399,30 @@ def config_cmd(args: argparse.Namespace) -> int:
     if args.json:
         print(json.dumps(data, indent=2))
         return 0
-    print(f"source: {data['source']}")
-    if data["origin"]:
-        print(f"origin: {data['origin']}")
+    print(f"source: {tacc(data, 'source')}")
+    if tacc(data, "origin"):
+        print(f"origin: {tacc(data, 'origin')}")
     for key in ("entry", "checker", "driver", "target", "fail-on", "requires-python", "dependency-source"):
         if data[key] is not None:
             print(f"{key}: {data[key]}")
-    if data["src"]:
-        print(f"src: {', '.join(data['src'])}")
+    if tacc(data, "src"):
+        print(f"src: {', '.join(tacc(data, 'src'))}")
     for key in ("stub-path", "ffi"):
         if data[key]:
             print(f"{key}: {', '.join(data[key])}")
-    if data["dependencies"]:
-        print(f"dependencies: {', '.join(data['dependencies'])}")
-        for req, lane in data["dependency-lanes"].items():
+    if tacc(data, "dependencies"):
+        print(f"dependencies: {', '.join(tacc(data, 'dependencies'))}")
+        for req, lane in tacc(data, "dependency-lanes").items():
             print(f"  {req}: {lane}")
-    for name, lane in data["imports"].items():
+    for name, lane in tacc(data, "imports").items():
         print(f"import {name}: {lane}")
-    typing: dict[str, Any] = data["typing"]
-    print(f"typing mode: {typing['mode']}")
-    for level, patterns in sorted(typing["globs"].items()):
+    typing: dict[str, Any] = tacc(data, "typing")
+    print(f"typing mode: {tacc(typing, 'mode')}")
+    for level, patterns in sorted(tacc(typing, "globs").items()):
         print(f"typing {level}: {', '.join(patterns)}")
-    if data["scripts"]:
+    if tacc(data, "scripts"):
         print("scripts:")
-        for name, target in data["scripts"].items():
+        for name, target in tacc(data, "scripts").items():
             print(f"  {name}: {target}")
     return 0
 

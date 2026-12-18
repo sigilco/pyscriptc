@@ -47,6 +47,7 @@ from pyscriptc.lower._core import (
     _zero,  # noqa: F401  # moved-verbatim import
 )
 from pyscriptc.lower._misc_emit import _one_identity_note
+from pyscriptc.tacc import tacc, tget, thas, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict  # noqa: F401  # moved-verbatim import
 
 if TYPE_CHECKING:
@@ -63,11 +64,11 @@ def _body_nodes(body: list[dict[str, Any]]) -> list[Any]:
 
 
 def _pass_stmt(span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(dict_to_node({"kind": "pass", "span": span}))
+    return dict_to_node({"kind": "pass", "span": span})
 
 
 def _expr_wrap(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span_of(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span_of(span))
 
 
 def _empty_container_expr(node: ast.expr) -> bool:
@@ -97,7 +98,7 @@ def _merge_proofs(left: dict[str, dict[str, Any]], right: dict[str, dict[str, An
         if key in merged and not types_equal(merged[key], arm):
             merged.pop(key)
             continue
-        merged[key] = arm
+        tset(merged, key, arm)
     return merged
 
 
@@ -133,24 +134,22 @@ def _if_stmt(
 ) -> dict[str, Any]:
     from pyscriptc.tirserde import dict_to_span
 
-    return node_to_dict(
-        _ir.if_stmt(
-            dict_to_node(cond),
-            [dict_to_node(item) for item in then],
-            [dict_to_node(item) for item in (else_ or [])],
-            dict_to_span(span),
-        )
+    return _ir.if_stmt(
+        dict_to_node(cond),
+        [dict_to_node(item) for item in then],
+        [dict_to_node(item) for item in (else_ or [])],
+        dict_to_span(span),
     )
 
 
 def _while_loop(cond: dict[str, Any], body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
     from pyscriptc.tirserde import dict_to_span
 
-    return node_to_dict(_ir.while_stmt(dict_to_node(cond), [dict_to_node(item) for item in body], dict_to_span(span)))
+    return _ir.while_stmt(dict_to_node(cond), [dict_to_node(item) for item in body], dict_to_span(span))
 
 
 def _unary_not(operand: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.unary("not", dict_to_node(operand), dict_to_type({"kind": "bool"}), _mk_span_of(span)))
+    return _ir.unary("not", dict_to_node(operand), dict_to_type({"kind": "bool"}), _mk_span_of(span))
 
 
 def _walk_assigns(body: list[ast.stmt]) -> list[ast.stmt]:
@@ -193,14 +192,14 @@ class StmtAMixin:
         """
         if _type_kind(elem) != "class":
             return False
-        if elem["name"] == "Match":
+        if tacc(elem, "name") == "Match":
             return True
-        info = self.classes.get(elem["name"], {})
-        return bool(info.get("tuple")) or not info.get("synthetic")
+        info = self.classes.get(tacc(elem, "name"), {})
+        return bool(tget(info, "tuple")) or not tget(info, "synthetic")
 
     def _narrowable(self, name: str) -> bool:
         typ = self.locals.get(name)
-        return typ is not None and bool(typ.get("optional")) and name not in self.fn_globals
+        return typ is not None and bool(tget(typ, "optional")) and name not in self.fn_globals
 
     def _narrow_probe_key(self, node: ast.expr) -> str | None:
         """The `opt_unwrap` key an `is None` probe proves: a local name,
@@ -216,21 +215,25 @@ class StmtAMixin:
         probe is not a narrowable optional. A `base.attr` key resolves
         the field's declared type on the base's class; globals stay out
         on either side of the dot."""
-        if "." not in key:
+        if not thas(key, "."):
             if key in self.fn_globals:
                 return None
             typ = self.locals.get(key)
-            return typ if typ is not None and typ.get("optional") else None
+            return typ if typ is not None and tget(typ, "optional") else None
         base, _, attr = key.partition(".")
         if base in self.fn_globals:
             return None
         btyp = self.locals.get(base)
-        if btyp is None or btyp.get("kind") != "class" or btyp.get("optional"):
+        if btyp is None or tget(btyp, "kind") != "class" or tget(btyp, "optional"):
             return None
-        for field in self.classes.get(btyp.get("name", ""), {}).get("fields", []):
-            if field.get("name") == attr:
-                ftyp = field.get("type")
-                return ftyp if isinstance(ftyp, dict) and ftyp.get("optional") else None
+        for field in tget(self.classes.get(tget(btyp, "name", ""), {}), "fields", []):
+            if tget(field, "name") == attr:
+                ftyp = tget(field, "type")
+                return (
+                    ftyp
+                    if (isinstance(ftyp, dict) or hasattr(ftyp, "__dataclass_fields__")) and tget(ftyp, "optional")
+                    else None
+                )
         return None
 
     def _key_rebinds(self, key: str, scopes: list[ast.stmt] | ast.expr) -> bool:
@@ -238,7 +241,7 @@ class StmtAMixin:
         the name itself, or for a `base.attr` key a Store/Del of the
         attribute or of the base name."""
         items = scopes if isinstance(scopes, list) else [scopes]
-        if "." not in key:
+        if not thas(key, "."):
             return any(
                 isinstance(inner, ast.Name) and inner.id == key and isinstance(inner.ctx, (ast.Store, ast.Del))
                 for item in items
@@ -309,7 +312,7 @@ class StmtAMixin:
         opt = self._narrow_opt_type(name)
         if opt is None:
             return None
-        payload = opt.get("elem")
+        payload = tget(opt, "elem")
         if not isinstance(payload, dict):
             return None
         found: dict[str, Any] | None = None
@@ -336,7 +339,7 @@ class StmtAMixin:
                 found = None
             if found is None:
                 found = payload
-        if found is None or found.get("optional") or found.get("kind") == "none":
+        if found is None or tget(found, "optional") or tget(found, "kind") == "none":
             return None
         if not types_equal(found, payload):
             # The branch assigned a type the optional does not carry: the
@@ -355,7 +358,7 @@ class StmtAMixin:
         for name in usable:
             opt = self._narrow_opt_type(name)
             if opt is not None:
-                self.opt_unwrap[name] = opt
+                tset(self.opt_unwrap, name, opt)
         try:
             return body()
         finally:
@@ -419,7 +422,7 @@ class StmtAMixin:
                             # Two different arms proven for one name: the
                             # proof is contradictory, so keep neither.
                             return none, none
-                        trues[key] = arm
+                        tset(trues, key, arm)
                     falses = _merge_proofs(falses, part_false)
                 return trues, falses
             # `a or b` is true when either is true, so the taken branch
@@ -456,19 +459,19 @@ class StmtAMixin:
             typ = self.locals.get(name)
             if typ is None or name in self.fn_globals:
                 return none, none
-            uinfo = self.classes.get(typ.get("name") or "") if typ.get("kind") == "class" else None
-            if uinfo is None or not uinfo.get("union"):
+            uinfo = self.classes.get(tget(typ, "name") or "") if tget(typ, "kind") == "class" else None
+            if uinfo is None or not tget(uinfo, "union"):
                 return none, none
-            arms = uinfo.get("arms") or []
+            arms = tget(uinfo, "arms") or []
             want = test.args[1].id
-            matches = [arm for arm in arms if arm.get("name") == want]
+            matches = [arm for arm in arms if tget(arm, "name") == want]
             if not matches:
                 return none, none
             when_true = {name: matches[0]}
             # The complement: a two-arm union minus the tested arm is exactly
             # the other arm. Subclass overlaps make a wider complement
             # unsound to narrow, so only the exact two-arm shape proves here.
-            rest = [arm for arm in arms if arm.get("name") != want]
+            rest = [arm for arm in arms if tget(arm, "name") != want]
             when_false = {name: rest[0]} if len(arms) == 2 and len(rest) == 1 else {}
             if not when_false:
                 when_false = {}
@@ -483,10 +486,10 @@ class StmtAMixin:
                         if key in trues and not types_equal(trues[key], arm):
                             trues.pop(key)
                         elif key not in trues:
-                            trues[key] = arm
+                            tset(trues, key, arm)
                     for key, arm in part_false.items():
                         if key not in falses:
-                            falses[key] = arm
+                            tset(falses, key, arm)
                 return trues, falses
             return none, none
         return none, none
@@ -523,15 +526,15 @@ class StmtAMixin:
         """`match` is an if chain; a case's prelude (binds, guard eval) runs only when earlier cases miss."""
         subject_expr = self._expr(stmt.subject)
         temp = self._temp("subj")
-        self.locals[temp] = subject_expr["type"]
+        tset(self.locals, temp, tacc(subject_expr, "type"))
         self.prelude.append(_assign(temp, subject_expr, span))
         for case in stmt.cases:
             pat = case.pattern
             if not (isinstance(pat, ast.MatchAs) and pat.pattern is None and pat.name) or pat.name in self.locals:
                 continue
-            self.locals[pat.name] = subject_expr["type"]  # fresh capture: zero-init like a `for` target
+            self.locals[pat.name] = tacc(subject_expr, "type")  # fresh capture: zero-init like a `for` target
             if _node_type_kind(subject_expr) != "none":
-                self.prelude.append(_assign(pat.name, _zero(subject_expr["type"], span), span))
+                self.prelude.append(_assign(pat.name, _zero(tacc(subject_expr, "type"), span), span))
         chain: list[dict[str, Any]] = []
         for case in reversed(stmt.cases):
             saved, self.prelude = self.prelude, []
@@ -616,7 +619,7 @@ class StmtAMixin:
                 if kind == "dict":
                     container = self._expr(target.value)
                     index = self._expr(target.slice)
-                    self._expect(stmt, index["type"], container["type"]["key"], "dict key")
+                    self._expect(stmt, tacc(index, "type"), tacc(tacc(container, "type"), "key"), "dict key")
                     call = self._abi_call(
                         "builtins",
                         "dict.delitem",
@@ -626,7 +629,7 @@ class StmtAMixin:
                         span,
                     )
                     return [_expr_wrap(call, span)]
-                if kind == "list" and not local.get("set"):
+                if kind == "list" and not tget(local, "set"):
                     container = self._expr(target.value)
                     index = self._expr(target.slice)
                     if _node_type_kind(index) != "int":
@@ -640,7 +643,7 @@ class StmtAMixin:
                         span,
                     )
                     return [_expr_wrap(call, span)]
-                if kind == "class" and not local.get("island"):
+                if kind == "class" and not tget(local, "island"):
                     # The container resolution (decision 2026-11-23, O3b):
                     # a class operand with a `__delitem__` definer takes
                     # the index as the one argument.
@@ -667,13 +670,18 @@ class StmtAMixin:
         state = {"seen": False, "hit": False}
 
         def visit(node: ast.AST) -> None:
-            if state["hit"]:
+            if tacc(state, "hit"):
                 return
             if node is delete:
-                state["seen"] = True
+                tset(state, "seen", True)
                 return
-            if state["seen"] and isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) and node.id == name:
-                state["hit"] = True
+            if (
+                tacc(state, "seen")
+                and isinstance(node, ast.Name)
+                and isinstance(node.ctx, ast.Load)
+                and node.id == name
+            ):
+                tset(state, "hit", True)
                 return
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 return
@@ -682,7 +690,7 @@ class StmtAMixin:
 
         for stmt in self.fn_body:
             visit(stmt)
-        return (not state["seen"]) or state["hit"]
+        return (not tacc(state, "seen")) or tacc(state, "hit")
 
     def _infer_accumulated_type(self, stmt: ast.Assign | ast.AnnAssign) -> dict[str, Any] | None:
         """The container type an empty display accumulates in this body.
@@ -753,7 +761,7 @@ class StmtAMixin:
                             continue
                         typ = self._infer_type_of(inner.value)
                         if typ is not None and _type_kind(typ) != "none":
-                            self.locals[name] = typ
+                            tset(self.locals, name, typ)
 
         def _bind_for_targets() -> None:
             """Bind loop targets to their iterable's element type.
@@ -785,13 +793,13 @@ class StmtAMixin:
                         continue
                     kind = _maybe_type_kind(iter_typ)
                     if kind == "list":
-                        self.locals[name] = iter_typ["elem"]
+                        tset(self.locals, name, tacc(iter_typ, "elem"))
                     elif kind == "dict":
-                        self.locals[name] = iter_typ["key"]
+                        tset(self.locals, name, tacc(iter_typ, "key"))
                     elif kind == "str":
-                        self.locals[name] = {"kind": "str"}
+                        tset(self.locals, name, {"kind": "str"})
                     elif kind == "bytes":
-                        self.locals[name] = {"kind": "int"}
+                        tset(self.locals, name, {"kind": "int"})
 
         def _written_value(node: ast.expr) -> dict[str, Any] | None:
             """The written value's type, read through the accumulator.
@@ -821,10 +829,12 @@ class StmtAMixin:
                         return None
                     return default
             saved = dict(self.locals)
-            self.locals[target] = (
+            tset(
+                self.locals,
+                target,
                 {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "int"}}
                 if value is None
-                else {"kind": "dict", "key": {"kind": "str"}, "value": value}
+                else {"kind": "dict", "key": {"kind": "str"}, "value": value},
             )
             try:
                 return self._infer_type_of(node)
@@ -986,7 +996,7 @@ class StmtAMixin:
         node = ast.BinOp(left=left, op=stmt.op, right=stmt.value)
         ast.copy_location(node, stmt)
         value = self._expr(node)
-        self._expect(stmt, value["type"], self.locals[target], target)
+        self._expect(stmt, tacc(value, "type"), self.locals[target], target)
         return [_assign(target, value, span)]
 
     def _user_dunder_aug(self, stmt: ast.AugAssign, target: str, span: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -1015,33 +1025,31 @@ class StmtAMixin:
         if idunder is None:
             return None
         typ = self.locals[target]
-        info = self.classes.get(typ.get("name") or "")
-        if info is None or info.get("synthetic"):
+        info = self.classes.get(tget(typ, "name") or "")
+        if info is None or tget(info, "synthetic"):
             return None
-        sig = info.get("methods", {}).get(idunder)
-        kind = info.get("method_kind", {}).get(idunder, "method")
+        sig = tget(info, "methods", {}).get(idunder)
+        kind = tget(info, "method_kind", {}).get(idunder, "method")
         if sig is None or kind != "method":
             return None
-        params = [param for param in sig[0] if param["name"] != "self"]
+        params = [param for param in sig[0] if tacc(param, "name") != "self"]
         if len(params) != 1:
             return None
         right = self._expr(stmt.value)
-        if not types_equal(params[0]["type"], right["type"]):
+        if not types_equal(tacc(params[0], "type"), tacc(right, "type")):
             return None
-        owner = self._emit_owner(typ["name"], idunder)
+        owner = self._emit_owner(tacc(typ, "name"), idunder)
         receiver = _name(target, typ, span)
-        value = node_to_dict(
-            _ir.call(
-                dict_to_node({"kind": "function", "name": f"cls.{owner}.{idunder}"}),
-                [dict_to_node(receiver), dict_to_node(right)],
-                dict_to_type(sig[1]),
-                _mk_span_of(span),
-                "",
-                "",
-                -1,
-            )
+        value = _ir.call(
+            dict_to_node({"kind": "function", "name": f"cls.{owner}.{idunder}"}),
+            [dict_to_node(receiver), dict_to_node(right)],
+            dict_to_type(sig[1]),
+            _mk_span_of(span),
+            "",
+            "",
+            -1,
         )
-        self._expect(stmt, value["type"], self.locals[target], target)
+        self._expect(stmt, tacc(value, "type"), self.locals[target], target)
         return [_assign(target, value, span)]
 
     def _spread_assign(self, stmt: ast.Assign, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -1081,19 +1089,19 @@ class StmtAMixin:
         if _node_kind(value) == "name":
             return value
         holder = self._temp("hold")
-        self.locals[holder] = value["type"]
+        tset(self.locals, holder, tacc(value, "type"))
         stmts.append(_assign(holder, value, span))
-        return _name(holder, value["type"], span)
+        return _name(holder, tacc(value, "type"), span)
 
     def _store_target(self, node: ast.AST, name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """One name target: a global slot stores through `ps_global_set`; a local binds."""
         if name in self.fn_globals:
             slot = self.global_slots.get(name)
-            if slot is None or not slot.get("active"):
+            if slot is None or not tget(slot, "active"):
                 self.fail(node, "PS2002", f"global {name} is not a module slot")
-            self._expect(node, value["type"], slot["type"], name)
+            self._expect(node, tacc(value, "type"), tacc(slot, "type"), name)
             return self._global_set(name, value, span)
-        self._bind_target(name, value["type"], node)
+        self._bind_target(name, tacc(value, "type"), node)
         return _assign(name, value, span)
 
     def _bind_target(self, name: str, typ: dict[str, Any], node: ast.AST) -> None:
@@ -1101,7 +1109,7 @@ class StmtAMixin:
         if name in self.bindings or name in self.classes:
             self.fail(node, "PS2002", f"{name} is already bound and cannot be an unpack target")
         if name not in self.locals:
-            self.locals[name] = typ
+            tset(self.locals, name, typ)
             return
         if not types_equal(self.locals[name], typ):
             self.fail(node, "PS1003", f"{name} is {_show(self.locals[name])}, and the unpack target is {_show(typ)}")
@@ -1124,28 +1132,28 @@ class StmtAMixin:
                 if star >= 0:
                     self.fail(elt, "PS2002", "unpack keeps a single star")
                 star = index
-        typ = value["type"]
-        if _type_kind(typ) == "class" and self.classes.get(typ["name"], {}).get("tuple"):
+        typ = tacc(value, "type")
+        if _type_kind(typ) == "class" and tget(self.classes.get(tacc(typ, "name"), {}), "tuple"):
             return self._unpack_fixed(node, elts, star, value, span)
-        if _type_kind(typ) == "class" and not typ.get("island"):
+        if _type_kind(typ) == "class" and not tget(typ, "island"):
             # A user iterable class unpacks through the shared resolver: the
             # elements materialize into a list (the eager model) and the
             # sized unpack applies (issue #446).
             pair = self._class_iterable_value(node, value, span)
             if pair is not None:
                 return self._unpack_sized(elts, star, pair[0], span)
-        if _type_kind(typ) == "list" and not typ.get("set"):
+        if _type_kind(typ) == "list" and not tget(typ, "set"):
             return self._unpack_sized(elts, star, value, span)
         import os as _os
 
-        if _os.environ.get("PYSC_DBG_TOL"):
+        if tget(_os.environ, "PYSC_DBG_TOL"):
             print(
                 "UNPACK",
-                typ.get("name"),
+                tget(typ, "name"),
                 "in classes:",
-                typ.get("name") in self.classes,
+                tget(typ, "name") in self.classes,
                 "tuple:",
-                self.classes.get(typ.get("name", ""), {}).get("tuple"),
+                tget(self.classes.get(tget(typ, "name", ""), {}), "tuple"),
                 file=_os.sys.stderr,
             )
         self.fail(node, "PS2002", "unpacking needs a tuple or list value")
@@ -1155,7 +1163,7 @@ class StmtAMixin:
         self, node: ast.AST, elts: list[ast.expr], star: int, value: dict[str, Any], span: dict[str, Any]
     ) -> list[dict[str, Any]]:
         """A tuple RHS reads fields; a wrong name count is a static fence (the checker rejects it first anyway)."""
-        fields = self.classes[value["type"]["name"]]["fields"]
+        fields = tacc(self.classes[tacc(tacc(value, "type"), "name")], "fields")
         if star < 0:
             if len(fields) != len(elts):
                 self.fail(node, "PS2002", f"unpacking a {len(fields)}-tuple needs {len(fields)} names")
@@ -1167,21 +1175,21 @@ class StmtAMixin:
         if star >= 0:
             if not span_fields:
                 self.fail(elts[star], "PS2002", "starred unpack needs an element type")
-            elem = span_fields[0]["type"]
-            if any(not types_equal(field["type"], elem) for field in span_fields):
+            elem = tacc(span_fields[0], "type")
+            if any(not types_equal(tacc(field, "type"), elem) for field in span_fields):
                 self.fail(elts[star], "PS2002", "starred unpack needs uniform element types")
         stmts: list[dict[str, Any]] = []
         for index, elt in enumerate(elts):
             if index == star:
                 member: dict[str, Any] = {
                     "kind": "list",
-                    "elems": [_attr(value, field["name"], field["type"], span) for field in span_fields],
+                    "elems": [_attr(value, tacc(field, "name"), tacc(field, "type"), span) for field in span_fields],
                     "type": {"kind": "list", "elem": elem},
                     "span": span,
                 }
             else:
                 f_index = index if star < 0 or index < star else len(fields) - (len(elts) - index)
-                member = _attr(value, fields[f_index]["name"], fields[f_index]["type"], span)
+                member = _attr(value, tacc(fields[f_index], "name"), tacc(fields[f_index], "type"), span)
             stmts.extend(self._unpack_name(elt, member, span))
         return stmts
 
@@ -1192,14 +1200,12 @@ class StmtAMixin:
         stmts: list[dict[str, Any]] = []
         if _node_kind(value) != "name":
             seq = self._temp("seq")
-            self.locals[seq] = value["type"]
+            tset(self.locals, seq, tacc(value, "type"))
             stmts.append(_assign(seq, value, span))
-            value = _name(seq, value["type"], span)
+            value = _name(seq, tacc(value, "type"), span)
         length = _len_call(value, span)
-        got = node_to_dict(
-            _ir.call(
-                _ir.builtin("str"), [dict_to_node(length)], dict_to_type({"kind": "str"}), _mk_span_of(span), "", "", -1
-            )
+        got = _ir.call(
+            _ir.builtin("str"), [dict_to_node(length)], dict_to_type({"kind": "str"}), _mk_span_of(span), "", "", -1
         )
         need = len(elts) - 1 if star >= 0 else len(elts)
         checks: list[tuple[dict[str, Any], dict[str, Any]]] = []
@@ -1239,7 +1245,7 @@ class StmtAMixin:
             )
         for cond, message in checks:
             stmts.append(_if_stmt(cond, [_raise_value(message, span)], span))
-        elem = value["type"]["elem"]
+        elem = tacc(tacc(value, "type"), "elem")
         for index, elt in enumerate(elts):
             if index == star:
                 tail = len(elts) - star - 1
@@ -1287,20 +1293,18 @@ class StmtAMixin:
         container = self._expr(target.value)
         index = self._expr(target.slice)
         kind = _node_type_kind(container)
-        if kind == "list" and container["type"].get("set"):
+        if kind == "list" and tget(tacc(container, "type"), "set"):
             self.fail(target, "PS2002", "a set has no item assignment")
         if kind == "list":
             if _node_type_kind(index) != "int":
                 self.fail(target, "PS1003", "a list index is int")
-            self._expect(target, member["type"], container["type"]["elem"], "list item")
+            self._expect(target, tacc(member, "type"), tacc(tacc(container, "type"), "elem"), "list item")
         elif kind == "dict":
-            self._expect(target, index["type"], container["type"]["key"], "dict key")
-            self._expect(target, member["type"], container["type"]["value"], "dict value")
+            self._expect(target, tacc(index, "type"), tacc(tacc(container, "type"), "key"), "dict key")
+            self._expect(target, tacc(member, "type"), tacc(tacc(container, "type"), "value"), "dict value")
         else:
             self.fail(target, "PS2002", "item assignment targets a list or dict")
-        return node_to_dict(
-            _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(member), _mk_span_of(span))
-        )
+        return _ir.setitem_stmt(dict_to_node(container), dict_to_node(index), dict_to_node(member), _mk_span_of(span))
 
     def _unpack_setattr(self, target: ast.Attribute, member: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
         """`o.f` as an unpack target: the `_setattr` store with the member
@@ -1308,9 +1312,9 @@ class StmtAMixin:
         obj = self._expr(target.value)
         if _node_type_kind(obj) != "class":
             self.fail(target, "PS2001", f"attribute assignment is not lowered ({_dotted(target)})")
-        class_name = obj["type"]["name"]
+        class_name = tacc(tacc(obj, "type"), "name")
         # boxed:begin
-        if obj["type"].get("island"):
+        if tget(tacc(obj, "type"), "island"):
             self.fail(
                 target,
                 "PS2001",
@@ -1318,13 +1322,13 @@ class StmtAMixin:
             )
         # boxed:end
         info = self.classes[class_name]
-        if info.get("namedtuple"):
+        if tget(info, "namedtuple"):
             self.fail(target, "PS2002", f"{class_name}.{target.attr} is read-only on a namedtuple")
-        field = next((item for item in info["fields"] if item["name"] == target.attr), None)
+        field = next((item for item in tacc(info, "fields") if tacc(item, "name") == target.attr), None)
         if field is None:
             self.fail(target, "PS2001", f"{class_name}.{target.attr} is not a field")
-        self._expect(target, member["type"], field["type"], target.attr)
-        return node_to_dict(_ir.setattr_stmt(dict_to_node(obj), target.attr, dict_to_node(member), _mk_span_of(span)))
+        self._expect(target, tacc(member, "type"), tacc(field, "type"), target.attr)
+        return _ir.setattr_stmt(dict_to_node(obj), target.attr, dict_to_node(member), _mk_span_of(span))
 
 
 def _is_main_guard(stmt: ast.stmt) -> bool:
@@ -1351,25 +1355,25 @@ def _always_returns(body: list[dict[str, Any]]) -> bool:
         if _node_kind(stmt) == "return" or _node_kind(stmt) == "raise":
             return True
         if _node_kind(stmt) == "if":
-            cond = stmt.get("cond") or {}
-            if _node_kind(cond) == "const" and cond.get("value") is True:
+            cond = tget(stmt, "cond") or {}
+            if _node_kind(cond) == "const" and tget(cond, "value") is True:
                 # A constant-true test never falls to the else arm: the if
                 # always returns exactly when the then arm does. The match
                 # lowering ends its chain in a wildcard case's if-true, so
                 # this is what makes an exhaustive match read as
                 # exhaustive to the return-flow scan.
-                if _always_returns(stmt["then"]):
+                if _always_returns(tacc(stmt, "then")):
                     return True
                 continue
-            if _node_kind(cond) == "const" and cond.get("value") is False:
-                if _always_returns(stmt["else"]):
+            if _node_kind(cond) == "const" and tget(cond, "value") is False:
+                if _always_returns(tacc(stmt, "else")):
                     return True
                 continue
-            if _always_returns(stmt["then"]) and _always_returns(stmt["else"]):
+            if _always_returns(tacc(stmt, "then")) and _always_returns(tacc(stmt, "else")):
                 return True
         if _node_kind(stmt) == "try":
-            body: list[dict[str, Any]] = stmt["body"]
-            handlers: list[dict[str, Any]] = stmt["handlers"]
-            if _always_returns(body) and all(_always_returns(handler["body"]) for handler in handlers):
+            body: list[dict[str, Any]] = tacc(stmt, "body")
+            handlers: list[dict[str, Any]] = tacc(stmt, "handlers")
+            if _always_returns(body) and all(_always_returns(tacc(handler, "body")) for handler in handlers):
                 return True
     return False

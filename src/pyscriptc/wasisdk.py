@@ -28,6 +28,7 @@ import urllib.request
 from pathlib import Path
 
 from pyscriptc.errors import IRError
+from pyscriptc.tacc import tget
 
 WASI_SDK_VERSION = "34.0"
 # The digests are the release asset sha256s published by the wasi-sdk project
@@ -47,7 +48,7 @@ _SDK_ENV = "PYSC_WASI_SDK"
 
 
 def cache_dir() -> Path:
-    override = os.environ.get("PYSC_WASI_CACHE_DIR")
+    override = tget(os.environ, "PYSC_WASI_CACHE_DIR")
     if override:
         return Path(override)
     return Path.home() / ".cache" / "pyscriptc" / "wasm"
@@ -98,9 +99,7 @@ def sdk_dir() -> Path:
         digest = _sha256(tmp)
         if digest != expected:
             tmp.unlink(missing_ok=True)
-            raise IRError(
-                f"wasi-sdk from {url} has sha256 {digest}, expected {expected}; refusing to compile with it"
-            )
+            raise IRError(f"wasi-sdk from {url} has sha256 {digest}, expected {expected}; refusing to compile with it")
         tmp.replace(archive)
     # The tarball carries one top-level directory (`wasi-sdk-34.0-<suffix>`);
     # extract into a scratch dir and rename so a partial extraction never

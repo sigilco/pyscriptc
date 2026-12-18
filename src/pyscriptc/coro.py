@@ -81,6 +81,7 @@ from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import Handler, IrNode, Span
 from pyscriptc.builtins import EXCEPTIONS, RESERVED_EXCEPTIONS
 from pyscriptc.errors import span_of
+from pyscriptc.tacc import tacc, tget, thas, titems, tset
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type, node_to_dict
 
 YIELD_MARKER = "__ps_yield__"
@@ -214,7 +215,7 @@ class FramePlan:
 
 
 def enabled() -> bool:
-    return os.environ.get("PYSC_CORO", "1") != "0"
+    return tget(os.environ, "PYSC_CORO", "1") != "0"
 
 
 def is_generator(fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -457,7 +458,7 @@ class CoroMixin:
         params, _ = self._signature(plain, None, "method")
         from pyscriptc.lower._core import _has_typevar
 
-        if _has_typevar(elem) or any(_has_typevar(param["type"]) for param in params):
+        if _has_typevar(elem) or any(_has_typevar(tacc(param, "type")) for param in params):
             self.fail(fn, "PS2002", "a generic resumable is not lowered yet")
         frame = f"{'coro' if coroutine else 'gen'}.{fn.name}"
         frame_t = {"kind": "class", "name": frame}
@@ -470,7 +471,7 @@ class CoroMixin:
                 "_ps_aclose": (self_t, frame_t),
                 **(
                     {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
-                    if send.get("kind") != "none"
+                    if tget(send, "kind") != "none"
                     else {}
                 ),
             }
@@ -486,18 +487,22 @@ class CoroMixin:
                 # resolves the exception class to its code).
                 "throw": (self_t + [{"name": ".ps_code", "type": _INT}], elem),
             }
-            if send.get("kind") != "none":
-                methods["send"] = (self_t + [{"name": ".ps_value", "type": send}], elem)
-        self.classes[frame] = {
-            "fields": [],
-            "own_fields": [],
-            "methods": methods,
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-            "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
-            "coro_elem": copy.deepcopy(elem),
-        }
+            if tget(send, "kind") != "none":
+                tset(methods, "send", (self_t + [{"name": ".ps_value", "type": send}], elem))
+        tset(
+            self.classes,
+            frame,
+            {
+                "fields": [],
+                "own_fields": [],
+                "methods": methods,
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+                "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
+                "coro_elem": copy.deepcopy(elem),
+            },
+        )
         self.known_classes.add(frame)
         manager = ""
         outward = frame_t
@@ -510,26 +515,30 @@ class CoroMixin:
             outward = {"kind": "class", "name": manager}
             opt_str = self._opt_type({"kind": "str"}, fn)
             opt_exc = self._opt_type({"kind": "exc"}, fn)
-            self.classes[manager] = {
-                "fields": [],
-                "own_fields": [],
-                "methods": {
-                    "__enter__": (self_t, elem),
-                    "__exit__": (
-                        self_t
-                        + [
-                            {"name": ".ps_exc_type", "type": opt_str},
-                            {"name": ".ps_exc_value", "type": opt_exc},
-                            {"name": ".ps_exc_tb", "type": opt_str},
-                        ],
-                        _BOOL,
-                    ),
+            tset(
+                self.classes,
+                manager,
+                {
+                    "fields": [],
+                    "own_fields": [],
+                    "methods": {
+                        "__enter__": (self_t, elem),
+                        "__exit__": (
+                            self_t
+                            + [
+                                {"name": ".ps_exc_type", "type": opt_str},
+                                {"name": ".ps_exc_value", "type": opt_exc},
+                                {"name": ".ps_exc_tb", "type": opt_str},
+                            ],
+                            _BOOL,
+                        ),
+                    },
+                    "method_kind": {},
+                    "method_owner": {},
+                    "base": None,
+                    "coro": "contextmanager",
                 },
-                "method_kind": {},
-                "method_owner": {},
-                "base": None,
-                "coro": "contextmanager",
-            }
+            )
             self.known_classes.add(manager)
         self._coro_plans()[fn.name] = FramePlan(
             "async_generator" if async_gen else "coroutine" if coroutine else "generator",
@@ -621,7 +630,7 @@ class CoroMixin:
     def _coro_body_sig(self, name: str) -> tuple[list[dict[str, Any]], dict[str, Any]]:
         """Signature the body lowers under: a resumable body returns None."""
         plan = self._coro_plans().get(name)
-        self.__dict__["_coro_active"] = plan
+        tset(self.__dict__, "_coro_active", plan)
         params, ret = self.sigs[name]
         return (params, dict(_NONE)) if plan is not None else (params, ret)
 
@@ -661,7 +670,7 @@ class CoroMixin:
         params, _ = self._signature(plain, class_name, "method")
         from pyscriptc.lower._core import _has_typevar
 
-        if _has_typevar(elem) or any(_has_typevar(param["type"]) for param in params):
+        if _has_typevar(elem) or any(_has_typevar(tacc(param, "type")) for param in params):
             self.fail(fn, "PS2002", "a generic resumable is not lowered yet")
         prefix = "coro" if coroutine else "gen"
         frame = f"{prefix}.{class_name}.{fn.name}"
@@ -675,7 +684,7 @@ class CoroMixin:
                 "_ps_aclose": (self_t, frame_t),
                 **(
                     {"asend": (self_t + [{"name": ".ps_value", "type": send}], frame_t)}
-                    if send.get("kind") != "none"
+                    if tget(send, "kind") != "none"
                     else {}
                 ),
             }
@@ -691,20 +700,24 @@ class CoroMixin:
                 "throw": (self_t + [{"name": ".ps_code", "type": _INT}], elem),
                 **(
                     {"send": (self_t + [{"name": ".ps_value", "type": send}], elem)}
-                    if send.get("kind") != "none"
+                    if tget(send, "kind") != "none"
                     else {}
                 ),
             }
-        self.classes[frame] = {
-            "fields": [],
-            "own_fields": [],
-            "methods": method_sigs,
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-            "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
-            "coro_elem": copy.deepcopy(elem),
-        }
+        tset(
+            self.classes,
+            frame,
+            {
+                "fields": [],
+                "own_fields": [],
+                "methods": method_sigs,
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+                "coro": "async_generator" if async_gen else "coroutine" if coroutine else "generator",
+                "coro_elem": copy.deepcopy(elem),
+            },
+        )
         self.known_classes.add(frame)
         key = f"{class_name}.{fn.name}"
         manager = ""
@@ -714,37 +727,45 @@ class CoroMixin:
             outward = {"kind": "class", "name": manager}
             opt_str = self._opt_type({"kind": "str"}, fn)
             opt_exc = self._opt_type({"kind": "exc"}, fn)
-            self.classes[manager] = {
-                "fields": [],
-                "own_fields": [],
-                "methods": {
-                    "__enter__": (self_t, elem),
-                    "__exit__": (
-                        self_t
-                        + [
-                            {"name": ".ps_exc_type", "type": opt_str},
-                            {"name": ".ps_exc_value", "type": opt_exc},
-                            {"name": ".ps_exc_tb", "type": opt_str},
-                        ],
-                        _BOOL,
-                    ),
+            tset(
+                self.classes,
+                manager,
+                {
+                    "fields": [],
+                    "own_fields": [],
+                    "methods": {
+                        "__enter__": (self_t, elem),
+                        "__exit__": (
+                            self_t
+                            + [
+                                {"name": ".ps_exc_type", "type": opt_str},
+                                {"name": ".ps_exc_value", "type": opt_exc},
+                                {"name": ".ps_exc_tb", "type": opt_str},
+                            ],
+                            _BOOL,
+                        ),
+                    },
+                    "method_kind": {},
+                    "method_owner": {},
+                    "base": None,
+                    "coro": "contextmanager",
                 },
-                "method_kind": {},
-                "method_owner": {},
-                "base": None,
-                "coro": "contextmanager",
-            }
+            )
             self.known_classes.add(manager)
-        self._coro_plans()[key] = FramePlan(
-            "async_generator" if async_gen else "coroutine" if coroutine else "generator",
+        tset(
+            self._coro_plans(),
             key,
-            frame,
-            elem,
-            params,
-            "",
-            send,
-            manager,
-            ret,
+            FramePlan(
+                "async_generator" if async_gen else "coroutine" if coroutine else "generator",
+                key,
+                frame,
+                elem,
+                params,
+                "",
+                send,
+                manager,
+                ret,
+            ),
         )
         return params, outward
 
@@ -757,7 +778,7 @@ class CoroMixin:
         signature's frame type is replaced by None for the body.
         """
         plan = self._coro_plans().get(f"{class_name}.{method}")
-        self.__dict__["_coro_active"] = plan
+        tset(self.__dict__, "_coro_active", plan)
         return (params, dict(_NONE)) if plan is not None else (params, ret)
 
     def _coro_plan_lifted(self, fn: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
@@ -779,7 +800,7 @@ class CoroMixin:
             return False
         owner = self.function or ""
         key = f"{owner}.{fn.name}"
-        if key in self._coro_plans():
+        if thas(self._coro_plans(), key):
             return False
         elem, send, ret = self._coro_types(fn)
         shape = _shape_error(fn)
@@ -791,7 +812,7 @@ class CoroMixin:
         params, _ = self._signature(plain, None, "method")
         from pyscriptc.lower._core import _has_typevar
 
-        if _has_typevar(elem) or any(_has_typevar(param["type"]) for param in params):
+        if _has_typevar(elem) or any(_has_typevar(tacc(param, "type")) for param in params):
             self.fail(fn, "PS2002", "a generic resumable is not lowered yet")
         frame = f"gen.{key}"
         frame_t = {"kind": "class", "name": frame}
@@ -804,30 +825,38 @@ class CoroMixin:
             # exception code pending.
             "throw": (self_t + [{"name": ".ps_code", "type": _INT}], elem),
         }
-        if send.get("kind") != "none":
-            methods["send"] = (self_t + [{"name": ".ps_value", "type": send}], elem)
-        self.classes[frame] = {
-            "fields": [],
-            "own_fields": [],
-            "methods": methods,
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-            "coro": "generator",
-            "coro_elem": copy.deepcopy(elem),
-        }
-        self.known_classes.add(frame)
-        self._coro_plans()[key] = FramePlan(
-            "generator",
-            key,
+        if tget(send, "kind") != "none":
+            tset(methods, "send", (self_t + [{"name": ".ps_value", "type": send}], elem))
+        tset(
+            self.classes,
             frame,
-            elem,
-            params,
-            "",
-            send,
-            "",
-            ret,
-            True,
+            {
+                "fields": [],
+                "own_fields": [],
+                "methods": methods,
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+                "coro": "generator",
+                "coro_elem": copy.deepcopy(elem),
+            },
+        )
+        self.known_classes.add(frame)
+        tset(
+            self._coro_plans(),
+            key,
+            FramePlan(
+                "generator",
+                key,
+                frame,
+                elem,
+                params,
+                "",
+                send,
+                "",
+                ret,
+                True,
+            ),
         )
         return True
 
@@ -844,7 +873,7 @@ class CoroMixin:
         plan = self._coro_plans().get(key)
         if plan is None:
             return None
-        self.__dict__["_coro_active"] = plan
+        tset(self.__dict__, "_coro_active", plan)
         if self._coro_current() is None:
             return None
         return ([{"name": ".ps_env", "type": dict(_NONE)}, *params], dict(_NONE))
@@ -872,7 +901,7 @@ class CoroMixin:
         params, _ = self._signature(plain, None, "method")
         from pyscriptc.lower._core import _has_typevar
 
-        if _has_typevar(elem) or any(_has_typevar(param["type"]) for param in params):
+        if _has_typevar(elem) or any(_has_typevar(tacc(param, "type")) for param in params):
             self.fail(fn, "PS2002", "a generic resumable is not lowered yet")
         frame = f"gen.{fn.name}"
         frame_t = {"kind": "class", "name": frame}
@@ -885,18 +914,22 @@ class CoroMixin:
             # exception code pending.
             "throw": (self_t + [{"name": ".ps_code", "type": _INT}], elem),
         }
-        if send.get("kind") != "none":
-            methods["send"] = (self_t + [{"name": ".ps_value", "type": send}], elem)
-        self.classes[frame] = {
-            "fields": [],
-            "own_fields": [],
-            "methods": methods,
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-            "coro": "generator",
-            "coro_elem": copy.deepcopy(elem),
-        }
+        if tget(send, "kind") != "none":
+            tset(methods, "send", (self_t + [{"name": ".ps_value", "type": send}], elem))
+        tset(
+            self.classes,
+            frame,
+            {
+                "fields": [],
+                "own_fields": [],
+                "methods": methods,
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+                "coro": "generator",
+                "coro_elem": copy.deepcopy(elem),
+            },
+        )
         self.known_classes.add(frame)
         self._coro_plans()[fn.name] = FramePlan(
             "generator",
@@ -932,7 +965,7 @@ class CoroMixin:
         return False
 
     def _coro_current(self) -> FramePlan | None:
-        plan = self.__dict__.get("_coro_active")
+        plan = tget(self.__dict__, "_coro_active")
         if plan is None or self.function != plan.function:
             return None
         return plan
@@ -1055,7 +1088,7 @@ class CoroMixin:
                     # registration the emitter dies on the missing slot
                     # (issue #1800).
                     self.locals[target.id] = typ
-                if plan.send.get("kind") != "none":
+                if tget(plan.send, "kind") != "none":
                     # The recv temp holds the send type (`Generator[T, S, R]`
                     # sends S), so the target's own type has to accept it. A
                     # `Generator[T, None, None]` never delivers a value: the
@@ -1074,7 +1107,7 @@ class CoroMixin:
                     # body itself returns None.
                     want = plan.elem if plan.kind == "coroutine" else plan.ret
                     value = self._expr(stmt.value, want)
-                    self._expect(stmt.value, value["type"], want, "return")
+                    self._expect(stmt.value, tacc(value, "type"), want, "return")
                     call = _call_node({"kind": "builtin", "name": RETURN_MARKER}, [value], dict(_NONE), span)
                     return [_return_node(call, span)]
                 return [_return_node(_const(None, _NONE, span), span)]
@@ -1088,7 +1121,7 @@ class CoroMixin:
         # The temp is a frame local either way: with a send type it holds
         # what `send()` stored, with None it holds the None singleton
         # `next()` delivers.
-        self.locals[name] = send_t
+        tset(self.locals, name, send_t)
         return name
 
     def _coro_yield(
@@ -1100,21 +1133,21 @@ class CoroMixin:
             # The element type has to accept None: `Iterator[None]` is None
             # itself, an optional element boxes the None (tag false), and a
             # non-optional element keeps the fence.
-            if plan.elem.get("kind") == "none":
+            if tget(plan.elem, "kind") == "none":
                 value = _const(None, dict(_NONE), span)
-            elif plan.elem.get("optional"):
+            elif tget(plan.elem, "optional"):
                 value = self._opt_box(None, plan.elem, span)
             else:
                 self.fail(node, "PS2002", "a bare yield needs an Optional element type")
         else:
             value = self._expr(node.value, plan.elem)
-            self._expect(node, value["type"], plan.elem, "yield")
+            self._expect(node, tacc(value, "type"), plan.elem, "yield")
         call = _call_node({"kind": "builtin", "name": YIELD_MARKER}, [value], dict(_NONE), span)
         if recv is not None:
             # Dict-only marker keys: the typed call has no slot for them, so
             # they ride on the dict the boundary conversion produced.
-            call["recv"] = recv
-            call["recvType"] = dict(plan.send)
+            tset(call, "recv", recv)
+            tset(call, "recvType", dict(plan.send))
         return [_expr_node(call, span)]
 
     def _coro_yield_from(self, stmt: ast.Expr, node: ast.YieldFrom) -> list[dict[str, Any]]:
@@ -1133,13 +1166,13 @@ class CoroMixin:
     def _coro_await_type(self, node: ast.Await) -> dict[str, Any]:
         """The result type of `await <expr>`: the awaited coroutine's result."""
         value = self._expr(node.value)
-        kind = value["type"].get("kind")
-        if kind != "class" or not str(value["type"].get("name", "")).startswith("coro."):
+        kind = tget(tacc(value, "type"), "kind")
+        if kind != "class" or not str(tget(tacc(value, "type"), "name", "")).startswith("coro."):
             self.fail(node, "PS2002", "await takes a coroutine call, not another value")
-        plan = self._coro_plan_for_frame(value["type"]["name"])
+        plan = self._coro_plan_for_frame(tacc(tacc(value, "type"), "name"))
         if plan is not None:
             return plan.elem
-        aiter = self._aiter_protocol_elem(value["type"])
+        aiter = self._aiter_protocol_elem(tacc(value, "type"))
         if aiter is not None:
             return aiter
         self.fail(node, "PS2002", "await takes a coroutine call, not another value")
@@ -1152,12 +1185,12 @@ class CoroMixin:
         carries the element the consumer may read, and the pinned frame
         prefix makes the read sound for whichever frame crosses the boundary.
         """
-        if typ.get("kind") != "class":
+        if tget(typ, "kind") != "class":
             return None
-        info = self.classes.get(str(typ.get("name", "")))
-        if info is None or not info.get("aiter"):
+        info = self.classes.get(str(tget(typ, "name", "")))
+        if info is None or not tget(info, "aiter"):
             return None
-        return info.get("elem")
+        return tget(info, "elem")
 
     def _coro_plan_for_frame(self, frame: str) -> FramePlan | None:
         """The plan for a frame class: the local plan table first, then the
@@ -1178,12 +1211,12 @@ class CoroMixin:
         """
         for exports in self._export_table().values():
             item = exports.get(frame)
-            if item is None or item.get("kind") != "class":
+            if item is None or tget(item, "kind") != "class":
                 continue
-            info = item.get("info") or {}
-            if info.get("coro") != "coroutine" or info.get("coro_elem") is None:
+            info = tget(item, "info") or {}
+            if tget(info, "coro") != "coroutine" or tget(info, "coro_elem") is None:
                 continue
-            plan = FramePlan("coroutine", "", frame, info["coro_elem"])
+            plan = FramePlan("coroutine", "", frame, tacc(info, "coro_elem"))
             self._coro_plans()[f"@foreign.{frame}"] = plan
             return plan
         return None
@@ -1209,18 +1242,18 @@ class CoroMixin:
         assert plan is not None
         span = span_of(node, self.filename)
         child = self._expr(node.value)
-        child_t = child["type"]
-        if child_t.get("kind") == "class" and str(child_t.get("name", "")).startswith("coro."):
-            child_plan = self._coro_plan_for_frame(child_t["name"])
+        child_t = tacc(child, "type")
+        if tget(child_t, "kind") == "class" and str(tget(child_t, "name", "")).startswith("coro."):
+            child_plan = self._coro_plan_for_frame(tacc(child_t, "name"))
             child_elem = child_plan.elem if child_plan is not None else self._aiter_protocol_elem(child_t)
             if child_elem is None:
                 self.fail(node, "PS2002", "await takes a compiled coroutine call")
             # The child frame lives in a local: the parent's copy-out at the
             # suspension keeps it alive across the resume.
             slot = self._temp("aw")
-            self.locals[slot] = child_t
+            tset(self.locals, slot, child_t)
             result = _await_result_name(slot)
-            self.locals[result] = child_elem
+            tset(self.locals, result, child_elem)
             self.prelude.append(_assign(slot, child, span))
             marker = _call_node(
                 {"kind": "builtin", "name": AWAIT_MARKER}, [_name(slot, child_t, span)], dict(_NONE), span
@@ -1228,36 +1261,36 @@ class CoroMixin:
             self.prelude.append(_expr_node(marker, span))
             # The awaited value: the child's result field once it completes.
             return _name(result, child_elem, span)
-        if child_t.get("kind") == "class" and child_t.get("name") == TASK_CLASS:
+        if tget(child_t, "kind") == "class" and tget(child_t, "name") == TASK_CLASS:
             # `await task`: the awaited value is a task handle, not a frame.
             # The task keeps the result, so the await reads it out of the
             # task once the task completes.
             slot = self._temp("awt")
-            self.locals[slot] = child_t
+            tset(self.locals, slot, child_t)
             result = _await_result_name(slot)
-            self.locals[result] = child_t["elem"]
+            tset(self.locals, result, tacc(child_t, "elem"))
             self.prelude.append(_assign(slot, child, span))
             marker = _call_node(
                 {"kind": "builtin", "name": AWAIT_TASK_MARKER}, [_name(slot, child_t, span)], dict(_NONE), span
             )
             self.prelude.append(_expr_node(marker, span))
-            return _name(result, child_t["elem"], span)
-        if child.get("gather"):
+            return _name(result, tacc(child_t, "elem"), span)
+        if tget(child, "gather"):
             # `await asyncio.gather(c1, ...)`: the restlower already made a
             # task per coroutine. Re-pin them into the frame's own locals so
             # the copy-out keeps every operand across the suspension, then
             # expand the park-and-scan marker. The awaited value is the
             # list of the per-child results in argument order (issue #1812).
-            list_t = child["type"]
+            list_t = tacc(child, "type")
             slots: list[tuple[str, dict[str, Any]]] = []
-            for task in child["args"]:
-                task_t = task["type"]
+            for task in tacc(child, "args"):
+                task_t = tacc(task, "type")
                 slot = self._temp("awg")
-                self.locals[slot] = task_t
+                tset(self.locals, slot, task_t)
                 self.prelude.append(_assign(slot, task, span))
                 slots.append((slot, task_t))
             result = _await_result_name(slots[0][0])
-            self.locals[result] = list_t
+            tset(self.locals, result, list_t)
             marker = _call_node(
                 {"kind": "builtin", "name": GATHER_MARKER},
                 [_name(slot, task_t, span) for slot, task_t in slots],
@@ -1266,17 +1299,17 @@ class CoroMixin:
             )
             self.prelude.append(_expr_node(marker, span))
             return _name(result, list_t, span)
-        if child.get("wait_for"):
+        if tget(child, "wait_for"):
             # `await asyncio.wait_for(coro, delay)`: the call already made the
             # task; the await is the deadline suspension. The marker call
             # carries the task and the delay, and the awaited value is the
             # result the task produced.
-            task, delay = child["args"]
-            task_t = task["type"]
+            task, delay = tacc(child, "args")
+            task_t = tacc(task, "type")
             slot = self._temp("awf")
-            self.locals[slot] = task_t
+            tset(self.locals, slot, task_t)
             result = _await_result_name(slot)
-            self.locals[result] = task_t["elem"]
+            tset(self.locals, result, tacc(task_t, "elem"))
             self.prelude.append(_assign(slot, task, span))
             marker = _call_node(
                 {"kind": "builtin", "name": WAIT_FOR_MARKER},
@@ -1285,13 +1318,13 @@ class CoroMixin:
                 span,
             )
             self.prelude.append(_expr_node(marker, span))
-            return _name(result, task_t["elem"], span)
+            return _name(result, tacc(task_t, "elem"), span)
         if (
             isinstance(child, dict)
-            and child.get("kind") == "call"
-            and isinstance(child.get("callee"), dict)
-            and child["callee"].get("kind") == "builtin"
-            and child["callee"].get("name") == SLEEP_MARKER
+            and tget(child, "kind") == "call"
+            and isinstance(tget(child, "callee"), dict)
+            and tget(tacc(child, "callee"), "kind") == "builtin"
+            and tget(tacc(child, "callee"), "name") == SLEEP_MARKER
         ):
             # `await asyncio.sleep(...)`: the marker expands as its own
             # statement (the prelude placement), and the await's value is
@@ -1300,13 +1333,13 @@ class CoroMixin:
             # plain None, which is all CPython's sleep ever answers without
             # it. This also covers the awaited-but-assigned shape, where the
             # bare-statement marker detection never fires.
-            if child.get("sleep_result") is not None:
-                result_t = child["sleep_result"]
+            if tget(child, "sleep_result") is not None:
+                result_t = tacc(child, "sleep_result")
                 slot = self._temp("slr")
-                self.locals[slot] = result_t
+                tset(self.locals, slot, result_t)
                 # The key must land before `_expr_node` wraps the call: the
                 # wrap round-trips through the typed conversion, which copies.
-                child["sleep_slot"] = slot
+                tset(child, "sleep_slot", slot)
                 self.prelude.append(_expr_node(child, span))
                 return _name(slot, result_t, span)
             self.prelude.append(_expr_node(child, span))
@@ -1323,7 +1356,7 @@ class CoroMixin:
         resumables never enters the pass and returns unchanged.
         """
         plans = self._coro_plans()
-        self.__dict__["_coro_active"] = None
+        tset(self.__dict__, "_coro_active", None)
         if not plans:
             return module
         from pyscriptc.lower._coro_adapter import coro_module
@@ -1344,7 +1377,7 @@ def _module_functions(module: dict[str, Any]) -> list[dict[str, Any]]:
     """The function records a module carries. The module walk reads the
     record through this accessor instead of the raw dict key."""
 
-    functions: list[dict[str, Any]] = module["functions"]
+    functions: list[dict[str, Any]] = tacc(module, "functions")
     return functions
 
 
@@ -1352,7 +1385,7 @@ def _module_classes(module: dict[str, Any]) -> list[dict[str, Any]]:
     """The class records a module carries. The module walk reads the record
     through this accessor instead of the raw dict key."""
 
-    classes: list[dict[str, Any]] = module["classes"]
+    classes: list[dict[str, Any]] = tacc(module, "classes")
     return classes
 
 
@@ -1360,7 +1393,7 @@ def _module_fences(module: dict[str, Any]) -> list[dict[str, Any]]:
     """The fence records a module carries. The module walk reads the record
     through this accessor instead of the raw dict key."""
 
-    fences: list[dict[str, Any]] = module["fences"]
+    fences: list[dict[str, Any]] = tacc(module, "fences")
     return fences
 
 
@@ -1381,7 +1414,7 @@ def _record_name(record: dict[str, Any]) -> str:
     """The name a function, class or method record carries. A consumer
     reads the record through this accessor instead of the raw dict key."""
 
-    name: str = record["name"]
+    name: str = tacc(record, "name")
     return name
 
 
@@ -1389,7 +1422,7 @@ def _record_span(record: dict[str, Any]) -> dict[str, Any]:
     """The span a function, class or method record carries. A consumer
     reads the record through this accessor instead of the raw dict key."""
 
-    span: dict[str, Any] = record["span"]
+    span: dict[str, Any] = tacc(record, "span")
     return span
 
 
@@ -1397,7 +1430,7 @@ def _class_methods(cls: dict[str, Any]) -> list[dict[str, Any]]:
     """The method records a class record carries. The method walk reads the
     record through this accessor instead of the raw dict key."""
 
-    methods: list[dict[str, Any]] = cls["methods"]
+    methods: list[dict[str, Any]] = tacc(cls, "methods")
     return methods
 
 
@@ -1424,7 +1457,7 @@ def _node_kind(node: Any) -> str:
 
     if isinstance(node, IrNode):
         return node.kind
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -1435,9 +1468,9 @@ def _maybe_node_kind(node: Any) -> str | None:
 
     if isinstance(node, IrNode):
         return node.kind
-    if "kind" not in node:
+    if not thas(node, "kind"):
         return None
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -1447,7 +1480,7 @@ def _node_expr(node: Any) -> Any:
 
     if isinstance(node, IrNode):
         return node.expr
-    expr: dict[str, Any] = node["expr"]
+    expr: dict[str, Any] = tacc(node, "expr")
     return expr
 
 
@@ -1457,7 +1490,7 @@ def _node_callee(node: Any) -> Any:
 
     if isinstance(node, IrNode):
         return node.callee
-    callee: dict[str, Any] = node["callee"]
+    callee: dict[str, Any] = tacc(node, "callee")
     return callee
 
 
@@ -1469,7 +1502,7 @@ def _call_str(node: dict[str, Any], key: str, default: str = "") -> str:
     not a dict and takes the default."""
 
     if isinstance(node, dict):
-        return node.get(key, default)
+        return tget(node, key, default)
     return default
 
 
@@ -1481,8 +1514,8 @@ def _call_type(node: dict[str, Any], key: str) -> dict[str, Any]:
     spelling is safe."""
 
     if isinstance(node, dict):
-        if key in node:
-            typ: dict[str, Any] = node[key]
+        if thas(node, key):
+            typ: dict[str, Any] = tacc(node, key)
             if typ:
                 return typ
     return _NONE
@@ -1494,7 +1527,7 @@ def _callee_kind(callee: Any) -> str:
 
     if isinstance(callee, IrNode):
         return callee.kind
-    kind: str = callee["kind"]
+    kind: str = tacc(callee, "kind")
     return kind
 
 
@@ -1503,7 +1536,7 @@ def _callee_name(callee: Any) -> str:
 
     if isinstance(callee, IrNode):
         return callee.name
-    name: str = callee["name"]
+    name: str = tacc(callee, "name")
     return name
 
 
@@ -1512,7 +1545,7 @@ def _node_cond(node: Any) -> Any:
 
     if isinstance(node, IrNode):
         return node.cond
-    cond: dict[str, Any] = node["cond"]
+    cond: dict[str, Any] = tacc(node, "cond")
     return cond
 
 
@@ -1521,14 +1554,14 @@ def _node_value(node: Any) -> Any:
 
     if isinstance(node, IrNode):
         return node.value
-    return node.get("value")
+    return tget(node, "value")
 
 
 def _node_span(node: Any) -> dict[str, Any]:
     """The span a node carries, spelled as the dict the IR builders take.
     A typed node's `Span` record converts back; a dict passes through."""
 
-    span = node.span if isinstance(node, IrNode) else node.get("span")
+    span = node.span if isinstance(node, IrNode) else tget(node, "span")
     if isinstance(span, Span):
         return {
             "file": span.file,
@@ -1563,7 +1596,7 @@ def _node_then(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.then or []
-    then: list[dict[str, Any]] = node["then"]
+    then: list[dict[str, Any]] = tacc(node, "then")
     return then
 
 
@@ -1572,7 +1605,7 @@ def _node_else(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.else_ or []
-    else_body: list[dict[str, Any]] = node["else"]
+    else_body: list[dict[str, Any]] = tacc(node, "else")
     return else_body
 
 
@@ -1581,7 +1614,7 @@ def _node_body(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.body or []
-    body: list[dict[str, Any]] = node["body"]
+    body: list[dict[str, Any]] = tacc(node, "body")
     return body
 
 
@@ -1591,9 +1624,9 @@ def _node_orelse(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.orelse or []
-    if "orelse" not in node:
+    if not thas(node, "orelse"):
         return []
-    orelse: list[dict[str, Any]] = node["orelse"]
+    orelse: list[dict[str, Any]] = tacc(node, "orelse")
     return orelse
 
 
@@ -1603,9 +1636,9 @@ def _node_finalbody(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.finalbody or []
-    if "finalbody" not in node:
+    if not thas(node, "finalbody"):
         return []
-    finalbody: list[dict[str, Any]] = node["finalbody"]
+    finalbody: list[dict[str, Any]] = tacc(node, "finalbody")
     return finalbody
 
 
@@ -1614,7 +1647,7 @@ def _node_handlers(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.handlers or []
-    handlers: list[dict[str, Any]] = node["handlers"]
+    handlers: list[dict[str, Any]] = tacc(node, "handlers")
     return handlers
 
 
@@ -1624,9 +1657,9 @@ def _opt_node_handlers(node: Any) -> list[Any]:
 
     if isinstance(node, IrNode):
         return node.handlers or []
-    if "handlers" not in node:
+    if not thas(node, "handlers"):
         return []
-    handlers: list[dict[str, Any]] = node["handlers"]
+    handlers: list[dict[str, Any]] = tacc(node, "handlers")
     return handlers
 
 
@@ -1635,7 +1668,7 @@ def _handler_body(handler: Any) -> list[Any]:
 
     if isinstance(handler, Handler):
         return handler.body
-    body: list[dict[str, Any]] = handler["body"]
+    body: list[dict[str, Any]] = tacc(handler, "body")
     return body
 
 
@@ -1652,7 +1685,7 @@ def _nested_blocks(node: Any) -> list[list[Any]]:
                 blocks.append(block)
         return blocks
     for key in ("then", "else", "body", "orelse", "finalbody"):
-        block = node.get(key)
+        block = tget(node, key)
         if isinstance(block, list):
             blocks.append(block)
     return blocks
@@ -1679,8 +1712,8 @@ def lower_resumables(module: dict[str, Any], plans: dict[str, FramePlan]) -> dic
                 # never applies to a lifted nested generator).
                 fn.pop("boxed", None)
                 wrapper, frame, _forwarder = _Frame(fn, plan, _KINDS[plan.kind], plans).build()
-                wrapper["name"] = name
-                wrapper["env"] = fn.get("env", [])
+                tset(wrapper, "name", name)
+                tset(wrapper, "env", tget(fn, "env", []))
                 functions.append(wrapper)
                 classes.append(frame)
                 continue
@@ -1944,7 +1977,7 @@ class _GeneratorKind(_Kind):
         }
         next_m = {**resume, "name": "__next__", "returnType": frame.plan.elem}
         out = [iter_m, next_m, *self._throw_close(frame, resume, span)]
-        if frame.plan.send.get("kind") != "none":
+        if tget(frame.plan.send, "kind") != "none":
             # `send(v)`: store v into the frame, then resume. A value sent to
             # a generator that never ran is ignored (a documented divergence:
             # CPython raises TypeError, which this subset cannot express).
@@ -1971,7 +2004,7 @@ class _GeneratorKind(_Kind):
 
     def suspend(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
         out: dict[str, Any] = _return_node(value, span)
-        out["suspend"] = True
+        tset(out, "suspend", True)
         return [out]
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2050,7 +2083,7 @@ class _GeneratorKind(_Kind):
         # matches it. The `except` here spells the same name, so its code
         # must be the bare one for `ps_exc_isa` to take the reserved code to
         # its builtin parent (the isa walk the ps_rt.c reserved branch does).
-        genexit = _const(EXCEPTIONS["GeneratorExit"], _INT, span)
+        genexit = _const(tacc(EXCEPTIONS, "GeneratorExit"), _INT, span)
         ignored = ".ps_ignored"
         close_body = [
             _if(
@@ -2124,7 +2157,7 @@ class _CoroutineKind(_Kind):
 
     def suspend(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
         out: dict[str, Any] = _return_node(_const(PENDING, _INT, span), span)
-        out["suspend"] = True
+        tset(out, "suspend", True)
         return [out]
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2215,7 +2248,7 @@ class _AsyncGeneratorKind(_Kind):
             "span": span,
         }
         out = [{**resume, "name": "resume", "returnType": _INT}, aiter_m, anext_m, athrow_m]
-        if frame.plan.send.get("kind") != "none":
+        if tget(frame.plan.send, "kind") != "none":
             # `asend(v)`: store the value into `.ps_send` and answer the frame
             # itself — the awaitable, same shape as `__anext__`. The consumer's
             # await drives the resume, and the live yield point reads the value
@@ -2249,7 +2282,7 @@ class _AsyncGeneratorKind(_Kind):
             "returnType": frame.frame_t,
             "locals": [{"name": SELF, "type": frame.frame_t}],
             "body": [
-                frame.field_set(THROW, _const(EXCEPTIONS["GeneratorExit"], _INT, span), span),
+                frame.field_set(THROW, _const(tacc(EXCEPTIONS, "GeneratorExit"), _INT, span), span),
                 _return_node(this, span),
             ],
             "span": span,
@@ -2278,7 +2311,7 @@ class _AsyncGeneratorKind(_Kind):
         # this drive answers COMPLETE — the awaiting consumer's poll reads the
         # value as the awaited result of this `__anext__` round.
         out: dict[str, Any] = _return_node(_const(ROUND, _INT, span), span)
-        out["suspend"] = True
+        tset(out, "suspend", True)
         return [
             frame.field_set(RESULT, value, span),
             frame.field_set(YREADY, _const(1, _INT, span), span),
@@ -2288,7 +2321,7 @@ class _AsyncGeneratorKind(_Kind):
     def park(self, frame: _Frame, value: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
         # The await-park is the coroutine's: pending, the loop re-drives.
         out: dict[str, Any] = _return_node(_const(PENDING, _INT, span), span)
-        out["suspend"] = True
+        tset(out, "suspend", True)
         return [out]
 
     def finish(self, frame: _Frame, span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2319,15 +2352,15 @@ class _Frame:
         self.plan = plan
         self.kind = kind
         self.plans = plans or {}
-        self.span = fn["span"]
+        self.span = tacc(fn, "span")
         self.frame_t = {"kind": "class", "name": plan.frame}
         # The captured names (G3b, the lifted nested generator): the closure
         # env entries bind ahead of the body's own locals, and the frame
         # carries each one so the resume body reads it after the wrapper's
         # store.
-        self.captured = [dict(item) for item in (fn.get("env") or [])]
-        self.locals = [*self.captured, *[dict(local) for local in fn["locals"]]]
-        self.local_names = {local["name"] for local in self.locals}
+        self.captured = [dict(item) for item in (tget(fn, "env") or [])]
+        self.locals = [*self.captured, *[dict(local) for local in tacc(fn, "locals")]]
+        self.local_names = {tacc(local, "name") for local in self.locals}
         self.temps: list[dict[str, Any]] = []
         self.points = 0
         # True once a try with handlers was lowered: the frame then carries
@@ -2360,13 +2393,16 @@ class _Frame:
 
     def copy_out(self, span: dict[str, Any]) -> list[dict[str, Any]]:
         return [
-            _attr_set(self.self_name(span), local["name"], _name(local["name"], local["type"], span), span)
+            _attr_set(
+                self.self_name(span), tacc(local, "name"), _name(tacc(local, "name"), tacc(local, "type"), span), span
+            )
             for local in self.locals
         ]
 
     def copy_in(self, span: dict[str, Any]) -> list[dict[str, Any]]:
         return [
-            _assign(local["name"], self.field_get(local["name"], local["type"], span), span) for local in self.locals
+            _assign(tacc(local, "name"), self.field_get(tacc(local, "name"), tacc(local, "type"), span), span)
+            for local in self.locals
         ]
 
     # build
@@ -2394,7 +2430,7 @@ class _Frame:
         code = self.temp("throwedge", _INT)
         state = self.field_get(STATE, _INT, span)
         raise_node = _raise_node("Exception", span)
-        raise_node["codeExpr"] = _name(code, _INT, span)
+        tset(raise_node, "codeExpr", _name(code, _INT, span))
         return [
             _assign(code, self.field_get(THROW, _INT, span), span),
             _if(
@@ -2436,11 +2472,7 @@ class _Frame:
             _assign(hit, call, span),
             _if(
                 _compare("!=", _name(hit, _INT, span), _const(0, _INT, span), span),
-                [
-                    node_to_dict(
-                        _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
-                    )
-                ],
+                [_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)],
                 [],
                 span,
             ),
@@ -2461,7 +2493,7 @@ class _Frame:
         read = _assign(code, self.field_get(THROW, _INT, span), span)
         cleared = self.field_set(THROW, _const(0, _INT, span), span)
         raise_node = _raise_node("Exception", span)
-        raise_node["codeExpr"] = _name(code, _INT, span)
+        tset(raise_node, "codeExpr", _name(code, _INT, span))
         return [
             read,
             _if(
@@ -2473,10 +2505,10 @@ class _Frame:
         ]
 
     def build(self) -> tuple[dict[str, Any], dict[str, Any]]:
-        if self.fn.get("boxed"):
+        if tget(self.fn, "boxed"):
             raise CoroError("a resumable whose locals an island plan owns is not lowered yet", self.span)
         span = self.span
-        body = self._block(self.fn["body"])
+        body = self._block(tacc(self.fn, "body"))
         prologue = [
             _assign(RESUME, self.field_get(STATE, _INT, span), span),
             *self._prologue_throw_edge(span),
@@ -2522,13 +2554,13 @@ class _Frame:
             # result, so the next round's first poll drives on.
             fields.append({"name": THROW, "type": _INT})
             fields.append({"name": YREADY, "type": _INT})
-        if self.plan.kind == "generator" and self.plan.ret.get("kind") != "none":
+        if self.plan.kind == "generator" and tget(self.plan.ret, "kind") != "none":
             # The value a `return v` in the generator carries (CPython's
             # StopIteration.value). Only frames whose annotation spells a
             # return type carry the field, so layouts that never return a
             # value stay byte-identical.
             fields.append({"name": STOP, "type": self.plan.ret})
-        if self.plan.send.get("kind") != "none":
+        if tget(self.plan.send, "kind") != "none":
             # The value a `send()` delivers into the generator.
             fields.append({"name": SEND, "type": self.plan.send})
         if self.exc_used:
@@ -2586,11 +2618,15 @@ class _Frame:
             # in as a plain argument. Each captured name and each parameter
             # stores into the frame; the resume body reads them there.
             for item in self.captured:
-                body.append(_attr_set(target, item["name"], _name(item["name"], item["type"], span), span))
-        for param in self.fn["params"]:
-            if param["name"] == ".ps_env":
+                body.append(
+                    _attr_set(target, tacc(item, "name"), _name(tacc(item, "name"), tacc(item, "type"), span), span)
+                )
+        for param in tacc(self.fn, "params"):
+            if tacc(param, "name") == ".ps_env":
                 continue
-            body.append(_attr_set(target, param["name"], _name(param["name"], param["type"], span), span))
+            body.append(
+                _attr_set(target, tacc(param, "name"), _name(tacc(param, "name"), tacc(param, "type"), span), span)
+            )
         if self.plan.kind in {"coroutine", "async_generator"}:
             # The run loop reaches the resume body through this cell
             # (ps_loop.c reads field 1).
@@ -2598,11 +2634,11 @@ class _Frame:
                 _attr_set(
                     target,
                     TASK,
-                    node_to_dict(_ir.closure(f"{self.plan.frame}.resume", [], _mk_type(_RESUME_FUNC), _mk_span(span))),
+                    _ir.closure(f"{self.plan.frame}.resume", [], _mk_type(_RESUME_FUNC), _mk_span(span)),
                     span,
                 )
             )
-        if self.plan.send.get("kind") != "none":
+        if tget(self.plan.send, "kind") != "none":
             # `.ps_send` is the one field read before any write by design: a
             # frame no `send()` ever touched must still answer the none
             # representation at the yield expression, and calloc-zeroed
@@ -2622,20 +2658,24 @@ class _Frame:
             body.append(_assign(mslot, made, span))
             body.append(_attr_set(mtarget, GEN, target, span))
             body.append(_return_node(mtarget, span))
-            params_locals = [{"name": p["name"], "type": p["type"]} for p in self.fn["params"]]
+            params_locals = [{"name": tacc(p, "name"), "type": tacc(p, "type")} for p in tacc(self.fn, "params")]
             return {
-                "name": self.fn["name"],
-                "params": self.fn["params"],
+                "name": tacc(self.fn, "name"),
+                "params": tacc(self.fn, "params"),
                 "returnType": out_t,
                 "locals": [*params_locals, {"name": slot, "type": self.frame_t}, {"name": mslot, "type": out_t}],
                 "body": body,
                 "span": span,
             }
         body.append(_return_node(target, span))
-        params_locals = [{"name": p["name"], "type": p["type"]} for p in self.fn["params"] if p["name"] != ".ps_env"]
+        params_locals = [
+            {"name": tacc(p, "name"), "type": tacc(p, "type")}
+            for p in tacc(self.fn, "params")
+            if tacc(p, "name") != ".ps_env"
+        ]
         return {
-            "name": self.fn["name"],
-            "params": [p for p in self.fn["params"] if p["name"] != ".ps_env"],
+            "name": tacc(self.fn, "name"),
+            "params": [p for p in tacc(self.fn, "params") if tacc(p, "name") != ".ps_env"],
             "returnType": self.frame_t,
             "locals": [*params_locals, {"name": slot, "type": self.frame_t}],
             "body": body,
@@ -2700,7 +2740,7 @@ class _Frame:
             if isinstance(expr, IrNode):
                 args = expr.args or []
             elif isinstance(expr, dict):
-                args = expr.get("args") or []
+                args = tget(expr, "args") or []
             else:
                 args = []
             # The five operand expansions all read the marker's first
@@ -2711,13 +2751,13 @@ class _Frame:
             operand = args[0] if args else None
             operand_t: dict[str, Any] = _NONE
             if isinstance(operand, IrNode):
-                ref["id"] = operand.id
+                tset(ref, "id", operand.id)
                 operand_t = node_to_dict(operand.type)
             elif isinstance(operand, dict):
-                ref["id"] = operand.get("id") or ""
-                operand_t = operand.get("type")
+                tset(ref, "id", tget(operand, "id") or "")
+                operand_t = tget(operand, "type")
             if operand_t:
-                ref["type"] = operand_t
+                tset(ref, "type", operand_t)
             if _is_marker(stmt, SLEEP_MARKER):
                 return self._sleep(args, span, expr)
             if _is_marker(stmt, AWAIT_TASK_MARKER):
@@ -2763,11 +2803,11 @@ class _Frame:
                     arrive.append(
                         _assign(
                             recv,
-                            _const(None, typ, span) if typ.get("kind") == "none" else self.field_get(SEND, typ, span),
+                            _const(None, typ, span) if tget(typ, "kind") == "none" else self.field_get(SEND, typ, span),
                             span,
                         )
                     )
-                    if typ.get("kind") != "none":
+                    if tget(typ, "kind") != "none":
                         # The delivery is once (issue #1760): CPython's `next()`
                         # is `send(None)`, so a round no `send()` wrote must read
                         # the none representation, not the last sent value. The
@@ -2824,7 +2864,7 @@ class _Frame:
             # `_try` and the try re-entry helpers still walk dict IR, so the
             # node converts back at this seam like the marker expansions.
             node = stmt if isinstance(stmt, dict) else node_to_dict(stmt)
-            return self._try(node, node["span"])
+            return self._try(node, tacc(node, "span"))
         raise CoroError("a suspension inside try or with is not lowered yet", span)
 
     # --- try ----------------------------------------------------------------
@@ -2856,23 +2896,23 @@ class _Frame:
         (`.ps_exc`), and the resume restores it, so a bare `raise` after the
         resume re-raises the exception the handler caught.
         """
-        handlers = stmt.get("handlers") or []
+        handlers = tget(stmt, "handlers") or []
         # The body owns the ids from here to the end of its own block.
         body_lo = self.points + 1
-        body = self._block(stmt["body"])
+        body = self._block(tacc(stmt, "body"))
         body_hi = self.points
         # The handler ranges follow the body's, in source order.
         handler_ranges: list[tuple[int, int]] = []
         handler_bodies: list[list[dict[str, Any]]] = []
         for handler in handlers:
             lo = self.points + 1
-            handler_bodies.append(self._block(handler["body"]))
+            handler_bodies.append(self._block(tacc(handler, "body")))
             handler_ranges.append((lo, self.points))
         else_lo = self.points + 1
-        orelse = self._block(stmt.get("orelse") or [])
+        orelse = self._block(tget(stmt, "orelse") or [])
         else_hi = self.points
         fin_lo = self.points + 1
-        finalbody = self._block(stmt.get("finalbody") or [])
+        finalbody = self._block(tget(stmt, "finalbody") or [])
         fin_hi = self.points
         # The last id a handler owns: a resume past it belongs to the `else`
         # or the `finally`.
@@ -2880,7 +2920,9 @@ class _Frame:
 
         # A handler that can suspend needs the frame to keep the exception it
         # caught, so the resume can re-raise it.
-        suspending_handler = any(_suspends(stmt, self.kind.marker) for handler in handlers for stmt in handler["body"])
+        suspending_handler = any(
+            _suspends(stmt, self.kind.marker) for handler in handlers for stmt in tacc(handler, "body")
+        )
         if suspending_handler:
             self.exc_used = True
 
@@ -2939,13 +2981,13 @@ class _Frame:
             "handlers": new_handlers,
             "span": span,
         }
-        if stmt.get("orelse"):
-            new_try["orelse"] = self._guard_part(span, orelse, else_lo, else_hi, handlers)
-        if stmt.get("finalbody"):
-            new_try["finalbody"] = self._guard_part(span, finalbody, fin_lo, fin_hi, handlers)
+        if tget(stmt, "orelse"):
+            tset(new_try, "orelse", self._guard_part(span, orelse, else_lo, else_hi, handlers))
+        if tget(stmt, "finalbody"):
+            tset(new_try, "finalbody", self._guard_part(span, finalbody, fin_lo, fin_hi, handlers))
         for flag in ("brk", "cont"):
-            if stmt.get(flag) is not None:
-                new_try[flag] = stmt[flag]
+            if tget(stmt, flag) is not None:
+                tset(new_try, flag, tacc(stmt, flag))
         return [new_try]
 
     def _guard_part(
@@ -3018,11 +3060,13 @@ class _Frame:
         setjmp catches it, and the callsite dispatches to the same handler.
         """
         slot = self._exc_slot()
-        reraised = node_to_dict(_ir.raise_stmt("Exception", _mk_span(span), -1, None, True, slot))
+        reraised = _ir.raise_stmt("Exception", _mk_span(span), -1, None, True, slot)
         # The re-raise dict spells no message key (the bare-raise convention
-        # `lower/_stmt_b._raise_node` documents), so the explicit null the
-        # serializer adds comes back off.
-        reraised.pop("message", None)
+        # `lower/_stmt_b._raise_node` documents); the typed node carries
+        # message=None as that same state natively, so only a dict spelling
+        # needs the explicit null back off.
+        if isinstance(reraised, dict):
+            reraised.pop("message", None)
         return [
             _assign(slot, self.field_get(EXC, _EXC, span), span),
             reraised,
@@ -3054,9 +3098,9 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        child_t = ref["type"]
-        child_frame = child_t["name"]
+        slot = tacc(ref, "id")
+        child_t = tacc(ref, "type")
+        child_frame = tacc(child_t, "name")
         result = _await_result_name(slot)
         done = self.temp("awd", _BOOL)
         failed = self.temp("awf", _BOOL)
@@ -3176,11 +3220,11 @@ class _Frame:
         the element the annotation names is exactly what the result field
         holds."""
         try:
-            return self._await_result_type(str(child_t.get("name", "")))
+            return self._await_result_type(str(tget(child_t, "name", "")))
         except CoroError:
             pass
-        if str(child_t.get("name", "")).startswith(("coro.aiter.", "coro.agen.")):
-            return child_t.get("elem")
+        if str(tget(child_t, "name", "")).startswith(("coro.aiter.", "coro.agen.")):
+            return tget(child_t, "elem")
         return None
 
     def _await_task(self, ref: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
@@ -3199,10 +3243,10 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        task_t = ref["type"]
+        slot = tacc(ref, "id")
+        task_t = tacc(ref, "type")
         result = _await_result_name(slot)
-        elem = task_t["elem"]
+        elem = tacc(task_t, "elem")
         failed = self.temp("awtf", _BOOL)
         status = self.temp("awts", _INT)
         park = _call_node(
@@ -3245,15 +3289,11 @@ class _Frame:
         # instead of producing a result.
         cancelled = _if(
             _compare("==", _name(status, _INT, span), _const(CANCELLED, _INT, span), span),
-            [
-                node_to_dict(
-                    _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
-                )
-            ],
+            [_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)],
             [],
             span,
         )
-        result_set = [_assign(result, read, span)] if elem.get("kind") != "none" else []
+        result_set = [_assign(result, read, span)] if tget(elem, "kind") != "none" else []
         return [
             _if(self.fresh(span), leave, arrive, span),
             cancelled,
@@ -3271,11 +3311,11 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        task_t = ref["type"]
+        slot = tacc(ref, "id")
+        task_t = tacc(ref, "type")
         delay = args[1]
         result = _await_result_name(slot)
-        elem = task_t["elem"]
+        elem = tacc(task_t, "elem")
         park = _call_node(
             {"kind": "module", "module": "asyncio", "name": "task_wait_for"},
             [_name(slot, task_t, span), delay, self.self_name(span)],
@@ -3315,12 +3355,12 @@ class _Frame:
             *self._cancel_at_point(span),
             _if(
                 _compare("==", outcome, _const(1, _INT, span), span),
-                [node_to_dict(_ir.raise_stmt("TimeoutError", _mk_span(span), -1, None))],
+                [_ir.raise_stmt("TimeoutError", _mk_span(span), -1, None)],
                 [],
                 span,
             ),
         ]
-        result_set = [_assign(result, read, span)] if elem.get("kind") != "none" else []
+        result_set = [_assign(result, read, span)] if tget(elem, "kind") != "none" else []
         return [
             _if(self.fresh(span), leave, arrive, span),
             *result_set,
@@ -3345,9 +3385,9 @@ class _Frame:
             if isinstance(operand, IrNode):
                 operands.append((operand.id, node_to_dict(operand.type)))
             elif isinstance(operand, dict):
-                operands.append((operand.get("id") or "", operand.get("type")))
+                operands.append((tget(operand, "id") or "", tget(operand, "type")))
         assert operands
-        elem = operands[0][1]["elem"]
+        elem = tacc(operands[0][1], "elem")
         result = _await_result_name(operands[0][0])
         status = self.temp("gths", _INT)
 
@@ -3408,11 +3448,7 @@ class _Frame:
             _if(_compare("==", _name(status, _INT, span), _const(FAILED, _INT, span), span), [failure], [], span),
             _if(
                 _compare("==", _name(status, _INT, span), _const(CANCELLED, _INT, span), span),
-                [
-                    node_to_dict(
-                        _ir.raise_stmt("CancelledError", _mk_span(span), RESERVED_EXCEPTIONS["CancelledError"], None)
-                    )
-                ],
+                [_ir.raise_stmt("CancelledError", _mk_span(span), tacc(RESERVED_EXCEPTIONS, "CancelledError"), None)],
                 [],
                 span,
             ),
@@ -3432,7 +3468,7 @@ class _Frame:
         # Every child completed: the answer is the list of the results in
         # argument order, each read out of its task the way `await task`
         # reads one.
-        if elem.get("kind") == "none":
+        if tget(elem, "kind") == "none":
             reads = [_const(None, dict(_NONE), span) for _slot, _t in operands]
         else:
             reads = [
@@ -3445,12 +3481,10 @@ class _Frame:
                 )
                 for slot, task_t in operands
             ]
-        display = node_to_dict(
-            _ir.list_lit(
-                [dict_to_node(read) if isinstance(read, dict) else read for read in reads],
-                _ir.t_list(dict_to_type(elem)),
-                _mk_span(span),
-            )
+        display = _ir.list_lit(
+            [dict_to_node(read) if isinstance(read, dict) else read for read in reads],
+            _ir.t_list(dict_to_type(elem)),
+            _mk_span(span),
         )
         return [
             _if(self.fresh(span), leave, arrive, span),
@@ -3488,9 +3522,9 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        prim_t = ref["type"]
-        op = extras["prim_op"]
+        slot = tacc(ref, "id")
+        prim_t = tacc(ref, "type")
+        op = tacc(extras, "prim_op")
         symbol = _PRIM_SYMBOLS.get(op)
         if symbol is None:
             raise CoroError(f"the asyncio primitive operation {op} is not lowered", span)
@@ -3535,8 +3569,8 @@ class _Frame:
         if op == "queue_get":
             # The queue's element rides out of the record's `taken` slot: the
             # take put it there, and the frame reads it in the same resume.
-            elem = extras["prim_elem"]
-            if elem.get("kind") != "none":
+            elem = tacc(extras, "prim_elem")
+            if tget(elem, "kind") != "none":
                 read = _call_node(
                     {"kind": "module", "module": "asyncio", "name": "queue_taken"},
                     [_name(slot, prim_t, span)],
@@ -3557,9 +3591,9 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        call_t = ref["type"]
-        elem = extras["thread_elem"]
+        slot = tacc(ref, "id")
+        call_t = tacc(ref, "type")
+        elem = tacc(extras, "thread_elem")
         park = _call_node(
             {"kind": "module", "module": "asyncio", "name": "to_thread_park"},
             [_name(slot, call_t, span)],
@@ -3587,7 +3621,7 @@ class _Frame:
         ]
         arrive = [_assign(RESUME, _const(0, _INT, span), span), *self._cancel_at_point(span)]
         out: list[dict[str, Any]] = [_if(self.fresh(span), leave, arrive, span)]
-        if elem.get("kind") != "none":
+        if tget(elem, "kind") != "none":
             read = _call_node(
                 {"kind": "module", "module": "asyncio", "name": "to_thread_result"},
                 [_name(slot, call_t, span)],
@@ -3608,8 +3642,8 @@ class _Frame:
         """
         self.points += 1
         point = self.points
-        slot = ref["id"]
-        proc_t = ref["type"]
+        slot = tacc(ref, "id")
+        proc_t = tacc(ref, "type")
         park = _call_node(
             {"kind": "module", "module": "asyncio", "name": "proc_wait"},
             [_name(slot, proc_t, span)],
@@ -3694,7 +3728,7 @@ class _Frame:
                 # its `result` field, a generator in its `stop` field — and
                 # completes. Wrapped in an always-true if so the caller
                 # keeps a single statement per input.
-                result = value.args[0] if isinstance(value, IrNode) else value["args"][0]
+                result = value.args[0] if isinstance(value, IrNode) else tacc(value, "args")[0]
                 # A None-typed result stays out of the frame: the field holds
                 # the singleton, so the store is a no-op at the ABI and the
                 # const has no runtime value to emit.
@@ -3714,19 +3748,17 @@ class _Frame:
             if isinstance(stmt, dict):
                 return {**stmt, "then": then, "else": other}
             else_ = None if stmt.else_ is None else [dict_to_node(s) for s in other]
-            return node_to_dict(
-                _ir.if_stmt(
-                    stmt.cond,
-                    [dict_to_node(s) for s in then],
-                    else_,
-                    _mk_span(span),
-                )
+            return _ir.if_stmt(
+                stmt.cond,
+                [dict_to_node(s) for s in then],
+                else_,
+                _mk_span(span),
             )
         if kind == "while":
             body = [self._plain(s) for s in _node_body(stmt)]
             if isinstance(stmt, dict):
                 return {**stmt, "body": body}
-            return node_to_dict(_ir.while_stmt(stmt.cond, [dict_to_node(s) for s in body], _mk_span(span)))
+            return _ir.while_stmt(stmt.cond, [dict_to_node(s) for s in body], _mk_span(span))
         if kind == "try" and _contains_kind(stmt, "return"):
             raise CoroError("return inside try or with in a resumable is not lowered yet", span)
         return node_to_dict(stmt) if isinstance(stmt, IrNode) else stmt
@@ -3779,9 +3811,9 @@ def _is_return_marker(value: Any) -> bool:
 def _const_type_kind(expr: Any) -> str | None:
     """The type kind of a marker argument, typed node or whole dict."""
     if isinstance(expr, dict):
-        typ = expr.get("type")
+        typ = tget(expr, "type")
         if isinstance(typ, dict):
-            return typ.get("kind")
+            return tget(typ, "kind")
         return None
     typ = getattr(expr, "type", None)
     kind = getattr(typ, "kind", None)
@@ -3817,14 +3849,14 @@ def _mk_type(typ: dict[str, Any]) -> Any:
 
 
 def _name(name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.name_expr(name, _mk_type(typ), _mk_span(span)))
+    return _ir.name_expr(name, _mk_type(typ), _mk_span(span))
 
 
 def _const(value: Any, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """The const node one dict-IR const spells (same payload rules as the
     lowerer's `_const_node`: bool as true/false, none as the empty str,
     int as its decimal str, any under the unresolved slot's str spelling)."""
-    kind = typ["kind"]
+    kind = tacc(typ, "kind")
     if kind == "bool":
         ptag, svalue = _ir.P_BOOL, "true" if value else "false"
     elif kind == "none":
@@ -3837,27 +3869,27 @@ def _const(value: Any, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, A
         ptag, svalue = _ir.P_STR, "" if value is None else str(value)
     else:
         ptag, svalue = _ir.P_STR, value
-    return node_to_dict(_ir.const_node(ptag, svalue, _mk_type(typ), _mk_span(span)))
+    return _ir.const_node(ptag, svalue, _mk_type(typ), _mk_span(span))
 
 
 def _const_str(value: str, span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span)))
+    return _ir.const_node(_ir.P_STR, value, _ir.t_leaf("str"), _mk_span(span))
 
 
 def _assign(target: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.assign(target, dict_to_node(value), _mk_span(span)))
+    return _ir.assign(target, dict_to_node(value), _mk_span(span))
 
 
 def _compare(op: str, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.compare(op, dict_to_node(left), dict_to_node(right), _ir.t_leaf("bool"), _mk_span(span)))
+    return _ir.compare(op, dict_to_node(left), dict_to_node(right), _ir.t_leaf("bool"), _mk_span(span))
 
 
 def _attr_expr(value: dict[str, Any], name: str, typ: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span)))
+    return _ir.attr(name, _mk_type(typ), dict_to_node(value), _mk_span(span))
 
 
 def _attr_set(target: dict[str, Any], name: str, value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
-    return node_to_dict(_ir.setattr_stmt(dict_to_node(target), name, dict_to_node(value), _mk_span(span)))
+    return _ir.setattr_stmt(dict_to_node(target), name, dict_to_node(value), _mk_span(span))
 
 
 def _await_result_name(slot: str) -> str:
@@ -3873,16 +3905,14 @@ def _await_result_name(slot: str) -> str:
 def _if(
     cond: dict[str, Any], then: list[dict[str, Any]], other: list[dict[str, Any]], span: dict[str, Any]
 ) -> dict[str, Any]:
-    out = node_to_dict(
-        _ir.if_stmt(
-            dict_to_node(cond),
-            [dict_to_node(item) for item in then],
-            [dict_to_node(item) for item in other],
-            _mk_span(span),
-        )
+    out = _ir.if_stmt(
+        dict_to_node(cond),
+        [dict_to_node(item) for item in then],
+        [dict_to_node(item) for item in other],
+        _mk_span(span),
     )
-    _restamp(out.get("then") or [], then)
-    _restamp(out.get("else") or [], other)
+    _restamp(tget(out, "then") or [], then)
+    _restamp(tget(out, "else") or [], other)
     return out
 
 
@@ -3896,16 +3926,18 @@ def _restamp(out: Any, orig: Any) -> None:
     (2026-11-07) is to omit the extra keys from the typed nodes: no schema
     change, no new key on `_irnode` or `tirserde`.
     """
+    out_is_node = isinstance(out, dict) or hasattr(out, "__dataclass_fields__")
+    orig_is_node = isinstance(orig, dict) or hasattr(orig, "__dataclass_fields__")
     if isinstance(out, list) and isinstance(orig, list):
         for item, orig_item in zip(out, orig, strict=True):
             _restamp(item, orig_item)
-    elif isinstance(out, dict) and isinstance(orig, dict):
+    elif out_is_node and orig_is_node:
         for key in ("suspend", "recv", "recvType", "codeExpr", "sleep_slot", "sleep_result"):
-            if key in orig and key not in out:
-                out[key] = orig[key]
-        for key, value in out.items():
-            if key in orig:
-                _restamp(value, orig[key])
+            if thas(orig, key) and not thas(out, key):
+                tset(out, key, tacc(orig, key))
+        for key, value in titems(out):
+            if thas(orig, key):
+                _restamp(value, tacc(orig, key))
 
 
 # The statement-level builders the mixin markers, the manager class and the
@@ -3923,32 +3955,30 @@ def _call_node(
     symbol: str = "",
 ) -> dict[str, Any]:
     """A `call` node built typed; `symbol` spells the runtime-symbol key."""
-    return node_to_dict(
-        _ir.call(
-            dict_to_node(callee),
-            [dict_to_node(arg) for arg in args],
-            _mk_type(typ),
-            _mk_span(span),
-            symbol,
-            "",
-            -1,
-        )
+    return _ir.call(
+        dict_to_node(callee),
+        [dict_to_node(arg) for arg in args],
+        _mk_type(typ),
+        _mk_span(span),
+        symbol,
+        "",
+        -1,
     )
 
 
 def _expr_node(expr: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """An `expr` statement wrapping one expression node."""
-    return node_to_dict(_ir.expr_stmt(dict_to_node(expr), _mk_span(span)))
+    return _ir.expr_stmt(dict_to_node(expr), _mk_span(span))
 
 
 def _return_node(value: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
     """A `return` statement carrying one expression node."""
-    return node_to_dict(_ir.return_stmt(dict_to_node(value), _mk_span(span)))
+    return _ir.return_stmt(dict_to_node(value), _mk_span(span))
 
 
 def _raise_node(exc: str, span: dict[str, Any], message: dict[str, Any] | None = None) -> dict[str, Any]:
     """A `raise` statement; `message` None spells the explicit null key."""
-    return node_to_dict(_ir.raise_stmt(exc, _mk_span(span), -1, dict_to_node(message)))
+    return _ir.raise_stmt(exc, _mk_span(span), -1, dict_to_node(message))
 
 
 def _raise_code_node(code: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
@@ -3962,7 +3992,7 @@ def _raise_code_node(code: dict[str, Any], span: dict[str, Any]) -> dict[str, An
     `emit_raise` reads it.
     """
     out = _raise_node("Exception", span)
-    out["codeExpr"] = code
+    tset(out, "codeExpr", code)
     return out
 
 
@@ -3974,12 +4004,10 @@ def _try_node(
     finalbody: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """A `try` statement; handler records stay the dict `{"exc", "body"}` shape."""
-    return node_to_dict(
-        _ir.try_stmt(
-            [dict_to_node(item) for item in body],
-            [dict_to_node(item) for item in handlers],
-            _mk_span(span),
-            None if orelse is None else [dict_to_node(item) for item in orelse],
-            None if finalbody is None else [dict_to_node(item) for item in finalbody],
-        )
+    return _ir.try_stmt(
+        [dict_to_node(item) for item in body],
+        [dict_to_node(item) for item in handlers],
+        _mk_span(span),
+        None if orelse is None else [dict_to_node(item) for item in orelse],
+        None if finalbody is None else [dict_to_node(item) for item in finalbody],
     )

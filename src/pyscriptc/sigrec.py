@@ -34,6 +34,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from pyscriptc.tacc import tget, tset
+
 # T flag bits. The dict IR carries one bool per row (`set`); the record
 # carries them as one int word because the lowered subset refuses bool
 # fields.
@@ -148,9 +150,9 @@ def type_to_dict(typ: T) -> dict[str, object]:
     if typ.kind == "list":
         row: dict[str, object] = {"kind": "list", "elem": type_to_dict(typ.elem)}
         if typ.flags & T_SET:
-            row["set"] = True
+            tset(row, "set", True)
         if typ.flags & T_VARTUPLE:
-            row["vartuple"] = True
+            tset(row, "vartuple", True)
         return row
     if typ.kind == "buffer":
         return {"kind": "buffer", "elem": type_to_dict(typ.elem)}
@@ -179,13 +181,13 @@ def sig_to_dict(row: Sig) -> dict[str, object]:
         "return": type_to_dict(row.ret),
     }
     if row.symbol is not None:
-        out["symbol"] = row.symbol
-        out["llvm"] = "double" if row.ret.kind == "float" else "i64"
+        tset(out, "symbol", row.symbol)
+        tset(out, "llvm", "double" if row.ret.kind == "float" else "i64")
     if row.min >= 0:
-        out["min"] = row.min
-        out["defaults"] = list(row.defaults)
+        tset(out, "min", row.min)
+        tset(out, "defaults", list(row.defaults))
     if row.names is not None:
-        out["names"] = list(row.names)
+        tset(out, "names", list(row.names))
     return out
 
 
@@ -195,7 +197,7 @@ def sig_for(row: Sig) -> dict[str, object]:
     The lowering re-reads the same row many times per compile; one dict per
     row keeps the read cost where it was before the records existed.
     """
-    cached = row.__dict__.get("_dict")
+    cached = tget(row.__dict__, "_dict")
     if cached is None:
         cached = sig_to_dict(row)
         object.__setattr__(row, "_dict", cached)

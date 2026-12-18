@@ -34,6 +34,7 @@ from pyscriptc.restlower._shared import (
     _type_kind,
     _type_name,
 )
+from pyscriptc.tacc import tacc, tget, tmerge, tset
 
 
 def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[str, Any]:
@@ -80,11 +81,11 @@ def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[st
         arg_type = _node_type(arg)
     if _type_kind(arg_type) in {"str", "bytes"}:
         arg, arg_type = _sorted_list_input(lo, node, arg, span)
-    elem_ok = _type_kind(arg_type["elem"]) in _SORT_ELEM if _type_kind(arg_type) == "list" else False
+    elem_ok = _type_kind(tacc(arg_type, "elem")) in _SORT_ELEM if _type_kind(arg_type) == "list" else False
     if _type_kind(arg_type) != "list" or (key is None and not elem_ok):
         lo.fail(node, "PS2003", f"{name} takes a list of int, float, str, or bytes")
     if key is None:
-        kind = _type_kind(arg_type["elem"])
+        kind = _type_kind(tacc(arg_type, "elem"))
         symbol = "ps_" + name + "_" + {"int": "i64", "float": "f64", "str": "buf", "bytes": "buf"}[kind]
         return lo._abi_call("builtins", name, [arg], _t_leaf(kind), symbol, span)
     seq = _pin(lo, arg, span, "mmseq")
@@ -111,7 +112,7 @@ def _minmax(lo: Any, node: ast.Call, span: dict[str, Any], name: str) -> dict[st
         func=ast.Name(id="sorted", ctx=ast.Load()), args=[ast.Name(id=_node_id(seq), ctx=ast.Load())], keywords=kws
     )
     ordered = _sorted(lo, _span_to(node, call), span)
-    return _sub(ordered, _int(0, span), arg_type["elem"], span)
+    return _sub(ordered, _int(0, span), tacc(arg_type, "elem"), span)
 
 
 def _sum(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -138,11 +139,11 @@ def _sum(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
     src = _node_type(arg)
     cls = lo.classes.get(_type_name(src), {}) if _type_kind(src) == "class" else {}
     if (
-        cls.get("iterator")
-        or cls.get("coro") == "generator"
+        tget(cls, "iterator")
+        or tget(cls, "coro") == "generator"
         or (
             _type_kind(src) == "class"
-            and not src.get("island")
+            and not tget(src, "island")
             and lo._definer(_type_name(src), "__iter__") is not None
         )
     ):
@@ -169,9 +170,9 @@ def _sum(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             )
         )
     arg_type = _node_type(arg)
-    if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in {"int", "float"}:
+    if _type_kind(arg_type) != "list" or _type_kind(tacc(arg_type, "elem")) not in {"int", "float"}:
         lo.fail(node, "PS2003", "sum takes a list of int or float")
-    kind = _type_kind(arg_type["elem"])
+    kind = _type_kind(tacc(arg_type, "elem"))
     symbol = "ps_sum_i64" if kind == "int" else "ps_sum_f64"
     call = lo._abi_call("builtins", "sum", [arg], _t_leaf(kind), symbol, span)
     if start is None:
@@ -259,9 +260,9 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # and the parameter check is the indirect call machinery's own.
             keyed = lo._expr(lam)
             kt = _node_type(keyed)
-            if _type_kind(kt) != "func" or len(kt.get("params", [])) != 1:
+            if _type_kind(kt) != "func" or len(tget(kt, "params", [])) != 1:
                 lo.fail(lam, "PS2003", "sorted key= takes an inline lambda or a single-argument callable")
-            if _type_kind(kt.get("return", {})) not in _SORT_ELEM:
+            if _type_kind(tget(kt, "return", {})) not in _SORT_ELEM:
                 lo.fail(lam, "PS2003", "a sorted key= callable returns a scalar")
             keyvar = keyed
         params: list[Any] = []
@@ -278,14 +279,14 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         arg = lo._expr(node.args[0])
         kind = _node_type_kind(arg)
         arg_type = _node_type(arg)
-        if (kind == "list" and arg_type.get("set")) or kind in {"str", "bytes"}:
+        if (kind == "list" and tget(arg_type, "set")) or kind in {"str", "bytes"}:
             arg, arg_type = _sorted_list_input(lo, node, arg, span)
             kind = "list"
         if kind == "dict":
-            elem = arg_type["key"]
+            elem = tacc(arg_type, "key")
             elems_expr = "{s}.keys()"
         elif kind == "list":
-            elem = arg_type["elem"]
+            elem = tacc(arg_type, "elem")
             elems_expr = "{s}"
         else:
             lo.fail(node.args[0], "PS2003", "sorted key= takes a list or dict")
@@ -300,18 +301,18 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # below reads a single key array exactly like a scalar lambda.
             w = ""
             fields = [None]
-            probes = [_const_text("", _type_kind(_node_type(keyvar)["return"]), span)]
+            probes = [_const_text("", _type_kind(tacc(_node_type(keyvar), "return")), span)]
         else:
             w = params[0].arg
             fields = lam.body.elts if isinstance(lam.body, ast.Tuple) else [lam.body]
 
             saved_w = lo.locals.get(w)
-            lo.locals[w] = elem
+            tset(lo.locals, w, elem)
             probes = [lo._expr(field) for field in fields]
             if saved_w is None:
                 del lo.locals[w]
             else:
-                lo.locals[w] = saved_w
+                tset(lo.locals, w, saved_w)
             if any(_node_type_kind(p) not in _SORT_ELEM for p in probes):
                 lo.fail(lam, "PS2003", "a sorted key= lambda returns scalars or a tuple of scalars")
 
@@ -328,15 +329,15 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         v = temp("v")
         out = temp("out")
 
-        lo.locals[s] = arg_type
+        tset(lo.locals, s, arg_type)
         lo.prelude.append(_asg(s, arg, span))
-        lo.locals[e] = _t_list(elem)
+        tset(lo.locals, e, _t_list(elem))
         for p, k in zip(probes, keys, strict=True):
-            lo.locals[k] = _t_list(_node_type(p))
+            tset(lo.locals, k, _t_list(_node_type(p)))
         for t in (n, i, j, v):
-            lo.locals[t] = _t_leaf("int")
-        lo.locals[idx] = _t_list(_t_leaf("int"))
-        lo.locals[out] = _t_list(elem)
+            tset(lo.locals, t, _t_leaf("int"))
+        tset(lo.locals, idx, _t_list(_t_leaf("int")))
+        tset(lo.locals, out, _t_list(elem))
 
         # reverse=True flips the comparator; the insertion sort stays
         # stable, so equal keys keep their original order like CPython.
@@ -362,7 +363,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         # binary died in the string scan (issue #1729). A fresh temporary
         # collides with nothing, so no save/restore dance is needed at all.
         lw = temp("kw")
-        lo.locals[lw] = elem
+        tset(lo.locals, lw, elem)
 
         kv = ""
         if keyvar is not None:
@@ -371,7 +372,7 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
             # caller passed, and the loop's per-element calls read the one
             # pinned value.
             kv = temp("keyfn")
-            lo.locals[kv] = _node_type(keyvar)
+            tset(lo.locals, kv, _node_type(keyvar))
             lo.prelude.append(_asg(kv, keyvar, span))
 
         def substitute(field: ast.expr) -> str:
@@ -430,16 +431,16 @@ def _sorted(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         )
         arg = lo._expr(_span_to(node, keys_call))
         arg_type = _node_type(arg)
-    if (_type_kind(arg_type) == "list" and arg_type.get("set")) or _type_kind(arg_type) in {"str", "bytes"}:
+    if (_type_kind(arg_type) == "list" and tget(arg_type, "set")) or _type_kind(arg_type) in {"str", "bytes"}:
         arg, arg_type = _sorted_list_input(lo, node, arg, span)
-    if _type_kind(arg_type) != "list" or _type_kind(arg_type["elem"]) not in _SORT_ELEM:
+    if _type_kind(arg_type) != "list" or _type_kind(tacc(arg_type, "elem")) not in _SORT_ELEM:
         lo.fail(node, "PS2003", "sorted takes a list of int, float, str, or bytes")
     folded = _const_sorted(arg, span)
     if folded is not None:
         if reverse:
-            folded = {**folded, "elems": _node_elems(folded)[::-1]}
+            folded = tmerge(folded, {"elems": _node_elems(folded)[::-1]})
         return folded
-    kind = _type_kind(arg_type["elem"])
+    kind = _type_kind(tacc(arg_type, "elem"))
     symbol = {"int": "ps_sorted_i64", "float": "ps_sorted_f64", "str": "ps_sorted_buf", "bytes": "ps_sorted_buf"}[kind]
     call = lo._abi_call("builtins", "sorted", [arg], arg_type, symbol, span)
     if not reverse:
@@ -462,7 +463,7 @@ def _const_sorted(arg: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] |
     elems = _node_elems(arg)
     if any(_node_kind(item) != "const" for item in elems):
         return None
-    kind = _type_kind(_node_type(arg)["elem"])
+    kind = _type_kind(tacc(_node_type(arg), "elem"))
     ordered: list[dict[str, Any]] = []
     if kind == "int":
         ordered = sorted(elems, key=lambda item: int(_node_value(item)))

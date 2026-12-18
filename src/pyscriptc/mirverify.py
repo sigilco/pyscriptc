@@ -78,6 +78,7 @@ from pyscriptc.mir import (
     is_value_op,
     op_arity,
 )
+from pyscriptc.tacc import tset
 
 
 # The arity-0 value ops read no operand slot (their payload rides the
@@ -488,7 +489,7 @@ def _check_function(fn: MirFunction) -> list[_Violation]:
     for vid in callees:
         if vid in defs:
             out.append(_Violation(CODE_USEDEF, f"callee v{vid} redefined"))
-        defs[vid] = MIR_W
+        tset(defs, vid, MIR_W)
 
     # Attribute each instruction to the block whose span contains it. The
     # spans partition the instruction list by construction of the walk; an
@@ -503,10 +504,10 @@ def _check_function(fn: MirFunction) -> list[_Violation]:
         block: MirBlock = blocks[bid]
         span_lo: int = cursor
         cursor = _span_end(fn, cursor)
-        span_lo_by_bid[bid] = span_lo
-        span_hi_by_bid[bid] = cursor
+        tset(span_lo_by_bid, bid, span_lo)
+        tset(span_hi_by_bid, bid, cursor)
         for i in range(span_lo, cursor):
-            block_of[i] = bid
+            tset(block_of, i, bid)
 
     # The per-instruction walk, in list order so defs sees earlier
     # instructions only: a read of a value defined later is a violation.
@@ -544,42 +545,42 @@ def _check_function(fn: MirFunction) -> list[_Violation]:
                 out.append(_Violation(CODE_USEDEF, f"instr {i}: value op without a dst"))
             else:
                 if op == MIR_COPY:
-                    defs[dst] = copy_result_type(fn, i)
+                    tset(defs, dst, copy_result_type(fn, i))
                 elif op == MIR_SEQGET:
                     seq_tag: int = fn.arg3[i] if i < len(fn.arg3) else -1
                     if seq_tag == MIR_W or seq_tag == MIR_D or seq_tag == MIR_B or seq_tag == MIR_S or seq_tag == MIR_P:
-                        defs[dst] = seq_tag
+                        tset(defs, dst, seq_tag)
                     else:
-                        defs[dst] = MIR_W
+                        tset(defs, dst, MIR_W)
                 elif op == MIR_GETATTR:
                     get_tag: int = fn.arg3[i] if i < len(fn.arg3) else -1
                     if get_tag == MIR_W or get_tag == MIR_D or get_tag == MIR_B or get_tag == MIR_S or get_tag == MIR_P:
-                        defs[dst] = get_tag
+                        tset(defs, dst, get_tag)
                     else:
-                        defs[dst] = MIR_W
+                        tset(defs, dst, MIR_W)
                 elif op == MIR_MAP_GET:
                     map_tag: int = fn.arg3[i] if i < len(fn.arg3) else -1
                     if map_tag == MIR_W or map_tag == MIR_D or map_tag == MIR_B or map_tag == MIR_S or map_tag == MIR_P:
-                        defs[dst] = map_tag
+                        tset(defs, dst, map_tag)
                     else:
-                        defs[dst] = MIR_W
+                        tset(defs, dst, MIR_W)
                 elif op == MIR_MAP_HAS:
-                    defs[dst] = MIR_B
+                    tset(defs, dst, MIR_B)
                 elif op == MIR_TRYPACK or op == MIR_EXCCUR:
                     # trypack/exccur: pointer results.
-                    defs[dst] = MIR_P
+                    tset(defs, dst, MIR_P)
                 elif op == MIR_TRYICMP or op == MIR_TRYNE or op == MIR_EXCISA:
                     # tryicmp/tryne/excisa: i1 results.
-                    defs[dst] = MIR_B
+                    tset(defs, dst, MIR_B)
                 elif op == MIR_RETLOD:
                     # retlod: the result tag rides arg2.
                     ret_tag: int = fn.arg2[i]
                     if ret_tag == MIR_W or ret_tag == MIR_D or ret_tag == MIR_B or ret_tag == MIR_S or ret_tag == MIR_P:
-                        defs[dst] = ret_tag
+                        tset(defs, dst, ret_tag)
                     else:
-                        defs[dst] = MIR_W
+                        tset(defs, dst, MIR_W)
                 else:
-                    defs[dst] = _result_type_of(op)
+                    tset(defs, dst, _result_type_of(op))
         is_seq = op == MIR_NEWSEQ or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH or op == MIR_SEQLEN
         if is_seq:
             seq_violations: list[_Violation] = _check_sequence(fn, i, defs)
@@ -608,7 +609,7 @@ def _check_function(fn: MirFunction) -> list[_Violation]:
             for c2_index in range(len(call_violations)):
                 out.append(call_violations[c2_index])
             if dst >= 0 and fn.arg2[i] != MIR_VOID:
-                defs[dst] = fn.arg2[i]
+                tset(defs, dst, fn.arg2[i])
 
     # Control-flow closure: successors exist, bindings match, every block is
     # ended by exactly one terminator.

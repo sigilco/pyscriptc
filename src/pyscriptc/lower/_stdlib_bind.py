@@ -31,6 +31,7 @@ from pyscriptc.stdlib_queue import (
     wave_function,
 )
 from pyscriptc.stdmore import MODULE_CLASSES, class_constant, member_callable, module_constant
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 
 class StdlibBindMixin:
@@ -64,7 +65,7 @@ class StdlibBindMixin:
             if key != "default":
                 return "island" if lane == "island" else ("refuse" if lane == "refuse" else "fence")
         entry = dep_lanes().get(head)
-        if entry is not None and entry.get("lane") == "refuse":
+        if entry is not None and tget(entry, "lane") == "refuse":
             return "refuse"
         return "island" if island_lane(name) else "fence"
 
@@ -149,7 +150,7 @@ class StdlibBindMixin:
                         bound = parts[0]
                         module = parts[0]
                         rooted = True
-                    self.bindings[bound] = Binding("island", module, "", False, rooted=rooted)
+                    tset(self.bindings, bound, Binding("island", module, "", False, rooted=rooted))
                     self._note_island_import(alias.name)
                     continue
                 # boxed:end
@@ -169,7 +170,7 @@ class StdlibBindMixin:
             else:
                 bound = parts[0]
                 rooted = True
-            self.bindings[bound] = Binding("module", alias.name, "", status == "queued", rooted=rooted)
+            tset(self.bindings, bound, Binding("module", alias.name, "", status == "queued", rooted=rooted))
             self._note_module(alias.name)
 
     def _bind_from(self, stmt: ast.ImportFrom, fences: list[Fence]) -> None:
@@ -212,7 +213,7 @@ class StdlibBindMixin:
             for alias in stmt.names:
                 local = alias.asname or alias.name
                 if member_callable(stmt.module, alias.name):
-                    self.bindings[local] = Binding("func", stmt.module, alias.name, False)
+                    tset(self.bindings, local, Binding("func", stmt.module, alias.name, False))
                     self._note_module(stmt.module)
                     continue
                 fences.append(
@@ -247,7 +248,7 @@ class StdlibBindMixin:
                         fences.append(Fence("PS2002", "star import is not lowered", span_of(stmt, self.filename), None))
                         continue
                     local = alias.asname or alias.name
-                    self.bindings[local] = Binding("island_member", stmt.module, alias.name, False)
+                    tset(self.bindings, local, Binding("island_member", stmt.module, alias.name, False))
                 self._note_island_import(stmt.module)
                 return
             # boxed:end
@@ -302,46 +303,50 @@ class StdlibBindMixin:
                 continue
             local = alias.asname or alias.name
             if status == "queued":
-                self.bindings[local] = Binding("func", module, alias.name, True)
+                tset(self.bindings, local, Binding("func", module, alias.name, True))
                 continue
             if module == "math" and math_function(alias.name) is not None:
-                self.bindings[local] = Binding("func", module, alias.name, False, math_function(alias.name)["return"])
+                tset(
+                    self.bindings,
+                    local,
+                    Binding("func", module, alias.name, False, tacc(math_function(alias.name), "return")),
+                )
                 continue
             if module == "math" and alias.name in MATH_CONSTANTS:
-                self.bindings[local] = Binding("const", module, alias.name, False, {"kind": "float"})
+                tset(self.bindings, local, Binding("const", module, alias.name, False, {"kind": "float"}))
                 continue
             if wave_function(module, alias.name) is not None or alias.name in SPECIAL_FUNCTIONS.get(
                 module, frozenset()
             ):
-                self.bindings[local] = Binding("func", module, alias.name, False)
+                tset(self.bindings, local, Binding("func", module, alias.name, False))
                 self._note_module(module)
                 continue
             constant = module_constant(module, alias.name)
             if constant is not None:
-                self.bindings[local] = Binding("const", module, alias.name, False, constant[1])
+                tset(self.bindings, local, Binding("const", module, alias.name, False, constant[1]))
                 continue
             class_const = class_constant(module, alias.name)
             if class_const is not None:
                 # A class-typed constant value (`from datetime import UTC`):
                 # the read is the runtime record accessor, exactly the
                 # attribute spelling `datetime.UTC` lowers to.
-                self.bindings[local] = Binding("const", module, alias.name, False, type_to_dict(class_const[0]))
+                tset(self.bindings, local, Binding("const", module, alias.name, False, type_to_dict(class_const[0])))
                 continue
             if member_callable(module, alias.name):
-                self.bindings[local] = Binding("func", module, alias.name, False)
+                tset(self.bindings, local, Binding("func", module, alias.name, False))
                 self._note_module(module)
                 continue
             child = f"{module}.{alias.name}"
             child_status = module_status(child)
             if child_status is not None:
-                self.bindings[local] = Binding("module", child, "", child_status == "queued")
+                tset(self.bindings, local, Binding("module", child, "", child_status == "queued"))
                 self._note_module(child)
                 continue
             # The member is outside the lowered subset. Record where the name
             # came from so a later use (a decorator) still names the stdlib
             # member (issue #732): the behavior-synthesizing guard reads this
             # table for a `from functools import lru_cache` spelling.
-            self.stdlib_imports[local] = (module, alias.name)
+            tset(self.stdlib_imports, local, (module, alias.name))
             fences.append(
                 Fence(
                     "PS2001",
@@ -352,7 +357,7 @@ class StdlibBindMixin:
             )
 
     def _bind_package_import(self, stmt: ast.ImportFrom, fences: list[Fence]) -> None:
-        if self.program and not self.is_package and "." not in self.module_name:
+        if self.program and not self.is_package and not thas(self.module_name, "."):
             # A program's plain sibling module is not a package: CPython
             # refuses a relative import there ("attempted relative import
             # with no known parent package"). Import the sibling by name.
@@ -420,7 +425,7 @@ class StdlibBindMixin:
         if local in self.bindings or local in self.constants or local in self.declared:
             fences.append(Fence("PS2002", f"{local} is already bound", span_of(stmt, self.filename), None))
             return
-        self.bindings[local] = Binding("pkg", module, "", False)
+        tset(self.bindings, local, Binding("pkg", module, "", False))
         self.declared.add(local)
 
     def _bind_own_import(self, alias: ast.alias, stmt: ast.Import, fences: list[Fence]) -> None:
@@ -540,7 +545,7 @@ class StdlibBindMixin:
         handler_methods` spells them after the base and the subclass both
         exist.
         """
-        if self.classes.get("BaseHTTPRequestHandler") is not None:
+        if tget(self.classes, "BaseHTTPRequestHandler") is not None:
             return
         fields = [
             {"name": "path", "type": {"kind": "str"}},
@@ -550,14 +555,18 @@ class StdlibBindMixin:
             {"name": "_request", "type": {"kind": "class", "name": "HttpServerRequest"}},
             {"name": "_response", "type": {"kind": "class", "name": "HttpServerResponse"}},
         ]
-        self.classes["BaseHTTPRequestHandler"] = {
-            "fields": fields,
-            "own_fields": list(fields),
-            "methods": {},
-            "method_kind": {},
-            "method_owner": {},
-            "base": None,
-        }
+        tset(
+            self.classes,
+            "BaseHTTPRequestHandler",
+            {
+                "fields": fields,
+                "own_fields": list(fields),
+                "methods": {},
+                "method_kind": {},
+                "method_owner": {},
+                "base": None,
+            },
+        )
         self.declared.add("BaseHTTPRequestHandler")
 
 
@@ -579,8 +588,14 @@ def _dep_lane_hint(module: str, message: str) -> str:
     entry = lanes.get(head)
     if entry is None:
         return message
-    if entry.get("importNames") == "unknown":
-        return f"{message} ({entry['distribution']} is locked, on the {entry['lane']} lane: {entry['hint']})"
-    if entry.get("ambiguous"):
-        return f"{message} ({entry['ambiguous']} both provide {head}; lock only one)"
-    return f"{message} ({entry['distribution']} provides {head}, on the {entry['lane']} lane: {entry['hint']})"
+    if tget(entry, "importNames") == "unknown":
+        return (
+            f"{message} ({tacc(entry, 'distribution')} is locked,"
+            f" on the {tacc(entry, 'lane')} lane: {tacc(entry, 'hint')})"
+        )
+    if tget(entry, "ambiguous"):
+        return f"{message} ({tacc(entry, 'ambiguous')} both provide {head}; lock only one)"
+    return (
+        f"{message} ({tacc(entry, 'distribution')} provides {head},"
+        f" on the {tacc(entry, 'lane')} lane: {tacc(entry, 'hint')})"
+    )

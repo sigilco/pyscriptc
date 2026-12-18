@@ -15,6 +15,7 @@ from pyscriptc import rtcache, zigshim
 from pyscriptc.check import _resolve_pyrefly
 from pyscriptc.emit._ir import _flag_of, _name_list, _opt_int, _opt_str, _opt_str_or_none
 from pyscriptc.log import log_dir
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 
 def _version(argv: list[str], flag: str = "--version") -> str | None:
@@ -61,13 +62,13 @@ def install_shape() -> str:
     if getattr(sys, "frozen", False):
         return "binary"
     prefix = Path(sys.prefix).as_posix()
-    if "/uv/tools/" in prefix:
+    if thas(prefix, "/uv/tools/"):
         return "tool"
-    if "/pipx/venvs/" in prefix:
+    if thas(prefix, "/pipx/venvs/"):
         return "pipx"
     try:
         raw = metadata.distribution("pyscriptc").read_text("direct_url.json")
-        if raw and json.loads(raw).get("dir_info", {}).get("editable"):
+        if raw and tget(tget(json.loads(raw), "dir_info", {}), "editable"):
             return "source"
     except metadata.PackageNotFoundError:
         return "source"
@@ -185,11 +186,15 @@ def gather() -> dict[str, Any]:
         "install": install_shape(),
         "oracle": oracle_state(),
     }
-    info["toolchain"] = {
-        "found": toolchain_found(info["zig"], info["clang"]),
-        "fix": toolchain_fix(),
-        "command": toolchain_command(),
-    }
+    tset(
+        info,
+        "toolchain",
+        {
+            "found": toolchain_found(tacc(info, "zig"), tacc(info, "clang")),
+            "fix": toolchain_fix(),
+            "command": toolchain_command(),
+        },
+    )
     return info
 
 
@@ -211,29 +216,29 @@ def render(info: dict[str, Any]) -> str:
             text += " [ziglang wheel]"
         return text
 
-    checker: dict[str, Any] = info["checker"]
-    rc: dict[str, Any] = info["rt_cache"]
+    checker: dict[str, Any] = tacc(info, "checker")
+    rc: dict[str, Any] = tacc(info, "rt_cache")
     driver = _opt_str(info, "driver") or "zig"
     driver_str = f"{driver} (preferred)" if driver != "none" else "none (install zig or clang)"
-    psc: str = info["pyscriptc"]
-    pyv: str = info["python"]
-    install: str = info["install"]
+    psc: str = tacc(info, "pyscriptc")
+    pyv: str = tacc(info, "python")
+    install: str = tacc(info, "install")
     argv = _name_list(checker, "argv")
     cver = _opt_str_or_none(checker, "version")
     csrc = _opt_str(checker, "source")
-    clang: dict[str, Any] = info["clang"]
-    zig: dict[str, Any] = info["zig"]
+    clang: dict[str, Any] = tacc(info, "clang")
+    zig: dict[str, Any] = tacc(info, "zig")
     cache_dir = _opt_str(info, "cache_dir")
     rc_dir = _opt_str(rc, "dir")
     rc_log_dir = _opt_str(info, "log_dir")
     target = _opt_str(info, "default_target")
-    toolchain: dict[str, Any] = info.get("toolchain", {})
+    toolchain: dict[str, Any] = tget(info, "toolchain", {})
     toolchain_fix_text = _opt_str(toolchain, "fix")
     if _flag_of(toolchain, "found"):
         toolchain_line = "ok"
     else:
         toolchain_line = f"missing; {toolchain_fix_text}"
-    oracle: dict[str, Any] = info.get("oracle", {})
+    oracle: dict[str, Any] = tget(info, "oracle", {})
     fix: str = _opt_str(oracle, "fix") or "uv python install 3.14"
     if _flag_of(oracle, "found"):
         oracle_line = (

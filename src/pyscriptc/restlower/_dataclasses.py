@@ -35,6 +35,7 @@ from pyscriptc.ctfe import MISSING, evaluate_ast
 from pyscriptc.lower._core import _attr
 from pyscriptc.lower._core import _show as _show_type
 from pyscriptc.lower._expr import _class_call
+from pyscriptc.tacc import tacc, tget, tset
 
 #: The container factories the marker names directly: the construction
 #: site builds the empty container of the field's type, so no callable
@@ -123,7 +124,7 @@ def _dataclass_field(
             flags[kw.arg] = _flag_value(lo, kw)
             continue
         if kw.arg == INIT_KEYWORD:
-            flags[INIT_KEYWORD] = _flag_value(lo, kw)
+            tset(flags, INIT_KEYWORD, _flag_value(lo, kw))
             continue
         if kw.arg not in {"default_factory", "default"}:
             lo.fail(kw, "PS2002", f"field({kw.arg}=...) is not lowered; use default or default_factory")
@@ -164,9 +165,9 @@ def container_factory(marker: dict[str, Any]) -> str | None:
     """The container factory name (`list`, `dict`, `set`), or None when the
     marker holds a callable factory."""
 
-    if marker.get("factory") is not None:
+    if tget(marker, "factory") is not None:
         return None
-    name = marker.get("name")
+    name = tget(marker, "name")
     if not isinstance(name, str):
         return None
     return name
@@ -176,7 +177,7 @@ def factory_value(marker: dict[str, Any]) -> dict[str, Any] | None:
     """The lowered callable value the marker holds, or None when the
     marker names a container factory or still carries the AST node."""
 
-    value = marker.get("factory")
+    value = tget(marker, "factory")
     if value is None:
         return None
     assert isinstance(value, dict)
@@ -187,7 +188,7 @@ def factory_ast(marker: dict[str, Any]) -> ast.expr | None:
     """The factory AST node the marker carries, or None when the marker
     names a container factory."""
 
-    node = marker.get("factory_ast")
+    node = tget(marker, "factory_ast")
     if node is None:
         return None
     assert isinstance(node, ast.expr)
@@ -197,7 +198,7 @@ def factory_ast(marker: dict[str, Any]) -> ast.expr | None:
 def marker_type(marker: dict[str, Any]) -> dict[str, Any]:
     """The field type the marker carries."""
 
-    typ: dict[str, Any] = marker["type"]
+    typ: dict[str, Any] = tacc(marker, "type")
     return typ
 
 
@@ -219,21 +220,21 @@ def _dataclass_replace(
     if len(node.args) != 1:
         lo.fail(node, "PS2003", "dataclasses.replace takes the instance and keyword changes")
     obj = lo._expr(node.args[0])
-    otype = obj["type"]
-    if otype["kind"] != "class":
+    otype = tacc(obj, "type")
+    if tacc(otype, "kind") != "class":
         lo.fail(node, "PS2002", "dataclasses.replace needs a dataclass instance")
-    name = str(otype["name"])
+    name = str(tacc(otype, "name"))
     info = lo.classes.get(name)
-    if info is None or info.get("generated_init") != "dataclass":
+    if info is None or tget(info, "generated_init") != "dataclass":
         lo.fail(node, "PS2002", f"dataclasses.replace needs a dataclass instance, not {_show_type(otype)}")
-    init = info["methods"].get("__init__")
+    init = tget(tacc(info, "methods"), "__init__")
     if init is None:
         lo.fail(node, "PS2002", f"dataclasses.replace needs a dataclass instance, not {_show_type(otype)}")
-    params = [param for param in init[0] if param["name"] != "self"]
-    init_names = {param["name"] for param in params}
+    params = [param for param in init[0] if tacc(param, "name") != "self"]
+    init_names = {tacc(param, "name") for param in params}
     field_types: dict[str, Any] = {}
-    for field in info.get("fields") or []:
-        field_types[field["name"]] = field["type"]
+    for field in tget(info, "fields") or []:
+        field_types[tacc(field, "name")] = tacc(field, "type")
     changes: dict[str, ast.expr] = {}
     for kw in node.keywords:
         if kw.arg is None:
@@ -251,7 +252,7 @@ def _dataclass_replace(
         changes[kw.arg] = kw.value
     args: list[dict[str, Any]] = []
     for param in params:
-        pname = param["name"]
+        pname = tacc(param, "name")
         if pname in changes:
             args.append(lo._expr(changes[pname]))
             continue

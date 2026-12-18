@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from pyscriptc.errors import SpikeError
+from pyscriptc.tacc import tacc, tget, thas
 from pyscriptc.typinglevels import TypingLevelError, TypingPolicy
 
 CONFIG_CODE = "PS3102"
@@ -101,12 +102,12 @@ class Config:
         """True when [tool.pyscriptc.fallback] enables per-definition island routing."""
         if isinstance(self.fallback, dict):
             enabled = False
-            if "definitions" in self.fallback:
-                definitions: bool = self.fallback["definitions"]
+            if thas(self.fallback, "definitions"):
+                definitions: bool = tacc(self.fallback, "definitions")
                 if definitions:
                     enabled = True
-            if "tier" in self.fallback:
-                tier: str = self.fallback["tier"]
+            if thas(self.fallback, "tier"):
+                tier: str = tacc(self.fallback, "tier")
                 if tier == "cpython":
                     enabled = True
             return enabled
@@ -116,8 +117,8 @@ class Config:
         """The `[tool.pyscriptc.island] embed` mode, or None when unset."""
 
         if isinstance(self.island, dict):
-            if "embed" in self.island:
-                value: str = self.island["embed"]
+            if thas(self.island, "embed"):
+                value: str = tacc(self.island, "embed")
                 table = "pyscriptc.island" if self.source == "pyscriptc.toml" else "tool.pyscriptc.island"
                 if value != "host" and value != "bundle" and value != "auto":
                     raise ConfigError(f"{table}.embed must be one of host|bundle|auto, got {value!r}")
@@ -132,8 +133,8 @@ class Config:
         accept that link (the CLI flag is `--allow-host-libpython`).
         """
         if isinstance(self.island, dict):
-            if "allow_host_libpython" in self.island:
-                allowed: bool = self.island["allow_host_libpython"]
+            if thas(self.island, "allow_host_libpython"):
+                allowed: bool = tacc(self.island, "allow_host_libpython")
                 return bool(allowed)
         return False
 
@@ -141,8 +142,8 @@ class Config:
         """The `[tool.pyscriptc.island] stdlib` trim, or None when unset."""
 
         if isinstance(self.island, dict):
-            if "stdlib" in self.island:
-                value: str = self.island["stdlib"]
+            if thas(self.island, "stdlib"):
+                value: str = tacc(self.island, "stdlib")
                 table = "pyscriptc.island" if self.source == "pyscriptc.toml" else "tool.pyscriptc.island"
                 if value != "safe" and value != "minimal":
                     raise ConfigError(f"{table}.stdlib must be one of safe|minimal, got {value!r}")
@@ -153,8 +154,8 @@ class Config:
         """The `[tool.pyscriptc.island] engine` selection, or None when unset."""
         # boxed:begin
         if isinstance(self.island, dict):
-            if "engine" in self.island:
-                value = self.island["engine"]
+            if thas(self.island, "engine"):
+                value = tacc(self.island, "engine")
                 if not isinstance(value, str) or not value.strip():
                     table = "pyscriptc.island" if self.source == "pyscriptc.toml" else "tool.pyscriptc.island"
                     raise ConfigError(f"{table}.engine must be a non-empty string, got {value!r}")
@@ -228,7 +229,7 @@ class Config:
 
     def wildcard_island(self) -> bool:
         """True when `* = "island"` makes every unlisted import island-bound."""
-        return self.imports.get("*") == "island"
+        return tget(self.imports, "*") == "island"
 
     def native_pinned_imports(self) -> list[str]:
         """Import names an explicit policy pins off the island lane.
@@ -262,6 +263,6 @@ def lane_for(name: str, imports: dict[str, str]) -> tuple[str, str]:
     norm_hyphen = name.replace("_", "-")
     if norm_hyphen in imports:
         return imports[norm_hyphen], norm_hyphen
-    if "*" in imports:
-        return imports["*"], "*"
+    if thas(imports, "*"):
+        return tacc(imports, "*"), "*"
     return DEFAULT_LANE, "default"

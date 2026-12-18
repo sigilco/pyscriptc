@@ -17,6 +17,7 @@ from pyscriptc.ffitypes import is_handle_type
 from pyscriptc.ir import IR_VERSION, SUBSET, cpython_version
 from pyscriptc.lower._core import Fence, _has_typevar, _type_kind
 from pyscriptc.lower._stmt import _always_returns
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # Issue #587: the deepest AST nesting the recursive lowering passes handle.
 # Measured against the interpreter's own recursion limit: a chain around 250
@@ -70,18 +71,18 @@ class ModuleDriverMixin:
         call-site knowledge the scan-time table cannot see, so the honest
         answer is no derivation.
         """
-        if typ.get("kind") == "typevar":
+        if tget(typ, "kind") == "typevar":
             return True
         for key in ("elem", "key", "value", "send", "return"):
-            inner = typ.get(key)
+            inner = tget(typ, key)
             if isinstance(inner, dict) and self._type_tree_has_typevar(inner):
                 return True
         for key in ("params", "args", "fields"):
-            inner_list = typ.get(key)
+            inner_list = tget(typ, key)
             if isinstance(inner_list, list):
                 for item in inner_list:
                     if isinstance(item, dict):
-                        nested = item.get("type") if "type" in item else item
+                        nested = tget(item, "type") if thas(item, "type") else item
                         if isinstance(nested, dict) and self._type_tree_has_typevar(nested):
                             return True
         return False
@@ -165,7 +166,7 @@ class ModuleDriverMixin:
         # modules (a cross-module global read). The scan of the module's own
         # `global` declarations does not know them, so they are kept: the
         # scan replaces the table, and the imported entries survive it.
-        imported_slots = {k: v for k, v in self.global_slots.items() if v.get("foreign_key")}
+        imported_slots = {k: v for k, v in self.global_slots.items() if tget(v, "foreign_key")}
         self.global_slots = self._scan_global_slots(live)
         self.global_slots.update(imported_slots)
         # `_split_entry` computes `_script_line` from the same statements
@@ -179,10 +180,10 @@ class ModuleDriverMixin:
         functions.extend(entry_fn)
         # boxed:end
         self._install_synthetics(class_nodes, fences)
-        imported = {name for name, info in self.classes.items() if info.get("imported")}
+        imported = {name for name, info in self.classes.items() if tget(info, "imported")}
         imported.update(self.class_aliases)
         self.known_classes = {node.name for node in class_nodes}
-        self.known_classes.update(name for name, info in self.classes.items() if info.get("synthetic"))
+        self.known_classes.update(name for name, info in self.classes.items() if tget(info, "synthetic"))
         self.known_classes.update(imported)
         self._scan_global_aliases(functions)
         # The scan-time return-type table (issue #1925): class scanning runs
@@ -214,7 +215,7 @@ class ModuleDriverMixin:
                 ret = self._annotation(fn.returns)
             except Fence:
                 continue
-            if isinstance(ret, dict) and ret.get("kind") and not self._type_tree_has_typevar(ret):
+            if isinstance(ret, dict) and tget(ret, "kind") and not self._type_tree_has_typevar(ret):
                 self.fn_return_types[fn.name] = ret
         for node in class_nodes:
             self.function = node.name
@@ -254,7 +255,7 @@ class ModuleDriverMixin:
         # `an enum needs a member` fence stands.
         for node in class_nodes:
             info = self.classes.get(node.name)
-            if info is None or not info.get("enum") or info.get("members"):
+            if info is None or not tget(info, "enum") or tget(info, "members"):
                 continue
             if node.name in self.enum_subclasses:
                 continue
@@ -289,11 +290,11 @@ class ModuleDriverMixin:
                 # boxed:end
             else:
                 params, ret = self.sigs[fn.name]
-                if _has_typevar(ret) or any(_has_typevar(param["type"]) for param in params):
+                if _has_typevar(ret) or any(_has_typevar(tacc(param, "type")) for param in params):
                     self.generic_fns[fn.name] = fn
                 self.module_fns[fn.name] = fn
         self._pin_call_site_params(functions, fences)
-        if self.deferred_module or any(slot.get("entry_init") for slot in self.global_slots.values()):
+        if self.deferred_module or any(tget(slot, "entry_init") for slot in self.global_slots.values()):
             self._bind_deferred_module(fences)
         # The class-body assignments with a runtime value (issue #732): the
         # values lower here, after the signature pass, so a value may call a
@@ -303,7 +304,7 @@ class ModuleDriverMixin:
         class_attr_inits = self._lower_class_attrs(class_nodes, fences)
         if class_attr_inits:
             for record in class_attr_inits:
-                init = self._class_attr_init_call(record["name"], record.get("span") or {})
+                init = self._class_attr_init_call(tacc(record, "name"), tget(record, "span") or {})
                 self.global_inits.append(init)
         # The `__init_subclass__` calls (issue #1709): the class tables are
         # closed here, so the hook resolution reads the final method owners.
@@ -387,7 +388,7 @@ class ModuleDriverMixin:
         lowered_classes: list[dict[str, Any]] = []
         for node in class_nodes:
             info = self.classes.get(node.name)
-            if info is None or info.get("synthetic") or info.get("typevars"):
+            if info is None or tget(info, "synthetic") or tget(info, "typevars"):
                 continue
             self.function = node.name
             self.caught = []
@@ -428,7 +429,7 @@ class ModuleDriverMixin:
                 # table is program-wide) and would be the wrong class.
                 if not (self._boxed_island_unit and node.name in self.island_classes):
                     lowered_classes.append(lowered)
-        lowered_classes.extend(self._synthetic_classes({item["name"] for item in lowered_classes}))
+        lowered_classes.extend(self._synthetic_classes({tacc(item, "name") for item in lowered_classes}))
         lowered: list[dict[str, Any]] = []
         for fn in functions:
             if fn.name not in self.sigs or fn.name in self.generic_fns:
@@ -454,7 +455,7 @@ class ModuleDriverMixin:
             self.captures = {}
             saved_plans = dict(self._coro_plans())
             params, ret = self._coro_body_sig(fn.name)
-            self.locals = {param["name"]: param["type"] for param in params}
+            self.locals = {tacc(param, "name"): tacc(param, "type") for param in params}
             self.frozen_names = set()
             self.opt_unwrap = {}
             self.boxed_names = set()
@@ -495,7 +496,7 @@ class ModuleDriverMixin:
                     "span": span_of(fn, self.filename),
                 }
                 if self.boxed_names:
-                    record["boxed"] = sorted(self.boxed_names)
+                    tset(record, "boxed", sorted(self.boxed_names))
                 lowered.append(record)
             except Fence as exc:
                 fences.append(exc)
@@ -548,10 +549,13 @@ class ModuleDriverMixin:
         # before it calls the entry.
         if self.module_init and self.global_inits:
             for record in lowered:
-                if record["name"] == self._ir_name("__init__"):
-                    record["body"] = [
-                        {"kind": "expr", "expr": init, "span": init.get("span", {})} for init in self.global_inits
-                    ] + record["body"]
+                if tacc(record, "name") == self._ir_name("__init__"):
+                    tset(
+                        record,
+                        "body",
+                        [{"kind": "expr", "expr": init, "span": tget(init, "span", {})} for init in self.global_inits]
+                        + tacc(record, "body"),
+                    )
                     self.global_inits = []
                     break
             else:
@@ -560,10 +564,12 @@ class ModuleDriverMixin:
                 # body at import: the synthesized `__init__` carries them.
                 lowered.append(self._module_init_entry(self.global_inits))
                 self.global_inits = []
-        lowered_classes.extend(self._synthetic_classes({item["name"] for item in lowered_classes}))
+        lowered_classes.extend(self._synthetic_classes({tacc(item, "name") for item in lowered_classes}))
         # The deferred classes (the argparse namespace) grew their fields
         # while the statements lowered, so they close here.
-        lowered_classes.extend(self._synthetic_classes({item["name"] for item in lowered_classes}, deferred_only=True))
+        lowered_classes.extend(
+            self._synthetic_classes({tacc(item, "name") for item in lowered_classes}, deferred_only=True)
+        )
         # boxed:begin
         # The boxed per-definition planner (issue #612): the fence list of a
         # definition planned for the island leaves the module fence list and
@@ -586,7 +592,7 @@ class ModuleDriverMixin:
             if self._boxed_top_island:
                 if entry_name:
                     island.add(entry_name)
-                    lowered = [record for record in lowered if record["name"] != entry_name]
+                    lowered = [record for record in lowered if tacc(record, "name") != entry_name]
                 fences = [
                     fence
                     for fence in fences
@@ -608,7 +614,7 @@ class ModuleDriverMixin:
             else:
                 island.discard(entry_name)
             self.island_fns = island
-            lowered = [record for record in lowered if record["name"] not in island]
+            lowered = [record for record in lowered if tacc(record, "name") not in island]
             siblings = set(map(id, self._boxed_sibling_fences))
             fences = [fence for fence in fences if fence.function not in island or id(fence) in siblings]
             # The island seed is the whole module body island-side (issue
@@ -616,7 +622,7 @@ class ModuleDriverMixin:
             # Stage 2 shape (only the pieces island functions need resolve
             # their names).
             top_level_island = self._boxed_top_island
-            all_names = [record["name"] for record in lowered] + [fn.name for fn in functions]
+            all_names = [tacc(record, "name") for record in lowered] + [fn.name for fn in functions]
             fallback_map = _boxed.plane_map(
                 [fence.as_dict() for fence in fences],
                 [{"name": n} for n in dict.fromkeys(all_names)],
@@ -633,9 +639,9 @@ class ModuleDriverMixin:
             for name in island:
                 if name == entry_name or (name.startswith("__") and name.endswith("__")):
                     continue
-                fallback_map["functions"][name] = _boxed.ISLAND
+                tset(tacc(fallback_map, "functions"), name, _boxed.ISLAND)
             for name in self.island_classes:
-                fallback_map["classes"][name] = _boxed.ISLAND
+                tset(tacc(fallback_map, "classes"), name, _boxed.ISLAND)
             island_globals: dict[str, str] = {}
             module_plane = ""
             # An island class needs the seed even when no function rides it:
@@ -650,10 +656,10 @@ class ModuleDriverMixin:
             # resolves (issue #1890). A module with real statements already
             # carries its init in `lowered`; only the empty shape is added.
             init_name = self._ir_name("__init__")
-            if not any(record["name"] == init_name for record in lowered):
+            if not any(tacc(record, "name") == init_name for record in lowered):
                 lowered.append(self._module_init_entry([]))
         self.function = None
-        names = [item["name"] for item in lowered]
+        names = [tacc(item, "name") for item in lowered]
         module = {
             "irVersion": IR_VERSION,
             "subset": SUBSET,
@@ -661,27 +667,27 @@ class ModuleDriverMixin:
             "sourceFile": self.filename,
             # A definition-only module keeps the old shape: entry is the first
             # function. Only a synthesized entry overrides that.
-            "entry": entry_name if entry_name in names else lowered[0]["name"] if lowered else None,
+            "entry": entry_name if entry_name in names else tacc(lowered[0], "name") if lowered else None,
             "functions": lowered,
             "classes": lowered_classes,
             "fences": [fence.as_dict() for fence in fences],
         }
         # boxed:begin
         if fallback_map is not None:
-            module["fallback"] = fallback_map
+            tset(module, "fallback", fallback_map)
             if module_plane:
-                module["islandSource"] = module_plane
+                tset(module, "islandSource", module_plane)
             if island_globals:
-                module["islandGlobals"] = island_globals
+                tset(module, "islandGlobals", island_globals)
         # boxed:end
         if self.global_inits:
-            module["globals"] = self.global_inits
+            tset(module, "globals", self.global_inits)
         if self.module_notes:
-            module["_notes"] = [*module.get("_notes", []), *self.module_notes]
+            tset(module, "_notes", [*tget(module, "_notes", []), *self.module_notes])
         # Issue #1309: the specialization report rows ride the module
         # record, so the CLI, `assess` and the package merge read the same
         # rows the lowering built. The section is absent when the source
         # marks nothing.
         if self.specialization_rows:
-            module["specializations"] = self.specialization_rows
+            tset(module, "specializations", self.specialization_rows)
         return self._coro_finish(module)

@@ -28,6 +28,7 @@ from typing import Any
 
 from pyscriptc.errors import SpikeError
 from pyscriptc.ir import TYPE_KINDS
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The verifier's own codes. `PS0001` is the generic invalid-IR code and stays
 # for schema failures; the verifier gets its own block so a violation names
@@ -48,12 +49,12 @@ def _span_of(node: Any) -> str:
     """`file:line:col` for a node that carries a span, else the empty string."""
     if not isinstance(node, dict):
         return ""
-    span = node.get("span")
+    span = tget(node, "span")
     if not isinstance(span, dict):
         return ""
-    file = span.get("file", "?")
-    line = span.get("line", 0)
-    col = span.get("col", 0)
+    file = tget(span, "file", "?")
+    line = tget(span, "line", 0)
+    col = tget(span, "col", 0)
     return f"{file}:{line}:{col}"
 
 
@@ -71,10 +72,10 @@ def _type_kind(node: Any) -> str | None:
     """
     if not isinstance(node, dict):
         return None
-    typ = node.get("type")
+    typ = tget(node, "type")
     if not isinstance(typ, dict):
         return None
-    kind = typ.get("kind")
+    kind = tget(typ, "kind")
     return kind if isinstance(kind, str) else None
 
 
@@ -84,8 +85,8 @@ def _declared_kind(bound: Any) -> str:
     Binding dispatch reads the record through this accessor instead of the
     raw dict key.
     """
-    typ = bound.get("type") if isinstance(bound, dict) else None
-    kind = typ.get("kind") if isinstance(typ, dict) else None
+    typ = tget(bound, "type") if isinstance(bound, dict) else None
+    kind = tget(typ, "kind") if isinstance(typ, dict) else None
     return kind if isinstance(kind, str) else "unknown"
 
 
@@ -95,7 +96,7 @@ def _node_kind(node: dict[str, Any]) -> str:
     Statement and expression dispatch reads the node through this accessor
     instead of the raw dict key.
     """
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind
 
 
@@ -105,9 +106,9 @@ def _maybe_node_kind(node: dict[str, Any]) -> str | None:
     Optional-shape dispatch reads the node through this accessor instead of
     the raw dict key.
     """
-    if "kind" not in node:
+    if not thas(node, "kind"):
         return None
-    kind: str = node["kind"]
+    kind: str = tacc(node, "kind")
     return kind if isinstance(kind, str) else None
 
 
@@ -115,8 +116,8 @@ def _list_field(record: dict[str, Any], key: str) -> list[dict[str, Any]]:
     """The list of records under `key`, or [] when the record omits it."""
 
     out: list[dict[str, Any]] = []
-    if key in record:
-        out = record[key]
+    if thas(record, key):
+        out = tacc(record, key)
     return out
 
 
@@ -126,14 +127,14 @@ class _Scope:
     def __init__(self, fn: dict[str, Any]) -> None:
         self.names: dict[str, str] = {}
         for param in _list_field(fn, "params"):
-            pname: str = param["name"]
-            self.names[pname] = _declared_kind(param)
+            pname: str = tacc(param, "name")
+            tset(self.names, pname, _declared_kind(param))
         for local in _list_field(fn, "locals"):
-            lname: str = local["name"]
-            self.names[lname] = _declared_kind(local)
+            lname: str = tacc(local, "name")
+            tset(self.names, lname, _declared_kind(local))
         for item in _list_field(fn, "env"):
-            iname: str = item["name"]
-            self.names[iname] = _declared_kind(item)
+            iname: str = tacc(item, "name")
+            tset(self.names, iname, _declared_kind(item))
 
     def has(self, name: str) -> bool:
         return name in self.names
@@ -144,13 +145,13 @@ class Verifier:
 
     def __init__(self, module: dict[str, Any]) -> None:
         self.module = module
-        self.functions: set[str] = {fn["name"] for fn in module.get("functions", [])}
+        self.functions: set[str] = {tacc(fn, "name") for fn in tget(module, "functions", [])}
         self.methods: set[str] = set()
         self.classes: set[str] = set()
-        for cls in module.get("classes", []) or []:
-            self.classes.add(cls["name"])
+        for cls in tget(module, "classes", []) or []:
+            self.classes.add(tacc(cls, "name"))
             for method in cls.get("methods", []) or []:
-                self.methods.add(f"cls.{cls['name']}.{method['name']}")
+                self.methods.add(f"cls.{tacc(cls, 'name')}.{tacc(method, 'name')}")
         self.errors: list[IRVerifyError] = []
 
     def fail(self, code: str, where: str, message: str) -> None:
@@ -159,19 +160,19 @@ class Verifier:
     # --- module ---------------------------------------------------------
 
     def run(self) -> list[IRVerifyError]:
-        for fn in self.module.get("functions", []) or []:
-            self.check_function(fn, fn["name"])
-        for cls in self.module.get("classes", []) or []:
+        for fn in tget(self.module, "functions", []) or []:
+            self.check_function(fn, tacc(fn, "name"))
+        for cls in tget(self.module, "classes", []) or []:
             for method in cls.get("methods", []) or []:
-                self.check_function(method, f"{cls['name']}.{method['name']}")
+                self.check_function(method, f"{tacc(cls, 'name')}.{tacc(method, 'name')}")
         return self.errors
 
     # --- functions ------------------------------------------------------
 
     def check_function(self, fn: dict[str, Any], label: str) -> None:
         scope = _Scope(fn)
-        return_type = _declared_kind({"type": fn.get("returnType")})
-        body = fn.get("body", []) or []
+        return_type = _declared_kind({"type": tget(fn, "returnType")})
+        body = tget(fn, "body", []) or []
         self.check_body(body, scope, label, return_type, top=True)
         self.check_terminated(body, label, return_type)
 
@@ -212,35 +213,35 @@ class Verifier:
         kind = _maybe_node_kind(stmt)
         where = _where(label, stmt)
         if kind == "assign":
-            self.check_expr(stmt.get("value"), scope, label)
-            target_type = scope.names.get(stmt.get("target", ""))
-            value_type = _type_kind(stmt.get("value"))
+            self.check_expr(tget(stmt, "value"), scope, label)
+            target_type = scope.names.get(tget(stmt, "target", ""))
+            value_type = _type_kind(tget(stmt, "value"))
             if (
                 target_type is not None
                 and value_type is not None
                 and target_type != value_type
-                and "unknown" not in (target_type, value_type)
+                and not thas((target_type, value_type), "unknown")
             ):
                 self.fail(
                     CODE_TYPE,
                     where,
-                    f"assigns a {value_type} to {stmt.get('target')}, which is a {target_type}",
+                    f"assigns a {value_type} to {tget(stmt, 'target')}, which is a {target_type}",
                 )
         elif kind == "if":
-            self.check_condition(stmt.get("cond"), scope, label)
-            self.check_body(stmt.get("then", []) or [], scope, label, return_type)
-            self.check_body(stmt.get("else", []) or [], scope, label, return_type)
+            self.check_condition(tget(stmt, "cond"), scope, label)
+            self.check_body(tget(stmt, "then", []) or [], scope, label, return_type)
+            self.check_body(tget(stmt, "else", []) or [], scope, label, return_type)
         elif kind == "while":
-            self.check_condition(stmt.get("cond"), scope, label)
-            self.check_body(stmt.get("body", []) or [], scope, label, return_type)
+            self.check_condition(tget(stmt, "cond"), scope, label)
+            self.check_body(tget(stmt, "body", []) or [], scope, label, return_type)
         elif kind == "return":
-            self.check_expr(stmt.get("value"), scope, label)
-            value_type = _type_kind(stmt.get("value"))
+            self.check_expr(tget(stmt, "value"), scope, label)
+            value_type = _type_kind(tget(stmt, "value"))
             if (
                 value_type is not None
                 and return_type != "none"
                 and value_type != return_type
-                and "unknown" not in (value_type, return_type)
+                and not thas((value_type, return_type), "unknown")
             ):
                 self.fail(
                     CODE_TYPE,
@@ -248,29 +249,29 @@ class Verifier:
                     f"returns a {value_type} but the function returns {return_type}",
                 )
         elif kind == "expr":
-            self.check_expr(stmt.get("expr"), scope, label)
+            self.check_expr(tget(stmt, "expr"), scope, label)
         elif kind == "setitem":
-            self.check_expr(stmt.get("container"), scope, label)
-            self.check_expr(stmt.get("index"), scope, label)
-            self.check_expr(stmt.get("value"), scope, label)
+            self.check_expr(tget(stmt, "container"), scope, label)
+            self.check_expr(tget(stmt, "index"), scope, label)
+            self.check_expr(tget(stmt, "value"), scope, label)
         elif kind == "setattr":
-            self.check_expr(stmt.get("object"), scope, label)
-            self.check_expr(stmt.get("value"), scope, label)
+            self.check_expr(tget(stmt, "object"), scope, label)
+            self.check_expr(tget(stmt, "value"), scope, label)
         elif kind == "raise":
-            if isinstance(stmt.get("message"), dict):
-                self.check_expr(stmt["message"], scope, label)
-            cause = stmt.get("cause")
+            if isinstance(tget(stmt, "message"), dict):
+                self.check_expr(tacc(stmt, "message"), scope, label)
+            cause = tget(stmt, "cause")
             if isinstance(cause, dict):
                 cause_node: dict[str, Any] = cause
                 if _maybe_node_kind(cause_node) == "name":
                     self.check_expr(cause_node, scope, label)
-                elif _maybe_node_kind(cause_node) == "excmake" and isinstance(cause_node.get("message"), dict):
-                    self.check_expr(cause_node["message"], scope, label)
+                elif _maybe_node_kind(cause_node) == "excmake" and isinstance(tget(cause_node, "message"), dict):
+                    self.check_expr(tacc(cause_node, "message"), scope, label)
         elif kind == "try":
-            self.check_body(stmt.get("body", []) or [], scope, label, return_type)
-            for index, handler in enumerate(stmt.get("handlers", []) or []):
-                self.check_body(handler.get("body", []) or [], scope, label, return_type)
-                excslot = handler.get("excslot")
+            self.check_body(tget(stmt, "body", []) or [], scope, label, return_type)
+            for index, handler in enumerate(tget(stmt, "handlers", []) or []):
+                self.check_body(tget(handler, "body", []) or [], scope, label, return_type)
+                excslot = tget(handler, "excslot")
                 if isinstance(excslot, str) and not scope.has(excslot):
                     self.fail(
                         CODE_SCOPE,
@@ -299,13 +300,13 @@ class Verifier:
         kind = _maybe_node_kind(node)
         where = _where(label, node)
         if kind == "name":
-            name = expr.get("id")
+            name = tget(expr, "id")
             if isinstance(name, str) and not scope.has(name):
                 self.fail(CODE_SCOPE, where, f"{name} is used but not defined in this function")
             return
         if kind == "binary":
-            left = expr.get("left")
-            right = expr.get("right")
+            left = tget(expr, "left")
+            right = tget(expr, "right")
             self.check_expr(left, scope, label)
             self.check_expr(right, scope, label)
             left_type = _type_kind(left)
@@ -314,16 +315,16 @@ class Verifier:
                 left_type is not None
                 and right_type is not None
                 and left_type != right_type
-                and "unknown" not in (left_type, right_type)
+                and not thas((left_type, right_type), "unknown")
             ):
                 self.fail(
                     CODE_TYPE,
                     where,
-                    f"binary {expr.get('op')} mixes a {left_type} and a {right_type}",
+                    f"binary {tget(expr, 'op')} mixes a {left_type} and a {right_type}",
                 )
         elif kind == "compare":
-            left = expr.get("left")
-            right = expr.get("right")
+            left = tget(expr, "left")
+            right = tget(expr, "right")
             self.check_expr(left, scope, label)
             self.check_expr(right, scope, label)
             left_type = _type_kind(left)
@@ -332,53 +333,53 @@ class Verifier:
                 # `is` and `is not` are identity checks: they compare any two
                 # operands. The lowering rewrites `x is not None` into
                 # `x != None`, so a `none` operand is legal on any operator.
-                expr.get("op") not in ("is", "is not")
+                tget(expr, "op") not in ("is", "is not")
                 and left_type != "none"
                 and right_type != "none"
                 and left_type is not None
                 and right_type is not None
                 and left_type != right_type
-                and "unknown" not in (left_type, right_type)
+                and not thas((left_type, right_type), "unknown")
             ):
                 self.fail(
                     CODE_TYPE,
                     where,
-                    f"compare {expr.get('op')} mixes a {left_type} and a {right_type}",
+                    f"compare {tget(expr, 'op')} mixes a {left_type} and a {right_type}",
                 )
             result = _type_kind(expr)
             if result is not None and result not in ("bool", "unknown"):
                 self.fail(CODE_TYPE, where, f"compare yields a {result}, not a bool")
         elif kind == "call":
-            self.check_callee(expr.get("callee"), scope, label)
-            for arg in expr.get("args", []) or []:
+            self.check_callee(tget(expr, "callee"), scope, label)
+            for arg in tget(expr, "args", []) or []:
                 self.check_expr(arg, scope, label)
         elif kind == "list":
-            for elem in expr.get("elems", []) or []:
+            for elem in tget(expr, "elems", []) or []:
                 self.check_expr(elem, scope, label)
         elif kind == "dict":
-            for pair in expr.get("pairs", []) or []:
+            for pair in tget(expr, "pairs", []) or []:
                 if isinstance(pair, dict):
-                    self.check_expr(pair.get("key"), scope, label)
-                    self.check_expr(pair.get("value"), scope, label)
+                    self.check_expr(tget(pair, "key"), scope, label)
+                    self.check_expr(tget(pair, "value"), scope, label)
         elif kind in ("subscript", "attr", "cast"):
-            self.check_expr(expr.get("value"), scope, label)
+            self.check_expr(tget(expr, "value"), scope, label)
             if kind == "subscript":
-                self.check_expr(expr.get("index"), scope, label)
+                self.check_expr(tget(expr, "index"), scope, label)
         elif kind == "unary":
-            self.check_expr(expr.get("operand"), scope, label)
+            self.check_expr(tget(expr, "operand"), scope, label)
         elif kind == "contains":
-            self.check_expr(expr.get("hay"), scope, label)
-            self.check_expr(expr.get("needle"), scope, label)
+            self.check_expr(tget(expr, "hay"), scope, label)
+            self.check_expr(tget(expr, "needle"), scope, label)
         elif kind == "excmake":
-            if isinstance(expr.get("message"), dict):
-                self.check_expr(expr["message"], scope, label)
+            if isinstance(tget(expr, "message"), dict):
+                self.check_expr(tacc(expr, "message"), scope, label)
         elif kind == "closure":
-            name = expr.get("name")
+            name = tget(expr, "name")
             if isinstance(name, str) and name not in self.functions and name not in self.classes:
                 self.fail(CODE_SCOPE, where, f"closure names {name}, which is not a function or class")
-            for item in expr.get("env", []) or []:
-                if isinstance(item, dict) and isinstance(item.get("init"), dict):
-                    self.check_expr(item["init"], scope, label)
+            for item in tget(expr, "env", []) or []:
+                if isinstance(item, dict) and isinstance(tget(item, "init"), dict):
+                    self.check_expr(tacc(item, "init"), scope, label)
 
     def check_callee(self, callee: Any, scope: _Scope, label: str) -> None:
         if not isinstance(callee, dict):
@@ -387,15 +388,15 @@ class Verifier:
         kind = _maybe_node_kind(node)
         where = _where(label, node)
         if kind == "function":
-            name = callee.get("name")
+            name = tget(callee, "name")
             if isinstance(name, str) and name not in self.functions and name not in self.methods:
                 self.fail(CODE_SCOPE, where, f"call names {name}, which is not a function of this module")
         elif kind == "class":
-            name = callee.get("name")
+            name = tget(callee, "name")
             if isinstance(name, str) and name not in self.classes:
                 self.fail(CODE_SCOPE, where, f"call names the class {name}, which this module does not define")
         elif kind == "value":
-            self.check_expr(callee.get("target"), scope, label)
+            self.check_expr(tget(callee, "target"), scope, label)
 
 
 def _always_terminates(body: list[dict[str, Any]]) -> bool:
@@ -412,12 +413,12 @@ def _always_terminates(body: list[dict[str, Any]]) -> bool:
         elif kind == "while":
             # A `while True` without a break never falls out. The IR has no
             # flag for it, so treat a constant-true condition as terminating.
-            if "cond" in stmt:
-                cond: dict[str, Any] = stmt["cond"]
+            if thas(stmt, "cond"):
+                cond: dict[str, Any] = tacc(stmt, "cond")
                 if isinstance(cond, dict):
                     cond_node = cond
-                    if _maybe_node_kind(cond_node) == "const" and "value" in cond_node:
-                        cval: str = cond_node["value"]
+                    if _maybe_node_kind(cond_node) == "const" and thas(cond_node, "value"):
+                        cval: str = tacc(cond_node, "value")
                         if cval == "True":
                             return True
         elif kind == "try":

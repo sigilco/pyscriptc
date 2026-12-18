@@ -68,6 +68,7 @@ from pyscriptc.ffitypes import FfiManifestError, _split_optional, _split_params
 from pyscriptc.ffitypes import handle_type as handle_type
 from pyscriptc.ffitypes import is_handle_type as is_handle_type
 from pyscriptc.ffitypes import type_ir as type_ir
+from pyscriptc.tacc import tacc, tget, thas, tset
 
 # The manifest schema version this compiler understands. A manifest with a
 # different `format` is refused, never guessed at: the schema is append-only
@@ -542,7 +543,7 @@ def load_manifests(paths: list[Path | str], *, ps_abi: int = CURRENT_PS_ABI) -> 
                     manifest.path,
                     "",
                 )
-            claimed[name] = manifest.path
+            tset(claimed, name, manifest.path)
     capabilities: dict[str, Path] = {}
     for manifest in manifests:
         backend = manifest.backend
@@ -562,10 +563,10 @@ def load_manifests(paths: list[Path | str], *, ps_abi: int = CURRENT_PS_ABI) -> 
 
 def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManifest:
     where = "[manifest]"
-    if "manifest" not in data:
+    if not thas(data, "manifest"):
         raise FfiManifestError("PS4002", "the manifest has no [manifest] section", path, "")
     header_val: dict[str, Any] = {}
-    manifest_table: dict[str, Any] = data["manifest"]
+    manifest_table: dict[str, Any] = tacc(data, "manifest")
     if isinstance(manifest_table, dict):
         header_val = manifest_table
     else:
@@ -599,7 +600,7 @@ def _build(data: dict[str, Any], *, path: Path | None, ps_abi: int) -> FfiManife
     include_dirs = _optional_str_list(header, "include_dirs", path=path, where=where)
     aliases = _optional_str_list(header, "aliases", path=path, where=where)
     for alias in aliases:
-        if not _IDENT.match(alias) and "." not in alias:
+        if not _IDENT.match(alias) and not thas(alias, "."):
             raise FfiManifestError(
                 "PS4005",
                 f"the alias {alias!r} is not a module name",
@@ -672,11 +673,11 @@ def resolve_backend(manifests: list[FfiManifest] | tuple[FfiManifest, ...], capa
 
 def _build_backend(data: dict[str, Any], *, path: Path | None) -> BackendBinding | None:
     """Validate the optional pilot `[backend]` table."""
-    if "backend" not in data:
+    if not thas(data, "backend"):
         return None
     where = "[backend]"
     table_val: dict[str, Any] = {}
-    raw: Any = data["backend"]
+    raw: Any = tacc(data, "backend")
     if isinstance(raw, dict):
         table_val = raw
     else:
@@ -848,9 +849,9 @@ def _build_consts(data: dict[str, Any], *, path: Path | None) -> tuple[ManifestC
                 path,
                 where,
             )
-        if "value" not in entry:
+        if not thas(entry, "value"):
             raise FfiManifestError("PS4005", "a const entry has no value", path, where)
-        value = entry["value"]
+        value = tacc(entry, "value")
         if const_type == "int":
             if not isinstance(value, int) or isinstance(value, bool):
                 raise FfiManifestError("PS4005", "an int const needs an integer value", path, where)
@@ -1028,7 +1029,7 @@ def _build_methods(
                     path,
                     where,
                 )
-        consumes_receiver = bool(entry.get("consumes_receiver", False))
+        consumes_receiver = bool(tget(entry, "consumes_receiver", False))
         probe = _optional_str(entry, "probe", path=path, where=where) or ""
         if probe and not _C_SYMBOL.match(probe):
             raise FfiManifestError(
@@ -1288,7 +1289,7 @@ def _check_container(
                 path,
                 where,
             )
-        if "," in inner and not _inside_brackets(inner):
+        if thas(inner, ",") and not _inside_brackets(inner):
             raise FfiManifestError(
                 "PS4006",
                 f"the type {name!r} takes one element type",
@@ -1454,7 +1455,7 @@ def _reject_name_collisions(
                     path,
                     "",
                 )
-            seen[name] = kind
+            tset(seen, name, kind)
 
 
 def _reject_unknown_keys(table: dict[str, Any], allowed: set[str], *, path: Path | None, where: str) -> None:
@@ -1526,4 +1527,4 @@ def _require_pin_int(table: dict[str, Any], key: str, *, code: str, path: Path |
 
 def _is_relative_path(candidate: str) -> bool:
     path = Path(candidate)
-    return not path.is_absolute() and ".." not in path.parts
+    return not path.is_absolute() and not thas(path.parts, "..")

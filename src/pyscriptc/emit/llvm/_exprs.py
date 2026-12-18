@@ -25,6 +25,7 @@ from pyscriptc.emit._ir import (
 from pyscriptc.emit.llvm._base import EmitterBase
 from pyscriptc.errors import FitError, IRError
 from pyscriptc.ir import fits_i64
+from pyscriptc.tacc import tacc, tget
 from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
 
@@ -74,7 +75,7 @@ def _kind_of(node: Any) -> str:
     record genuinely cannot carry its payload. Its `kind` still reads here,
     because the tag itself is the one shape both spellings agree on."""
     if isinstance(node, dict):
-        kind: Any = node["kind"]
+        kind: Any = tacc(node, "kind")
         return kind if isinstance(kind, str) else ""
     kind_tag: str = node.kind
     return kind_tag
@@ -88,7 +89,7 @@ def _type_dict_of(node: Any) -> dict[str, Any]:
     A node with no type reads as the `any` leaf: the pointer-shaped ABI the
     old dict accessors assumed for a missing type key."""
     if isinstance(node, dict):
-        t: Any = node.get("type")
+        t: Any = tget(node, "type")
         if t is None:
             out_any: dict[str, Any] = {"kind": "any"}
             return out_any
@@ -111,7 +112,7 @@ def _type_record(node: Any) -> Any:
     no record, so the dict spelling answers instead.
     """
     if isinstance(node, dict):
-        t: Any = node.get("type")
+        t: Any = tget(node, "type")
         if t is None:
             return None
         return dict_to_type(t)
@@ -128,10 +129,10 @@ def _int_float_operands(node: Any) -> tuple[Any, Any, bool] | None:
     left, right = node.left, node.right
     # A child the serde keeps whole as a dict (the tuple-const compile-time
     # record) is never the int_to_float cast that marks the pair.
-    left_kind = left.get("kind") if isinstance(left, dict) else left.kind
-    right_kind = right.get("kind") if isinstance(right, dict) else right.kind
-    left_op = left.get("op") if isinstance(left, dict) else getattr(left, "op", "")
-    right_op = right.get("op") if isinstance(right, dict) else getattr(right, "op", "")
+    left_kind = tget(left, "kind") if isinstance(left, dict) else left.kind
+    right_kind = tget(right, "kind") if isinstance(right, dict) else right.kind
+    left_op = tget(left, "op") if isinstance(left, dict) else getattr(left, "op", "")
+    right_op = tget(right, "op") if isinstance(right, dict) else getattr(right, "op", "")
     if left_kind == "cast" and left_op == "int_to_float" and _type_kind_of(right) == "float":
         return left.value, right, True
     if right_kind == "cast" and right_op == "int_to_float" and _type_kind_of(left) == "float":
@@ -425,10 +426,10 @@ class ExprsMixin(EmitterBase):
 
     def emit_tuple_const(self, expr: dict[str, Any]) -> str:
         """Materialize a compile-time tuple constant where the enclosing value is emitted."""
-        typ: dict[str, Any] = expr["type"]
-        class_name: str = typ["name"]
+        typ: dict[str, Any] = tacc(expr, "type")
+        class_name: str = tacc(typ, "name")
         reg = self._alloc_class(class_name)
-        for index, elem in enumerate(expr["elems"]):
+        for index, elem in enumerate(tacc(expr, "elems")):
             value = self.emit_expr(elem)
             field = self._field(class_name, f"_{index}")
             slot = self._field_ptr(class_name, reg, field)
@@ -455,7 +456,7 @@ class ExprsMixin(EmitterBase):
     def emit_list(self, expr: dict[str, Any]) -> str:
         node: Any = dict_to_node(expr)
         self.needed.add("seq")
-        elem: dict[str, Any] = _type_dict_of(node)["elem"]
+        elem: dict[str, Any] = tacc(_type_dict_of(node), "elem")
         values = [self.emit_expr(dict_to_dict(item)) for item in node.elems or []]
         reg = self._call_ret("ptr", "ps_seq_new", [f"i64 {_elem_size(elem)}", f"i64 {len(values)}"])
         for index, value in enumerate(values):
@@ -467,8 +468,8 @@ class ExprsMixin(EmitterBase):
         node: Any = dict_to_node(expr)
         self.needed.add("map")
         typ: dict[str, Any] = _type_dict_of(node)
-        key_t: dict[str, Any] = typ["key"]
-        val_t: dict[str, Any] = typ["value"]
+        key_t: dict[str, Any] = tacc(typ, "key")
+        val_t: dict[str, Any] = tacc(typ, "value")
         key_kind = self._map_key_kind(key_t)
         stored = [
             (self.emit_expr(dict_to_dict(pair.key)), self.emit_expr(dict_to_dict(pair.value)))
@@ -502,13 +503,13 @@ class ExprsMixin(EmitterBase):
         kind: str = vt_t.kind
         out_t: dict[str, Any] = _type_dict_of(node)
         if kind == "list":
-            slot: dict[str, Any] = vt["elem"]
+            slot: dict[str, Any] = tacc(vt, "elem")
             self.needed.add("seq")
             out = self._alloca(_memory_type(out_t))
             self.line(f"call void @ps_seq_get(ptr {value}, i64 {index}, ptr {out})")
             return self._widen_cell(out_t, out, slot if vt_t.elem is not None and vt_t.elem.kind == "any" else None)
         if kind == "dict":
-            slot = vt["value"]
+            slot = tacc(vt, "value")
             self.needed.add("map")
             key = self._stash_map_key(_type_dict_of(node.index), index)
             out = self._alloca(_memory_type(out_t))
@@ -523,7 +524,7 @@ class ExprsMixin(EmitterBase):
             self.needed.add("str")
             length, ptr = self._buf_parts(value)
             return self._call_ret("i64", "ps_buf_at", [f"i64 {length}", f"ptr {ptr}", f"i64 {index}"])
-        if kind == "class" and vt.get("name") == "Deque":
+        if kind == "class" and tget(vt, "name") == "Deque":
             out = self._alloca(_memory_type(out_t))
             self._abi_decl("ps_deque_get", "void", ["ptr", "i64", "ptr"])
             self._call_void("ps_deque_get", [f"ptr {value}", f"i64 {index}", f"ptr {out}"])
@@ -657,7 +658,7 @@ class ExprsMixin(EmitterBase):
         # `_type_of_child`.
         callee: Any = node.callee
         if isinstance(callee, dict):
-            target: Any = callee["target"]
+            target: Any = tacc(callee, "target")
         else:
             target = callee.target_node
         pair = self.emit_expr(dict_to_dict(target))

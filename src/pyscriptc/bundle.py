@@ -18,6 +18,8 @@ import ast
 from dataclasses import dataclass
 from pathlib import Path
 
+from pyscriptc.tacc import thas, tset
+
 
 class BundleError(Exception):
     """A project tree cannot be bundled."""
@@ -57,7 +59,7 @@ def bundle_project(entry: Path) -> Bundle:
     for path in sorted(root.rglob("*.py")):
         name = _module_name(root, path)
         if name:
-            modules[name] = path
+            tset(modules, name, path)
     entry_name = _module_name(root, entry)
     if entry_name is None or entry_name not in modules:
         raise BundleError(f"entry {entry} is not part of the project tree under {root}")
@@ -69,8 +71,8 @@ def bundle_project(entry: Path) -> Bundle:
     for name in modules:
         prefix = name.replace(".", "__")
         tree = _parse(modules[name])
-        renames[name] = _top_level_renames(tree, prefix, name)
-        bindings[name] = _import_bindings(tree, name, modules)
+        tset(renames, name, _top_level_renames(tree, prefix, name))
+        tset(bindings, name, _import_bindings(tree, name, modules))
 
     chunks: list[str] = []
     line_map: dict[int, tuple[str, int]] = {}
@@ -124,7 +126,7 @@ def _top_level_renames(tree: ast.Module, prefix: str, modname: str) -> dict[str,
         for name in _defined_names(stmt):
             if name in out:
                 raise BundleError(f"{modname}: duplicate top-level name {name!r}")
-            out[name] = f"{prefix}__{name}"
+            tset(out, name, f"{prefix}__{name}")
     return out
 
 
@@ -181,7 +183,7 @@ def _record_binding(
             f"({prior.target_module!r} and {binding.target_module!r}); "
             "use an explicit 'as' alias so the bundler can tell them apart"
         )
-    out[local] = binding
+    tset(out, local, binding)
 
 
 def _project_deps(path: Path, modules: dict[str, Path], modname: str) -> set[str]:
@@ -206,7 +208,7 @@ def _project_deps(path: Path, modules: dict[str, Path], modname: str) -> set[str
             if target in modules:
                 deps.add(target)
             elif head in modules:
-                while "." in target:
+                while thas(target, "."):
                     target = target.rsplit(".", 1)[0]
                     if target in modules:
                         deps.add(target)
@@ -238,12 +240,12 @@ def _topo_order(entry: str, deps: dict[str, set[str]]) -> list[str]:
             raise BundleError("import cycle detected: " + " -> ".join(cycle))
         if mark == 2:
             return
-        state[name] = 1
+        tset(state, name, 1)
         stack.append(name)
         for dep in sorted(deps.get(name, set())):
             visit(dep)
         stack.pop()
-        state[name] = 2
+        tset(state, name, 2)
         order.append(name)
 
     visit(entry)
