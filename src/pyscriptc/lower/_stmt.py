@@ -597,7 +597,7 @@ class StmtMixin(StmtAMixin, StmtBMixin):
             # annotation keeps the frame type (the same narrow a local
             # binds with): every later read of the call's value dispatches
             # on the frame's real `__iter__`/`__next__`.
-            if self._narrows_to_generator(ret, tacc(value, "type")):
+            if self._narrows_to_generator(ret, tacc(value, "type")) and isinstance(value, dict):
                 value = {**value, "type": dict(tacc(value, "type"))}
             # A returned handle transfers ownership to the caller: the scope
             # exit must not free it too (issue #224).

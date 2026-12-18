@@ -623,7 +623,7 @@ class ClassesMoreMixin:
         caller's `for` read the frame's fields as a list cell.
         """
         got = tget(frame_t, "return")
-        if not isinstance(got, dict) or _type_kind(got) != "class":
+        if got is None or isinstance(got, (str, int, bool)) or _type_kind(got) != "class":
             return ret
         got_name = tget(got, "name")
         if not isinstance(got_name, str):
@@ -637,7 +637,7 @@ class ClassesMoreMixin:
         elem = tget(ret, "elem")
         if next_ret is None or elem is None or not types_equal(next_ret, elem):
             return ret
-        return dict(got)
+        return dict(got) if isinstance(got, dict) else got
 
     def _accepts_protocol_value(self, want: dict[str, Any], got: dict[str, Any]) -> bool:
         """The value-shaped half of `_accepts_protocol`.
