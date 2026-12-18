@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-18",
-  "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
+  "commit": "ef1be6a89ac583fa49bc24185a9d2338baa0605a",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-18",
-    "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
+    "commit": "ef1be6a89ac583fa49bc24185a9d2338baa0605a",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3419
+    "fences": 3417
   },
   "builtins": [
     {
@@ -1785,7 +1785,7 @@
         "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 104,
+      "fences": 102,
       "definitions": 75,
       "fenced_definitions": 43,
       "top_families": [
@@ -1798,18 +1798,18 @@
           "count": 8
         },
         {
-          "family": "local-inference",
+          "family": "unlowered-call",
           "count": 4
         }
       ],
       "codes": [
         {
           "code": "PS2002",
-          "count": 64
+          "count": 63
         },
         {
           "code": "PS2001",
-          "count": 15
+          "count": 14
         },
         {
           "code": "PS1106",
@@ -2809,13 +2809,13 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1781,
+      "count": 1780,
       "packages": 19
     },
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 399,
+      "count": 398,
       "packages": 17
     },
     {
@@ -2948,12 +2948,12 @@
     },
     {
       "date": "2026-12-18",
-      "commit": "117696f584b7a0303d4102a5c531ed05e6554500",
+      "commit": "ef1be6a89ac583fa49bc24185a9d2338baa0605a",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3419
+      "fences": 3417
     }
   ]
 }

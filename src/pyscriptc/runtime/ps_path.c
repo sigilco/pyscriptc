@@ -2001,3 +2001,42 @@ PsSeq *ps_path_glob(PsPath *path, int64_t np, const char *pat) {
     ps_glob_pat(&path->path, pat, np, out);
     return out;
 }
+/* `os.environ.copy()` / `.items()` / `dict(os.environ)` (issue #1819): a
+   snapshot of the process environment as a str:str map. CPython's environ
+   is a live view; the snapshot at the call site matches how the consumers
+   read it (a copy they then mutate or iterate), and is the documented
+   divergence. Each pair decodes strict UTF-8 under the same S6 rule the
+   item-read path follows. */
+extern char **environ;
+
+PsMap *ps_os_environ_copy(void) {
+    PsMap *out = ps_map_new(2, 16, 16, 0);
+    char **e = environ;
+    while (*e != NULL) {
+        const char *entry = *e++;
+        const char *eq = strchr(entry, '=');
+        if (eq == NULL) {
+            continue;
+        }
+        int64_t kn = (int64_t)(eq - entry);
+        const char *value = eq + 1;
+        int64_t vn = (int64_t)strlen(value);
+        const char *why = NULL;
+        if (ps_utf8_first_error(kn, entry, &why) >= 0) {
+            ps_utf8_require(kn, entry, "os.environ key");
+        }
+        if (ps_utf8_first_error(vn, value, &why) >= 0) {
+            char what[160];
+            snprintf(what, sizeof what, "os.environ['%.*s']", (int)(kn < 100 ? kn : 100), entry);
+            ps_utf8_require(vn, value, what);
+        }
+        PsBuf k;
+        ps_buf_copy(&k, entry, kn);
+        PsBuf v;
+        ps_buf_copy(&v, value, vn);
+        /* The map owns the copies, the same rule the jwt claims follow. */
+        ps_map_put(out, &k, &v);
+    }
+    return out;
+}
+

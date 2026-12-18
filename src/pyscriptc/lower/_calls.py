@@ -180,6 +180,11 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             return self._frozenset_call(node, span, expect)
         if name == "bool":
             return self._bool_call(node, span)
+        if name == "dict" and len(node.args) == 1 and not node.keywords and self._is_environ(node.args[0]):
+            # `dict(os.environ)` (issue #1819): the snapshot copy, the same
+            # materialization os.environ.copy() answers.
+            str_pair = {"kind": "dict", "key": {"kind": "str"}, "value": {"kind": "str"}}
+            return self._abi_call("os", "environ.copy", [], str_pair, "ps_os_environ_copy", span)
         if name == "list":
             return self._list_call(node, span, expect)
         if name == "hash" and not node.keywords and len(node.args) == 1:
