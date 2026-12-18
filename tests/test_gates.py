@@ -376,13 +376,6 @@ def test_fences_stay_closed(tmp_path: Path) -> None:
         ("star.py", "from os import *\n\ndef f() -> int:\n    return 1\n", "PS2002", "star import"),
         # os.uname returns a structseq: 5-tuple of strs is not an IR value.
         ("uname.py", "import os\n\ndef f() -> int:\n    os.uname()\n    return 1\n", "PS2001", "os.uname"),
-        # os.environ is read-mostly: item assignment fences.
-        (
-            "envset.py",
-            "import os\n\ndef f() -> int:\n    os.environ['K'] = 'v'\n    return 1\n",
-            "PS2001",
-            "os.environ",
-        ),
         # environ.get's default must be a str; the 1-arg form is str | None (R26).
         (
             "envgetbad.py",

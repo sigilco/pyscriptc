@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "c4393078b6dd290a744c71d7f1d131b94d9e842b",
+  "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -962,8 +962,8 @@
       "name": "python-dotenv",
       "version": "1.2.4",
       "status": "🔴",
-      "ratio": "44/75",
-      "blocking": "construct-other (30), unlowered-type-name (8), stdlib:os (4)",
+      "ratio": "43/75",
+      "blocking": "construct-other (30), unlowered-type-name (8), local-inference (4)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {

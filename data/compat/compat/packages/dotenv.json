@@ -6,14 +6,14 @@
   "island": "runs",
   "plane": {
     "definitions": 75,
-    "native": 25,
+    "native": 26,
     "island": 0,
-    "blocked": 50
+    "blocked": 49
   },
   "evidence": "benchmarks/compat/top100/island_probe.py",
-  "fences": 105,
+  "fences": 104,
   "definitions": 75,
-  "fenced_definitions": 44,
+  "fenced_definitions": 43,
   "top_families": [
     {
       "family": "construct-other",
@@ -24,7 +24,7 @@
       "count": 8
     },
     {
-      "family": "stdlib:os",
+      "family": "local-inference",
       "count": 4
     }
   ],
@@ -35,7 +35,7 @@
     },
     {
       "code": "PS2001",
-      "count": 16
+      "count": 15
     },
     {
       "code": "PS1106",

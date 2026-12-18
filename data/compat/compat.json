@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-18",
-  "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+  "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-18",
-    "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+    "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -32,7 +32,7 @@
     "packages_partial": 11,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3424
+    "fences": 3422
   },
   "builtins": [
     {
@@ -1781,14 +1781,14 @@
       "island": "runs",
       "plane": {
         "definitions": 75,
-        "native": 25,
+        "native": 26,
         "island": 0,
-        "blocked": 50
+        "blocked": 49
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 105,
+      "fences": 104,
       "definitions": 75,
-      "fenced_definitions": 44,
+      "fenced_definitions": 43,
       "top_families": [
         {
           "family": "construct-other",
@@ -1799,7 +1799,7 @@
           "count": 8
         },
         {
-          "family": "stdlib:os",
+          "family": "local-inference",
           "count": 4
         }
       ],
@@ -1810,7 +1810,7 @@
         },
         {
           "code": "PS2001",
-          "count": 16
+          "count": 15
         },
         {
           "code": "PS1106",
@@ -2330,7 +2330,7 @@
         "blocked": 110
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 317,
+      "fences": 316,
       "definitions": 319,
       "fenced_definitions": 105,
       "top_families": [
@@ -2358,7 +2358,7 @@
         },
         {
           "code": "PS2001",
-          "count": 34
+          "count": 32
         }
       ],
       "pypi": "https://pypi.org/project/requests/"
@@ -2816,7 +2816,7 @@
     {
       "code": "PS2001",
       "title": "stdlib name not supported",
-      "count": 404,
+      "count": 401,
       "packages": 17
     },
     {
@@ -2840,7 +2840,7 @@
     {
       "code": "PS1003",
       "title": "type mismatch",
-      "count": 124,
+      "count": 125,
       "packages": 12
     },
     {
@@ -2949,12 +2949,12 @@
     },
     {
       "date": "2026-12-18",
-      "commit": "f8f6bf82015811edf5da7780e08af26ebb8bbfee",
+      "commit": "c7549e3ea6bc781adac513f0f3e56bbf66cb0f35",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
       "packages_none": 8,
-      "fences": 3424
+      "fences": 3422
     }
   ]
 }

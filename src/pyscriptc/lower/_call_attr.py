@@ -309,6 +309,19 @@ class CallAttrMixin:
             and node.func.value.func.id == "super"
         ):
             return self._super_call(node, span)
+        if node.func.attr == "setdefault" and self._is_environ(node.func.value):
+            # `os.environ.setdefault(k, default)` is always a str: the
+            # existing value when the key is set, the stored default otherwise.
+            # Unlike dict.setdefault the environ spelling requires both
+            # arguments - CPython raises TypeError for the one-arg form.
+            self._reject_keywords(node)
+            if len(node.args) != 2:
+                self.fail(node, "PS2003", "os.environ.setdefault expects 2 arguments")
+            args = [self._expr(arg) for arg in node.args]
+            for arg in args:
+                if tacc(tacc(arg, "type"), "kind") != "str":
+                    self.fail(node, "PS1003", "os.environ.setdefault takes str arguments")
+            return self._abi_call("os", "environ.setdefault", args, {"kind": "str"}, "ps_os_env_setdefault", span)
         if node.func.attr == "get" and self._is_environ(node.func.value):
             # `os.environ.get(k, default)` is always a str. The 1-arg form
             # returns the tagged `str | None`, like `os.getenv(k)`.
