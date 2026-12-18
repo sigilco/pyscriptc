@@ -21,10 +21,15 @@ case "$uname_s" in
   *) echo "unsupported OS: $uname_s" >&2; exit 2 ;;
 esac
 arch="$(uname -m)"
+# MSYS2 on Windows arm64 reports aarch64; the artifact spelling is arm64
+# (matching macOS), so the windows row normalizes.
+if [ "$os" = windows ] && [ "$arch" = aarch64 ]; then
+  arch=arm64
+fi
 case "$os-$arch" in
-  macos-arm64|macos-x86_64|linux-aarch64|linux-x86_64|windows-x86_64) ;;
+  macos-arm64|macos-x86_64|linux-aarch64|linux-x86_64|windows-x86_64|windows-arm64) ;;
   *)
-    echo "unsupported target $os-$arch (documented: macos-arm64, macos-x86_64, linux-aarch64, linux-x86_64, windows-x86_64)" >&2
+    echo "unsupported target $os-$arch (documented: macos-arm64, macos-x86_64, linux-aarch64, linux-x86_64, windows-x86_64, windows-arm64)" >&2
     exit 2
     ;;
 esac

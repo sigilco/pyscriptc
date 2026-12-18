@@ -6,7 +6,7 @@
 # Windows x86_64 runs the full compile+run smoke like every target: the
 # runtime's POSIX surface is ported (#1667) and the zig driver compiles
 # x86_64-windows-gnu natively (#1681). The ziglang wheel supplies zig.exe.
-# There is no Windows arm64 target yet.
+# Windows arm64 is experimental: the pip install path is CI-proven, the onefile pack is the open question.
 #
 # workflow_dispatch is the rehearsal: it builds, smoke-tests and wheel-verifies the exact
 # commit given by `ref` (a branch or a full SHA; empty means the dispatched commit), with the
@@ -97,6 +97,11 @@ jobs:
           - runner: windows-2022
             target: windows-x86_64
             artifact: pyscriptc-windows-x86_64.exe
+            platform: windows
+            experimental: true
+          - runner: windows-11-arm
+            target: windows-arm64
+            artifact: pyscriptc-windows-arm64.exe
             platform: windows
             experimental: true
     steps:
