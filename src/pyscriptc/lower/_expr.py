@@ -720,6 +720,11 @@ class ExprMixin(ExprCompareMixin):
     def _unary(self, node: ast.UnaryOp, span: dict[str, Any]) -> dict[str, Any]:
         operand = self._expr(node.operand)
         kind = tacc(tacc(operand, "type"), "kind")
+        if not isinstance(node.op, ast.Not) and tget(tacc(operand, "type"), "island"):
+            fname = {ast.USub: "neg", ast.UAdd: "pos", ast.Invert: "invert"}.get(type(node.op))
+            if fname is None:
+                self.fail(node, "PS2004", f"unary {_op_text(node.op)} on island objects is not lowered")
+            return self._island_operator_invoke(node, fname, [operand], span)
         if isinstance(node.op, ast.USub) and kind == "int":
             return _unary_node("-", operand, {"kind": "int"}, span)
         if isinstance(node.op, ast.USub) and kind == "float":
@@ -777,6 +782,12 @@ class ExprMixin(ExprCompareMixin):
             right = self._expr(node.right)
         left_kind = tacc(tacc(left, "type"), "kind")
         right_kind = tacc(tacc(right, "type"), "kind")
+        if tget(tacc(left, "type"), "island") or tget(tacc(right, "type"), "island"):
+            # An island operand (a numpy array is the showcase): the operator
+            # runs island-side through the operator module, which is the
+            # abstract-object protocol itself - reflected dispatch and the
+            # ndarray elementwise paths reproduce exactly (issue #93).
+            return self._island_binop(node, left, right, span)
         if left_kind == "bool" or right_kind == "bool":
             self.fail(node, "PS2004", "bool arithmetic is not lowered (bool is a subclass of int in Python)")
         has_class_operand = left_kind == "class" or right_kind == "class"
@@ -1185,7 +1196,7 @@ class ExprMixin(ExprCompareMixin):
         self, node: ast.Subscript, span: dict[str, Any], expect: dict[str, Any] | None = None
     ) -> dict[str, Any]:
         if isinstance(node.slice, ast.Slice):
-            return self._slice(node, span)
+            return self._slice(node, span, expect)
         if self._is_environ(node.value):
             index = self._expr(node.slice)
             if tacc(tacc(index, "type"), "kind") != "str":
@@ -2127,7 +2138,7 @@ class ExprMixin(ExprCompareMixin):
         tset(expr, "format_style", style)
         return expr
 
-    def _slice(self, node: ast.Subscript, span: dict[str, Any]) -> dict[str, Any]:
+    def _slice(self, node: ast.Subscript, span: dict[str, Any], expect: dict[str, Any] | None = None) -> dict[str, Any]:
         slc = node.slice
         assert isinstance(slc, ast.Slice)
         value = self._expr(node.value)
@@ -2136,6 +2147,22 @@ class ExprMixin(ExprCompareMixin):
             self.fail(node, "PS2002", "a set has no subscript")
         if _nd_is_ndarray(tacc(value, "type")):
             return self._ndarray_slice(node, slc, value, span)
+        if tget(tacc(value, "type"), "island"):
+            # arr[1:3] on an island object: the slice object is built
+            # island-side through builtins.slice and the read rides
+            # operator.getitem - exact CPython semantics both steps.
+            def bound(expr: ast.expr | None) -> dict[str, Any]:
+                if expr is None:
+                    return _const_none(span)
+                return self._expr(expr)
+
+            start_arg = bound(slc.lower)
+            stop_arg = bound(slc.upper)
+            step_arg = bound(slc.step)
+            for arg in (start_arg, stop_arg, step_arg):
+                self._island_check_arg(node, arg)
+            slice_obj = self._island_module_invoke(node, "builtins", "slice", [start_arg, stop_arg, step_arg], span)
+            return self._island_operator_invoke(node, "getitem", [value, slice_obj], span, expect)
         if kind not in {"str", "bytes", "list"}:
             self.fail(node, "PS2002", "slices are lowered for str, bytes, and list")
         start, has_start = self._slice_bound(slc.lower, span)

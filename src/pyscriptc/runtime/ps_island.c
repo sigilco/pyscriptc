@@ -1012,6 +1012,13 @@ int64_t ps_island_mix_crc32_n(int64_t n, const char *data, int64_t times) {
    and ends the ownership through `ps_island_free`. */
 
 static int64_t ps_island_elem_size(int32_t pad) {
+    /* Nested containers (numpy's 2-D construction is the shape that
+       matters): the low byte is the cell kind and a list cell is the
+       pointer to the inner sequence, so any pad whose low byte is 5
+       measures pointer-sized. The inner element shape rides pad >> 8. */
+    if ((pad & 0xff) == 5) {
+        return 8;
+    }
     switch (pad) {
     case 1:
     case 2:
@@ -1027,6 +1034,31 @@ static int64_t ps_island_elem_size(int32_t pad) {
 }
 
 static PyObject *ps_island_from_cell(const void *cell, int32_t pad) {
+    if ((pad & 0xff) == 5) {
+        /* A nested list cell is the pointer to the inner native sequence;
+           the elements decode one pad lane down. */
+        PsSeq *inner;
+        memcpy(&inner, cell, sizeof inner);
+        if (inner == NULL) {
+            Py_INCREF(Py_None);
+            return Py_None;
+        }
+        int32_t inner_pad = pad >> 8;
+        PyObject *list = PyList_New((Py_ssize_t)inner->len);
+        if (list == NULL) {
+            return NULL;
+        }
+        int64_t i;
+        for (i = 0; i < inner->len; i++) {
+            PyObject *item = ps_island_from_cell((char *)inner->data + (size_t)i * (size_t)inner->elem, inner_pad);
+            if (item == NULL || PyList_SetItem(list, (Py_ssize_t)i, item) < 0) {
+                Py_XDECREF(item);
+                Py_DECREF(list);
+                return NULL;
+            }
+        }
+        return list;
+    }
     if (pad == 1) {
         int64_t v;
         memcpy(&v, cell, sizeof v);
@@ -1054,6 +1086,11 @@ static PyObject *ps_island_from_cell(const void *cell, int32_t pad) {
 
 static PyObject *ps_island_from_arg(const PsArg *arg) {
     switch (arg->kind) {
+    case 0:
+        /* Positional kind 0 is None (in kwargs, kind 0 marks a ** unpack on
+           the key arg, which the kwargs builder consumes before this). */
+        Py_INCREF(Py_None);
+        return Py_None;
     case 1:
         return PyLong_FromLongLong(arg->i);
     case 2:
@@ -1119,6 +1156,31 @@ static PyObject *ps_island_from_arg(const PsArg *arg) {
 }
 
 static void ps_island_set_cell(char *cell, PyObject *obj, int32_t pad) {
+    if ((pad & 0xff) == 5) {
+        /* A nested list marshals elementwise into its own native sequence;
+           the outer cell keeps the pointer. */
+        if (!PyList_Check(obj)) {
+            PyErr_Format(PyExc_TypeError, "island element is %s, not list", Py_TYPE(obj)->tp_name);
+            ps_island_fail();
+        }
+        int32_t inner_pad = pad >> 8;
+        int64_t inner_size = ps_island_elem_size(inner_pad);
+        if (inner_size == 0) {
+            PyErr_Format(PyExc_TypeError, "island cannot marshal nested list element pad %d", (int)inner_pad);
+            ps_island_fail();
+        }
+        Py_ssize_t count = PyList_GET_SIZE(obj);
+        PsSeq *inner = ps_seq_new(inner_size, (int64_t)count);
+        Py_ssize_t i;
+        for (i = 0; i < count; i++) {
+            char icell[16];
+            memset(icell, 0, sizeof icell);
+            ps_island_set_cell(icell, PyList_GET_ITEM(obj, i), inner_pad);
+            ps_seq_set(inner, (int64_t)i, icell);
+        }
+        memcpy(cell, &inner, sizeof inner);
+        return;
+    }
     if (pad == 1) {
         if (!PyLong_Check(obj) || PyBool_Check(obj)) {
             PyErr_Format(PyExc_TypeError, "island element is %s, not int", Py_TYPE(obj)->tp_name);

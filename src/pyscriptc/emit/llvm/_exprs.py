@@ -279,7 +279,11 @@ class ExprsMixin(EmitterBase):
         if kind == "bytes":
             return self.string_value(value, binary=True)
         if kind == "none":
-            raise IRError("None is not a runtime value")
+            # None has no runtime value in the subset; the one place a
+            # none-typed operand flows into the emit is the island marshal
+            # path, where kind code 0 carries no payload and the value
+            # register is never read. Emit a dead zero for that slot.
+            return "0"
         raise IRError(f"cannot emit constant of type {kind}")
 
     def emit_binary(self, expr: dict[str, Any], left: str, right: str) -> str:

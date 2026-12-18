@@ -52,6 +52,7 @@ from pyscriptc.lower._core import (
     _mk_type,
     _module_closed,
     _name,
+    _op_text,
     _raw_const,
     _show,
     _type_kind,
@@ -949,10 +950,26 @@ class StdlibDispatchMixin(StdlibBindMixin):
             return
         if tacc(typ, "kind") in _ISLAND_SCALARS:
             return
+        if tacc(typ, "kind") == "none":
+            return
         if tacc(typ, "kind") == "list":
             elem = tget(typ, "elem") or {}
             if tget(elem, "island") or tget(elem, "kind") in _ISLAND_SCALARS:
                 return
+            if tget(elem, "kind") == "list":
+                # Nested lists marshal recursively (numpy 2-D construction is
+                # the shape that matters): every nesting level down to the
+                # scalar leaf checks the same rule.
+                def leaf_ok(inner: dict[str, Any]) -> bool:
+                    inner_elem = tget(inner, "elem") or {}
+                    if tget(inner_elem, "island") or tget(inner_elem, "kind") in _ISLAND_SCALARS:
+                        return True
+                    if tget(inner_elem, "kind") == "list":
+                        return leaf_ok(inner_elem)
+                    return False
+
+                if leaf_ok(elem):
+                    return
             self.fail(node, "PS1003", "island list arguments carry int, float, str, bytes or bool elements")
         if tacc(typ, "kind") == "dict":
             key_t = tget(typ, "key") or {}
@@ -1088,6 +1105,22 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 self.fail(node, "PS1003", opt_note)
             if tget(elem, "kind") in _ISLAND_SCALARS:
                 return
+            if tget(elem, "kind") == "list":
+                # Nested lists unmarshal through the same recursive pad the
+                # marshalling direction uses; the leaf level must be scalar,
+                # which is exactly the shape numpy 2-D tolist answers.
+                def leaf_scalar(inner: dict[str, Any]) -> bool:
+                    inner_elem = tget(inner, "elem") or {}
+                    if tget(inner_elem, "optional"):
+                        return False
+                    if tget(inner_elem, "kind") in _ISLAND_SCALARS:
+                        return True
+                    if tget(inner_elem, "kind") == "list":
+                        return leaf_scalar(inner_elem)
+                    return False
+
+                if leaf_scalar(elem):
+                    return
             self.fail(node, "PS1003", f"island cannot unmarshal {_show(expect)}; {idiom_note}")
         if kind == "dict":
             key_t = tget(expect, "key") or {}
@@ -1281,6 +1314,76 @@ class StdlibDispatchMixin(StdlibBindMixin):
             tset(tacc(call_expr, "island"), "want", expect)
         return call_expr
 
+    _ISLAND_OPERATOR_NAMES: dict[type, str] = {}
+
+    def _island_operator_invoke(
+        self,
+        node: ast.AST,
+        fname: str,
+        operands: list[dict[str, Any]],
+        span: dict[str, Any],
+        expect: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """`operator.add(a, b)` on the island: the operator module's functions
+        are the abstract-object protocol itself, so invoking them island-side
+        reproduces CPython operator semantics exactly - both arms of the
+        reflected dispatch, the ndarray elementwise paths, everything. Zero
+        new runtime machinery: the module handle and the invoke trampoline
+        are the same ones module calls already ride."""
+        return self._island_module_invoke(node, "operator", fname, operands, span, expect)
+
+    def _island_module_invoke(
+        self,
+        node: ast.AST,
+        module: str,
+        fname: str,
+        operands: list[dict[str, Any]],
+        span: dict[str, Any],
+        expect: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        args = [self._island_module_handle(module, span), *operands]
+        call_expr: dict[str, Any] = _island_call_node(
+            module,
+            fname,
+            args,
+            _island_handle(f"operator.{fname}()"),
+            "ps_island_call",
+            span,
+            {"island": {"name": fname}, "island_npos": len(operands), "island_nkw": 0},
+        )
+        if expect is not None and not tget(expect, "island"):
+            self._island_validate_expect(node, expect)
+            tset(call_expr, "type", expect)
+            island_meta = tacc(call_expr, "island")
+            if isinstance(island_meta, dict):
+                island_meta["want"] = expect
+        return call_expr
+
+    def _island_binop(
+        self, node: ast.BinOp, left: dict[str, Any], right: dict[str, Any], span: dict[str, Any]
+    ) -> dict[str, Any]:
+        op = type(node.op)
+        fname = {
+            ast.Add: "add",
+            ast.Sub: "sub",
+            ast.Mult: "mul",
+            ast.MatMult: "matmul",
+            ast.Div: "truediv",
+            ast.FloorDiv: "floordiv",
+            ast.Mod: "mod",
+            ast.Pow: "pow",
+            ast.BitOr: "or_",
+            ast.BitAnd: "and_",
+            ast.BitXor: "xor",
+            ast.LShift: "lshift",
+            ast.RShift: "rshift",
+        }.get(op)
+        if fname is None:
+            self.fail(node, "PS2004", f"{_op_text(node.op)} on island objects is not lowered")
+        self._island_check_arg(node, left)
+        self._island_check_arg(node, right)
+        return self._island_operator_invoke(node, fname, [left, right], span)
+
     def _island_method_call(
         self, node: ast.Call, span: dict[str, Any], receiver: dict[str, Any], expect: dict[str, Any] | None = None
     ) -> dict[str, Any]:
@@ -1329,11 +1432,16 @@ class StdlibDispatchMixin(StdlibBindMixin):
         scalar to ask for (`island_getattr(handle, name, want)`).
         """
         if expect is None or tget(expect, "island"):
-            self.fail(
-                node,
-                "PS1001",
-                f"{name} needs an annotation (int, float, bool, str, bytes or list[...]) before use",
+            # No annotation: the attribute stays an island handle, which is
+            # what chaining needs - `arr.shape` is a tuple no scalar want can
+            # unmarshal, but as a handle it subscripts, compares and passes
+            # back into the island like any other object.
+            handle_t = _island_handle(f"{tget(tacc(obj, 'type'), 'name') or 'island'}.{name}")
+            expr = self._abi_call(
+                tget(tacc(obj, "type"), "name") or "island", name, [obj], handle_t, "ps_island_getattr", span
             )
+            tset(expr, "island", {"name": name, "want": handle_t})
+            return expr
         self._island_validate_expect(node, expect)
         expr = self._abi_call(tget(tacc(obj, "type"), "name", "island"), name, [obj], expect, "ps_island_getattr", span)
         tset(expr, "island", {"name": name, "want": expect})
@@ -1354,8 +1462,13 @@ class StdlibDispatchMixin(StdlibBindMixin):
         like `_island_getattr`; the want type comes from the destination
         annotation via `_expr`'s `expect` plumbed into `_subscript`.
         """
-        if tacc(tacc(index, "type"), "kind") != "str":
-            self.fail(node, "PS1003", "an island subscript key is str")
+        key = tacc(index, "value") if tacc(index, "kind") == "const" else None
+        if tacc(tacc(index, "type"), "kind") != "str" or key is None:
+            # numpy indexing is the shape that matters: integer keys, bool
+            # masks (themselves island arrays) and computed keys all ride
+            # operator.getitem, which reproduces PyObject_GetItem exactly.
+            self._island_check_arg(node, index)
+            return self._island_operator_invoke(node, "getitem", [obj, index], span, expect)
         if expect is None or tget(expect, "island"):
             self.fail(
                 node,
@@ -1363,9 +1476,6 @@ class StdlibDispatchMixin(StdlibBindMixin):
                 "an island subscript needs an annotation (int, float, bool, str, bytes or list[...]) before use",
             )
         self._island_validate_expect(node, expect)
-        key = tacc(index, "value") if tacc(index, "kind") == "const" else None
-        if key is None:
-            self.fail(node, "PS2002", "an island subscript key is a string literal")
         return _island_call_node(
             "island",
             "getitem",

@@ -184,7 +184,7 @@ class AbiMixin(EmitterBase):
     # boxed:begin
     # Island trampoline marshalling (issue #553). The kind codes match
     # `ps_island.c`; `pad` carries the element kind for a list.
-    _ISLAND_ARG_CODES = {"int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
+    _ISLAND_ARG_CODES = {"none": 0, "int": 1, "float": 2, "str": 3, "bool": 4, "list": 5, "bytes": 6, "dict": 8}
 
     def _island_code(self, typ: dict[str, Any]) -> int:
         island: bool = _flag_of(typ, "island")
@@ -200,10 +200,21 @@ class AbiMixin(EmitterBase):
         # is absent on an island call with no unmarshal type, and `_t_kind`
         # requires a record (#829 keeps `_kind_or_none` for exactly this).
         if kind == "list":
-            return self._island_code(_elem_of(want))
+            return self._island_list_pad(want)
         if kind == "dict":
             return (self._island_code(_key_of(want)) << 16) | self._island_code(_value_of(want))
         return 0
+
+    def _island_list_pad(self, typ: dict[str, Any]) -> int:
+        # The pad lane encoding of a list element shape: the element kind in
+        # the low byte, and - for a nested list - the inner pad one lane up,
+        # so list[list[int]] reads 5 | (1 << 8). Nested containers are the
+        # numpy 2-D construction and the 2-D tolist answer (issue #93).
+        elem: dict[str, Any] = _elem_of(typ)
+        code: int = self._island_code(elem)
+        if not _flag_of(elem, "island") and _kind_or_none(elem) == "list":
+            return code | (self._island_list_pad(elem) << 8)
+        return code
 
     def _store_island_arg(self, base: str, value: str, typ: dict[str, Any], starred: bool = False) -> None:
         code = self._island_code(typ) | (0x100 if starred else 0)
@@ -231,7 +242,7 @@ class AbiMixin(EmitterBase):
         if kind == "list":
             pad_ptr = self.tmp()
             self.line(f"{pad_ptr} = getelementptr %ps.arg, ptr {base}, i32 0, i32 1")
-            self.line(f"store i32 {self._island_code(_elem_of(typ))}, ptr {pad_ptr}")
+            self.line(f"store i32 {self._island_list_pad(typ)}, ptr {pad_ptr}")
             slot = self.tmp()
             self.line(f"{slot} = getelementptr %ps.arg, ptr {base}, i32 0, i32 2")
             raw = self.tmp()
@@ -270,6 +281,9 @@ class AbiMixin(EmitterBase):
             self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
             self.line(f"store ptr {ptr}, ptr {data_ptr}")
+            return
+        if kind == "none":
+            # Kind code 0 is None; the kind store above is the whole payload.
             return
         raise IRError(f"cannot marshal {kind} to the island")
 
@@ -629,6 +643,11 @@ class AbiMixin(EmitterBase):
 
     def _load_island_result(self, out: str, want: dict[str, Any]) -> str:
         kind: str = self._t_kind(want)
+        if _flag_of(want, "island"):
+            # want 7: the answer is the object pointer itself, no unmarshal.
+            slot = self.tmp()
+            self.line(f"{slot} = getelementptr %ps.arg, ptr {out}, i32 0, i32 2")
+            return self._load("ptr", slot)
         if kind == "int":
             slot = self.tmp()
             self.line(f"{slot} = getelementptr %ps.arg, ptr {out}, i32 0, i32 2")
