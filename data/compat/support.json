@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-18",
-  "commit": "fc80522d8f0182ededc6aae5abfaef8b68cdad85",
+  "commit": "fe087bb8cb1c45fbf2a66ac01f154807ee355d58",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -947,7 +947,7 @@
       "version": "3.5.2",
       "status": "🟡",
       "ratio": "49/148",
-      "blocking": "construct-other (36), name-resolution (19), type-mismatch (17)",
+      "blocking": "construct-other (36), name-resolution (19), type-mismatch (15)",
       "codes": "PS2002, PS2001, PS1003"
     },
     {
@@ -1010,7 +1010,7 @@
       "name": "pyjwt",
       "version": "2.15.1",
       "status": "🟡",
-      "ratio": "42/171",
+      "ratio": "41/171",
       "blocking": "unlowered-type-name (18), name-resolution (4), construct-other (4)",
       "codes": "PS2002, PS1106, PS2001"
     },
@@ -1027,7 +1027,7 @@
       "version": "26.3",
       "status": "🟡",
       "ratio": "251/558",
-      "blocking": "construct-other (91), unlowered-type-name (84), generic-alias (55)",
+      "blocking": "construct-other (92), unlowered-type-name (84), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
     },
     {
@@ -1035,7 +1035,7 @@
       "version": "1.1.1",
       "status": "🔴",
       "ratio": "74/132",
-      "blocking": "construct-other (27), unlowered-type-name (17), type-mismatch (9)",
+      "blocking": "construct-other (26), unlowered-type-name (17), field-lookup (8)",
       "codes": "PS2002, PS1106, PS2001"
     },
     {
@@ -1058,7 +1058,7 @@
       "name": "requests",
       "version": "2.34.2",
       "status": "🟡",
-      "ratio": "106/319",
+      "ratio": "105/319",
       "blocking": "unlowered-type-name (45), construct-other (35), unlowered-call (12)",
       "codes": "PS2002, PS1106, PS2001"
     },
