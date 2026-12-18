@@ -130,6 +130,9 @@ class EmitterBase:
     def _emit_abi(self, expr: dict[str, Any], values: list[str]) -> str:
         raise NotImplementedError
 
+    def _emit_timer_new(self, expr: dict[str, Any], values: list[str]) -> str:
+        raise NotImplementedError
+
     def _emit_thread_new(self, expr: dict[str, Any]) -> str:
         raise NotImplementedError
 

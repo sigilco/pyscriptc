@@ -1044,6 +1044,23 @@ class AbiMixin(EmitterBase):
         daemon: int = _opt_int(meta, "daemon", 0)
         return self._call_ret("ptr", "ps_thread_new", [f"ptr {pair}", f"i64 {daemon}", f"ptr {name_ptr}"])
 
+    def _emit_timer_new(self, expr: dict[str, Any], values: list[str]) -> str:
+        """`threading.Timer(interval, fn, args)`: the thread record with the
+        delay armed. The interval rides as the one runtime argument - float
+        seconds straight, int seconds widened with sitofp."""
+        meta: dict[str, Any] = _node_thread(expr)
+        pair = self.emit_closure(_thread_closure(meta))
+        all_args: list[dict[str, Any]] = _node_args(expr)
+        secs = values[0]
+        if self._t_kind(_arg_type(all_args[0])) == "int":
+            widened = self.tmp()
+            self.line(f"{widened} = sitofp i64 {secs} to double")
+            secs = widened
+        self._abi_decl("ps_timer_new", "ptr", ["ptr", "double", "i64", "ptr"])
+        name = self.string_value("Timer")
+        _name_len, name_ptr = self._buf_parts(name)
+        return self._call_ret("ptr", "ps_timer_new", [f"ptr {pair}", f"double {secs}", "i64 0", f"ptr {name_ptr}"])
+
     def _emit_to_thread_new(self, expr: dict[str, Any], values: list[str]) -> str:
         """`asyncio.to_thread(fn, ...)`: the record that owns the result.
 

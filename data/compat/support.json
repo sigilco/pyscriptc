@@ -488,10 +488,9 @@
       "label": "`threading`",
       "status": "🟡",
       "count": 1,
-      "missing": "main_thread, Thread target is a callable, Timer",
+      "missing": "main_thread, Thread target is a callable",
       "codes": [
         "PS1003",
-        "PS1106",
         "PS2001"
       ]
     },
@@ -1026,7 +1025,7 @@
       "name": "packaging",
       "version": "26.3",
       "status": "🟡",
-      "ratio": "251/558",
+      "ratio": "250/558",
       "blocking": "construct-other (92), unlowered-type-name (84), generic-alias (55)",
       "codes": "PS2002, PS2001, PS1106"
     },

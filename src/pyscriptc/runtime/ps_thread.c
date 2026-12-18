@@ -188,6 +188,8 @@ typedef struct PsThreadRec {
     int64_t started;
     int64_t alive;
     int64_t failed;
+    int64_t delay_ns;   /* threading.Timer: the wait before the body fires */
+    int64_t cancelled;  /* threading.Timer: cancel() before the fire skips it */
 } PsThreadRec;
 
 /* The callable pair and the try machinery live in ps_rt.c. */
@@ -234,10 +236,38 @@ static void *ps_thread_trampoline(void *arg) {
        it exits. Detaching from inside the thread avoids the race with the
        creator, where the thread could already be gone. */
     pthread_detach(pthread_self());
+    /* threading.Timer (#1819): the body fires after the interval unless
+       cancel() landed first. The wait rides the record's own lock/done pair:
+       cancel broadcasts, so the sleeper wakes early and reads the flag; a
+       timeout means fire. The completion broadcast cannot confuse the wait -
+       completion is only published after the body, which has not run yet. */
+    int skip_body = 0;
+    if (rec->delay_ns > 0) {
+        struct timespec deadline;
+        clock_gettime(CLOCK_REALTIME, &deadline);
+        deadline.tv_sec += (time_t)(rec->delay_ns / 1000000000);
+        deadline.tv_nsec += (long)(rec->delay_ns % 1000000000);
+        if (deadline.tv_nsec >= 1000000000) {
+            deadline.tv_sec += 1;
+            deadline.tv_nsec -= 1000000000;
+        }
+        pthread_mutex_lock(&rec->lock);
+        while (!rec->cancelled) {
+            int status = pthread_cond_timedwait(&rec->done, &rec->lock, &deadline);
+            if (status == ETIMEDOUT) {
+                break;
+            }
+            if (status != 0 && status != EINTR) {
+                break;
+            }
+        }
+        skip_body = rec->cancelled ? 1 : 0;
+        pthread_mutex_unlock(&rec->lock);
+    }
     /* The root frame: CPython's excepthook prints and keeps the process
        running, so the joiner sees the report on stderr and the main thread
        keeps its own exit code. */
-    if (ps_try_call(ps_thread_body, rec, &flow) != 0) {
+    if (!skip_body && ps_try_call(ps_thread_body, rec, &flow) != 0) {
         rec->failed = 1;
         char prefix[128];
         snprintf(prefix, sizeof prefix, "Exception in thread %s:", rec->name);
@@ -687,3 +717,62 @@ int32_t ps_event_wait(void *box, int64_t timeout_ns) {
         nanosleep(&pause, NULL);
     }
 }
+
+/* threading.Timer (#1819): a thread whose body waits the interval first.
+   The record is the thread record with delay_ns set; start, join, is_alive
+   and the exit-time registry ride the unmodified thread machinery. */
+void *ps_timer_new(void *pair, double secs, int64_t daemon, const char *name) {
+    void *box = ps_thread_new(pair, daemon, name);
+    PsThreadRec *rec = (PsThreadRec *)box;
+    /* CPython floors a negative interval at zero: the timer fires at once. */
+    if (secs <= 0.0) {
+        rec->delay_ns = 0;
+    } else {
+        rec->delay_ns = (int64_t)(secs * 1000000000.0);
+    }
+    rec->cancelled = 0;
+    return box;
+}
+
+/* cancel() after the fire is a no-op in CPython: the flag is only read
+   before the body runs, so a late write lands nowhere. */
+void ps_timer_cancel(void *box) {
+    PsThreadRec *rec = ps_thread_of(box);
+    pthread_mutex_lock(&rec->lock);
+    rec->cancelled = 1;
+    pthread_cond_broadcast(&rec->done);
+    pthread_mutex_unlock(&rec->lock);
+}
+/* `thread.daemon = flag` (issue #1819, the Timer shape): CPython raises
+   RuntimeError on an active thread - the same fence, honestly. */
+void ps_thread_set_daemon(void *box, int64_t flag) {
+    PsThreadRec *rec = ps_thread_of(box);
+    pthread_mutex_lock(&rec->lock);
+    if (rec->alive) {
+        pthread_mutex_unlock(&rec->lock);
+        ps_raise_cstr(PS_RUNTIME, "cannot set daemon status of active thread");
+    }
+    rec->daemon = flag ? 1 : 0;
+    pthread_mutex_unlock(&rec->lock);
+}
+
+static char *ps_thread_cstr(int64_t n, const char *s) {
+    char *text = (char *)malloc((size_t)n + 1);
+    if (text == NULL) {
+        ps_raise_cstr(PS_RUNTIME, "out of memory");
+    }
+    memcpy(text, s, (size_t)n);
+    text[n] = '\0';
+    return text;
+}
+
+/* `thread.name = text`: the record copies the name, replacing the old. */
+void ps_thread_set_name(void *box, int64_t n, const char *s) {
+    PsThreadRec *rec = ps_thread_of(box);
+    char *text = ps_thread_cstr(n, s);
+    pthread_mutex_lock(&rec->lock);
+    free(rec->name);
+    rec->name = text;
+    pthread_mutex_unlock(&rec->lock);
+}
+
