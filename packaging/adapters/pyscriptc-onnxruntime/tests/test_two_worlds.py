@@ -7,7 +7,8 @@ both directions, correct arithmetic.
 
 Run: python tests/test_two_worlds.py
 Requires: vendor artifacts fetched (fetch_vendor.py) or ONNXRUNTIME_LIB set,
-and the shared shim built (build_shared.sh) or ONNXIO_SHARED set.
+the shared shim built (build_shared.sh) or ONNXIO_SHARED set, and numpy
+importable for the CPython half of the ndarray receipt.
 """
 
 import os
@@ -21,6 +22,7 @@ ADAPTER = os.path.join(HERE, "..")
 PROGRAM = """import sys
 
 import onnxio
+import pyscriptc_ndarray as np
 
 
 def main() -> int:
@@ -37,6 +39,9 @@ def main() -> int:
         err = 1
         print("shape mismatch surfaces:", str(exc)[:40])
     print("error path:", err)
+    arr = np.array("float32", [1.5, -3.0, 7.0])
+    aout = sess.run([onnxio.input_array("x", arr, arr.dtype)])
+    print("ndarray:", aout[0].shape, aout[0].f32_values)
     with open("classifier.onnx", "rb") as fh2:
         cmodel = fh2.read()
     csess = onnxio.InferenceSession(cmodel)
@@ -128,6 +133,11 @@ def main() -> None:
     csess = onnxio.InferenceSession(cmodel)
     cout = csess.run([onnxio.input_f32("input", [0.5, -1.0, 2.0, 0.25, -0.75, 1.5, 0.0, 3.0], [2, 4])])
     lines.append("classifier: " + str(cout[0].shape) + " " + str([round(v, 4) for v in cout[0].f32_values]))
+    import numpy as np
+
+    arr = np.array([1.5, -3.0, 7.0], dtype=np.float32)
+    aout = sess.run([onnxio.input_array("x", arr, arr.dtype)])
+    lines.insert(3, "ndarray: " + str(aout[0].shape) + " " + str(aout[0].f32_values))
     interp = "\n".join(lines) + "\n"
 
     compiled_lines = compiled.strip().split("\n")
@@ -135,6 +145,15 @@ def main() -> None:
         print("DIVERGED")
         print("compiled:", repr(compiled[:200]))
         print("interp:", repr(interp[:200]))
+        sys.exit(1)
+    compiled_nd = ""
+    for cline in compiled_lines:
+        if cline.startswith("ndarray:"):
+            compiled_nd = cline
+    if compiled_nd != lines[3]:
+        print("NDARRAY DIVERGED")
+        print("compiled:", compiled_nd)
+        print("interp:", lines[3])
         sys.exit(1)
     if "[3.0, -6.0, 14.0]" not in compiled:
         print("WRONG ANSWER:", compiled[:200])
