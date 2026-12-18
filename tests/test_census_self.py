@@ -425,7 +425,11 @@ def test_self_census_ballpark() -> None:
     # riding inside the same ceiling.
     # The dead-guard-aware reach scan and the program-unit cataloguing
     # (#1865) measure 121,028, so the ceiling moves to 122k.
-    assert 11_000 <= census["lines"] <= 122_000
+    # The typed-HIR migration (#2156): the typed hash walker in tirhash.py,
+    # the typed serializer in tirserde.py and the record access machinery in
+    # _irnode.py plus the regression repairs measure 123,494, so the ceiling
+    # moves to 125k.
+    assert 11_000 <= census["lines"] <= 125_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

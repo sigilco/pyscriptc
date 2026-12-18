@@ -42,7 +42,7 @@ def oracle(source: str) -> str:
 
 def test_sum_squares_ir_is_python_not_javascript() -> None:
     from pyscriptc.lower import lower_file
-    from pyscriptc.tirserde import dict_to_node, dict_to_type
+    from pyscriptc.tirserde import dict_to_node, dict_to_type, node_to_dict
 
     module, _source = lower_file(str(EXAMPLES / "sum_squares.py"))
     from pyscriptc.ir import IR_VERSION
@@ -60,7 +60,7 @@ def test_sum_squares_ir_is_python_not_javascript() -> None:
     assert fn["name"] == "sum_squares"
     assert dict_to_type(fn["returnType"]).kind == "int"
     assert any(dict_to_node(stmt).kind == "while" for stmt in fn["body"])
-    dumped = json.dumps(module)
+    dumped = json.dumps(node_to_dict(module))
     assert "f64" not in dumped
     assert "nullT" not in dumped
 

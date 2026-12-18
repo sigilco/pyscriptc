@@ -158,14 +158,24 @@ def _shared_mod() -> ModuleType:
     return _shared
 
 
+def _d(value):
+    """The dict-IR spelling of a builder result: the builders return typed
+    records post-migration, so the oracle comparisons canonicalize both
+    sides through the serializer (which recurses into embedded typed
+    children)."""
+    from pyscriptc.tirserde import node_to_dict
+
+    return node_to_dict(value)
+
+
 def test_the_seam_builds_leaf_types_and_class_types() -> None:
     _shared = _shared_mod()
 
-    assert _shared._t_leaf("int") == {"kind": "int"}
-    assert _shared._t_leaf("none") == {"kind": "none"}
-    assert _shared._t_leaf("float") == {"kind": "float"}
-    assert _shared._t_leaf("str") == {"kind": "str"}
-    assert _shared._class("StructTime") == {"kind": "class", "name": "StructTime"}
+    assert _d(_shared._t_leaf("int")) == {"kind": "int"}
+    assert _d(_shared._t_leaf("none")) == {"kind": "none"}
+    assert _d(_shared._t_leaf("float")) == {"kind": "float"}
+    assert _d(_shared._t_leaf("str")) == {"kind": "str"}
+    assert _d(_shared._class("StructTime")) == {"kind": "class", "name": "StructTime"}
 
 
 def test_the_seam_reads_the_type_kind_through_accessors() -> None:
@@ -189,17 +199,17 @@ def test_the_seam_builds_the_shared_nodes() -> None:
     span = {"file": "a.py", "line": 1, "col": 0, "endLine": 1, "endCol": 1}
     typ = {"kind": "int"}
     left = _shared._int(1, span)
-    assert left == {"kind": "const", "value": "1", "type": typ, "span": span}
+    assert _d(left) == {"kind": "const", "value": "1", "type": typ, "span": span}
     name = _shared._nm("x", typ, span)
-    assert name == {"kind": "name", "id": "x", "type": typ, "span": span}
+    assert _d(name) == {"kind": "name", "id": "x", "type": typ, "span": span}
     assigned = _shared._asg("x", left, span)
-    assert assigned == {"kind": "assign", "target": "x", "value": left, "span": span}
+    assert _d(assigned) == _d({"kind": "assign", "target": "x", "value": left, "span": span})
     cmp_node = _shared._cmp("==", name, left, span)
     assert cmp_node["kind"] == "compare"
     assert cmp_node["op"] == "=="
-    assert cmp_node["left"] == name
-    assert cmp_node["right"] == left
-    assert cmp_node["type"] == {"kind": "bool"}
+    assert _d(cmp_node["left"]) == _d(name)
+    assert _d(cmp_node["right"]) == _d(left)
+    assert _d(cmp_node["type"]) == {"kind": "bool"}
     attr = _shared._field(name, "idx", typ, span)
     assert attr["kind"] == "attr"
     assert attr["name"] == "idx"
@@ -210,9 +220,9 @@ def test_the_seam_builds_the_shared_nodes() -> None:
     assert sub["index"] == left
     length = _shared._len_of(name, span)
     assert length["kind"] == "call"
-    assert length["callee"] == {"kind": "builtin", "name": "len"}
+    assert _d(length["callee"]) == {"kind": "builtin", "name": "len"}
     assert length["args"] == [name]
-    assert length["type"] == {"kind": "int"}
+    assert _d(length["type"]) == {"kind": "int"}
     store = _shared._set_field(name, "idx", left, span)
     assert store["kind"] == "setattr"
     assert store["object"] == name
@@ -222,12 +232,12 @@ def test_the_seam_builds_the_shared_nodes() -> None:
     assert incr["kind"] == "binary"
     assert incr["op"] == "+"
     text = _shared._const_text("hi", "str", span)
-    assert text == {"kind": "const", "value": "hi", "type": {"kind": "str"}, "span": span}
+    assert _d(text) == {"kind": "const", "value": "hi", "type": {"kind": "str"}, "span": span}
     raw_int = {"kind": "const", "value": "2", "type": {"kind": "int"}, "span": span}
     cast = _shared._as_float(_Fail(), object(), raw_int, span, "time.sleep")
     assert cast["kind"] == "cast"
     assert cast["op"] == "int_to_float"
-    assert cast["type"] == {"kind": "float"}
+    assert _d(cast["type"]) == {"kind": "float"}
 
 
 class _Fail:
