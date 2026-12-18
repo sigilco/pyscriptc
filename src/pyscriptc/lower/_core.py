@@ -14,7 +14,7 @@ from pyscriptc import _irnode as _ir
 from pyscriptc._irnode import P_FLOAT, P_STR, t_leaf
 from pyscriptc.builtins import EXCEPTIONS
 from pyscriptc.ir import types_equal
-from pyscriptc.tacc import tacc, tget, thas, tset, tupdate
+from pyscriptc.tacc import tacc, tget, thas, titems, tset, tupdate
 from pyscriptc.tirserde import dict_to_node, dict_to_span, dict_to_type
 
 
@@ -112,12 +112,12 @@ def _flag(record: dict[str, Any], name: str) -> bool:
 
 
 def _dict_field(record: dict[str, Any], name: str) -> dict[str, Any] | None:
-    """The sub-record under `name`, or None when absent or not a dict."""
+    """The sub-record under `name`, or None when absent or not a record."""
 
     if not thas(record, name):
         return None
     field: dict[str, Any] = tacc(record, name)
-    if not isinstance(field, dict):
+    if not isinstance(field, dict) and not hasattr(field, "__dataclass_fields__"):
         return None
     return field
 
@@ -336,6 +336,10 @@ def _reads_stdin(value: Any) -> bool:
         if tget(value, "symbol") in _STDIN_READS:
             return True
         return any(_reads_stdin(child) for child in value.values())
+    if hasattr(value, "__dataclass_fields__"):
+        if tget(value, "symbol") in _STDIN_READS:
+            return True
+        return any(_reads_stdin(child) for _, child in titems(value))
     if isinstance(value, list):
         return any(_reads_stdin(child) for child in value)
     return False
@@ -355,6 +359,10 @@ def _const_has_name(value: Any) -> bool:
         if tget(value, "kind") in {"name", "function", "call"}:
             return True
         return any(_const_has_name(child) for child in value.values())
+    if hasattr(value, "__dataclass_fields__"):
+        if tget(value, "kind") in {"name", "function", "call"}:
+            return True
+        return any(_const_has_name(child) for _, child in titems(value))
     if isinstance(value, list):
         return any(_const_has_name(child) for child in value)
     return False
@@ -411,11 +419,22 @@ def _uses_temp_names(value: dict[str, Any], names: set[str]) -> bool:
     """Whether a lowered value references one of the temporary names."""
     if tget(value, "kind") == "name" and tget(value, "id") in names:
         return True
-    for child in value.values():
-        if isinstance(child, dict) and _uses_temp_names(child, names):
-            return True
-        if isinstance(child, list) and any(isinstance(item, dict) and _uses_temp_names(item, names) for item in child):
-            return True
+    children = (
+        value.values()
+        if isinstance(value, dict)
+        else [child for _, child in titems(value)]
+        if hasattr(value, "__dataclass_fields__")
+        else []
+    )
+    for child in children:
+        if isinstance(child, (dict, list)) or hasattr(child, "__dataclass_fields__"):
+            if not isinstance(child, list) and _uses_temp_names(child, names):
+                return True
+            if isinstance(child, list) and any(
+                (isinstance(item, dict) or hasattr(item, "__dataclass_fields__")) and _uses_temp_names(item, names)
+                for item in child
+            ):
+                return True
     return False
 
 
@@ -815,7 +834,9 @@ _MISSING: dict[str, Any] = {}
 
 
 def _raw_const(value: dict[str, Any] | None) -> Any:
-    if not isinstance(value, dict) or tget(value, "kind") != "const":
+    if value is None or isinstance(value, (str, int, float, bool, list)):
+        return _MISSING
+    if tget(value, "kind") != "const":
         return _MISSING
     typ = tget(tget(value, "type", {}), "kind")
     val = tget(value, "value")

@@ -510,7 +510,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             if not isinstance(sig, (list, tuple)) or len(sig) != 2:
                 continue
             ret = sig[1]
-            if not isinstance(ret, dict) or tget(ret, "kind") != "class":
+            if ret is None or isinstance(ret, (str, int, bool, list)) or tget(ret, "kind") != "class":
                 continue
             frame = str(tget(ret, "name", ""))
             if not frame.startswith(("gen.", "cm.")) or frame in self.classes:
