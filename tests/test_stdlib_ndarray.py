@@ -572,6 +572,40 @@ def test_dtype_attribute_rides_the_module_binding(tmp_path: Path) -> None:
     assert got == "[1.0, 2.0] float64\n[1, 2] int32\n"
 
 
+def test_dtype_objects_match_numpy(tmp_path: Path) -> None:
+    """The dtype object surface (T3): `np.int32` reads as a value,
+    `arr.dtype` answers the object, equality is by name against objects
+    and strings both, str() and print() spell the name."""
+    got = _run(
+        tmp_path,
+        "nd_dtype_obj.py",
+        "\n".join(
+            [
+                "import pyscriptc_ndarray as np",
+                "",
+                "def run() -> int:",
+                "    a = np.array([1, 2, 3], dtype=np.int32)",
+                "    print(a.dtype)",
+                "    print(str(a.dtype))",
+                "    print(a.dtype.name)",
+                "    print(a.dtype == np.int32)",
+                "    print(a.dtype == np.float64)",
+                "    print(a.dtype == 'int32')",
+                "    print('int32' == a.dtype)",
+                "    print(a.dtype != np.float64)",
+                "    d = np.float32",
+                "    print(str(d))",
+                "    b = a.astype(np.float64)",
+                "    print(b.dtype)",
+                "    z = np.zeros(2, dtype=np.float32)",
+                "    print(z.dtype)",
+                "    return 0",
+            ]
+        ),
+    )
+    assert got == "int32\nint32\nint32\nTrue\nFalse\nTrue\nTrue\nTrue\nfloat32\nfloat64\nfloat32\n"
+
+
 # ---------------------------------------------------------------------
 # the demo program: the whole subset, 0 fences
 # ---------------------------------------------------------------------

@@ -232,6 +232,10 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 if dtname == "TimeZone":
                     tset(args, index, lo._abi_call("datetime", "str", [arg], _t_leaf("str"), "ps_tz_str", span))
                     continue
+                if dtname == "nddtype":
+                    # print of a dtype object is its name, numpy's spelling.
+                    tset(args, index, _field(arg, "name", _t_leaf("str"), span))
+                    continue
             container = _container_repr(lo, arg, span)
             if container is not None:
                 tset(args, index, container)
