@@ -17,6 +17,7 @@ from typing import Any
 
 from pyscriptc._irnode import (
     F_BARE,
+    IrNode,
     F_FROZEN,
     F_IDENTITY,
     F_NEGATED,
@@ -91,6 +92,14 @@ def _type_key(typ: Any, key: str) -> Any:
     return _ABSENT
 
 
+_CHILD_KEYS = frozenset((
+    "args", "elems", "then", "body", "orelse", "finalbody", "env", "pairs",
+    "handlers", "stub", "thread_stub", "thread", "cause", "payload", "cond",
+    "expr", "object", "callee", "operand", "left", "right", "hay", "needle",
+    "index", "target_node",
+))
+
+
 def _node_key(node: Any, key: str) -> Any:
     """One dict-IR key of a typed node: the value, or _ABSENT.
 
@@ -130,33 +139,7 @@ def _node_key(node: Any, key: str) -> Any:
         return node.target_node if node.target_node is not None else _ABSENT
     if key == "container":
         return node.object if node.object is not None else _ABSENT
-    if key in (
-        "args",
-        "elems",
-        "then",
-        "body",
-        "orelse",
-        "finalbody",
-        "env",
-        "pairs",
-        "handlers",
-        "stub",
-        "thread_stub",
-        "thread",
-        "cause",
-        "payload",
-        "cond",
-        "expr",
-        "object",
-        "callee",
-        "operand",
-        "left",
-        "right",
-        "hay",
-        "needle",
-        "index",
-        "target_node",
-    ):
+    if key in _CHILD_KEYS:
         child = getattr(node, key, None)
         return child if child is not None else _ABSENT
     # out-of-schema keys ride the extra side channel
@@ -200,7 +183,13 @@ def tacc(node: Any, key: str) -> Any:
     carry. Children come back typed, so chained access stays in this
     module.
     """
-    if isinstance(node, dict):
+    cls = node.__class__
+    if cls is IrNode:
+        val = _node_key(node, key)
+        if val is _ABSENT:
+            raise KeyError(key)
+        return val
+    if cls is dict or isinstance(node, dict):
         return node[key]
     if isinstance(node, (list, tuple, str)):
         return node[key]
@@ -219,6 +208,9 @@ def tacc(node: Any, key: str) -> Any:
 
 def tget(node: Any, key: str, default: Any = None) -> Any:
     """`node.get(key, default)` in the dict-IR spelling."""
+    if node.__class__ is IrNode:
+        val = _node_key(node, key)
+        return default if val is _ABSENT else val
     if isinstance(node, (set, frozenset, list, tuple, str)):
         return default
     if isinstance(node, dict):
@@ -239,6 +231,8 @@ def tget(node: Any, key: str, default: Any = None) -> Any:
 
 def thas(node: Any, key: str) -> bool:
     """`key in node` in the dict-IR spelling."""
+    if node.__class__ is IrNode:
+        return _node_key(node, key) is not _ABSENT
     if isinstance(node, (set, frozenset, list, tuple, str)):
         # Not an IR record at all: the membership test is the plain one
         # (needed-declaration sets, name lists, substring probes).
@@ -274,9 +268,19 @@ def titems(node: Any) -> Any:
     if isinstance(node, dict):
         return list(node.items())
     out: list[tuple[str, Any]] = []
-    for fname in node.__dataclass_fields__:
-        value = getattr(node, fname)
-        if value is None or value == "" or value == 0:
+    try:
+        pairs = node.__dict__.items()
+    except AttributeError:
+        pairs = [(fname, getattr(node, fname)) for fname in node.__dataclass_fields__]
+    for fname, value in pairs:
+        if fname.startswith("_") or value is None or value == "" or value == 0:
+            continue
+        if fname == "extra":
+            # The side channel's keys spell inline in the dict IR: structural
+            # walks see them flattened, exactly where the pre-migration
+            # spelling carried them.
+            for ekey, evalue in value.items():
+                out.append((ekey, evalue))
             continue
         key = _FIELD_KEYS.get(fname, fname)
         out.append((key, value))

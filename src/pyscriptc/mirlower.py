@@ -55,6 +55,7 @@ from __future__ import annotations
 
 from typing import Any, Dict
 
+from pyscriptc._irnode import IrNode
 from pyscriptc.tacc import tacc, thas, tisnode, titems, tset, tget
 from pyscriptc.tirserde import dict_to_node
 
@@ -1582,11 +1583,22 @@ def _mir_node_cost(node: Any) -> int:
     """Outline count one IR node contributes, recursing lists and dicts."""
     if isinstance(node, list):
         return _mir_list_cost(node)
+    if node.__class__ is IrNode:
+        # Typed fast path: every IrNode carries a kind, and the children sit
+        # in the instance dict - summing them directly skips the per-field
+        # key translation of the generic spelling (the hot walk at scale).
+        if node.kind == "try":
+            return _mir_try_cost(node)
+        total: int = 0
+        for value in node.__dict__.values():
+            if isinstance(value, (dict, list)) or hasattr(value, "__dataclass_fields__"):
+                total = total + _mir_node_cost(value)
+        return total
     if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
         return 0
     if thas(node, "kind"):
         return _mir_stmt_cost(node)
-    total: int = 0
+    total = 0
     for key, value in titems(node):
         total = total + _mir_node_cost(value)
     return total
