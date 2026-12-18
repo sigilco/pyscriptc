@@ -1407,6 +1407,26 @@ class StdlibDispatchMixin(StdlibBindMixin):
             tset(tacc(call_expr, "island"), "want", expect)
         return call_expr
 
+    def _island_str_convert(self, receiver: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+        """str(arr) of an island handle: the `__str__` invoke island-side.
+
+        object.__str__ falls back to the type's __repr__ exactly the way
+        CPython's str() does, so `arr.__str__()` island-side IS str(arr).
+        The result is a str by definition, so the want unmarshalling is
+        forced whatever the destination annotation says - print(arr) and
+        bare str(arr) both need the native text, never the handle.
+        """
+        str_type = t_leaf("str")
+        return _island_call_node(
+            tget(tacc(receiver, "type"), "name", "island"),
+            "__str__",
+            [receiver],
+            str_type,
+            "ps_island_call",
+            span,
+            {"island": {"name": "__str__", "want": str_type}, "island_npos": 0, "island_nkw": 0},
+        )
+
     def _island_unmarshal(
         self, obj: dict[str, Any], expect: dict[str, Any], span: dict[str, Any], node: ast.AST
     ) -> dict[str, Any]:

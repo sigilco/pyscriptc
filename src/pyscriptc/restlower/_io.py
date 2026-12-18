@@ -185,6 +185,12 @@ def _print(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if not _printable(lo, _node_type(arg)):
             if _node_type_kind(arg) == "class":
                 called = None
+                if tget(_node_type(arg), "island"):
+                    # print(arr) of an island handle: the __str__ invoke
+                    # island-side, unmarshalled back - exactly the str()
+                    # conversion CPython's print applies (the numpy shape).
+                    tset(args, index, lo._island_str_convert(arg, span))
+                    continue
                 if tget(_node_type(arg), "optional"):
                     # An optional value (`lineof` answers `int | None`):
                     # print unwraps the tag and prints the payload or

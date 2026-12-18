@@ -378,6 +378,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         if called is not None:
                             return called
                     else:
+                        if name == "str" and tget(tacc(args[0], "type"), "island"):
+                            # str() of an island handle is the __str__ invoke
+                            # island-side, the result unmarshalled back (the
+                            # numpy print shape): object.__str__ falls back to
+                            # the type's __repr__ exactly the way CPython's
+                            # str() does, so the invoke IS the conversion.
+                            return self._island_str_convert(args[0], span)
                         called = self._dunder_call(node, args[0], {"str": "__str__", "len": "__len__"}[name], [], span)
                         if called is None and name == "str":
                             called = self._dunder_call(node, args[0], "__repr__", [], span)
