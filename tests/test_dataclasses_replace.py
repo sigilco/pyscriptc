@@ -112,6 +112,7 @@ def test_replace_init_false_field_fences(tmp_path: Path) -> None:
     assert got.returncode != 0
     assert "PS2002" in got.stderr
 
+
 def test_replace_from_import_byte_exact(tmp_path: Path) -> None:
     """`from dataclasses import replace` binds through member_callable the same
     as the module-attribute spelling (the hermes census shape)."""
@@ -124,7 +125,7 @@ def test_replace_from_import_byte_exact(tmp_path: Path) -> None:
         "    y: str\n"
         "\n"
         "def probe() -> int:\n"
-        "    p = Point(1, \"a\")\n"
+        '    p = Point(1, "a")\n'
         "    q = replace(p, x=2)\n"
         "    print(q)\n"
         "    return 0\n"
@@ -134,4 +135,3 @@ def test_replace_from_import_byte_exact(tmp_path: Path) -> None:
     assert got.returncode == 0, got.stderr
     assert "PS2001" not in got.stderr, got.stderr
     assert got.stdout == oracle(case, "probe"), got.stdout
-
