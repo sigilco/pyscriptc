@@ -70,8 +70,11 @@ concurrency:
 # workload files. Those still fail format under ruff 0.17; reformatting them
 # is not part of this workflow.
 # Linux (unit): ruff plus compat2 under tests/compat2.
-# macOS (macos-safe): the rest of the test tree on macos-26, excluding
-# compat2 and any test marked linux_container.
+# Linux (unit-shards): the rest of the test tree on ubuntu-24.04, excluding
+# compat2 and any test marked linux_container. The genuinely darwin-specific
+# coverage (swift interop, darwin link and pack behavior) runs in the small
+# targeted macos-platform lane; the full shards ran on macos by inertia and
+# were the starvation hostages of issue #1946.
 #
 # These steps run the raw commands, not `mise run <task>`, even though mise is
 # the default task runner locally. Two reasons. First, `mise.toml` pins
@@ -224,7 +227,7 @@ jobs:
   shard-ok:
     name: tests without linux_container (shard ${{ matrix.group }}/3)
     runs-on: ubuntu-latest
-    needs: macos-safe
+    needs: unit-shards
     if: always()
     strategy:
       fail-fast: false
@@ -233,7 +236,7 @@ jobs:
     steps:
       - name: The shard is green or correctly skipped
         env:
-          RESULT: ${{ needs.macos-safe.result }}
+          RESULT: ${{ needs.unit-shards.result }}
           GROUP: ${{ matrix.group }}
         run: |
           set -euo pipefail
@@ -283,7 +286,8 @@ jobs:
       - docs-seams
       - secrets
       - unit
-      - macos-safe
+      - unit-shards
+      - macos-platform
       - zig-smoke
       - ziglang-wheel
       - wasm-smoke
@@ -507,14 +511,22 @@ jobs:
       - run: uv python install 3.11 3.12 3.13 3.14 --install-dir ~/oracles
       - name: the module imports on every minor
         run: uv run pytest -q tests/test_extmode.py -m "not linux_container" -k lts_minors
-  macos-safe:
+  unit-shards:
     # The real shard lane. The name carries the matrix value, so it never
     # matches the required context `tests without linux_container (shard
     # N/3)` on its own: the `shard-ok` aggregator above reports that name.
+    #
+    # Issue #1946: the lane ran on macos-26 by inertia, not by need - the
+    # suite is host-portable and several tests are linux-only (test_cross,
+    # test_ffi_pty) or darwin-skipped (test_tui), so macos shards ran a
+    # strict subset of what ubuntu runs, at 10x the minute cost and behind
+    # the macos runner queue. The genuinely darwin-specific coverage moved
+    # to the small targeted macos-platform lane below.
     name: unit shard ${{ matrix.group }}/3
-    runs-on: macos-26
+    runs-on: ubuntu-24.04
     needs: changes
     if: needs.changes.outputs.compiler == 'true'
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -529,10 +541,47 @@ jobs:
           version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
           enable-cache: true
           python-version: "3.14"
+      - name: Install clang (the C toolchain these hosts may not carry)
+        run: |
+          set -euo pipefail
+          command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
       - run: uv sync --frozen
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
       - run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
+
+  macos-platform:
+    # The genuinely host-darwin coverage the shard lane used to carry as a
+    # side effect (issue #1946): swift interop through clang/swiftc, the
+    # darwin emit-lib link behavior, the darwin pack layout of the embed
+    # lane, and the self-binary host facts. Everything else the suite pins
+    # is host-portable or linux-flavoured and runs in the ubuntu shards.
+    # One small lane instead of three full shards: macos minutes bill at
+    # 10x and the runner queue starves them.
+    name: macos platform tests
+    runs-on: macos-26
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - run: >-
+          uv run pytest -q
+          tests/test_binding.py
+          tests/test_emit_lib.py
+          tests/test_embed.py
+          tests/test_selfbin.py
+          tests/test_embed_acceptance.py
+          -m "not linux_container" -n auto
   linux-container-suite:
     # Issue #1979: the linux_container marks are a legacy of the tiny docker
     # VM era - the full suite runs in ~80s with xdist on ordinary hardware,
