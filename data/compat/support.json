@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "ff5c1ae366383174193e67c40a1b1559479afc9d",
+  "commit": "38141357463362e5637f250ce89e3a1475c41a4b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -397,7 +397,7 @@
       "label": "`os`",
       "status": "🟡",
       "count": 1,
-      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type",
+      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type",
       "codes": [
         "PS1003",
         "PS2001",
@@ -417,7 +417,7 @@
       "label": "`posixpath`",
       "status": "🟡",
       "count": 1,
-      "missing": "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset",
+      "missing": "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset, posixpath.split path of wrong type, posixpath.splitext path of wrong type, posixpath.splitdrive path of wrong type",
       "codes": [
         "PS1003",
         "PS2001"
@@ -446,7 +446,7 @@
       "label": "`fnmatch`",
       "status": "🟡",
       "count": 1,
-      "missing": "fnmatchcase, translate, fnmatch.fnmatch name of wrong type, fnmatch.fnmatch pat of wrong type, fnmatch.fnmatchcase is outside the subset, fnmatch.translate is outside the subset",
+      "missing": "fnmatchcase, translate, fnmatch.fnmatch name of wrong type, fnmatch.fnmatch pat of wrong type, fnmatch.fnmatchcase is outside the subset, fnmatch.translate is outside the subset, fnmatch.filter names of wrong type, fnmatch.filter pat of wrong type",
       "codes": [
         "PS1003",
         "PS2001"

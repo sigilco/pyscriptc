@@ -221,6 +221,16 @@ params = [
 ]
 
 [[member]]
+name = "listdir"
+kind = "function"
+class = "pure"
+returns = "list[str]"
+symbol = "ps_os_listdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
 name = "scandir"
 kind = "unsupported"
 fence = { code = "PS2001", message = "os.scandir is not in the lowered subset of os" }

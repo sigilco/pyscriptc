@@ -47,7 +47,7 @@ _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
 _CLASSES = {"pure", "templated", "escape"}
-_TYPES = {"int", "str", "bytes", "float", "bool"}
+_TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
 
 
 def _fail(errors: list[str], where: str, message: str) -> None:
@@ -275,7 +275,19 @@ def generatable(member: dict) -> bool:
     until its own repetition demonstrates the template."""
     if member.get("kind") != "function" or member.get("class") != "pure":
         return False
+    # The emit templates constrain scalar kinds only; a list-shaped row
+    # (list[str] param or return) is valid row content for the fixed lane
+    # but must not emit a handler until the template learns the kind +
+    # elem check (the fixed lane's rows never generate at all today).
+    scalar = {"int", "str", "bytes", "float", "bool", "none"}
+    if str(member.get("returns")) not in scalar:
+        return False
     params = list(member.get("params", []))
+    for param in params:
+        ptype = param.get("type")
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        if any(str(arm) not in scalar for arm in arms):
+            return False
     positional = all(not param.get("const") and param.get("default") is None for param in params)
     placed = all(
         (param.get("const") and param.get("default") is not None) or (param.get("required") and not param.get("const"))
@@ -336,8 +348,8 @@ def generate_module(path: Path) -> str:
     return "\n".join(out)
 
 
-_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t"}
-_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}
+_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t", "list[str]": "ss"}
+_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True", "list[str]": "['ab']"}
 _TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
 
 
