@@ -2,7 +2,7 @@
   "label": "`shutil`",
   "status": "🟡",
   "count": 1,
-  "missing": "make_archive, disk_usage, chown, shutil.copy src of wrong type, shutil.copy dst of wrong type, shutil.copy2 src of wrong type, shutil.copy2 dst of wrong type, shutil.copyfile src of wrong type, shutil.copyfile dst of wrong type, shutil.copytree src of wrong type, shutil.copytree dst of wrong type, shutil.move src of wrong type, shutil.move dst of wrong type, shutil.which cmd of wrong type, shutil.rmtree path of wrong type, shutil.make_archive is outside the subset, shutil.disk_usage is outside the subset, shutil.chown is outside the subset",
+  "missing": "make_archive, disk_usage, chown, shutil.copy src of wrong type, shutil.copy dst of wrong type, shutil.copy2 src of wrong type, shutil.copy2 dst of wrong type, shutil.copyfile src of wrong type, shutil.copyfile dst of wrong type, shutil.copytree src of wrong type, shutil.copytree dst of wrong type, shutil.move src of wrong type, shutil.move dst of wrong type, shutil.which cmd of wrong type, shutil.rmtree path of wrong type, shutil.make_archive is outside the subset, shutil.disk_usage is outside the subset, shutil.chown is outside the subset, shutil.rmtree ignore_errors of wrong type",
   "codes": [
     "PS1003",
     "PS2001"

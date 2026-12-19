@@ -9,6 +9,7 @@ doc = "the high-level file operations"
 [[member]]
 name = "copy"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_shutil_copy"
@@ -20,6 +21,7 @@ params = [
 [[member]]
 name = "copy2"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_shutil_copy2"
@@ -31,6 +33,7 @@ params = [
 [[member]]
 name = "copyfile"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_shutil_copyfile"
@@ -42,6 +45,7 @@ params = [
 [[member]]
 name = "copytree"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_shutil_copytree"
@@ -53,12 +57,24 @@ params = [
 [[member]]
 name = "move"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_shutil_move"
 params = [
   { name = "src", type = "str", required = true },
   { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "rmtree"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_shutil_rmtree_ignore"
+params = [
+  { name = "path", type = "str", required = true },
+  { name = "ignore_errors", type = "bool", default = false },
 ]
 
 [[member]]
