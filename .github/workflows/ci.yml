@@ -1142,7 +1142,14 @@ jobs:
           python-version: "3.14"
       - run: uv sync --frozen
       - name: Compile and execute the battery under wasmtime
-        run: uv run python scripts/wasi_parity.py
+        run: uv run python scripts/wasi_parity.py 2>&1 | tee /tmp/wasi-parity-out.txt
+      - name: Upload the battery output on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: wasi-parity-output
+          path: /tmp/wasi-parity-out.txt
+          retention-days: 7
 
   windows-native-compile:
     name: windows native compile
