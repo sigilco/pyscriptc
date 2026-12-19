@@ -6,16 +6,16 @@ import subprocess
 import sys
 from pathlib import Path
 
-NATIVE_SOURCE = '''\
+NATIVE_SOURCE = """\
 import json
 
 def main() -> None:
     print(json.dumps({"a": 1}))
 
 main()
-'''
+"""
 
-ISLAND_SOURCE = '''\
+ISLAND_SOURCE = """\
 import os
 
 def main() -> None:
@@ -23,7 +23,7 @@ def main() -> None:
         print(entry.name)
 
 main()
-'''
+"""
 
 
 def _check(source: Path, *flags: str) -> subprocess.CompletedProcess[str]:

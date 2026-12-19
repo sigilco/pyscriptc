@@ -2906,8 +2906,10 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 }
             )
             outcome = "native" if not island_note_units else "mixed"
-            if fallback_map and tget(fallback_map, "moduleTopLevel") == _boxed.ISLAND and not any(
-                p == "native" for p in tget(fallback_map, "functions", {}).values()
+            if (
+                fallback_map
+                and tget(fallback_map, "moduleTopLevel") == _boxed.ISLAND
+                and not any(p == "native" for p in tget(fallback_map, "functions", {}).values())
             ):
                 outcome = "island"
             tset(report_data, "outcome", outcome)
