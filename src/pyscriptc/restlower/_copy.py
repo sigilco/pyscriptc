@@ -34,12 +34,9 @@ def _copy_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict
     kind = _type_kind(typ)
     if kind in _COPY_SCALARS:
         return arg
-    if attr == "copy":
-        if kind == "list":
-            return lo._abi_call("copy", attr, [arg], typ, "ps_copy_seq", span)
-        if kind == "dict":
-            return lo._abi_call("copy", attr, [arg], typ, "ps_copy_map", span)
-    else:
+    # copy.copy routes through the generated row of lowering/copy.toml (the
+    # first templated kind-dispatch); this handler only ever sees deepcopy.
+    if attr != "copy":
         if kind in {"list", "dict"} and _copyable(typ):
             return lo._abi_call("copy", attr, [arg], typ, "ps_copy_deep", span)
     lo.fail(node, "PS2001", f"copy.{attr} is not lowered for {kind}")

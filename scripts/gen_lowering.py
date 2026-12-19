@@ -56,7 +56,9 @@ _MEMBER_KEYS = {
     "cost",
     "oracle",
     "probe",
+    "case",
 }
+_CASE_KEYS = {"on", "symbol", "returns", "identity", "fence"}
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
@@ -142,6 +144,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
         mclass = member.get("class")
         if mclass not in _CLASSES:
             _fail(errors, at, f"class {mclass!r} is not one of {sorted(_CLASSES)}")
+        if mclass == "escape":
+            # The escape class is the documented-and-socially-acceptable
+            # handwritten member: the row records the negative space of the
+            # grammar (copy.deepcopy's recursive copyable predicate), not a
+            # compilable shape, so the function-row gates do not apply.
+            continue
+        if mclass == "templated":
+            _validate_templated(errors, at, name, member, runtime_text, support_text)
+            continue
         symbol = member.get("symbol")
         if not symbol:
             _fail(errors, at, "no runtime symbol")
@@ -251,6 +262,150 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 )
 
 
+_CASE_KINDS = {"int", "float", "str", "bytes", "bool", "list", "dict", "set"}
+
+# The probe-harness spelling of each dispatch kind: the typed variable the
+# harness carries and the annotation the compile-positive probe assigns.
+# Harness params: s:str b:bytes n:int x:float t:bool xs:list[int]
+# ss:list[str] d:dict[str,int] st:set[int] p:P.
+_KIND_PROBE = {
+    "int": ("n", "int"),
+    "float": ("x", "float"),
+    "str": ("s", "str"),
+    "bytes": ("b", "bytes"),
+    "bool": ("t", "bool"),
+    "list": ("xs", "list[int]"),
+    "dict": ("d", "dict[str, int]"),
+    "set": ("st", "set[int]"),
+}
+
+
+def _validate_templated(errors: list[str], at: str, modname: str, member: dict, runtime_text: str, support_text: str) -> None:
+    """The templated row class: type-case dispatch over the first positional
+    argument. Demonstrated by copy.copy/ps_copy_seq+map, builtins.abs
+    ps_abs_i64/f64 and round's identity case (the spec's 3+ repetition
+    rule); the grammar covers the intersection - a single dispatch
+    argument, per-kind cases carrying a symbol or the identity, and one
+    row-level fence for the kinds no case covers. copy.deepcopy's
+    recursive copyable predicate and bisect's two-argument coupling stay
+    escape-class."""
+    mname = str(member.get("name", "?"))
+    cases = member.get("case")
+    if not isinstance(cases, list) or not cases:
+        _fail(errors, at, "a templated row declares [[member.case]] tables")
+        return
+    fence = member.get("fence")
+    if not isinstance(fence, dict) or not fence.get("code") or not fence.get("message"):
+        _fail(errors, at, "a templated row declares its uncovered-kind fence code and message")
+    covered: set[str] = set()
+    for cindex, case in enumerate(cases):
+        cat = f"{at} case[{cindex}]"
+        if not isinstance(case, dict):
+            _fail(errors, cat, "case is not a table")
+            continue
+        unknown = set(case) - _CASE_KEYS
+        if unknown:
+            _fail(errors, cat, f"unknown keys {sorted(unknown)}")
+        on = case.get("on")
+        arms = on if isinstance(on, list) else [on]
+        if not arms or any(arm not in _CASE_KINDS for arm in arms):
+            _fail(errors, cat, f"on {on!r} is not one of {sorted(_CASE_KINDS)} (or a list of them)")
+            continue
+        for arm in arms:
+            if arm in covered:
+                _fail(errors, cat, f"kind {arm} is covered by an earlier case")
+            covered.add(str(arm))
+        shapes = sum(1 for key in ("symbol", "identity") if case.get(key))
+        if shapes != 1:
+            _fail(errors, cat, "a case carries exactly one of symbol or identity = true")
+            continue
+        if case.get("symbol"):
+            symbol = str(case["symbol"])
+            if runtime_text and not re.search(rf"\b{re.escape(symbol)}\b", runtime_text):
+                _fail(errors, cat, f"symbol {symbol} is not in the module runtime (the never-emitted-symbol gate)")
+        if "returns" in case and case["returns"] not in _TYPES and case["returns"] != "self":
+            _fail(errors, cat, f"returns {case['returns']!r} is one of {sorted(_TYPES)} or self (the input's own type)")
+    # The wiring gates, templated spelling: the row routes per-attribute,
+    # the generated handler's module twin keeps any escape members.
+    if f'("{modname}", "{mname}")' not in RESTLOWER_INIT.read_text():
+        _fail(errors, at, "no per-attribute dispatch row in restlower/__init__.py (the forgotten-wiring gate)")
+    if f'"{mname}"' not in STDMORE.read_text() or f'"{modname}"' not in STDMORE.read_text():
+        _fail(errors, at, "no member_callable clause in stdmore.py")
+    for probe in generate_probe_ok_templated(modname, member):
+        if probe not in support_text:
+            _fail(errors, at, f"the generated compile-positive probe is not in support_data.toml: {probe!r} (the probe-drift gate)")
+
+
+def _emit_kind_dispatch(modname: str, member: dict) -> str:
+    """The templated body: reject keywords, one positional argument, then
+    the kind split - each case emits its ABI call or returns the argument,
+    and the kinds no case covers fence with the row's declared negative."""
+    mname = str(member["name"])
+    fence = member.get("fence") or {}
+    fcode = str(fence.get("code", "PS1003"))
+    fmsg = str(fence.get("message", f"{modname}.{mname} is not lowered for this type"))
+    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append("    if len(node.args) != 1:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects 1 argument(s)")')
+    lines.append("    arg0 = lo._expr(node.args[0])")
+    lines.append('    kind = tacc(tacc(arg0, "type"), "kind")')
+    cases = list(member.get("case", []))
+    first = True
+    for case in cases:
+        on = case["on"]
+        arms = on if isinstance(on, list) else [on]
+        cond = " or ".join(f'kind == "{arm}"' for arm in arms)
+        keyword = "if" if first else "elif"
+        first = False
+        lines.append(f"    {keyword} {cond}:")
+        if case.get("identity"):
+            lines.append("        return arg0")
+        else:
+            returns = str(case.get("returns", "self"))
+            if returns == "self":
+                type_expr = 'tacc(arg0, "type")'
+            else:
+                type_expr = f'{{"kind": "{returns}"}}'
+            lines.append(
+                f'        return lo._abi_call("{modname}", "{mname}", [arg0], {type_expr}, "{case["symbol"]}", span)'
+            )
+    lines.append(f'    lo.fail(node, "{fcode}", f"{fmsg} {{kind}}")' if "{kind}" not in fmsg else f'    lo.fail(node, "{fcode}", f"{fmsg}")')
+    lines.append('    raise AssertionError("unreachable")')
+    return "\n".join(lines)
+
+
+def generate_probe_ok_templated(modname: str, member: dict) -> list[str]:
+    """One compile-positive probe per case arm: the harness variable of the
+    case's kind, assigned to the arm's own annotation. The identity cases
+    probe the pass-through; the symbol cases probe the ABI spelling."""
+    out: list[str] = []
+    for case in member.get("case", []):
+        on = case["on"]
+        arms = on if isinstance(on, list) else [on]
+        for arm in arms:
+            var, annotation = _KIND_PROBE[str(arm)]
+            out.append(f"y: {annotation} = {modname}.{member['name']}({var})")
+    return out
+
+
+def generate_probe_no_templated(modname: str, member: dict) -> tuple[str, str, str] | None:
+    """The type-negative probe of a templated row: the first probe-able kind
+    no case covers fences with the row's declared code."""
+    covered = set()
+    for case in member.get("case", []):
+        on = case["on"]
+        covered.update(str(arm) for arm in (on if isinstance(on, list) else [on]))
+    wrong = next((kind for kind in ("str", "bytes", "int", "float", "bool", "list", "dict", "set") if kind not in covered), None)
+    if wrong is None:
+        return None
+    var, _annotation = _KIND_PROBE[wrong]
+    label = f"{modname}.{member['name']} of an unlowered type"
+    snippet = f"y = {modname}.{member['name']}({var})"
+    code = str((member.get("fence") or {}).get("code", "PS1003"))
+    return (label, snippet, code)
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -355,7 +510,25 @@ def generatable(member: dict) -> bool:
     until its own repetition demonstrates the template."""
     if member.get("emit") is False:
         return False
-    if member.get("kind") != "function" or member.get("class") != "pure":
+    if member.get("kind") != "function":
+        return False
+    if member.get("class") == "templated":
+        # The kind-dispatch template: one or more cases, each carrying a
+        # runtime symbol or the identity. Returns the input's own type or
+        # a scalar. Anything richer stays handwritten (the escape class).
+        cases = list(member.get("case", []))
+        if not cases:
+            return False
+        for case in cases:
+            if case.get("identity"):
+                continue
+            if not case.get("symbol"):
+                return False
+            returns = str(case.get("returns", "self"))
+            if returns != "self" and returns not in {"int", "str", "bytes", "float", "bool"}:
+                return False
+        return True
+    if member.get("class") != "pure":
         return False
     # The emit templates constrain scalar kinds only; a list-shaped row
     # (list[str] param or return) is valid row content for the fixed lane
@@ -381,6 +554,8 @@ def generatable(member: dict) -> bool:
 
 
 def emit_member(modname: str, member: dict) -> str:
+    if member.get("class") == "templated":
+        return _emit_kind_dispatch(modname, member)
     params = list(member.get("params", []))
     if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)

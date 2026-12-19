@@ -1,0 +1,33 @@
+# The copy lowering rows (issue #2232 migration wave) - the first
+# templated-class customer: type-case dispatch over the first argument.
+schema = 1
+
+[module]
+name = "copy"
+runtime = "ps_copy.c"
+doc = "shallow and deep copy operations"
+
+[[member]]
+name = "copy"
+kind = "function"
+class = "templated"
+fence = { code = "PS2001", when = "kind", message = "copy.copy is not lowered for" }
+
+[[member.case]]
+on = ["int", "float", "bool", "str", "bytes"]
+identity = true
+
+[[member.case]]
+on = "list"
+symbol = "ps_copy_seq"
+
+[[member.case]]
+on = "dict"
+symbol = "ps_copy_map"
+
+[[member]]
+name = "deepcopy"
+kind = "function"
+class = "escape"
+emit = false
+returns = "self"

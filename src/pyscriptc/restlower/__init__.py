@@ -64,6 +64,7 @@ from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
+from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
@@ -197,6 +198,10 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # shutil.rmtree binds ignore_errors through the generated row, the same
     # shape as makedirs: positional or keyword, the false default inlined.
     ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    # copy.copy is the first templated row: the generated handler dispatches
+    # on the argument's type kind - identity for scalars, ps_copy_seq/map
+    # per container. deepcopy stays handwritten in the module fallback.
+    ("copy", "copy"): lambda lo, node, span, expect, attr: _gen_copy_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
     # 0-arg is the naive local datetime it always was; the tz form reads

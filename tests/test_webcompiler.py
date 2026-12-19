@@ -124,7 +124,8 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     metadata = builder.build(repo, archive)
     # audit.py (#2231) joins the kernel: the audit stream is compile
     # semantics, so the browser lane emits the same notes the CLI does.
-    assert metadata["entries"] < 145
+    # _gen_copy.py (the first templated row) is one more payload module.
+    assert metadata["entries"] < 146
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")
