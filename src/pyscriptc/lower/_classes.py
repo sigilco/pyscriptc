@@ -1646,6 +1646,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             hidden_fields.append({"name": f"__cached_{name}_set", "type": _leaf_type("bool")})
         generated: str | None = None
         generated_eq = False
+        generated_repr = False
         init_target: str | None = None
         seed_init = (
             deco != "dataclass"
@@ -1726,6 +1727,21 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 tset(kinds, "__eq__", "method")
                 tset(owners, "__eq__", node.name)
                 generated_eq = True
+            if not thas(method_sigs, "__repr__") and not thas(method_sigs, "__str__") and all(
+                self._reprable_field(tacc(field, "type"))
+                for field in all_fields
+                if tget(field, "repr", True)
+            ):
+                # The dataclass `__repr__` (issue #2255 probe fidelity):
+                # CPython synthesizes it, so the signature is registered
+                # here, in the collect pass, exactly like the `__eq__`
+                # above - the always-compiles entry probe dispatches
+                # print(u) through it before `_lower_class` runs. A
+                # written `__repr__` or `__str__` wins, as in CPython.
+                tset(method_sigs, "__repr__", ([_self_param(node.name)], _leaf_type("str")))
+                tset(kinds, "__repr__", "method")
+                tset(owners, "__repr__", node.name)
+                generated_repr = True
         elif not wrote_init and thas(method_sigs, "__init__") and not seed_init:
             if fields:
                 self.fail(node, "PS1001", f"{node.name} needs __init__")
@@ -1796,6 +1812,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             tset(info, "init_target", init_target)
         if generated_eq:
             tset(info, "generated_eq", True)
+        if generated_repr:
+            tset(info, "generated_repr", True)
         if exception:
             tset(info, "exception", True)
             tset(info, "exc_code", self.exc_n)
@@ -3014,7 +3032,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         body, the way CPython's `repr` flag drops it.
         """
         mode = tget(info, "generated_init")
-        if mode != "dataclass" or thas(tacc(info, "methods"), "__repr__") or thas(tacc(info, "methods"), "__str__"):
+        if mode != "dataclass" or not tget(info, "generated_repr"):
             return None
         fields = [
             field for field in tget(info, "declared_fields", tacc(info, "own_fields")) if tget(field, "repr", True)
