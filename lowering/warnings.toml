@@ -7,6 +7,7 @@ runtime = "ps_help.c"
 doc = "the warning emission"
 
 [[member]]
+emit = false
 name = "warn"
 kind = "function"
 class = "pure"
@@ -17,11 +18,13 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "simplefilter"
 kind = "unsupported"
 fence = { code = "PS2001", message = "warnings.simplefilter is not in the lowered subset of warnings" }
 
 [[member]]
+emit = false
 name = "filterwarnings"
 kind = "unsupported"
 fence = { code = "PS2001", message = "warnings.filterwarnings is not in the lowered subset of warnings" }

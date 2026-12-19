@@ -20,11 +20,31 @@ case "$uname_s" in
   MINGW*|MSYS*|CYGWIN*) os=windows ;;
   *) echo "unsupported OS: $uname_s" >&2; exit 2 ;;
 esac
-arch="$(uname -m)"
+# Arch detection (issue #2289): on Windows the Actions shell is x86_64 Git
+# Bash even on arm64 runners, so `uname -m` answers the emulator's arch while
+# the toolchain builds for the host's. $RUNNER_ARCH is the runner truth in
+# CI; a local Windows build falls back to the Python it will package, which
+# is the arch the binary actually comes out as. uname stays authoritative on
+# macOS and Linux, where shell and toolchain agree.
+if [ "$os" = windows ]; then
+  if [ -n "${RUNNER_ARCH:-}" ]; then
+    arch="$(printf '%s' "$RUNNER_ARCH" | tr 'A-Z' 'a-z')"
+  elif command -v python >/dev/null 2>&1; then
+    arch="$(python -c 'import platform; print(platform.machine().lower())')"
+  else
+    arch="$(uname -m)"
+  fi
+  case "$arch" in
+    x64|amd64) arch=x86_64 ;;
+    arm64|aarch64) arch=arm64 ;;
+  esac
+else
+  arch="$(uname -m)"
+fi
 case "$os-$arch" in
-  macos-arm64|macos-x86_64|linux-aarch64|linux-x86_64|windows-x86_64) ;;
+  macos-arm64|macos-x86_64|linux-aarch64|linux-x86_64|windows-x86_64|windows-arm64) ;;
   *)
-    echo "unsupported target $os-$arch (documented: macos-arm64, macos-x86_64, linux-aarch64, linux-x86_64, windows-x86_64)" >&2
+    echo "unsupported target $os-$arch (documented: macos-arm64, macos-x86_64, linux-aarch64, linux-x86_64, windows-x86_64, windows-arm64)" >&2
     exit 2
     ;;
 esac

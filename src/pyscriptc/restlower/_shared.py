@@ -300,6 +300,10 @@ def _const_text(value: str, kind: str, span: dict[str, Any]) -> dict[str, Any]:
     return _ir.const_node(ptag, value, _ir.t_leaf(kind), _mk_span(span))
 
 
+def _const_bool(value: bool, span: dict[str, Any]) -> dict[str, Any]:
+    return _ir.const_node(_ir.P_BOOL, "true" if value else "false", _ir.t_leaf("bool"), _mk_span(span))
+
+
 def _class(name: str) -> dict[str, Any]:
     return _ir.t_class(name)
 
