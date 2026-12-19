@@ -429,7 +429,9 @@ def test_self_census_ballpark() -> None:
     # the typed serializer in tirserde.py and the record access machinery in
     # _irnode.py plus the regression repairs measure 123,494, so the ceiling
     # moves to 125k.
-    assert 11_000 <= census["lines"] <= 125_000
+    # --strict-modules (#2233) and the audit stream pushed the source past
+    # the 125k ballpark; the ceiling moves with the compiler.
+    assert 11_000 <= census["lines"] <= 126_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
