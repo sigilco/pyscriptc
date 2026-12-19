@@ -36,6 +36,7 @@ from pyscriptc import (
 # boxed:end
 from pyscriptc.backend_provenance import backend_provenance, is_curated_backend_manifest
 from pyscriptc.cli._report import (
+    audit_cmd,
     config_cmd,
     coverage_cmd,
     explain_cmd,
@@ -717,6 +718,37 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
     assess_parser.set_defaults(sanitize=None, debug_info=False)
+    audit_parser: argparse.ArgumentParser = sub.add_parser(
+        "audit",
+        help="the analysis surface: one JSON envelope of assess/coverage/imports/config/infer sections",
+        parents=[common],
+    )
+    audit_parser.add_argument("source", help="script, package directory or app")
+    audit_parser.add_argument("--json", action="store_true", help="print the envelope as JSON (default when several sections run)")
+    audit_parser.add_argument("--assess", action="store_true", help="include the assess section (default when no selector is given)")
+    audit_parser.add_argument("--coverage", action="store_true", help="include the fence-census section")
+    audit_parser.add_argument("--imports", action="store_true", help="include the import-lane section")
+    audit_parser.add_argument("--config", action="store_true", help="include the resolved-configuration section")
+    audit_parser.add_argument("--infer", action="store_true", help="include the checker-pin coverage section")
+    audit_parser.add_argument("--bench", action="store_true", help="assess section: time CPython against native on compilable entry points")
+    audit_parser.add_argument("--verify", action="store_true", help="assess section: run differential verify on compilable entry points")
+    audit_parser.add_argument("--call", metavar="FUNC", help="assess section: function to call on entry points")
+    audit_parser.add_argument("--args", metavar="ARGS", default="[]", help="assess section: Python literal args list for --call")
+    audit_parser.add_argument("--input", metavar="FILE", help="assess section: feed FILE's bytes on stdin to verify and bench")
+    audit_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=_VERIFY_DEFAULT_TIMEOUT,
+        metavar="S",
+        help=f"seconds each assess-section run may take (default {_VERIFY_DEFAULT_TIMEOUT:g})",
+    )
+    audit_parser.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATH",
+        help="drop PATH from the assess section; repeatable",
+    )
+
     coverage_parser: argparse.ArgumentParser = sub.add_parser(
         "coverage", help="report everything a file or package tree cannot compile", parents=[common]
     )
@@ -1093,8 +1125,8 @@ def main(argv: list[str] | None = None) -> int:
         # boxed:end
         args = parser.parse_args(raw)
         args.run_argv = run_argv
-        if run_argv and not (args.cmd in ("verify", "run", "assess") or (args.cmd == "compile" and args.run)):
-            parser.error("arguments after `--` need `run`, `compile --run`, `verify` or `assess`")
+        if run_argv and not (args.cmd in ("verify", "run", "assess", "audit") or (args.cmd == "compile" and args.run)):
+            parser.error("arguments after `--` need `run`, `compile --run`, `verify`, `assess` or `audit`")
         if getattr(args, "verbose", False):
             enable_debug()
         log.info("cli.invoke", cmd=args.cmd)
@@ -1117,19 +1149,27 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "verify":
             _load_compiler()
             return verify_cmd(args)
+        if args.cmd == "audit":
+            _load_compiler()
+            return audit_cmd(args)
         if args.cmd == "assess":
             _load_compiler()
+            print("note: `assess` is deprecated; `audit` carries the same report (the alias retires next release)", file=sys.stderr)
             return assess_cmd(args)
         if args.cmd == "coverage":
             _load_compiler()
+            print("note: `coverage` is deprecated; `audit --coverage` carries the same report (the alias retires next release)", file=sys.stderr)
             return coverage_cmd(args)
         if args.cmd == "infer":
             _load_compiler()
+            print("note: `infer` is deprecated; `audit --infer` carries the same report (the alias retires next release)", file=sys.stderr)
             return infer_cmd(args)
         if args.cmd == "imports":
             _load_compiler()
+            print("note: `imports` is deprecated; `audit --imports` carries the same report (the alias retires next release)", file=sys.stderr)
             return imports_cmd(args)
         if args.cmd == "config":
+            print("note: `config` is deprecated; `audit --config` carries the same report (the alias retires next release)", file=sys.stderr)
             return config_cmd(args)
         if args.cmd == "reduce":
             _load_compiler()
