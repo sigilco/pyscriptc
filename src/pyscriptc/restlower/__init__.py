@@ -37,7 +37,6 @@ from pyscriptc.restlower._asyncio_sync import (
     _prim_call,
     _to_thread,
 )
-from pyscriptc.restlower._binascii import _binascii_call
 from pyscriptc.restlower._builtins import (
     _abs,
     _base_repr,
@@ -62,6 +61,8 @@ from pyscriptc.restlower._dotenv import _dotenv_call
 from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
+from pyscriptc.restlower._gen_binascii import _binascii_call
+from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
 from pyscriptc.restlower._hmac import _hmac, _hmac_compare
@@ -90,7 +91,6 @@ from pyscriptc.restlower._pathlib import _buffer, _one
 from pyscriptc.restlower._popen import _popen_new
 from pyscriptc.restlower._queue import _queue_call, _queue_method
 from pyscriptc.restlower._random import _random_call
-from pyscriptc.restlower._secrets import _secrets_call
 from pyscriptc.restlower._selectors import _selector_method, _selectors_call
 from pyscriptc.restlower._shlex import _shlex_call
 from pyscriptc.restlower._signal import _signal_call
