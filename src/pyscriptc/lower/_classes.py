@@ -1727,10 +1727,10 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 tset(kinds, "__eq__", "method")
                 tset(owners, "__eq__", node.name)
                 generated_eq = True
-            if not thas(method_sigs, "__repr__") and not thas(method_sigs, "__str__") and all(
-                self._reprable_field(tacc(field, "type"))
-                for field in all_fields
-                if tget(field, "repr", True)
+            if (
+                not thas(method_sigs, "__repr__")
+                and not thas(method_sigs, "__str__")
+                and all(self._reprable_field(tacc(field, "type")) for field in all_fields if tget(field, "repr", True))
             ):
                 # The dataclass `__repr__` (issue #2255 probe fidelity):
                 # CPython synthesizes it, so the signature is registered
