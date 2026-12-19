@@ -2,8 +2,9 @@
   "label": "`unicodedata`",
   "status": "🟡",
   "count": 1,
-  "missing": "ucd_3_2_0 (also: Latin-1 only)",
+  "missing": "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

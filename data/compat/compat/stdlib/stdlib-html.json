@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "escape is not lowered yet"
+    "escape is not lowered yet, html.unescape s of wrong type, html.escape is outside the subset"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

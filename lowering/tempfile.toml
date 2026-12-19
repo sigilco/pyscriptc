@@ -1,0 +1,32 @@
+# The tempfile lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "tempfile"
+runtime = "ps_osmore.c"
+doc = "the temporary file and directory creation"
+
+[[member]]
+name = "gettempdir"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_temp_getdir"
+params = []
+
+[[member]]
+name = "gettempprefix"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_temp_prefix"
+params = []
+
+[[member]]
+name = "mkdtemp"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_temp_mkdtemp"
+params = []
+

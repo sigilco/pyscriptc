@@ -702,12 +702,12 @@ no = [["hexdigest, digestmod=", 'y: str = hmac.new(b, b, "sha256").hexdigest()',
 
 [[stdlib]]
 names = ["unicodedata"]
-ok = ['y: str = unicodedata.normalize("NFC", s)', 'y: str = unicodedata.category(s)', 'y: str = unicodedata.name(s)']
-no = [["ucd_3_2_0 (also: Latin-1 only)", 'y: str = unicodedata.ucd_3_2_0', "PS2001"]]
+ok = ['y: str = unicodedata.normalize("NFC", s)', 'y: str = unicodedata.category(s)', 'y: str = unicodedata.name(s)', 'y: str = unicodedata.bidirectional(s)', 'y: int = unicodedata.combining(s)', 'y: int = unicodedata.decimal(s)', 'y: str = unicodedata.decomposition(s)', 'y: int = unicodedata.digit(s)', 'y: str = unicodedata.east_asian_width(s)', 'y: bool = unicodedata.is_normalized(s, s)', 'y: str = unicodedata.lookup(s)', 'y: int = unicodedata.mirrored(s)', 'y: str = unicodedata.normalize(s, s)']
+no = [["ucd_3_2_0 (also: Latin-1 only)", 'y: str = unicodedata.ucd_3_2_0', "PS2001"], ["unicodedata.bidirectional chr of wrong type", 'y: str = unicodedata.bidirectional(b)', "PS1003"], ["unicodedata.category chr of wrong type", 'y: str = unicodedata.category(b)', "PS1003"], ["unicodedata.combining chr of wrong type", 'y: int = unicodedata.combining(b)', "PS1003"], ["unicodedata.decimal chr of wrong type", 'y: int = unicodedata.decimal(b)', "PS1003"], ["unicodedata.decomposition chr of wrong type", 'y: str = unicodedata.decomposition(b)', "PS1003"], ["unicodedata.digit chr of wrong type", 'y: int = unicodedata.digit(b)', "PS1003"], ["unicodedata.east_asian_width chr of wrong type", 'y: str = unicodedata.east_asian_width(b)', "PS1003"], ["unicodedata.is_normalized form of wrong type", 'y: bool = unicodedata.is_normalized(b, s)', "PS1003"], ["unicodedata.is_normalized unistr of wrong type", 'y: bool = unicodedata.is_normalized(s, b)', "PS1003"], ["unicodedata.lookup name of wrong type", 'y: str = unicodedata.lookup(b)', "PS1003"], ["unicodedata.mirrored chr of wrong type", 'y: int = unicodedata.mirrored(b)', "PS1003"], ["unicodedata.normalize form of wrong type", 'y: str = unicodedata.normalize(b, s)', "PS1003"], ["unicodedata.normalize unistr of wrong type", 'y: str = unicodedata.normalize(s, b)', "PS1003"], ["unicodedata.ucd_3_2_0 is outside the subset", 'y = unicodedata.ucd_3_2_0()', "PS2001"]]
 
 [[stdlib]]
 names = ["tempfile"]
-ok = ['y: str = tempfile.gettempdir()', 'y: str = tempfile.mkdtemp()', 'with tempfile.NamedTemporaryFile() as tf2: pass', 'fd, path = tempfile.mkstemp()']
+ok = ['y: str = tempfile.gettempdir()', 'y: str = tempfile.mkdtemp()', 'with tempfile.NamedTemporaryFile() as tf2: pass', 'fd, path = tempfile.mkstemp()', 'y: str = tempfile.gettempprefix()']
 no = [["TemporaryDirectory, mkstemp with suffix/prefix/dir/text", 'y: str = tempfile.mkstemp(suffix=".txt")', "PS2003"]]
 
 [[stdlib]]
@@ -723,7 +723,7 @@ no = [["binascii.hexlify data of wrong type", "y: bytes = binascii.hexlify(s)", 
 [[stdlib]]
 names = ["html"]
 ok = ["y: str = html.unescape(s)"]
-no = [["escape is not lowered yet", "y: str = html.escape(s)", "PS2001"]]
+no = [["escape is not lowered yet", "y: str = html.escape(s)", "PS2001"], ["html.unescape s of wrong type", 'y: str = html.unescape(b)', "PS1003"], ["html.escape is outside the subset", 'y = html.escape()', "PS2001"]]
 
 [[stdlib]]
 names = ["shlex"]
@@ -742,8 +742,8 @@ no = [["register of a function with arguments, unregister", 'atexit.unregister(n
 
 [[stdlib]]
 names = ["shutil"]
-ok = ['shutil.copyfile(s, s)', 'shutil.rmtree(s)', 'y: str | None = shutil.which(s)', 'shutil.move(s, s)', 'shutil.copytree(s, s)', 'y: int = shutil.get_terminal_size().columns']
-no = [["make_archive, disk_usage, chown", 'shutil.disk_usage(s)', "PS2001"]]
+ok = ['shutil.copyfile(s, s)', 'shutil.rmtree(s)', 'y: str | None = shutil.which(s)', 'shutil.move(s, s)', 'shutil.copytree(s, s)', 'y: int = shutil.get_terminal_size().columns', 'y: str = shutil.copy(s, s)', 'y: str = shutil.copy2(s, s)', 'y: str = shutil.copyfile(s, s)', 'y: str = shutil.copytree(s, s)', 'y: str = shutil.move(s, s)']
+no = [["make_archive, disk_usage, chown", 'shutil.disk_usage(s)', "PS2001"], ["shutil.copy src of wrong type", 'y: str = shutil.copy(b, s)', "PS1003"], ["shutil.copy dst of wrong type", 'y: str = shutil.copy(s, b)', "PS1003"], ["shutil.copy2 src of wrong type", 'y: str = shutil.copy2(b, s)', "PS1003"], ["shutil.copy2 dst of wrong type", 'y: str = shutil.copy2(s, b)', "PS1003"], ["shutil.copyfile src of wrong type", 'y: str = shutil.copyfile(b, s)', "PS1003"], ["shutil.copyfile dst of wrong type", 'y: str = shutil.copyfile(s, b)', "PS1003"], ["shutil.copytree src of wrong type", 'y: str = shutil.copytree(b, s)', "PS1003"], ["shutil.copytree dst of wrong type", 'y: str = shutil.copytree(s, b)', "PS1003"], ["shutil.move src of wrong type", 'y: str = shutil.move(b, s)', "PS1003"], ["shutil.move dst of wrong type", 'y: str = shutil.move(s, b)', "PS1003"], ["shutil.which cmd of wrong type", 'y: str = shutil.which(b)', "PS1003"], ["shutil.rmtree path of wrong type", 'shutil.rmtree(b)', "PS1003"], ["shutil.make_archive is outside the subset", 'y = shutil.make_archive()', "PS2001"], ["shutil.disk_usage is outside the subset", 'y = shutil.disk_usage()', "PS2001"], ["shutil.chown is outside the subset", 'y = shutil.chown()', "PS2001"]]
 
 [[stdlib]]
 names = ["enum"]
@@ -850,7 +850,7 @@ no = [["restkey, restval, Sniffer", "rows = csv.DictReader(ss, restkey='r')", "P
 [[stdlib]]
 names = ["textwrap"]
 ok = ['y: str = textwrap.dedent(s)', 'y: str = textwrap.fill(s, 20)', 'y: list[str] = textwrap.wrap(s, 20)', 'y: str = textwrap.shorten(s, 20)', 'y: str = textwrap.indent(s, s)']
-no = [["TextWrapper", 'y: int = textwrap.TextWrapper()', "PS2001"]]
+no = [["TextWrapper", 'y: int = textwrap.TextWrapper()', "PS2001"], ["textwrap.dedent text of wrong type", 'y: str = textwrap.dedent(b)', "PS1003"], ["textwrap.indent text of wrong type", 'y: str = textwrap.indent(b, s)', "PS1003"], ["textwrap.indent prefix of wrong type", 'y: str = textwrap.indent(s, b)', "PS1003"], ["textwrap.TextWrapper is outside the subset", 'y = textwrap.TextWrapper()', "PS2001"]]
 
 [[stdlib]]
 names = ["copy"]
@@ -873,13 +873,13 @@ grp.add_argument("--x")''', "PS2003"]]
 
 [[stdlib]]
 names = ["platform"]
-ok = ['y: str = platform.system()', 'y: str = platform.machine()', 'y: str = platform.python_version()']
-no = [["processor", 'y: str = platform.processor()', "PS2001"]]
+ok = ['y: str = platform.system()', 'y: str = platform.machine()', 'y: str = platform.python_version()', 'y: str = platform.platform()']
+no = [["processor", 'y: str = platform.processor()', "PS2001"], ["platform.processor is outside the subset", 'y = platform.processor()', "PS2001"]]
 
 [[stdlib]]
 names = ["calendar"]
 ok = ['y: bool = calendar.isleap(n)', 'y: int = calendar.leapdays(n, n)', 'y: int = calendar.weekday(n, n, n)']
-no = [["monthcalendar", 'y: list[list[int]] = calendar.monthcalendar(n, n)', "PS2001"]]
+no = [["monthcalendar", 'y: list[list[int]] = calendar.monthcalendar(n, n)', "PS2001"], ["calendar.isleap year of wrong type", 'y: bool = calendar.isleap(s)', "PS1003"], ["calendar.leapdays y1 of wrong type", 'y: int = calendar.leapdays(s, n)', "PS1003"], ["calendar.leapdays y2 of wrong type", 'y: int = calendar.leapdays(n, s)', "PS1003"], ["calendar.weekday year of wrong type", 'y: int = calendar.weekday(s, n, n)', "PS1003"], ["calendar.weekday month of wrong type", 'y: int = calendar.weekday(n, s, n)', "PS1003"], ["calendar.weekday day of wrong type", 'y: int = calendar.weekday(n, n, s)', "PS1003"], ["calendar.monthcalendar is outside the subset", 'y = calendar.monthcalendar()', "PS2001"]]
 
 [[stdlib]]
 names = ["zipfile"]
@@ -905,7 +905,7 @@ if tf is not None:
 t.extractall(s)
 t.close()''',
 ]
-no = [["TarFile", 'y: int = tarfile.TarFile(s, "w:gz")', "PS2001"]]
+no = [["TarFile", 'y: int = tarfile.TarFile(s, "w:gz")', "PS2001"], ["tarfile.is_tarfile name of wrong type", 'y: bool = tarfile.is_tarfile(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["email"]
