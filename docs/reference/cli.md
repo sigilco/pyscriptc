@@ -27,6 +27,7 @@ pyscriptc compile SOURCE [options]
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
+| `--strict-modules NAMES` | `NAMES` | comma-separated module names whose compile notes promote to errors while everything else keeps the tiered default: the migration-funnel spelling - pin strict on the modules already migrated, the rest rides the island loudly but uncharged (issue #2233). Mutually exclusive with --strict |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle: safe (the default; everything except test, idlelib, tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island] |
 | `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry: the host must provide it (an optional or native-backed dependency); repeatable |
@@ -63,6 +64,7 @@ pyscriptc run SOURCE [options]
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython |
 | `--island` |  | alias of --fallback=cpython |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
+| `--strict-modules NAMES` | `NAMES` | comma-separated module names whose notes promote to errors (see compile --strict-modules) |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links (see compile); the run cache keys on it |
 | `--report[=FILE.json]` | `FILE.json` | print or write the executed plane map after the run (default: silent) |
 | `--call FUNC` | `FUNC` | function the generated main calls |
@@ -209,6 +211,7 @@ pyscriptc build DIRECTORY [options]
 | `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
 | `--island` |  | alias of --fallback=cpython (see compile --island) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
+| `--strict-modules NAMES` | `NAMES` | comma-separated module names whose notes promote to errors (see compile --strict-modules) |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links (see compile --embed-python) |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle (see compile --embed-stdlib) |
 | `--bundle-exclude ROOT` | `ROOT` | import root a bundle does not carry; repeatable (see compile --bundle-exclude) |
@@ -284,7 +287,7 @@ pyscriptc embed fetch [options]
 When compilation stops on unsupported constructs, pyscriptc prints the root cause and counts the cascade (`and N more`) rather than printing every consequence.
 Use `pyscriptc coverage FILE` to see every individual code.
 
-`PYSC_CC`, `PYSC_LINKER` and `PYSC_TARGET` fill `--driver`, `--linker` and `--target` when the flag is absent; an explicit flag always wins. `PYSC_STRICT` is the ambient spelling of `--strict`: set it to promote compile notes to errors in every compile of the environment, and pass `--no-strict` to win over it.
+`PYSC_CC`, `PYSC_LINKER` and `PYSC_TARGET` fill `--driver`, `--linker` and `--target` when the flag is absent; an explicit flag always wins. `PYSC_STRICT` is the ambient spelling of `--strict`: set it to promote compile notes to errors in every compile of the environment, and pass `--no-strict` to win over it. `--strict-modules` is the granular spelling: a comma-separated list of module names whose island notes promote to errors while every other unit keeps the tiered default - the migration-funnel posture, pinning strict on the modules already migrated. An explicit `--strict-modules` wins over `PYSC_STRICT` the same way `--no-strict` does; `--strict` and `--strict-modules` on one command line are an error.
 The two WASI triples of `--target` (`wasm32-wasi-musl`, `wasm32-wasi-p2`) produce device-runnable artifacts rather than host binaries; [mcu-wasi-hosting.md](mcu-wasi-hosting.md) covers which runtime fits which device class, the preopen filesystem contract and the host ABI the artifact expects.
 
 ## Notes on `infer`
