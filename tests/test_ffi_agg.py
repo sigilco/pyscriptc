@@ -20,6 +20,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
+from tests.sanexec import run_binary
 
 from pyscriptc.emit.llvm import emit_llvm, link_binary
 from pyscriptc.ffi_manifest import load_manifest
@@ -57,7 +58,7 @@ def _build(tmp_path: Path, source: str, *, sanitize: list[str] | None = None) ->
 
 
 def _run(binary: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    return run_binary(binary, capture_output=True, text=True, check=False)
 
 
 def test_lowered_list_return_rides_the_ptr_abi_path() -> None:
