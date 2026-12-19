@@ -1,0 +1,79 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pyscriptc.dev/schema/diagnostic.schema.json",
+  "title": "pyscriptc diagnostic kernel",
+  "description": "The shared kernel of every pyscriptc machine-readable surface: the span, the diagnostic, and the audit note. Schema version 1. The compile report, the analysis reports and the SDK return types all embed these definitions; the notes stream of the always-compiles ladder (issue #2231) emits into them.",
+  "type": "object",
+  "$defs": {
+    "span": {
+      "type": "object",
+      "description": "A source location. Line and column are 1-based as the compiler's diagnostics print them; end positions are absent when the producer cannot name them.",
+      "properties": {
+        "file": { "type": "string" },
+        "line": { "type": "integer", "minimum": 1 },
+        "col": { "type": "integer", "minimum": 0 },
+        "endLine": { "type": "integer", "minimum": 1 },
+        "endCol": { "type": "integer", "minimum": 0 }
+      },
+      "additionalProperties": true
+    },
+    "severity": {
+      "type": "string",
+      "enum": ["note", "warning", "error"],
+      "description": "note is informational (the audit stream's default posture: warnings not fences). warning names a degradation the user should read. error is a refusal - under --strict the notes stream promotes to errors."
+    },
+    "diagnostic": {
+      "type": "object",
+      "description": "One compiler diagnostic: a fence (PSxxxx refusal) or a note the compiler raises against the source. The rewrite hint is the message-keyed recipe of pyscriptc explain when a mechanical respell exists.",
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^PS[0-9]{4}$",
+          "description": "The diagnostic registry code."
+        },
+        "severity": { "$ref": "#/$defs/severity" },
+        "message": { "type": "string" },
+        "span": { "$ref": "#/$defs/span" },
+        "rewrite": {
+          "type": "string",
+          "description": "The explain recipe key of the mechanical rewrite, when one exists."
+        }
+      },
+      "required": ["code", "message"],
+      "additionalProperties": true
+    },
+    "note": {
+      "type": "object",
+      "description": "One entry of the audit stream: the machine-readable account of a compile decision. kind fences name the construct that kept a unit off the native plane; kind planes name the unit's routing with its reason.",
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["fence", "plane"],
+          "description": "fence: the causal construct, with code and span. plane: the unit routing decision, with its reason."
+        },
+        "code": {
+          "type": "string",
+          "pattern": "^PS[0-9]{4}$"
+        },
+        "severity": { "$ref": "#/$defs/severity" },
+        "message": { "type": "string" },
+        "unit": {
+          "type": "string",
+          "description": "The function or class the note concerns, empty for the module top level."
+        },
+        "plane": {
+          "type": "string",
+          "enum": ["native", "island"],
+          "description": "The plane the unit compiles on as a consequence."
+        },
+        "span": { "$ref": "#/$defs/span" },
+        "guidance": {
+          "type": "string",
+          "description": "The rewrite or migration guidance for the note's code."
+        }
+      },
+      "required": ["kind", "severity", "message"],
+      "additionalProperties": true
+    }
+  }
+}

@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pyscriptc.dev/schema/analysis-reports.schema.json",
+  "title": "pyscriptc analysis reports",
+  "description": "The --json envelopes of the analysis command family. Schema version 1: the shared head (schemaVersion, target, summary) is precise; the report-specific bodies are described honestly, tightening as the audit command consolidation (issue #2280) folds them into one envelope. Every report embeds the diagnostic kernel for its fence and note records.",
+  "type": "object",
+  "$defs": {
+    "reportHead": {
+      "type": "object",
+      "properties": {
+        "schemaVersion": { "type": "integer", "minimum": 1 },
+        "target": { "type": "string" },
+        "summary": { "type": "object" }
+      },
+      "required": ["schemaVersion"],
+      "additionalProperties": true
+    },
+    "coverageReport": {
+      "type": "object",
+      "description": "coverage --json: the fence census of a target. schemaVersion 3 today.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 3 },
+        "target": { "type": "string" },
+        "summary": {
+          "type": "object",
+          "properties": {
+            "files": { "type": "integer" },
+            "filesFailed": { "type": "integer" },
+            "filesSkipped": { "type": "integer" },
+            "definitions": { "type": "integer" },
+            "nativeDefinitions": { "type": "integer" },
+            "fencedDefinitions": { "type": "integer" },
+            "fences": { "type": "integer" },
+            "rootFences": { "type": "integer" },
+            "requiresLibpython": { "type": "boolean" },
+            "islandImports": { "type": "array", "items": { "type": "string" } },
+            "byCode": { "type": "object" },
+            "byFamily": { "type": "object" }
+          },
+          "additionalProperties": true
+        },
+        "fences": {
+          "type": "array",
+          "items": { "$ref": "diagnostic.schema.json#/$defs/diagnostic" }
+        },
+        "definitions": { "type": "array" },
+        "notes": {
+          "type": "array",
+          "items": { "$ref": "diagnostic.schema.json#/$defs/note" }
+        }
+      },
+      "required": ["schemaVersion", "summary", "fences"],
+      "additionalProperties": true
+    },
+    "assessReport": {
+      "type": "object",
+      "description": "assess --json: the offload-boundary report of a real tree. schemaVersion 1 today.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 1 },
+        "target": { "type": "string" },
+        "targetVersion": { "type": "string" },
+        "summary": { "type": "object" },
+        "notes": {
+          "type": "array",
+          "items": { "$ref": "diagnostic.schema.json#/$defs/note" }
+        }
+      },
+      "required": ["schemaVersion", "summary"],
+      "additionalProperties": true
+    },
+    "importsReport": {
+      "type": "object",
+      "description": "imports --json: the import-lane census. schemaVersion 2 today.",
+      "properties": {
+        "schemaVersion": { "type": "integer", "const": 2 },
+        "target": { "type": "string" },
+        "summary": { "type": "object" },
+        "imports": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string" },
+              "kind": { "type": "string" },
+              "lane": { "type": "string" },
+              "ladder": { "type": "string" },
+              "requiresLibpython": { "type": "boolean" },
+              "reason": { "type": "string" }
+            },
+            "required": ["name"],
+            "additionalProperties": true
+          }
+        }
+      },
+      "required": ["schemaVersion", "summary", "imports"],
+      "additionalProperties": true
+    },
+    "configReport": {
+      "type": "object",
+      "description": "config --json: the resolved configuration. The only report without a schemaVersion today - the consolidation adds one; until then consumers pin the key set.",
+      "properties": {
+        "source": { "type": "string" },
+        "origin": { "type": ["string", "null"] },
+        "entry": { "type": ["string", "null"] },
+        "dependencies": { "type": "array" },
+        "typing": { "type": "object" }
+      },
+      "required": ["source"],
+      "additionalProperties": true
+    },
+    "verifyReport": {
+      "type": "object",
+      "description": "verify --json: the both-worlds byte-evidence receipt.",
+      "properties": {
+        "target": { "type": "string" },
+        "verdict": { "type": "string" },
+        "compile": { "type": "object" },
+        "oracle": { "type": "object" },
+        "binary": { "type": "object" }
+      },
+      "additionalProperties": true
+    }
+  }
+}
