@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "processor"
+    "processor, platform.processor is outside the subset"
   ],
   "fences": [
     "PS2001"

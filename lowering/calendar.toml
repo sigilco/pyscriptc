@@ -1,0 +1,46 @@
+# The calendar lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "calendar"
+runtime = "ps_dt.c"
+doc = "the Gregorian calendar helpers"
+
+[[member]]
+name = "isleap"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_calendar_isleap"
+params = [
+  { name = "year", type = "int", required = true }
+]
+
+[[member]]
+name = "leapdays"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_calendar_leapdays"
+params = [
+  { name = "y1", type = "int", required = true },
+  { name = "y2", type = "int", required = true }
+]
+
+[[member]]
+name = "weekday"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_calendar_weekday"
+params = [
+  { name = "year", type = "int", required = true },
+  { name = "month", type = "int", required = true },
+  { name = "day", type = "int", required = true }
+]
+
+[[member]]
+name = "monthcalendar"
+kind = "unsupported"
+fence = { code = "PS2001", message = "calendar.monthcalendar is not in the lowered subset of calendar" }
+
