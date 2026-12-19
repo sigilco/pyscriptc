@@ -3463,6 +3463,7 @@ def _dependency_roots(
     compile's one deps report when the caller already holds it.
     """
 
+    _load_compiler()
     if report is None:
         report = deps.compile_report(source_path)
     if report is None:
