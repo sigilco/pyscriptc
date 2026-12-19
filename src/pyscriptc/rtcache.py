@@ -190,6 +190,30 @@ def object_path(
     return cache_dir() / f"{source.stem}-{key_for(source, runtime, cc, flags, extra_dirs)}.o"
 
 
+def prebuilt_dir() -> Path:
+    """The package-shipped prebuilt object tier (issue #2291): objects the
+    release build compiled for the host target, named by the same key the
+    cache uses, so the lookup needs no manifest."""
+    return Path(__file__).resolve().parent / "prebuilt"
+
+
+def prebuilt_for(
+    source: Path, runtime: Path, cc: list[str], flags: list[str], extra_dirs: tuple[Path, ...] | list[Path] = ()
+) -> Path | None:
+    """The package prebuilt object for this exact key, or None.
+
+    Keys carry the compiler identity, so a prebuilt hits only when the
+    user's toolchain spells what the release build spelled - zig-pinned
+    compiles hit, clang versions sprawl and compile honestly. A runtime
+    source edit changes the content part of the key and falls through to
+    the compile the same way. Island-linked and curl/zlib compiles carry
+    feature defines and host include paths in their flags, so the tier
+    covers the plain-native configuration and everything else compiles.
+    """
+    candidate = prebuilt_dir() / object_path(source, runtime, cc, flags, tuple(extra_dirs)).name
+    return candidate if candidate.is_file() else None
+
+
 def run_jobs(jobs: list[tuple[list[str], Path | None]]) -> subprocess.CompletedProcess[str] | None:
     """Run compile jobs in parallel. Each is (argv, final_path). Output of each argv is `-o <tmp>`
     where argv already points at tmp; when final_path is set the tmp is renamed onto it.
