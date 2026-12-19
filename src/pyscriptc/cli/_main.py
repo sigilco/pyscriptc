@@ -483,6 +483,21 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="print per-stage wall times (parse, check, lower, emit, cc/link) to stderr",
     )
+    # `check` is compile's analysis half as a command (#2279): same flags, no
+    # artifact, no execution. The actions are the compile parser's own objects
+    # (the argparse parents mechanism, one level manual so `help` does not
+    # clash), so the two surfaces cannot drift.
+    check_parser: argparse.ArgumentParser = sub.add_parser(
+        "check",
+        help="compile diagnostics without artifact or execution: the verdict the compile "
+        "would reach, the notes it would write, no output produced",
+    )
+    for _act in compile_parser._actions:
+        if _act.dest == "help":
+            continue
+        check_parser._add_action(_act)
+    check_parser.add_argument("--json", action="store_true", help="print the verdict report as JSON")
+
     run_parser: argparse.ArgumentParser = sub.add_parser(
         "run", help="compile (cached by content hash) and run; arguments after `--` go to the program", parents=[common]
     )
@@ -1031,6 +1046,9 @@ def main(argv: list[str] | None = None) -> int:
             from pyscriptc import cli as _cli_pkg
 
             return _cli_pkg.compile_cmd(args)
+        if args.cmd == "check":
+            _load_compiler()
+            return check_cmd(args)
         if args.cmd == "run":
             return run_cmd(args)
         if args.cmd == "verify":
@@ -1763,6 +1781,19 @@ def build_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
+def check_cmd(args: argparse.Namespace) -> int:
+    """The check command (#2279): compile diagnostics without artifact or
+    execution. The namespace is the compile parser's own shape; the command
+    forces the no-artifact posture and lets the pipeline run to the verdict
+    seam, where it exits before emission."""
+    args.check_only = True
+    args.run = False
+    args.emit = "bin"
+    # Nothing the pipeline writes may survive: the verdict is the output.
+    args.output = str(Path(tempfile.mkdtemp(prefix="pysc-check-")) / "check-out")
+    return compile_cmd(args)
+
+
 def compile_cmd(args: argparse.Namespace) -> int:
     _load_compiler()
     started = time.monotonic()
@@ -2033,6 +2064,10 @@ def _toolchain_hint() -> str:
 def _require_toolchain(args: argparse.Namespace) -> None:
     """Fail before any work when the requested output needs a C driver that is not on PATH."""
     _load_compiler()
+    if getattr(args, "check_only", False):
+        # check never emits: the verdict is a property of the program, not of
+        # the host's toolchain (issue #2279).
+        return
     if not (args.run or args.emit in ("asm", "obj", "bin", "lib", "binding", "ext")):
         return
     if args.emit == "lib":
@@ -2856,6 +2891,40 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 file=sys.stderr,
             )
         # boxed:end
+        if getattr(args, "check_only", False):
+            # The check verdict (#2279): the pipeline ran through lowering,
+            # validation and the audit stream; emission is what check exists
+            # to skip. Exit 0 - compilability is a warning-axis since the
+            # always-compiles flip, and the strictness flags are the funnel
+            # control (`check --strict` refuses exactly as compile does).
+            await_check()
+            island_note_units: list[str] = sorted(
+                {
+                    str(tget(note, "unit"))
+                    for note in audit_note_list
+                    if tget(note, "plane") == "island" and tget(note, "unit")
+                }
+            )
+            outcome = "native" if not island_note_units else "mixed"
+            if (
+                fallback_map
+                and tget(fallback_map, "moduleTopLevel") == _boxed.ISLAND
+                and not any(p == "native" for p in tget(fallback_map, "functions", {}).values())
+            ):
+                outcome = "island"
+            tset(report_data, "outcome", outcome)
+            tset(state, "outcome", outcome)
+            if getattr(args, "json", False):
+                print(json.dumps(report_data, indent=2))
+            elif outcome == "native":
+                print(f"ok: {source_path} compiles native")
+            else:
+                count = len(island_note_units)
+                print(
+                    f"ok: {source_path} compiles - {count} unit{'s' if count != 1 else ''} "
+                    f"on the island plane (correct either way, native is faster)"
+                )
+            return 0
         call_args: list[Any] | None = _parse_args(args.args) if args.call else None
         # The nothing-to-run note prints after the checker's join so a pending
         # preflight failure still surfaces without it (the serial order prints
