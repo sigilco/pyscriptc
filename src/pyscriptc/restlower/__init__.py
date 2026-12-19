@@ -62,6 +62,7 @@ from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
+from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
@@ -116,7 +117,6 @@ from pyscriptc.restlower._system import (
     _atexit_register,
     _exit,
     _getenv,
-    _makedirs,
     _resource_files,
     _rmtree,
     _shutil_which,
@@ -190,9 +190,10 @@ def _namedtuple_only(lo: Any, node: ast.Call, span: dict[str, Any], expect: Any,
 
 # Consulted before the fence tables and before `fixed_spec`.
 _EARLY: dict[tuple[str, str], Handler] = {
-    # makedirs carries the exist_ok flag, and its fixed-spec sig would
-    # intercept before the keyword-aware handler: the early row runs first.
-    ("os", "makedirs"): lambda lo, node, span, expect, attr: _makedirs(lo, node, span),
+    # makedirs is the first keyword-default row: the generated handler of
+    # lowering/os.toml binds exist_ok positionally or by keyword and
+    # inlines the false default when the caller omits it.
+    ("os", "makedirs"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     # shutil.rmtree carries ignore_errors past its fixed-spec sig, the same
     # shape as makedirs.
     ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _rmtree(lo, node, span),

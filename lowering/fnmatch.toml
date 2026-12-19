@@ -7,6 +7,7 @@ runtime = "ps_path.c"
 doc = "the shell-style pattern match"
 
 [[member]]
+emit = false
 name = "fnmatch"
 kind = "function"
 class = "pure"
@@ -18,6 +19,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "filter"
 kind = "function"
 class = "pure"
@@ -29,11 +31,13 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "fnmatchcase"
 kind = "unsupported"
 fence = { code = "PS2001", message = "fnmatch.fnmatchcase is not in the lowered subset of fnmatch" }
 
 [[member]]
+emit = false
 name = "translate"
 kind = "unsupported"
 fence = { code = "PS2001", message = "fnmatch.translate is not in the lowered subset of fnmatch" }
