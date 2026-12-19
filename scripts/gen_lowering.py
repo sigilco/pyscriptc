@@ -152,10 +152,104 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _fail(errors, at, "no compile-positive probe in support_data.toml")
 
 
+def _emit_positional_pure(modname: str, member: dict) -> str:
+    """One positional-pure member body: reject keywords, count the args,
+    lower each in place, constrain the kind, emit the ABI call. Carries the
+    row's source identity into every fence message, per the spec's
+    generated-code-debugging mitigation."""
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append(f"    if len(node.args) != {len(params)}:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects {len(params)} argument(s)")')
+    args = []
+    for index, param in enumerate(params):
+        ptype = param["type"]
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        lines.append(f"    arg{index} = lo._expr(node.args[{index}])")
+        if len(arms) == 1:
+            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") != "{arms[0]}":')
+        else:
+            joined = ", ".join(f'"{arm}"' for arm in arms)
+            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") not in {{{joined}}}:')
+        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        args.append(f"arg{index}")
+    returns = str(member["returns"])
+    symbol = str(member["symbol"])
+    args_text = ", ".join(args)
+    lines.append(
+        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    )
+    return "\n".join(lines)
+
+
+def generatable(member: dict) -> bool:
+    """The positional-pure shape is the first template; the const/default
+    shape (secrets) and everything else waits for its own demonstrated
+    repetition, per the spec's vocabulary discipline."""
+    if member.get("kind") != "function" or member.get("class") != "pure":
+        return False
+    params = list(member.get("params", []))
+    return all(not param.get("const") and param.get("default") is None for param in params)
+
+
+def generate_module(path: Path) -> str:
+    """Emit the handler module for the rows of one module: the per-member
+    bodies and the attr dispatcher the registry wires. Unsupported rows
+    need no body - the dispatcher's fallthrough fence covers every attr
+    the table does not lower."""
+    rows = tomllib.loads(path.read_text())
+    module = rows["module"]
+    modname = str(module["name"])
+    members = [m for m in rows.get("member", []) if generatable(m)]
+    doc = str(module.get("doc", ""))
+    header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
+    out = [
+        f'"""{header}\n\n{modname} call lowering: {doc}\n"""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "import ast",
+        "from typing import Any",
+        "",
+        "from pyscriptc.tacc import tacc",
+        "",
+        "",
+    ]
+    for member in members:
+        out.append(_emit_positional_pure(modname, member))
+        out.append("")
+        out.append("")
+    out.append(f"def _{modname}_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:")
+    for index, member in enumerate(members):
+        keyword = "if" if index == 0 else "elif"
+        out.append(f'    {keyword} attr == "{member["name"]}":')
+        out.append(f"        return _lower_{member['name']}(lo, node, span)")
+    out.append(f'    lo.fail(node, "PS2001", f"{modname}.{{attr}} is not in the lowered subset of {modname}")')
+    out.append('    raise AssertionError("unreachable")')
+    out.append("")
+    return "\n".join(out)
+
+
 def main(argv: list[str]) -> int:
     command = argv[1] if len(argv) > 1 else "validate"
+    if command == "generate":
+        rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
+        for path in sorted(rows_dir.glob("*.toml")):
+            if path.name == "features.toml":
+                continue
+            rows = tomllib.loads(path.read_text())
+            modname = str(rows["module"]["name"])
+            members = [m for m in rows.get("member", []) if generatable(m)]
+            if len(members) != len([m for m in rows.get("member", []) if m.get("kind") == "function"]):
+                continue  # mixed-shape modules keep their handwritten handler this increment
+            target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{modname}.py"
+            target.write_text(generate_module(path))
+            print(f"generated {target.relative_to(ROOT)}")
+        return 0
     if command != "validate":
-        print(f"gen_lowering: unknown command {command!r} (only `validate` exists in increment 1)", file=sys.stderr)
+        print(f"gen_lowering: unknown command {command!r} (validate, generate)", file=sys.stderr)
         return 2
     rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
     errors: list[str] = []

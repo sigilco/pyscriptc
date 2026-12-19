@@ -43,3 +43,28 @@ def test_validator_catches_a_never_emitted_symbol(tmp_path: Path) -> None:
     )
     assert result.returncode == 1
     assert "never-emitted-symbol gate" in result.stderr
+
+
+def test_generation_is_byte_stable(tmp_path: Path) -> None:
+    """Spec gate 5: generating twice yields the same bytes."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    first = gen.generate_module(ROOT / "lowering" / "binascii.toml")
+    second = gen.generate_module(ROOT / "lowering" / "binascii.toml")
+    assert first == second
+
+
+def test_committed_generated_module_matches_rows() -> None:
+    """The committed _gen_binascii.py is exactly what the rows generate."""
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("gen_lowering", GEN)
+    assert spec is not None and spec.loader is not None
+    gen = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gen)
+    committed = (ROOT / "src" / "pyscriptc" / "restlower" / "_gen_binascii.py").read_text()
+    assert committed == gen.generate_module(ROOT / "lowering" / "binascii.toml")

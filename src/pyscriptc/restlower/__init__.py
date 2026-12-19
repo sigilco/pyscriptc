@@ -37,7 +37,7 @@ from pyscriptc.restlower._asyncio_sync import (
     _prim_call,
     _to_thread,
 )
-from pyscriptc.restlower._binascii import _binascii_call
+from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._builtins import (
     _abs,
     _base_repr,
