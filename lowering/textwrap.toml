@@ -1,0 +1,34 @@
+# The textwrap lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "textwrap"
+runtime = "ps_wrap.c"
+doc = "the text wrapping and indentation helpers"
+
+[[member]]
+name = "dedent"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_wrap_dedent"
+params = [
+  { name = "text", type = "str", required = true }
+]
+
+[[member]]
+name = "indent"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_wrap_indent"
+params = [
+  { name = "text", type = "str", required = true },
+  { name = "prefix", type = "str", required = true }
+]
+
+[[member]]
+name = "TextWrapper"
+kind = "unsupported"
+fence = { code = "PS2001", message = "textwrap.TextWrapper is not in the lowered subset of textwrap" }
+

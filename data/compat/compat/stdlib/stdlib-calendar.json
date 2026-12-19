@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "monthcalendar"
+    "monthcalendar, calendar.isleap year of wrong type, calendar.leapdays y1 of wrong type, calendar.leapdays y2 of wrong type, calendar.weekday year of wrong type, calendar.weekday month of wrong type, calendar.weekday day of wrong type, calendar.monthcalendar is outside the subset"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

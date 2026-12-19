@@ -1,0 +1,23 @@
+# The html lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "html"
+runtime = "ps_html.c"
+doc = "the html entity helpers"
+
+[[member]]
+name = "unescape"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_html_unescape"
+params = [
+  { name = "s", type = "str", required = true }
+]
+
+[[member]]
+name = "escape"
+kind = "unsupported"
+fence = { code = "PS2001", message = "html.escape is not in the lowered subset of html" }
+
