@@ -686,6 +686,15 @@ void ps_io_close(PsIO *io) {
         free(io->tmp_path);
         io->tmp_path = NULL;
     }
+    if (io->fp != NULL && io->kind == 5) {
+        /* A std-stream wrapper: the FILE is shared, so close is the flush
+           alone. CPython's sys.stdout.close() does close the stream, but a
+           program that closes it can write nothing further either way. */
+        fflush(io->fp);
+        io->fp = NULL;
+        io->closed = 1;
+        return;
+    }
     if (io->fp != NULL && fclose(io->fp) != 0) {
         io->fp = NULL;
         io->closed = 1;
@@ -702,6 +711,27 @@ void ps_io_value(PsIO *io, PsBuf *out) {
     }
     ps_buf_copy(out, io->mem.data == NULL ? "" : io->mem.data, io->mem.len);
 }
+
+/* `sys.stdout`/`sys.stderr`/`sys.stdin` as values: the std streams wrap in
+   the same PsIO a fopen produces, so a csv.writer or a `w = sys.stdout`
+   binding writes through the one handle machinery. Kind 5 marks the
+   wrapper: the streams are shared, so close flushes and marks the handle
+   closed but never fclose's the CRT stream out from under the rest of the
+   program. The wrapper is fresh on every read of the attribute; writes go
+   to the one FILE either way, so the interleaving with print's output is
+   the stdio ordering either way. */
+static PsIO *ps_std_stream(FILE *fp, const char *how) {
+    PsIO *io = ps_blank(5);
+    io->fp = fp;
+    io->how = how;
+    return io;
+}
+
+PsIO *ps_io_stdout(void) { return ps_std_stream(stdout, "w"); }
+
+PsIO *ps_io_stderr(void) { return ps_std_stream(stderr, "w"); }
+
+PsIO *ps_io_stdin(void) { return ps_std_stream(stdin, "r"); }
 
 /* `sys.stdout.write`/`sys.stderr.write` return the chars written, like CPython. */
 

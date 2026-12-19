@@ -377,6 +377,11 @@ PsIO *ps_temp_named(int64_t mode, int64_t keep);
 PsIO *ps_io_bytes(int64_t n, const char *s);
 PsIO *ps_io_open(int64_t n, const char *path, int64_t mode);
 PsIO *ps_io_open_enc(int64_t n, const char *path, int64_t mode, int64_t enc, int64_t err);
+/* The std streams as handle values (sys.stdout/sys.stderr/sys.stdin): the
+   wrapper is fresh per read, writes land on the one shared FILE. */
+PsIO *ps_io_stdout(void);
+PsIO *ps_io_stderr(void);
+PsIO *ps_io_stdin(void);
 void ps_io_read(PsIO *io, PsBuf *out);
 /* `read(n)`: at most n items from the current position (code points on a
    text handle, bytes on a binary one), short at EOF. */

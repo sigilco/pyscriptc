@@ -1396,6 +1396,11 @@ class ExprMixin(ExprCompareMixin):
                 return _const_node(value, typ, span)
             if module == "sys" and member == "argv":
                 return self._abi_call("sys", "argv", [], {"kind": "list", "elem": {"kind": "str"}}, "ps_argv_get", span)
+            if module == "sys" and member in {"stdout", "stderr", "stdin"}:
+                # The std streams as values (the csv.writer(sys.stdout) shape):
+                # the runtime wraps the CRT stream in the same PsIO handle a
+                # fopen produces, typed TextIO so the io method rows resolve.
+                return self._abi_call("sys", member, [], {"kind": "class", "name": "TextIO"}, "ps_io_" + member, span)
             class_const = class_constant(module, member)
             if class_const is not None:
                 typ, symbol = class_const

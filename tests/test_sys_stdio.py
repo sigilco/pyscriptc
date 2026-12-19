@@ -180,3 +180,96 @@ def test_the_committed_probe_matches_cpython(tmp_path: Path) -> None:
         oracle.stderr,
     )
     assert native.stdout == b"first: alpha\nsecond: beta\nthird: gammaeof: []\n"
+
+
+def test_stdout_as_a_value_binds_and_writes(tmp_path: Path) -> None:
+    # `w = sys.stdout` (the value form, not the dotted call) binds the handle
+    # and writes through the one io machinery.
+    _differential(
+        tmp_path,
+        "stdout_value.py",
+        "\n".join(
+            [
+                "import sys",
+                "w = sys.stdout",
+                'w.write("through the value\\n")',
+                "",
+            ]
+        ),
+        b"",
+    )
+
+
+def test_stdout_value_interleaves_with_print_in_order(tmp_path: Path) -> None:
+    # print writes the stream directly and the handle writes through ps_io;
+    # both land on the one FILE, so the interleaving is the source order.
+    _differential(
+        tmp_path,
+        "stdout_interleave.py",
+        "\n".join(
+            [
+                "import sys",
+                'print("one")',
+                "sys.stdout.write('two\\n')",
+                'print("three")',
+                "w = sys.stdout",
+                'w.write("four\\n")',
+                'print("five")',
+                "",
+            ]
+        ),
+        b"",
+    )
+
+
+def test_csv_writer_takes_sys_stdout(tmp_path: Path) -> None:
+    # The corpus shape (csv_join/csv_sort/json_to_csv): csv.writer wraps the
+    # std stream handle like any other text file.
+    _differential(
+        tmp_path,
+        "csv_stdout.py",
+        "\n".join(
+            [
+                "import csv",
+                "import sys",
+                "writer = csv.writer(sys.stdout)",
+                'writer.writerow(["name", "role"])',
+                'writer.writerow(["alice", "admin"])',
+                "",
+            ]
+        ),
+        b"",
+    )
+
+
+def test_stdin_as_a_value_reads_lines(tmp_path: Path) -> None:
+    _differential(
+        tmp_path,
+        "stdin_value.py",
+        "\n".join(
+            [
+                "import sys",
+                "r = sys.stdin",
+                "line: str = r.readline()",
+                "print(repr(line))",
+                "",
+            ]
+        ),
+        b"alpha\nbeta\n",
+    )
+
+
+def test_stderr_as_a_value_writes(tmp_path: Path) -> None:
+    _differential(
+        tmp_path,
+        "stderr_value.py",
+        "\n".join(
+            [
+                "import sys",
+                "e = sys.stderr",
+                'e.write("err line\\n")',
+                "",
+            ]
+        ),
+        b"",
+    )
