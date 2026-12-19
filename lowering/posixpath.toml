@@ -167,36 +167,6 @@ params = [
 ]
 
 [[member]]
-name = "split"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_split"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
-name = "splitext"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_splitext"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
-name = "splitdrive"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_splitdrive"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
 name = "ismount"
 kind = "unsupported"
 fence = { code = "PS2001", message = "posixpath.ismount is not in the lowered subset of posixpath" }

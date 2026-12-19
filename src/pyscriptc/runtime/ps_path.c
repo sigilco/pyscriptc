@@ -188,6 +188,70 @@ PsSeq *ps_path_splitext(int64_t n, const char *s) {
     return seq;
 }
 
+
+/* Issue #2267: the scalar halves of the split family, so the lowering can
+   materialize the results as tuples instead of sequences. split() itself is
+   dir+base — CPython defines dirname/basename as split()[0]/split()[1]. */
+void ps_path_splitext_first(int64_t n, const char *s, PsBuf *out) {
+    int64_t slash = -1;
+    int64_t dot = -1;
+    int64_t i;
+    for (i = 0; i < n; i++) {
+        if (IS_DIR_SEP(s[i])) {
+            slash = i;
+            dot = -1;
+        } else if (s[i] == '.') {
+            dot = i;
+        }
+    }
+    if (dot <= slash + 1) {
+        ps_buf_copy(out, s, n);
+    } else {
+        ps_buf_copy(out, s, dot);
+    }
+}
+
+void ps_path_splitext_second(int64_t n, const char *s, PsBuf *out) {
+    int64_t slash = -1;
+    int64_t dot = -1;
+    int64_t i;
+    for (i = 0; i < n; i++) {
+        if (IS_DIR_SEP(s[i])) {
+            slash = i;
+            dot = -1;
+        } else if (s[i] == '.') {
+            dot = i;
+        }
+    }
+    if (dot <= slash + 1) {
+        ps_buf_copy(out, "", 0);
+    } else {
+        ps_buf_copy(out, s + dot, n - dot);
+    }
+}
+
+void ps_path_splitdrive_first(int64_t n, const char *s, PsBuf *out) {
+#ifdef _WIN32
+    if (n >= 2 && s[1] == ':' && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z'))) {
+        ps_buf_copy(out, s, 2);
+        return;
+    }
+#endif
+    (void)n;
+    (void)s;
+    ps_buf_copy(out, "", 0);
+}
+
+void ps_path_splitdrive_second(int64_t n, const char *s, PsBuf *out) {
+#ifdef _WIN32
+    if (n >= 2 && s[1] == ':' && ((s[0] >= 'a' && s[0] <= 'z') || (s[0] >= 'A' && s[0] <= 'Z'))) {
+        ps_buf_copy(out, s + 2, n - 2);
+        return;
+    }
+#endif
+    ps_buf_copy(out, s, n);
+}
+
 /* posixpath.normcase (issue #1819): CPython spells it os.fspath and nothing
    more — the posix module never case-folds, on any platform. */
 void ps_path_normcase(int64_t n, const char *s, PsBuf *out) {
