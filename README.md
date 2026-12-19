@@ -93,7 +93,7 @@ A plain install carries no C toolchain (the wheel is about 100 MB per platform).
 
 Release builds send pseudonymous usage events (PostHog EU) so we learn which unsupported constructs block users. Opt out with `PYSC_NO_TELEMETRY=1`, `DO_NOT_TRACK=1` or `pyscriptc telemetry disable`; details in the [telemetry guide](https://pyscriptc.dev/guide/telemetry/) and the [privacy notice](https://github.com/sigilco/pyscriptc/blob/master/PRIVACY.md).
 
-The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: the `pyscriptc` binary runs there (experimental) and `coverage` works. Emitted programs are experimental cross-compilation only: `pyscriptc compile FILE --target x86_64-windows-gnu --driver zig` builds a Windows binary from Linux or macOS, but no CI job runs the output and Windows semantics are unverified. Native Windows compiles are not supported yet.
+The examples above need no C toolchain; building a binary needs clang or `zig` on your PATH (`pyscriptc doctor` checks). Windows: the `pyscriptc` binary runs there (experimental) and `coverage` works. Emitted programs are experimental cross-compilation only: `pyscriptc build FILE --target x86_64-windows-gnu --driver zig` builds a Windows binary from Linux or macOS, but no CI job runs the output and Windows semantics are unverified. Native Windows compiles are not supported yet.
 
 ## Documentation
 
@@ -119,7 +119,7 @@ Run it directly, or build a binary:
 
 ```bash
 pyscriptc run hello.py
-pyscriptc compile hello.py --emit bin -o hello && ./hello
+pyscriptc build hello.py --emit bin -o hello && ./hello
 ```
 
 ## Benchmarks

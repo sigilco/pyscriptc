@@ -106,7 +106,9 @@ def test_verify_byte_identical(native_prog: Path) -> None:
 
 
 def test_audit_is_the_coverage_report(native_prog: Path) -> None:
-    report = audit(native_prog)
+    # the consolidated envelope (#2280): the coverage section IS the v0 report
+    envelope = audit(native_prog, sections=["coverage"])
+    report = envelope["coverage"]
     assert report["schemaVersion"] == 3
     assert isinstance(report["summary"], dict)
     assert isinstance(report["fences"], list)
@@ -150,3 +152,21 @@ def test_check_lenient_mixed(island_prog: Path) -> None:
     result = check(island_prog, strict=False)
     assert result.ok
     assert result.outcome in {"mixed", "island", "native"}
+
+
+def test_audit_sections_match_the_command_envelope(tmp_path: Path) -> None:
+    """The SDK audit is the command's composition: same keys, one envelope."""
+    source = tmp_path / "prog.py"
+    source.write_text(NATIVE_SOURCE)
+    envelope = audit(source, sections=["config"])
+    assert sorted(envelope) == ["config"]
+    assert "typing" in envelope["config"]
+
+
+def test_reduce_minimizes_through_the_sdk(tmp_path: Path) -> None:
+    from pyscriptc.sdk import reduce
+
+    source = tmp_path / "crashy.py"
+    source.write_text('x = 1\nprint(x)\nraise ValueError("boom")\n')
+    result = reduce(source)
+    assert result.source != ""

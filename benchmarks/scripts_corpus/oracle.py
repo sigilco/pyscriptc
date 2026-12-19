@@ -107,7 +107,9 @@ def run_script(slug: str, tmp: Path) -> dict[str, Any]:
     # The strictness knob is a compile-time input, not a program input: the
     # test session may export it (issue #2231), and env_report prints the
     # environment it sees, so the oracle env scrubs it to stay deterministic.
+    # The deprecation pin of the consolidation shims (#2280) is the same shape.
     env.pop("PYSC_STRICT", None)
+    env.pop("PYSC_NO_DEPRECATION", None)
     completed = subprocess.run(
         [sys.executable, "-I", str(script), *expanded(slug, tmp)],
         capture_output=True,

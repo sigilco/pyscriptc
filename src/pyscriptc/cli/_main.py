@@ -36,6 +36,7 @@ from pyscriptc import (
 # boxed:end
 from pyscriptc.backend_provenance import backend_provenance, is_curated_backend_manifest
 from pyscriptc.cli._report import (
+    audit_cmd,
     config_cmd,
     coverage_cmd,
     explain_cmd,
@@ -251,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", help="enable DEBUG audit records")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
     compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
@@ -317,6 +318,13 @@ def build_parser() -> argparse.ArgumentParser:
         "natively refuses the compile (the pre-0.13 behavior) instead of routing to the "
         "embedded-CPython island with a note in the audit stream (issue #2231); "
         "defaults to the PYSC_STRICT environment variable",
+    )
+    compile_parser.add_argument(
+        "--warn",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="print the human warning lines of a compile (default); --no-warn silences them - "
+        "the report stream is machine data, not warnings, and stays complete either way",
     )
     compile_parser.add_argument(
         "--strict-modules",
@@ -717,6 +725,49 @@ def build_parser() -> argparse.ArgumentParser:
         help="bind a typed extern manifest (TOML) and link its C sources; repeatable",
     )
     assess_parser.set_defaults(sanitize=None, debug_info=False)
+    audit_parser: argparse.ArgumentParser = sub.add_parser(
+        "audit",
+        help="the analysis surface: one JSON envelope of assess/coverage/imports/config/infer sections",
+        parents=[common],
+    )
+    audit_parser.add_argument("source", help="script, package directory or app")
+    audit_parser.add_argument(
+        "--json", action="store_true", help="print the envelope as JSON (default when several sections run)"
+    )
+    audit_parser.add_argument(
+        "--assess", action="store_true", help="include the assess section (default when no selector is given)"
+    )
+    audit_parser.add_argument("--coverage", action="store_true", help="include the fence-census section")
+    audit_parser.add_argument("--imports", action="store_true", help="include the import-lane section")
+    audit_parser.add_argument("--config", action="store_true", help="include the resolved-configuration section")
+    audit_parser.add_argument("--infer", action="store_true", help="include the checker-pin coverage section")
+    audit_parser.add_argument(
+        "--bench", action="store_true", help="assess section: time CPython against native on compilable entry points"
+    )
+    audit_parser.add_argument(
+        "--verify", action="store_true", help="assess section: run differential verify on compilable entry points"
+    )
+    audit_parser.add_argument("--call", metavar="FUNC", help="assess section: function to call on entry points")
+    audit_parser.add_argument(
+        "--args", metavar="ARGS", default="[]", help="assess section: Python literal args list for --call"
+    )
+    audit_parser.add_argument(
+        "--input", metavar="FILE", help="assess section: feed FILE's bytes on stdin to verify and bench"
+    )
+    audit_parser.add_argument(
+        "--timeout",
+        type=float,
+        default=_VERIFY_DEFAULT_TIMEOUT,
+        metavar="S",
+        help=f"seconds each assess-section run may take (default {_VERIFY_DEFAULT_TIMEOUT:g})",
+    )
+    audit_parser.add_argument(
+        "--exclude",
+        action="append",
+        metavar="PATH",
+        help="drop PATH from the assess section; repeatable",
+    )
+
     coverage_parser: argparse.ArgumentParser = sub.add_parser(
         "coverage", help="report everything a file or package tree cannot compile", parents=[common]
     )
@@ -782,9 +833,7 @@ def build_parser() -> argparse.ArgumentParser:
         "compile --island-engine); when the engine carries a manifest, imports gain "
         "an engine availability note; also read from [tool.pyscriptc.island] engine",
     )
-    reduce_parser: argparse.ArgumentParser = sub.add_parser(
-        "reduce", help="delta-debug a source to a minimal reproducer of a refusal or crash", parents=[common]
-    )
+    reduce_parser: argparse.ArgumentParser = sub.add_parser("reduce", parents=[common])
     reduce_parser.add_argument("source", help="the Python file to shrink")
     group = reduce_parser.add_mutually_exclusive_group(required=True)
     group.add_argument(
@@ -813,7 +862,9 @@ def build_parser() -> argparse.ArgumentParser:
         "directory",
         nargs="?",
         default=".",
-        help="the project directory (with a pyproject.toml); default .",
+        metavar="FILE|DIR",
+        help="the Python file or project directory to build (default .); "
+        "a file compiles single, a directory builds the project's scripts",
     )
     build_parser.add_argument("--script", help="build only this console script; default every script")
     build_parser.add_argument("--out-dir", metavar="DIR", help="write the binaries to DIR instead of <project>/build")
@@ -849,6 +900,13 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="promote compile notes to errors (see compile --strict)",
+    )
+    build_parser.add_argument(
+        "--warn",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="print the human warning lines of a compile (default); --no-warn silences them - "
+        "the report stream is machine data, not warnings, and stays complete either way",
     )
     build_parser.add_argument(
         "--strict-modules",
@@ -941,6 +999,67 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CHECKER",
         help="type-checker preflight",
     )
+    # consolidated single-file mode (issue #2280): the file positional
+    # takes the compile pipeline's flags verbatim
+    build_parser.add_argument("-o", dest="output", metavar="PATH", help="output path; defaults to the source stem")
+    build_parser.add_argument(
+        "--emit",
+        choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
+        default="llvm",
+        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
+        "bin, lib, binding or ext (a CPython extension module); default llvm",
+    )
+    build_parser.add_argument(
+        "--run",
+        action="store_true",
+        help="compile a binary and run it; arguments after `--` go to the binary",
+    )
+    build_parser.add_argument(
+        "--print",
+        dest="print_what",
+        choices=("diagnostics",),
+        help="print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal",
+    )
+    build_parser.add_argument(
+        "--args",
+        metavar="ARGS",
+        default="[]",
+        help="Python literal list of arguments for --call, parsed with ast.literal_eval",
+    )
+    build_parser.add_argument(
+        "--bridge",
+        choices=("mypy", "pyrefly"),
+        default=None,
+        help="feed the checker's inferred-type map to the compiler so unannotated "
+        "code compiles; needs mypy installed, or pyrefly for --bridge pyrefly",
+    )
+    build_parser.add_argument("--call", metavar="FUNC", help="function the generated main calls")
+    build_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo)",
+    )
+    build_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
+    )
+    build_parser.add_argument(
+        "--program",
+        action="store_true",
+        help="treat the directory as a program (`python -m pkg` parity): `__main__.py` is the "
+        "entry point even when the directory has an `__init__.py`, and its modules are "
+        "namespaced under the directory name",
+    )
+    build_parser.add_argument(
+        "--specializations",
+        action="store_true",
+        help="print the specialization report after lowering: per @specialize-marked "
+        "definition, the concrete copies the compiler emitted and the TypeVar "
+        "substitution each copy took; exits 0 without linking",
+    )
     sub.add_parser("logs", help="print the audit-log path and its last lines", parents=[common])
     telemetry_parser: argparse.ArgumentParser = sub.add_parser("telemetry", help="usage metrics opt-out")
     telemetry_parser.add_argument("action", choices=("disable", "enable", "status", "reset-id"), help="what to do")
@@ -948,6 +1067,19 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor", help="report toolchain, cache and install shape", parents=[common]
     )
     doctor_parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    doctor_parser.add_argument(
+        "--logs",
+        action="store_true",
+        help="print the audit-log path and its last lines instead of the environment report",
+    )
+    doctor_parser.add_argument(
+        "--telemetry",
+        nargs="?",
+        const="status",
+        choices=("disable", "enable", "status", "reset-id"),
+        default=None,
+        help="read or set usage-metrics consent (the telemetry command's operations)",
+    )
     deps_parser: argparse.ArgumentParser = sub.add_parser(
         "deps",
         help="resolve a project's declared PyPI dependencies and cache pure-Python wheels",
@@ -984,6 +1116,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     # boxed:end
     return parser
+
+
+def _deprecation_note(old: str, new: str, unit: str = "report") -> None:
+    """The casualty-shim pointer of the consolidated surface (issue #2280).
+
+    One line per invocation, the exact migration spelled. PYSC_NO_DEPRECATION
+    silences the pointers - the environment knob of the same shape as
+    PYTHONWARNINGS: the suite and wrapper tooling pin it, users read the
+    pointer until the alias retires.
+    """
+
+    if tget(os.environ, "PYSC_NO_DEPRECATION", "") in ("", "0", "false", "no"):
+        print(
+            f"note: `{old}` is deprecated; `{new}` carries the same {unit} (the alias retires next release)",
+            file=sys.stderr,
+        )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -1033,8 +1181,8 @@ def main(argv: list[str] | None = None) -> int:
         # boxed:end
         args = parser.parse_args(raw)
         args.run_argv = run_argv
-        if run_argv and not (args.cmd in ("verify", "run", "assess") or (args.cmd == "compile" and args.run)):
-            parser.error("arguments after `--` need `run`, `compile --run`, `verify` or `assess`")
+        if run_argv and not (args.cmd in ("verify", "run", "assess", "audit") or (args.cmd == "compile" and args.run)):
+            parser.error("arguments after `--` need `run`, `compile --run`, `verify`, `assess` or `audit`")
         if getattr(args, "verbose", False):
             enable_debug()
         log.info("cli.invoke", cmd=args.cmd)
@@ -1045,6 +1193,7 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             from pyscriptc import cli as _cli_pkg
 
+            _deprecation_note("compile", "build <file>", "pipeline")
             return _cli_pkg.compile_cmd(args)
         if args.cmd == "check":
             _load_compiler()
@@ -1054,19 +1203,27 @@ def main(argv: list[str] | None = None) -> int:
         if args.cmd == "verify":
             _load_compiler()
             return verify_cmd(args)
+        if args.cmd == "audit":
+            _load_compiler()
+            return audit_cmd(args)
         if args.cmd == "assess":
             _load_compiler()
+            _deprecation_note("assess", "audit")
             return assess_cmd(args)
         if args.cmd == "coverage":
             _load_compiler()
+            _deprecation_note("coverage", "audit --coverage", "report")
             return coverage_cmd(args)
         if args.cmd == "infer":
             _load_compiler()
+            _deprecation_note("infer", "audit --infer")
             return infer_cmd(args)
         if args.cmd == "imports":
             _load_compiler()
+            _deprecation_note("imports", "audit --imports", "report")
             return imports_cmd(args)
         if args.cmd == "config":
+            _deprecation_note("config", "audit --config", "report")
             return config_cmd(args)
         if args.cmd == "reduce":
             _load_compiler()
@@ -1078,14 +1235,20 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return explain_cmd(args)
         if args.cmd == "logs":
+            _deprecation_note("logs", "doctor --logs", "tail")
             return logs_cmd(args)
         if args.cmd == "doctor":
+            if args.logs:
+                return logs_cmd(args)
+            if args.telemetry is not None:
+                return telemetry.telemetry_cmd(args.telemetry)
             _load_compiler()
             return doctor_cmd(args.json)
         if args.cmd == "deps":
             _load_compiler()
             return deps.deps_cmd(args)
         if args.cmd == "telemetry":
+            _deprecation_note("telemetry", "doctor --telemetry", "operations")
             return telemetry.telemetry_cmd(args.action)
         # boxed:begin
         if args.cmd == "embed":
@@ -1692,12 +1855,33 @@ def _verify_binary(args: argparse.Namespace, name: str, key: str, scratch: Path)
 
 
 def build_cmd(args: argparse.Namespace) -> int:
-    """`pyscriptc build [DIR]`: one binary per [project.scripts] entry point."""
+    """`pyscriptc build [file|dir]`: a file compiles single through the compile
+    pipeline; a directory builds one binary per [project.scripts] entry point
+    (issue #2280 positional polymorphism)."""
 
     from pyscriptc import project
 
     started = time.monotonic()
     _apply_env_defaults(args)
+    positional = Path(str(args.directory))
+    program_mode = bool(getattr(args, "program", False))
+    project_shaped = positional.is_dir() and (positional / "pyproject.toml").exists()
+    single_module = (
+        program_mode
+        or positional.is_file()
+        or (positional.is_dir() and not project_shaped)
+        or (not positional.is_dir() and positional.suffix == ".py")
+    )
+    if single_module:
+        # the compile pipeline takes the positional under the attribute the
+        # compile parser spells. The polymorphism test: a file compiles
+        # single; a directory carrying a pyproject.toml of its own builds the
+        # project's scripts; any other directory is the package compilation
+        # the compile spelling always meant (multi-module, no project table).
+        # --program forces the pipeline route for a directory either way.
+        args.source = str(positional)
+        _load_compiler()
+        return compile_cmd(args)
     if args.target is not None and args.driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")
     directory: Path = Path(args.directory)
@@ -2883,7 +3067,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 if tget(note, "plane") == "island" and tget(note, "unit")
             }
         )
-        if island_units and not strict_mode:
+        if island_units and not strict_mode and getattr(args, "warn", True):
             shown = ", ".join(island_units[:3])
             more = f" and {len(island_units) - 3} more" if len(island_units) > 3 else ""
             print(

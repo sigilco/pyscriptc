@@ -32,6 +32,87 @@ def _cli() -> Any:
     return cli
 
 
+def audit_cmd(args: argparse.Namespace) -> int:
+    """`pyscriptc audit PATH`: the analysis surface of the consolidated CLI
+    (issue #2280) - one JSON envelope carrying every requested section.
+
+    No selector flag means the assess report alone, the broadest analysis.
+    Each selector adds its section: `--coverage` the fence census,
+    `--imports` the import lanes, `--config` the resolved configuration,
+    `--infer` what the checker's pins prove. The envelope keys the sections
+    by name so a reader never guesses which report it holds.
+    """
+
+    _cli()._load_compiler()
+    source = Path(args.source)
+    selectors = {
+        "assess": args.assess or not (args.coverage or args.imports or args.config or args.infer),
+        "coverage": args.coverage,
+        "imports": args.imports,
+        "config": args.config,
+        "infer": args.infer,
+    }
+    envelope: dict[str, Any] = {}
+    if selectors["assess"]:
+        from pyscriptc import assess
+
+        envelope["assess"] = assess.assess(
+            source,
+            bench=args.bench,
+            verify_diff=args.verify,
+            run_argv=args.run_argv,
+            stdin_path=args.input,
+            call=args.call,
+            call_args=_parse_audit_args(args.args) if args.call else [],
+            timeout=args.timeout,
+            compile_args=None,
+            exclude=frozenset((source / item).resolve() for item in (args.exclude or ())) or None,
+        )
+    if selectors["coverage"]:
+        envelope["coverage"] = _cli().build_report(source)
+    if selectors["imports"]:
+        envelope["imports"] = imports_report_data(source)
+    if selectors["config"]:
+        envelope["config"] = config_report_data(source)
+    if selectors["infer"]:
+        from pyscriptc.infercoverage import coverage_report
+        from pyscriptc.inferrunner import build_facts
+
+        envelope["infer"] = coverage_report(source, build_facts(source), policy=_typing_policy(source))
+    if args.json or len(envelope) != 1:
+        print(json.dumps(envelope, indent=2, default=str))
+    else:
+        section, report = next(iter(envelope.items()))
+        if section == "assess":
+            print(
+                _cli().assess.render_text(report)
+                if hasattr(_cli(), "assess")
+                else json.dumps(report, indent=2, default=str)
+            )
+        elif section == "coverage":
+            print(_cli().render_text(report))
+        elif section == "imports":
+            print(_cli().render_import_text(report))
+        elif section == "config":
+            _render_config_text(report)
+        elif section == "infer":
+            from pyscriptc.infercoverage import render_coverage_text
+
+            print(render_coverage_text(report))
+    log.info("audit.report", source=args.source, sections=sorted(envelope))
+    return 0
+
+
+def _parse_audit_args(raw: str) -> list[Any]:
+    import ast as _ast
+
+    try:
+        value = _ast.literal_eval(raw)
+    except (ValueError, SyntaxError):
+        return []
+    return list(value) if isinstance(value, list) else []
+
+
 def coverage_cmd(args: argparse.Namespace) -> int:
     _cli()._load_compiler()
     report = _cli().build_report(Path(args.source))
@@ -347,19 +428,28 @@ def _engine_note(manifest: EngineManifest) -> str:
     )
 
 
+def imports_report_data(source: Path, engine: Any = None) -> dict[str, Any]:
+    """The `imports` section of an audit, as plain data (issue #2280)."""
+
+    _cli()._load_compiler()
+    config = load_config(source)
+    manifest = _resolve_manifest(source, engine)
+    report = _cli().build_import_report(source, policy=config.imports)
+    if manifest is not None:
+        _annotate_with_manifest(report, manifest)
+        tset(report, "engine", manifest.as_dict())
+    return report
+
+
 def imports_cmd(args: argparse.Namespace) -> int:
     _cli()._load_compiler()
     source = Path(args.source)
     config = load_config(source)
     engine = _engine_selection(args, config)
     manifest = _resolve_manifest(source, engine)
-    report = _cli().build_import_report(source, policy=config.imports)
-    if manifest is not None:
-        _annotate_with_manifest(report, manifest)
+    report = imports_report_data(source, engine)
     log.info("imports.report", source=args.source)
     if args.json:
-        if manifest is not None:
-            tset(report, "engine", manifest.as_dict())
         print(json.dumps(report, indent=2))
     else:
         text = _cli().render_import_text(report)
@@ -374,9 +464,15 @@ def imports_cmd(args: argparse.Namespace) -> int:
     return 0
 
 
-def config_cmd(args: argparse.Namespace) -> int:
-    config = load_config(Path(args.source))
-    scripts = _scripts_of(Path(args.source))
+def config_report_data(source: Path) -> dict[str, Any]:
+    """The `config` section of an audit, as plain data (issue #2280)."""
+
+    config = load_config(source)
+    scripts = _scripts_of(source)
+    return _config_data(config, scripts)
+
+
+def _config_data(config: Any, scripts: dict[str, str]) -> dict[str, Any]:
     data = {
         "source": config.source,
         "origin": str(config.origin) if config.origin else None,
@@ -396,9 +492,10 @@ def config_cmd(args: argparse.Namespace) -> int:
         "typing": _typing_policy_data(config),
         "scripts": scripts,
     }
-    if args.json:
-        print(json.dumps(data, indent=2))
-        return 0
+    return data
+
+
+def _render_config_text(data: dict[str, Any]) -> None:
     print(f"source: {tacc(data, 'source')}")
     if tacc(data, "origin"):
         print(f"origin: {tacc(data, 'origin')}")
@@ -424,6 +521,14 @@ def config_cmd(args: argparse.Namespace) -> int:
         print("scripts:")
         for name, target in tacc(data, "scripts").items():
             print(f"  {name}: {target}")
+
+
+def config_cmd(args: argparse.Namespace) -> int:
+    data = config_report_data(Path(args.source))
+    if args.json:
+        print(json.dumps(data, indent=2))
+        return 0
+    _render_config_text(data)
     return 0
 
 

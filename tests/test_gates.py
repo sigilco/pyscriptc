@@ -117,7 +117,7 @@ def compile_run(
     tmp_path: Path, source: Path, func: str, args: str = "[]", extra: list[str] | None = None
 ) -> subprocess.CompletedProcess[str]:
     return run_cli(
-        "compile",
+        "build",
         str(source),
         *(extra or []),
         "--run",
@@ -219,7 +219,7 @@ def test_input_reads_a_line(tmp_path: Path) -> None:
             sys.executable,
             "-m",
             "pyscriptc",
-            "compile",
+            "build",
             str(path),
             "--run",
             "--call",
@@ -386,7 +386,7 @@ def test_fences_stay_closed(tmp_path: Path) -> None:
     ]
     for name, source, code, text in cases:
         path = write_case(tmp_path, name, source)
-        got = run_cli("compile", str(path), "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
+        got = run_cli("build", str(path), "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert code in got.stderr
         assert text in got.stderr
@@ -398,7 +398,7 @@ def test_an_import_outside_the_closed_table_routes_to_the_island(tmp_path: Path)
     # compile records the routing as an advisory note.
     source = "import pickle\n\ndef f() -> int:\n    return 1\n"
     path = write_case(tmp_path, "pickle.py", source)
-    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "pickle.ll"))
+    got = run_cli("build", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "pickle.ll"))
     assert got.returncode == 0, got.stderr
     assert "PS2002 (pickle)" in got.stderr
     assert "island lane" in got.stderr
@@ -410,7 +410,7 @@ def test_bool_is_not_promoted_to_float(tmp_path: Path) -> None:
         "flag.py",
         "import math\n\ndef f(flag: bool) -> float:\n    return math.sqrt(flag)\n",
     )
-    got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "flag.ll"))
+    got = run_cli("build", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / "flag.ll"))
     assert got.returncode == 3, got.stderr
     assert "PS1003" in got.stderr
 
@@ -426,7 +426,7 @@ def test_queued_import_without_use_still_lowers(tmp_path: Path) -> None:
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_emit_bin_without_call_builds_a_noop_main(tmp_path: Path) -> None:
     path = write_case(tmp_path, "lib.py", "def f() -> int:\n    return 1\n")
-    got = run_cli("compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "lib"))
+    got = run_cli("build", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / "lib"))
     assert got.returncode == 0, got.stderr
     ran = subprocess.run([str(tmp_path / "lib")], capture_output=True, text=True)
     assert ran.returncode == 0
@@ -540,7 +540,7 @@ def test_for_unpack_wrong_arity_raises(tmp_path: Path) -> None:
         "def f() -> int:\n    ps: list[tuple[int, int]] = [(1, 2)]\n    total: int = 0\n"
         "    for a, b, c in ps:\n        total = total + a\n    return total\n",
     )
-    got = run_cli("compile", str(full), "--skip-check", "--run", "--call", "f", "-o", str(tmp_path / "full"))
+    got = run_cli("build", str(full), "--skip-check", "--run", "--call", "f", "-o", str(tmp_path / "full"))
     assert got.returncode == 1, got.stderr
     assert "not enough values to unpack (expected 3, got 2)" in got.stderr
     empty = write_case(
@@ -549,7 +549,7 @@ def test_for_unpack_wrong_arity_raises(tmp_path: Path) -> None:
         "def f() -> int:\n    ps: list[tuple[int, int]] = []\n    total: int = 7\n"
         "    for a, b, c in ps:\n        total = 0\n    return total\n",
     )
-    got = run_cli("compile", str(empty), "--skip-check", "--run", "--call", "f", "-o", str(tmp_path / "empty"))
+    got = run_cli("build", str(empty), "--skip-check", "--run", "--call", "f", "-o", str(tmp_path / "empty"))
     assert got.returncode == 0, got.stderr
     assert got.stdout == "7\n"
 
@@ -587,7 +587,7 @@ def test_unpack_fences_stay(tmp_path: Path) -> None:
     ]
     for name, source, text in cases:
         path = write_case(tmp_path, name, source)
-        got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
+        got = run_cli("build", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
         assert got.returncode == 3, f"{name}\n{got.stderr}"
         assert "PS2002" in got.stderr
         assert text in got.stderr
