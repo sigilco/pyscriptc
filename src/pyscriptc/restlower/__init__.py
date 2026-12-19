@@ -77,6 +77,7 @@ from pyscriptc.restlower._gen_tempfile import _tempfile_call
 from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
 from pyscriptc.restlower._gen_time import _time_call
 from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
+from pyscriptc.restlower._gen_zipfile import _zipfile_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
 from pyscriptc.restlower._hmac import _hmac, _hmac_compare
@@ -307,6 +308,29 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("stat", "S_ISREG"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
     ("stat", "S_ISDIR"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
     ("stat", "S_ISLNK"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("os", "getcwd"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "getpid"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "fspath"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "readlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "access"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "chmod"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "kill"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "killpg"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "rename"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "symlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "replace"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "remove"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "unlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "chdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "mkdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "rmdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "removedirs"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "utime"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "close"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("zipfile", "is_zipfile"): lambda lo, node, span, expect, attr: _zipfile_call(lo, node, span, attr),
+
 }
 
 # Whole-module handlers, consulted before `fixed_spec`.

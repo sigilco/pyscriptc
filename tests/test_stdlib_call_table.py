@@ -647,7 +647,91 @@ MATH_REST: frozenset[str] = frozenset(
 # (makedirs - the row generation of #2232, no longer a REST_FIXED entry).
 # The inventory refuses a probe that is neither table row nor listed
 # here, so the list cannot rot.
-HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset({("shutil", "which"), ("shutil", "rmtree"), ("os", "makedirs")})
+# Members the generated rows serve (the #2232 migration wave) plus the
+# handwritten-handler members: they carry no call-table row, so the probe
+# symmetry exempts them. The probes stay - the differential harness is the
+# regression net for the rows exactly as it was for the fixed lane.
+HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset({
+    ("calendar", "isleap"),
+    ("calendar", "leapdays"),
+    ("calendar", "weekday"),
+    ("fnmatch", "fnmatch"),
+    ("html", "unescape"),
+    ("os", "access"),
+    ("os", "chdir"),
+    ("os", "chmod"),
+    ("os", "close"),
+    ("os", "fspath"),
+    ("os", "getcwd"),
+    ("os", "getpid"),
+    ("os", "kill"),
+    ("os", "killpg"),
+    ("os", "makedirs"),
+    ("os", "mkdir"),
+    ("os", "readlink"),
+    ("os", "remove"),
+    ("os", "removedirs"),
+    ("os", "rename"),
+    ("os", "replace"),
+    ("os", "rmdir"),
+    ("os", "symlink"),
+    ("os", "system"),
+    ("os", "unlink"),
+    ("os", "utime"),
+    ("os", "write"),
+    ("platform", "machine"),
+    ("platform", "platform"),
+    ("platform", "python_version"),
+    ("platform", "system"),
+    ("posixpath", "abspath"),
+    ("posixpath", "basename"),
+    ("posixpath", "dirname"),
+    ("posixpath", "exists"),
+    ("posixpath", "expanduser"),
+    ("posixpath", "expandvars"),
+    ("posixpath", "getatime"),
+    ("posixpath", "getmtime"),
+    ("posixpath", "getsize"),
+    ("posixpath", "isabs"),
+    ("posixpath", "isdir"),
+    ("posixpath", "isfile"),
+    ("posixpath", "islink"),
+    ("posixpath", "normcase"),
+    ("posixpath", "normpath"),
+    ("posixpath", "realpath"),
+    ("shutil", "copy"),
+    ("shutil", "copy2"),
+    ("shutil", "copyfile"),
+    ("shutil", "copytree"),
+    ("shutil", "move"),
+    ("shutil", "rmtree"),
+    ("shutil", "which"),
+    ("stat", "S_ISDIR"),
+    ("stat", "S_ISLNK"),
+    ("stat", "S_ISREG"),
+    ("tarfile", "is_tarfile"),
+    ("tempfile", "gettempdir"),
+    ("tempfile", "gettempprefix"),
+    ("tempfile", "mkdtemp"),
+    ("textwrap", "dedent"),
+    ("textwrap", "indent"),
+    ("time", "monotonic"),
+    ("time", "perf_counter"),
+    ("time", "process_time"),
+    ("time", "time"),
+    ("unicodedata", "bidirectional"),
+    ("unicodedata", "category"),
+    ("unicodedata", "combining"),
+    ("unicodedata", "decimal"),
+    ("unicodedata", "decomposition"),
+    ("unicodedata", "digit"),
+    ("unicodedata", "east_asian_width"),
+    ("unicodedata", "is_normalized"),
+    ("unicodedata", "lookup"),
+    ("unicodedata", "mirrored"),
+    ("unicodedata", "normalize"),
+    ("zipfile", "is_zipfile"),
+})
 
 
 def _inventory() -> set[tuple[str, str]]:
@@ -671,7 +755,9 @@ def test_every_table_row_has_a_probe() -> None:
     assert not extra, f"probes without a call-table row: {extra}"
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
-    assert len(inventory) == 202
+    # The rows migration wave (#2232) retires the fixed-lane entries of the
+    # migrated members: 202 - 76 rowed members = 126. The probes all stay.
+    assert len(inventory) == 126
     assert len(PROBES) == 205
 
 

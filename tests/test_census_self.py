@@ -433,7 +433,10 @@ def test_self_census_ballpark() -> None:
     # the 125k ballpark; the ceiling moves with the compiler.
     # The integration surface (#2276: the audit composition, the schema
     # types, the consolidation) measures 126,062, so the ceiling moves to 127k.
-    assert 11_000 <= census["lines"] <= 127_000
+    # The rows migration wave (#2232) generates one handler module per rowed
+    # module — the os batch alone is twenty-one handlers — measuring 127,278:
+    # the ceiling moves to 128k.
+    assert 11_000 <= census["lines"] <= 128_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

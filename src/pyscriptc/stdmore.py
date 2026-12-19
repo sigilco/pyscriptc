@@ -1800,39 +1800,18 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "Path.home": sig([], _PATH, "ps_path_home"),
     },
     "os": {
-        "getcwd": sig([], _S, "ps_os_getcwd"),
         # CPython's os.fspath() on a str is the identity; a Path argument
         # answers through its own row (the Path read lowers the str field).
-        "fspath": sig([_S], _S, "ps_os_fspath"),
         "listdir": sig([_S], _LS, "ps_os_listdir"),
         "getenv": sig([_S], _S, "ps_os_getenv"),
-        "remove": sig([_S], _N, "ps_os_remove"),
-        "rename": sig([_S, _S], _N, "ps_os_rename"),
         "stat": sig([_S], _STAT, "ps_os_stat"),
-        "access": sig([_S, _I], _B, "ps_os_access"),
-        "getpid": sig([], _I, "ps_os_getpid"),
-        "chdir": sig([_S], _N, "ps_os_chdir"),
-        "chmod": sig([_S, _I], _N, "ps_os_chmod"),
-        "symlink": sig([_S, _S], _N, "ps_os_symlink"),
-        "readlink": sig([_S], _S, "ps_os_readlink"),
-        "mkdir": sig([_S], _N, "ps_os_mkdir"),
-        "rmdir": sig([_S], _N, "ps_os_rmdir"),
-        "removedirs": sig([_S], _N, "ps_os_removedirs"),
-        "replace": sig([_S, _S], _N, "ps_os_replace"),
-        "unlink": sig([_S], _N, "ps_os_remove"),
-        "close": sig([_I], _N, "ps_os_close"),
-        "write": sig([_I, _BY], _I, "ps_os_write"),
         "fstat": sig([_I], _STAT, "ps_os_fstat"),
         "lstat": sig([_S], _STAT, "ps_os_lstat"),
-        "utime": sig([_S], _N, "ps_os_utime"),
         # The process-control surface a CLI watchdog needs (issue #1244):
         # kill(pid, sig) and killpg(pgrp, sig) over the ps_os_kill runtime
         # helpers. The signal numbers come from the `signal` module rows.
-        "kill": sig([_I, _I], _N, "ps_os_kill"),
-        "killpg": sig([_I, _I], _N, "ps_os_killpg"),
         # The shell-out a script reaches for (issue #503): the command runs
         # through the host shell and the call answers the child's exit code.
-        "system": sig([_S], _I, "ps_os_system"),
     },
     "posixpath": {},
     "stat": {},
@@ -1884,7 +1863,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "platform": {},
     "calendar": {},
     "zipfile": {
-        "is_zipfile": sig([_S], _B, "ps_zipfile_is_zipfile"),
     },
     "tarfile": {},
 }
@@ -2285,6 +2263,10 @@ def member_callable(module: str, member: str) -> bool:
         "mirrored",
         "normalize",
     }:
+        return True
+    if module == "os" and member in {"getcwd", "getpid", "fspath", "readlink", "access", "chmod", "kill", "killpg", "rename", "symlink", "replace", "remove", "unlink", "chdir", "mkdir", "rmdir", "removedirs", "utime", "close", "write", "system"}:
+        return True
+    if module == "zipfile" and member in {"is_zipfile"}:
         return True
     if module == "dataclasses" and member == "replace":
         return True
