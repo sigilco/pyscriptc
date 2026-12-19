@@ -58,7 +58,7 @@ up the ladder is the entire migration story:
 | | What it is | What it guarantees | Cost |
 |---|---|---|---|
 | **T1 - whole-program island** | The unmodified program runs on embedded CPython inside the binary. | Zero source edits; CPython-exact behavior everywhere; a shippable artifact. | Interpreter speed everywhere; the binary carries the interpreter. |
-| **T2 - mixed** | Native where proven, island at module/function granularity elsewhere. | Same output either way - parity is not optional at any rung - plus machine-readable notes naming what is on the island and why (the [compile audit stream](compile-audit.md)). | Island units run at interpreter speed and pay marshalling at the boundary. |
+| **T2 - mixed** | Native where proven, island at module/function granularity elsewhere. | Same output either way - parity is not optional at any rung - plus machine-readable notes naming what is on the island and why. | Island units run at interpreter speed and pay marshalling at the boundary. |
 | **T3 - strict compile-native** | The whole unit lowers to machine code. | No interpreter in the artifact for that unit, native performance, the smallest binaries. | The subset contract: annotations required, dynamic shapes refused. |
 
 Today T2 is what `--fallback=cpython` (`--island`) produces, and T3 is the
