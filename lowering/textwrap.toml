@@ -9,6 +9,7 @@ doc = "the text wrapping and indentation helpers"
 [[member]]
 name = "dedent"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_wrap_dedent"
@@ -19,6 +20,7 @@ params = [
 [[member]]
 name = "indent"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_wrap_indent"

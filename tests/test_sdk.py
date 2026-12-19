@@ -7,7 +7,7 @@ from pathlib import Path
 
 import pytest
 
-from pyscriptc.sdk import audit, build, run, run_subprocess, verify
+from pyscriptc.sdk import audit, build, check, run, run_subprocess, verify
 
 NATIVE_SOURCE = """\
 import json
@@ -126,3 +126,27 @@ def test_strict_modules_refuses_the_named_module(island_prog: Path, tmp_path: Pa
     assert refused.returncode == 3
     clean = build(island_prog, output=tmp_path / "b", emit="obj", strict_modules=["someone_else"], strict=False)
     assert clean.ok
+
+
+def test_check_native_verdict(native_prog: Path, tmp_path: Path) -> None:
+    result = check(native_prog)
+    assert result.ok
+    assert result.returncode == 0
+    assert result.outcome == "native"
+    # the verdict is the output: nothing lands next to the source, because
+    # the report rides the sdk-controlled tempdir and no artifact is emitted
+    assert [path.name for path in tmp_path.iterdir()] == ["prog.py"]
+
+
+def test_check_island_strict_fences(island_prog: Path) -> None:
+    result = check(island_prog, strict=True)
+    assert not result.ok
+    assert result.returncode == 3
+    assert result.outcome == "fences"
+    assert result.fences
+
+
+def test_check_lenient_mixed(island_prog: Path) -> None:
+    result = check(island_prog, strict=False)
+    assert result.ok
+    assert result.outcome in {"mixed", "island", "native"}
