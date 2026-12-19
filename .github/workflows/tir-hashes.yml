@@ -8,7 +8,7 @@ name: tir-hashes
 # uploads the file as the `tir-hashes` artifact. Copy it to
 # benchmarks/compat2/probes/TIR_HASHES.json to regenerate the baseline.
 # compare (pull_request): fails on any diff against the committed baseline.
-# The baseline header carries the oracle stamp (cpython-3.14.9 today), so a
+# The baseline header carries the oracle stamp (cpython-3.14.10 today), so a
 # runner micro bump reports exit 2 (stale header): regenerate then.
 #
 # The compare and generate steps run the raw commands, not `mise run <task>`,
@@ -38,10 +38,10 @@ jobs:
           version: ">=0.13.4"
           enable-cache: true
           python-version: "3.14"
-      - run: uv python install 3.14.9
+      - run: uv python install 3.14.10
       - run: uv sync --frozen
-      - name: oracle is CPython 3.14.9
-        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+      - name: oracle is CPython 3.14.10
+        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 10), sys.version"
       - name: compare against committed baseline
         if: github.event_name == 'pull_request'
         run: uv run python -m benchmarks.compat2.tirscore benchmarks/compat2/probes --baseline benchmarks/compat2/probes/TIR_HASHES.json
