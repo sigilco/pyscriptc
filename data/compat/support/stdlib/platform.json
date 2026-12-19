@@ -2,7 +2,7 @@
   "label": "`platform`",
   "status": "🟡",
   "count": 1,
-  "missing": "processor",
+  "missing": "processor, platform.processor is outside the subset",
   "codes": [
     "PS2001"
   ]
