@@ -226,10 +226,16 @@ def build_library(
     for source in runtime_sources(target):
         if use_cache:
             final = rtcache.object_path(source, runtime, chain.cc, cc_argv)
-            objects.append(final)
             if final.exists():
+                objects.append(final)
                 hits += 1
                 continue
+            prebuilt = rtcache.prebuilt_for(source, runtime, chain.cc, cc_argv)
+            if prebuilt is not None:
+                objects.append(prebuilt)
+                hits += 1
+                continue
+            objects.append(final)
             tmp = rtcache.temp_for(final)
             jobs.append(([*cc_argv, "-c", str(source), "-o", str(tmp)], final))
         else:

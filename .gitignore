@@ -62,3 +62,4 @@ packaging/*/tests/*.report.json
 data/compat/support.json
 data/compat/what_will_fail.json
 data/compat/compat.json
+src/pyscriptc/prebuilt/*.o
