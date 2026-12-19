@@ -8,7 +8,7 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "hexlify of str, names outside the subset"
+    "binascii.hexlify data of wrong type, binascii.unhexlify hexstr of wrong type, binascii.a2b_base64 is outside the subset, binascii.b2a_base64 is outside the subset"
   ],
   "fences": [
     "PS1003",

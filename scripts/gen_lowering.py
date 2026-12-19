@@ -105,6 +105,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
             fence = member.get("fence")
             if not isinstance(fence, dict) or not fence.get("code") or not fence.get("message"):
                 _fail(errors, at, "an unsupported row declares its fence code and message")
+                continue
+            _label, snippet, code = generate_probe_no_unsupported(name, member)
+            if snippet not in support_text:
+                _fail(
+                    errors,
+                    at,
+                    f"the generated negative probe is not in support_data.toml: {snippet!r} expecting {code}"
+                    " (the probe-drift gate)",
+                )
             continue
 
         # A function row.
@@ -150,6 +159,17 @@ def validate_module(path: Path, errors: list[str]) -> None:
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:
             _fail(errors, at, "no compile-positive probe in support_data.toml")
+        else:
+            missing_probe = next(
+                (probe for probe in generate_probe_ok(name, member) if probe not in support_text), None
+            )
+            if missing_probe is not None:
+                _fail(
+                    errors,
+                    at,
+                    f"the generated compile-positive probe is not in support_data.toml: {missing_probe!r}"
+                    " (the probe-drift gate)",
+                )
 
 
 def _emit_positional_pure(modname: str, member: dict) -> str:
@@ -297,6 +317,81 @@ def generate_module(path: Path) -> str:
     out.append('    raise AssertionError("unreachable")')
     out.append("")
     return "\n".join(out)
+
+
+_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t"}
+_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}
+_TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
+
+
+def _arms(param: dict) -> list:
+    ptype = param.get("type")
+    return list(ptype) if isinstance(ptype, list) else [ptype]
+
+
+def _canonical_arg(param: dict, arm) -> str:
+    """The compile-positive probe argument of one parameter for one arm of
+    its type. A const position takes the small literal, the way the
+    constraint reads; every other position takes the probe harness's typed
+    variable (s/b/n/x/t) - a literal could const-fold and skip the very
+    lowering path the probe exists to exercise."""
+    if param.get("const"):
+        return _TYPE_LITERAL[str(arm)]
+    return str(_TYPE_VAR[str(arm)])
+
+
+def generate_probe_ok(modname: str, member: dict) -> list[str]:
+    """The compile-positive probes of one function row (spec section 6):
+    the call spelled per its signature, every positional slot filled with
+    the canonical literal of its type. A param with a default is spelled
+    explicitly - the constraint the row declares is what the probe exists
+    to exercise; the default path is the smaller half of the contract.
+
+    A multi-arm parameter type generates one spelling per arm: the type
+    constraint of an arm no probe exercises is dead row content, and the
+    lowering can drift per arm without the drift gate noticing."""
+    params = list(member.get("params", []))
+    spellings = [""]
+    for param in params:
+        spellings = [
+            prefix + (", " if prefix else "") + _canonical_arg(param, arm)
+            for prefix in spellings
+            for arm in _arms(param)
+        ]
+    return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
+
+
+def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, str]]:
+    """The type-negative probes of one function row: each typed parameter
+    spelled with the probe harness's variable of a type the row does not
+    declare, every other parameter canonical. The first cycle type no arm
+    admits is the wrong one, so the probe is never a right answer in
+    disguise (an int param probed with bool, which CPython accepts, does
+    not happen - bool follows int in the cycle, never precedes it)."""
+    out: list[tuple[str, str, str]] = []
+    params = list(member.get("params", []))
+    for index, param in enumerate(params):
+        arms = {str(arm) for arm in _arms(param)}
+        wrong = next((t for t in _TYPE_CYCLE if t not in arms), None)
+        if wrong is None:
+            continue
+        args = []
+        for other_index, other in enumerate(params):
+            arm = _arms(other)[0]
+            args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
+        label = f"{modname}.{member['name']} {param['name']} of wrong type"
+        snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
+        out.append((label, snippet, "PS1003"))
+    return out
+
+
+def generate_probe_no_unsupported(modname: str, member: dict) -> tuple[str, str, str]:
+    """The negative probe of an unsupported row: the member spelled as a
+    call must fence with the row's declared code."""
+    label = f"{modname}.{member['name']} is outside the subset"
+    snippet = f"y = {modname}.{member['name']}()"
+    code = str((member.get("fence") or {}).get("code", "PS2001"))
+    return (label, snippet, code)
 
 
 def main(argv: list[str]) -> int:

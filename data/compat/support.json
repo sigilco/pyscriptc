@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "503c85d289faa7767ee9e3a85541497de3513e5e",
+  "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -688,7 +688,7 @@
       "label": "`binascii`",
       "status": "🟡",
       "count": 1,
-      "missing": "hexlify of str, names outside the subset",
+      "missing": "binascii.hexlify data of wrong type, binascii.unhexlify hexstr of wrong type, binascii.a2b_base64 is outside the subset, binascii.b2a_base64 is outside the subset",
       "codes": [
         "PS1003",
         "PS2001"
@@ -717,9 +717,10 @@
       "label": "`secrets`",
       "status": "🟡",
       "count": 1,
-      "missing": "the count as a variable",
+      "missing": "the count as a variable, secrets.token_hex nbytes of wrong type, secrets.token_bytes nbytes of wrong type, secrets.token_urlsafe nbytes of wrong type, secrets.randbelow exclusive_upper_bound of wrong type, secrets.SystemRandom is outside the subset, secrets.choice is outside the subset, secrets.randbits is outside the subset",
       "codes": [
-        "PS1003"
+        "PS1003",
+        "PS2001"
       ]
     },
     {
