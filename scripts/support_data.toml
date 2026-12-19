@@ -717,8 +717,8 @@ no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS200
 
 [[stdlib]]
 names = ["binascii"]
-ok = ["y: bytes = binascii.hexlify(b'ab')", "y: bytes = binascii.unhexlify('ab')", "y: bytes = binascii.unhexlify(b'ab')"]
-no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["binascii.a2b_base64 is outside the subset", "y = binascii.a2b_base64()", "PS2001"], ["binascii.b2a_base64 is outside the subset", "y = binascii.b2a_base64()", "PS2001"]]
+ok = ["y: bytes = binascii.hexlify(b)", "y: bytes = binascii.unhexlify(s)", "y: bytes = binascii.unhexlify(b)"]
+no = [["binascii.hexlify data of wrong type", "y: bytes = binascii.hexlify(s)", "PS1003"], ["binascii.unhexlify hexstr of wrong type", "y: bytes = binascii.unhexlify(n)", "PS1003"], ["binascii.a2b_base64 is outside the subset", "y = binascii.a2b_base64()", "PS2001"], ["binascii.b2a_base64 is outside the subset", "y = binascii.b2a_base64()", "PS2001"]]
 
 [[stdlib]]
 names = ["html"]
@@ -732,8 +732,8 @@ no = [["comments as a variable", "y: list[str] = shlex.split(s, comments=t)", "P
 
 [[stdlib]]
 names = ["secrets"]
-ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: str = secrets.token_urlsafe(8)", "y: int = secrets.randbelow(8)"]
-no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"], ["secrets.SystemRandom is outside the subset", "y = secrets.SystemRandom()", "PS2001"], ["secrets.choice is outside the subset", "y = secrets.choice()", "PS2001"], ["secrets.randbits is outside the subset", "y = secrets.randbits()", "PS2001"]]
+ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: str = secrets.token_urlsafe(8)", "y: int = secrets.randbelow(n)"]
+no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"], ["secrets.token_hex nbytes of wrong type", "y: str = secrets.token_hex(s)", "PS1003"], ["secrets.token_bytes nbytes of wrong type", "y: bytes = secrets.token_bytes(s)", "PS1003"], ["secrets.token_urlsafe nbytes of wrong type", "y: str = secrets.token_urlsafe(s)", "PS1003"], ["secrets.randbelow exclusive_upper_bound of wrong type", "y: int = secrets.randbelow(s)", "PS1003"], ["secrets.SystemRandom is outside the subset", "y = secrets.SystemRandom()", "PS2001"], ["secrets.choice is outside the subset", "y = secrets.choice()", "PS2001"], ["secrets.randbits is outside the subset", "y = secrets.randbits()", "PS2001"]]
 
 [[stdlib]]
 names = ["atexit"]

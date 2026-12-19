@@ -319,19 +319,25 @@ def generate_module(path: Path) -> str:
     return "\n".join(out)
 
 
-def _canonical_arg(param: dict) -> str:
-    """The compile-positive probe argument of one parameter: a small
-    literal of the declared type (a const-int position takes a constant,
-    the way the constraint reads), the first arm of a multi-type."""
+_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t"}
+_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}
+_TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
+
+
+def _arms(param: dict) -> list:
     ptype = param.get("type")
-    arm = ptype[0] if isinstance(ptype, list) else ptype
-    return {
-        "str": "'ab'",
-        "bytes": "b'ab'",
-        "int": "8",
-        "float": "1.5",
-        "bool": "True",
-    }[str(arm)]
+    return list(ptype) if isinstance(ptype, list) else [ptype]
+
+
+def _canonical_arg(param: dict, arm) -> str:
+    """The compile-positive probe argument of one parameter for one arm of
+    its type. A const position takes the small literal, the way the
+    constraint reads; every other position takes the probe harness's typed
+    variable (s/b/n/x/t) - a literal could const-fold and skip the very
+    lowering path the probe exists to exercise."""
+    if param.get("const"):
+        return _TYPE_LITERAL[str(arm)]
+    return str(_TYPE_VAR[str(arm)])
 
 
 def generate_probe_ok(modname: str, member: dict) -> list[str]:
@@ -347,16 +353,36 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     params = list(member.get("params", []))
     spellings = [""]
     for param in params:
-        ptype = param.get("type")
-        arms = ptype if isinstance(ptype, list) else [ptype]
         spellings = [
-            prefix
-            + (", " if prefix else "")
-            + str({"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}[str(arm)])
+            prefix + (", " if prefix else "") + _canonical_arg(param, arm)
             for prefix in spellings
-            for arm in arms
+            for arm in _arms(param)
         ]
     return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
+
+
+def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, str]]:
+    """The type-negative probes of one function row: each typed parameter
+    spelled with the probe harness's variable of a type the row does not
+    declare, every other parameter canonical. The first cycle type no arm
+    admits is the wrong one, so the probe is never a right answer in
+    disguise (an int param probed with bool, which CPython accepts, does
+    not happen - bool follows int in the cycle, never precedes it)."""
+    out: list[tuple[str, str, str]] = []
+    params = list(member.get("params", []))
+    for index, param in enumerate(params):
+        arms = {str(arm) for arm in _arms(param)}
+        wrong = next((t for t in _TYPE_CYCLE if t not in arms), None)
+        if wrong is None:
+            continue
+        args = []
+        for other_index, other in enumerate(params):
+            arm = _arms(other)[0]
+            args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
+        label = f"{modname}.{member['name']} {param['name']} of wrong type"
+        snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
+        out.append((label, snippet, "PS1003"))
+    return out
 
 
 def generate_probe_no_unsupported(modname: str, member: dict) -> tuple[str, str, str]:
