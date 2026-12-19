@@ -422,6 +422,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                 return expr
             if spec is None:
                 if name in {"str", "len"} and len(args) == 1 and _node_type_kind(args[0]) == "class":
+                    if name == "len":
+                        # len of a fixed tuple is the arity, a compile-time
+                        # constant: the tuple record carries its fields.
+                        cls = self.classes.get(str(tget(tacc(args[0], "type"), "name", "")), {})
+                        if tget(cls, "tuple"):
+                            return _const_int(len(tget(cls, "fields", [])), span)
                     if name == "len" and not tget(tacc(args[0], "type"), "island"):
                         # The len resolution (decision 2026-11-23, O3b): the
                         # `__len__` definer with the negative-result check.
