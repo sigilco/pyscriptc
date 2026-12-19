@@ -31,6 +31,7 @@ from pyscriptc.lower import lower_file
 from pyscriptc.package import lower_directory
 from pyscriptc.stdlib_queue import ffi_manifests
 from pyscriptc.tirserde import node_to_dict
+from tests.sanexec import run_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "packaging" / "adapters" / "pyscriptc-sqlite"
@@ -312,7 +313,7 @@ def test_the_program_probe_matches_cpython(tmp_path: Path, extra: list[str]) -> 
         capture_output=True,
     )
     assert built.returncode == 0, built.stderr.decode("utf-8", "replace")
-    native = subprocess.run([str(binary)], capture_output=True, timeout=120, cwd=tmp_path)
+    native = run_binary(binary, capture_output=True, timeout=120, cwd=tmp_path)
     oracle = subprocess.run(
         [_oracle_bin(), "-B", str(PROBE)],
         capture_output=True,

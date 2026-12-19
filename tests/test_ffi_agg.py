@@ -26,6 +26,7 @@ from pyscriptc.ffi_manifest import load_manifest
 from pyscriptc.lower import lower_source
 from pyscriptc.stdlib_queue import ffi_modules
 from pyscriptc.tirserde import dict_to_node
+from tests.sanexec import run_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "ffi"
@@ -57,7 +58,7 @@ def _build(tmp_path: Path, source: str, *, sanitize: list[str] | None = None) ->
 
 
 def _run(binary: Path) -> subprocess.CompletedProcess[str]:
-    return subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    return run_binary(binary, capture_output=True, text=True, check=False)
 
 
 def test_lowered_list_return_rides_the_ptr_abi_path() -> None:
