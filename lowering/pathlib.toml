@@ -1,0 +1,30 @@
+# The pathlib lowering rows (issue #2232 object vocabulary wave 2).
+schema = 1
+
+[module]
+name = "pathlib"
+runtime = "ps_path.c"
+doc = "the object-oriented filesystem paths"
+
+# Only the fixed-lane constructors row here: Path methods (is_absolute,
+# as_posix, joinpath) are method-table entries, not module members, and the
+# mutation-heavy surface (write_text, mkdir) is handler-shaped. The probes
+# read a member because a class return has no assignment spelling.
+
+[[member]]
+name = "Path.cwd"
+kind = "function"
+class = "pure"
+returns = "class:Path"
+symbol = "ps_path_cwd"
+probe = "y: bool = pathlib.Path.cwd().is_absolute()"
+params = []
+
+[[member]]
+name = "Path.home"
+kind = "function"
+class = "pure"
+returns = "class:Path"
+symbol = "ps_path_home"
+probe = "y: bool = pathlib.Path.home().is_absolute()"
+params = []
