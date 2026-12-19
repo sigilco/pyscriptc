@@ -99,6 +99,13 @@ jobs:
             artifact: pyscriptc-windows-x86_64.exe
             platform: windows
             experimental: true
+          # The #2294 probe leg: clang-backend nuitka on the arm64 runner.
+          # experimental until the smoke matrix passes.
+          - runner: windows-11-arm
+            target: windows-arm64
+            artifact: pyscriptc-windows-arm64.exe
+            platform: windows
+            experimental: true
     steps:
       - uses: actions/checkout@v5
         with:
@@ -187,6 +194,23 @@ jobs:
           version="$(python3 -c 'import re, sys, tomllib; v = sys.argv[1] or "v" + tomllib.load(open("pyproject.toml", "rb"))["project"]["version"]; m = re.match(r"v?(\d.*)", v); sys.exit(1) if not m else None; print(m.group(1))' "$PYSC_RELEASE_VERSION")"
           printf 'VERSION = "%s"\n' "$version" > src/pyscriptc/_release.py
 
+      # The #2294 probe measurement: which C compilers the image actually
+      # carries decides the arm64 backend path before nuitka ever runs.
+      - name: Compiler inventory (Windows arm64)
+        if: matrix.target == 'windows-arm64'
+        shell: bash
+        run: |
+          echo "--- PATH clang probes"
+          clang --version 2>&1 | head -2 || echo "clang: absent"
+          clang-cl --version 2>&1 | head -2 || echo "clang-cl: absent"
+          gcc --version 2>&1 | head -1 || echo "gcc: absent"
+          cl 2>&1 | head -2 || echo "cl: absent"
+          echo "--- LLVM install locations"
+          ls "/c/Program Files/LLVM/bin" 2>/dev/null | head -8 || echo "no Program Files LLVM"
+          ls "/c/Program Files (x86)/LLVM/bin" 2>/dev/null | head -8 || echo "no x86 LLVM"
+          echo "--- vswhere"
+          "/c/Program Files (x86)/Microsoft Visual Studio/Installer/vswhere.exe" -products '*' -property installationPath 2>/dev/null || echo "no vswhere"
+
       - name: Build
         shell: bash
         env:
@@ -196,7 +220,16 @@ jobs:
           CCACHE_MAXSIZE: "1G"
         run: |
           uv sync --group packaging
-          packaging/build.sh
+          packaging/build.sh 2>&1 | tee build.log
+
+      # The probe is failure-driven: the build log is the measurement, so it
+      # uploads even (especially) when the build fails.
+      - uses: actions/upload-artifact@v6
+        if: failure() && matrix.target == 'windows-arm64'
+        with:
+          name: build-log-windows-arm64
+          path: build.log
+          if-no-files-found: ignore
 
       # Upload before the smoke, not after: a failing smoke is exactly when
       # the binary is worth having (local reproduction, disassembly), and a
