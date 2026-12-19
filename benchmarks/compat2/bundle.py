@@ -236,7 +236,8 @@ def _run_bundle(
         src.write_text(source_of(members, expected), encoding="utf-8")
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pyscriptc", "compile", str(src), "--emit", "bin", "--call", "bundle", "--strict"]
+                [sys.executable, "-m", "pyscriptc", "compile", str(src), "--emit", "bin", "--call", "bundle"]
+                + ["--strict"]
                 + ["-o", str(binary), "--skip-check"],
                 cwd=ROOT,
                 capture_output=True,
@@ -291,7 +292,7 @@ def _fences(
 
     try:
         fences = json.loads(ir_path.read_text(encoding="utf-8"))["fences"]
-    except (OSError, ValueError, KeyError):
+    except OSError, ValueError, KeyError:
         return None
     shared: list[tuple[int, str, str]] = []
     own: dict[int, list[tuple[int, str, str]]] = defaultdict(list)

@@ -80,18 +80,16 @@ def test_strict_restores_the_fence_refusal(tmp_path: Path) -> None:
     assert report["outcome"] == "fences"
     assert any("eval" in note["message"] for note in report["notes"])
 
+
 def test_pysc_strict_env_promotes_notes_to_errors(tmp_path: Path) -> None:
     # PYSC_STRICT is the ambient spelling of --strict: the same refusal,
     # no flag on the command line.
-    import os
 
     src = tmp_path / "envstrict.py"
     src.write_text(MIXED_SCRIPT, encoding="utf-8")
     env = _default_env()
     env["PYSC_STRICT"] = "1"
-    comp = _run_cli(
-        "compile", str(src), "--emit", "ir", "-o", str(tmp_path / "envstrict"), cwd=tmp_path, env=env
-    )
+    comp = _run_cli("compile", str(src), "--emit", "ir", "-o", str(tmp_path / "envstrict"), cwd=tmp_path, env=env)
     assert comp.returncode == 3
     assert "PS2002" in comp.stderr
 
