@@ -62,9 +62,9 @@ from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
+from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
-from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call

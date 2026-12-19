@@ -280,7 +280,9 @@ _KIND_PROBE = {
 }
 
 
-def _validate_templated(errors: list[str], at: str, modname: str, member: dict, runtime_text: str, support_text: str) -> None:
+def _validate_templated(
+    errors: list[str], at: str, modname: str, member: dict, runtime_text: str, support_text: str
+) -> None:
     """The templated row class: type-case dispatch over the first positional
     argument. Demonstrated by copy.copy/ps_copy_seq+map, builtins.abs
     ps_abs_i64/f64 and round's identity case (the spec's 3+ repetition
@@ -333,7 +335,11 @@ def _validate_templated(errors: list[str], at: str, modname: str, member: dict, 
         _fail(errors, at, "no member_callable clause in stdmore.py")
     for probe in generate_probe_ok_templated(modname, member):
         if probe not in support_text:
-            _fail(errors, at, f"the generated compile-positive probe is not in support_data.toml: {probe!r} (the probe-drift gate)")
+            _fail(
+                errors,
+                at,
+                f"the generated compile-positive probe is not in support_data.toml: {probe!r} (the probe-drift gate)",
+            )
 
 
 def _emit_kind_dispatch(modname: str, member: dict) -> str:
@@ -370,7 +376,11 @@ def _emit_kind_dispatch(modname: str, member: dict) -> str:
             lines.append(
                 f'        return lo._abi_call("{modname}", "{mname}", [arg0], {type_expr}, "{case["symbol"]}", span)'
             )
-    lines.append(f'    lo.fail(node, "{fcode}", f"{fmsg} {{kind}}")' if "{kind}" not in fmsg else f'    lo.fail(node, "{fcode}", f"{fmsg}")')
+    lines.append(
+        f'    lo.fail(node, "{fcode}", f"{fmsg} {{kind}}")'
+        if "{kind}" not in fmsg
+        else f'    lo.fail(node, "{fcode}", f"{fmsg}")'
+    )
     lines.append('    raise AssertionError("unreachable")')
     return "\n".join(lines)
 
@@ -396,7 +406,9 @@ def generate_probe_no_templated(modname: str, member: dict) -> tuple[str, str, s
     for case in member.get("case", []):
         on = case["on"]
         covered.update(str(arm) for arm in (on if isinstance(on, list) else [on]))
-    wrong = next((kind for kind in ("str", "bytes", "int", "float", "bool", "list", "dict", "set") if kind not in covered), None)
+    wrong = next(
+        (kind for kind in ("str", "bytes", "int", "float", "bool", "list", "dict", "set") if kind not in covered), None
+    )
     if wrong is None:
         return None
     var, _annotation = _KIND_PROBE[wrong]
