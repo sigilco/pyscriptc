@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import shutil
 import subprocess
 import tempfile
@@ -175,15 +176,23 @@ def build_binary(source: Path, out_dir: Path) -> tuple[Path | None, str]:
     return binary, ""
 
 
-def run_binary(binary: Path, argv: list[str]) -> tuple[int, str, str]:
-    """Run the compiled binary and capture stdout, stderr and the exit code."""
+def run_binary(binary: Path, argv: list[str], cwd: Path) -> tuple[int, str, str]:
+    """Run the compiled binary and capture stdout, stderr and the exit code.
 
-    # The strictness knob is a compile-time input, not a program input; the
-    # oracle env scrubs it (env_report prints the environment), so the
-    # binary run does the same or the byte compare drifts with the session.
-    import os
+    The environment mirrors the oracle's (`oracle.py`'s `run_script`):
+    the same marker variables, the same hash seed, the same temp cwd -
+    the comparison means nothing if the two sides see different worlds
+    (issue #2263: env_report prints the environment it runs in, so the
+    recording carries PYSC_CORPUS lines the binary run must reproduce).
+    The strictness knob is a compile-time input, not a program input;
+    the oracle env scrubs it, so the binary run does the same or the
+    byte compare drifts with the session.
+    """
 
     env = dict(os.environ)
+    env["PYTHONHASHSEED"] = "0"
+    env["PYSC_CORPUS"] = "1"
+    env["PYSC_CORPUS_NAME"] = "scripts-corpus"
     env.pop("PYSC_STRICT", None)
     completed = subprocess.run(
         [str(binary), *argv],
@@ -191,6 +200,7 @@ def run_binary(binary: Path, argv: list[str]) -> tuple[int, str, str]:
         text=True,
         check=False,
         env=env,
+        cwd=str(cwd),
     )
     return completed.returncode, completed.stdout, completed.stderr
 
@@ -223,11 +233,18 @@ def exec_script(result: ScriptResult, argv: list[str], oracle: Path) -> None:
             result.exec_outcome = OUTCOME_BUILD_ERROR
             result.exec_detail = error.splitlines()[-1] if error else "compile failed"
             return
-        code, stdout, stderr = run_binary(binary, argv)
+        code, stdout, stderr = run_binary(binary, argv, Path(tmp))
     if code != recorded_code:
         result.exec_outcome = OUTCOME_WRONG_OUTPUT
         result.exec_detail = f"exit {code}, CPython exits {recorded_code}"
         return
+    # The recording is machine-free (`{fixtures}` stands for the absolute
+    # fixtures path); the binary's stdout normalizes the same way before
+    # the comparison or every path-printing script mismatches by the
+    # length of the host's checkout (issue #2263).
+    from benchmarks.scripts_corpus.oracle import machine_free
+
+    stdout = machine_free(stdout)
     if stdout != recorded:
         result.exec_outcome = OUTCOME_WRONG_OUTPUT
         result.exec_detail = f"stdout differs ({len(stdout)} bytes, CPython has {len(recorded)})"
@@ -356,6 +373,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.exec:
         if shutil.which("clang") is None and shutil.which("zig") is None:
             parser.error("--exec needs a C driver (clang or zig) on PATH")
+        # A checkout cannot preserve the fixture mtimes `old_files` reads;
+        # the generator restamps them byte-stably, exactly as the pytest
+        # fixture does for the test path (issue #2263).
+        from benchmarks.scripts_corpus.make_fixtures import main as make_fixtures
+
+        make_fixtures()
         argv_by_slug: dict[str, list[str]] = {}
         from benchmarks.scripts_corpus.oracle import INVOCATIONS, fixtures_dir
 
