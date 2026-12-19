@@ -2,7 +2,7 @@
   "label": "`argparse`",
   "status": "🟡",
   "count": 1,
-  "missing": "choices=, mutually exclusive groups",
+  "missing": "mutually exclusive groups",
   "codes": [
     "PS2003"
   ]

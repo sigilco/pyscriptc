@@ -1,7 +1,7 @@
 {
   "schema": "1",
-  "generated": "2026-12-18",
-  "commit": "a9285c6eda3e2d6e68370977f2919830a33bedca",
+  "generated": "2026-12-19",
+  "commit": "503c85d289faa7767ee9e3a85541497de3513e5e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -802,7 +802,7 @@
       "label": "`argparse`",
       "status": "🟡",
       "count": 1,
-      "missing": "choices=, mutually exclusive groups",
+      "missing": "mutually exclusive groups",
       "codes": [
         "PS2003"
       ]
