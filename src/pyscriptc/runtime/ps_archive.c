@@ -549,6 +549,31 @@ void *ps_zipfile_open(int64_t pn, const char *path) {
     return archive;
 }
 
+/* The TarInfo record: the layout the TarInfo class in stdmore.CLASS_FIELDS
+   uses. Field order is name, size; the member kind (0 file, 1 directory)
+   rides behind the visible prefix for the is-file/is-dir rows. */
+typedef struct {
+    PsBuf name;
+    int64_t size;
+    int64_t kind;
+} PsTarInfo;
+
+/* The members as TarInfo records, in the order the archive lists them:
+   CPython's getmembers answers every member, directories included. */
+PsSeq *ps_archive_getmembers(void *handle) {
+    PsArchive *archive = (PsArchive *)handle;
+    PsSeq *seq = ps_seq_new(8, 0);
+    int64_t index;
+    for (index = 0; index < archive->count; index++) {
+        PsTarInfo *info = ps_alloc((int64_t)sizeof(PsTarInfo));
+        ps_buf_copy(&info->name, archive->members[index].name, (int64_t)strlen(archive->members[index].name));
+        info->size = archive->members[index].size;
+        info->kind = archive->members[index].kind;
+        ps_seq_push(seq, &info);
+    }
+    return seq;
+}
+
 /* The members: the file names, in the order the archive lists them. */
 PsSeq *ps_archive_names(void *handle) {
     PsArchive *archive = (PsArchive *)handle;
