@@ -607,6 +607,11 @@ class ModuleDriverMixin:
         if self.fallback_definitions:
             from pyscriptc import boxed as _boxed
 
+            # Issue #2231: the fences the island lane consumes leave the
+            # module fence list below, but the audit stream still names
+            # them - they are the why of every island plane. Snapshot the
+            # pre-filter list so the difference survives on the module.
+            pre_route_fences = list(fences)
             island = set(self.island_fns)
             # The island top level (issue #613): the entry name is the
             # island's own entry (the seed runs the whole module body), so
@@ -704,6 +709,10 @@ class ModuleDriverMixin:
                 tset(module, "islandSource", module_plane)
             if island_globals:
                 tset(module, "islandGlobals", island_globals)
+            kept_ids = {id(fence) for fence in fences}
+            routed = [fence.as_dict() for fence in pre_route_fences if id(fence) not in kept_ids]
+            if routed:
+                tset(module, "islandFences", routed)
         # boxed:end
         if self.global_inits:
             tset(module, "globals", self.global_inits)
