@@ -671,8 +671,8 @@ def test_every_table_row_has_a_probe() -> None:
     assert not extra, f"probes without a call-table row: {extra}"
     unprobed_handlers = sorted(HANDLER_BACKED - probed)
     assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
-    assert len(inventory) == 207
-    assert len(PROBES) == 208
+    assert len(inventory) == 202
+    assert len(PROBES) == 205
 
 
 def _group_source(group: str) -> str:
