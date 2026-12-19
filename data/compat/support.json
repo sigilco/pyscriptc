@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "cfc4c397a4e3a2030b4514f5b9cd09eed84baa9d",
+  "commit": "3d64cb1186c8b70c403c79b2bf1812a55163f1e4",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -397,8 +397,9 @@
       "label": "`os`",
       "status": "🟡",
       "count": 1,
-      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments",
+      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type",
       "codes": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ]

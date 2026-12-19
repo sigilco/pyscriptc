@@ -65,12 +65,18 @@ def validate_module(path: Path, errors: list[str]) -> None:
         _fail(errors, where, "the [module] table needs name and runtime")
         return
     name = str(module["name"])
-    runtime_source = RUNTIME / str(module["runtime"])
+    runtime_units = module["runtime"]
+    if isinstance(runtime_units, str):
+        runtime_units = [runtime_units]
+    # A module's symbols can span compilation units (os lives in ps_path,
+    # ps_osfd and ps_sub); the symbol gate reads them as one text.
     runtime_text = ""
-    if runtime_source.exists():
-        runtime_text = runtime_source.read_text()
-    else:
-        _fail(errors, where, f"the runtime compilation unit {module['runtime']} does not exist")
+    for unit in runtime_units:
+        runtime_source = RUNTIME / str(unit)
+        if runtime_source.exists():
+            runtime_text += runtime_source.read_text()
+        else:
+            _fail(errors, where, f"the runtime compilation unit {unit} does not exist")
     restlower_text = RESTLOWER_INIT.read_text()
     stdmore_text = STDMORE.read_text()
     support_text = SUPPORT_DATA.read_text() if SUPPORT_DATA.exists() else ""
@@ -369,6 +375,11 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
             for prefix in spellings
             for arm in _arms(param)
         ]
+    # A none-returning member is a statement, not an assignment - the
+    # annotation spelling `y: none = ...` fences PS1106 on the annotation
+    # itself before the call's own semantics are ever probed.
+    if str(member["returns"]) == "none":
+        return [f"{modname}.{member['name']}({args})" for args in spellings]
     return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
 
 
@@ -391,7 +402,10 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
             arm = _arms(other)[0]
             args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
         label = f"{modname}.{member['name']} {param['name']} of wrong type"
-        snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
+        if str(member["returns"]) == "none":
+            snippet = f"{modname}.{member['name']}({', '.join(args)})"
+        else:
+            snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
         out.append((label, snippet, "PS1003"))
     return out
 
