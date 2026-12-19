@@ -241,9 +241,7 @@ def rehearsal_covers(
     if not has_rehearsal(runs, parent_sha):
         return False, f"no successful rehearsal run for {tagged_sha[:12]} or its parent {parent_sha[:12]}"
     extra = sorted(
-        path
-        for path in set(changed_files) - RELEASE_COMMIT_FILES
-        if not path.startswith(RELEASE_COMMIT_PREFIXES)
+        path for path in set(changed_files) - RELEASE_COMMIT_FILES if not path.startswith(RELEASE_COMMIT_PREFIXES)
     )
     if extra:
         return False, f"parent {parent_sha[:12]} was rehearsed but the release commit also changes: {', '.join(extra)}"
