@@ -94,7 +94,7 @@ def test_island_notes_dedupe_replayed_fences(tmp_path: Path) -> None:
 
 
 def test_strict_compile_writes_the_audit_on_the_fence_path(tmp_path: Path) -> None:
-    comp = _compile(tmp_path, FENCING_SCRIPT, "strict")
+    comp = _compile(tmp_path, FENCING_SCRIPT, "strict", "--strict")
     assert comp.returncode == 3
     report = _report(tmp_path, "strict")
     assert report["outcome"] == "fences"

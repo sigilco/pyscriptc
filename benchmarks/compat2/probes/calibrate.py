@@ -120,6 +120,7 @@ def run_one(row: dict[str, object]) -> str:
         src = Path(tmp) / "probe.py"
         src.write_text(wrapped(row), encoding="utf-8")
         cmd = [sys.executable, "-m", "pyscriptc", "compile", str(src), "--run", "--skip-check", "--call", "entry"]
+        cmd.append("--strict")
         try:
             proc = subprocess.run(
                 [*cmd, "-o", str(Path(tmp) / "bin")], cwd=ROOT, capture_output=True, text=True, timeout=TIMEOUT
