@@ -198,6 +198,11 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # shutil.rmtree binds ignore_errors through the generated row, the same
     # shape as makedirs: positional or keyword, the false default inlined.
     ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copy"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copy2"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copyfile"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
