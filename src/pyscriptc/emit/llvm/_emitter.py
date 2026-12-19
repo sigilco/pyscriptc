@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pyscriptc.emit._ir import _items, _name_list, _opt_module_fallback, _opt_str, _opt_str_or_none
+from pyscriptc.emit._ir import _name_list, _opt_module_fallback, _opt_str, _opt_str_or_none
 from pyscriptc.emit.llvm._abi import AbiMixin
 from pyscriptc.emit.llvm._calls import CallsMixin
 from pyscriptc.emit.llvm._core import CoreMixin
@@ -95,8 +95,10 @@ def emit_llvm(
         emitter.binding = binding
         return emitter.emit_top_island()
     # boxed:end
-    if not _items(module, "functions"):
-        raise IRError("module has no functions to emit")
+    # A module with no functions is a valid program: the standalone branch
+    # of Emitter.emit answers it with the no-op main (runtime init, return
+    # 0), so `pass` and dead-store-only scripts compile like CPython runs
+    # them (issue #2259).
     dwarf = _dwarf_emitter(module, debug_info)
     return Emitter(module, dwarf, wasm=wasm).emit(
         call, [] if args is None else args, standalone, library=library, binding=binding

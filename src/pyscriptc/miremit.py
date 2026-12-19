@@ -2089,9 +2089,6 @@ def emit_llvm_mir(
         island_emitter = Emitter(module, dwarf, wasm=wasm)
         return island_emitter.emit_top_island()
     # boxed:end
-    functions: list[Dict[str, Any]] = _items(module, "functions")
-    if not functions:
-        raise IRError("module has no functions to emit")
     source_file: str = tacc(module, "sourceFile")
     dwarf = DwarfEmitter(source_file) if debug_info else None
     emitter: MirEmitter = MirEmitter(module, dwarf, wasm=wasm)
