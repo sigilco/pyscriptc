@@ -504,10 +504,11 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
 
 
 def generatable(member: dict) -> bool:
-    """Two templates so far, each demonstrated by the pilot modules: the
-    positional-pure shape (binascii) and the placed shape with const or
-    required single params (secrets). Anything else stays handwritten
-    until its own repetition demonstrates the template."""
+    """Three templates so far, each demonstrated by repetition: the
+    positional-pure shape (binascii), the placed shape with const or
+    required single params (secrets), and the templated kind-dispatch
+    (copy.copy, the kind cases of builtins.abs and round). Anything else
+    stays handwritten until its own repetition demonstrates the template."""
     if member.get("emit") is False:
         return False
     if member.get("kind") != "function":
