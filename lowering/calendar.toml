@@ -9,7 +9,6 @@ doc = "the Gregorian calendar helpers"
 [[member]]
 name = "isleap"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_calendar_isleap"
@@ -20,7 +19,6 @@ params = [
 [[member]]
 name = "leapdays"
 kind = "function"
-emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_calendar_leapdays"
@@ -32,7 +30,6 @@ params = [
 [[member]]
 name = "weekday"
 kind = "function"
-emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_calendar_weekday"

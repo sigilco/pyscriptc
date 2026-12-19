@@ -1778,9 +1778,7 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
-    "html": {
-        "unescape": sig([_S], _S, "ps_html_unescape"),
-    },
+    "html": {},
     "datetime": {
         "date.today": sig([], _DATE, "ps_date_today"),
         "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
@@ -1841,13 +1839,8 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "system": sig([_S], _I, "ps_os_system"),
     },
     "posixpath": {},
-    "stat": {
-        "S_ISREG": sig([_I], _B, "ps_stat_isreg"),
-        "S_ISDIR": sig([_I], _B, "ps_stat_isdir"),
-        "S_ISLNK": sig([_I], _B, "ps_stat_islnk"),
-    },
+    "stat": {},
     "fnmatch": {
-        "fnmatch": sig([_S, _S], _B, "ps_fnmatch"),
         "filter": sig([_LS, _S], _LS, "ps_fnfilter"),
     },
     "warnings": {"warn": sig([_S], _N, "ps_warn")},
@@ -1910,17 +1903,8 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "dedent": sig([_S], _S, "ps_wrap_dedent"),
         "indent": sig([_S, _S], _S, "ps_wrap_indent"),
     },
-    "platform": {
-        "system": sig([], _S, "ps_platform_system"),
-        "machine": sig([], _S, "ps_platform_machine"),
-        "python_version": sig([], _S, "ps_platform_python_version"),
-        "platform": sig([], _S, "ps_platform_platform"),
-    },
-    "calendar": {
-        "isleap": sig([_I], _B, "ps_calendar_isleap"),
-        "leapdays": sig([_I, _I], _I, "ps_calendar_leapdays"),
-        "weekday": sig([_I, _I, _I], _I, "ps_calendar_weekday"),
-    },
+    "platform": {},
+    "calendar": {},
     "zipfile": {
         "is_zipfile": sig([_S], _B, "ps_zipfile_is_zipfile"),
     },
@@ -2293,6 +2277,16 @@ def member_callable(module: str, member: str) -> bool:
         "getatime",
         "islink",
     }:
+        return True
+    if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
+        return True
+    if module == "fnmatch" and member in {"fnmatch"}:
+        return True
+    if module == "html" and member in {"unescape"}:
+        return True
+    if module == "calendar" and member in {"isleap", "leapdays", "weekday"}:
+        return True
+    if module == "platform" and member in {"machine", "platform", "python_version", "system"}:
         return True
     if module == "dataclasses" and member == "replace":
         return True

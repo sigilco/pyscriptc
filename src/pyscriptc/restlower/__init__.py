@@ -62,11 +62,16 @@ from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
+from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
+from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
+from pyscriptc.restlower._gen_html import _html_call
 from pyscriptc.restlower._gen_os import _os_call
+from pyscriptc.restlower._gen_platform import _platform_call
 from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
+from pyscriptc.restlower._gen_stat import _stat_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
 from pyscriptc.restlower._hmac import _hmac, _hmac_compare
@@ -358,6 +363,18 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("posixpath", "getsize"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
     ("posixpath", "getatime"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
     ("posixpath", "islink"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("calendar", "isleap"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("calendar", "leapdays"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("fnmatch", "fnmatch"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("html", "unescape"): lambda lo, node, span, expect, attr: _html_call(lo, node, span, attr),
+    ("platform", "machine"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "platform"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "python_version"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "system"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("stat", "S_ISREG"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("stat", "S_ISDIR"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("stat", "S_ISLNK"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
     ("os", "open"): lambda lo, node, span, expect, attr: _os_open(lo, node, span),
     ("os", "read"): lambda lo, node, span, expect, attr: _os_read(lo, node, span),
     ("os", "walk"): lambda lo, node, span, expect, attr: _walk(lo, node, span),

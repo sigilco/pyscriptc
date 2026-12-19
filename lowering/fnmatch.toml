@@ -7,7 +7,6 @@ runtime = "ps_path.c"
 doc = "the shell-style pattern match"
 
 [[member]]
-emit = false
 name = "fnmatch"
 kind = "function"
 class = "pure"
@@ -19,8 +18,8 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "filter"
+emit = false
 kind = "function"
 class = "pure"
 returns = "list[str]"

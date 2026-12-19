@@ -883,7 +883,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 156,
+      "fences": 161,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1112,6 +1112,17 @@
       "status": "refused"
     },
     {
+      "definitions": 4,
+      "fenced": 4,
+      "fences": 4,
+      "file": "restlower/_gen_calendar.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_calendar",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 2,
       "fenced": 2,
       "fences": 2,
@@ -1126,9 +1137,42 @@
       "definitions": 2,
       "fenced": 2,
       "fences": 2,
+      "file": "restlower/_gen_fnmatch.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_fnmatch",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_html.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_html",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
       "file": "restlower/_gen_os.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_os",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 5,
+      "fenced": 5,
+      "fences": 5,
+      "file": "restlower/_gen_platform.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_platform",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1162,6 +1206,17 @@
       "file": "restlower/_gen_shutil.py",
       "island": 0,
       "module": "pyscriptc.restlower._gen_shutil",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
+      "definitions": 4,
+      "fenced": 4,
+      "fences": 4,
+      "file": "restlower/_gen_stat.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_stat",
       "native": 0,
       "plane": "compatibility",
       "status": "refused"
@@ -1543,15 +1598,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 52,
-    "definitions": 2764,
+    "compatibilityModules": 57,
+    "definitions": 2781,
     "emptyModules": 1,
-    "fencedDefinitions": 1924,
-    "fences": 3984,
+    "fencedDefinitions": 1941,
+    "fences": 4006,
     "islandDefinitions": 9,
     "mixedModules": 81,
-    "modules": 140,
-    "nativeDefinitionShare": 0.3007,
+    "modules": 145,
+    "nativeDefinitionShare": 0.2988,
     "nativeDefinitions": 831,
     "nativeReadyModules": 6
   },
