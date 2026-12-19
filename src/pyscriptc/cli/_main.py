@@ -10,6 +10,7 @@ import importlib.util
 import io
 import json
 import os
+import platform
 import shutil
 import subprocess
 import sys
@@ -2332,8 +2333,17 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # cross-built-libpython note). Native-target compiles keep the
         # tiered default (issue #2231, issue #2261).
         cross_target: bool = bool(getattr(args, "target", None))
+        # The island runtime is unproven on windows-arm64: an islanded
+        # binary crashes in the loader there (the threads parity sample,
+        # empty stdout with a status-correctness exit), while the same
+        # shape compiles native and runs clean. Until the platform lane
+        # carries a proven libpython embed, the honest contract on that
+        # host is the strict one - the same promise cross-compile makes -
+        # and --no-strict re-asks for the island explicitly (issue #2231,
+        # issue #2264).
+        unproven_island_host: bool = sys.platform == "win32" and platform.machine().lower() in {"arm64", "aarch64"}
         fallback: bool = (
-            (not strict_mode and not cross_target)
+            (not strict_mode and not cross_target and not unproven_island_host)
             or getattr(args, "fallback", None) == "cpython"
             or bool(getattr(args, "island", False))
             or config.fallback_definitions()
