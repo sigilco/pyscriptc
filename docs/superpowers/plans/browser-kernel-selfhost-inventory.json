@@ -861,7 +861,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 151,
+      "fences": 154,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1255,9 +1255,9 @@
       "status": "refused"
     },
     {
-      "definitions": 8,
-      "fenced": 8,
-      "fences": 8,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
       "file": "restlower/_ospath.py",
       "island": 0,
       "module": "pyscriptc.restlower._ospath",
@@ -1489,14 +1489,14 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 48,
-    "definitions": 2711,
+    "definitions": 2715,
     "emptyModules": 1,
-    "fencedDefinitions": 1875,
-    "fences": 3888,
+    "fencedDefinitions": 1879,
+    "fences": 3895,
     "islandDefinitions": 9,
     "mixedModules": 80,
     "modules": 135,
-    "nativeDefinitionShare": 0.3051,
+    "nativeDefinitionShare": 0.3046,
     "nativeDefinitions": 827,
     "nativeReadyModules": 6
   },
