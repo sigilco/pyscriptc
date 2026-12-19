@@ -1,0 +1,18 @@
+# The tarfile lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "tarfile"
+runtime = "ps_osmore.c"
+doc = "the tar archive recognition"
+
+[[member]]
+name = "is_tarfile"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_tarfile_is_tarfile"
+params = [
+  { name = "name", type = "str", required = true }
+]
+
