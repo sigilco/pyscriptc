@@ -147,6 +147,29 @@ if [ "$os" = windows ]; then
     # image's LLVM provision accepts this is exactly what the rehearsal
     # measures.
     args+=(--clang)
+    # Measured rehearsal finding: nuitka 4.4.4 (latest) cannot detect the
+    # arch of the VS clang-cl its --clang selects on arm64 — getCompilerArch
+    # checks stderr for a literal "ARM64" while clang-cl prints
+    # "Target: aarch64-pc-windows-msvc" to stdout, and upstream marks the
+    # case TODO even on develop. The probe patches the two-line recognition
+    # into the installed copy; when upstream fixes it the patch is a no-op
+    # (the needle no longer matches) and can retire.
+    uv run --group packaging python - <<'PYEOF'
+from pathlib import Path
+import nuitka, sys
+target = Path(nuitka.__file__).parent / "build" / "SconsUtils.py"
+src = target.read_text(encoding="utf-8")
+needle = 'elif b"ARM64" in process_result.stderr:'
+if needle in src and b"aarch64" not in src.encode():
+    src = src.replace(needle, needle[:-1] + ' or b"aarch64" in process_result.stdout:', 1)
+    target.write_text(src, encoding="utf-8")
+    print(f"patched {target}")
+elif b"aarch64" in src.encode():
+    print("nuitka already recognises aarch64 clang; the patch can retire", file=sys.stderr)
+else:
+    print("FATAL: nuitka SconsUtils.py shape changed; re-measure the probe", file=sys.stderr)
+    sys.exit(1)
+PYEOF
   else
     # Experimental artifact. Nuitka on Python 3.13+ rejects MinGW64 unless this
     # switch is set. --assume-yes-for-downloads (above) fetches that toolchain.
