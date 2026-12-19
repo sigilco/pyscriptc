@@ -2,8 +2,9 @@
   "label": "`stat`",
   "status": "🟡",
   "count": 1,
-  "missing": "S_IMODE, S_ISFIFO, S_ISSOCK, filemode",
+  "missing": "S_IMODE, S_ISFIFO, S_ISSOCK, filemode, stat.S_ISREG mode of wrong type, stat.S_ISDIR mode of wrong type, stat.S_ISLNK mode of wrong type, stat.S_IMODE is outside the subset, stat.S_ISFIFO is outside the subset, stat.S_ISSOCK is outside the subset, stat.filemode is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

@@ -1,0 +1,57 @@
+# The stat lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "stat"
+runtime = "ps_path.c"
+doc = "the stat mode bit predicates"
+
+[[member]]
+name = "S_ISREG"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_stat_isreg"
+params = [
+  { name = "mode", type = "int", required = true },
+]
+
+[[member]]
+name = "S_ISDIR"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_stat_isdir"
+params = [
+  { name = "mode", type = "int", required = true },
+]
+
+[[member]]
+name = "S_ISLNK"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_stat_islnk"
+params = [
+  { name = "mode", type = "int", required = true },
+]
+
+[[member]]
+name = "S_IMODE"
+kind = "unsupported"
+fence = { code = "PS2001", message = "stat.S_IMODE is not in the lowered subset of stat" }
+
+[[member]]
+name = "S_ISFIFO"
+kind = "unsupported"
+fence = { code = "PS2001", message = "stat.S_ISFIFO is not in the lowered subset of stat" }
+
+[[member]]
+name = "S_ISSOCK"
+kind = "unsupported"
+fence = { code = "PS2001", message = "stat.S_ISSOCK is not in the lowered subset of stat" }
+
+[[member]]
+name = "filemode"
+kind = "unsupported"
+fence = { code = "PS2001", message = "stat.filemode is not in the lowered subset of stat" }

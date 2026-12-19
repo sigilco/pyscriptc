@@ -484,13 +484,13 @@ no = [["absolute, rmdir, resolve to str", 'pathlib.Path(s).rmdir()', "PS2001"], 
 
 [[stdlib]]
 names = ["stat"]
-ok = ['y: bool = stat.S_ISREG(n)', 'y: int = stat.S_IRUSR', 'y: int = stat.ST_MTIME']
-no = [["S_IMODE, S_ISFIFO, S_ISSOCK, filemode", 'y: int = stat.S_IMODE(n)', "PS2001"]]
+ok = ['y: bool = stat.S_ISREG(n)', 'y: int = stat.S_IRUSR', 'y: int = stat.ST_MTIME', 'y: bool = stat.S_ISDIR(n)', 'y: bool = stat.S_ISLNK(n)']
+no = [["S_IMODE, S_ISFIFO, S_ISSOCK, filemode", 'y: int = stat.S_IMODE(n)', "PS2001"], ["stat.S_ISREG mode of wrong type", 'y: bool = stat.S_ISREG(s)', "PS1003"], ["stat.S_ISDIR mode of wrong type", 'y: bool = stat.S_ISDIR(s)', "PS1003"], ["stat.S_ISLNK mode of wrong type", 'y: bool = stat.S_ISLNK(s)', "PS1003"], ["stat.S_IMODE is outside the subset", 'y = stat.S_IMODE()', "PS2001"], ["stat.S_ISFIFO is outside the subset", 'y = stat.S_ISFIFO()', "PS2001"], ["stat.S_ISSOCK is outside the subset", 'y = stat.S_ISSOCK()', "PS2001"], ["stat.filemode is outside the subset", 'y = stat.filemode()', "PS2001"]]
 
 [[stdlib]]
 names = ["fnmatch"]
 ok = ['y: bool = fnmatch.fnmatch(s, s)', 'y: list[str] = fnmatch.filter(ss, s)']
-no = [["fnmatchcase, translate", 'y: bool = fnmatch.fnmatchcase(s, s)', "PS2001"]]
+no = [["fnmatchcase, translate", 'y: bool = fnmatch.fnmatchcase(s, s)', "PS2001"], ["fnmatch.fnmatch name of wrong type", 'y: bool = fnmatch.fnmatch(b, s)', "PS1003"], ["fnmatch.fnmatch pat of wrong type", 'y: bool = fnmatch.fnmatch(s, b)', "PS1003"], ["fnmatch.fnmatchcase is outside the subset", 'y = fnmatch.fnmatchcase()', "PS2001"], ["fnmatch.translate is outside the subset", 'y = fnmatch.translate()', "PS2001"]]
 
 [[stdlib]]
 names = ["warnings"]

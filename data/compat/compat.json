@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
+  "commit": "35d204d5daeff30568449a2c661b66d6e994e1b8",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
+    "commit": "35d204d5daeff30568449a2c661b66d6e994e1b8",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -838,9 +838,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "S_IMODE, S_ISFIFO, S_ISSOCK, filemode"
+        "S_IMODE, S_ISFIFO, S_ISSOCK, filemode, stat.S_ISREG mode of wrong type, stat.S_ISDIR mode of wrong type, stat.S_ISLNK mode of wrong type, stat.S_IMODE is outside the subset, stat.S_ISFIFO is outside the subset, stat.S_ISSOCK is outside the subset, stat.filemode is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -855,9 +856,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "fnmatchcase, translate"
+        "fnmatchcase, translate, fnmatch.fnmatch name of wrong type, fnmatch.fnmatch pat of wrong type, fnmatch.fnmatchcase is outside the subset, fnmatch.translate is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -2966,7 +2968,7 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
+      "commit": "35d204d5daeff30568449a2c661b66d6e994e1b8",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

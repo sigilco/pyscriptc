@@ -1,0 +1,28 @@
+# The fnmatch lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "fnmatch"
+runtime = "ps_path.c"
+doc = "the shell-style pattern match"
+
+[[member]]
+name = "fnmatch"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_fnmatch"
+params = [
+  { name = "name", type = "str", required = true },
+  { name = "pat", type = "str", required = true },
+]
+
+[[member]]
+name = "fnmatchcase"
+kind = "unsupported"
+fence = { code = "PS2001", message = "fnmatch.fnmatchcase is not in the lowered subset of fnmatch" }
+
+[[member]]
+name = "translate"
+kind = "unsupported"
+fence = { code = "PS2001", message = "fnmatch.translate is not in the lowered subset of fnmatch" }

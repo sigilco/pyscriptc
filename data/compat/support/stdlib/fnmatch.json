@@ -2,8 +2,9 @@
   "label": "`fnmatch`",
   "status": "🟡",
   "count": 1,
-  "missing": "fnmatchcase, translate",
+  "missing": "fnmatchcase, translate, fnmatch.fnmatch name of wrong type, fnmatch.fnmatch pat of wrong type, fnmatch.fnmatchcase is outside the subset, fnmatch.translate is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

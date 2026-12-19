@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "S_IMODE, S_ISFIFO, S_ISSOCK, filemode"
+    "S_IMODE, S_ISFIFO, S_ISSOCK, filemode, stat.S_ISREG mode of wrong type, stat.S_ISDIR mode of wrong type, stat.S_ISLNK mode of wrong type, stat.S_IMODE is outside the subset, stat.S_ISFIFO is outside the subset, stat.S_ISSOCK is outside the subset, stat.filemode is outside the subset"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""
