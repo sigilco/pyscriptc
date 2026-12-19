@@ -1814,7 +1814,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "getenv": sig([_S], _S, "ps_os_getenv"),
         "remove": sig([_S], _N, "ps_os_remove"),
         "rename": sig([_S, _S], _N, "ps_os_rename"),
-        "makedirs": sig([_S], _N, "ps_os_makedirs"),
         "stat": sig([_S], _STAT, "ps_os_stat"),
         "access": sig([_S, _I], _B, "ps_os_access"),
         "getpid": sig([], _I, "ps_os_getpid"),
@@ -2306,7 +2305,7 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "dataclasses" and member == "replace":
         return True
-    if module == "os" and member in {"pipe", "dup", "dup2"}:
+    if module == "os" and member in {"pipe", "dup", "dup2", "makedirs"}:
         return True
     if module == "pathlib" and member == "Path":
         return True
