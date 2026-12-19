@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "611d0b87d7e49ff2565ed42d77f25fde90bdd1ee",
+  "commit": "2c3eee7dddcd089943721ebc83d734cad14bda35",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "611d0b87d7e49ff2565ed42d77f25fde90bdd1ee",
+    "commit": "2c3eee7dddcd089943721ebc83d734cad14bda35",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -28,11 +28,11 @@
     "stdlib_full": 1,
     "stdlib_partial": 73,
     "stdlib_none": 0,
-    "packages_full": 2,
-    "packages_partial": 11,
+    "packages_full": 3,
+    "packages_partial": 10,
     "packages_none": 8,
     "weighted_pass": 958.1,
-    "fences": 3302
+    "fences": 3295
   },
   "builtins": [
     {
@@ -1723,7 +1723,7 @@
         "blocked": 52
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 180,
+      "fences": 178,
       "definitions": 148,
       "fenced_definitions": 49,
       "top_families": [
@@ -1743,7 +1743,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 74
+          "count": 72
         },
         {
           "code": "PS2001",
@@ -2397,7 +2397,7 @@
         "blocked": 19
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 45,
+      "fences": 42,
       "definitions": 25,
       "fenced_definitions": 19,
       "top_families": [
@@ -2417,7 +2417,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 26
+          "count": 23
         },
         {
           "code": "PS1001",
@@ -2434,7 +2434,7 @@
       "name": "trove-classifiers",
       "import_name": "trove_classifiers",
       "version": "2026.9.21.13",
-      "status": "partial",
+      "status": "full",
       "island": "runs",
       "plane": {
         "definitions": 0,
@@ -2443,21 +2443,11 @@
         "blocked": 0
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 1,
+      "fences": 0,
       "definitions": 0,
       "fenced_definitions": 0,
-      "top_families": [
-        {
-          "family": "module-assign",
-          "count": 1
-        }
-      ],
-      "codes": [
-        {
-          "code": "PS2002",
-          "count": 1
-        }
-      ],
+      "top_families": [],
+      "codes": [],
       "pypi": "https://pypi.org/project/trove-classifiers/"
     },
     {
@@ -2493,7 +2483,7 @@
         "blocked": 222
       },
       "evidence": "benchmarks/compat/top100/island_probe.py",
-      "fences": 525,
+      "fences": 524,
       "definitions": 617,
       "fenced_definitions": 207,
       "top_families": [
@@ -2513,7 +2503,7 @@
       "codes": [
         {
           "code": "PS2002",
-          "count": 315
+          "count": 314
         },
         {
           "code": "PS1106",
@@ -2831,8 +2821,8 @@
     {
       "code": "PS2002",
       "title": "construct not supported",
-      "count": 1669,
-      "packages": 18
+      "count": 1662,
+      "packages": 17
     },
     {
       "code": "PS2001",
@@ -2979,12 +2969,12 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "611d0b87d7e49ff2565ed42d77f25fde90bdd1ee",
+      "commit": "2c3eee7dddcd089943721ebc83d734cad14bda35",
       "weighted_pass": 958.1,
-      "packages_full": 2,
-      "packages_partial": 11,
+      "packages_full": 3,
+      "packages_partial": 10,
       "packages_none": 8,
-      "fences": 3302
+      "fences": 3295
     }
   ]
 }

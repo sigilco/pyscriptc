@@ -515,6 +515,9 @@ def test_self_census_ballpark() -> None:
     # The global-after-use refusal scan (#1871) adds one ast.* signature
     # fence in lower/_core.py, the same shape as the file's other AST
     # helpers: lower._core 59 -> 60.
+    # The module-scope container-identity fix (#2318): the type-kind branch
+    # in module_needs_slot is one more dynamic-annotation row in lower._core,
+    # the same shape as the file's other AST helpers: lower._core 125 -> 126.
     # The total is asserted only as an upper bound against the pins ceiling.
     # The census labels packages with bare stems, so join them with the
     # discovered units to get fully qualified module names for the pins keys.
