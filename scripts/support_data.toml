@@ -717,8 +717,8 @@ no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS200
 
 [[stdlib]]
 names = ["binascii"]
-ok = ["y: bytes = binascii.unhexlify('deadbeef')", "y: bytes = binascii.hexlify(b)"]
-no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["names outside the subset", "y: bytes = binascii.a2b_base64(b)", "PS2001"]]
+ok = ["y: bytes = binascii.hexlify(b'ab')", "y: bytes = binascii.unhexlify('ab')"]
+no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["binascii.a2b_base64 is outside the subset", "y = binascii.a2b_base64()", "PS2001"], ["binascii.b2a_base64 is outside the subset", "y = binascii.b2a_base64()", "PS2001"]]
 
 [[stdlib]]
 names = ["html"]
@@ -732,8 +732,8 @@ no = [["comments as a variable", "y: list[str] = shlex.split(s, comments=t)", "P
 
 [[stdlib]]
 names = ["secrets"]
-ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: str = secrets.token_urlsafe(8)", "y: int = secrets.randbelow(100)"]
-no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"]]
+ok = ["y: str = secrets.token_hex(8)", "y: bytes = secrets.token_bytes(8)", "y: str = secrets.token_urlsafe(8)", "y: int = secrets.randbelow(8)"]
+no = [["the count as a variable", "y: str = secrets.token_hex(n)", "PS1003"], ["secrets.SystemRandom is outside the subset", "y = secrets.SystemRandom()", "PS2001"], ["secrets.choice is outside the subset", "y = secrets.choice()", "PS2001"], ["secrets.randbits is outside the subset", "y = secrets.randbits()", "PS2001"]]
 
 [[stdlib]]
 names = ["atexit"]

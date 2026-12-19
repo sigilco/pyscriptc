@@ -105,6 +105,15 @@ def validate_module(path: Path, errors: list[str]) -> None:
             fence = member.get("fence")
             if not isinstance(fence, dict) or not fence.get("code") or not fence.get("message"):
                 _fail(errors, at, "an unsupported row declares its fence code and message")
+                continue
+            _label, snippet, code = generate_probe_no_unsupported(name, member)
+            if snippet not in support_text:
+                _fail(
+                    errors,
+                    at,
+                    f"the generated negative probe is not in support_data.toml: {snippet!r} expecting {code}"
+                    " (the probe-drift gate)",
+                )
             continue
 
         # A function row.
@@ -150,6 +159,13 @@ def validate_module(path: Path, errors: list[str]) -> None:
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:
             _fail(errors, at, "no compile-positive probe in support_data.toml")
+        elif generate_probe_ok(name, member) not in support_text:
+            _fail(
+                errors,
+                at,
+                f"the generated compile-positive probe is not in support_data.toml: {generate_probe_ok(name, member)!r}"
+                " (the probe-drift gate)",
+            )
 
 
 def _emit_positional_pure(modname: str, member: dict) -> str:
@@ -297,6 +313,40 @@ def generate_module(path: Path) -> str:
     out.append('    raise AssertionError("unreachable")')
     out.append("")
     return "\n".join(out)
+
+
+def _canonical_arg(param: dict) -> str:
+    """The compile-positive probe argument of one parameter: a small
+    literal of the declared type (a const-int position takes a constant,
+    the way the constraint reads), the first arm of a multi-type."""
+    ptype = param.get("type")
+    arm = ptype[0] if isinstance(ptype, list) else ptype
+    return {
+        "str": "'ab'",
+        "bytes": "b'ab'",
+        "int": "8",
+        "float": "1.5",
+        "bool": "True",
+    }[str(arm)]
+
+
+def generate_probe_ok(modname: str, member: dict) -> str:
+    """The compile-positive probe of one function row (spec section 6):
+    the call spelled per its signature, every positional slot filled with
+    the canonical literal of its type. A param with a default is spelled
+    explicitly - the constraint the row declares is what the probe exists
+    to exercise; the default path is the smaller half of the contract."""
+    args = ", ".join(_canonical_arg(param) for param in member.get("params", []))
+    return f"y: {member['returns']} = {modname}.{member['name']}({args})"
+
+
+def generate_probe_no_unsupported(modname: str, member: dict) -> tuple[str, str, str]:
+    """The negative probe of an unsupported row: the member spelled as a
+    call must fence with the row's declared code."""
+    label = f"{modname}.{member['name']} is outside the subset"
+    snippet = f"y = {modname}.{member['name']}()"
+    code = str((member.get("fence") or {}).get("code", "PS2001"))
+    return (label, snippet, code)
 
 
 def main(argv: list[str]) -> int:

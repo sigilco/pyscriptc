@@ -2,7 +2,7 @@
   "label": "`binascii`",
   "status": "🟡",
   "count": 1,
-  "missing": "hexlify of str, names outside the subset",
+  "missing": "hexlify of str, binascii.a2b_base64 is outside the subset, binascii.b2a_base64 is outside the subset",
   "codes": [
     "PS1003",
     "PS2001"
