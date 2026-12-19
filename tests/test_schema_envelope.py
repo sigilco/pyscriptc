@@ -147,4 +147,6 @@ def test_sdk_types_are_current() -> None:
 
     generated = gen_sdk_types.generate()
     current = (ROOT / "src" / "pyscriptc" / "sdk_types.py").read_text()
-    assert generated == current, "src/pyscriptc/sdk_types.py is stale - regenerate with uv run python scripts/gen_sdk_types.py"
+    assert generated == current, (
+        "src/pyscriptc/sdk_types.py is stale - regenerate with uv run python scripts/gen_sdk_types.py"
+    )
