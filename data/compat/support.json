@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "a8f91f4071bbbd469bbeaa98d8045f0d6810a8c9",
+  "commit": "15e73c8d064a431dbb4d37a342a5dabbf777292b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -24,8 +24,8 @@
       "red": 0
     },
     "packages": {
-      "green": 2,
-      "yellow": 11,
+      "green": 3,
+      "yellow": 10,
       "red": 8
     }
   },
@@ -1095,10 +1095,10 @@
     {
       "name": "trove-classifiers",
       "version": "2026.9.21.13",
-      "status": "🟡",
+      "status": "🟢",
       "ratio": "0/0",
-      "blocking": "module-assign (1)",
-      "codes": "PS2002"
+      "blocking": "",
+      "codes": ""
     },
     {
       "name": "tzdata",
