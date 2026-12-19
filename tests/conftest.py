@@ -20,6 +20,11 @@ from scripts.pytest_workers import workers
 # that pass --no-strict explicitly. `os.environ` mutation here, before
 # xdist spawns workers, propagates to every child.
 os.environ["PYSC_STRICT"] = "1"
+# The consolidation shims (#2280) print one deprecation pointer per casualty
+# invocation; the suite invokes the aliased commands thousands of times for
+# behavior, not for the pointer, so the pin keeps byte-parity assertions
+# clean. The pointer itself is covered by tests that clear the pin.
+os.environ["PYSC_NO_DEPRECATION"] = "1"
 
 
 def pytest_xdist_auto_num_workers(config):

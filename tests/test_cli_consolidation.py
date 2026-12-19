@@ -61,10 +61,18 @@ def test_build_file_mode_matches_compile_artifact(probe: Path, tmp_path: Path) -
     assert out.read_bytes() == via_build
 
 
-def test_compile_shim_prints_the_deprecation_pointer(probe: Path, tmp_path: Path, capsys) -> None:
+def test_compile_shim_prints_the_deprecation_pointer(probe: Path, tmp_path: Path, capsys, monkeypatch) -> None:
+    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
     out = tmp_path / "prog-out"
     main(["compile", str(probe), "--emit", "obj", "-o", str(out)])
-    assert "`build <file>` is the same pipeline" in capsys.readouterr().err
+    assert "`build <file>` carries the same pipeline" in capsys.readouterr().err
+
+
+def test_the_deprecation_pin_silences_the_pointer(probe: Path, tmp_path: Path, capsys, monkeypatch) -> None:
+    monkeypatch.setenv("PYSC_NO_DEPRECATION", "1")
+    out = tmp_path / "prog-out"
+    main(["compile", str(probe), "--emit", "obj", "-o", str(out)])
+    assert "deprecated" not in capsys.readouterr().err
 
 
 def test_audit_default_section_is_assess(probe: Path, capsys) -> None:
@@ -80,7 +88,8 @@ def test_audit_envelope_keys_the_requested_sections(probe: Path, capsys) -> None
     assert "typing" in envelope["config"]
 
 
-def test_casualty_shims_print_and_forward(probe: Path, capsys) -> None:
+def test_casualty_shims_print_and_forward(probe: Path, capsys, monkeypatch) -> None:
+    monkeypatch.delenv("PYSC_NO_DEPRECATION", raising=False)
     assert main(["config", str(probe), "--json"]) == 0
     captured = capsys.readouterr()
     assert "`config` is deprecated; `audit --config`" in captured.err

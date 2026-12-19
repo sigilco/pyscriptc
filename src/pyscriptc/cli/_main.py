@@ -1118,6 +1118,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _deprecation_note(old: str, new: str, unit: str = "report") -> None:
+    """The casualty-shim pointer of the consolidated surface (issue #2280).
+
+    One line per invocation, the exact migration spelled. PYSC_NO_DEPRECATION
+    silences the pointers - the environment knob of the same shape as
+    PYTHONWARNINGS: the suite and wrapper tooling pin it, users read the
+    pointer until the alias retires.
+    """
+
+    if tget(os.environ, "PYSC_NO_DEPRECATION", "") in ("", "0", "false", "no"):
+        print(
+            f"note: `{old}` is deprecated; `{new}` carries the same {unit} (the alias retires next release)",
+            file=sys.stderr,
+        )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -1177,12 +1193,7 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             from pyscriptc import cli as _cli_pkg
 
-            # the compile alias of the consolidated surface (issue #2280):
-            # one deprecation pointer per invocation, one release cycle.
-            print(
-                "note: `compile` is deprecated; `build <file>` is the same pipeline (the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("compile", "build <file>", "pipeline")
             return _cli_pkg.compile_cmd(args)
         if args.cmd == "check":
             _load_compiler()
@@ -1197,40 +1208,22 @@ def main(argv: list[str] | None = None) -> int:
             return audit_cmd(args)
         if args.cmd == "assess":
             _load_compiler()
-            print(
-                "note: `assess` is deprecated; `audit` carries the same report (the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("assess", "audit")
             return assess_cmd(args)
         if args.cmd == "coverage":
             _load_compiler()
-            print(
-                "note: `coverage` is deprecated; `audit --coverage` carries the same report "
-                "(the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("coverage", "audit --coverage", "report")
             return coverage_cmd(args)
         if args.cmd == "infer":
             _load_compiler()
-            print(
-                "note: `infer` is deprecated; `audit --infer` carries the same report (the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("infer", "audit --infer")
             return infer_cmd(args)
         if args.cmd == "imports":
             _load_compiler()
-            print(
-                "note: `imports` is deprecated; `audit --imports` carries the same report "
-                "(the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("imports", "audit --imports", "report")
             return imports_cmd(args)
         if args.cmd == "config":
-            print(
-                "note: `config` is deprecated; `audit --config` carries the same report "
-                "(the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("config", "audit --config", "report")
             return config_cmd(args)
         if args.cmd == "reduce":
             _load_compiler()
@@ -1242,10 +1235,7 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return explain_cmd(args)
         if args.cmd == "logs":
-            print(
-                "note: `logs` is deprecated; `doctor --logs` prints the same tail (the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("logs", "doctor --logs", "tail")
             return logs_cmd(args)
         if args.cmd == "doctor":
             if args.logs:
@@ -1258,11 +1248,7 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return deps.deps_cmd(args)
         if args.cmd == "telemetry":
-            print(
-                "note: `telemetry` is deprecated; `doctor --telemetry` carries the same operations "
-                "(the alias retires next release)",
-                file=sys.stderr,
-            )
+            _deprecation_note("telemetry", "doctor --telemetry", "operations")
             return telemetry.telemetry_cmd(args.action)
         # boxed:begin
         if args.cmd == "embed":
