@@ -813,7 +813,7 @@ def build_parser() -> argparse.ArgumentParser:
         "directory",
         nargs="?",
         default=".",
-        help="the project directory (with a pyproject.toml); default .",
+        help="the Python file or project directory to build (default .); a file compiles single, a directory builds the project's scripts",
     )
     build_parser.add_argument("--script", help="build only this console script; default every script")
     build_parser.add_argument("--out-dir", metavar="DIR", help="write the binaries to DIR instead of <project>/build")
@@ -941,6 +941,66 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CHECKER",
         help="type-checker preflight",
     )
+    # consolidated single-file mode (issue #2280): the file-shaped positional takes the compile pipeline's flags verbatim
+    build_parser.add_argument("-o", dest="output", metavar="PATH", help="output path; defaults to the source stem")
+    build_parser.add_argument(
+        "--emit",
+        choices=("ir", "mir", "llvm", "asm", "obj", "bin", "lib", "binding", "ext"),
+        default="llvm",
+        help="output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, "
+        "bin, lib, binding or ext (a CPython extension module); default llvm",
+    )
+    build_parser.add_argument(
+        "--run",
+        action="store_true",
+        help="compile a binary and run it; arguments after `--` go to the binary",
+    )
+    build_parser.add_argument(
+        "--print",
+        dest="print_what",
+        choices=("diagnostics",),
+        help="print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal",
+    )
+    build_parser.add_argument(
+        "--args",
+        metavar="ARGS",
+        default="[]",
+        help="Python literal list of arguments for --call, parsed with ast.literal_eval",
+    )
+    build_parser.add_argument(
+        "--bridge",
+        choices=("mypy", "pyrefly"),
+        default=None,
+        help="feed the checker's inferred-type map to the compiler so unannotated "
+        "code compiles; needs mypy installed, or pyrefly for --bridge pyrefly",
+    )
+    build_parser.add_argument("--call", metavar="FUNC", help="function the generated main calls")
+    build_parser.add_argument(
+        "--delegate",
+        metavar="NAME|DESCRIPTOR.toml",
+        help="hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo)",
+    )
+    build_parser.add_argument(
+        "--kernel",
+        action="append",
+        metavar="NAME[.loop]=DECORATOR",
+        default=[],
+        help="inject a delegate kernel marker into the handoff source; repeatable",
+    )
+    build_parser.add_argument(
+        "--program",
+        action="store_true",
+        help="treat the directory as a program (`python -m pkg` parity): `__main__.py` is the "
+        "entry point even when the directory has an `__init__.py`, and its modules are "
+        "namespaced under the directory name",
+    )
+    build_parser.add_argument(
+        "--specializations",
+        action="store_true",
+        help="print the specialization report after lowering: per @specialize-marked "
+        "definition, the concrete copies the compiler emitted and the TypeVar "
+        "substitution each copy took; exits 0 without linking",
+    )
     sub.add_parser("logs", help="print the audit-log path and its last lines", parents=[common])
     telemetry_parser: argparse.ArgumentParser = sub.add_parser("telemetry", help="usage metrics opt-out")
     telemetry_parser.add_argument("action", choices=("disable", "enable", "status", "reset-id"), help="what to do")
@@ -1045,6 +1105,9 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             from pyscriptc import cli as _cli_pkg
 
+            # the compile alias of the consolidated surface (issue #2280):
+            # one deprecation pointer per invocation, one release cycle.
+            print("note: `compile` is deprecated; `build <file>` is the same pipeline (the alias retires next release)", file=sys.stderr)
             return _cli_pkg.compile_cmd(args)
         if args.cmd == "check":
             _load_compiler()
@@ -1692,12 +1755,21 @@ def _verify_binary(args: argparse.Namespace, name: str, key: str, scratch: Path)
 
 
 def build_cmd(args: argparse.Namespace) -> int:
-    """`pyscriptc build [DIR]`: one binary per [project.scripts] entry point."""
+    """`pyscriptc build [file|dir]`: a file compiles single through the compile
+    pipeline; a directory builds one binary per [project.scripts] entry point
+    (issue #2280 positional polymorphism)."""
 
     from pyscriptc import project
 
     started = time.monotonic()
     _apply_env_defaults(args)
+    positional = Path(str(args.directory))
+    if positional.is_file() or (not positional.is_dir() and positional.suffix == ".py"):
+        # single-module mode: the positional is a source file, so the compile
+        # pipeline takes it under the attribute the compile parser spells.
+        args.source = str(positional)
+        _load_compiler()
+        return compile_cmd(args)
     if args.target is not None and args.driver != "zig":
         raise IRError("--target requires --driver zig (bundled sysroot per target)")
     directory: Path = Path(args.directory)
