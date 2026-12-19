@@ -64,6 +64,7 @@ from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_os import _os_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
+from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
 from pyscriptc.restlower._hmac import _hmac, _hmac_compare
@@ -118,7 +119,6 @@ from pyscriptc.restlower._system import (
     _exit,
     _getenv,
     _resource_files,
-    _rmtree,
     _shutil_which,
     _unicode_name,
 )
@@ -194,9 +194,9 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # lowering/os.toml binds exist_ok positionally or by keyword and
     # inlines the false default when the caller omits it.
     ("os", "makedirs"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
-    # shutil.rmtree carries ignore_errors past its fixed-spec sig, the same
-    # shape as makedirs.
-    ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _rmtree(lo, node, span),
+    # shutil.rmtree binds ignore_errors through the generated row, the same
+    # shape as makedirs: positional or keyword, the false default inlined.
+    ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     ("sys", "exit"): lambda lo, node, span, expect, attr: _exit(lo, node, span),
     ("importlib.resources", "as_file"): lambda lo, node, span, expect, attr: _as_file_value(lo, node, span),
     # 0-arg is the naive local datetime it always was; the tz form reads
