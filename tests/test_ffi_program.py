@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.sanexec import run_binary
 
 from pyscriptc.boxed import boxed_definitions
 from pyscriptc.ffi_manifest import load_manifests
@@ -31,7 +32,6 @@ from pyscriptc.lower import lower_file
 from pyscriptc.package import lower_directory
 from pyscriptc.stdlib_queue import ffi_manifests
 from pyscriptc.tirserde import node_to_dict
-from tests.sanexec import run_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "packaging" / "adapters" / "pyscriptc-sqlite"

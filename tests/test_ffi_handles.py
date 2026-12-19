@@ -13,10 +13,10 @@ manifest [[source]] unit compiles exactly like this.
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from tests.sanexec import run_binary
 
 from pyscriptc._irnode import F_TMARK_HANDLE
 from pyscriptc.emit.llvm import emit_llvm, link_binary
@@ -24,7 +24,6 @@ from pyscriptc.ffi_manifest import load_manifest
 from pyscriptc.lower import lower_source
 from pyscriptc.stdlib_queue import ffi_modules
 from pyscriptc.tirserde import dict_to_node, dict_to_type
-from tests.sanexec import run_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests" / "fixtures" / "ffi"
