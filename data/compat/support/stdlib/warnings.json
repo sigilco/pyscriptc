@@ -2,8 +2,9 @@
   "label": "`warnings`",
   "status": "🟡",
   "count": 1,
-  "missing": "warn with a category, simplefilter",
+  "missing": "warn with a category, simplefilter, warnings.warn message of wrong type, warnings.simplefilter is outside the subset, warnings.filterwarnings is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

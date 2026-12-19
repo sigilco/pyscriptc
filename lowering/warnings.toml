@@ -1,0 +1,27 @@
+# The warnings lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "warnings"
+runtime = "ps_help.c"
+doc = "the warning emission"
+
+[[member]]
+name = "warn"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_warn"
+params = [
+  { name = "message", type = "str", required = true },
+]
+
+[[member]]
+name = "simplefilter"
+kind = "unsupported"
+fence = { code = "PS2001", message = "warnings.simplefilter is not in the lowered subset of warnings" }
+
+[[member]]
+name = "filterwarnings"
+kind = "unsupported"
+fence = { code = "PS2001", message = "warnings.filterwarnings is not in the lowered subset of warnings" }

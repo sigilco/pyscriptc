@@ -2,8 +2,9 @@
   "label": "`inspect`",
   "status": "🟡",
   "count": 1,
-  "missing": "getsource, isclass, signature, iscoroutinefunction",
+  "missing": "getsource, isclass, signature, iscoroutinefunction, inspect.cleandoc doc of wrong type, inspect.getsource is outside the subset, inspect.signature is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

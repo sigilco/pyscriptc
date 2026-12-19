@@ -1,0 +1,27 @@
+# The inspect lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "inspect"
+runtime = "ps_island.c"
+doc = "the inspect fixed shape"
+
+[[member]]
+name = "cleandoc"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_island_cleandoc"
+params = [
+  { name = "doc", type = "str", required = true },
+]
+
+[[member]]
+name = "getsource"
+kind = "unsupported"
+fence = { code = "PS2001", message = "inspect.getsource is not in the lowered subset of inspect" }
+
+[[member]]
+name = "signature"
+kind = "unsupported"
+fence = { code = "PS2001", message = "inspect.signature is not in the lowered subset of inspect" }

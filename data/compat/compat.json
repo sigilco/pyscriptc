@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "3d64cb1186c8b70c403c79b2bf1812a55163f1e4",
+  "commit": "ff5c1ae366383174193e67c40a1b1559479afc9d",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "3d64cb1186c8b70c403c79b2bf1812a55163f1e4",
+    "commit": "ff5c1ae366383174193e67c40a1b1559479afc9d",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -875,9 +875,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "warn with a category, simplefilter"
+        "warn with a category, simplefilter, warnings.warn message of wrong type, warnings.simplefilter is outside the subset, warnings.filterwarnings is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -943,9 +944,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "getsource, isclass, signature, iscoroutinefunction"
+        "getsource, isclass, signature, iscoroutinefunction, inspect.cleandoc doc of wrong type, inspect.getsource is outside the subset, inspect.signature is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -960,7 +962,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "main_thread, Thread target is a callable"
+        "main_thread, Thread target is a callable, threading.current_thread is outside the subset, threading.main_thread is outside the subset"
       ],
       "fences": [
         "PS1003",
@@ -1071,7 +1073,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown"
+        "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown, socket.gethostbyname is outside the subset, socket.socketpair is outside the subset"
       ],
       "fences": [
         "PS2001"
@@ -2969,7 +2971,7 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "3d64cb1186c8b70c403c79b2bf1812a55163f1e4",
+      "commit": "ff5c1ae366383174193e67c40a1b1559479afc9d",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

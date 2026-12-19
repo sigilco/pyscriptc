@@ -495,7 +495,7 @@ no = [["fnmatchcase, translate", 'y: bool = fnmatch.fnmatchcase(s, s)', "PS2001"
 [[stdlib]]
 names = ["warnings"]
 ok = ['warnings.warn(s)', 'y: str = warnings.defaultaction']
-no = [["warn with a category, simplefilter", 'warnings.simplefilter("ignore")', "PS2001"]]
+no = [["warn with a category, simplefilter", 'warnings.simplefilter("ignore")', "PS2001"], ["warnings.warn message of wrong type", 'warnings.warn(b)', "PS1003"], ["warnings.simplefilter is outside the subset", 'y = warnings.simplefilter()', "PS2001"], ["warnings.filterwarnings is outside the subset", 'y = warnings.filterwarnings()', "PS2001"]]
 
 [[stdlib]]
 names = ["io"]
@@ -521,7 +521,7 @@ ok = ['y: str = inspect.cleandoc(s)', '''async def af() -> int:
 c = af()
 y: bool = inspect.isawaitable(c)
 y2: bool = inspect.isawaitable(n)''']
-no = [["getsource, isclass, signature, iscoroutinefunction", 'y: str = inspect.getsource(p)', "PS2001"]]
+no = [["getsource, isclass, signature, iscoroutinefunction", 'y: str = inspect.getsource(p)', "PS2001"], ["inspect.cleandoc doc of wrong type", 'y: str = inspect.cleandoc(b)', "PS1003"], ["inspect.getsource is outside the subset", 'y = inspect.getsource()', "PS2001"], ["inspect.signature is outside the subset", 'y = inspect.signature()', "PS2001"]]
 
 [[stdlib]]
 names = ["threading"]
@@ -531,7 +531,7 @@ ok = ['y: int = threading.get_ident()', 'y: str = threading.current_thread().nam
 t: threading.Thread = threading.Timer(0.1, fire)
 t.start()
 t.cancel()''']
-no = [["main_thread", 'y: int = threading.main_thread()', "PS2001"], ["Thread target is a callable", 'y: int = threading.Thread(target=n)', "PS1003"]]
+no = [["main_thread", 'y: int = threading.main_thread()', "PS2001"], ["Thread target is a callable", 'y: int = threading.Thread(target=n)', "PS1003"], ["threading.current_thread is outside the subset", 'y = threading.current_thread()', "PS2001"], ["threading.main_thread is outside the subset", 'y = threading.main_thread()', "PS2001"]]
 
 [[stdlib]]
 names = ["queue"]
@@ -648,7 +648,7 @@ no = [["getoutput", 'y: str = subprocess.getoutput(s)', "PS2001"], ["Popen shell
 [[stdlib]]
 names = ["socket"]
 ok = ['y: str = socket.gethostname()', 'y: int = socket.AF_INET', 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)', 'y: int = socket.socket(socket.AF_INET, socket.SOCK_STREAM).fileno()']
-no = [["gethostbyname", 'y: int = socket.gethostbyname("localhost")', "PS2001"], ["AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode", 'y: socket.socket = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)', "PS2001"], ["makefile, getpeername, shutdown", 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM).makefile("rb")', "PS2001"]]
+no = [["gethostbyname", 'y: int = socket.gethostbyname("localhost")', "PS2001"], ["AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode", 'y: socket.socket = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)', "PS2001"], ["makefile, getpeername, shutdown", 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM).makefile("rb")', "PS2001"], ["socket.gethostbyname is outside the subset", 'y = socket.gethostbyname()', "PS2001"], ["socket.socketpair is outside the subset", 'y = socket.socketpair()', "PS2001"]]
 
 [[stdlib]]
 names = ["http.server"]
