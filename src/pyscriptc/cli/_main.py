@@ -2708,10 +2708,30 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             *(tget(module, "islandFences") or []),
             *(tget(module, "fences") or []),
         ]
-        tset(report_data, "notes", compile_notes(audit_fences, fallback_map))
+        audit_note_list: list[dict[str, Any]] = compile_notes(audit_fences, fallback_map)
+        tset(report_data, "notes", audit_note_list)
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(report_path, json.dumps(report_data, indent=2) + "\n")
+        # Issue #2231's stderr summary: the always-compiles posture is
+        # warnings-not-fences, and a warning the user never sees is neither.
+        # One line, only when something actually rode the island - a fully
+        # native compile prints nothing, exactly as before the flip. The
+        # machine-readable stream stays the report's; this line is the
+        # human pointer to it.
+        island_units: list[str] = sorted(
+            {str(tget(note, "unit")) for note in audit_note_list if tget(note, "plane") == "island" and tget(note, "unit")}
+        )
+        if island_units and not strict_mode:
+            shown = ", ".join(island_units[:3])
+            more = f" and {len(island_units) - 3} more" if len(island_units) > 3 else ""
+            print(
+                f"note: {len(island_units)} unit{'s' if len(island_units) != 1 else ''} "
+                f"compile{'s' if len(island_units) == 1 else ''} on the island plane: "
+                f"{shown}{more} - correct either way, native is faster; "
+                f"{report_path.name} names why (compile-audit/1)",
+                file=sys.stderr,
+            )
         # boxed:end
         call_args: list[Any] | None = _parse_args(args.args) if args.call else None
         # The nothing-to-run note prints after the checker's join so a pending
