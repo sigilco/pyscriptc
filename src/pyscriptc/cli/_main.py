@@ -1443,7 +1443,8 @@ def verify_cmd(args: argparse.Namespace) -> int:
 
     A differential smoke test, not a proof: it covers the paths the argv and
     stdin exercised. Exit 0 when every check matches, 1 on a divergence, 3 when
-    the compiler fences the program, 4 when no pinned oracle is available.
+    the compiler refuses the program under --strict, 4 when no pinned oracle is
+    available.
     """
     _load_compiler()
     started = time.monotonic()
