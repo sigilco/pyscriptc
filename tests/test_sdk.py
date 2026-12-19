@@ -153,6 +153,7 @@ def test_check_lenient_mixed(island_prog: Path) -> None:
     assert result.ok
     assert result.outcome in {"mixed", "island", "native"}
 
+
 def test_audit_sections_match_the_command_envelope(tmp_path: Path) -> None:
     """The SDK audit is the command's composition: same keys, one envelope."""
     source = tmp_path / "prog.py"
@@ -166,7 +167,6 @@ def test_reduce_minimizes_through_the_sdk(tmp_path: Path) -> None:
     from pyscriptc.sdk import reduce
 
     source = tmp_path / "crashy.py"
-    source.write_text("x = 1\nprint(x)\nraise ValueError(\"boom\")\n")
+    source.write_text('x = 1\nprint(x)\nraise ValueError("boom")\n')
     result = reduce(source)
     assert result.source != ""
-
