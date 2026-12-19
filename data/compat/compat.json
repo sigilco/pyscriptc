@@ -647,9 +647,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "tzinfo and utcoffset accessors"
+        "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""

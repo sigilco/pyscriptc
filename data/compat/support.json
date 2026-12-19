@@ -332,8 +332,9 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "tzinfo and utcoffset accessors",
+      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
