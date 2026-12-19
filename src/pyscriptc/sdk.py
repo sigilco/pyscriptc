@@ -22,8 +22,10 @@ does, through the CLI's own parser so defaults cannot drift, and reads the
 compile's report sidecar for the typed records. Strictness keywords are
 the API-first surface of #2233; the CLI flags are their projection.
 
-`check` arrives with the check command of #2279 - it is a pipeline mode
-that does not exist yet, and the SDK does not fake it with a partial emit.
+`check` is the pipeline's own verdict mode: the check command runs the
+compile through the lowering seam and exits before emission, so the SDK
+reads the same report records a compile would write - nothing is faked
+with a partial emit.
 """
 
 from __future__ import annotations
@@ -115,6 +117,23 @@ class VerifyResult:
     stderr: str = ""
 
 
+@dataclass
+class CheckResult:
+    """The result of one check(): the compile verdict without artifact or
+    execution. ok is the clean-compile case; outcome and the typed records
+    read out of the same report the compile writes, because the check
+    command is the compile pipeline through the verdict seam."""
+
+    ok: bool
+    outcome: str
+    report: CompileReport
+    notes: list[Note]
+    fences: list[Diagnostic]
+    stdout: str = ""
+    stderr: str = ""
+    returncode: int = 0
+
+
 def _cli_parser():
     from pyscriptc.cli._main import build_parser
 
@@ -172,6 +191,15 @@ def _read_report(output: Path) -> CompileReport:
     return {}  # type: ignore[return-value]
 
 
+def _fence_notes(report: CompileReport) -> tuple[list[Note], list[Diagnostic]]:
+    """The notes/fences split of one compile report. The report carries one
+    audit stream; fence records are the notes whose kind is fence - there is
+    no separate fences key in the compile's own spelling."""
+    notes = list(report.get("notes", []))
+    fences = [note for note in notes if note.get("kind") == "fence"]
+    return notes, fences
+
+
 def build(
     source: str | Path,
     *,
@@ -199,8 +227,7 @@ def build(
         extra=list(extra or []),
     )
     report = _read_report(out)
-    notes = list(report.get("notes", []))
-    fences = list(report.get("fences", []))
+    notes, fences = _fence_notes(report)
     artifact = out if out.exists() else None
     outcome = str(report.get("outcome") or ("fences" if rc == 3 else "native"))
     return BuildResult(
@@ -271,6 +298,59 @@ def run(
         returncode=rc,
     )
     return RunResult(build=build_result, returncode=rc, stdout=capture.out_text, stderr=capture.err_text)
+
+
+def check(
+    source: str | Path,
+    *,
+    strict: bool | None = None,
+    strict_modules: list[str] | None = None,
+    extra: list[str] | None = None,
+) -> CheckResult:
+    """Compile diagnostics without artifact or execution - the static verdict
+    of the fast loop. The command line spells the same pipeline as `check`;
+    the SDK pre-sets the output path so the report sidecar lands where it can
+    be read back, and nothing else survives."""
+    import tempfile as _tempfile
+
+    src = Path(source)
+    hold = Path(_tempfile.mkdtemp(prefix="pysc-sdk-check-")) / "check-out"
+    argv = ["check", str(src)]
+    if strict is True:
+        argv.append("--strict")
+    elif strict is False:
+        argv.append("--no-strict")
+    if strict_modules:
+        argv.extend(["--strict-modules", ",".join(strict_modules)])
+    argv.extend(extra or [])
+    cli_args = _cli_parser().parse_args(argv)
+    cli_args.output = str(hold)
+
+    from pyscriptc.cli._main import check_cmd
+
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+        try:
+            rc = check_cmd(cli_args)
+        except SystemExit as exc:
+            rc = int(exc.code or 0) if isinstance(exc.code, int) else 1
+        except BaseException as exc:  # the refusal paths raise through the CLI
+            rc = 3
+            err_buf.write(f"{type(exc).__name__}: {exc}\n")
+    report = _read_report(hold)
+    notes, fences = _fence_notes(report)
+    outcome = str(report.get("outcome") or ("fences" if rc == 3 else "native"))
+    return CheckResult(
+        ok=rc == 0,
+        outcome=outcome,
+        report=report,
+        notes=notes,
+        fences=fences,
+        stdout=out_buf.getvalue(),
+        stderr=err_buf.getvalue(),
+        returncode=rc,
+    )
 
 
 def verify(

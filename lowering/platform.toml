@@ -9,6 +9,7 @@ doc = "the host platform identification strings"
 [[member]]
 name = "machine"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_platform_machine"
@@ -17,6 +18,7 @@ params = []
 [[member]]
 name = "platform"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_platform_platform"
@@ -25,6 +27,7 @@ params = []
 [[member]]
 name = "python_version"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_platform_python_version"
@@ -33,6 +36,7 @@ params = []
 [[member]]
 name = "system"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_platform_system"

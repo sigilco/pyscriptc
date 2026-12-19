@@ -1976,7 +1976,10 @@ def check_cmd(args: argparse.Namespace) -> int:
     args.run = False
     args.emit = "bin"
     # Nothing the pipeline writes may survive: the verdict is the output.
-    args.output = str(Path(tempfile.mkdtemp(prefix="pysc-check-")) / "check-out")
+    # A caller that pre-sets the output (the SDK, reading the report sidecar
+    # back) keeps it; the command line never does, so the tempdir it is.
+    if getattr(args, "output", None) in (None, ""):
+        args.output = str(Path(tempfile.mkdtemp(prefix="pysc-check-")) / "check-out")
     return compile_cmd(args)
 
 
