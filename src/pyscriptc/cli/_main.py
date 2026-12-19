@@ -252,7 +252,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     common: argparse.ArgumentParser = argparse.ArgumentParser(add_help=False)
     common.add_argument("-v", "--verbose", action="store_true", help="enable DEBUG audit records")
-    sub = parser.add_subparsers(dest="cmd", required=True)
+    sub = parser.add_subparsers(dest="cmd", required=True, metavar="COMMAND")
     compile_parser: argparse.ArgumentParser = sub.add_parser("compile", help="compile a source file", parents=[common])
     compile_parser.add_argument("source", help="Python file or package directory to compile")
     compile_parser.add_argument(
@@ -815,7 +815,7 @@ def build_parser() -> argparse.ArgumentParser:
         "an engine availability note; also read from [tool.pyscriptc.island] engine",
     )
     reduce_parser: argparse.ArgumentParser = sub.add_parser(
-        "reduce", help="delta-debug a source to a minimal reproducer of a refusal or crash", parents=[common]
+        "reduce", parents=[common]
     )
     reduce_parser.add_argument("source", help="the Python file to shrink")
     group = reduce_parser.add_mutually_exclusive_group(required=True)
@@ -1040,6 +1040,19 @@ def build_parser() -> argparse.ArgumentParser:
         "doctor", help="report toolchain, cache and install shape", parents=[common]
     )
     doctor_parser.add_argument("--json", action="store_true", help="print the report as JSON")
+    doctor_parser.add_argument(
+        "--logs",
+        action="store_true",
+        help="print the audit-log path and its last lines instead of the environment report",
+    )
+    doctor_parser.add_argument(
+        "--telemetry",
+        nargs="?",
+        const="status",
+        choices=("disable", "enable", "status", "reset-id"),
+        default=None,
+        help="read or set usage-metrics consent (the telemetry command's operations)",
+    )
     deps_parser: argparse.ArgumentParser = sub.add_parser(
         "deps",
         help="resolve a project's declared PyPI dependencies and cache pure-Python wheels",
@@ -1181,14 +1194,20 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return explain_cmd(args)
         if args.cmd == "logs":
+            print("note: `logs` is deprecated; `doctor --logs` prints the same tail (the alias retires next release)", file=sys.stderr)
             return logs_cmd(args)
         if args.cmd == "doctor":
+            if args.logs:
+                return logs_cmd(args)
+            if args.telemetry is not None:
+                return telemetry.telemetry_cmd(args.telemetry)
             _load_compiler()
             return doctor_cmd(args.json)
         if args.cmd == "deps":
             _load_compiler()
             return deps.deps_cmd(args)
         if args.cmd == "telemetry":
+            print("note: `telemetry` is deprecated; `doctor --telemetry` carries the same operations (the alias retires next release)", file=sys.stderr)
             return telemetry.telemetry_cmd(args.action)
         # boxed:begin
         if args.cmd == "embed":
