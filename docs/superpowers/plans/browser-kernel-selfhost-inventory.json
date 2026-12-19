@@ -221,6 +221,17 @@
       "status": "partly"
     },
     {
+      "definitions": 15,
+      "fenced": 11,
+      "fences": 38,
+      "file": "sdk.py",
+      "island": 0,
+      "module": "pyscriptc.sdk",
+      "native": 4,
+      "plane": "mixed",
+      "status": "partly"
+    },
+    {
       "definitions": 13,
       "fenced": 4,
       "fences": 10,
@@ -861,7 +872,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 151,
+      "fences": 154,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1244,9 +1255,9 @@
       "status": "refused"
     },
     {
-      "definitions": 8,
-      "fenced": 8,
-      "fences": 8,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
       "file": "restlower/_ospath.py",
       "island": 0,
       "module": "pyscriptc.restlower._ospath",
@@ -1478,15 +1489,15 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 47,
-    "definitions": 2709,
+    "definitions": 2728,
     "emptyModules": 1,
-    "fencedDefinitions": 1873,
-    "fences": 3886,
+    "fencedDefinitions": 1888,
+    "fences": 3931,
     "islandDefinitions": 9,
-    "mixedModules": 80,
-    "modules": 134,
-    "nativeDefinitionShare": 0.3053,
-    "nativeDefinitions": 827,
+    "mixedModules": 81,
+    "modules": 135,
+    "nativeDefinitionShare": 0.3046,
+    "nativeDefinitions": 831,
     "nativeReadyModules": 6
   },
   "target": "src/pyscriptc"
