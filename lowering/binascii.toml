@@ -1,0 +1,37 @@
+# The binascii lowering rows (issue #2232 pilot).
+schema = 1
+
+[module]
+name = "binascii"
+runtime = "ps_binascii.c"
+doc = "hexadecimal codec of bytes, the way CPython's binascii does"
+
+[[member]]
+name = "hexlify"
+kind = "function"
+class = "pure"
+returns = "bytes"
+symbol = "ps_bin_hexlify"
+params = [
+  { name = "data", type = "bytes", required = true },
+]
+
+[[member]]
+name = "unhexlify"
+kind = "function"
+class = "pure"
+returns = "bytes"
+symbol = "ps_bin_unhexlify"
+params = [
+  { name = "hexstr", type = ["str", "bytes"], required = true },
+]
+
+[[member]]
+name = "a2b_base64"
+kind = "unsupported"
+fence = { code = "PS2001", message = "binascii.a2b_base64 is not in the lowered subset of binascii" }
+
+[[member]]
+name = "b2a_base64"
+kind = "unsupported"
+fence = { code = "PS2001", message = "binascii.b2a_base64 is not in the lowered subset of binascii" }

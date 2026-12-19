@@ -1,0 +1,339 @@
+#!/usr/bin/env python3
+"""The lowering-rows generator and validator (issue #2232).
+
+The stdlib surface's table-shaped majority is declared as data rows in
+`lowering/<module>.toml`; this script is the only consumer contract of
+the schema. Increment 1 is the validation gates (spec section 7): every
+row is checked against the wiring, the runtime symbols, the member
+clauses, and the support probes it implies, so a row that drifts from
+reality fails CI with a named cause. Generation of the wiring itself
+lands in the next increments; until then the validator reads the
+handwritten wiring as the reality the rows must match.
+
+Usage: `uv run python scripts/gen_lowering.py validate` (exit 1 names
+every failure).
+"""
+
+from __future__ import annotations
+
+import re
+import sys
+import tomllib
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+LOWERING = ROOT / "lowering"
+RUNTIME = ROOT / "src" / "pyscriptc" / "runtime"
+RESTLOWER_INIT = ROOT / "src" / "pyscriptc" / "restlower" / "__init__.py"
+STDMORE = ROOT / "src" / "pyscriptc" / "stdmore.py"
+SUPPORT_DATA = ROOT / "scripts" / "support_data.toml"
+
+SCHEMA_VERSION = 1
+
+_MEMBER_KEYS = {
+    "name",
+    "kind",
+    "class",
+    "returns",
+    "symbol",
+    "params",
+    "fence",
+    "requires",
+    "conflicts",
+    "cost",
+    "oracle",
+}
+_PARAM_KEYS = {"name", "type", "const", "default", "required"}
+_FENCE_KEYS = {"code", "when", "message"}
+_KINDS = {"function", "unsupported"}
+_CLASSES = {"pure", "templated", "escape"}
+_TYPES = {"int", "str", "bytes", "float", "bool"}
+
+
+def _fail(errors: list[str], where: str, message: str) -> None:
+    errors.append(f"{where}: {message}")
+
+
+def validate_module(path: Path, errors: list[str]) -> None:
+    where = path.name
+    rows = tomllib.loads(path.read_text())
+    if rows.get("schema") != SCHEMA_VERSION:
+        _fail(errors, where, f"schema is {rows.get('schema')!r}, the validator speaks {SCHEMA_VERSION}")
+        return
+    module = rows.get("module")
+    if not isinstance(module, dict) or not module.get("name") or not module.get("runtime"):
+        _fail(errors, where, "the [module] table needs name and runtime")
+        return
+    name = str(module["name"])
+    runtime_source = RUNTIME / str(module["runtime"])
+    runtime_text = ""
+    if runtime_source.exists():
+        runtime_text = runtime_source.read_text()
+    else:
+        _fail(errors, where, f"the runtime compilation unit {module['runtime']} does not exist")
+    restlower_text = RESTLOWER_INIT.read_text()
+    stdmore_text = STDMORE.read_text()
+    support_text = SUPPORT_DATA.read_text() if SUPPORT_DATA.exists() else ""
+
+    members = rows.get("member")
+    if not isinstance(members, list) or not members:
+        _fail(errors, where, "no [[member]] rows")
+        return
+    seen: set[str] = set()
+    for index, member in enumerate(members):
+        at = f"{where} member[{index}]"
+        if not isinstance(member, dict):
+            _fail(errors, at, "row is not a table")
+            continue
+        unknown = set(member) - _MEMBER_KEYS
+        if unknown:
+            _fail(errors, at, f"unknown keys {sorted(unknown)}")
+        mname = member.get("name")
+        if not mname:
+            _fail(errors, at, "row has no name")
+            continue
+        at = f"{where} {name}.{mname}"
+        if mname in seen:
+            _fail(errors, at, "duplicate row")
+        seen.add(str(mname))
+        kind = member.get("kind")
+        if kind not in _KINDS:
+            _fail(errors, at, f"kind {kind!r} is not one of {sorted(_KINDS)}")
+            continue
+
+        if kind == "unsupported":
+            fence = member.get("fence")
+            if not isinstance(fence, dict) or not fence.get("code") or not fence.get("message"):
+                _fail(errors, at, "an unsupported row declares its fence code and message")
+            continue
+
+        # A function row.
+        mclass = member.get("class")
+        if mclass not in _CLASSES:
+            _fail(errors, at, f"class {mclass!r} is not one of {sorted(_CLASSES)}")
+        symbol = member.get("symbol")
+        if not symbol:
+            _fail(errors, at, "no runtime symbol")
+        elif runtime_text and not re.search(rf"\b{re.escape(str(symbol))}\b", runtime_text):
+            _fail(errors, at, f"symbol {symbol} is not in {module['runtime']} (the never-emitted-symbol gate)")
+        if not member.get("returns"):
+            _fail(errors, at, "no return kind")
+
+        params = member.get("params", [])
+        if not isinstance(params, list):
+            _fail(errors, at, "params is not a list")
+            params = []
+        for pindex, param in enumerate(params):
+            pat = f"{at} param[{pindex}]"
+            if not isinstance(param, dict):
+                _fail(errors, pat, "param is not a table")
+                continue
+            unknown = set(param) - _PARAM_KEYS
+            if unknown:
+                _fail(errors, pat, f"unknown keys {sorted(unknown)}")
+            if not param.get("name"):
+                _fail(errors, pat, "no name")
+            ptype = param.get("type")
+            arms = ptype if isinstance(ptype, list) else [ptype]
+            if not arms or any(arm not in _TYPES for arm in arms):
+                _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} (or a list of them)")
+            if param.get("required") and param.get("default") is not None:
+                _fail(errors, pat, "required and default exclude each other")
+
+        # The wiring gates: the row must be reachable end to end. These
+        # read the handwritten wiring as text; when generation lands the
+        # same assertions hold of the generated sections.
+        if f'("{name}", "{mname}")' not in restlower_text:
+            _fail(errors, at, "no dispatch row in restlower/__init__.py (the forgotten-wiring gate)")
+        if f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text:
+            _fail(errors, at, "no member_callable clause in stdmore.py")
+        probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
+        if not probe_hit:
+            _fail(errors, at, "no compile-positive probe in support_data.toml")
+
+
+def _emit_positional_pure(modname: str, member: dict) -> str:
+    """One positional-pure member body: reject keywords, count the args,
+    lower each in place, constrain the kind, emit the ABI call. Carries the
+    row's source identity into every fence message, per the spec's
+    generated-code-debugging mitigation."""
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append("    lo._reject_keywords(node)")
+    lines.append(f"    if len(node.args) != {len(params)}:")
+    lines.append(f'        lo.fail(node, "PS2003", "{modname}.{mname} expects {len(params)} argument(s)")')
+    args = []
+    for index, param in enumerate(params):
+        ptype = param["type"]
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        lines.append(f"    arg{index} = lo._expr(node.args[{index}])")
+        if len(arms) == 1:
+            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") != "{arms[0]}":')
+        else:
+            joined = ", ".join(f'"{arm}"' for arm in arms)
+            lines.append(f'    if tacc(tacc(arg{index}, "type"), "kind") not in {{{joined}}}:')
+        lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        args.append(f"arg{index}")
+    returns = str(member["returns"])
+    symbol = str(member["symbol"])
+    args_text = ", ".join(args)
+    lines.append(
+        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    )
+    return "\n".join(lines)
+
+
+def _emit_placed_pure(modname: str, member: dict) -> str:
+    """The placed shape: `_place_nodes` binds positional and keyword
+    spellings into the declared slots, then each slot is constrained per
+    the row - a const param folds or defaults, a required param fences
+    with the row's declared message when missing."""
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    names = ", ".join(f'"{p["name"]}"' for p in params)
+    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append(f"    slots = lo._place_nodes(node, [{names}])")
+    args = []
+    missing_fence = member.get("fence") or {}
+    for index, param in enumerate(params):
+        ptype = param["type"]
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        var = f"arg{index}"
+        if param.get("const") and param.get("default") is not None:
+            lines.append(f"    if slots[{index}] is None:")
+            lines.append(f"        {var} = _const_int({param['default']}, span)")
+            lines.append("    else:")
+            lines.append(f"        {var} = lo._expr(slots[{index}])")
+            lines.append(
+                f'        if not (tacc({var}, "kind") == "const" and tacc(tacc({var}, "type"), "kind") == "int"):'
+            )
+            lines.append(f'            lo.fail(node, "PS1003", "{modname}.{mname} count is a constant int")')
+        else:
+            if param.get("required"):
+                message = str(missing_fence.get("message", f"{modname}.{mname} expects an argument"))
+                lines.append(f"    if slots[{index}] is None:")
+                lines.append(f'        lo.fail(node, "PS2003", "{message}")')
+            lines.append(f"    {var} = lo._expr(slots[{index}])")
+            if len(arms) == 1:
+                lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
+            else:
+                joined = ", ".join(f'"{arm}"' for arm in arms)
+                lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
+            lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        args.append(var)
+    returns = str(member["returns"])
+    symbol = str(member["symbol"])
+    args_text = ", ".join(args)
+    lines.append(
+        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    )
+    return "\n".join(lines)
+
+
+def generatable(member: dict) -> bool:
+    """Two templates so far, each demonstrated by the pilot modules: the
+    positional-pure shape (binascii) and the placed shape with const or
+    required single params (secrets). Anything else stays handwritten
+    until its own repetition demonstrates the template."""
+    if member.get("kind") != "function" or member.get("class") != "pure":
+        return False
+    params = list(member.get("params", []))
+    positional = all(not param.get("const") and param.get("default") is None for param in params)
+    placed = all(
+        (param.get("const") and param.get("default") is not None) or (param.get("required") and not param.get("const"))
+        for param in params
+    )
+    return positional or placed
+
+
+def emit_member(modname: str, member: dict) -> str:
+    params = list(member.get("params", []))
+    if any(param.get("const") for param in params):
+        return _emit_placed_pure(modname, member)
+    if any(param.get("required") for param in params) and len(params) == 1:
+        return _emit_placed_pure(modname, member)
+    return _emit_positional_pure(modname, member)
+
+
+def generate_module(path: Path) -> str:
+    """Emit the handler module for the rows of one module: the per-member
+    bodies and the attr dispatcher the registry wires. Unsupported rows
+    need no body - the dispatcher's fallthrough fence covers every attr
+    the table does not lower."""
+    rows = tomllib.loads(path.read_text())
+    module = rows["module"]
+    modname = str(module["name"])
+    members = [m for m in rows.get("member", []) if generatable(m)]
+    doc = str(module.get("doc", ""))
+    header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
+    out = [
+        f'"""{header}\n\n{modname} call lowering: {doc}\n"""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "import ast",
+        "from typing import Any",
+        "",
+        "from pyscriptc.tacc import tacc",
+        "",
+        "",
+    ]
+    needs_const = any(param.get("const") for member in members for param in member.get("params", []))
+    if needs_const:
+        tacc_index = out.index("from pyscriptc.tacc import tacc")
+        out[tacc_index] = "from pyscriptc.restlower._shared import _const_int"
+        out.insert(tacc_index + 1, "from pyscriptc.tacc import tacc")
+    for member in members:
+        out.append(emit_member(modname, member))
+        out.append("")
+        out.append("")
+    out.append(f"def _{modname}_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:")
+    for index, member in enumerate(members):
+        keyword = "if" if index == 0 else "elif"
+        out.append(f'    {keyword} attr == "{member["name"]}":')
+        out.append(f"        return _lower_{member['name']}(lo, node, span)")
+    out.append(f'    lo.fail(node, "PS2001", f"{modname}.{{attr}} is not in the lowered subset of {modname}")')
+    out.append('    raise AssertionError("unreachable")')
+    out.append("")
+    return "\n".join(out)
+
+
+def main(argv: list[str]) -> int:
+    command = argv[1] if len(argv) > 1 else "validate"
+    if command == "generate":
+        rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
+        for path in sorted(rows_dir.glob("*.toml")):
+            if path.name == "features.toml":
+                continue
+            rows = tomllib.loads(path.read_text())
+            modname = str(rows["module"]["name"])
+            members = [m for m in rows.get("member", []) if generatable(m)]
+            if len(members) != len([m for m in rows.get("member", []) if m.get("kind") == "function"]):
+                continue  # mixed-shape modules keep their handwritten handler this increment
+            target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{modname}.py"
+            target.write_text(generate_module(path))
+            print(f"generated {target.relative_to(ROOT)}")
+        return 0
+    if command != "validate":
+        print(f"gen_lowering: unknown command {command!r} (validate, generate)", file=sys.stderr)
+        return 2
+    rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
+    errors: list[str] = []
+    rows_files = sorted(rows_dir.glob("*.toml"))
+    if not rows_files:
+        errors.append("lowering/: no row files")
+    for path in rows_files:
+        if path.name == "features.toml":
+            continue
+        validate_module(path, errors)
+    if errors:
+        for error in errors:
+            print(f"lowering-rows: {error}", file=sys.stderr)
+        return 1
+    print(f"lowering-rows: {len(rows_files)} row files validate clean")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))
