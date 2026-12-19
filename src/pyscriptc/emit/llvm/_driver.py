@@ -593,10 +593,19 @@ def link_binary(
             extra_dirs = [runtime] + (include_dirs or no_units)
         if use_cache:
             final = rtcache.object_path(src, runtime, cc.split(), flags, extra_dirs)
-            objects.append(final)
             if final.exists():
+                objects.append(final)
                 hits += 1
                 continue
+            prebuilt = rtcache.prebuilt_for(src, runtime, cc.split(), flags, extra_dirs)
+            if prebuilt is not None:
+                # The prebuilt tier (issue #2291): the object is immutable
+                # content keyed identically to the cache, so the link line
+                # reads it straight out of the package - nothing copies.
+                objects.append(prebuilt)
+                hits += 1
+                continue
+            objects.append(final)
             tmp = rtcache.temp_for(final)
             jobs.append((_cc_argv(cc) + flags + ["-c", source, "-o", str(tmp)], final))
         else:

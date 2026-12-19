@@ -1097,6 +1097,28 @@ jobs:
       - name: Execute the battery on real windows
         run: python scripts/win_parity.py run "$env:RUNNER_TEMP\winparity"
 
+  # The self-host ratchet (issue #2290): the scriptc transplant measured as
+  # an informational lane. The comparison regenerates the browser-kernel
+  # inventory from the PR tree and diffs the native-definition share against
+  # the committed inventory, posting the delta to the step summary. It never
+  # fails - enforcing flips on when the migration tail lands.
+  selfhost-ratchet:
+    name: self-host ratchet (informational)
+    runs-on: ubuntu-24.04
+    needs: changes
+    if: needs.changes.outputs.compiler == 'true'
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+      - run: uv sync --frozen
+      - name: Compare the inventory against committed
+        run: uv run python scripts/selfhost_ratchet.py >> "$GITHUB_STEP_SUMMARY" 2>&1
+
   # WASI parity (issue #2287): the write-once claim measured directly. The
   # probe battery compiles once to wasm32-wasi-musl and runs under wasmtime,
   # byte-comparing against the same pinned oracle the windows battery uses.
