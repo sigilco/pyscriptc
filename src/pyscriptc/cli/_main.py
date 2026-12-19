@@ -1865,11 +1865,20 @@ def build_cmd(args: argparse.Namespace) -> int:
     _apply_env_defaults(args)
     positional = Path(str(args.directory))
     program_mode = bool(getattr(args, "program", False))
-    if program_mode or positional.is_file() or (not positional.is_dir() and positional.suffix == ".py"):
-        # single-module mode: the positional is a source file, so the compile
-        # pipeline takes it under the attribute the compile parser spells.
-        # --program forces the same route for a directory - the package-as-
-        # program shape the compile spelling carried (`python -m pkg` parity).
+    project_shaped = positional.is_dir() and (positional / "pyproject.toml").exists()
+    single_module = (
+        program_mode
+        or positional.is_file()
+        or (positional.is_dir() and not project_shaped)
+        or (not positional.is_dir() and positional.suffix == ".py")
+    )
+    if single_module:
+        # the compile pipeline takes the positional under the attribute the
+        # compile parser spells. The polymorphism test: a file compiles
+        # single; a directory carrying a pyproject.toml of its own builds the
+        # project's scripts; any other directory is the package compilation
+        # the compile spelling always meant (multi-module, no project table).
+        # --program forces the pipeline route for a directory either way.
         args.source = str(positional)
         _load_compiler()
         return compile_cmd(args)

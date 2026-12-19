@@ -186,9 +186,11 @@ def test_a_project_without_scripts_says_so(tmp_path: Path) -> None:
 
 
 def test_build_outside_a_project_refuses(tmp_path: Path) -> None:
+    # the consolidated polymorphism (#2280): an empty directory is neither a
+    # project nor a package, so the compile pipeline's verdict answers
     got = run_cli("build", str(tmp_path))
     assert got.returncode != 0
-    assert "no pyproject.toml" in got.stderr
+    assert "no Python files" in got.stderr
 
 
 def test_entry_points_read_and_validate(tmp_path: Path) -> None:
