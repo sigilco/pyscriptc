@@ -854,7 +854,7 @@ no = [["TextWrapper", 'y: int = textwrap.TextWrapper()', "PS2001"], ["textwrap.d
 
 [[stdlib]]
 names = ["copy"]
-ok = ['y: list[int] = copy.copy(xs)', 'y: list[int] = copy.deepcopy(xs)']
+ok = ['y: list[int] = copy.copy(xs)', 'y: list[int] = copy.deepcopy(xs)', 'y: int = copy.copy(n)', 'y: float = copy.copy(x)', 'y: bool = copy.copy(t)', 'y: str = copy.copy(s)', 'y: bytes = copy.copy(b)', 'y: dict[str, int] = copy.copy(d)']
 no = [["copy of a user class", 'y: P = copy.copy(p)', "PS2001"]]
 
 [[stdlib]]
