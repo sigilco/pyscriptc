@@ -309,14 +309,15 @@ class CallAttrMixin:
             and node.func.value.func.id == "super"
         ):
             return self._super_call(node, span)
-        if node.func.attr in {"copy", "items"} and self._is_environ(node.func.value):
+        if node.func.attr in {"copy", "items", "keys", "values"} and self._is_environ(node.func.value):
             # `os.environ.copy()` / `.items()` (issue #1819): the process
             # environment materializes as a str:str snapshot map at the call
             # site. CPython's environ is a live view; the snapshot matches
             # how the consumers read it (a copy they mutate or iterate), the
             # documented divergence. items() is the list-of-tuples the dict
             # spelling answers in this subset, so iteration, sorted() and
-            # membership all ride the existing machinery.
+            # membership all ride the existing machinery. keys() and values()
+            # answer the same snapshot's halves as the list the dict rows do.
             self._reject_keywords(node)
             if node.args:
                 self.fail(node, "PS2003", f"os.environ.{node.func.attr} expects 0 argument(s)")
@@ -325,6 +326,11 @@ class CallAttrMixin:
             materialized = self._abi_call("os", "environ.copy", [], str_pair, "ps_os_environ_copy", span)
             if node.func.attr == "copy":
                 return materialized
+            if node.func.attr in {"keys", "values"}:
+                half = {"kind": "list", "elem": dict(str_t)}
+                return self._abi_call(
+                    "builtins", "dict." + node.func.attr, [materialized], half, "ps_dict_" + node.func.attr, span
+                )
             elem = self._tuple_type([dict(str_t), dict(str_t)], node)
             return self._abi_call(
                 "builtins", "dict.items", [materialized], {"kind": "list", "elem": elem}, "ps_dict_items", span
