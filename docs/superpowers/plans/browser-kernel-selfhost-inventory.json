@@ -861,7 +861,7 @@
     {
       "definitions": 7,
       "fenced": 6,
-      "fences": 151,
+      "fences": 154,
       "file": "restlower/__init__.py",
       "island": 0,
       "module": "pyscriptc.restlower",
@@ -1090,6 +1090,17 @@
       "status": "refused"
     },
     {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_os.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_os",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 5,
       "fenced": 5,
       "fences": 5,
@@ -1244,9 +1255,9 @@
       "status": "refused"
     },
     {
-      "definitions": 8,
-      "fenced": 8,
-      "fences": 8,
+      "definitions": 12,
+      "fenced": 12,
+      "fences": 12,
       "file": "restlower/_ospath.py",
       "island": 0,
       "module": "pyscriptc.restlower._ospath",
@@ -1310,9 +1321,9 @@
       "status": "partly"
     },
     {
-      "definitions": 51,
-      "fenced": 46,
-      "fences": 52,
+      "definitions": 52,
+      "fenced": 47,
+      "fences": 53,
       "file": "restlower/_shared.py",
       "island": 0,
       "module": "pyscriptc.restlower._shared",
@@ -1376,9 +1387,9 @@
       "status": "refused"
     },
     {
-      "definitions": 10,
-      "fenced": 10,
-      "fences": 10,
+      "definitions": 9,
+      "fenced": 9,
+      "fences": 9,
       "file": "restlower/_system.py",
       "island": 0,
       "module": "pyscriptc.restlower._system",
@@ -1477,15 +1488,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 47,
-    "definitions": 2709,
+    "compatibilityModules": 48,
+    "definitions": 2715,
     "emptyModules": 1,
-    "fencedDefinitions": 1873,
-    "fences": 3886,
+    "fencedDefinitions": 1879,
+    "fences": 3895,
     "islandDefinitions": 9,
     "mixedModules": 80,
-    "modules": 134,
-    "nativeDefinitionShare": 0.3053,
+    "modules": 135,
+    "nativeDefinitionShare": 0.3046,
     "nativeDefinitions": 827,
     "nativeReadyModules": 6
   },

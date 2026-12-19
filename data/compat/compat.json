@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "a254022d65c162252e3c42e0ce4a60c086b61a1f",
+  "commit": "1770f6d0c3d29b0490dc1e09c266f88a5a8a9c45",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "a254022d65c162252e3c42e0ce4a60c086b61a1f",
+    "commit": "1770f6d0c3d29b0490dc1e09c266f88a5a8a9c45",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -1581,9 +1581,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "ZipFile"
+        "ZipFile, zipfile.is_zipfile name of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -2978,7 +2979,7 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "a254022d65c162252e3c42e0ce4a60c086b61a1f",
+      "commit": "1770f6d0c3d29b0490dc1e09c266f88a5a8a9c45",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
