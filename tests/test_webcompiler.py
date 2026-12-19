@@ -84,7 +84,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # migration's kernel machinery, reviewed as one further module.
     # restlower/_inspect.py (#2196) is the inspect.isawaitable static fold:
     # lowering machinery, reviewed as one further module.
-    assert len(payload["modules"]) <= 130  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
+    assert (
+        len(payload["modules"]) <= 130
+    )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
