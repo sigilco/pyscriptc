@@ -70,7 +70,7 @@ dev = [
     'pyarrow>=26.0.1; python_full_version >= "3.14" and (sys_platform != "win32" or platform_machine != "ARM64")',
 ]
 # Release binary build only (packaging/). Not installed by a plain `uv sync`.
-packaging = ["nuitka>=4.0", "zstandard>=0.23", "ordered-set>=4.1"]
+packaging = ["nuitka>=4.4", "zstandard>=0.23", "ordered-set>=4.1"]
 
 [build-system]
 requires = ["setuptools>=77"]
