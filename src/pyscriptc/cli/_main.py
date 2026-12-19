@@ -2599,7 +2599,6 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             # fenced path, so an agent reads why the compile refused (and
             # what would island) without parsing the stderr rendering.
             report_path = _output_path(args, source_path, ".report.json")
-            report_path.parent.mkdir(parents=True, exist_ok=True)
             from pyscriptc.audit import compile_notes
 
             fence_report: dict[str, Any] = {
@@ -2608,7 +2607,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 "planeMap": fallback_map,
                 "notes": compile_notes(module_fences, fallback_map),
             }
-            _write_text(report_path, json.dumps(fence_report, indent=2) + "\n")
+            try:
+                _write_text(report_path, json.dumps(fence_report, indent=2) + "\n")
+            except OSError:
+                # The report is advisory: a fenced compile still exits 3
+                # when the derived path is unwritable (`-o /dev/null`).
+                pass
             status = "fences"
             tset(state, "outcome", "fences")
             return 3
