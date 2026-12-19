@@ -1,0 +1,54 @@
+# The time lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "time"
+runtime = "ps_time.c"
+doc = "the wall and monotonic clocks"
+
+[[member]]
+name = "time"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_time_time"
+params = []
+
+[[member]]
+name = "monotonic"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_time_monotonic"
+params = []
+
+[[member]]
+name = "perf_counter"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_time_perf_counter"
+params = []
+
+[[member]]
+name = "process_time"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_time_process_time"
+params = []
+
+[[member]]
+name = "perf_counter_ns"
+kind = "unsupported"
+fence = { code = "PS2001", message = "time.perf_counter_ns is not in the lowered subset of time" }
+
+[[member]]
+name = "time_ns"
+kind = "unsupported"
+fence = { code = "PS2001", message = "time.time_ns is not in the lowered subset of time" }
+
+[[member]]
+name = "ctime"
+kind = "unsupported"
+fence = { code = "PS2001", message = "time.ctime is not in the lowered subset of time" }

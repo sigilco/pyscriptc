@@ -363,7 +363,7 @@ no = [["tzinfo and utcoffset accessors", 'y: str = datetime.datetime.now().tzinf
 [[stdlib]]
 names = ["time"]
 ok = ['y: float = time.time()', 'time.sleep(x)', 'y: str = time.strftime("%Y", time.localtime())', 'y: float = time.mktime(time.localtime())', 'y: float = time.perf_counter()', 'y: float = time.monotonic()', 'y: float = time.process_time()']
-no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"]]
+no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"], ["time.perf_counter_ns is outside the subset", 'y = time.perf_counter_ns()', "PS2001"], ["time.time_ns is outside the subset", 'y = time.time_ns()', "PS2001"], ["time.ctime is outside the subset", 'y = time.ctime()', "PS2001"]]
 
 [[stdlib]]
 names = ["collections"]
