@@ -159,13 +159,17 @@ def validate_module(path: Path, errors: list[str]) -> None:
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
         if not probe_hit:
             _fail(errors, at, "no compile-positive probe in support_data.toml")
-        elif generate_probe_ok(name, member) not in support_text:
-            _fail(
-                errors,
-                at,
-                f"the generated compile-positive probe is not in support_data.toml: {generate_probe_ok(name, member)!r}"
-                " (the probe-drift gate)",
+        else:
+            missing_probe = next(
+                (probe for probe in generate_probe_ok(name, member) if probe not in support_text), None
             )
+            if missing_probe is not None:
+                _fail(
+                    errors,
+                    at,
+                    f"the generated compile-positive probe is not in support_data.toml: {missing_probe!r}"
+                    " (the probe-drift gate)",
+                )
 
 
 def _emit_positional_pure(modname: str, member: dict) -> str:
@@ -330,14 +334,29 @@ def _canonical_arg(param: dict) -> str:
     }[str(arm)]
 
 
-def generate_probe_ok(modname: str, member: dict) -> str:
-    """The compile-positive probe of one function row (spec section 6):
+def generate_probe_ok(modname: str, member: dict) -> list[str]:
+    """The compile-positive probes of one function row (spec section 6):
     the call spelled per its signature, every positional slot filled with
     the canonical literal of its type. A param with a default is spelled
     explicitly - the constraint the row declares is what the probe exists
-    to exercise; the default path is the smaller half of the contract."""
-    args = ", ".join(_canonical_arg(param) for param in member.get("params", []))
-    return f"y: {member['returns']} = {modname}.{member['name']}({args})"
+    to exercise; the default path is the smaller half of the contract.
+
+    A multi-arm parameter type generates one spelling per arm: the type
+    constraint of an arm no probe exercises is dead row content, and the
+    lowering can drift per arm without the drift gate noticing."""
+    params = list(member.get("params", []))
+    spellings = [""]
+    for param in params:
+        ptype = param.get("type")
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        spellings = [
+            prefix
+            + (", " if prefix else "")
+            + str({"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}[str(arm)])
+            for prefix in spellings
+            for arm in arms
+        ]
+    return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
 
 
 def generate_probe_no_unsupported(modname: str, member: dict) -> tuple[str, str, str]:

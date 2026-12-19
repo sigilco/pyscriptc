@@ -717,7 +717,7 @@ no = [[".int, .urn, .bytes and other names", "y: str = uuid.uuid4().int", "PS200
 
 [[stdlib]]
 names = ["binascii"]
-ok = ["y: bytes = binascii.hexlify(b'ab')", "y: bytes = binascii.unhexlify('ab')"]
+ok = ["y: bytes = binascii.hexlify(b'ab')", "y: bytes = binascii.unhexlify('ab')", "y: bytes = binascii.unhexlify(b'ab')"]
 no = [["hexlify of str", "y: bytes = binascii.hexlify(s)", "PS1003"], ["binascii.a2b_base64 is outside the subset", "y = binascii.a2b_base64()", "PS2001"], ["binascii.b2a_base64 is outside the subset", "y = binascii.b2a_base64()", "PS2001"]]
 
 [[stdlib]]
