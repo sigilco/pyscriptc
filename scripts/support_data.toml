@@ -891,7 +891,7 @@ zdata: bytes = z.read(s)
 z.extractall(s)
 z.close()''',
 ]
-no = [["ZipFile", 'y: int = zipfile.ZipFile(s, "w")', "PS2001"]]
+no = [["ZipFile", 'y: int = zipfile.ZipFile(s, "w")', "PS2001"], ["zipfile.is_zipfile name of wrong type", 'y: bool = zipfile.is_zipfile(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["tarfile"]
