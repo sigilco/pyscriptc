@@ -1283,7 +1283,7 @@ MODULE_CLASSES: dict[str, tuple[str, ...]] = {
         "HttpServerRequest",
         "HttpServerResponse",
     ),
-    "tarfile": ("TarFile",),
+    "tarfile": ("TarFile", "TarInfo"),
     "zipfile": ("ZipFile",),
     "email": ("EmailMessage",),
 }
@@ -1401,6 +1401,9 @@ CLASS_FIELDS: dict[str, list[tuple[str, T]]] = {
     # in the runtime record the open call returns.
     "TarFile": [],
     "ZipFile": [],
+    # The tar member record: name and size are the visible prefix the runtime
+    # fills; the member kind rides behind them for the is-file/is-dir rows.
+    "TarInfo": [("name", _S), ("size", _I)],
     # The parsed message (issue #1228): the runtime owns the header map,
     # the part tree and the payload, so the value is the record pointer.
     "EmailMessage": [],
@@ -1621,6 +1624,7 @@ TYPE_ALIAS: dict[tuple[str, str], str] = {
     ("selectors", "DefaultSelector"): "DefaultSelector",
     ("selectors", "SelectorKey"): "SelectorKey",
     ("tarfile", "TarFile"): "TarFile",
+    ("tarfile", "TarInfo"): "TarInfo",
     ("zipfile", "ZipFile"): "ZipFile",
     ("email", "Message"): "EmailMessage",
     ("email", "EmailMessage"): "EmailMessage",
@@ -1752,6 +1756,7 @@ CLASS_METHODS: dict[str, dict[str, Sig]] = {
     # tagged-optional path in restlower/_archive.py.
     "TarFile": {
         "getnames": sig([], _LS, "ps_archive_names"),
+        "getmembers": sig([], t_list(t_class("TarInfo")), "ps_archive_getmembers"),
         "extractall": sig([_S], _N, "ps_archive_extractall"),
         "close": sig([], _N, "ps_archive_close"),
     },

@@ -192,10 +192,11 @@ class StmtAMixin:
         """
         if _type_kind(elem) != "class":
             return False
-        if tacc(elem, "name") in {"Match", "Field"}:
+        if tacc(elem, "name") in {"Match", "Field", "TarInfo"}:
             # `dataclasses.fields` materializes each Field cell on the heap
             # like a user-class record (issue #1819) - the same pointer
-            # shape Match carries.
+            # shape Match carries. TarInfo is the archive-lane twin: the
+            # runtime materializes one cell per member behind getmembers.
             return True
         info = self.classes.get(tacc(elem, "name"), {})
         return bool(tget(info, "tuple")) or not tget(info, "synthetic")
