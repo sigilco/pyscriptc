@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "38141357463362e5637f250ce89e3a1475c41a4b",
+  "commit": "a9d2f4876aa51670e98d816cab02e9dc94c61535",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -332,8 +332,9 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "tzinfo and utcoffset accessors",
+      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

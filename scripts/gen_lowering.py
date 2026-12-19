@@ -54,12 +54,14 @@ _MEMBER_KEYS = {
     "conflicts",
     "cost",
     "oracle",
+    "probe",
 }
 _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
 _CLASSES = {"pure", "templated", "escape"}
 _TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
+_CLASS_TYPE = re.compile(r"^class:[A-Za-z_]\w*$")
 
 
 def _fail(errors: list[str], where: str, message: str) -> None:
@@ -146,6 +148,13 @@ def validate_module(path: Path, errors: list[str]) -> None:
             _fail(errors, at, f"symbol {symbol} is not in {module['runtime']} (the never-emitted-symbol gate)")
         if not member.get("returns"):
             _fail(errors, at, "no return kind")
+        returns = str(member.get("returns", ""))
+        if _CLASS_TYPE.match(returns):
+            probe = member.get("probe")
+            if not probe:
+                _fail(errors, at, "a class-returning row spells its compile-positive probe explicitly (the probe key)")
+        elif returns not in _TYPES and returns != "none":
+            _fail(errors, at, f"returns {returns!r} is not one of {sorted(_TYPES)}, none, or class:<Name>")
 
         params = member.get("params", [])
         if not isinstance(params, list):
@@ -163,8 +172,14 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, pat, "no name")
             ptype = param.get("type")
             arms = ptype if isinstance(ptype, list) else [ptype]
-            if not arms or any(arm not in _TYPES for arm in arms):
-                _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} (or a list of them)")
+            if not arms or any(not (arm in _TYPES or (isinstance(arm, str) and _CLASS_TYPE.match(arm))) for arm in arms):
+                _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} or class:<Name> (or a list of them)")
+            if any(isinstance(arm, str) and _CLASS_TYPE.match(arm) for arm in arms):
+                # Class-typed parameters need construction spellings in the
+                # probe harness, which the generator does not know yet -
+                # the first object-vocabulary increment rows scalar-in
+                # members only (datetime.combine stays out).
+                _fail(errors, pat, "class-typed params are not in the row vocabulary yet")
             if param.get("required") and param.get("default") is not None:
                 _fail(errors, pat, "required and default exclude each other")
 
@@ -423,6 +438,11 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
     # itself before the call's own semantics are ever probed.
     if str(member["returns"]) == "none":
         return [f"{modname}.{member['name']}({args})" for args in spellings]
+    if _CLASS_TYPE.match(str(member["returns"])):
+        # A class return has no assignment spelling; the row carries the
+        # memberwise probe explicitly (spec: the object-vocabulary rows
+        # document their probe rather than derive it).
+        return [str(member["probe"])]
     return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
 
 
@@ -445,7 +465,10 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
             arm = _arms(other)[0]
             args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
         label = f"{modname}.{member['name']} {param['name']} of wrong type"
-        if str(member["returns"]) == "none":
+        if str(member["returns"]) == "none" or _CLASS_TYPE.match(str(member["returns"])):
+            # The fence fires on the argument type before any use of the
+            # result, so the negative needs no annotation - and a class
+            # return has no annotation spelling anyway.
             snippet = f"{modname}.{member['name']}({', '.join(args)})"
         else:
             snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
