@@ -61,12 +61,12 @@ up the ladder is the entire migration story:
 | **T2 - mixed** | Native where proven, island at module/function granularity elsewhere. | Same output either way - parity is not optional at any rung - plus machine-readable notes naming what is on the island and why. | Island units run at interpreter speed and pay marshalling at the boundary. |
 | **T3 - strict compile-native** | The whole unit lowers to machine code. | No interpreter in the artifact for that unit, native performance, the smallest binaries. | The subset contract: annotations required, dynamic shapes refused. |
 
-Today T2 is what `--fallback=cpython` (`--island`) produces, and T3 is the
-default compile's demand. A module moves up by rewrite: the audit notes
-name the construct keeping it down, the respell recipes rewrite the
-mechanical ones, and `coverage` reports what remains. The direction of
-travel is that T2 becomes the default compile and T3 stays the opt-in
-strictness - the tiered plan in the umbrella epic
-([#2230](https://github.com/sigilco/pyscriptc/issues/2230)) - but the
-ladder itself already exists, and every guarantee in the table is one the
-compiler keeps today.
+Since 0.13 T2 is the default compile: what cannot lower natively routes to
+the island with a note in the audit stream, and the compile always produces
+its artifact. T3 is the opt-in strictness - `--strict` (or `PYSC_STRICT`)
+promotes every note to the pre-0.13 refusal. A module moves up by rewrite:
+the audit notes name the construct keeping it down, the respell recipes
+rewrite the mechanical ones, and `coverage` reports what remains. The
+ladder's shape is the tiered plan in the umbrella epic
+([#2230](https://github.com/sigilco/pyscriptc/issues/2230)), and every
+guarantee in the table is one the compiler keeps today.

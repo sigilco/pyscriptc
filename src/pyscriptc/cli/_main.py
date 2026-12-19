@@ -309,6 +309,15 @@ def build_parser() -> argparse.ArgumentParser:
         "every function pyscriptc cannot compile to embedded CPython (fallback mode)",
     )
     compile_parser.add_argument(
+        "--strict",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="promote every compile note to an error: a construct pyscriptc cannot lower "
+        "natively refuses the compile (the pre-0.13 behavior) instead of routing to the "
+        "embedded-CPython island with a note in the audit stream (issue #2231); "
+        "defaults to the PYSC_STRICT environment variable",
+    )
+    compile_parser.add_argument(
         "--embed-python",
         choices=("host", "bundle", "auto"),
         default=None,
@@ -481,6 +490,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--island",
         action="store_true",
         help="alias of --fallback=cpython",
+    )
+    run_parser.add_argument(
+        "--strict",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="promote compile notes to errors (see compile --strict)",
     )
     run_parser.add_argument(
         "--embed-python",
@@ -797,6 +812,12 @@ def build_parser() -> argparse.ArgumentParser:
         "--island",
         action="store_true",
         help="alias of --fallback=cpython (see compile --island)",
+    )
+    build_parser.add_argument(
+        "--strict",
+        action=argparse.BooleanOptionalAction,
+        default=None,
+        help="promote compile notes to errors (see compile --strict)",
     )
     build_parser.add_argument(
         "--embed-python",
@@ -1306,6 +1327,7 @@ def _run_key(args: argparse.Namespace) -> str:
             # boxed:begin
             f"fallback={getattr(args, 'fallback', None)}",
             f"island={getattr(args, 'island', False)}",
+            f"strict={getattr(args, 'strict', False)}",
             f"embed_python={getattr(args, 'embed_python', None)}",
             f"island_engine={getattr(args, 'island_engine', None)}",
             # boxed:end
@@ -1359,6 +1381,7 @@ def _build_for_run(args: argparse.Namespace, output: Path) -> int:
         internal_build=True,
         fallback=getattr(args, "fallback", None),
         island=getattr(args, "island", False),
+        strict=getattr(args, "strict", False),
         embed_python=getattr(args, "embed_python", None),
         island_engine=getattr(args, "island_engine", None),
         allow_host_libpython=getattr(args, "allow_host_libpython", False),
@@ -1680,6 +1703,7 @@ def build_cmd(args: argparse.Namespace) -> int:
             internal_build=False,
             fallback=getattr(args, "fallback", None),
             island=getattr(args, "island", False),
+            strict=getattr(args, "strict", False),
             embed_python=getattr(args, "embed_python", None),
             island_engine=getattr(args, "island_engine", None),
             allow_host_libpython=getattr(args, "allow_host_libpython", False),
@@ -1827,6 +1851,11 @@ def _clang_or_none() -> str | None:
 
 def _apply_env_defaults(args: argparse.Namespace) -> None:
     """Fill unset toolchain flags from PYSC_CC / PYSC_LINKER / PYSC_TARGET; explicit flags win."""
+    if getattr(args, "strict", None) is None:
+        # Issue #2231: PYSC_STRICT is the ambient spelling of --strict, the
+        # PYTHONWARNINGS-shaped knob: one setting covers every compile in
+        # the environment, and an explicit --strict/--no-strict wins.
+        args.strict = tget(os.environ, "PYSC_STRICT", "") not in ("", "0", "false", "no")
     for attr, var in (("driver", "PYSC_CC"), ("linker", "PYSC_LINKER")):
         if getattr(args, attr) is None:
             value = os.environ.get(var) or None
@@ -2288,8 +2317,15 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         dbg.begin("lower")
         # boxed:begin
         island_names = config.island_imports()
+        # Issue #2231: the compile always compiles. A function pyscriptc
+        # cannot lower natively routes to the embedded-CPython island with
+        # a note in the audit stream; --strict restores the fence-hard
+        # refusal, and an explicit --fallback/--island stays valid either
+        # way.
+        strict_mode: bool = bool(getattr(args, "strict", False))
         fallback: bool = (
-            getattr(args, "fallback", None) == "cpython"
+            not strict_mode
+            or getattr(args, "fallback", None) == "cpython"
             or bool(getattr(args, "island", False))
             or config.fallback_definitions()
         )

@@ -236,7 +236,7 @@ def _run_bundle(
         src.write_text(source_of(members, expected), encoding="utf-8")
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pyscriptc", "compile", str(src), "--emit", "bin", "--call", "bundle"]
+                [sys.executable, "-m", "pyscriptc", "compile", str(src), "--emit", "bin", "--call", "bundle", "--strict"]
                 + ["-o", str(binary), "--skip-check"],
                 cwd=ROOT,
                 capture_output=True,

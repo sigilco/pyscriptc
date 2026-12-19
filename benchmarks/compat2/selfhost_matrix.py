@@ -30,7 +30,7 @@ MAIN_DEF = re.compile(r"^def main\s*\(", re.MULTILINE)
 def _attempt(source: Path, emit: str, timeout: float) -> tuple[str, str]:
     """Run one compile stage. Returns ("ok", "") or (outcome, first PS code / detail)."""
 
-    args = ["pyscriptc", "compile", str(source), "--emit", emit, "-o", str(source.parent / f".emit-{emit}")]
+    args = ["pyscriptc", "compile", str(source), "--emit", emit, "-o", str(source.parent / f".emit-{emit}"), "--strict"]
     if emit == "bin":
         args += ["--call", "main"]
     with tempfile.TemporaryDirectory(prefix="selfhost-") as tmp:
