@@ -84,7 +84,11 @@ def audit_cmd(args: argparse.Namespace) -> int:
     else:
         section, report = next(iter(envelope.items()))
         if section == "assess":
-            print(_cli().assess.render_text(report) if hasattr(_cli(), "assess") else json.dumps(report, indent=2, default=str))
+            print(
+                _cli().assess.render_text(report)
+                if hasattr(_cli(), "assess")
+                else json.dumps(report, indent=2, default=str)
+            )
         elif section == "coverage":
             print(_cli().render_text(report))
         elif section == "imports":

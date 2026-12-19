@@ -143,7 +143,7 @@ pyscriptc run sum_squares.py
 To compile a function and run it directly:
 
 ```sh
-pyscriptc compile sum_squares.py --run --call sum_squares --args '[10]' -o /tmp/sum_squares
+pyscriptc build sum_squares.py --run --call sum_squares --args '[10]' -o /tmp/sum_squares
 ```
 
 `--call` names the function to run and prints its return value, `--args` passes a Python list of arguments, and `-o` names the output binary. Every subcommand and flag is listed in the [CLI reference](reference/cli.md).

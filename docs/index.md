@@ -39,7 +39,7 @@ Two things to know before you plan around it:
 
 ```bash
 uv tool install pyscriptc
-pyscriptc compile examples/sum_squares.py --run --call sum_squares --args '[10]' -o /tmp/sum_squares
+pyscriptc build examples/sum_squares.py --run --call sum_squares --args '[10]' -o /tmp/sum_squares
 ```
 
 That prints `285`, the same value CPython returns, from a native binary.

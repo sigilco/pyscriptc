@@ -731,17 +731,29 @@ def build_parser() -> argparse.ArgumentParser:
         parents=[common],
     )
     audit_parser.add_argument("source", help="script, package directory or app")
-    audit_parser.add_argument("--json", action="store_true", help="print the envelope as JSON (default when several sections run)")
-    audit_parser.add_argument("--assess", action="store_true", help="include the assess section (default when no selector is given)")
+    audit_parser.add_argument(
+        "--json", action="store_true", help="print the envelope as JSON (default when several sections run)"
+    )
+    audit_parser.add_argument(
+        "--assess", action="store_true", help="include the assess section (default when no selector is given)"
+    )
     audit_parser.add_argument("--coverage", action="store_true", help="include the fence-census section")
     audit_parser.add_argument("--imports", action="store_true", help="include the import-lane section")
     audit_parser.add_argument("--config", action="store_true", help="include the resolved-configuration section")
     audit_parser.add_argument("--infer", action="store_true", help="include the checker-pin coverage section")
-    audit_parser.add_argument("--bench", action="store_true", help="assess section: time CPython against native on compilable entry points")
-    audit_parser.add_argument("--verify", action="store_true", help="assess section: run differential verify on compilable entry points")
+    audit_parser.add_argument(
+        "--bench", action="store_true", help="assess section: time CPython against native on compilable entry points"
+    )
+    audit_parser.add_argument(
+        "--verify", action="store_true", help="assess section: run differential verify on compilable entry points"
+    )
     audit_parser.add_argument("--call", metavar="FUNC", help="assess section: function to call on entry points")
-    audit_parser.add_argument("--args", metavar="ARGS", default="[]", help="assess section: Python literal args list for --call")
-    audit_parser.add_argument("--input", metavar="FILE", help="assess section: feed FILE's bytes on stdin to verify and bench")
+    audit_parser.add_argument(
+        "--args", metavar="ARGS", default="[]", help="assess section: Python literal args list for --call"
+    )
+    audit_parser.add_argument(
+        "--input", metavar="FILE", help="assess section: feed FILE's bytes on stdin to verify and bench"
+    )
     audit_parser.add_argument(
         "--timeout",
         type=float,
@@ -821,9 +833,7 @@ def build_parser() -> argparse.ArgumentParser:
         "compile --island-engine); when the engine carries a manifest, imports gain "
         "an engine availability note; also read from [tool.pyscriptc.island] engine",
     )
-    reduce_parser: argparse.ArgumentParser = sub.add_parser(
-        "reduce", parents=[common]
-    )
+    reduce_parser: argparse.ArgumentParser = sub.add_parser("reduce", parents=[common])
     reduce_parser.add_argument("source", help="the Python file to shrink")
     group = reduce_parser.add_mutually_exclusive_group(required=True)
     group.add_argument(
@@ -853,7 +863,8 @@ def build_parser() -> argparse.ArgumentParser:
         nargs="?",
         default=".",
         metavar="FILE|DIR",
-        help="the Python file or project directory to build (default .); a file compiles single, a directory builds the project's scripts",
+        help="the Python file or project directory to build (default .); "
+        "a file compiles single, a directory builds the project's scripts",
     )
     build_parser.add_argument("--script", help="build only this console script; default every script")
     build_parser.add_argument("--out-dir", metavar="DIR", help="write the binaries to DIR instead of <project>/build")
@@ -988,7 +999,8 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CHECKER",
         help="type-checker preflight",
     )
-    # consolidated single-file mode (issue #2280): the file-shaped positional takes the compile pipeline's flags verbatim
+    # consolidated single-file mode (issue #2280): the file positional
+    # takes the compile pipeline's flags verbatim
     build_parser.add_argument("-o", dest="output", metavar="PATH", help="output path; defaults to the source stem")
     build_parser.add_argument(
         "--emit",
@@ -1167,7 +1179,10 @@ def main(argv: list[str] | None = None) -> int:
 
             # the compile alias of the consolidated surface (issue #2280):
             # one deprecation pointer per invocation, one release cycle.
-            print("note: `compile` is deprecated; `build <file>` is the same pipeline (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `compile` is deprecated; `build <file>` is the same pipeline (the alias retires next release)",
+                file=sys.stderr,
+            )
             return _cli_pkg.compile_cmd(args)
         if args.cmd == "check":
             _load_compiler()
@@ -1182,22 +1197,40 @@ def main(argv: list[str] | None = None) -> int:
             return audit_cmd(args)
         if args.cmd == "assess":
             _load_compiler()
-            print("note: `assess` is deprecated; `audit` carries the same report (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `assess` is deprecated; `audit` carries the same report (the alias retires next release)",
+                file=sys.stderr,
+            )
             return assess_cmd(args)
         if args.cmd == "coverage":
             _load_compiler()
-            print("note: `coverage` is deprecated; `audit --coverage` carries the same report (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `coverage` is deprecated; `audit --coverage` carries the same report "
+                "(the alias retires next release)",
+                file=sys.stderr,
+            )
             return coverage_cmd(args)
         if args.cmd == "infer":
             _load_compiler()
-            print("note: `infer` is deprecated; `audit --infer` carries the same report (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `infer` is deprecated; `audit --infer` carries the same report (the alias retires next release)",
+                file=sys.stderr,
+            )
             return infer_cmd(args)
         if args.cmd == "imports":
             _load_compiler()
-            print("note: `imports` is deprecated; `audit --imports` carries the same report (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `imports` is deprecated; `audit --imports` carries the same report "
+                "(the alias retires next release)",
+                file=sys.stderr,
+            )
             return imports_cmd(args)
         if args.cmd == "config":
-            print("note: `config` is deprecated; `audit --config` carries the same report (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `config` is deprecated; `audit --config` carries the same report "
+                "(the alias retires next release)",
+                file=sys.stderr,
+            )
             return config_cmd(args)
         if args.cmd == "reduce":
             _load_compiler()
@@ -1209,7 +1242,10 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return explain_cmd(args)
         if args.cmd == "logs":
-            print("note: `logs` is deprecated; `doctor --logs` prints the same tail (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `logs` is deprecated; `doctor --logs` prints the same tail (the alias retires next release)",
+                file=sys.stderr,
+            )
             return logs_cmd(args)
         if args.cmd == "doctor":
             if args.logs:
@@ -1222,7 +1258,11 @@ def main(argv: list[str] | None = None) -> int:
             _load_compiler()
             return deps.deps_cmd(args)
         if args.cmd == "telemetry":
-            print("note: `telemetry` is deprecated; `doctor --telemetry` carries the same operations (the alias retires next release)", file=sys.stderr)
+            print(
+                "note: `telemetry` is deprecated; `doctor --telemetry` carries the same operations "
+                "(the alias retires next release)",
+                file=sys.stderr,
+            )
             return telemetry.telemetry_cmd(args.action)
         # boxed:begin
         if args.cmd == "embed":
