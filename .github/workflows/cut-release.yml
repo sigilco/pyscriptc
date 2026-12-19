@@ -288,9 +288,9 @@ jobs:
           version="$(python3 .github/scripts/release_bar.py tag "$tag")"
           pyver="$(python3 -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
           [ "$pyver" = "$version" ] || { echo "pyproject version $pyver does not match $version (tag $tag)" >&2; exit 1; }
-          extra="$(git diff --name-only HEAD~1 HEAD | grep -vxE 'pyproject.toml|uv.lock|CHANGELOG.md' || true)"
+          extra="$(git diff --name-only HEAD~1 HEAD | grep -vxE 'pyproject.toml|uv.lock|CHANGELOG.md' | grep -v '^data/compat/' || true)"
           if [ -n "$extra" ]; then
-            echo "release commit touches more than pyproject.toml, uv.lock and CHANGELOG.md:" >&2
+            echo "release commit touches more than pyproject.toml, uv.lock, CHANGELOG.md and the data/compat regen:" >&2
             echo "$extra" >&2
             exit 1
           fi
