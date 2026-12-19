@@ -172,7 +172,9 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, pat, "no name")
             ptype = param.get("type")
             arms = ptype if isinstance(ptype, list) else [ptype]
-            if not arms or any(not (arm in _TYPES or (isinstance(arm, str) and _CLASS_TYPE.match(arm))) for arm in arms):
+            if not arms or any(
+                not (arm in _TYPES or (isinstance(arm, str) and _CLASS_TYPE.match(arm))) for arm in arms
+            ):
                 _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} or class:<Name> (or a list of them)")
             if any(isinstance(arm, str) and _CLASS_TYPE.match(arm) for arm in arms):
                 # Class-typed parameters need construction spellings in the
