@@ -1,11 +1,14 @@
 # Changelog
 
-## [0.12.0] - Unreleased
+## [0.12.0] - 2026-12-19
 
-v0.12.0 is the application-offload release. A real Python application now ships as a relocatable mixed-plane artifact straight from its own project setup: the dependency resolver reads PEP 723, pyproject, uv.lock, pylock and requirements spellings through one pipeline, console scripts compile through the main pipeline, and locked artifacts stage into embeddable island bundles that stay hermetic on a foreign host - PyYAML is the reference receipt, hash-verified from the lock at runtime. The sqlite lane grew FTS5, the FFI manifests work across program module boundaries, and `assess` reports the offload boundary of a real tree. Around that core the largest breadth wave yet landed: the datetime family compiles byte-identical aware or naive, the async machinery gained TaskGroup structured concurrency, async generators and except*, and a compile-time constant evaluator now folds module-scope imperative code. Twenty application cores - markdown, pelican, jinja2, ansible, twine, beets, buku, sherlock, you-get, pre-commit, difflib, unidecode, configparser, glob - compile byte-identical in both worlds, and the terminal plane is real: vtlib emulates a VTxxx terminal compile-native and the pty seam spawns processes in pseudo-terminals.
+v0.12.0 is the application-offload release. A real Python application now ships as a relocatable mixed-plane artifact straight from its own project setup: the dependency resolver reads PEP 723, pyproject, uv.lock, pylock and requirements spellings through one pipeline, console scripts compile through the main pipeline, and locked artifacts stage into embeddable island bundles that stay hermetic on a foreign host - PyYAML is the reference receipt, hash-verified from the lock at runtime. The sqlite lane grew FTS5, the FFI manifests work across program module boundaries, and `assess` reports the offload boundary of a real tree. Around that core the largest breadth wave yet landed: the datetime family compiles byte-identical aware or naive, the async machinery gained TaskGroup structured concurrency, async generators and except*, and a compile-time constant evaluator now folds module-scope imperative code. Twenty application cores - markdown, pelican, jinja2, ansible, twine, beets, buku, sherlock, you-get, pre-commit, difflib, unidecode, configparser, glob - compile byte-identical in both worlds, and the terminal plane is real: vtlib emulates a VTxxx terminal compile-native and the pty seam spawns processes in pseudo-terminals. The tail of the cycle added the compute plane: numpy's array-api tiers compile exact where glibc is the oracle, ONNX Runtime inference runs with no Python in the process, the island component is a production WIT boundary numpy idioms cross both ways, and the dynamic-payload idioms real services spell compile natively - all of it on the typed-HIR migration that rebuilt the compiler's intermediate representation end to end.
 
 ### Highlights
 
+- **numpy compiles:** the array-api surface - elementwise tiers, broadcasting, reductions, joins, shape manipulation, matmul vector forms - exact where glibc is the oracle, weak promotion end to end, crossing the production-WIT island boundary both ways (#2160, #2192, #2152).
+- **ONNX Runtime inference with no Python in the process:** float64, int32 and bool tensors, multi-output models, input/output introspection - the compile-native inference lane (#2143, #2147).
+- **Dynamic payload code compiles:** truthiness and `and`/`or` over `json.loads`-shaped values and class instances, the `dict(d)` / `dict(k=v)` constructors, static `callable()` (#2199-#2204) - the shapes hermes-scale services spell most.
 - **Applications ship as relocatable mixed-plane artifacts:** the unified dependency resolver reads PEP 723 / pyproject / uv.lock / pylock / requirements through one pipeline (#1470), console scripts compile through the main pipeline (#1486), and locked artifacts stage into island bundles (#1472, #1487) that stay hermetic on the host - the embed bundle seeds its site-packages ahead of every host path (#2057). The PyYAML reference receipt installs hash-verified from the lock and runs byte-identical standalone.
 - **The datetime family is byte-identical, aware or naive:** aware construction through `datetime.UTC` / `now(tz)` / isoformat offsets (#2030), print and str as the isoformat spelling (#2036), the timedelta full constructor, fixed-offset timezones, structural equality and the `with urlopen` / isinstance-tuple breadth batch (#2042, #2043) - the persistence lifecycle of a real application (write `now(UTC).isoformat()`, read back, compare, restamp) compiles native end to end.
 - **The async machinery completes:** TaskGroup structured concurrency with failure aggregation and sibling cancel (#1767, #1789, #1805, #1806), async generators as the hybrid frame kind with asend/athrow/aclose (#1747, #1762, #1759, #1763) including cross-unit iteration (#1801, #1804), except* splitting exception groups (#1792), and the descriptor protocol under `__get__`/`__set__` (#1782, #1783).
@@ -18,201 +21,315 @@ v0.12.0 is the application-offload release. A real Python application now ships 
 
 ### Receipt
 
-- Visible corpus score on the release parent: TBD at cut time (nightly visible-score job).
-- Self-host fences (tests/census_pins/ pin sum): TBD at cut time. The sum grows because new language features add self-host code; it is not a quality score.
-- Boxed ledger window (`mise run boxed:cost`): TBD at cut time.
-- Release rehearsal on the release parent: TBD at cut time (run the rehearsal workflow on the release commit).
+- Visible corpus score on the release parent (`nightly` visible-score job, run 50298488783, CPython 3.14.9 oracle): 13,851 probes scored, 2,600 pass, 9,704 fence, 1,448 excluded, 57 crash, 35 wrong-output, 6 build-error, 1 timeout, weighted pass 1937.5. The 0.11.0 release measured 2,564 pass and weighted pass 1903.3.
+- Self-host fences (`tests/census_pins/` pin sum): 4,290 at v0.11.0 and 7,098 on the release parent. The sum grows because new language features add self-host code; it is not a quality score.
+- Boxed ledger window (`mise run boxed:cost`, newest window a9285c6eda3e..336eebda4f40, 10 commits): code 4.1%, churn 0.0%, bugs 0.0%, tax 0.0%, drop flag false.
+- Release rehearsal on the release parent `336eebda4f40e98213c9fc5997e9a80f401df52e` (run 50429915114): the build matrix, smoke and wheel verify pass.
 
 ### Features
-- list, sorted, min and max take str and bytes iterables
-- from_bytes + bytes of a tuple of int
-- the kwargs-acceptance batch - write_text encoding, unlink missing_ok, sort keys, makedirs exist_ok, split maxsplit
-- datetime tz surface, module comprehensions, variadic module tuples, with-urlopen breadth batch
-- timedelta full ctor, with-lock, %-format breadth, isinstance tuples
-- bind class-typed constant values in from-imports
-- repr of list-of-models lowers as the elementwise repr join
-- print and str of the datetime family lower as the isoformat spelling
-- aware construction - datetime.UTC, now(tz), isoformat offsets
-- module containers with nested constant tuples construct at init
-- tuple literals beside variadic tuples coerce to the list representation (issue #2014)
-- the variadic tuple type tuple[X, ...] in practice (issue #2007)
-- lower the three-argument getattr through static resolution
-- the --exclude drop list for fixture trees and test venvs
-- execute imperative module statements at compile time
-- concurrent.futures' thread pool as a both-worlds package
-- fold module-scope user-function calls through the compile-time executor
-- type constructor fields from same-module call returns
-- fold computed enum members through the compile-time evaluator
-- fold dataclass default expressions through the compile-time evaluator
-- lower tomllib.load over the binary file object
-- infer constructor-call constant containers at scan time
-- infer constructor fields from module constants
-- sqlite3.complete_statement over the amalgamation tokenizer
-- re-export imported classes through the package export table
-- the terminal seam - poll_key lowering and the terminal abstraction
-- message-keyed recipe triggers and the R6/R7/R9 batch
-- the glob/fnmatch matching core, compile-native both worlds
-- the mouse and bracketed-paste mode surface
-- scrollback capture in a flat ring, xterm semantics
-- the exclude/include/exclude_none filter keywords of typed_dumps
-- lower os.rmdir and os.removedirs through rmdir(2)
-- the clean-room compile-native VTxxx terminal emulation library
-- pre-commit's semantic core, compile-native both worlds
-- the ptylib port - posix pseudo-terminals with the full spawn contract
-- the capability-flag probe fold — compile-time probe resolution
-- the difflib SequenceMatcher core, compile-native both worlds
-- the compile-native ansible module harness, proven on python-less targets
-- the unidecode transliteration core over compile-time data tables
-- the configparser-shaped ini core, compile-native both worlds
-- beets' library store core over the sqlite lane, byte-identical both worlds
-- twine's upload core, compile-native both worlds
-- the compile-native credential store for the publishing lane
-- buku's bookmark store core over the sqlite lane, byte-identical both worlds
-- the pwndbg-lane FFI seam over vendored capstone
-- the static-site pipeline receipt, byte-identical both worlds
-- the compile-native markdown renderer, byte-identical both worlds
-- you-get's download core, compile-native both worlds
-- the ahead-of-time jinja2 compiler prototype, three-way byte-identical
-- the STT FFI seam over vendored whisper.cpp
-- sherlock's core probe loop, compile-native both worlds
-- scalar and scalar-list roots in typed_loads/typed_dumps
-- hasattr over module objects folds statically
-- the pyscriptc-width adapter — unicode-width through the wasm2c pipeline
-- the pyscriptc-pty adapter — process management in a real pseudo-terminal
-- the typed row veneer — db_query/db_query_one/db_execute
-- the cascade partition is file-scoped and coverage shares it
-- the recipe depth — kinds, before/after pairs, JSON output
-- module-slot dependency transitivity — the cascade root binds
-- strftime for date/datetime/time, utcnow
-- the decorator fold widens to helper calls and factories
-- the flat compat surface loads lazily — the minimal base
-- the statically-applied class-decorator fold
-- basicConfig lowers level and format onto one root configuration
-- typed_loads/typed_dumps — the cpython-comptime packaging model
-- class tokens in the executor's value domain
-- the agent loop speaks the live-provider wire — the #1837 receipt
-- compile-time unrolled for loops in class bodies
-- streaming urlopen — incremental read/readline like CPython, SSE as userland parsing
-- len of a compile-time-sized value folds in the constant algebra
-- the JSON-RPC 2.0 protocol layer over newline-delimited stdio
-- Field(alias=...) renames the wire key both directions
-- bare Any erases to the tagged dynamic value
-- constant-folded if in a class body inlines the taken branch
-- AfterValidator custom validators weave after the typed parse
-- Path.parts reprs as the tuple CPython answers
-- dataclasses.replace spells the constructor positionally
-- the Logger level methods take format arguments
-- iterate a homogeneous tuple-typed name
-- class-body values read the class-locals the body bound earlier
-- gather parks the awaiting frame on its child tasks
-- the materialize primitive — compile-time values as literal IR
-- lower asyncio.timeout and timeout_at
-- deliver the cancellation inside the cancelled frame
-- module-level class-instance assignments interleave with the script entry
-- call instances through their __call__ method
-- cancel the siblings at the failure completion, closing the TaskGroup discovery window
-- erase the typeshed __aexit__ spellings onto the exit carrier, per parameter
-- cross-unit asend/athrow/aclose through AsyncGenerator[Y, S]
-- the TaskGroup body-exception composition
-- cross-unit async generators through AsyncIterator[T] parameters
-- cache and lru_cache lower as compiler-synthesized memoization
-- implicit union aliases, Union[] tagged sums and the str-mixin enum
-- except* splits exception groups, the last mechanism of #1750
-- root list-of-models typed parse and dumps
-- the statement executor, phase 2 core (issue #1774)
-- user exception classes construct as values
-- TaskGroup failure aggregation, sibling cancel and the CancelledError parentage
-- ExceptionGroup construction, str, the diamond catch and .exceptions
-- sorted, min and max take a key held in a variable
-- exception containers iterate, exceptions type class fields
-- exception constructors as values, and the generalized raise (issue #1750 slice 1)
-- the descriptor protocol dispatches under the Owner | None spelling
-- dispatch instance attribute access to descriptor __get__ and __set__
-- the module fold, argparse and annotated metadata delegate to the evaluator
-- the shared compile-time constant evaluator, phase 1
-- the wasi-sdk lane and wasm32-wasip2/3 component targets
-- user-class instances as class-body runtime attributes
-- TaskGroup as the structured-concurrency surface
-- lower the asyncio.sleep result keyword
-- aclose for async generators as the caller-side desugar
-- asend for async generators + the .ps_send initialization fix
-- full compile+run release smoke and the arm64 native-compile lane
-- athrow on async generators, exact edge semantics
-- ROUND status invariant, async generator methods, debugging docs
-- lower compact separators
-- async generators as the hybrid frame kind
-- async with on asyncio.Lock and asyncio.Semaphore
-- the PS_DEBUG_RT invariant layer
-- async for over the user-class iterator protocol
-- correctness and async wave (starred calls, sorted keys, type-object methods, async with, boolop fence, cls-value divergence)
-- erase functools.wraps to the identity inside typed decorators
-- bind module-level instances and annotated call results in one global slot
-- fire __init_subclass__ at subclass creation
-- lower Path.parts as the anchor plus each name
+- lower secrets.token_urlsafe and repin the callable/dict rows (#2204)
+- fold callable(x) statically on the values type (#2203)
+- the dict(k=v) keyword constructor (#2202)
+- and/or joins over class instances (#2201)
+- the dict(d) shallow copy constructor (#2200)
+- truthiness of the tagged dynamic value (#2199)
+- materialize os.environ snapshots for copy, items and dict() (#1819) (#2198)
+- lower dataclasses.fields as the static Field records (#1819) (#2197)
+- dtype objects - np.int32 as a value, arr.dtype answering it (#2192)
+- str and print of island handles through the island-side str invoke (#2191)
+- fold inspect.isawaitable statically on the value type (#1819) (#2196)
+- lower threading.Timer as a delay-armed thread (#2195)
+- lower os.environ writes and setdefault through setenv (#2194)
+- lower posixpath.normcase as the fspath identity (#2189)
+- input_array - the duck-typed ndarray interop of layer 3 (#2190)
+- lower urllib.parse.urlparse with the uses_params split (#2186)
+- numpy idioms on island handles - operators, indexing, nested marshalling (#2160)
+- narrow generator-frame fields off the iterator cursor (issue #1925) (#2159)
+- compile-time execution of the set_name protocol (#2151)
+- the typed-HIR migration - typed construction through emit end to end (#2156)
+- the island component - production WIT, implementation, build and validation (#2152)
+- input and output introspection (#2146)
+- float64, int32 and bool tensors, multi-output models (#2144)
+- the ONNX Runtime inference lane - layer 1 MVP (#2139)
+- dot - the vector product and the matrix forms (#2138)
+- unique - the sorted unique values, bare form (#2137)
+- flatnonzero and count_nonzero - the index selection without the tuple (#2136)
+- split - the first composite return through the abi (#2135)
+- the module arithmetic aliases, and the divide promotion corrected (#2133)
+- tolist nests to the full rank (#2132)
+- stack - the new-axis join (#2131)
+- concatenate, vstack and hstack - the join family (#2130)
+- prod, take and pad - the reduction and indexing remainder (#2129)
+- expand_dims, squeeze, tile and repeat - the shape manipulation batch (#2128)
+- diag, trace, the triangle masks, flip and roll (#2127)
+- eye and identity - the diagonal constructors (#2126)
+- the matmul vector forms - matrix @ vector is the idiom (#2125)
+- the scalar forms across the elementwise binaries (#2124)
+- fmod, fmax, fmin and heaviside - the exact family remainder (#2123)
+- the where scalar forms - weak promotion end to end (#2122)
+- ldexp, nextafter, gcd and lcm - the misc exact remainder (#2121)
+- broadcast the elementwise pairs the numpy way (#2120)
+- the scalar exponent - x ** 2 is the idiom (#2119)
+- nan_to_num and the degree conversions - exact elementwise remainder (#2118)
+- the bitwise and power operator spellings - the mask idiom compiles (#2117)
+- the transcendental tier and the binary float family - exact where glibc is the oracle (#2116)
+- the bit-test and bit-operation elementwise batch - isnan/isinf/isfinite, copysign/signbit/reciprocal (#2115)
+- negative, positive, square, maximum, minimum - the exact batch (#2114)
+- cumsum and cumprod, exact in every dtype (#2113)
+- sort and argsort over the flat array (#2112)
+- where - the three-array elementwise selection (#2111)
+- the elementwise unary tier of the array-api surface (#2109)
+- the widget surface and the genUI renderer (issue #1865 slice 4) (#2106)
+- the line-diff screen model and immediate-mode lifecycle (#1865 slices 2+3) (#2101)
+- the public tui package, both-worlds over the _tui seam (#2100)
+- catalogue program units reachable only through dead guard branches (#2099)
+- iterate list[bool] in plain for and itertools.chain (#2097)
+- fence the inheritance static-dispatch wrong answer (#2078)
+- Path.open over the carried path (#2081)
+- usage= on the parser, metavar= on add_argument (#2082)
+- the open_connection connect is non-blocking (#2076)
+- input(prompt) writes the prompt and flushes before the read (#2073)
+- list, sorted, min and max take str and bytes iterables (#2049)
+- from_bytes + bytes of a tuple of int (#2048)
+- the kwargs-acceptance batch - write_text encoding, unlink missing_ok, sort keys, makedirs exist_ok, split maxsplit (#2044)
+- datetime tz surface, module comprehensions, variadic module tuples, with-urlopen breadth batch (#2043)
+- timedelta full ctor, with-lock, %-format breadth, isinstance tuples (#2042)
+- bind class-typed constant values in from-imports (#2041)
+- repr of list-of-models lowers as the elementwise repr join (#2038)
+- print and str of the datetime family lower as the isoformat spelling (#2036)
+- aware construction - datetime.UTC, now(tz), isoformat offsets (#2030)
+- module containers with nested constant tuples construct at init (#2021)
+- tuple literals beside variadic tuples coerce to the list representation (issue #2014) (#2016)
+- the variadic tuple type tuple[X, ...] in practice (issue #2007) (#2009)
+- lower the three-argument getattr through static resolution (#2002)
+- the --exclude drop list for fixture trees and test venvs (#1998)
+- execute imperative module statements at compile time (#1993)
+- concurrent.futures' thread pool as a both-worlds package (#1992)
+- fold module-scope user-function calls through the compile-time executor (#1989)
+- type constructor fields from same-module call returns (#1983)
+- fold computed enum members through the compile-time evaluator (#1987)
+- fold dataclass default expressions through the compile-time evaluator (#1986)
+- lower tomllib.load over the binary file object (#1985)
+- infer constructor-call constant containers at scan time (#1980)
+- infer constructor fields from module constants (#1970)
+- sqlite3.complete_statement over the amalgamation tokenizer (#1971)
+- re-export imported classes through the package export table (#1969)
+- the terminal seam - poll_key lowering and the terminal abstraction (#1967)
+- message-keyed recipe triggers and the R6/R7/R9 batch (#1863) (#1886)
+- the glob/fnmatch matching core, compile-native both worlds (#1918)
+- the mouse and bracketed-paste mode surface (#1945)
+- scrollback capture in a flat ring, xterm semantics (#1940)
+- the exclude/include/exclude_none filter keywords of typed_dumps (#1904)
+- lower os.rmdir and os.removedirs through rmdir(2) (#1929)
+- the clean-room compile-native VTxxx terminal emulation library (#1935)
+- pre-commit's semantic core, compile-native both worlds (#1902)
+- the ptylib port - posix pseudo-terminals with the full spawn contract (#1928)
+- the capability-flag probe fold — compile-time probe resolution (#1862) (#1880)
+- the difflib SequenceMatcher core, compile-native both worlds (#1923)
+- the compile-native ansible module harness, proven on python-less targets (#1910)
+- the unidecode transliteration core over compile-time data tables (#1921)
+- the configparser-shaped ini core, compile-native both worlds (#1919)
+- beets' library store core over the sqlite lane, byte-identical both worlds (#1916)
+- twine's upload core, compile-native both worlds (#1915)
+- the compile-native credential store for the publishing lane (#1913)
+- buku's bookmark store core over the sqlite lane, byte-identical both worlds (#1911)
+- the pwndbg-lane FFI seam over vendored capstone (#1908)
+- the static-site pipeline receipt, byte-identical both worlds (#1907)
+- the compile-native markdown renderer, byte-identical both worlds (#1906)
+- you-get's download core, compile-native both worlds (#1903)
+- the ahead-of-time jinja2 compiler prototype, three-way byte-identical (#1905)
+- the STT FFI seam over vendored whisper.cpp (#1900)
+- sherlock's core probe loop, compile-native both worlds (#1899)
+- scalar and scalar-list roots in typed_loads/typed_dumps (#1894)
+- hasattr over module objects folds statically (#1862) (#1885)
+- the pyscriptc-width adapter — unicode-width through the wasm2c pipeline (#1881) (#1887)
+- the pyscriptc-pty adapter — process management in a real pseudo-terminal (#1884)
+- the typed row veneer — db_query/db_query_one/db_execute (#1877)
+- the cascade partition is file-scoped and coverage shares it (#1866) (#1876)
+- the recipe depth — kinds, before/after pairs, JSON output (#1863) (#1874)
+- module-slot dependency transitivity — the cascade root binds (#1873)
+- strftime for date/datetime/time, utcnow (#1855)
+- the decorator fold widens to helper calls and factories (#1867)
+- the flat compat surface loads lazily — the minimal base (#1856)
+- the statically-applied class-decorator fold (#1854)
+- basicConfig lowers level and format onto one root configuration (#1850)
+- typed_loads/typed_dumps — the cpython-comptime packaging model (#1848)
+- class tokens in the executor's value domain (#1852)
+- the agent loop speaks the live-provider wire — the #1837 receipt (#1851)
+- compile-time unrolled for loops in class bodies (#1845)
+- streaming urlopen — incremental read/readline like CPython, SSE as userland parsing (#1841)
+- len of a compile-time-sized value folds in the constant algebra (#1846)
+- the JSON-RPC 2.0 protocol layer over newline-delimited stdio (#1843)
+- Field(alias=...) renames the wire key both directions (#1839)
+- bare Any erases to the tagged dynamic value (#1820) (#1827)
+- constant-folded if in a class body inlines the taken branch (#1828)
+- AfterValidator custom validators weave after the typed parse (#1840)
+- Path.parts reprs as the tuple CPython answers (#1832)
+- dataclasses.replace spells the constructor positionally (#1833)
+- the Logger level methods take format arguments (#1831)
+- iterate a homogeneous tuple-typed name (#1830)
+- class-body values read the class-locals the body bound earlier (#1825)
+- gather parks the awaiting frame on its child tasks (#1812) (#1822)
+- the materialize primitive — compile-time values as literal IR (#1817)
+- lower asyncio.timeout and timeout_at (#1813) (#1815)
+- deliver the cancellation inside the cancelled frame (#1750) (#1810)
+- module-level class-instance assignments interleave with the script entry (#1715) (#1809)
+- call instances through their __call__ method (#1808)
+- cancel the siblings at the failure completion, closing the TaskGroup discovery window (#1806)
+- erase the typeshed __aexit__ spellings onto the exit carrier, per parameter (#1807)
+- cross-unit asend/athrow/aclose through AsyncGenerator[Y, S] (#1804)
+- the TaskGroup body-exception composition (#1805)
+- cross-unit async generators through AsyncIterator[T] parameters (#1801)
+- cache and lru_cache lower as compiler-synthesized memoization (#1796)
+- implicit union aliases, Union[] tagged sums and the str-mixin enum (#1794)
+- except* splits exception groups, the last mechanism of #1750 (#1792)
+- root list-of-models typed parse and dumps (#1795)
+- the statement executor, phase 2 core (issue #1774) (#1793)
+- user exception classes construct as values (#1790)
+- TaskGroup failure aggregation, sibling cancel and the CancelledError parentage (#1789)
+- ExceptionGroup construction, str, the diamond catch and .exceptions (#1787)
+- sorted, min and max take a key held in a variable (#1785)
+- exception containers iterate, exceptions type class fields (#1786)
+- exception constructors as values, and the generalized raise (issue #1750 slice 1) (#1784)
+- the descriptor protocol dispatches under the Owner | None spelling (#1783)
+- dispatch instance attribute access to descriptor __get__ and __set__ (#1782)
+- the module fold, argparse and annotated metadata delegate to the evaluator (#1781)
+- the shared compile-time constant evaluator, phase 1 (#1775)
+- the wasi-sdk lane and wasm32-wasip2/3 component targets (#1772)
+- user-class instances as class-body runtime attributes (#1769)
+- TaskGroup as the structured-concurrency surface (#1767)
+- lower the asyncio.sleep result keyword (#1764)
+- aclose for async generators as the caller-side desugar (#1763)
+- asend for async generators + the .ps_send initialization fix (#1762)
+- full compile+run release smoke and the arm64 native-compile lane (#1758)
+- athrow on async generators, exact edge semantics (#1759)
+- ROUND status invariant, async generator methods, debugging docs (#1751)
+- lower compact separators (#1728)
+- async generators as the hybrid frame kind (#1747)
+- async with on asyncio.Lock and asyncio.Semaphore (#1740)
+- the PS_DEBUG_RT invariant layer (#1748)
+- async for over the user-class iterator protocol (#1738)
+- correctness and async wave (starred calls, sorted keys, type-object methods, async with, boolop fence, cls-value divergence) (#1736)
+- erase functools.wraps to the identity inside typed decorators (#1725)
+- bind module-level instances and annotated call results in one global slot (#1720)
+- fire __init_subclass__ at subclass creation (#1709) (#1719)
+- lower Path.parts as the anchor plus each name (#1716)
 
 ### Performance
-- the sequence repeat copies exponentially
-- the draw run writes colors and attrs in bulk slices
-- the scroll capture and blank paths write in bulk slices
-- the same-length splice skips the tail memmove
-- ascii lines convert the utf16 column in one width check
-- the single-file compile reads exactly that file
-- scan for marker imports without descending into expressions
-- construct hot IR nodes as direct dicts, skipping the typed round-trip
-- copy the dispatch tables into parser instance state
-- bulk row blanking and batched scroll dirty-tracking
-- bulk-scan printable runs in the ground state
-- fan the compat probe tables out over the cores
+- answer contained-suffix string scans from the memo (#2205)
+- build the module fold literal splice without the repr round trip (#2184)
+- index the fence cascade partition in one role-tracked pass (#2183)
+- hoist the stdin probe out of the module-closed recursion (#2178)
+- scan the utf-8 bytes of the feed instead of indexing the str (#2157)
+- intern constants through tables, not a pool scan (#2095)
+- emit a direct fill for the xs[a:b] = [v] * k splice shape (#2060)
+- the sequence repeat copies exponentially (#2058)
+- the draw run writes colors and attrs in bulk slices (#2054)
+- the scroll capture and blank paths write in bulk slices (#2052)
+- the same-length splice skips the tail memmove (#2051)
+- ascii lines convert the utf16 column in one width check (#2050)
+- the single-file compile reads exactly that file (#2047)
+- scan for marker imports without descending into expressions (#2029)
+- construct hot IR nodes as direct dicts, skipping the typed round-trip (#2027)
+- copy the dispatch tables into parser instance state (#1951)
+- bulk row blanking and batched scroll dirty-tracking (#1950)
+- bulk-scan printable runs in the ground state (#1948)
+- fan the compat probe tables out over the cores (#1882)
 
 ### Fixes
-- the bundle site-packages leads sys.path ahead of host entries
-- register inference-derived optionals under the canonical name
-- the sha-ni message-schedule ordering defect, found by the new parity probe
-- resolve --call through the unit prefix of the merged module
-- relocate module call assigns with temporary values into a synthetic init
-- mint the finally outcome-site outlines at their walks, not upfront
-- disable the x86 SHA-NI sha256 path until hardware can verify it
-- keep the dataclass fold to the scalar concrete spellings
-- run the threading stress suite in the TSan lane
-- drop the unused compile result in the def-after-use pin
-- pin the stdlib zip member timestamps off the build wallclock
-- extract empty directory records as directories
-- regenerate the kernel inventory for restlower/_tui.py
-- refuse global-after-use, the CPython SyntaxError
-- the xterm pending-wrap and charset semantics, pinned by a 64-case differential corpus
-- prime container-nested class fields cross-module
-- four slots and evict-smallest for the scan memos
-- closed container literals exempt the first-binding diversion
-- remove the carried-over LGPL/GPL files, rewrite control clean-room
-- an explicit import of a primed class rebinds idempotently
-- mangle parameter registers off the block-label namespace
-- prime the class shapes of imported field types cross-module
-- memoize the string scans behind iteration
-- the diversion hidden scan counts stores, not reads
-- build the payload record of a runtime-raised synthetic exception
-- the Field constraint slice validates under CPython too
-- module init ordering and relative-import leaf binding across packages
-- nested-model field defaults + the layer-4 agent loop receipt
-- a str field with a default parses its wire value
-- the unread typed-parse binding fences the constant verdict, not the scan order
-- move the cut-release placeholder guard to the tag stage
-- register the bare `x = yield v` target's frame local
-- iterate lists of synthetic annotation classes without a zero pre-bind
-- module containers of user-class objects bind through the optimistic scan
-- a sent value is consumed by exactly one resumption
-- dispatch do_HEAD handlers
-- name the rejected entry points when the bench finds nothing compilable
-- fence the asyncio.sleep result keyword instead of dropping it
-- write the terminal state when a resumable completes
-- resolve a module-class annotation before the class pass
-- rfile.read cursor + headers.get absent/empty distinction
-- key checker expression facts by exact span
+- pre-create AppData\Local in the hermetic windows home; split tool overrides backslash-safe (#2226)
+- the windows smoke environment spells windows throughout (#2224)
+- the smoke captures explain output and spells USERPROFILE windows-native (#2223)
+- survive a home-less process, and spell the smoke home per platform (#2222)
+- repair the mobile-symbol pin and let emit_lib collect off-macOS (#2218)
+- walk typed type records in the signature-class install (#2212)
+- hash typed records in leftover-dict positions through the serde (#2211)
+- compare class rows semantically in the merge (#2210)
+- keep the reflection family notes inside the lowered inspect module, and the release-audit test repairs (#2208)
+- seed __file__ in the per-module island namespace (#2206)
+- bind dataclasses.replace in the from-import spelling (#2187)
+- the lane-move provisioning fallout - clang driver, libcurl, -lm order, census pin (#2185)
+- repin the census and compat shards for the repair series, rewire the generator pin test (#2182)
+- the typevar tree walk descends into typed type records (#2181)
+- drop int() from the island-conversion fusion - bool and float sources broke at runtime (#2179)
+- the generic IR walks read typed nodes through the serializer - signal safepoint polls and try-env slot packing restored (#2177)
+- the _static_int unary-negative gate - constant negative exponents fold again (#2176)
+- the stub return-key mapping, the shim home, handler serde, island membership (#2175)
+- the remaining type-position dict gates - init-field inference, path constants, elementwise repr (#2173)
+- dep-ir-cache canonical comparisons; ndarray dot/argsort support rows (#2172)
+- the typevar walks read typed tuple-template fields (#2171)
+- keys/items/values on typed records - dict copies and splats read the dict-IR spelling (#2170)
+- handle params seed the borrow set on typed types (#2169)
+- the to_thread frame digest serializes typed types (#2168)
+- the json lane reads typed const defaults and codec types (#2167)
+- the kernel type accessors read typed records - typevar substitution, const folding, temp scans (#2166)
+- the sleep-result branch reads typed markers - asyncio.sleep(result=...) types again (#2165)
+- the frame-copy crossing reads typed types - generator callables segfaulted post-migration (#2164)
+- read marker keys through the typed-node extra channel - generator send values arrive again (#2163)
+- the executor accepts typed nodes - the dict gates silently killed compile-time execution (#2162)
+- process exit joins non-daemon threads, like CPython (#2061) (#2149)
+- the type-record heuristic excludes Stub - the thread shim carries params+ret but no kind (#2161)
+- repair the ruff redness of the hermes census merge (#2153)
+- the vendoring fetch, verified end to end (#2145)
+- shim the transcendentals to the system libm - the compiler-rt override undone (#2134)
+- fence the nonblocking-connect symbols; repair the master ruff redness (#2110)
+- compile the runtime with -ffp-contract=off so float arithmetic keeps the oracle's rounding (#2108)
+- the plain codec gates exempt the synthetic optional cells (#2107)
+- the int-timeout cast of urlopen emits int_to_float, not an empty op (#2105)
+- repair the master redness batch - the _tui rename fallout and stale expectations (#2103)
+- evaluate the self-reading handle rebind before the overwrite free (#2092)
+- marshal the handle return off the type mark, not the thunk name (#2090)
+- drop the single-dot segments of join operands (#2088)
+- scale the fd poller past the 64-row ceiling (#2069)
+- the bundle site-packages leads sys.path ahead of host entries (#2057)
+- register inference-derived optionals under the canonical name (#2034)
+- the sha-ni message-schedule ordering defect, found by the new parity probe (#2033)
+- resolve --call through the unit prefix of the merged module (#2024)
+- relocate module call assigns with temporary values into a synthetic init (#2023)
+- mint the finally outcome-site outlines at their walks, not upfront (#2006)
+- disable the x86 SHA-NI sha256 path until hardware can verify it (#2000)
+- keep the dataclass fold to the scalar concrete spellings (#1999)
+- run the threading stress suite in the TSan lane (#1994)
+- drop the unused compile result in the def-after-use pin (#1995)
+- pin the stdlib zip member timestamps off the build wallclock (#1981)
+- extract empty directory records as directories (#1976)
+- regenerate the kernel inventory for restlower/_tui.py (#1972)
+- refuse global-after-use, the CPython SyntaxError (#1959)
+- the xterm pending-wrap and charset semantics, pinned by a 64-case differential corpus (#1957)
+- prime container-nested class fields cross-module (#1949)
+- four slots and evict-smallest for the scan memos (#1953)
+- closed container literals exempt the first-binding diversion (#1939) (#1941)
+- remove the carried-over LGPL/GPL files, rewrite control clean-room (#1943)
+- an explicit import of a primed class rebinds idempotently (#1942) (#1944)
+- mangle parameter registers off the block-label namespace (#1930)
+- prime the class shapes of imported field types cross-module (#1932)
+- memoize the string scans behind iteration (#1938)
+- the diversion hidden scan counts stores, not reads (#1892) (#1924)
+- build the payload record of a runtime-raised synthetic exception (#1931)
+- the Field constraint slice validates under CPython too (#1893)
+- module init ordering and relative-import leaf binding across packages (#1891)
+- nested-model field defaults + the layer-4 agent loop receipt (#1844)
+- a str field with a default parses its wire value (#1842)
+- the unread typed-parse binding fences the constant verdict, not the scan order (#1670) (#1823)
+- move the cut-release placeholder guard to the tag stage (#1718) (#1821)
+- register the bare `x = yield v` target's frame local (#1802)
+- iterate lists of synthetic annotation classes without a zero pre-bind (#1799)
+- module containers of user-class objects bind through the optimistic scan (#1771)
+- a sent value is consumed by exactly one resumption (#1761)
+- dispatch do_HEAD handlers (#1723)
+- name the rejected entry points when the bench finds nothing compilable (#1743)
+- fence the asyncio.sleep result keyword instead of dropping it (#1741)
+- write the terminal state when a resumable completes (#1737) (#1739)
+- resolve a module-class annotation before the class pass (#1714)
+- rfile.read cursor + headers.get absent/empty distinction (#1713)
+- key checker expression facts by exact span (#1712)
 
 ### Internal
-- The application-receipt harness and schema land with the backend-core mixed-plane scenario (#1464, #1465); the assessment offload-boundary report reads real trees (#1485).
-- The ctfe consolidation program phases through the shared evaluator (#1775, #1781, #1793); recipes, explain and the fence census tooling grow around it.
-- The embedded-engine pilots, boxed-cost ledger, nightly/census regeneration infrastructure continue.
-
+- Internal changes: 39 areas (app-receipts, architecture, authorship, band, benchmarks, census, changelog, ci, class-attr, cli, compat, compat2, ctfe, data, diagnostics, e1, ecosystem, examples, ffi, imports, json, lane, llmclient, mise, model, packaging, pyscriptc-onnxruntime, reexports, release, scripting, skills, stdlib-bench, style, test, threads, tir, tui, vtlib, wasm). Summarize before publishing.
+- bench(hermes-census): the repeatable compile census of espetro/hermes-agent (#2155)
+- probe(onnxruntime): lean the macos build - skip unit tests and contrib ops (#2147)
+- probe(onnxruntime): the macos source-build lane of issue 2102 (#2143)
+- llmclient: the catalog-driven reference LLM client (#1898)
 
 ## [0.11.0] - 2026-12-11
 
@@ -1176,3 +1293,5 @@ Initial release.
 [0.8.0]: https://github.com/sigilco/pyscriptc/compare/v0.7.0...v0.8.0
 
 [0.11.0]: https://github.com/sigilco/pyscriptc/compare/v0.10.0...v0.11.0
+
+[0.12.0]: https://github.com/sigilco/pyscriptc/compare/v0.11.0...v0.12.0
