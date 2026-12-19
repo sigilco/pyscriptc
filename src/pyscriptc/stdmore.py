@@ -1862,8 +1862,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "textwrap": {},
     "platform": {},
     "calendar": {},
-    "zipfile": {
-    },
+    "zipfile": {},
     "tarfile": {},
 }
 
@@ -2264,7 +2263,29 @@ def member_callable(module: str, member: str) -> bool:
         "normalize",
     }:
         return True
-    if module == "os" and member in {"getcwd", "getpid", "fspath", "readlink", "access", "chmod", "kill", "killpg", "rename", "symlink", "replace", "remove", "unlink", "chdir", "mkdir", "rmdir", "removedirs", "utime", "close", "write", "system"}:
+    if module == "os" and member in {
+        "getcwd",
+        "getpid",
+        "fspath",
+        "readlink",
+        "access",
+        "chmod",
+        "kill",
+        "killpg",
+        "rename",
+        "symlink",
+        "replace",
+        "remove",
+        "unlink",
+        "chdir",
+        "mkdir",
+        "rmdir",
+        "removedirs",
+        "utime",
+        "close",
+        "write",
+        "system",
+    }:
         return True
     if module == "zipfile" and member in {"is_zipfile"}:
         return True
