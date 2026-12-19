@@ -9,6 +9,7 @@ doc = "the tar archive recognition"
 [[member]]
 name = "is_tarfile"
 kind = "function"
+emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_tarfile_is_tarfile"

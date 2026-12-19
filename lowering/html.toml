@@ -9,6 +9,7 @@ doc = "the html entity helpers"
 [[member]]
 name = "unescape"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_html_unescape"

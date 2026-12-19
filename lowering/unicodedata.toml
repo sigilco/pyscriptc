@@ -9,6 +9,7 @@ doc = "the Unicode character database lookups"
 [[member]]
 name = "bidirectional"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_bidirectional"
@@ -19,6 +20,7 @@ params = [
 [[member]]
 name = "category"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_category"
@@ -29,6 +31,7 @@ params = [
 [[member]]
 name = "combining"
 kind = "function"
+emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_unicode_combining"
@@ -39,6 +42,7 @@ params = [
 [[member]]
 name = "decimal"
 kind = "function"
+emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_unicode_decimal"
@@ -49,6 +53,7 @@ params = [
 [[member]]
 name = "decomposition"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_decomposition"
@@ -59,6 +64,7 @@ params = [
 [[member]]
 name = "digit"
 kind = "function"
+emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_unicode_digit"
@@ -69,6 +75,7 @@ params = [
 [[member]]
 name = "east_asian_width"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_east_asian_width"
@@ -79,6 +86,7 @@ params = [
 [[member]]
 name = "is_normalized"
 kind = "function"
+emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_unicode_is_normalized"
@@ -90,6 +98,7 @@ params = [
 [[member]]
 name = "lookup"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_lookup"
@@ -100,6 +109,7 @@ params = [
 [[member]]
 name = "mirrored"
 kind = "function"
+emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_unicode_mirrored"
@@ -110,6 +120,7 @@ params = [
 [[member]]
 name = "normalize"
 kind = "function"
+emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_unicode_normalize"
