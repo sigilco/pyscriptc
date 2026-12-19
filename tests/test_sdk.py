@@ -3,14 +3,13 @@ functions over the same driver the CLI spells, with the strictness keywords
 as the API-first surface."""
 
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
 from pyscriptc.sdk import audit, build, run, run_subprocess, verify
 
-NATIVE_SOURCE = '''\
+NATIVE_SOURCE = """\
 import json
 
 def main() -> None:
@@ -18,9 +17,9 @@ def main() -> None:
     print(json.dumps(doc))
 
 main()
-'''
+"""
 
-ISLAND_SOURCE = '''\
+ISLAND_SOURCE = """\
 import os
 
 def main() -> None:
@@ -28,7 +27,7 @@ def main() -> None:
         print(entry.name)
 
 main()
-'''
+"""
 
 
 @pytest.fixture()

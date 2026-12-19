@@ -30,8 +30,8 @@ from __future__ import annotations
 
 import contextlib
 import io
-import os
 import json
+import os
 import subprocess
 import sys
 from dataclasses import dataclass, field
@@ -50,7 +50,7 @@ class _FdCapture:
         self.out_text = ""
         self.err_text = ""
 
-    def __enter__(self) -> "_FdCapture":
+    def __enter__(self) -> _FdCapture:
         self._out_pipe = os.pipe()
         self._err_pipe = os.pipe()
         self._saved_out = os.dup(1)
@@ -85,9 +85,9 @@ class BuildResult:
     ok: bool
     outcome: str
     artifact: Path | None
-    report: "CompileReport"
-    notes: "list[Note]"
-    fences: "list[Diagnostic]"
+    report: CompileReport
+    notes: list[Note]
+    fences: list[Diagnostic]
     requires_libpython: bool
     stdout: str = ""
     stderr: str = ""
@@ -165,7 +165,7 @@ def _compile_once(
     return rc, out_buf.getvalue(), err_buf.getvalue()
 
 
-def _read_report(output: Path) -> "CompileReport":
+def _read_report(output: Path) -> CompileReport:
     report_path = Path(str(output) + ".report.json")
     if report_path.exists():
         return json.loads(report_path.read_text())  # type: ignore[no-any-return]
