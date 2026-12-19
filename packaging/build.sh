@@ -140,10 +140,19 @@ if [ "$os" = macos ]; then
   args+=(--macos-target-arch="$arch")
 fi
 if [ "$os" = windows ]; then
-  # Experimental artifact. Nuitka on Python 3.13+ rejects MinGW64 unless this
-  # switch is set. --assume-yes-for-downloads (above) fetches that toolchain.
-  # Emitted programs still need POSIX headers and are out of scope.
-  args+=(--mingw64 --experimental=force-mingw64)
+  if [ "$arch" = arm64 ]; then
+    # No aarch64-w64-mingw32 gcc exists in Nuitka's download channel or in
+    # MSYS2 proper (arm64 there means clangarm64): the arm64 onefile goes
+    # through the clang backend. Probe of issue #2294 — whether the runner
+    # image's LLVM provision accepts this is exactly what the rehearsal
+    # measures.
+    args+=(--clang)
+  else
+    # Experimental artifact. Nuitka on Python 3.13+ rejects MinGW64 unless this
+    # switch is set. --assume-yes-for-downloads (above) fetches that toolchain.
+    # Emitted programs still need POSIX headers and are out of scope.
+    args+=(--mingw64 --experimental=force-mingw64)
+  fi
 fi
 
 PYTHONPATH="$root/src${PYTHONPATH:+:$PYTHONPATH}" \
