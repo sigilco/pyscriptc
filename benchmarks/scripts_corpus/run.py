@@ -194,6 +194,7 @@ def run_binary(binary: Path, argv: list[str], cwd: Path) -> tuple[int, str, str]
     env["PYSC_CORPUS"] = "1"
     env["PYSC_CORPUS_NAME"] = "scripts-corpus"
     env.pop("PYSC_STRICT", None)
+    env.pop("PYSC_NO_DEPRECATION", None)
     completed = subprocess.run(
         [str(binary), *argv],
         capture_output=True,
