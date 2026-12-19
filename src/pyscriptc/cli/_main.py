@@ -319,6 +319,15 @@ def build_parser() -> argparse.ArgumentParser:
         "defaults to the PYSC_STRICT environment variable",
     )
     compile_parser.add_argument(
+        "--strict-modules",
+        default="",
+        metavar="NAMES",
+        help="comma-separated module names whose compile notes promote to errors while "
+        "everything else keeps the tiered default: the migration-funnel spelling - pin "
+        "strict on the modules already migrated, the rest rides the island loudly but "
+        "uncharged (issue #2233). Mutually exclusive with --strict",
+    )
+    compile_parser.add_argument(
         "--embed-python",
         choices=("host", "bundle", "auto"),
         default=None,
@@ -497,6 +506,12 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="promote compile notes to errors (see compile --strict)",
+    )
+    run_parser.add_argument(
+        "--strict-modules",
+        default="",
+        metavar="NAMES",
+        help="comma-separated module names whose notes promote to errors (see compile --strict-modules)",
     )
     run_parser.add_argument(
         "--embed-python",
@@ -819,6 +834,12 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="promote compile notes to errors (see compile --strict)",
+    )
+    build_parser.add_argument(
+        "--strict-modules",
+        default="",
+        metavar="NAMES",
+        help="comma-separated module names whose notes promote to errors (see compile --strict-modules)",
     )
     build_parser.add_argument(
         "--embed-python",
@@ -1851,13 +1872,42 @@ def _clang_or_none() -> str | None:
     return "clang" if shutil.which("clang") is not None else None
 
 
+def _note_module_names(span_file: str | None, source_path: Path) -> set[str]:
+    """The module names a note's span file answers to (issue #2233): the
+    file stem always, plus the dotted path under the compile root when the
+    file lives in the compile's own tree. A note with no file attribution
+    belongs to the module being compiled - the top-level units are the
+    compile root's."""
+    main_stem = source_path.stem if source_path.is_file() else source_path.resolve().name
+    if not span_file:
+        return {main_stem}
+    path = Path(span_file)
+    names = {path.stem}
+    root = source_path if source_path.is_dir() else source_path.parent
+    try:
+        relative = path.resolve().relative_to(root.resolve())
+        dotted = ".".join(relative.with_suffix("").parts)
+        if dotted:
+            names.add(dotted)
+            if source_path.is_dir():
+                names.add(f"{source_path.resolve().name}.{dotted}")
+    except ValueError:
+        pass
+    return names
+
+
 def _apply_env_defaults(args: argparse.Namespace) -> None:
     """Fill unset toolchain flags from PYSC_CC / PYSC_LINKER / PYSC_TARGET; explicit flags win."""
+    strict_modules_given: bool = bool(str(getattr(args, "strict_modules", "") or "").strip())
     if getattr(args, "strict", None) is None:
         # Issue #2231: PYSC_STRICT is the ambient spelling of --strict, the
         # PYTHONWARNINGS-shaped knob: one setting covers every compile in
-        # the environment, and an explicit --strict/--no-strict wins.
-        args.strict = tget(os.environ, "PYSC_STRICT", "") not in ("", "0", "false", "no")
+        # the environment, and an explicit --strict/--no-strict wins. An
+        # explicit --strict-modules wins the same way (issue #2233): the
+        # granular flag is the explicit choice, the ambient global yields.
+        args.strict = tget(os.environ, "PYSC_STRICT", "") not in ("", "0", "false", "no") and not strict_modules_given
+    if getattr(args, "strict", False) and strict_modules_given:
+        raise IRError("--strict and --strict-modules exclude each other: the first is global, the second granular")
     for attr, var in (("driver", "PYSC_CC"), ("linker", "PYSC_LINKER")):
         if getattr(args, attr) is None:
             value = os.environ.get(var) or None
@@ -2671,6 +2721,59 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             status = "fences"
             tset(state, "outcome", "fences")
             return 3
+        # Issue #2233's per-module strictness evaluates ahead of the emit
+        # branches, so the promotion bites identically for ir/mir/bin
+        # outputs. The report block below reuses these values.
+        strict_modules: set[str] = {
+            name.strip() for name in str(getattr(args, "strict_modules", "") or "").split(",") if name.strip()
+        }
+        offending: list[dict[str, Any]] = []
+        if strict_modules:
+            from pyscriptc.audit import compile_notes as _compile_notes
+
+            pre_notes = _compile_notes(
+                [*(tget(module, "islandFences") or []), *(tget(module, "fences") or [])], fallback_map
+            )
+            offending = [
+                note
+                for note in pre_notes
+                if tget(note, "plane") == "island"
+                and strict_modules & _note_module_names(tget(tget(note, "span") or {}, "file"), source_path)
+            ]
+        if offending:
+            # The refusal report is the strict compile's shape (issue
+            # #2233): outcome fences, the notes naming what islanded in the
+            # strict modules, the strict module list itself. Emission never
+            # happens, exactly as under --strict.
+            report_path = _output_path(args, source_path, ".report.json")
+            report_path.parent.mkdir(parents=True, exist_ok=True)
+            refusal_report: dict[str, Any] = {
+                "target": str(source_path),
+                "outcome": "fences",
+                "planeMap": fallback_map,
+                "notes": pre_notes,
+                "strictModules": sorted(strict_modules),
+            }
+            try:
+                _write_text(report_path, json.dumps(refusal_report, indent=2) + "\n")
+            except OSError:
+                pass
+            for note in offending:
+                span = tget(note, "span") or {}
+                location = f"{tget(span, 'file') or source_path}:{tget(span, 'line') or 1}"
+                code = tget(note, "code") or str(tget(note, "kind") or "note")
+                unit = tget(note, "unit")
+                message = str(tget(note, "message") or "")
+                if unit and str(unit) not in message:
+                    message = f"{unit}: {message}" if message else str(unit)
+                print(f"{location}: {code}: {message} (strict module, compile-audit/1)", file=sys.stderr)
+            print(
+                f"pyscriptc: {len(offending)} note(s) promote to errors under --strict-modules; "
+                f"the rest of the audit is in {report_path.name}",
+                file=sys.stderr,
+            )
+            tset(state, "outcome", "fences")
+            return 3
         if args.emit == "ir":
             print(ir_path)
             return 0
@@ -2720,6 +2823,12 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         ]
         audit_note_list: list[dict[str, Any]] = compile_notes(audit_fences, fallback_map)
         tset(report_data, "notes", audit_note_list)
+        # The strict-modules surface resolved ahead of the emit branches;
+        # the report carries it so the audit records the promotion.
+        if strict_modules:
+            tset(report_data, "strictModules", sorted(strict_modules))
+            if offending:
+                tset(report_data, "outcome", "fences")
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(report_path, json.dumps(report_data, indent=2) + "\n")

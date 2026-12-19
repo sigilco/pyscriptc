@@ -106,3 +106,25 @@ def test_pysc_strict_env_promotes_notes_to_errors(tmp_path: Path) -> None:
         env=env,
     )
     assert comp2.returncode == 0, comp2.stderr
+
+
+def test_strict_modules_promotes_only_the_named_module(tmp_path: Path) -> None:
+    # Issue #2233: the migration-funnel spelling. The eval caller islands;
+    # naming the compile's own module refuses, naming any other compiles.
+    comp = _compile(tmp_path, "stricted_mod", "--strict-modules", "stricted_mod")
+    assert comp.returncode == 3
+    assert "strict module" in comp.stderr
+    report = json.loads((tmp_path / "stricted_mod.report.json").read_text(encoding="utf-8"))
+    assert report["outcome"] == "fences"
+    assert report["strictModules"] == ["stricted_mod"]
+
+    comp2 = _compile(tmp_path, "tiered_mod", "--strict-modules", "some_other_module")
+    assert comp2.returncode == 0, comp2.stderr
+    ir = json.loads((tmp_path / "tiered_mod").read_text(encoding="utf-8"))
+    assert ir["fallback"]["functions"]["helper"] == "island"
+
+
+def test_strict_and_strict_modules_exclude_each_other(tmp_path: Path) -> None:
+    comp = _compile(tmp_path, "both", "--strict", "--strict-modules", "both")
+    assert comp.returncode != 0
+    assert "exclude each other" in comp.stderr
