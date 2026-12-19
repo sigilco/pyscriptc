@@ -160,3 +160,43 @@ def _os_dup2(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         if _node_type_kind(arg) != "int":
             lo.fail(node, "PS1003", f"os.dup2 {what} is int")
     return lo._abi_call("os", "dup2", [fd, fd2], _t_leaf("int"), "ps_os_dup2", span)
+
+
+def _split(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    """`posixpath.split(path)` as the (head, tail) tuple (issue #2267).
+
+    CPython defines dirname/basename as split()[0]/split()[1], so the two
+    scalar runtime calls answer the halves exactly; the tuple materializes
+    in the lowering, matching the math.modf shape.
+    """
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", "posixpath.split expects 1 argument(s)")
+    arg = lo._expr(node.args[0])
+    if _node_type_kind(arg) != "str":
+        lo.fail(node, "PS1003", "posixpath.split path is str")
+    head = lo._abi_call("posixpath", "split.first", [arg], _t_leaf("str"), "ps_path_dir", span)
+    tail = lo._abi_call("posixpath", "split.second", [arg], _t_leaf("str"), "ps_path_base", span)
+    return lo._materialize_tuple([head, tail], span, node)
+
+
+def _split_family(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
+    """`posixpath.splitext`/`splitdrive`: the runtime answers each half as
+    a scalar (issue #2267), the tuple materializes in the lowering."""
+    lo._reject_keywords(node)
+    if len(node.args) != 1:
+        lo.fail(node, "PS2003", f"posixpath.{attr} expects 1 argument(s)")
+    arg = lo._expr(node.args[0])
+    if _node_type_kind(arg) != "str":
+        lo.fail(node, "PS1003", f"posixpath.{attr} path is str")
+    first = lo._abi_call("posixpath", f"{attr}.first", [arg], _t_leaf("str"), f"ps_path_{attr}_first", span)
+    second = lo._abi_call("posixpath", f"{attr}.second", [arg], _t_leaf("str"), f"ps_path_{attr}_second", span)
+    return lo._materialize_tuple([first, second], span, node)
+
+
+def _splitext(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    return _split_family(lo, node, span, "splitext")
+
+
+def _splitdrive(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
+    return _split_family(lo, node, span, "splitdrive")
