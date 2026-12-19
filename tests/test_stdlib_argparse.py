@@ -83,7 +83,7 @@ def test_argparse_default_prog_is_the_source_basename(tmp_path: Path) -> None:
             "import argparse",
             "",
             "parser: argparse.ArgumentParser = argparse.ArgumentParser()",
-            "parser.add_argument('--foo', required=True, choices=['a', 'b'])",
+            "parser.add_argument('--foo', required=True, type=bool)",
             "a = parser.parse_args()",
             "print(a.foo)",
         ],
@@ -441,8 +441,15 @@ def test_argparse_keeps_the_closed_surface() -> None:
         "parser: argparse.ArgumentParser = argparse.ArgumentParser()\n"
         "parser.add_argument('--unit', choices=('a', 'b'))\n"
     )
+    assert not mod["fences"], "choices lowers: a constant tuple of str over a str store"
+
+    mod = lower_source(
+        "import argparse\n"
+        "parser: argparse.ArgumentParser = argparse.ArgumentParser()\n"
+        "parser.add_argument('--num', type=int, choices=(1, 2))\n"
+    )
     assert mod["fences"]
-    assert "argparse.add_argument keyword choices is not lowered" in mod["fences"][0]["message"]
+    assert "choices" in mod["fences"][0]["message"]
     assert mod["fences"][0]["code"] == "PS2003"
 
     mod = lower_source(
@@ -579,12 +586,10 @@ def test_peek_namespace_fields_skips_non_add_argument_calls() -> None:
 @pytest.mark.parametrize(
     "kwarg",
     [
-        "metavar='N'",
         "type=bool",
         "type=check",
         "nargs='A...'",
         "default=open('x')",
-        "choices=['a']",
     ],
 )
 def test_peek_namespace_fields_fences_unknown_keywords(kwarg: str) -> None:
@@ -1191,3 +1196,65 @@ def test_peek_namespace_fields_dedupes_a_shared_dest() -> None:
     )
     assert fields is not None
     assert [(f["name"], f["type"]["kind"]) for f in fields] == [("cmd", "str"), ("x", "int")]
+
+
+def _run_both_full(
+    tmp_path: Path, path: Path, argv: list[str]
+) -> tuple[subprocess.CompletedProcess, subprocess.CompletedProcess]:
+    """The compiled binary and the CPython oracle with the same argv, returncode and stderr included."""
+    binary = tmp_path / path.stem
+    got = run_cli("compile", str(path), "--emit", "bin", "-o", str(binary))
+    assert got.returncode == 0, got.stderr
+    native = subprocess.run([str(binary), *argv], capture_output=True, text=True, timeout=60)
+    oracle = subprocess.run([sys.executable, str(path), *argv], capture_output=True, text=True, timeout=60)
+    return native, oracle
+
+
+def _choices_script(tmp_path: Path) -> Path:
+    return _script(
+        tmp_path,
+        "choices_case.py",
+        [
+            "import argparse",
+            "",
+            "parser: argparse.ArgumentParser = argparse.ArgumentParser(prog='choices_case')",
+            "parser.add_argument('value', type=float)",
+            "parser.add_argument('--unit', choices=('km', 'mi', 'ft'), default='km')",
+            "args = parser.parse_args()",
+            "print(f'{args.value:.1f} {args.unit}')",
+        ],
+    )
+
+
+def test_argparse_choices_valid_value_byte_exact(tmp_path: Path) -> None:
+    path = _choices_script(tmp_path)
+    native, oracle = _run_both_full(tmp_path, path, ["100", "--unit", "mi"])
+    assert native.returncode == oracle.returncode == 0
+    assert native.stdout == oracle.stdout
+    assert native.stderr == oracle.stderr
+
+
+def test_argparse_choices_invalid_value_byte_exact(tmp_path: Path) -> None:
+    """The invalid-choice error: usage with the {km,mi,ft} spelling, exit 2."""
+    path = _choices_script(tmp_path)
+    native, oracle = _run_both_full(tmp_path, path, ["100", "--unit", "xx"])
+    assert native.returncode == oracle.returncode == 2
+    assert native.stderr == oracle.stderr
+    assert native.stdout == oracle.stdout
+    assert "invalid choice" in native.stderr
+
+
+def test_argparse_choices_help_byte_exact(tmp_path: Path) -> None:
+    path = _choices_script(tmp_path)
+    native, oracle = _run_both_full(tmp_path, path, ["--help"])
+    assert native.returncode == oracle.returncode == 0
+    assert native.stdout == oracle.stdout
+    assert "{km,mi,ft}" in native.stdout
+
+
+def test_argparse_choices_default_passes_unvalidated_path(tmp_path: Path) -> None:
+    """An absent option keeps its default; the parse succeeds either way."""
+    path = _choices_script(tmp_path)
+    native, oracle = _run_both_full(tmp_path, path, ["100"])
+    assert native.returncode == oracle.returncode == 0
+    assert native.stdout == oracle.stdout

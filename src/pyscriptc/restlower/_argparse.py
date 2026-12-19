@@ -23,7 +23,8 @@ subcommand action is a positional of nargs PARSER, ordered among the positional
 specs of its parser by registration.
 
 The keyword set is the closed one scripts use: `dest`, `action`, `const`,
-`default`, `type`, `required`, `nargs` and `help`. `type` accepts `int`, `float`
+`default`, `type`, `required`, `nargs`, `metavar` and `help`, plus `choices`
+as a constant tuple of str for a store-typed-str argument. `type` accepts `int`, `float`
 and `str`. `add_subparsers` takes `dest`, `required`, `title`, `description`,
 `metavar`, `help` and `parser_class=argparse.ArgumentParser`; `add_parser` takes
 `help`, `aliases`, `description` and `epilog`.
@@ -58,6 +59,37 @@ _KIND_BOOL = 2
 _KIND_FLOAT = 3
 
 _ACTIONS = {"store", "store_true", "store_false", "store_const"}
+
+
+def _choose_from_spelling(choices: list[str]) -> str:
+    """The `(choose from ...)` payload in the host's own spelling.
+
+    CPython changed the invalid-choice message across versions (bare values
+    on 3.12, repr-quoted on 3.13+), so the compile probes the host argparse
+    with the choices themselves instead of guessing a version boundary.
+    """
+    import argparse as _c_argparse
+    import contextlib
+    import io
+
+    probe = _c_argparse.ArgumentParser(prog="probe")
+    probe.add_argument("--probe", choices=tuple(choices))
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        try:
+            probe.parse_args(["--probe", "\x00never-a-choice"])
+        except SystemExit:
+            pass
+    text = err.getvalue()
+    marker = "(choose from "
+    at = text.find(marker)
+    if at >= 0:
+        end = text.find(")", at)
+        if end > at:
+            return text[at + len(marker) : end]
+    return ", ".join(choices)
+
+
 _SUBS_KEYWORDS = {"dest", "required", "title", "description", "metavar", "help", "parser_class"}
 _PARSER_KEYWORDS = {"help", "aliases", "description", "epilog"}
 
@@ -281,7 +313,7 @@ def peek_namespace_fields(lo: Any, body: list[ast.stmt]) -> list[dict[str, Any]]
             elif name == "default":
                 if not isinstance(keyword.value, ast.Constant):
                     return None
-            elif name in {"const", "required", "help"}:
+            elif name in {"const", "required", "help", "choices", "metavar"}:
                 pass
             else:
                 return None
@@ -651,6 +683,7 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
     raw_const: Any = None
     has_default = False
     has_const = False
+    choices: list[str] = []
 
     for keyword in node.keywords:
         name = keyword.arg
@@ -722,6 +755,16 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
             if text is None:
                 lo.fail(node, "PS2003", "argparse metavar is a str constant")
             metavar = text
+        elif name == "choices":
+            folded = _folded_constant(lo, keyword.value)
+            if not isinstance(folded, (ast.Tuple, ast.List)):
+                lo.fail(node, "PS2003", "argparse choices is a constant tuple or list")
+            for elt in folded.elts:
+                if not isinstance(elt, ast.Constant) or not isinstance(elt.value, str):
+                    lo.fail(node, "PS2003", "argparse choices entries are str constants")
+                if "|" in elt.value or "\x1e" in elt.value or "'" in elt.value:
+                    lo.fail(node, "PS2003", "argparse choices entries spell no pipe, quote or control bytes")
+            choices = [str(elt.value) for elt in folded.elts]
         else:
             lo.fail(node, "PS2003", f"argparse.add_argument keyword {name} is not lowered")
 
@@ -797,9 +840,31 @@ def _add_argument(lo: Any, node: ast.Call, span: dict[str, Any], receiver: dict[
         "metavar": metavar,
         "nargs": nargs,
         "raw_const": raw_const,
+        "choices": choices,
     }
     slot = state.add(dest, {"name": dest, "type": field_type}, kind, arg_meta, _receiver_group(lo, node))
-    spec = "|".join([dest, action, const, default, ",".join(flags), req_str, str(slot), nargs, metavar or ""])
+    if choices:
+        if type_name != "str":
+            lo.fail(node, "PS2003", "argparse choices takes the str type")
+        if action != "store":
+            lo.fail(node, "PS2003", "argparse choices takes the store action")
+        if nargs:
+            lo.fail(node, "PS2003", "argparse choices with nargs is not lowered")
+    spec = "|".join(
+        [
+            dest,
+            action,
+            const,
+            default,
+            ",".join(flags),
+            req_str,
+            str(slot),
+            nargs,
+            metavar or "",
+            "\x1e".join(choices),
+            _choose_from_spelling(choices) if choices else "",
+        ]
+    )
     if type_name == "Path":
         state.path_dests.add(dest)
     tset(tacc(lo.classes, "Namespace"), "fields", list(state.fields))
@@ -1016,6 +1081,8 @@ def _replay(hp: Any, args: list[dict[str, Any]]) -> None:
             tset(kwargs, "help", tacc(arg, "help"))
         if tacc(arg, "nargs"):
             tset(kwargs, "nargs", _probe_nargs(tacc(arg, "nargs")))
+        if tacc(arg, "choices"):
+            tset(kwargs, "choices", list(tacc(arg, "choices")))
         if tacc(arg, "nargs") == "?" and not tacc(arg, "is_positional"):
             tset(kwargs, "const", tacc(arg, "raw_const"))
         if tacc(arg, "is_positional"):
