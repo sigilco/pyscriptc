@@ -4,7 +4,7 @@
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
     "coverage": "pyscriptc coverage over benchmarks/compat/top100/src",
-    "score": "nightly/visible-score.json"
+    "score": ""
   },
   "channel": {
     "released": "0.12.0",
