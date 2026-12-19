@@ -1,0 +1,17 @@
+# The zipfile lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "zipfile"
+runtime = "ps_osmore.c"
+doc = "the zip archive recognition"
+
+[[member]]
+name = "is_zipfile"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_zipfile_is_zipfile"
+params = [
+  { name = "name", type = "str", required = true }
+]
