@@ -98,7 +98,17 @@ static void ps_rand_seed_auto_locked(void) {
     uint64_t x = (uint64_t)time(NULL);
     uint32_t key[2];
     x = x * 0x9e3779b97f4a7c15ULL + 0x165667b19e3779f9ULL;
+    /* The sub-second noise source is entropy, not a time read the program
+       observes: WASI's musl has no clock(3), so the mix reads the same
+       monotonic clock ps_time already links there (issue #2286). */
+#if defined(__wasi__)
+    struct timespec noise;
+    if (clock_gettime(CLOCK_MONOTONIC, &noise) == 0) {
+        x ^= (uint64_t)noise.tv_sec * 1000000000ULL + (uint64_t)noise.tv_nsec;
+    }
+#else
     x ^= (uint64_t)clock() << 32 | (uint64_t)clock();
+#endif
     x ^= (uint64_t)(uintptr_t)&mt[0];
     key[0] = (uint32_t)(x & 0xffffffffU);
     key[1] = (uint32_t)(x >> 32);
