@@ -152,8 +152,19 @@ def validate_module(path: Path, errors: list[str]) -> None:
         # The wiring gates: the row must be reachable end to end. These
         # read the handwritten wiring as text; when generation lands the
         # same assertions hold of the generated sections.
-        if f'("{name}", "{mname}")' not in restlower_text:
-            _fail(errors, at, "no dispatch row in restlower/__init__.py (the forgotten-wiring gate)")
+        # Wiring is either a dispatch row in the restlower registry (the
+        # generated-handler path) or a fixed-sig entry the `_fixed_call`
+        # lane consumes - both end at the same ABI call, and the migration
+        # wave moves a module from the second shape to the first.
+        fixed_wired = (
+            re.search(rf'"{re.escape(str(mname))}":\s*sig\(', stdmore_text) is not None and f'"{name}"' in stdmore_text
+        )
+        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired:
+            _fail(
+                errors,
+                at,
+                "no dispatch row in restlower/__init__.py or fixed-sig entry in stdmore.py (the forgotten-wiring gate)",
+            )
         if f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text:
             _fail(errors, at, "no member_callable clause in stdmore.py")
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)

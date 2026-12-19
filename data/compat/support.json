@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+  "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -416,8 +416,9 @@
       "label": "`posixpath`",
       "status": "🟡",
       "count": 1,
-      "missing": "ismount, lexists",
+      "missing": "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },

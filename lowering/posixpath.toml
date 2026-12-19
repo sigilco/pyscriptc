@@ -1,0 +1,177 @@
+# The posixpath lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "posixpath"
+runtime = "ps_path.c"
+doc = "the posix flavor of path manipulation - the way CPython's posixpath does it"
+
+[[member]]
+name = "basename"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_base"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "dirname"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_dir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "normpath"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_norm"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "normcase"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_normcase"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "isabs"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_path_isabs"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "abspath"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_abs"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "exists"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_path_exists"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "isfile"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_path_isfile"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "isdir"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_path_isdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "expanduser"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_expanduser"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "expandvars"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_expandvars"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "realpath"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_path_realpath"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "getmtime"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_path_getmtime"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "getsize"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_path_getsize"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "getatime"
+kind = "function"
+class = "pure"
+returns = "float"
+symbol = "ps_path_getatime"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "islink"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_path_islink"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "ismount"
+kind = "unsupported"
+fence = { code = "PS2001", message = "posixpath.ismount is not in the lowered subset of posixpath" }
+
+[[member]]
+name = "lexists"
+kind = "unsupported"
+fence = { code = "PS2001", message = "posixpath.lexists is not in the lowered subset of posixpath" }

@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+  "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+    "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -803,9 +803,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "ismount, lexists"
+        "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -2965,7 +2966,7 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+      "commit": "a816c05fa5afdc89f1b1a2ce7907d3eb12b91402",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,
