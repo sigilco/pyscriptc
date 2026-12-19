@@ -418,6 +418,28 @@ def generate_probe_no_templated(modname: str, member: dict) -> tuple[str, str, s
     return (label, snippet, code)
 
 
+def _abi_line(modname: str, mname: str, args_text: str, returns: str, symbol: str) -> list[str]:
+    """The return line of a member body, wrapped the way ruff format
+    splits a call that outgrows the 120-column line: args on one indented
+    line first, one per line with the magic trailing comma past that."""
+    one = f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    if len(one) <= 120:
+        return [one]
+    inner = f'        "{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span'
+    if len(inner) <= 120:
+        return ["    return lo._abi_call(", inner, "    )"]
+    return [
+        "    return lo._abi_call(",
+        f'        "{modname}",',
+        f'        "{mname}",',
+        f"        [{args_text}],",
+        f'        {{"kind": "{returns}"}},',
+        f'        "{symbol}",',
+        "        span,",
+        "    )",
+    ]
+
+
 def _emit_positional_pure(modname: str, member: dict) -> str:
     """One positional-pure member body: reject keywords, count the args,
     lower each in place, constrain the kind, emit the ABI call. Carries the
@@ -444,9 +466,7 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
     returns = str(member["returns"])
     symbol = str(member["symbol"])
     args_text = ", ".join(args)
-    lines.append(
-        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
-    )
+    lines.extend(_abi_line(modname, mname, args_text, returns, symbol))
     return "\n".join(lines)
 
 
@@ -509,9 +529,7 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
     returns = str(member["returns"])
     symbol = str(member["symbol"])
     args_text = ", ".join(args)
-    lines.append(
-        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
-    )
+    lines.extend(_abi_line(modname, mname, args_text, returns, symbol))
     return "\n".join(lines)
 
 
@@ -588,23 +606,13 @@ def generate_module(path: Path) -> str:
     members = [m for m in rows.get("member", []) if generatable(m)]
     doc = str(module.get("doc", ""))
     header = f"GENERATED from lowering/{path.name} by scripts/gen_lowering.py - do not edit."
-    out = [
-        f'"""{header}\n\n{modname} call lowering: {doc}\n"""',
-        "",
-        "from __future__ import annotations",
-        "",
-        "import ast",
-        "from typing import Any",
-        "",
-        "from pyscriptc.tacc import tacc",
-        "",
-        "",
-    ]
+    body_members = "".join(emit_member(modname, member) for member in members)
     needs_const = any(
         param.get("const") or param.get("default") is not None
         for member in members
         for param in member.get("params", [])
     )
+    firstparty = []
     if needs_const:
         all_params = [param for member in members for param in member.get("params", [])]
         imports = []
@@ -619,9 +627,21 @@ def generate_module(path: Path) -> str:
             imports.append("_const_text")
         if not imports:
             imports = ["_const_int"]
-        tacc_index = out.index("from pyscriptc.tacc import tacc")
-        out[tacc_index] = "from pyscriptc.restlower._shared import " + ", ".join(sorted(imports))
-        out.insert(tacc_index + 1, "from pyscriptc.tacc import tacc")
+        firstparty.append("from pyscriptc.restlower._shared import " + ", ".join(sorted(imports)))
+    if "tacc(" in body_members:
+        firstparty.append("from pyscriptc.tacc import tacc")
+    out = [
+        f'"""{header}\n\n{modname} call lowering: {doc}\n"""',
+        "",
+        "from __future__ import annotations",
+        "",
+        "import ast",
+        "from typing import Any",
+        "",
+    ]
+    if firstparty:
+        out += sorted(firstparty) + [""]
+    out += [""]
     for member in members:
         out.append(emit_member(modname, member))
         out.append("")

@@ -1792,10 +1792,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
     },
     "time": {
-        "time": sig([], _F, "ps_time_time"),
-        "monotonic": sig([], _F, "ps_time_monotonic"),
-        "perf_counter": sig([], _F, "ps_time_perf_counter"),
-        "process_time": sig([], _F, "ps_time_process_time"),
         "strftime": sig([_S, _STM], _S, "ps_time_strftime"),
         "mktime": sig([_STM], _F, "ps_time_mktime"),
     },
@@ -1874,24 +1870,9 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
     "unicodedata": {
-        "category": sig([_S], _S, "ps_unicode_category"),
-        "combining": sig([_S], _I, "ps_unicode_combining"),
-        "normalize": sig([_S, _S], _S, "ps_unicode_normalize"),
-        "is_normalized": sig([_S, _S], _B, "ps_unicode_is_normalized"),
-        "bidirectional": sig([_S], _S, "ps_unicode_bidirectional"),
-        "east_asian_width": sig([_S], _S, "ps_unicode_east_asian_width"),
-        "mirrored": sig([_S], _I, "ps_unicode_mirrored"),
-        "decimal": sig([_S], _I, "ps_unicode_decimal"),
-        "digit": sig([_S], _I, "ps_unicode_digit"),
         "numeric": sig([_S], _F, "ps_unicode_numeric"),
-        "decomposition": sig([_S], _S, "ps_unicode_decomposition"),
-        "lookup": sig([_S], _S, "ps_unicode_lookup"),
     },
-    "tempfile": {
-        "gettempdir": sig([], _S, "ps_temp_getdir"),
-        "gettempprefix": sig([], _S, "ps_temp_prefix"),
-        "mkdtemp": sig([], _S, "ps_temp_mkdtemp"),
-    },
+    "tempfile": {},
     "shutil": {
         # `which` keeps its row for the call-table inventory (the probe
         # census counts it), but the _EARLY handler in restlower takes the
@@ -1899,18 +1880,13 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         # str this row would hand the fixed-call path.
         "get_terminal_size": sig([], t_class("TerminalSize"), "ps_shutil_get_terminal_size"),
     },
-    "textwrap": {
-        "dedent": sig([_S], _S, "ps_wrap_dedent"),
-        "indent": sig([_S, _S], _S, "ps_wrap_indent"),
-    },
+    "textwrap": {},
     "platform": {},
     "calendar": {},
     "zipfile": {
         "is_zipfile": sig([_S], _B, "ps_zipfile_is_zipfile"),
     },
-    "tarfile": {
-        "is_tarfile": sig([_S], _B, "ps_tarfile_is_tarfile"),
-    },
+    "tarfile": {},
 }
 
 # The archive opens. The mode is a str constant the runtime reads, so the
@@ -2287,6 +2263,28 @@ def member_callable(module: str, member: str) -> bool:
     if module == "calendar" and member in {"isleap", "leapdays", "weekday"}:
         return True
     if module == "platform" and member in {"machine", "platform", "python_version", "system"}:
+        return True
+    if module == "tarfile" and member in {"is_tarfile"}:
+        return True
+    if module == "tempfile" and member in {"gettempdir", "gettempprefix", "mkdtemp"}:
+        return True
+    if module == "textwrap" and member in {"dedent", "indent"}:
+        return True
+    if module == "time" and member in {"time", "monotonic", "perf_counter", "process_time"}:
+        return True
+    if module == "unicodedata" and member in {
+        "bidirectional",
+        "category",
+        "combining",
+        "decimal",
+        "decomposition",
+        "digit",
+        "east_asian_width",
+        "is_normalized",
+        "lookup",
+        "mirrored",
+        "normalize",
+    }:
         return True
     if module == "dataclasses" and member == "replace":
         return True
