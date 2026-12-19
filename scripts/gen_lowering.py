@@ -30,6 +30,18 @@ SUPPORT_DATA = ROOT / "scripts" / "support_data.toml"
 
 SCHEMA_VERSION = 1
 
+
+def _feature_registry() -> set[str]:
+    """The closed feature-name registry of lowering/features.toml. An empty
+    registry is a valid state: every requires/conflicts reference is then
+    unknown, which is exactly the drift the gate exists to catch."""
+    path = LOWERING / "features.toml"
+    if not path.exists():
+        return set()
+    rows = tomllib.loads(path.read_text())
+    return {str(name) for name in rows.get("feature", {})}
+
+
 _MEMBER_KEYS = {
     "name",
     "kind",
@@ -81,6 +93,7 @@ def validate_module(path: Path, errors: list[str]) -> None:
     stdmore_text = STDMORE.read_text()
     support_text = SUPPORT_DATA.read_text() if SUPPORT_DATA.exists() else ""
 
+    registry = _feature_registry()
     members = rows.get("member")
     if not isinstance(members, list) or not members:
         _fail(errors, where, "no [[member]] rows")
@@ -154,6 +167,24 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, pat, f"type {ptype!r} is not one of {sorted(_TYPES)} (or a list of them)")
             if param.get("required") and param.get("default") is not None:
                 _fail(errors, pat, "required and default exclude each other")
+
+        for relation in ("requires", "conflicts"):
+            entries = member.get(relation)
+            if entries is None:
+                continue
+            if not isinstance(entries, list) or any(not isinstance(e, str) for e in entries):
+                _fail(errors, at, f"{relation} is a list of feature names")
+                continue
+            unknown = [e for e in entries if e not in registry]
+            if unknown:
+                _fail(
+                    errors,
+                    at,
+                    (
+                        f"{relation} names unregistered features {sorted(unknown)}"
+                        " - lowering/features.toml is the closed registry"
+                    ),
+                )
 
         # The wiring gates: the row must be reachable end to end. These
         # read the handwritten wiring as text; when generation lands the
@@ -452,7 +483,7 @@ def main(argv: list[str]) -> int:
         return 2
     rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
     errors: list[str] = []
-    rows_files = sorted(rows_dir.glob("*.toml"))
+    rows_files = [p for p in sorted(rows_dir.glob("*.toml")) if p.name != "features.toml"]
     if not rows_files:
         errors.append("lowering/: no row files")
     for path in rows_files:

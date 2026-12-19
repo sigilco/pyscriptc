@@ -1,0 +1,11 @@
+# The closed registry of lowering-feature names (issue #2232, spec section 6).
+#
+# A row's `requires`/`conflicts` entries must name features registered here.
+# The registry starts empty on purpose: a feature enters when the first real
+# row demands it, never speculatively - the same discipline as the template
+# vocabulary. Each entry carries the one-line rationale of the capability it
+# names, so the graph query "what unlocks what" answers in prose.
+schema = 1
+
+# [feature.dynval-truthiness]
+# doc = "..."
