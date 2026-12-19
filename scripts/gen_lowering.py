@@ -184,14 +184,76 @@ def _emit_positional_pure(modname: str, member: dict) -> str:
     return "\n".join(lines)
 
 
+def _emit_placed_pure(modname: str, member: dict) -> str:
+    """The placed shape: `_place_nodes` binds positional and keyword
+    spellings into the declared slots, then each slot is constrained per
+    the row - a const param folds or defaults, a required param fences
+    with the row's declared message when missing."""
+    mname = str(member["name"])
+    params = list(member.get("params", []))
+    names = ", ".join(f'"{p["name"]}"' for p in params)
+    lines = [f"def _lower_{mname}(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:"]
+    lines.append(f"    slots = lo._place_nodes(node, [{names}])")
+    args = []
+    missing_fence = member.get("fence") or {}
+    for index, param in enumerate(params):
+        ptype = param["type"]
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        var = f"arg{index}"
+        if param.get("const") and param.get("default") is not None:
+            lines.append(f"    if slots[{index}] is None:")
+            lines.append(f"        {var} = _const_int({param['default']}, span)")
+            lines.append("    else:")
+            lines.append(f"        {var} = lo._expr(slots[{index}])")
+            lines.append(
+                f'        if not (tacc({var}, "kind") == "const" and tacc(tacc({var}, "type"), "kind") == "int"):'
+            )
+            lines.append(f'            lo.fail(node, "PS1003", "{modname}.{mname} count is a constant int")')
+        else:
+            if param.get("required"):
+                message = str(missing_fence.get("message", f"{modname}.{mname} expects an argument"))
+                lines.append(f"    if slots[{index}] is None:")
+                lines.append(f'        lo.fail(node, "PS2003", "{message}")')
+            lines.append(f"    {var} = lo._expr(slots[{index}])")
+            if len(arms) == 1:
+                lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
+            else:
+                joined = ", ".join(f'"{arm}"' for arm in arms)
+                lines.append(f'    if tacc(tacc({var}, "type"), "kind") not in {{{joined}}}:')
+            lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} argument is {arms[0]}")')
+        args.append(var)
+    returns = str(member["returns"])
+    symbol = str(member["symbol"])
+    args_text = ", ".join(args)
+    lines.append(
+        f'    return lo._abi_call("{modname}", "{mname}", [{args_text}], {{"kind": "{returns}"}}, "{symbol}", span)'
+    )
+    return "\n".join(lines)
+
+
 def generatable(member: dict) -> bool:
-    """The positional-pure shape is the first template; the const/default
-    shape (secrets) and everything else waits for its own demonstrated
-    repetition, per the spec's vocabulary discipline."""
+    """Two templates so far, each demonstrated by the pilot modules: the
+    positional-pure shape (binascii) and the placed shape with const or
+    required single params (secrets). Anything else stays handwritten
+    until its own repetition demonstrates the template."""
     if member.get("kind") != "function" or member.get("class") != "pure":
         return False
     params = list(member.get("params", []))
-    return all(not param.get("const") and param.get("default") is None for param in params)
+    positional = all(not param.get("const") and param.get("default") is None for param in params)
+    placed = all(
+        (param.get("const") and param.get("default") is not None) or (param.get("required") and not param.get("const"))
+        for param in params
+    )
+    return positional or placed
+
+
+def emit_member(modname: str, member: dict) -> str:
+    params = list(member.get("params", []))
+    if any(param.get("const") for param in params):
+        return _emit_placed_pure(modname, member)
+    if any(param.get("required") for param in params) and len(params) == 1:
+        return _emit_placed_pure(modname, member)
+    return _emit_positional_pure(modname, member)
 
 
 def generate_module(path: Path) -> str:
@@ -217,8 +279,14 @@ def generate_module(path: Path) -> str:
         "",
         "",
     ]
+    needs_const = any(
+        param.get("const") for member in members for param in member.get("params", [])
+    )
+    if needs_const:
+        out[-2] = "from pyscriptc.restlower._shared import _const_int"
+        out.insert(-1, "")
     for member in members:
-        out.append(_emit_positional_pure(modname, member))
+        out.append(emit_member(modname, member))
         out.append("")
         out.append("")
     out.append(f"def _{modname}_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:")

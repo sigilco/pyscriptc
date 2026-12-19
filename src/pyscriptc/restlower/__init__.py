@@ -90,7 +90,7 @@ from pyscriptc.restlower._pathlib import _buffer, _one
 from pyscriptc.restlower._popen import _popen_new
 from pyscriptc.restlower._queue import _queue_call, _queue_method
 from pyscriptc.restlower._random import _random_call
-from pyscriptc.restlower._secrets import _secrets_call
+from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._selectors import _selector_method, _selectors_call
 from pyscriptc.restlower._shlex import _shlex_call
 from pyscriptc.restlower._signal import _signal_call
