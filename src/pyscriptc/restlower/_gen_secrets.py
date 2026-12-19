@@ -8,8 +8,8 @@ from __future__ import annotations
 import ast
 from typing import Any
 
-from pyscriptc.tacc import tacc
 from pyscriptc.restlower._shared import _const_int
+from pyscriptc.tacc import tacc
 
 
 def _lower_token_hex(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:

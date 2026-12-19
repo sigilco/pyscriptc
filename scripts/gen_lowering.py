@@ -283,8 +283,9 @@ def generate_module(path: Path) -> str:
         param.get("const") for member in members for param in member.get("params", [])
     )
     if needs_const:
-        out[-2] = "from pyscriptc.restlower._shared import _const_int"
-        out.insert(-1, "")
+        tacc_index = out.index("from pyscriptc.tacc import tacc")
+        out[tacc_index] = "from pyscriptc.restlower._shared import _const_int"
+        out.insert(tacc_index + 1, "from pyscriptc.tacc import tacc")
     for member in members:
         out.append(emit_member(modname, member))
         out.append("")
