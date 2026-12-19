@@ -226,6 +226,14 @@ def run(
     cache: bool = True,
     extra: list[str] | None = None,
 ) -> RunResult:
+    """Compile and execute in one call - the fast-loop spelling.
+
+    The build field is a posture record (ok/returncode), not the report:
+    run compiles into the content-addressed cache, where the report sidecar
+    is an implementation detail. Integrators who inspect notes and fences
+    call build() first - the cargo separation, run for the loop and build
+    for the audit.
+    """
     """Compile and execute, the fast loop as one call. The run command's own
     content-hash cache serves repeat invocations unless cache=False."""
     src = Path(source)
