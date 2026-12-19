@@ -84,7 +84,9 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # migration's kernel machinery, reviewed as one further module.
     # restlower/_inspect.py (#2196) is the inspect.isawaitable static fold:
     # lowering machinery, reviewed as one further module.
-    assert len(payload["modules"]) <= 126  # the compat layer added _runtime_model and its annotations
+    assert (
+        len(payload["modules"]) <= 130
+    )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
 def test_compile_source_refuses_unsupported_wasi_surface() -> None:
@@ -122,7 +124,7 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     metadata = builder.build(repo, archive)
     # audit.py (#2231) joins the kernel: the audit stream is compile
     # semantics, so the browser lane emits the same notes the CLI does.
-    assert metadata["entries"] < 141
+    assert metadata["entries"] < 145
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")

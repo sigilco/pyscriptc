@@ -2,8 +2,9 @@
   "label": "`zipfile`",
   "status": "🟡",
   "count": 1,
-  "missing": "ZipFile",
+  "missing": "ZipFile, zipfile.is_zipfile name of wrong type",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }
