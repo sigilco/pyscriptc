@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "ZipFile"
+    "ZipFile, zipfile.is_zipfile name of wrong type"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

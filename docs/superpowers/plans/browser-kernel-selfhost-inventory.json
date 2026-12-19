@@ -221,6 +221,17 @@
       "status": "partly"
     },
     {
+      "definitions": 15,
+      "fenced": 11,
+      "fences": 38,
+      "file": "sdk.py",
+      "island": 0,
+      "module": "pyscriptc.sdk",
+      "native": 4,
+      "plane": "mixed",
+      "status": "partly"
+    },
+    {
       "definitions": 13,
       "fenced": 4,
       "fences": 10,
@@ -1489,15 +1500,15 @@
   "schemaVersion": 1,
   "summary": {
     "compatibilityModules": 48,
-    "definitions": 2715,
+    "definitions": 2730,
     "emptyModules": 1,
-    "fencedDefinitions": 1879,
-    "fences": 3895,
+    "fencedDefinitions": 1890,
+    "fences": 3933,
     "islandDefinitions": 9,
-    "mixedModules": 80,
-    "modules": 135,
-    "nativeDefinitionShare": 0.3046,
-    "nativeDefinitions": 827,
+    "mixedModules": 81,
+    "modules": 136,
+    "nativeDefinitionShare": 0.3044,
+    "nativeDefinitions": 831,
     "nativeReadyModules": 6
   },
   "target": "src/pyscriptc"
