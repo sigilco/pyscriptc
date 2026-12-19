@@ -268,6 +268,10 @@ def test_rehearsal_covers_publish_gate():
     ok, msg = rb.rehearsal_covers([run(p)], t, p, files + ["src/x.py"])
     assert not ok and "src/x.py" in msg
     assert not rb.rehearsal_covers([run(p)], t, None, [])[0]
+    # The regenerated compat shards ride the release commit without breaking the shortcut.
+    assert rb.rehearsal_covers([run(p)], t, p, files + ["data/compat/compat/_meta.json"])[0]
+    ok, msg = rb.rehearsal_covers([run(p)], t, p, files + ["data/compat/compat/_meta.json", "src/x.py"])
+    assert not ok and "src/x.py" in msg
 
 
 def test_changelog_entry():
