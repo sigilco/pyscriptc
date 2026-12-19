@@ -1864,9 +1864,12 @@ def build_cmd(args: argparse.Namespace) -> int:
     started = time.monotonic()
     _apply_env_defaults(args)
     positional = Path(str(args.directory))
-    if positional.is_file() or (not positional.is_dir() and positional.suffix == ".py"):
+    program_mode = bool(getattr(args, "program", False))
+    if program_mode or positional.is_file() or (not positional.is_dir() and positional.suffix == ".py"):
         # single-module mode: the positional is a source file, so the compile
         # pipeline takes it under the attribute the compile parser spells.
+        # --program forces the same route for a directory - the package-as-
+        # program shape the compile spelling carried (`python -m pkg` parity).
         args.source = str(positional)
         _load_compiler()
         return compile_cmd(args)

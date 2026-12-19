@@ -171,3 +171,16 @@ def test_audit_json_envelope_is_machine_readable(probe: Path, capsys) -> None:
     out = capsys.readouterr().out
     envelope = json.loads(out)  # raises if the envelope is not exactly one document
     assert isinstance(envelope, dict)
+
+
+def test_build_program_flag_routes_a_directory_to_the_compile_pipeline(tmp_path: Path) -> None:
+    """`python -m pkg` parity: a directory with --program is the package-as-
+    program shape compile carried, not project mode."""
+    pkg = tmp_path / "progmod"
+    pkg.mkdir()
+    (pkg / "__main__.py").write_text('def main() -> None:\n    print("program ran")\n\nmain()\n')
+    out = tmp_path / "prog-out"
+    rc = main(["build", str(pkg), "--program", "--emit", "bin", "-o", str(out), "--strict"])
+    assert rc == 0
+    ran = subprocess.run([str(out)], capture_output=True, text=True, timeout=30)
+    assert ran.stdout.strip() == "program ran"
