@@ -1843,8 +1843,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     "posixpath": {
         "basename": sig([_S], _S, "ps_path_base"),
         "dirname": sig([_S], _S, "ps_path_dir"),
-        "split": sig([_S], _LS, "ps_path_split"),
-        "splitext": sig([_S], _LS, "ps_path_splitext"),
         "normpath": sig([_S], _S, "ps_path_norm"),
         "normcase": sig([_S], _S, "ps_path_normcase"),
         "isabs": sig([_S], _B, "ps_path_isabs"),
@@ -1859,7 +1857,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "getsize": sig([_S], _I, "ps_path_getsize"),
         "getatime": sig([_S], _F, "ps_path_getatime"),
         "islink": sig([_S], _B, "ps_path_islink"),
-        "splitdrive": sig([_S], _LS, "ps_path_splitdrive"),
     },
     "stat": {
         "S_ISREG": sig([_I], _B, "ps_stat_isreg"),
@@ -1921,12 +1918,10 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
     },
     "shutil": {
         "copyfile": sig([_S, _S], _S, "ps_shutil_copyfile"),
-        "rmtree": sig([_S], _N, "ps_shutil_rmtree"),
         # `which` keeps its row for the call-table inventory (the probe
         # census counts it), but the _EARLY handler in restlower takes the
         # call first: the return is the tagged `str | None`, not the fixed
         # str this row would hand the fixed-call path.
-        "which": sig([_S], _S, "ps_shutil_which"),
         "copy": sig([_S, _S], _S, "ps_shutil_copy"),
         "copy2": sig([_S, _S], _S, "ps_shutil_copy2"),
         "copytree": sig([_S, _S], _S, "ps_shutil_copytree"),

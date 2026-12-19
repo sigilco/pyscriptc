@@ -1,0 +1,125 @@
+# The unicodedata lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "unicodedata"
+runtime = "ps_unicode.c"
+doc = "the Unicode character database lookups"
+
+[[member]]
+name = "bidirectional"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_bidirectional"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "category"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_category"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "combining"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_unicode_combining"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "decimal"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_unicode_decimal"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "decomposition"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_decomposition"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "digit"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_unicode_digit"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "east_asian_width"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_east_asian_width"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "is_normalized"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_unicode_is_normalized"
+params = [
+  { name = "form", type = "str", required = true },
+  { name = "unistr", type = "str", required = true }
+]
+
+[[member]]
+name = "lookup"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_lookup"
+params = [
+  { name = "name", type = "str", required = true }
+]
+
+[[member]]
+name = "mirrored"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_unicode_mirrored"
+params = [
+  { name = "chr", type = "str", required = true }
+]
+
+[[member]]
+name = "normalize"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_unicode_normalize"
+params = [
+  { name = "form", type = "str", required = true },
+  { name = "unistr", type = "str", required = true }
+]
+
+[[member]]
+name = "ucd_3_2_0"
+kind = "unsupported"
+fence = { code = "PS2001", message = "unicodedata.ucd_3_2_0 is not in the lowered subset of unicodedata" }
+

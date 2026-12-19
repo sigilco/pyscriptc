@@ -7,7 +7,6 @@ runtime = "ps_path.c"
 doc = "the posix flavor of path manipulation - the way CPython's posixpath does it"
 
 [[member]]
-emit = false
 name = "basename"
 kind = "function"
 class = "pure"
@@ -18,7 +17,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "dirname"
 kind = "function"
 class = "pure"
@@ -29,7 +27,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "normpath"
 kind = "function"
 class = "pure"
@@ -40,7 +37,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "normcase"
 kind = "function"
 class = "pure"
@@ -51,7 +47,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "isabs"
 kind = "function"
 class = "pure"
@@ -62,7 +57,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "abspath"
 kind = "function"
 class = "pure"
@@ -73,7 +67,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "exists"
 kind = "function"
 class = "pure"
@@ -84,7 +77,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "isfile"
 kind = "function"
 class = "pure"
@@ -95,7 +87,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "isdir"
 kind = "function"
 class = "pure"
@@ -106,7 +97,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "expanduser"
 kind = "function"
 class = "pure"
@@ -117,7 +107,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "expandvars"
 kind = "function"
 class = "pure"
@@ -128,7 +117,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "realpath"
 kind = "function"
 class = "pure"
@@ -139,7 +127,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "getmtime"
 kind = "function"
 class = "pure"
@@ -150,7 +137,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "getsize"
 kind = "function"
 class = "pure"
@@ -161,7 +147,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "getatime"
 kind = "function"
 class = "pure"
@@ -172,7 +157,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "islink"
 kind = "function"
 class = "pure"
@@ -183,46 +167,11 @@ params = [
 ]
 
 [[member]]
-emit = false
-name = "split"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_split"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
-emit = false
-name = "splitext"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_splitext"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
-emit = false
-name = "splitdrive"
-kind = "function"
-class = "pure"
-returns = "list[str]"
-symbol = "ps_path_splitdrive"
-params = [
-  { name = "path", type = "str", required = true },
-]
-
-[[member]]
-emit = false
 name = "ismount"
 kind = "unsupported"
 fence = { code = "PS2001", message = "posixpath.ismount is not in the lowered subset of posixpath" }
 
 [[member]]
-emit = false
 name = "lexists"
 kind = "unsupported"
 fence = { code = "PS2001", message = "posixpath.lexists is not in the lowered subset of posixpath" }

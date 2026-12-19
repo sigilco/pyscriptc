@@ -1,7 +1,7 @@
 {
   "schema": "1",
   "generated": "2026-12-19",
-  "commit": "541107fd65a05d86bf9b845ec87e217fd031359e",
+  "commit": "f3569e41e93ce1680938969299af90dae4758b5e",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -332,8 +332,9 @@
       "label": "`datetime`",
       "status": "🟡",
       "count": 1,
-      "missing": "tzinfo and utcoffset accessors",
+      "missing": "tzinfo and utcoffset accessors, datetime.date.fromisoformat date_string of wrong type, datetime.date.fromordinal ordinal of wrong type, datetime.datetime.fromisoformat date_string of wrong type, datetime.datetime.strptime date_string of wrong type, datetime.datetime.strptime format of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -397,7 +398,7 @@
       "label": "`os`",
       "status": "🟡",
       "count": 1,
-      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type, os.makedirs path of wrong type, os.makedirs exist_ok of wrong type",
+      "missing": "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type",
       "codes": [
         "PS1003",
         "PS2001",
@@ -667,8 +668,9 @@
       "label": "`unicodedata`",
       "status": "🟡",
       "count": 1,
-      "missing": "ucd_3_2_0 (also: Latin-1 only)",
+      "missing": "ucd_3_2_0 (also: Latin-1 only), unicodedata.bidirectional chr of wrong type, unicodedata.category chr of wrong type, unicodedata.combining chr of wrong type, unicodedata.decimal chr of wrong type, unicodedata.decomposition chr of wrong type, unicodedata.digit chr of wrong type, unicodedata.east_asian_width chr of wrong type, unicodedata.is_normalized form of wrong type, unicodedata.is_normalized unistr of wrong type, unicodedata.lookup name of wrong type, unicodedata.mirrored chr of wrong type, unicodedata.normalize form of wrong type, unicodedata.normalize unistr of wrong type, unicodedata.ucd_3_2_0 is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -704,8 +706,9 @@
       "label": "`html`",
       "status": "🟡",
       "count": 1,
-      "missing": "escape is not lowered yet",
+      "missing": "escape is not lowered yet, html.unescape s of wrong type, html.escape is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -742,8 +745,9 @@
       "label": "`shutil`",
       "status": "🟡",
       "count": 1,
-      "missing": "make_archive, disk_usage, chown",
+      "missing": "make_archive, disk_usage, chown, shutil.copy src of wrong type, shutil.copy dst of wrong type, shutil.copy2 src of wrong type, shutil.copy2 dst of wrong type, shutil.copyfile src of wrong type, shutil.copyfile dst of wrong type, shutil.copytree src of wrong type, shutil.copytree dst of wrong type, shutil.move src of wrong type, shutil.move dst of wrong type, shutil.which cmd of wrong type, shutil.rmtree path of wrong type, shutil.make_archive is outside the subset, shutil.disk_usage is outside the subset, shutil.chown is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -791,8 +795,9 @@
       "label": "`textwrap`",
       "status": "🟡",
       "count": 1,
-      "missing": "TextWrapper",
+      "missing": "TextWrapper, textwrap.dedent text of wrong type, textwrap.indent text of wrong type, textwrap.indent prefix of wrong type, textwrap.TextWrapper is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -818,7 +823,7 @@
       "label": "`platform`",
       "status": "🟡",
       "count": 1,
-      "missing": "processor",
+      "missing": "processor, platform.processor is outside the subset",
       "codes": [
         "PS2001"
       ]
@@ -827,8 +832,9 @@
       "label": "`calendar`",
       "status": "🟡",
       "count": 1,
-      "missing": "monthcalendar",
+      "missing": "monthcalendar, calendar.isleap year of wrong type, calendar.leapdays y1 of wrong type, calendar.leapdays y2 of wrong type, calendar.weekday year of wrong type, calendar.weekday month of wrong type, calendar.weekday day of wrong type, calendar.monthcalendar is outside the subset",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
@@ -845,8 +851,9 @@
       "label": "`tarfile`",
       "status": "🟡",
       "count": 1,
-      "missing": "TarFile",
+      "missing": "TarFile, tarfile.is_tarfile name of wrong type",
       "codes": [
+        "PS1003",
         "PS2001"
       ]
     },
