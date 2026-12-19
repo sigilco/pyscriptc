@@ -160,6 +160,7 @@ def build_binary(source: Path, out_dir: Path) -> tuple[Path | None, str]:
             str(source),
             "--emit",
             "bin",
+            "--strict",
             "--skip-check",
             "-o",
             str(binary),
@@ -177,11 +178,19 @@ def build_binary(source: Path, out_dir: Path) -> tuple[Path | None, str]:
 def run_binary(binary: Path, argv: list[str]) -> tuple[int, str, str]:
     """Run the compiled binary and capture stdout, stderr and the exit code."""
 
+    # The strictness knob is a compile-time input, not a program input; the
+    # oracle env scrubs it (env_report prints the environment), so the
+    # binary run does the same or the byte compare drifts with the session.
+    import os
+
+    env = dict(os.environ)
+    env.pop("PYSC_STRICT", None)
     completed = subprocess.run(
         [str(binary), *argv],
         capture_output=True,
         text=True,
         check=False,
+        env=env,
     )
     return completed.returncode, completed.stdout, completed.stderr
 

@@ -104,6 +104,10 @@ def run_script(slug: str, tmp: Path) -> dict[str, Any]:
         "PYSC_CORPUS": "1",
         "PYSC_CORPUS_NAME": "scripts-corpus",
     }
+    # The strictness knob is a compile-time input, not a program input: the
+    # test session may export it (issue #2231), and env_report prints the
+    # environment it sees, so the oracle env scrubs it to stay deterministic.
+    env.pop("PYSC_STRICT", None)
     completed = subprocess.run(
         [sys.executable, "-I", str(script), *expanded(slug, tmp)],
         capture_output=True,
