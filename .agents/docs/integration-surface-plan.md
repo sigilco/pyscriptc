@@ -42,10 +42,10 @@ The SDK is the stable programmatic surface; compiler internals move freely under
 from pyscriptc import build, run, check, verify, audit
 
 result = build("app.py", emit="bin", target="wasm32-wasi", strict="modules")
-result.ok          # bool
-result.notes       # structured audit stream — the SAME schema as audit's JSON envelope
-result.artifact    # path
-result.fences      # typed diagnostic records: code, span, message, rewrite hint
+result.ok  # bool
+result.notes  # structured audit stream — the SAME schema as audit's JSON envelope
+result.artifact  # path
+result.fences  # typed diagnostic records: code, span, message, rewrite hint
 ```
 
 Design disciplines:
