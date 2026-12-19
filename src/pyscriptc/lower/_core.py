@@ -459,10 +459,21 @@ def module_needs_slot(value: dict[str, Any]) -> bool:
     binding takes a global slot instead. A frozen set list keeps the
     constant path: the mutation fence on it needs each read to be a fresh
     copy, and a frozenset has no in-place state to lose.
+
+    Runtime work whose result type is a mutable container — `sorted(xs)`,
+    `copy.copy(xs)` — needs the same answer the literal display gets: the
+    node is no literal, but the object the call makes is the one every
+    read must see. Without it the binding falls through to the constant
+    replay, the call re-runs at every read, mutations land on throwaway
+    copies, and `len` re-evaluates against the inputs (issue #2318).
     """
-    if _flag(value, "frozen") or _node_kind(value) not in {"list", "dict"}:
+    if _flag(value, "frozen"):
         return _flag(value, "identity")
-    return True
+    if _node_kind(value) in {"list", "dict"}:
+        return True
+    if tacc(tacc(value, "type"), "kind") in {"list", "dict", "set"}:
+        return True
+    return _flag(value, "identity")
 
 
 def _len_call(seq: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:

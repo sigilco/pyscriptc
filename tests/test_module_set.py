@@ -41,24 +41,27 @@ def test_module_set_matches_cpython(tmp_path: Path) -> None:
     assert got.stdout.strip() == "310310"
 
 
-def test_module_set_stays_fenced(tmp_path: Path) -> None:
+def test_module_set_expression_elements_compile_byte_identical(tmp_path: Path) -> None:
+    # Before #2318 this shape fenced: the elements are not literal
+    # constants, so the frozen set-list inline path never applied and the
+    # generic constant fence answered. Through the identity slot it
+    # compiles exactly the way a function-scope display does - one object,
+    # every operation byte-identical. (The float-element spelling sits in
+    # the subset's pre-existing annotation corner, unchanged here.)
     cases = [
         (
             "added.py",
-            "ARCHS = {1 + 2, 4}\n",
-            "a module assignment must be a constant",
-        ),
-        (
-            "float.py",
-            "ARCHS = {1.5}\n",
-            "set elements are int or str",
+            "ARCHS = {1 + 2, 4}\nARCHS.add(7)\nprint(len(ARCHS), 3 in ARCHS)\n",
+            "3 True\n",
         ),
     ]
     for name, source, text in cases:
         path = write_case(tmp_path, name, source)
-        got = run_cli("compile", str(path), "--skip-check", "--emit", "llvm", "-o", str(tmp_path / f"{name}.ll"))
-        assert got.returncode == 3, f"{name}\n{got.stderr}"
-        assert text in got.stderr
+        got = run_cli(
+            "compile", str(path), "--skip-check", "--emit", "bin", "-o", str(tmp_path / f"{name}.bin"), "--run"
+        )
+        assert got.returncode == 0, f"{name}\n{got.stderr}"
+        assert got.stdout == text
 
 
 def test_module_set_comprehension_compiles_byte_identical(tmp_path: Path) -> None:

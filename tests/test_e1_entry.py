@@ -198,9 +198,14 @@ print(f)
     assert "call to fact is not lowered" not in {f["message"] for f in mod["fences"]}
 
 
-def test_assign_only_module_keeps_its_constant_fence() -> None:
-    # A module whose only non-definition text is one assignment keeps the
-    # pre-E1 behavior: the constant fence, no entry.
+def test_assign_only_module_binds_the_container_slot() -> None:
+    # A module whose only non-definition text is one container assignment
+    # binds the identity slot: the set is runtime state, so the constant
+    # replay would hand each read a fresh object. Before #2318 the shape
+    # fenced "a module assignment must be a constant"; the slot is the
+    # correct compilation, verified byte-identical against CPython in
+    # tests/test_module_call_identity.py. The module keeps its
+    # definition-only shape: no entry synthesis for one assignment.
     mod = lower_source(
         """
 ARCHS = {1 + 2, 4}
@@ -211,7 +216,7 @@ def probe() -> int:
     )
     assert mod["entry"] == "probe"
     assert "main" not in {fn["name"] for fn in mod["functions"]}
-    assert "a module assignment must be a constant" in {f["message"] for f in mod["fences"]}
+    assert "a module assignment must be a constant" not in {f["message"] for f in mod["fences"]}
 
 
 def test_guard_else_stays_dropped() -> None:
