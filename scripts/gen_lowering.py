@@ -30,6 +30,18 @@ SUPPORT_DATA = ROOT / "scripts" / "support_data.toml"
 
 SCHEMA_VERSION = 1
 
+
+def _feature_registry() -> set[str]:
+    """The closed feature-name registry of lowering/features.toml. An empty
+    registry is a valid state: every requires/conflicts reference is then
+    unknown, which is exactly the drift the gate exists to catch."""
+    path = LOWERING / "features.toml"
+    if not path.exists():
+        return set()
+    rows = tomllib.loads(path.read_text())
+    return {str(name) for name in rows.get("feature", {})}
+
+
 _MEMBER_KEYS = {
     "name",
     "kind",
@@ -47,7 +59,7 @@ _PARAM_KEYS = {"name", "type", "const", "default", "required"}
 _FENCE_KEYS = {"code", "when", "message"}
 _KINDS = {"function", "unsupported"}
 _CLASSES = {"pure", "templated", "escape"}
-_TYPES = {"int", "str", "bytes", "float", "bool"}
+_TYPES = {"int", "str", "bytes", "float", "bool", "list[str]"}
 
 
 def _fail(errors: list[str], where: str, message: str) -> None:
@@ -65,16 +77,23 @@ def validate_module(path: Path, errors: list[str]) -> None:
         _fail(errors, where, "the [module] table needs name and runtime")
         return
     name = str(module["name"])
-    runtime_source = RUNTIME / str(module["runtime"])
+    runtime_units = module["runtime"]
+    if isinstance(runtime_units, str):
+        runtime_units = [runtime_units]
+    # A module's symbols can span compilation units (os lives in ps_path,
+    # ps_osfd and ps_sub); the symbol gate reads them as one text.
     runtime_text = ""
-    if runtime_source.exists():
-        runtime_text = runtime_source.read_text()
-    else:
-        _fail(errors, where, f"the runtime compilation unit {module['runtime']} does not exist")
+    for unit in runtime_units:
+        runtime_source = RUNTIME / str(unit)
+        if runtime_source.exists():
+            runtime_text += runtime_source.read_text()
+        else:
+            _fail(errors, where, f"the runtime compilation unit {unit} does not exist")
     restlower_text = RESTLOWER_INIT.read_text()
     stdmore_text = STDMORE.read_text()
     support_text = SUPPORT_DATA.read_text() if SUPPORT_DATA.exists() else ""
 
+    registry = _feature_registry()
     members = rows.get("member")
     if not isinstance(members, list) or not members:
         _fail(errors, where, "no [[member]] rows")
@@ -149,11 +168,40 @@ def validate_module(path: Path, errors: list[str]) -> None:
             if param.get("required") and param.get("default") is not None:
                 _fail(errors, pat, "required and default exclude each other")
 
+        for relation in ("requires", "conflicts"):
+            entries = member.get(relation)
+            if entries is None:
+                continue
+            if not isinstance(entries, list) or any(not isinstance(e, str) for e in entries):
+                _fail(errors, at, f"{relation} is a list of feature names")
+                continue
+            unknown = [e for e in entries if e not in registry]
+            if unknown:
+                _fail(
+                    errors,
+                    at,
+                    (
+                        f"{relation} names unregistered features {sorted(unknown)}"
+                        " - lowering/features.toml is the closed registry"
+                    ),
+                )
+
         # The wiring gates: the row must be reachable end to end. These
         # read the handwritten wiring as text; when generation lands the
         # same assertions hold of the generated sections.
-        if f'("{name}", "{mname}")' not in restlower_text:
-            _fail(errors, at, "no dispatch row in restlower/__init__.py (the forgotten-wiring gate)")
+        # Wiring is either a dispatch row in the restlower registry (the
+        # generated-handler path) or a fixed-sig entry the `_fixed_call`
+        # lane consumes - both end at the same ABI call, and the migration
+        # wave moves a module from the second shape to the first.
+        fixed_wired = (
+            re.search(rf'"{re.escape(str(mname))}":\s*sig\(', stdmore_text) is not None and f'"{name}"' in stdmore_text
+        )
+        if f'("{name}", "{mname}")' not in restlower_text and not fixed_wired:
+            _fail(
+                errors,
+                at,
+                "no dispatch row in restlower/__init__.py or fixed-sig entry in stdmore.py (the forgotten-wiring gate)",
+            )
         if f'"{mname}"' not in stdmore_text or f'"{name}"' not in stdmore_text:
             _fail(errors, at, "no member_callable clause in stdmore.py")
         probe_hit = re.search(rf"{re.escape(str(mname))}\(", support_text)
@@ -258,7 +306,19 @@ def generatable(member: dict) -> bool:
     until its own repetition demonstrates the template."""
     if member.get("kind") != "function" or member.get("class") != "pure":
         return False
+    # The emit templates constrain scalar kinds only; a list-shaped row
+    # (list[str] param or return) is valid row content for the fixed lane
+    # but must not emit a handler until the template learns the kind +
+    # elem check (the fixed lane's rows never generate at all today).
+    scalar = {"int", "str", "bytes", "float", "bool", "none"}
+    if str(member.get("returns")) not in scalar:
+        return False
     params = list(member.get("params", []))
+    for param in params:
+        ptype = param.get("type")
+        arms = ptype if isinstance(ptype, list) else [ptype]
+        if any(str(arm) not in scalar for arm in arms):
+            return False
     positional = all(not param.get("const") and param.get("default") is None for param in params)
     placed = all(
         (param.get("const") and param.get("default") is not None) or (param.get("required") and not param.get("const"))
@@ -319,8 +379,8 @@ def generate_module(path: Path) -> str:
     return "\n".join(out)
 
 
-_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t"}
-_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True"}
+_TYPE_VAR = {"str": "s", "bytes": "b", "int": "n", "float": "x", "bool": "t", "list[str]": "ss"}
+_TYPE_LITERAL = {"str": "'ab'", "bytes": "b'ab'", "int": "8", "float": "1.5", "bool": "True", "list[str]": "['ab']"}
 _TYPE_CYCLE = ["str", "bytes", "int", "float", "bool"]
 
 
@@ -358,6 +418,11 @@ def generate_probe_ok(modname: str, member: dict) -> list[str]:
             for prefix in spellings
             for arm in _arms(param)
         ]
+    # A none-returning member is a statement, not an assignment - the
+    # annotation spelling `y: none = ...` fences PS1106 on the annotation
+    # itself before the call's own semantics are ever probed.
+    if str(member["returns"]) == "none":
+        return [f"{modname}.{member['name']}({args})" for args in spellings]
     return [f"y: {member['returns']} = {modname}.{member['name']}({args})" for args in spellings]
 
 
@@ -380,7 +445,10 @@ def generate_probe_no_type(modname: str, member: dict) -> list[tuple[str, str, s
             arm = _arms(other)[0]
             args.append(_canonical_arg(other, arm) if other_index != index else str(_TYPE_VAR[wrong]))
         label = f"{modname}.{member['name']} {param['name']} of wrong type"
-        snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
+        if str(member["returns"]) == "none":
+            snippet = f"{modname}.{member['name']}({', '.join(args)})"
+        else:
+            snippet = f"y: {member['returns']} = {modname}.{member['name']}({', '.join(args)})"
         out.append((label, snippet, "PS1003"))
     return out
 
@@ -415,7 +483,7 @@ def main(argv: list[str]) -> int:
         return 2
     rows_dir = Path(argv[2]) if len(argv) > 2 else LOWERING
     errors: list[str] = []
-    rows_files = sorted(rows_dir.glob("*.toml"))
+    rows_files = [p for p in sorted(rows_dir.glob("*.toml")) if p.name != "features.toml"]
     if not rows_files:
         errors.append("lowering/: no row files")
     for path in rows_files:

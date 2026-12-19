@@ -1,7 +1,7 @@
 {
   "schema": "2",
   "generated": "2026-12-19",
-  "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+  "commit": "38141357463362e5637f250ce89e3a1475c41a4b",
   "sources": {
     "support_data": "scripts/support_data.toml",
     "pins": "benchmarks/compat/top100/pins.json",
@@ -18,7 +18,7 @@
     "packages": 18,
     "runs": 18,
     "date": "2026-12-19",
-    "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+    "commit": "38141357463362e5637f250ce89e3a1475c41a4b",
     "source": "benchmarks/compat/top100/island_probe.py"
   },
   "summary": {
@@ -664,7 +664,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "time_ns, ctime"
+        "time_ns, ctime, time.perf_counter_ns is outside the subset, time.time_ns is outside the subset, time.ctime is outside the subset"
       ],
       "fences": [
         "PS2001"
@@ -768,9 +768,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments"
+        "scandir, urandom, cpu_count, rmdir, getuid, pipe with arguments, os.fspath path of wrong type, os.getenv key of wrong type, os.readlink path of wrong type, os.access path of wrong type, os.access mode of wrong type, os.write fd of wrong type, os.write data of wrong type, os.system command of wrong type, os.scandir is outside the subset, os.urandom is outside the subset, os.cpu_count is outside the subset, os.getuid is outside the subset, os.chmod path of wrong type, os.chmod mode of wrong type, os.kill pid of wrong type, os.kill sig of wrong type, os.killpg pgrp of wrong type, os.killpg sig of wrong type, os.rename src of wrong type, os.rename dst of wrong type, os.symlink src of wrong type, os.symlink dst of wrong type, os.replace src of wrong type, os.replace dst of wrong type, os.remove path of wrong type, os.unlink path of wrong type, os.chdir path of wrong type, os.mkdir path of wrong type, os.rmdir path of wrong type, os.removedirs path of wrong type, os.utime path of wrong type, os.close fd of wrong type, os.listdir path of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001",
         "PS2003"
       ],
@@ -803,9 +804,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "ismount, lexists"
+        "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset, posixpath.split path of wrong type, posixpath.splitext path of wrong type, posixpath.splitdrive path of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -837,9 +839,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "S_IMODE, S_ISFIFO, S_ISSOCK, filemode"
+        "S_IMODE, S_ISFIFO, S_ISSOCK, filemode, stat.S_ISREG mode of wrong type, stat.S_ISDIR mode of wrong type, stat.S_ISLNK mode of wrong type, stat.S_IMODE is outside the subset, stat.S_ISFIFO is outside the subset, stat.S_ISSOCK is outside the subset, stat.filemode is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -854,9 +857,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "fnmatchcase, translate"
+        "fnmatchcase, translate, fnmatch.fnmatch name of wrong type, fnmatch.fnmatch pat of wrong type, fnmatch.fnmatchcase is outside the subset, fnmatch.translate is outside the subset, fnmatch.filter names of wrong type, fnmatch.filter pat of wrong type"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -871,9 +875,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "warn with a category, simplefilter"
+        "warn with a category, simplefilter, warnings.warn message of wrong type, warnings.simplefilter is outside the subset, warnings.filterwarnings is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -939,9 +944,10 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "getsource, isclass, signature, iscoroutinefunction"
+        "getsource, isclass, signature, iscoroutinefunction, inspect.cleandoc doc of wrong type, inspect.getsource is outside the subset, inspect.signature is outside the subset"
       ],
       "fences": [
+        "PS1003",
         "PS2001"
       ],
       "note": ""
@@ -956,7 +962,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "main_thread, Thread target is a callable"
+        "main_thread, Thread target is a callable, threading.current_thread is outside the subset, threading.main_thread is outside the subset"
       ],
       "fences": [
         "PS1003",
@@ -1067,7 +1073,7 @@
       "status": "partial",
       "count": 1,
       "unsupported": [
-        "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown"
+        "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown, socket.gethostbyname is outside the subset, socket.socketpair is outside the subset"
       ],
       "fences": [
         "PS2001"
@@ -2965,7 +2971,7 @@
     },
     {
       "date": "2026-12-19",
-      "commit": "da9e2808e9f76531e5840a3334e65faa9dd19a45",
+      "commit": "38141357463362e5637f250ce89e3a1475c41a4b",
       "weighted_pass": 958.1,
       "packages_full": 2,
       "packages_partial": 11,

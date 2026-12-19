@@ -2,7 +2,7 @@
   "label": "`socket`",
   "status": "🟡",
   "count": 1,
-  "missing": "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown",
+  "missing": "gethostbyname, AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode, makefile, getpeername, shutdown, socket.gethostbyname is outside the subset, socket.socketpair is outside the subset",
   "codes": [
     "PS2001"
   ]

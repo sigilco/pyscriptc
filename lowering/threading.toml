@@ -1,0 +1,25 @@
+# The threading lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "threading"
+runtime = "ps_thread.c"
+doc = "the threading fixed shape"
+
+[[member]]
+name = "active_count"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_thread_active_count"
+params = []
+
+[[member]]
+name = "current_thread"
+kind = "unsupported"
+fence = { code = "PS2001", message = "threading.current_thread is not in the lowered subset of threading" }
+
+[[member]]
+name = "main_thread"
+kind = "unsupported"
+fence = { code = "PS2001", message = "threading.main_thread is not in the lowered subset of threading" }

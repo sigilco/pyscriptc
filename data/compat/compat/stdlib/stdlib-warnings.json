@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "warn with a category, simplefilter"
+    "warn with a category, simplefilter, warnings.warn message of wrong type, warnings.simplefilter is outside the subset, warnings.filterwarnings is outside the subset"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

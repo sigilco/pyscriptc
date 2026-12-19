@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "ismount, lexists"
+    "ismount, lexists, posixpath.basename path of wrong type, posixpath.dirname path of wrong type, posixpath.normpath path of wrong type, posixpath.normcase path of wrong type, posixpath.isabs path of wrong type, posixpath.abspath path of wrong type, posixpath.exists path of wrong type, posixpath.isfile path of wrong type, posixpath.isdir path of wrong type, posixpath.expanduser path of wrong type, posixpath.expandvars path of wrong type, posixpath.realpath path of wrong type, posixpath.getmtime path of wrong type, posixpath.getsize path of wrong type, posixpath.getatime path of wrong type, posixpath.islink path of wrong type, posixpath.ismount is outside the subset, posixpath.lexists is outside the subset, posixpath.split path of wrong type, posixpath.splitext path of wrong type, posixpath.splitdrive path of wrong type"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

@@ -1,0 +1,25 @@
+# The socket lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "socket"
+runtime = "ps_island.c"
+doc = "the socket fixed shape"
+
+[[member]]
+name = "gethostname"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_island_hostname"
+params = []
+
+[[member]]
+name = "gethostbyname"
+kind = "unsupported"
+fence = { code = "PS2001", message = "socket.gethostbyname is not in the lowered subset of socket" }
+
+[[member]]
+name = "socketpair"
+kind = "unsupported"
+fence = { code = "PS2001", message = "socket.socketpair is not in the lowered subset of socket" }

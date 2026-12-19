@@ -363,7 +363,7 @@ no = [["tzinfo and utcoffset accessors", 'y: str = datetime.datetime.now().tzinf
 [[stdlib]]
 names = ["time"]
 ok = ['y: float = time.time()', 'time.sleep(x)', 'y: str = time.strftime("%Y", time.localtime())', 'y: float = time.mktime(time.localtime())', 'y: float = time.perf_counter()', 'y: float = time.monotonic()', 'y: float = time.process_time()']
-no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"]]
+no = [["time_ns, ctime", 'y: float = time.perf_counter_ns()', "PS2001"], ["time.perf_counter_ns is outside the subset", 'y = time.perf_counter_ns()', "PS2001"], ["time.time_ns is outside the subset", 'y = time.time_ns()', "PS2001"], ["time.ctime is outside the subset", 'y = time.ctime()', "PS2001"]]
 
 [[stdlib]]
 names = ["collections"]
@@ -461,8 +461,8 @@ no = [["closing, redirect_stdout, ExitStack, contextmanager", 'with contextlib.c
 
 [[stdlib]]
 names = ["os"]
-ok = ['y: str = os.getcwd()', 'y: list[str] = os.listdir(s)', 'y: str = os.environ["A"]', 'os.environ["A"] = s', 'y: str = os.environ.setdefault(s, s)', 'd2: dict[str, str] = os.environ.copy()', 'd3: dict[str, str] = dict(os.environ)', 'for k, v in os.environ.items(): pass', 'y: str = os.path.join(s, s)', 'y: int = os.getpid()', 'y: str = os.sep', 'os.makedirs(s, exist_ok=True)', 'os.symlink(s, s)', 'y: str = os.readlink(s)', "for r, ds, fs in os.walk(s): pass", 'r2, w2 = os.pipe()', 'y: int = os.dup(n)', 'y: int = os.dup2(n, n)', 'os.kill(n, n)', 'os.killpg(n, n)', 'y: int = os.system(s)']
-no = [["scandir, urandom, cpu_count, rmdir, getuid", 'os.scandir(s)', "PS2001"], ["pipe with arguments", 'os.pipe(s)', "PS2003"]]
+ok = ['y: str = os.getcwd()', 'y: list[str] = os.listdir(s)', 'y: str = os.environ["A"]', 'os.environ["A"] = s', 'y: str = os.environ.setdefault(s, s)', 'd2: dict[str, str] = os.environ.copy()', 'd3: dict[str, str] = dict(os.environ)', 'for k, v in os.environ.items(): pass', 'y: str = os.path.join(s, s)', 'y: int = os.getpid()', 'y: str = os.sep', 'os.makedirs(s, exist_ok=True)', 'os.symlink(s, s)', 'y: str = os.readlink(s)', 'r2, w2 = os.pipe()', 'y: int = os.dup(n)', 'y: int = os.dup2(n, n)', 'os.kill(n, n)', 'os.killpg(n, n)', 'y: int = os.system(s)', 'y: str = os.fspath(s)', 'y: bool = os.access(s, n)', 'y: int = os.write(n, b)', 'os.chmod(s, n)', 'os.rename(s, s)', 'os.replace(s, s)', 'os.remove(s)', 'os.unlink(s)', 'os.chdir(s)', 'os.mkdir(s)', 'os.rmdir(s)', 'os.removedirs(s)', 'os.utime(s)', 'os.close(n)']
+no = [["scandir, urandom, cpu_count, rmdir, getuid", 'os.scandir(s)', "PS2001"], ["pipe with arguments", 'os.pipe(s)', "PS2003"], ["os.fspath path of wrong type", 'y: str = os.fspath(b)', "PS1003"], ["os.getenv key of wrong type", 'y: str = os.getenv(b)', "PS1003"], ["os.readlink path of wrong type", 'y: str = os.readlink(b)', "PS1003"], ["os.access path of wrong type", 'y: bool = os.access(b, n)', "PS1003"], ["os.access mode of wrong type", 'y: bool = os.access(s, s)', "PS1003"], ["os.write fd of wrong type", 'y: int = os.write(s, b)', "PS1003"], ["os.write data of wrong type", 'y: int = os.write(n, s)', "PS1003"], ["os.system command of wrong type", 'y: int = os.system(b)', "PS1003"], ["os.scandir is outside the subset", 'y = os.scandir()', "PS2001"], ["os.urandom is outside the subset", 'y = os.urandom()', "PS2001"], ["os.cpu_count is outside the subset", 'y = os.cpu_count()', "PS2001"], ["os.getuid is outside the subset", 'y = os.getuid()', "PS2001"], ["os.chmod path of wrong type", 'os.chmod(b, n)', "PS1003"], ["os.chmod mode of wrong type", 'os.chmod(s, s)', "PS1003"], ["os.kill pid of wrong type", 'os.kill(s, n)', "PS1003"], ["os.kill sig of wrong type", 'os.kill(n, s)', "PS1003"], ["os.killpg pgrp of wrong type", 'os.killpg(s, n)', "PS1003"], ["os.killpg sig of wrong type", 'os.killpg(n, s)', "PS1003"], ["os.rename src of wrong type", 'os.rename(b, s)', "PS1003"], ["os.rename dst of wrong type", 'os.rename(s, b)', "PS1003"], ["os.symlink src of wrong type", 'os.symlink(b, s)', "PS1003"], ["os.symlink dst of wrong type", 'os.symlink(s, b)', "PS1003"], ["os.replace src of wrong type", 'os.replace(b, s)', "PS1003"], ["os.replace dst of wrong type", 'os.replace(s, b)', "PS1003"], ["os.remove path of wrong type", 'os.remove(b)', "PS1003"], ["os.unlink path of wrong type", 'os.unlink(b)', "PS1003"], ["os.chdir path of wrong type", 'os.chdir(b)', "PS1003"], ["os.mkdir path of wrong type", 'os.mkdir(b)', "PS1003"], ["os.rmdir path of wrong type", 'os.rmdir(b)', "PS1003"], ["os.removedirs path of wrong type", 'os.removedirs(b)', "PS1003"], ["os.utime path of wrong type", 'os.utime(b)', "PS1003"], ["os.close fd of wrong type", 'os.close(s)', "PS1003"], ["os.listdir path of wrong type", 'y: list[str] = os.listdir(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["signal"]
@@ -474,8 +474,8 @@ no = [["getsignal", 'y: int = signal.getsignal(signal.SIGINT)', "PS2001"], ["ala
 
 [[stdlib]]
 names = ["posixpath"]
-ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep', 'y: str = posixpath.commonpath(ss)', 'y: str = posixpath.normcase(s)']
-no = [["ismount, lexists", 'y: bool = posixpath.ismount(s)', "PS2001"]]
+ok = ['y: str = posixpath.join(s, s)', 'y: str = posixpath.relpath(s)', 'y: str = posixpath.sep', 'y: str = posixpath.commonpath(ss)', 'y: str = posixpath.normcase(s)', 'y: str = posixpath.basename(s)', 'y: str = posixpath.dirname(s)', 'y: str = posixpath.normpath(s)', 'y: bool = posixpath.isabs(s)', 'y: str = posixpath.abspath(s)', 'y: bool = posixpath.exists(s)', 'y: bool = posixpath.isfile(s)', 'y: bool = posixpath.isdir(s)', 'y: str = posixpath.expanduser(s)', 'y: str = posixpath.expandvars(s)', 'y: str = posixpath.realpath(s)', 'y: float = posixpath.getmtime(s)', 'y: int = posixpath.getsize(s)', 'y: float = posixpath.getatime(s)', 'y: bool = posixpath.islink(s)', 'y: list[str] = posixpath.split(s)', 'y: list[str] = posixpath.splitext(s)', 'y: list[str] = posixpath.splitdrive(s)']
+no = [["ismount, lexists", 'y: bool = posixpath.ismount(s)', "PS2001"], ["posixpath.basename path of wrong type", 'y: str = posixpath.basename(b)', "PS1003"], ["posixpath.dirname path of wrong type", 'y: str = posixpath.dirname(b)', "PS1003"], ["posixpath.normpath path of wrong type", 'y: str = posixpath.normpath(b)', "PS1003"], ["posixpath.normcase path of wrong type", 'y: str = posixpath.normcase(b)', "PS1003"], ["posixpath.isabs path of wrong type", 'y: bool = posixpath.isabs(b)', "PS1003"], ["posixpath.abspath path of wrong type", 'y: str = posixpath.abspath(b)', "PS1003"], ["posixpath.exists path of wrong type", 'y: bool = posixpath.exists(b)', "PS1003"], ["posixpath.isfile path of wrong type", 'y: bool = posixpath.isfile(b)', "PS1003"], ["posixpath.isdir path of wrong type", 'y: bool = posixpath.isdir(b)', "PS1003"], ["posixpath.expanduser path of wrong type", 'y: str = posixpath.expanduser(b)', "PS1003"], ["posixpath.expandvars path of wrong type", 'y: str = posixpath.expandvars(b)', "PS1003"], ["posixpath.realpath path of wrong type", 'y: str = posixpath.realpath(b)', "PS1003"], ["posixpath.getmtime path of wrong type", 'y: float = posixpath.getmtime(b)', "PS1003"], ["posixpath.getsize path of wrong type", 'y: int = posixpath.getsize(b)', "PS1003"], ["posixpath.getatime path of wrong type", 'y: float = posixpath.getatime(b)', "PS1003"], ["posixpath.islink path of wrong type", 'y: bool = posixpath.islink(b)', "PS1003"], ["posixpath.ismount is outside the subset", 'y = posixpath.ismount()', "PS2001"], ["posixpath.lexists is outside the subset", 'y = posixpath.lexists()', "PS2001"], ["posixpath.split path of wrong type", 'y: list[str] = posixpath.split(b)', "PS1003"], ["posixpath.splitext path of wrong type", 'y: list[str] = posixpath.splitext(b)', "PS1003"], ["posixpath.splitdrive path of wrong type", 'y: list[str] = posixpath.splitdrive(b)', "PS1003"]]
 
 [[stdlib]]
 names = ["pathlib"]
@@ -484,18 +484,18 @@ no = [["absolute, rmdir, resolve to str", 'pathlib.Path(s).rmdir()', "PS2001"], 
 
 [[stdlib]]
 names = ["stat"]
-ok = ['y: bool = stat.S_ISREG(n)', 'y: int = stat.S_IRUSR', 'y: int = stat.ST_MTIME']
-no = [["S_IMODE, S_ISFIFO, S_ISSOCK, filemode", 'y: int = stat.S_IMODE(n)', "PS2001"]]
+ok = ['y: bool = stat.S_ISREG(n)', 'y: int = stat.S_IRUSR', 'y: int = stat.ST_MTIME', 'y: bool = stat.S_ISDIR(n)', 'y: bool = stat.S_ISLNK(n)']
+no = [["S_IMODE, S_ISFIFO, S_ISSOCK, filemode", 'y: int = stat.S_IMODE(n)', "PS2001"], ["stat.S_ISREG mode of wrong type", 'y: bool = stat.S_ISREG(s)', "PS1003"], ["stat.S_ISDIR mode of wrong type", 'y: bool = stat.S_ISDIR(s)', "PS1003"], ["stat.S_ISLNK mode of wrong type", 'y: bool = stat.S_ISLNK(s)', "PS1003"], ["stat.S_IMODE is outside the subset", 'y = stat.S_IMODE()', "PS2001"], ["stat.S_ISFIFO is outside the subset", 'y = stat.S_ISFIFO()', "PS2001"], ["stat.S_ISSOCK is outside the subset", 'y = stat.S_ISSOCK()', "PS2001"], ["stat.filemode is outside the subset", 'y = stat.filemode()', "PS2001"]]
 
 [[stdlib]]
 names = ["fnmatch"]
 ok = ['y: bool = fnmatch.fnmatch(s, s)', 'y: list[str] = fnmatch.filter(ss, s)']
-no = [["fnmatchcase, translate", 'y: bool = fnmatch.fnmatchcase(s, s)', "PS2001"]]
+no = [["fnmatchcase, translate", 'y: bool = fnmatch.fnmatchcase(s, s)', "PS2001"], ["fnmatch.fnmatch name of wrong type", 'y: bool = fnmatch.fnmatch(b, s)', "PS1003"], ["fnmatch.fnmatch pat of wrong type", 'y: bool = fnmatch.fnmatch(s, b)', "PS1003"], ["fnmatch.fnmatchcase is outside the subset", 'y = fnmatch.fnmatchcase()', "PS2001"], ["fnmatch.translate is outside the subset", 'y = fnmatch.translate()', "PS2001"], ["fnmatch.filter names of wrong type", 'y: list[str] = fnmatch.filter(s, s)', "PS1003"], ["fnmatch.filter pat of wrong type", 'y: list[str] = fnmatch.filter(ss, b)', "PS1003"]]
 
 [[stdlib]]
 names = ["warnings"]
 ok = ['warnings.warn(s)', 'y: str = warnings.defaultaction']
-no = [["warn with a category, simplefilter", 'warnings.simplefilter("ignore")', "PS2001"]]
+no = [["warn with a category, simplefilter", 'warnings.simplefilter("ignore")', "PS2001"], ["warnings.warn message of wrong type", 'warnings.warn(b)', "PS1003"], ["warnings.simplefilter is outside the subset", 'y = warnings.simplefilter()', "PS2001"], ["warnings.filterwarnings is outside the subset", 'y = warnings.filterwarnings()', "PS2001"]]
 
 [[stdlib]]
 names = ["io"]
@@ -521,7 +521,7 @@ ok = ['y: str = inspect.cleandoc(s)', '''async def af() -> int:
 c = af()
 y: bool = inspect.isawaitable(c)
 y2: bool = inspect.isawaitable(n)''']
-no = [["getsource, isclass, signature, iscoroutinefunction", 'y: str = inspect.getsource(p)', "PS2001"]]
+no = [["getsource, isclass, signature, iscoroutinefunction", 'y: str = inspect.getsource(p)', "PS2001"], ["inspect.cleandoc doc of wrong type", 'y: str = inspect.cleandoc(b)', "PS1003"], ["inspect.getsource is outside the subset", 'y = inspect.getsource()', "PS2001"], ["inspect.signature is outside the subset", 'y = inspect.signature()', "PS2001"]]
 
 [[stdlib]]
 names = ["threading"]
@@ -531,7 +531,7 @@ ok = ['y: int = threading.get_ident()', 'y: str = threading.current_thread().nam
 t: threading.Thread = threading.Timer(0.1, fire)
 t.start()
 t.cancel()''']
-no = [["main_thread", 'y: int = threading.main_thread()', "PS2001"], ["Thread target is a callable", 'y: int = threading.Thread(target=n)', "PS1003"]]
+no = [["main_thread", 'y: int = threading.main_thread()', "PS2001"], ["Thread target is a callable", 'y: int = threading.Thread(target=n)', "PS1003"], ["threading.current_thread is outside the subset", 'y = threading.current_thread()', "PS2001"], ["threading.main_thread is outside the subset", 'y = threading.main_thread()', "PS2001"]]
 
 [[stdlib]]
 names = ["queue"]
@@ -648,7 +648,7 @@ no = [["getoutput", 'y: str = subprocess.getoutput(s)', "PS2001"], ["Popen shell
 [[stdlib]]
 names = ["socket"]
 ok = ['y: str = socket.gethostname()', 'y: int = socket.AF_INET', 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)', 'y: int = socket.socket(socket.AF_INET, socket.SOCK_STREAM).fileno()']
-no = [["gethostbyname", 'y: int = socket.gethostbyname("localhost")', "PS2001"], ["AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode", 'y: socket.socket = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)', "PS2001"], ["makefile, getpeername, shutdown", 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM).makefile("rb")', "PS2001"]]
+no = [["gethostbyname", 'y: int = socket.gethostbyname("localhost")', "PS2001"], ["AF_INET6, SOCK_DGRAM, socketpair, UDP and non-blocking mode", 'y: socket.socket = socket.socket(socket.AF_INET6, socket.SOCK_STREAM)', "PS2001"], ["makefile, getpeername, shutdown", 'y: socket.socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM).makefile("rb")', "PS2001"], ["socket.gethostbyname is outside the subset", 'y = socket.gethostbyname()', "PS2001"], ["socket.socketpair is outside the subset", 'y = socket.socketpair()', "PS2001"]]
 
 [[stdlib]]
 names = ["http.server"]
