@@ -32,7 +32,7 @@ OUT = Path(os.environ.get("WASI_PARITY_OUT", "/tmp/wasiparity"))
 ENV = {**os.environ, "PYTHONPATH": str(ROOT / "src")}
 
 sys.path.insert(0, str(ROOT / "scripts"))
-from win_parity import CASES, norm, oracle, record_oracle  # noqa: E402
+from win_parity import CASES, norm, record_oracle  # noqa: E402
 
 
 def wasmtime() -> str:
@@ -51,11 +51,19 @@ def compile_probe(name: str, source: str, workdir: Path) -> tuple[str, str]:
     wasm = workdir / f"{name}.wasm"
     comp = subprocess.run(
         [
-            "uv", "run", "python", "-m", "pyscriptc", "compile",
+            "uv",
+            "run",
+            "python",
+            "-m",
+            "pyscriptc",
+            "compile",
             str(src),
-            "--emit", "bin",
-            "--target", "wasm32-wasi-musl",
-            "-o", str(wasm),
+            "--emit",
+            "bin",
+            "--target",
+            "wasm32-wasi-musl",
+            "-o",
+            str(wasm),
         ],
         cwd=ROOT,
         env=ENV,
