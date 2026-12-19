@@ -641,6 +641,13 @@ MATH_REST: frozenset[str] = frozenset(
 )
 
 
+# Probed members outside the fixed-table inventory: the handler-shaped
+# ones the table cannot spell (the tagged optional of which, the keyword
+# flag of rmtree). The inventory refuses a probe that is neither table
+# row nor listed here, so the list cannot rot.
+HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset({("shutil", "which"), ("shutil", "rmtree")})
+
+
 def _inventory() -> set[tuple[str, str]]:
     rows: set[tuple[str, str]] = {("math", member) for member in MATH_FUNCTIONS}
     rows.update(("math", member) for member in MATH_REST)
@@ -657,10 +664,12 @@ def test_every_table_row_has_a_probe() -> None:
     inventory = _inventory()
     probed = {probe.key for probe in PROBES}
     missing = sorted(inventory - probed)
-    extra = sorted(probed - inventory)
+    extra = sorted(probed - inventory - HANDLER_BACKED)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 205
+    unprobed_handlers = sorted(HANDLER_BACKED - probed)
+    assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
+    assert len(inventory) == 203
     assert len(PROBES) == 205
 
 

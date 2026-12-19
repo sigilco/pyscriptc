@@ -2,8 +2,9 @@
   "label": "`textwrap`",
   "status": "🟡",
   "count": 1,
-  "missing": "TextWrapper",
+  "missing": "TextWrapper, textwrap.dedent text of wrong type, textwrap.indent text of wrong type, textwrap.indent prefix of wrong type, textwrap.TextWrapper is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }
