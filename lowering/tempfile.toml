@@ -9,7 +9,6 @@ doc = "the temporary file and directory creation"
 [[member]]
 name = "gettempdir"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_temp_getdir"
@@ -18,7 +17,6 @@ params = []
 [[member]]
 name = "gettempprefix"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_temp_prefix"
@@ -27,7 +25,6 @@ params = []
 [[member]]
 name = "mkdtemp"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_temp_mkdtemp"
