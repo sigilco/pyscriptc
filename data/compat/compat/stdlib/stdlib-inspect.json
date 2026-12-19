@@ -8,9 +8,10 @@
   "status": "partial",
   "count": 1,
   "unsupported": [
-    "getsource, isclass, signature, iscoroutinefunction"
+    "getsource, isclass, signature, iscoroutinefunction, inspect.cleandoc doc of wrong type, inspect.getsource is outside the subset, inspect.signature is outside the subset"
   ],
   "fences": [
+    "PS1003",
     "PS2001"
   ],
   "note": ""

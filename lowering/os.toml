@@ -1,0 +1,251 @@
+# The os lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "os"
+runtime = ["ps_path.c", "ps_osfd.c", "ps_sub.c", "ps_osmore.c"]
+doc = "the fixed-shape slice of the operating system interface"
+
+[[member]]
+name = "getcwd"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_os_getcwd"
+params = []
+
+[[member]]
+name = "getpid"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_os_getpid"
+params = []
+
+[[member]]
+name = "fspath"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_os_fspath"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "readlink"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_os_readlink"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "access"
+kind = "function"
+class = "pure"
+returns = "bool"
+symbol = "ps_os_access"
+params = [
+  { name = "path", type = "str", required = true },
+  { name = "mode", type = "int", required = true },
+]
+
+[[member]]
+name = "chmod"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_chmod"
+params = [
+  { name = "path", type = "str", required = true },
+  { name = "mode", type = "int", required = true },
+]
+
+[[member]]
+name = "kill"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_kill"
+params = [
+  { name = "pid", type = "int", required = true },
+  { name = "sig", type = "int", required = true },
+]
+
+[[member]]
+name = "killpg"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_killpg"
+params = [
+  { name = "pgrp", type = "int", required = true },
+  { name = "sig", type = "int", required = true },
+]
+
+[[member]]
+name = "rename"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_rename"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true },
+]
+
+[[member]]
+name = "symlink"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_symlink"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true },
+]
+
+[[member]]
+name = "replace"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_replace"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true },
+]
+
+[[member]]
+name = "remove"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_remove"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "unlink"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_remove"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "chdir"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_chdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "mkdir"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_mkdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "rmdir"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_rmdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "removedirs"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_removedirs"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "utime"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_utime"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "close"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_close"
+params = [
+  { name = "fd", type = "int", required = true },
+]
+
+[[member]]
+name = "write"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_os_write"
+params = [
+  { name = "fd", type = "int", required = true },
+  { name = "data", type = "bytes", required = true },
+]
+
+[[member]]
+name = "system"
+kind = "function"
+class = "pure"
+returns = "int"
+symbol = "ps_os_system"
+params = [
+  { name = "command", type = "str", required = true },
+]
+
+[[member]]
+name = "listdir"
+kind = "function"
+class = "pure"
+returns = "list[str]"
+symbol = "ps_os_listdir"
+params = [
+  { name = "path", type = "str", required = true },
+]
+
+[[member]]
+name = "scandir"
+kind = "unsupported"
+fence = { code = "PS2001", message = "os.scandir is not in the lowered subset of os" }
+
+[[member]]
+name = "urandom"
+kind = "unsupported"
+fence = { code = "PS2001", message = "os.urandom is not in the lowered subset of os" }
+
+[[member]]
+name = "cpu_count"
+kind = "unsupported"
+fence = { code = "PS2001", message = "os.cpu_count is not in the lowered subset of os" }
+
+[[member]]
+name = "getuid"
+kind = "unsupported"
+fence = { code = "PS2001", message = "os.getuid is not in the lowered subset of os" }
