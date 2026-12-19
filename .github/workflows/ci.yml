@@ -547,7 +547,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - run: uv sync --frozen
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
@@ -624,7 +628,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - run: uv sync --frozen
       # The yaml oracle compares against PyYAML, which the project env does
       # not carry; the lane installs it pinned for the oracle only.
@@ -672,7 +680,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - run: uv sync --frozen
       - name: The declared floor matches the tool and this host parses it
         run: |
@@ -974,7 +986,12 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Install the FFI libraries
-        run: sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev libomp-dev
+        run: |
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libsqlite3-dev libomp-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - name: Cache zig tarball
         uses: actions/cache@v5
         with:
@@ -1164,7 +1181,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
 
       - name: Install the host interpreters
         run: uv python install 3.11 3.13
@@ -1224,7 +1245,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - name: Compile with --sanitize and run
         env:
           WORK: ${{ runner.temp }}/sanitize-smoke
@@ -1278,7 +1303,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - name: Compile the thread programs with --sanitize=thread and run
         env:
           WORK: ${{ runner.temp }}/tsan-smoke
@@ -1402,7 +1431,11 @@ jobs:
           command -v clang >/dev/null || { sudo apt-get update -qq && sudo apt-get install -y -qq clang; }
           # libcurl-devel for the curl-bridge receipts (the macos shards
           # carried it in the image; ubuntu does not).
-          sudo apt-get install -y -qq libcurl4-openssl-dev
+          for i in 1 2 3; do
+            sudo apt-get update -qq && sudo apt-get install -y -qq libcurl4-openssl-dev && break
+            [ "$i" = 3 ] && exit 1
+            sleep 5
+          done
       - name: The certifi receipt compiles and matches CPython
         env:
           PYSC_NETWORK_TESTS: "1"
