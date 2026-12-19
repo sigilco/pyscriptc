@@ -26,6 +26,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from tests.sanexec import run_binary
 
 ROOT = Path(__file__).resolve().parents[1]
 ADAPTER = ROOT / "packaging" / "adapters" / "pyscriptc-sqlite"
@@ -86,7 +87,7 @@ def _build(tmp_path: Path, name: str, source_path: Path) -> Path:
 
 
 def _run(binary: Path, workdir: Path) -> tuple[bytes, bytes, int]:
-    ran = subprocess.run([str(binary)], capture_output=True, timeout=120, cwd=workdir)
+    ran = run_binary(binary, capture_output=True, timeout=120, cwd=workdir)
     return ran.stdout, ran.stderr, ran.returncode
 
 
