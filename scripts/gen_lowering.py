@@ -44,6 +44,7 @@ def _feature_registry() -> set[str]:
 
 _MEMBER_KEYS = {
     "name",
+    "emit",
     "kind",
     "class",
     "returns",
@@ -184,6 +185,19 @@ def validate_module(path: Path, errors: list[str]) -> None:
                 _fail(errors, pat, "class-typed params are not in the row vocabulary yet")
             if param.get("required") and param.get("default") is not None:
                 _fail(errors, pat, "required and default exclude each other")
+            default = param.get("default")
+            if default is not None and not param.get("const"):
+                # A non-const default is the value inlined when the caller
+                # omits the argument, so the literal carries the param's
+                # own type: a bool default spells true/false, an int an
+                # integer, a str a string. (The const shape keeps its
+                # historical str spelling, read as the int digits.)
+                lit_types = {"bool": bool, "int": int, "str": str, "float": float}
+                want = lit_types.get(str(arms[0])) if len(arms) == 1 else None
+                if want is None or not isinstance(default, want) or (want is int and isinstance(default, bool)):
+                    _fail(errors, pat, f"the default literal must carry the param type {arms[0]!r}")
+                if len(arms) > 1:
+                    _fail(errors, pat, "a multi-arm param cannot carry a value default yet")
 
         for relation in ("requires", "conflicts"):
             entries = member.get(relation)
@@ -285,7 +299,25 @@ def _emit_placed_pure(modname: str, member: dict) -> str:
         ptype = param["type"]
         arms = ptype if isinstance(ptype, list) else [ptype]
         var = f"arg{index}"
-        if param.get("const") and param.get("default") is not None:
+        if not param.get("const") and param.get("default") is not None:
+            default = param["default"]
+            if isinstance(default, bool):
+                const_spelling = f"_const_bool({default}, span)"
+                member["_needs_bool_const"] = True
+            elif isinstance(default, int):
+                const_spelling = f"_const_int({default}, span)"
+            elif isinstance(default, str):
+                const_spelling = f'_const_text({default!r}, "str", span)'
+                member["_needs_text_const"] = True
+            else:
+                raise ValueError(f"unsupported default literal {default!r}")
+            lines.append(f"    if slots[{index}] is None:")
+            lines.append(f"        {var} = {const_spelling}")
+            lines.append("    else:")
+            lines.append(f"        {var} = lo._expr(slots[{index}])")
+            lines.append(f'    if tacc(tacc({var}, "type"), "kind") != "{arms[0]}":')
+            lines.append(f'        lo.fail(node, "PS1003", "{modname}.{mname} {param["name"]} is {arms[0]}")')
+        elif param.get("const") and param.get("default") is not None:
             lines.append(f"    if slots[{index}] is None:")
             lines.append(f"        {var} = _const_int({param['default']}, span)")
             lines.append("    else:")
@@ -321,6 +353,8 @@ def generatable(member: dict) -> bool:
     positional-pure shape (binascii) and the placed shape with const or
     required single params (secrets). Anything else stays handwritten
     until its own repetition demonstrates the template."""
+    if member.get("emit") is False:
+        return False
     if member.get("kind") != "function" or member.get("class") != "pure":
         return False
     # The emit templates constrain scalar kinds only; a list-shaped row
@@ -338,7 +372,9 @@ def generatable(member: dict) -> bool:
             return False
     positional = all(not param.get("const") and param.get("default") is None for param in params)
     placed = all(
-        (param.get("const") and param.get("default") is not None) or (param.get("required") and not param.get("const"))
+        (param.get("const") and param.get("default") is not None)
+        or (param.get("required") and not param.get("const"))
+        or (not param.get("const") and param.get("default") is not None)
         for param in params
     )
     return positional or placed
@@ -346,7 +382,7 @@ def generatable(member: dict) -> bool:
 
 def emit_member(modname: str, member: dict) -> str:
     params = list(member.get("params", []))
-    if any(param.get("const") for param in params):
+    if any(param.get("const") or param.get("default") is not None for param in params):
         return _emit_placed_pure(modname, member)
     if any(param.get("required") for param in params) and len(params) == 1:
         return _emit_placed_pure(modname, member)
@@ -376,10 +412,27 @@ def generate_module(path: Path) -> str:
         "",
         "",
     ]
-    needs_const = any(param.get("const") for member in members for param in member.get("params", []))
+    needs_const = any(
+        param.get("const") or param.get("default") is not None
+        for member in members
+        for param in member.get("params", [])
+    )
     if needs_const:
+        all_params = [param for member in members for param in member.get("params", [])]
+        imports = []
+        if any(
+            param.get("const") or (isinstance(param.get("default"), int) and not isinstance(param.get("default"), bool))
+            for param in all_params
+        ):
+            imports.append("_const_int")
+        if any(isinstance(param.get("default"), bool) and not param.get("const") for param in all_params):
+            imports.append("_const_bool")
+        if any(isinstance(param.get("default"), str) and not param.get("const") for param in all_params):
+            imports.append("_const_text")
+        if not imports:
+            imports = ["_const_int"]
         tacc_index = out.index("from pyscriptc.tacc import tacc")
-        out[tacc_index] = "from pyscriptc.restlower._shared import _const_int"
+        out[tacc_index] = "from pyscriptc.restlower._shared import " + ", ".join(sorted(imports))
         out.insert(tacc_index + 1, "from pyscriptc.tacc import tacc")
     for member in members:
         out.append(emit_member(modname, member))
@@ -497,8 +550,18 @@ def main(argv: list[str]) -> int:
             rows = tomllib.loads(path.read_text())
             modname = str(rows["module"]["name"])
             members = [m for m in rows.get("member", []) if generatable(m)]
-            if len(members) != len([m for m in rows.get("member", []) if m.get("kind") == "function"]):
-                continue  # mixed-shape modules keep their handwritten handler this increment
+            # A function row that neither generates nor opts out with
+            # emit = false is ambiguous - mixed-shape modules keep their
+            # handwritten handler this increment, and the explicit key is
+            # how a row declares the fixed lane or a handwritten handler
+            # serves it.
+            ambiguous = [
+                m
+                for m in rows.get("member", [])
+                if m.get("kind") == "function" and not generatable(m) and m.get("emit") is not False
+            ]
+            if ambiguous or not members:
+                continue
             target = ROOT / "src" / "pyscriptc" / "restlower" / f"_gen_{modname}.py"
             target.write_text(generate_module(path))
             print(f"generated {target.relative_to(ROOT)}")
