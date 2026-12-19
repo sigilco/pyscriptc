@@ -7,7 +7,6 @@ runtime = "ps_time.c"
 doc = "the wall and monotonic clocks"
 
 [[member]]
-emit = false
 name = "time"
 kind = "function"
 class = "pure"
@@ -16,7 +15,6 @@ symbol = "ps_time_time"
 params = []
 
 [[member]]
-emit = false
 name = "monotonic"
 kind = "function"
 class = "pure"
@@ -25,7 +23,6 @@ symbol = "ps_time_monotonic"
 params = []
 
 [[member]]
-emit = false
 name = "perf_counter"
 kind = "function"
 class = "pure"
@@ -34,7 +31,6 @@ symbol = "ps_time_perf_counter"
 params = []
 
 [[member]]
-emit = false
 name = "process_time"
 kind = "function"
 class = "pure"

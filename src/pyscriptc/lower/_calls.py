@@ -44,6 +44,7 @@ from pyscriptc.lower._calls_more import (  # noqa: F401  (the moved helpers stay
     _type_name,
 )
 from pyscriptc.lower._core import (
+    Fence,
     _assign,
     _attr,
     _binary_int,
@@ -69,6 +70,7 @@ from pyscriptc.restlower import _static_builtin_fold, builtin_call
 from pyscriptc.restlower._dataclasses import container_factory, factory_value
 from pyscriptc.restlower._folds import _static_scalar
 from pyscriptc.tacc import tacc, tget, thas, tset
+from pyscriptc.targetfamilies import is_mobile_target_name
 from pyscriptc.tirserde import dict_to_node, dict_to_type
 
 
@@ -1162,6 +1164,20 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         symbol: str,
         span: dict[str, Any],
     ) -> dict[str, Any]:
+        # The mobile guard lives in the one funnel every lowered runtime
+        # call passes through: the fixed lane used to guard per-spec, but
+        # the generated rows (#2232) reach their symbols only here, so a
+        # rowed os.system on a mobile target linked an undefined symbol
+        # instead of fencing. The symbol table is the whole truth - a call
+        # naming an excluded symbol cannot link, whatever the surface.
+        if is_mobile_target_name(self.target):
+            from pyscriptc.mobile import MOBILE_EXCLUDED_SYMBOLS, mobile_fence_hint
+
+            surface = MOBILE_EXCLUDED_SYMBOLS.get(symbol)
+            if surface is not None:
+                hint = mobile_fence_hint(surface)
+                assert hint is not None
+                raise Fence("PS2001", f"{symbol} is not lowered on a mobile target: {hint}", span, self.function)
         return _ir.call(
             _ir.module_callee(module, name),
             [dict_to_node(arg) for arg in args],

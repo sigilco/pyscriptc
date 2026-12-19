@@ -7,7 +7,6 @@ runtime = "ps_path.c"
 doc = "the stat mode bit predicates"
 
 [[member]]
-emit = false
 name = "S_ISREG"
 kind = "function"
 class = "pure"
@@ -18,7 +17,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "S_ISDIR"
 kind = "function"
 class = "pure"
@@ -29,7 +27,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "S_ISLNK"
 kind = "function"
 class = "pure"

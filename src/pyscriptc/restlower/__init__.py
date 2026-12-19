@@ -62,10 +62,22 @@ from pyscriptc.restlower._email import _email_call, _email_method
 from pyscriptc.restlower._folds import _eval_fold, _hash_fold, _static_builtin_fold
 from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
+from pyscriptc.restlower._gen_calendar import _calendar_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
+from pyscriptc.restlower._gen_fnmatch import _fnmatch_call
+from pyscriptc.restlower._gen_html import _html_call
 from pyscriptc.restlower._gen_os import _os_call
+from pyscriptc.restlower._gen_platform import _platform_call
+from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
+from pyscriptc.restlower._gen_stat import _stat_call
+from pyscriptc.restlower._gen_tarfile import _tarfile_call
+from pyscriptc.restlower._gen_tempfile import _tempfile_call
+from pyscriptc.restlower._gen_textwrap import _textwrap_call as _gen_textwrap_call
+from pyscriptc.restlower._gen_time import _time_call
+from pyscriptc.restlower._gen_unicodedata import _unicodedata_call
+from pyscriptc.restlower._gen_zipfile import _zipfile_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
 from pyscriptc.restlower._heapq import _heapq_call
 from pyscriptc.restlower._hmac import _hmac, _hmac_compare
@@ -198,6 +210,11 @@ _EARLY: dict[tuple[str, str], Handler] = {
     # shutil.rmtree binds ignore_errors through the generated row, the same
     # shape as makedirs: positional or keyword, the false default inlined.
     ("shutil", "rmtree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copy"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copy2"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copyfile"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "copytree"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
+    ("shutil", "move"): lambda lo, node, span, expect, attr: _shutil_call(lo, node, span, attr),
     # copy.copy is the first templated row: the generated handler dispatches
     # on the argument's type kind - identity for scalars, ps_copy_seq/map
     # per container. deepcopy stays handwritten in the module fallback.
@@ -242,6 +259,78 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("shlex", "split"): lambda lo, node, span, expect, attr: _shlex_call(lo, node, span, attr),
     ("shlex", "quote"): lambda lo, node, span, expect, attr: _shlex_call(lo, node, span, attr),
     ("shlex", "join"): lambda lo, node, span, expect, attr: _shlex_call(lo, node, span, attr),
+    ("posixpath", "basename"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "dirname"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "normpath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "normcase"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isabs"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "abspath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "exists"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isfile"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isdir"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "expanduser"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "expandvars"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "realpath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getmtime"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getsize"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getatime"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "islink"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("tarfile", "is_tarfile"): lambda lo, node, span, expect, attr: _tarfile_call(lo, node, span, attr),
+    ("tempfile", "gettempdir"): lambda lo, node, span, expect, attr: _tempfile_call(lo, node, span, attr),
+    ("tempfile", "gettempprefix"): lambda lo, node, span, expect, attr: _tempfile_call(lo, node, span, attr),
+    ("tempfile", "mkdtemp"): lambda lo, node, span, expect, attr: _tempfile_call(lo, node, span, attr),
+    ("textwrap", "dedent"): lambda lo, node, span, expect, attr: _gen_textwrap_call(lo, node, span, attr),
+    ("textwrap", "indent"): lambda lo, node, span, expect, attr: _gen_textwrap_call(lo, node, span, attr),
+    ("time", "time"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("time", "monotonic"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("time", "perf_counter"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("time", "process_time"): lambda lo, node, span, expect, attr: _time_call(lo, node, span, attr),
+    ("unicodedata", "bidirectional"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "category"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "combining"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "decimal"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "decomposition"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "digit"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "east_asian_width"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "is_normalized"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "lookup"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "mirrored"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("unicodedata", "normalize"): lambda lo, node, span, expect, attr: _unicodedata_call(lo, node, span, attr),
+    ("calendar", "isleap"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("calendar", "leapdays"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("calendar", "weekday"): lambda lo, node, span, expect, attr: _calendar_call(lo, node, span, attr),
+    ("fnmatch", "fnmatch"): lambda lo, node, span, expect, attr: _fnmatch_call(lo, node, span, attr),
+    ("html", "unescape"): lambda lo, node, span, expect, attr: _html_call(lo, node, span, attr),
+    ("platform", "machine"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "platform"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "python_version"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("platform", "system"): lambda lo, node, span, expect, attr: _platform_call(lo, node, span, attr),
+    ("stat", "S_ISREG"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("stat", "S_ISDIR"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("stat", "S_ISLNK"): lambda lo, node, span, expect, attr: _stat_call(lo, node, span, attr),
+    ("os", "getcwd"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "getpid"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "fspath"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "readlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "access"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "chmod"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "kill"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "killpg"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "rename"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "symlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "replace"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "remove"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "unlink"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "chdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "mkdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "rmdir"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "removedirs"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "utime"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "close"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
+    ("zipfile", "is_zipfile"): lambda lo, node, span, expect, attr: _zipfile_call(lo, node, span, attr),
+
 }
 
 # Whole-module handlers, consulted before `fixed_spec`.

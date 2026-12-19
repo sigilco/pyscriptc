@@ -1778,9 +1778,7 @@ PATH_ATTRS: dict[str, tuple[T, str]] = {
 }
 
 REST_FIXED: dict[str, dict[str, Sig]] = {
-    "html": {
-        "unescape": sig([_S], _S, "ps_html_unescape"),
-    },
+    "html": {},
     "datetime": {
         "date.today": sig([], _DATE, "ps_date_today"),
         "date.fromisoformat": sig([_S], _DATE, "ps_date_fromiso"),
@@ -1794,10 +1792,6 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "datetime.combine": sig([_DATE, _TOD], _DT, "ps_dt_combine"),
     },
     "time": {
-        "time": sig([], _F, "ps_time_time"),
-        "monotonic": sig([], _F, "ps_time_monotonic"),
-        "perf_counter": sig([], _F, "ps_time_perf_counter"),
-        "process_time": sig([], _F, "ps_time_process_time"),
         "strftime": sig([_S, _STM], _S, "ps_time_strftime"),
         "mktime": sig([_STM], _F, "ps_time_mktime"),
     },
@@ -1806,65 +1800,22 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "Path.home": sig([], _PATH, "ps_path_home"),
     },
     "os": {
-        "getcwd": sig([], _S, "ps_os_getcwd"),
         # CPython's os.fspath() on a str is the identity; a Path argument
         # answers through its own row (the Path read lowers the str field).
-        "fspath": sig([_S], _S, "ps_os_fspath"),
         "listdir": sig([_S], _LS, "ps_os_listdir"),
         "getenv": sig([_S], _S, "ps_os_getenv"),
-        "remove": sig([_S], _N, "ps_os_remove"),
-        "rename": sig([_S, _S], _N, "ps_os_rename"),
         "stat": sig([_S], _STAT, "ps_os_stat"),
-        "access": sig([_S, _I], _B, "ps_os_access"),
-        "getpid": sig([], _I, "ps_os_getpid"),
-        "chdir": sig([_S], _N, "ps_os_chdir"),
-        "chmod": sig([_S, _I], _N, "ps_os_chmod"),
-        "symlink": sig([_S, _S], _N, "ps_os_symlink"),
-        "readlink": sig([_S], _S, "ps_os_readlink"),
-        "mkdir": sig([_S], _N, "ps_os_mkdir"),
-        "rmdir": sig([_S], _N, "ps_os_rmdir"),
-        "removedirs": sig([_S], _N, "ps_os_removedirs"),
-        "replace": sig([_S, _S], _N, "ps_os_replace"),
-        "unlink": sig([_S], _N, "ps_os_remove"),
-        "close": sig([_I], _N, "ps_os_close"),
-        "write": sig([_I, _BY], _I, "ps_os_write"),
         "fstat": sig([_I], _STAT, "ps_os_fstat"),
         "lstat": sig([_S], _STAT, "ps_os_lstat"),
-        "utime": sig([_S], _N, "ps_os_utime"),
         # The process-control surface a CLI watchdog needs (issue #1244):
         # kill(pid, sig) and killpg(pgrp, sig) over the ps_os_kill runtime
         # helpers. The signal numbers come from the `signal` module rows.
-        "kill": sig([_I, _I], _N, "ps_os_kill"),
-        "killpg": sig([_I, _I], _N, "ps_os_killpg"),
         # The shell-out a script reaches for (issue #503): the command runs
         # through the host shell and the call answers the child's exit code.
-        "system": sig([_S], _I, "ps_os_system"),
     },
-    "posixpath": {
-        "basename": sig([_S], _S, "ps_path_base"),
-        "dirname": sig([_S], _S, "ps_path_dir"),
-        "normpath": sig([_S], _S, "ps_path_norm"),
-        "normcase": sig([_S], _S, "ps_path_normcase"),
-        "isabs": sig([_S], _B, "ps_path_isabs"),
-        "abspath": sig([_S], _S, "ps_path_abs"),
-        "exists": sig([_S], _B, "ps_path_exists"),
-        "isfile": sig([_S], _B, "ps_path_isfile"),
-        "isdir": sig([_S], _B, "ps_path_isdir"),
-        "expanduser": sig([_S], _S, "ps_path_expanduser"),
-        "expandvars": sig([_S], _S, "ps_path_expandvars"),
-        "realpath": sig([_S], _S, "ps_path_realpath"),
-        "getmtime": sig([_S], _F, "ps_path_getmtime"),
-        "getsize": sig([_S], _I, "ps_path_getsize"),
-        "getatime": sig([_S], _F, "ps_path_getatime"),
-        "islink": sig([_S], _B, "ps_path_islink"),
-    },
-    "stat": {
-        "S_ISREG": sig([_I], _B, "ps_stat_isreg"),
-        "S_ISDIR": sig([_I], _B, "ps_stat_isdir"),
-        "S_ISLNK": sig([_I], _B, "ps_stat_islnk"),
-    },
+    "posixpath": {},
+    "stat": {},
     "fnmatch": {
-        "fnmatch": sig([_S, _S], _B, "ps_fnmatch"),
         "filter": sig([_LS, _S], _LS, "ps_fnfilter"),
     },
     "warnings": {"warn": sig([_S], _N, "ps_warn")},
@@ -1898,57 +1849,21 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         "stderr.reconfigure": sig([], _N, "ps_stderr_flush"),
     },
     "unicodedata": {
-        "category": sig([_S], _S, "ps_unicode_category"),
-        "combining": sig([_S], _I, "ps_unicode_combining"),
-        "normalize": sig([_S, _S], _S, "ps_unicode_normalize"),
-        "is_normalized": sig([_S, _S], _B, "ps_unicode_is_normalized"),
-        "bidirectional": sig([_S], _S, "ps_unicode_bidirectional"),
-        "east_asian_width": sig([_S], _S, "ps_unicode_east_asian_width"),
-        "mirrored": sig([_S], _I, "ps_unicode_mirrored"),
-        "decimal": sig([_S], _I, "ps_unicode_decimal"),
-        "digit": sig([_S], _I, "ps_unicode_digit"),
         "numeric": sig([_S], _F, "ps_unicode_numeric"),
-        "decomposition": sig([_S], _S, "ps_unicode_decomposition"),
-        "lookup": sig([_S], _S, "ps_unicode_lookup"),
     },
-    "tempfile": {
-        "gettempdir": sig([], _S, "ps_temp_getdir"),
-        "gettempprefix": sig([], _S, "ps_temp_prefix"),
-        "mkdtemp": sig([], _S, "ps_temp_mkdtemp"),
-    },
+    "tempfile": {},
     "shutil": {
-        "copyfile": sig([_S, _S], _S, "ps_shutil_copyfile"),
         # `which` keeps its row for the call-table inventory (the probe
         # census counts it), but the _EARLY handler in restlower takes the
         # call first: the return is the tagged `str | None`, not the fixed
         # str this row would hand the fixed-call path.
-        "copy": sig([_S, _S], _S, "ps_shutil_copy"),
-        "copy2": sig([_S, _S], _S, "ps_shutil_copy2"),
-        "copytree": sig([_S, _S], _S, "ps_shutil_copytree"),
-        "move": sig([_S, _S], _S, "ps_shutil_move"),
         "get_terminal_size": sig([], t_class("TerminalSize"), "ps_shutil_get_terminal_size"),
     },
-    "textwrap": {
-        "dedent": sig([_S], _S, "ps_wrap_dedent"),
-        "indent": sig([_S, _S], _S, "ps_wrap_indent"),
-    },
-    "platform": {
-        "system": sig([], _S, "ps_platform_system"),
-        "machine": sig([], _S, "ps_platform_machine"),
-        "python_version": sig([], _S, "ps_platform_python_version"),
-        "platform": sig([], _S, "ps_platform_platform"),
-    },
-    "calendar": {
-        "isleap": sig([_I], _B, "ps_calendar_isleap"),
-        "leapdays": sig([_I, _I], _I, "ps_calendar_leapdays"),
-        "weekday": sig([_I, _I, _I], _I, "ps_calendar_weekday"),
-    },
-    "zipfile": {
-        "is_zipfile": sig([_S], _B, "ps_zipfile_is_zipfile"),
-    },
-    "tarfile": {
-        "is_tarfile": sig([_S], _B, "ps_tarfile_is_tarfile"),
-    },
+    "textwrap": {},
+    "platform": {},
+    "calendar": {},
+    "zipfile": {},
+    "tarfile": {},
 }
 
 # The archive opens. The mode is a str constant the runtime reads, so the
@@ -2296,13 +2211,89 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "functools" and member == "reduce":
         return True
-    if module == "posixpath" and member == "join":
+    if module == "posixpath" and member in {
+        "join",
+        "basename",
+        "dirname",
+        "normpath",
+        "normcase",
+        "isabs",
+        "abspath",
+        "exists",
+        "isfile",
+        "isdir",
+        "expanduser",
+        "expandvars",
+        "realpath",
+        "getmtime",
+        "getsize",
+        "getatime",
+        "islink",
+    }:
+        return True
+    if module == "stat" and member in {"S_ISREG", "S_ISDIR", "S_ISLNK"}:
+        return True
+    if module == "fnmatch" and member in {"fnmatch"}:
+        return True
+    if module == "html" and member in {"unescape"}:
+        return True
+    if module == "calendar" and member in {"isleap", "leapdays", "weekday"}:
+        return True
+    if module == "platform" and member in {"machine", "platform", "python_version", "system"}:
+        return True
+    if module == "tarfile" and member in {"is_tarfile"}:
+        return True
+    if module == "tempfile" and member in {"gettempdir", "gettempprefix", "mkdtemp"}:
+        return True
+    if module == "textwrap" and member in {"dedent", "indent"}:
+        return True
+    if module == "time" and member in {"time", "monotonic", "perf_counter", "process_time"}:
+        return True
+    if module == "unicodedata" and member in {
+        "bidirectional",
+        "category",
+        "combining",
+        "decimal",
+        "decomposition",
+        "digit",
+        "east_asian_width",
+        "is_normalized",
+        "lookup",
+        "mirrored",
+        "normalize",
+    }:
+        return True
+    if module == "os" and member in {
+        "getcwd",
+        "getpid",
+        "fspath",
+        "readlink",
+        "access",
+        "chmod",
+        "kill",
+        "killpg",
+        "rename",
+        "symlink",
+        "replace",
+        "remove",
+        "unlink",
+        "chdir",
+        "mkdir",
+        "rmdir",
+        "removedirs",
+        "utime",
+        "close",
+        "write",
+        "system",
+    }:
+        return True
+    if module == "zipfile" and member in {"is_zipfile"}:
         return True
     if module == "dataclasses" and member == "replace":
         return True
     if module == "os" and member in {"pipe", "dup", "dup2", "makedirs"}:
         return True
-    if module == "shutil" and member == "rmtree":
+    if module == "shutil" and member in {"rmtree", "copy", "copy2", "copyfile", "copytree", "move"}:
         return True
     if module == "pathlib" and member == "Path":
         return True

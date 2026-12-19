@@ -110,5 +110,7 @@ def test_system_fence_shapes() -> None:
             ]
         ),
         "PS2003",
-        "os.system expects 1 argument(s)",
+        # The row's placed-pure arity fence: one consistent spelling across
+        # every rowed member, where the fixed lane counted the arguments.
+        "os.system expects an argument",
     )

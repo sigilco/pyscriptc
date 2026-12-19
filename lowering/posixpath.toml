@@ -9,7 +9,6 @@ doc = "the posix flavor of path manipulation - the way CPython's posixpath does 
 [[member]]
 name = "basename"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_base"
@@ -20,7 +19,6 @@ params = [
 [[member]]
 name = "dirname"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_dir"
@@ -31,7 +29,6 @@ params = [
 [[member]]
 name = "normpath"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_norm"
@@ -42,7 +39,6 @@ params = [
 [[member]]
 name = "normcase"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_normcase"
@@ -53,7 +49,6 @@ params = [
 [[member]]
 name = "isabs"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_path_isabs"
@@ -64,7 +59,6 @@ params = [
 [[member]]
 name = "abspath"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_abs"
@@ -75,7 +69,6 @@ params = [
 [[member]]
 name = "exists"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_path_exists"
@@ -86,7 +79,6 @@ params = [
 [[member]]
 name = "isfile"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_path_isfile"
@@ -97,7 +89,6 @@ params = [
 [[member]]
 name = "isdir"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_path_isdir"
@@ -108,7 +99,6 @@ params = [
 [[member]]
 name = "expanduser"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_expanduser"
@@ -119,7 +109,6 @@ params = [
 [[member]]
 name = "expandvars"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_expandvars"
@@ -130,7 +119,6 @@ params = [
 [[member]]
 name = "realpath"
 kind = "function"
-emit = false
 class = "pure"
 returns = "str"
 symbol = "ps_path_realpath"
@@ -141,7 +129,6 @@ params = [
 [[member]]
 name = "getmtime"
 kind = "function"
-emit = false
 class = "pure"
 returns = "float"
 symbol = "ps_path_getmtime"
@@ -152,7 +139,6 @@ params = [
 [[member]]
 name = "getsize"
 kind = "function"
-emit = false
 class = "pure"
 returns = "int"
 symbol = "ps_path_getsize"
@@ -163,7 +149,6 @@ params = [
 [[member]]
 name = "getatime"
 kind = "function"
-emit = false
 class = "pure"
 returns = "float"
 symbol = "ps_path_getatime"
@@ -174,7 +159,6 @@ params = [
 [[member]]
 name = "islink"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_path_islink"
