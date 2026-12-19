@@ -392,13 +392,59 @@ def audit(
     *,
     sections: list[str] | None = None,
 ) -> dict[str, Any]:
-    """The analysis envelope, v0: the coverage report of the target as a
-    typed record. The full consolidation - assess/imports/infer/config as
-    sections of one envelope - is the audit command of #2280; this is the
-    programmatic shape already, over the existing report producer."""
-    from pyscriptc.coverage import build_report
+    """The analysis envelope as one call: the same composition the `audit`
+    command prints, keyed by section. No selector means the assess report,
+    exactly as the command reads; the section names are the command's
+    selector flags, so the two surfaces cannot drift."""
+    src = Path(source)
+    chosen = list(sections or [])
+    argv = ["audit", str(src), "--json"]
+    for section in chosen:
+        argv.append(f"--{section}")
+    cli_args = _cli_parser().parse_args(argv)
+    cli_args.run_argv = []
 
-    return build_report(Path(source))  # type: ignore[no-any-return]
+    from pyscriptc.cli._report import audit_cmd
+
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    with contextlib.redirect_stdout(out_buf), contextlib.redirect_stderr(err_buf):
+        try:
+            audit_cmd(cli_args)
+        except SystemExit:
+            pass
+    try:
+        return dict(json.loads(out_buf.getvalue()))
+    except (json.JSONDecodeError, ValueError):
+        return {}
+
+
+def reduce(
+    source: str | Path,
+    *,
+    fence: str | None = None,
+    predicate: str | None = None,
+    output: str | Path | None = None,
+    max_steps: int = 10_000,
+) -> Any:
+    """The delta-debugger as a library call (issue #2280: reduce moves to the
+    SDK). `fence` reduces to a minimal reproducer of that diagnostic code;
+    `predicate` is a shell command the candidate must keep passing; neither
+    means the crash predicate. The input file is never modified."""
+    from pyscriptc.reduce import CommandPredicate, CrashPredicate, FencePredicate, reduce_file
+
+    src = Path(source)
+    if predicate:
+        pred = CommandPredicate(
+            predicate,
+            directory=src.parent if src.parent.is_dir() else Path.cwd(),
+            suffix=src.suffix or ".py",
+        )
+    elif fence:
+        pred = FencePredicate(fence)
+    else:
+        pred = CrashPredicate()
+    return reduce_file(src, pred, output=output, max_steps=max_steps)
 
 
 def run_subprocess(
