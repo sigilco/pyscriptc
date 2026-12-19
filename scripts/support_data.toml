@@ -479,7 +479,7 @@ no = [["ismount, lexists", 'y: bool = posixpath.ismount(s)', "PS2001"], ["posixp
 
 [[stdlib]]
 names = ["pathlib"]
-ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()', 'y: str = pathlib.Path(s).with_suffix(s).name', 'y: str = pathlib.Path(s).anchor', 'print(pathlib.Path(s))']
+ok = ['y: str = pathlib.Path(s).read_text()', 'y: bool = pathlib.Path(s).exists()', 'y: str = pathlib.Path(s).suffix', 'pathlib.Path(s).mkdir(parents=True, exist_ok=True)', 'y: str = str(pathlib.Path(s) / s)', 'y: int = pathlib.Path(s).stat().st_size', 'y: int = len(list(pathlib.Path(s).rglob("*")))', 'y: str = pathlib.Path(s).relative_to(pathlib.Path(s)).name', 'y: bool = pathlib.Path(s).is_symlink()', 'y: bool = pathlib.Path.cwd().is_absolute()', 'y: bool = pathlib.Path.home().is_absolute()', 'y: str = pathlib.Path(s).with_suffix(s).name', 'y: str = pathlib.Path(s).anchor', 'print(pathlib.Path(s))']
 no = [["absolute, rmdir, resolve to str", 'pathlib.Path(s).rmdir()', "PS2001"], ["PurePath", 'y: str = pathlib.PurePath(s).name', "PS2001"]]
 
 [[stdlib]]
