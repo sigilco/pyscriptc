@@ -1123,6 +1123,17 @@
       "status": "refused"
     },
     {
+      "definitions": 2,
+      "fenced": 2,
+      "fences": 2,
+      "file": "restlower/_gen_shutil.py",
+      "island": 0,
+      "module": "pyscriptc.restlower._gen_shutil",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 3,
       "fenced": 3,
       "fences": 3,
@@ -1398,9 +1409,9 @@
       "status": "refused"
     },
     {
-      "definitions": 9,
-      "fenced": 9,
-      "fences": 9,
+      "definitions": 8,
+      "fenced": 8,
+      "fences": 8,
       "file": "restlower/_system.py",
       "island": 0,
       "module": "pyscriptc.restlower._system",
@@ -1499,15 +1510,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 48,
-    "definitions": 2730,
+    "compatibilityModules": 49,
+    "definitions": 2731,
     "emptyModules": 1,
-    "fencedDefinitions": 1890,
-    "fences": 3933,
+    "fencedDefinitions": 1891,
+    "fences": 3934,
     "islandDefinitions": 9,
     "mixedModules": 81,
-    "modules": 136,
-    "nativeDefinitionShare": 0.3044,
+    "modules": 137,
+    "nativeDefinitionShare": 0.3043,
     "nativeDefinitions": 831,
     "nativeReadyModules": 6
   },
