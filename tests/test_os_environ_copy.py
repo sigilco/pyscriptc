@@ -70,3 +70,44 @@ def test_environ_copy_args_fence(tmp_path: Path) -> None:
     got = compile_run(tmp_path, case, "probe", extra=["--skip-check"])
     assert got.returncode != 0
     assert "PS2003" in got.stderr
+
+
+def test_environ_keys_sorted_byte_exact(tmp_path: Path) -> None:
+    """The env_report corpus shape: sorted(os.environ.keys()) with a prefix filter."""
+    source = (
+        "import os\n"
+        "\n"
+        "def probe() -> int:\n"
+        '    os.environ["ZZK_ONE"] = "1"\n'
+        '    os.environ["ZZK_TWO"] = "2"\n'
+        "    names: list[str] = sorted(os.environ.keys())\n"
+        "    hits: list[str] = []\n"
+        "    for name in names:\n"
+        '        if name.startswith("ZZK_"):\n'
+        "            hits.append(name)\n"
+        "    print(hits)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "probe"), got.stdout
+
+
+def test_environ_values_byte_exact(tmp_path: Path) -> None:
+    source = (
+        "import os\n"
+        "\n"
+        "def probe() -> int:\n"
+        '    os.environ["ZZV_KEY"] = "zzval"\n'
+        "    count = 0\n"
+        "    for val in os.environ.values():\n"
+        '        if val == "zzval":\n'
+        "            count = count + 1\n"
+        "    print(count)\n"
+        "    return 0\n"
+    )
+    case = write_case(tmp_path, "case.py", source)
+    got = compile_run(tmp_path, case, "probe")
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(case, "probe"), got.stdout
