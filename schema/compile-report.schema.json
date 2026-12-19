@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pyscriptc.dev/schema/compile-report.schema.json",
+  "title": "pyscriptc compile report",
+  "description": "The sidecar envelope every compile writes next to its artifact (<artifact>.report.json): the plane map, the fallback account, the island imports, the backend bindings and the audit notes stream. Schema version 1. This is the transport the always-compiles notes of issue #2231 emit into, and the shape the SDK's build() result mirrors.",
+  "type": "object",
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "const": 1,
+      "description": "The envelope schema version. Consumers pin behavior on this number, never on the absence of keys."
+    },
+    "target": { "type": "string", "description": "The compiled entry file." },
+    "outcome": {
+      "type": "string",
+      "enum": ["native", "mixed", "island", "fences"],
+      "description": "native: every unit lowered. mixed: some units ride the island. island: the whole program rides the island. fences: a strict compile refused - the report carries the refusal diagnostics and no artifact exists."
+    },
+    "strictModules": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The module names the compile held strict, when the strictness was granular."
+    },
+    "planeMap": { "$ref": "#/$defs/planeMap" },
+    "fallback": { "$ref": "#/$defs/planeMap" },
+    "requiresLibpython": {
+      "type": "boolean",
+      "description": "True when any unit rides the island: the binary links libpython and cannot cross-compile to a python-less target."
+    },
+    "islandImports": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "The module names imported through the island lane."
+    },
+    "backendBindings": {
+      "type": "array",
+      "items": { "type": "object" },
+      "description": "The FFI manifests and native libraries the artifact binds."
+    },
+    "notes": {
+      "type": "array",
+      "items": { "$ref": "diagnostic.schema.json#/$defs/note" },
+      "description": "The audit stream: every islanded unit named exactly once with its causal chain. Empty on a fully native compile."
+    },
+    "fences": {
+      "type": "array",
+      "items": { "$ref": "diagnostic.schema.json#/$defs/diagnostic" },
+      "description": "The refusal diagnostics of a strict compile; present when outcome is fences."
+    }
+  },
+  "required": ["target", "planeMap", "requiresLibpython", "notes"],
+  "additionalProperties": true,
+  "$defs": {
+    "planeMap": {
+      "type": "object",
+      "properties": {
+        "moduleTopLevel": { "type": "string", "enum": ["native", "island"] },
+        "functions": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "enum": ["native", "island"] }
+        },
+        "classes": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "enum": ["native", "island"] }
+        },
+        "topLevelFences": { "type": "integer", "minimum": 0 },
+        "demotedBy": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "unit name -> the reason string of its demotion."
+        },
+        "islandMarked": {
+          "type": "array",
+          "items": { "type": "string" }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}
