@@ -1840,24 +1840,7 @@ REST_FIXED: dict[str, dict[str, Sig]] = {
         # through the host shell and the call answers the child's exit code.
         "system": sig([_S], _I, "ps_os_system"),
     },
-    "posixpath": {
-        "basename": sig([_S], _S, "ps_path_base"),
-        "dirname": sig([_S], _S, "ps_path_dir"),
-        "normpath": sig([_S], _S, "ps_path_norm"),
-        "normcase": sig([_S], _S, "ps_path_normcase"),
-        "isabs": sig([_S], _B, "ps_path_isabs"),
-        "abspath": sig([_S], _S, "ps_path_abs"),
-        "exists": sig([_S], _B, "ps_path_exists"),
-        "isfile": sig([_S], _B, "ps_path_isfile"),
-        "isdir": sig([_S], _B, "ps_path_isdir"),
-        "expanduser": sig([_S], _S, "ps_path_expanduser"),
-        "expandvars": sig([_S], _S, "ps_path_expandvars"),
-        "realpath": sig([_S], _S, "ps_path_realpath"),
-        "getmtime": sig([_S], _F, "ps_path_getmtime"),
-        "getsize": sig([_S], _I, "ps_path_getsize"),
-        "getatime": sig([_S], _F, "ps_path_getatime"),
-        "islink": sig([_S], _B, "ps_path_islink"),
-    },
+    "posixpath": {},
     "stat": {
         "S_ISREG": sig([_I], _B, "ps_stat_isreg"),
         "S_ISDIR": sig([_I], _B, "ps_stat_isdir"),
@@ -2291,7 +2274,25 @@ def member_callable(module: str, member: str) -> bool:
         return True
     if module == "functools" and member == "reduce":
         return True
-    if module == "posixpath" and member == "join":
+    if module == "posixpath" and member in {
+        "join",
+        "basename",
+        "dirname",
+        "normpath",
+        "normcase",
+        "isabs",
+        "abspath",
+        "exists",
+        "isfile",
+        "isdir",
+        "expanduser",
+        "expandvars",
+        "realpath",
+        "getmtime",
+        "getsize",
+        "getatime",
+        "islink",
+    }:
         return True
     if module == "dataclasses" and member == "replace":
         return True

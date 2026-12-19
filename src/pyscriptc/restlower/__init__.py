@@ -64,6 +64,7 @@ from pyscriptc.restlower._functools import _reduce
 from pyscriptc.restlower._gen_binascii import _binascii_call
 from pyscriptc.restlower._gen_copy import _copy_call as _gen_copy_call
 from pyscriptc.restlower._gen_os import _os_call
+from pyscriptc.restlower._gen_posixpath import _posixpath_call
 from pyscriptc.restlower._gen_secrets import _secrets_call
 from pyscriptc.restlower._gen_shutil import _shutil_call
 from pyscriptc.restlower._hashlib import _hashlib_call, _hashlib_method
@@ -341,6 +342,22 @@ _AFTER_KEYWORDS: dict[tuple[str, str], Handler] = {
     ("posixpath", "split"): lambda lo, node, span, expect, attr: _split(lo, node, span),
     ("posixpath", "splitext"): lambda lo, node, span, expect, attr: _splitext(lo, node, span),
     ("posixpath", "splitdrive"): lambda lo, node, span, expect, attr: _splitdrive(lo, node, span),
+    ("posixpath", "basename"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "dirname"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "normpath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "normcase"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isabs"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "abspath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "exists"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isfile"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "isdir"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "expanduser"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "expandvars"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "realpath"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getmtime"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getsize"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "getatime"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
+    ("posixpath", "islink"): lambda lo, node, span, expect, attr: _posixpath_call(lo, node, span, attr),
     ("os", "open"): lambda lo, node, span, expect, attr: _os_open(lo, node, span),
     ("os", "read"): lambda lo, node, span, expect, attr: _os_read(lo, node, span),
     ("os", "walk"): lambda lo, node, span, expect, attr: _walk(lo, node, span),
