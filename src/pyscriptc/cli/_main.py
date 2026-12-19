@@ -2324,8 +2324,16 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # refusal, and an explicit --fallback/--island stays valid either
         # way.
         strict_mode: bool = bool(getattr(args, "strict", False))
+        # A cross-compile cannot honor the always-compiles promise: the
+        # island embeds a libpython, and only the host's exists. The honest
+        # contract under --target is the strict one - the same programs
+        # compile that always did - and an explicit --no-strict asks for
+        # the island anyway (its content then answers with the explain-only
+        # cross-built-libpython note). Native-target compiles keep the
+        # tiered default (issue #2231, issue #2261).
+        cross_target: bool = bool(getattr(args, "target", None))
         fallback: bool = (
-            not strict_mode
+            (not strict_mode and not cross_target)
             or getattr(args, "fallback", None) == "cpython"
             or bool(getattr(args, "island", False))
             or config.fallback_definitions()
