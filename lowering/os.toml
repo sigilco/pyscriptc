@@ -7,6 +7,7 @@ runtime = ["ps_path.c", "ps_osfd.c", "ps_sub.c", "ps_osmore.c"]
 doc = "the fixed-shape slice of the operating system interface"
 
 [[member]]
+emit = false
 name = "getcwd"
 kind = "function"
 class = "pure"
@@ -15,6 +16,7 @@ symbol = "ps_os_getcwd"
 params = []
 
 [[member]]
+emit = false
 name = "getpid"
 kind = "function"
 class = "pure"
@@ -23,6 +25,7 @@ symbol = "ps_os_getpid"
 params = []
 
 [[member]]
+emit = false
 name = "fspath"
 kind = "function"
 class = "pure"
@@ -33,6 +36,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "readlink"
 kind = "function"
 class = "pure"
@@ -43,6 +47,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "access"
 kind = "function"
 class = "pure"
@@ -54,6 +59,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "chmod"
 kind = "function"
 class = "pure"
@@ -65,6 +71,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "kill"
 kind = "function"
 class = "pure"
@@ -76,6 +83,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "killpg"
 kind = "function"
 class = "pure"
@@ -87,6 +95,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "rename"
 kind = "function"
 class = "pure"
@@ -98,6 +107,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "symlink"
 kind = "function"
 class = "pure"
@@ -109,6 +119,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "replace"
 kind = "function"
 class = "pure"
@@ -120,6 +131,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "remove"
 kind = "function"
 class = "pure"
@@ -130,6 +142,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "unlink"
 kind = "function"
 class = "pure"
@@ -140,6 +153,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "chdir"
 kind = "function"
 class = "pure"
@@ -150,6 +164,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "mkdir"
 kind = "function"
 class = "pure"
@@ -160,6 +175,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "rmdir"
 kind = "function"
 class = "pure"
@@ -170,6 +186,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "removedirs"
 kind = "function"
 class = "pure"
@@ -180,6 +197,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "utime"
 kind = "function"
 class = "pure"
@@ -190,6 +208,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "close"
 kind = "function"
 class = "pure"
@@ -200,6 +219,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "write"
 kind = "function"
 class = "pure"
@@ -211,6 +231,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "system"
 kind = "function"
 class = "pure"
@@ -221,6 +242,7 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "listdir"
 kind = "function"
 class = "pure"
@@ -231,21 +253,41 @@ params = [
 ]
 
 [[member]]
+emit = false
 name = "scandir"
 kind = "unsupported"
 fence = { code = "PS2001", message = "os.scandir is not in the lowered subset of os" }
 
 [[member]]
+emit = false
 name = "urandom"
 kind = "unsupported"
 fence = { code = "PS2001", message = "os.urandom is not in the lowered subset of os" }
 
 [[member]]
+emit = false
 name = "cpu_count"
 kind = "unsupported"
 fence = { code = "PS2001", message = "os.cpu_count is not in the lowered subset of os" }
 
 [[member]]
+emit = false
 name = "getuid"
 kind = "unsupported"
 fence = { code = "PS2001", message = "os.getuid is not in the lowered subset of os" }
+
+[[member]]
+# makedirs is the first keyword-default row: exist_ok rides into the
+# runtime as a value, defaulting false, and the one-argument ps_os_makedirs
+# is exactly ps_os_makedirs_ok(path, 0) so the row spells the two-argument
+# symbol always. Positional and keyword spellings both bind through
+# _place_nodes, as CPython's positional-or-keyword parameter does.
+name = "makedirs"
+kind = "function"
+class = "pure"
+returns = "none"
+symbol = "ps_os_makedirs_ok"
+params = [
+  { name = "path", type = "str", required = true },
+  { name = "exist_ok", type = "bool", default = false },
+]
