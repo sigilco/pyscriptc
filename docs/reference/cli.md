@@ -27,6 +27,7 @@ pyscriptc compile SOURCE [options]
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
+| `--warn WARN`, `--no-warn WARN` |  | print the human warning lines of a compile (default); --no-warn silences them - the report stream is machine data, not warnings, and stays complete either way |
 | `--strict-modules NAMES` | `NAMES` | comma-separated module names whose compile notes promote to errors while everything else keeps the tiered default: the migration-funnel spelling - pin strict on the modules already migrated, the rest rides the island loudly but uncharged (issue #2233). Mutually exclusive with --strict |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle: safe (the default; everything except test, idlelib, tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island] |
@@ -70,6 +71,7 @@ pyscriptc check SOURCE [options]
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
 | `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
+| `--warn WARN`, `--no-warn WARN` |  | print the human warning lines of a compile (default); --no-warn silences them - the report stream is machine data, not warnings, and stays complete either way |
 | `--strict-modules NAMES` | `NAMES` | comma-separated module names whose compile notes promote to errors while everything else keeps the tiered default: the migration-funnel spelling - pin strict on the modules already migrated, the rest rides the island loudly but uncharged (issue #2233). Mutually exclusive with --strict |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links: host (the compiler interpreter), bundle (the pinned runtime pack, relocatable output) or auto (host when this interpreter has a shared libpython, bundle otherwise; the default). Also read from the `embed` key of [tool.pyscriptc.island] |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle: safe (the default; everything except test, idlelib, tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island] |
@@ -172,6 +174,27 @@ pyscriptc assess SOURCE [options]
 | `--no-cache` |  | always recompile (env PYSC_NO_RUN_CACHE=1) |
 | `--ffi MANIFEST` | `MANIFEST` | bind a typed extern manifest (TOML) and link its C sources; repeatable |
 
+### `audit`
+
+```sh
+pyscriptc audit SOURCE [options]
+```
+| Flag | Value | Effect |
+| ---- | ----- | ------ |
+| `--json` |  | print the envelope as JSON (default when several sections run) |
+| `--assess` |  | include the assess section (default when no selector is given) |
+| `--coverage` |  | include the fence-census section |
+| `--imports` |  | include the import-lane section |
+| `--config` |  | include the resolved-configuration section |
+| `--infer` |  | include the checker-pin coverage section |
+| `--bench` |  | assess section: time CPython against native on compilable entry points |
+| `--verify` |  | assess section: run differential verify on compilable entry points |
+| `--call FUNC` | `FUNC` | assess section: function to call on entry points |
+| `--args ARGS` | `ARGS` | assess section: Python literal args list for --call (default `[]`) |
+| `--input FILE` | `FILE` | assess section: feed FILE's bytes on stdin to verify and bench |
+| `--timeout S` | `S` | seconds each assess-section run may take (default 60) |
+| `--exclude PATH` | `PATH` | drop PATH from the assess section; repeatable |
+
 ### `coverage`
 
 ```sh
@@ -242,7 +265,7 @@ pyscriptc reduce SOURCE [options]
 ### `build`
 
 ```sh
-pyscriptc build DIRECTORY [options]
+pyscriptc build FILE|DIR [options]
 ```
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
@@ -255,6 +278,7 @@ pyscriptc build DIRECTORY [options]
 | `--fallback TIER` | `cpython` | route unlowered code to embedded CPython (see compile --fallback) |
 | `--island` |  | alias of --fallback=cpython (see compile --island) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote compile notes to errors (see compile --strict) |
+| `--warn WARN`, `--no-warn WARN` |  | print the human warning lines of a compile (default); --no-warn silences them - the report stream is machine data, not warnings, and stays complete either way |
 | `--strict-modules NAMES` | `NAMES` | comma-separated module names whose notes promote to errors (see compile --strict-modules) |
 | `--embed-python MODE` | `host\|bundle\|auto` | libpython embedded CPython links (see compile --embed-python) |
 | `--embed-stdlib TRIM` | `safe\|minimal` | stdlib trim of a bundle (see compile --embed-stdlib) |
@@ -271,6 +295,17 @@ pyscriptc build DIRECTORY [options]
 | `--timings` |  | print per-stage wall times to stderr (see compile --timings) |
 | `--skip-check` |  | skip the type-checker preflight |
 | `--checker CHECKER` | `pyrefly\|mypy\|pyright` | type-checker preflight (default `pyrefly`) |
+| `-o PATH` | `PATH` | output path; defaults to the source stem |
+| `--emit EMIT` | `ir\|mir\|llvm\|asm\|obj\|bin\|lib\|binding\|ext` | output artifact: ir (JSON IR), mir (textual MIR of the leaf slice), llvm (textual LLVM), asm, obj, bin, lib, binding or ext (a CPython extension module); default llvm (default `llvm`) |
+| `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
+| `--print PRINT_WHAT` | `diagnostics` | print JSON instead of compiling: diagnostics is the coverage report; exit 3 on a refusal |
+| `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
+| `--bridge BRIDGE` | `mypy\|pyrefly` | feed the checker's inferred-type map to the compiler so unannotated code compiles; needs mypy installed, or pyrefly for --bridge pyrefly |
+| `--call FUNC` | `FUNC` | function the generated main calls |
+| `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
+| `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
+| `--program` |  | treat the directory as a program (`python -m pkg` parity): `__main__.py` is the entry point even when the directory has an `__init__.py`, and its modules are namespaced under the directory name |
+| `--specializations` |  | print the specialization report after lowering: per @specialize-marked definition, the concrete copies the compiler emitted and the TypeVar substitution each copy took; exits 0 without linking |
 
 ### `logs`
 
@@ -292,6 +327,8 @@ pyscriptc doctor [options]
 | Flag | Value | Effect |
 | ---- | ----- | ------ |
 | `--json` |  | print the report as JSON |
+| `--logs` |  | print the audit-log path and its last lines instead of the environment report |
+| `--telemetry[=VALUE]` | `disable\|enable\|status\|reset-id` | read or set usage-metrics consent (the telemetry command's operations) |
 
 ### `deps`
 

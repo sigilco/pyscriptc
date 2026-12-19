@@ -320,6 +320,13 @@ def build_parser() -> argparse.ArgumentParser:
         "defaults to the PYSC_STRICT environment variable",
     )
     compile_parser.add_argument(
+        "--warn",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="print the human warning lines of a compile (default); --no-warn silences them - "
+        "the report stream is machine data, not warnings, and stays complete either way",
+    )
+    compile_parser.add_argument(
         "--strict-modules",
         default="",
         metavar="NAMES",
@@ -845,6 +852,7 @@ def build_parser() -> argparse.ArgumentParser:
         "directory",
         nargs="?",
         default=".",
+        metavar="FILE|DIR",
         help="the Python file or project directory to build (default .); a file compiles single, a directory builds the project's scripts",
     )
     build_parser.add_argument("--script", help="build only this console script; default every script")
@@ -881,6 +889,13 @@ def build_parser() -> argparse.ArgumentParser:
         action=argparse.BooleanOptionalAction,
         default=None,
         help="promote compile notes to errors (see compile --strict)",
+    )
+    build_parser.add_argument(
+        "--warn",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="print the human warning lines of a compile (default); --no-warn silences them - "
+        "the report stream is machine data, not warnings, and stays complete either way",
     )
     build_parser.add_argument(
         "--strict-modules",
@@ -3011,7 +3026,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 if tget(note, "plane") == "island" and tget(note, "unit")
             }
         )
-        if island_units and not strict_mode:
+        if island_units and not strict_mode and getattr(args, "warn", True):
             shown = ", ".join(island_units[:3])
             more = f" and {len(island_units) - 3} more" if len(island_units) > 3 else ""
             print(
