@@ -104,7 +104,7 @@ static int ps_arg_split(char *spec, char **out, int max) {
     return count;
 }
 
-#define PS_ARG_PARTS 9
+#define PS_ARG_PARTS 11
 #define PS_ARG_RS '\x1e'
 
 /* Does `token` spell one of the comma-separated option names? */
@@ -380,6 +380,8 @@ typedef struct {
     char *dflt;
     char *flags;
     char *metavar;
+    char *choices;
+    char *choose_from;
     int64_t slot;
     int64_t kind;
     int64_t offset;
@@ -407,6 +409,8 @@ static void ps_arg_row_load(PsArgCtx *ctx, PsSeq *specs, int64_t i, PsArgRow *ro
     row->dflt = parts[3];
     row->flags = parts[4];
     row->metavar = parts[8];
+    row->choices = parts[9];
+    row->choose_from = parts[10];
     row->required = strcmp(parts[5], "1") == 0;
     row->slot = parts[6][0] ? atoll(parts[6]) : i;
     row->kind = ps_arg_kind(ctx->kinds, row->slot);
@@ -802,11 +806,41 @@ static void ps_arg_classify(PsArgLv *lv, int64_t i) {
     lv->pat[i] = 'O';
 }
 
+/* True when `value` is one of the record-separated choices. */
+static int ps_arg_in_choices(const char *choices, const char *value) {
+    int64_t vlen = (int64_t)strlen(value);
+    const char *p = choices;
+    while (1) {
+        const char *rs = strchr(p, PS_ARG_RS);
+        int64_t len = rs ? (int64_t)(rs - p) : (int64_t)strlen(p);
+        if (len == vlen && memcmp(p, value, (size_t)vlen) == 0) {
+            return 1;
+        }
+        if (rs == NULL) {
+            return 0;
+        }
+        p = rs + 1;
+    }
+}
+
+/* The choice validation of a scalar store: the value already converted
+   cleanly, so a str kind with a choice set must spell one of them. */
+static void ps_arg_check_choices(PsArgLv *lv, const PsArgRow *row, const char *label, const char *value) {
+    if (row->choices[0] == '\0' || row->kind != PS_ARG_STR) {
+        return;
+    }
+    if (!ps_arg_in_choices(row->choices, value)) {
+        ps_arg_error(lv->ctx, lv->level, "argument %s: invalid choice: '%s' (choose from %s)", label, value,
+                     row->choose_from);
+    }
+}
+
 static void ps_arg_set_checked(PsArgLv *lv, const PsArgRow *row, const char *label, const char *value) {
     if (!ps_arg_set(lv->ctx->out, row->offset, row->kind, value)) {
         ps_arg_error(lv->ctx, lv->level, "argument %s: invalid %s value: '%s'", label,
                      row->kind == PS_ARG_FLOAT ? "float" : "int", value);
     }
+    ps_arg_check_choices(lv, row, label, value);
 }
 
 static void ps_arg_set_list(PsArgLv *lv, const PsArgRow *row, const char *label, char **args, int64_t n) {

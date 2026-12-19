@@ -2595,6 +2595,24 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 codes=[tacc(fence, "code") for fence in module_fences],
             )
             print(render_fences(module, source), file=sys.stderr)
+            # Issue #2231: the audit stream rides the report even on the
+            # fenced path, so an agent reads why the compile refused (and
+            # what would island) without parsing the stderr rendering.
+            report_path = _output_path(args, source_path, ".report.json")
+            from pyscriptc.audit import compile_notes
+
+            fence_report: dict[str, Any] = {
+                "target": str(source_path),
+                "outcome": "fences",
+                "planeMap": fallback_map,
+                "notes": compile_notes(module_fences, fallback_map),
+            }
+            try:
+                _write_text(report_path, json.dumps(fence_report, indent=2) + "\n")
+            except OSError:
+                # The report is advisory: a fenced compile still exits 3
+                # when the derived path is unwritable (`-o /dev/null`).
+                pass
             status = "fences"
             tset(state, "outcome", "fences")
             return 3
@@ -2639,6 +2657,13 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     "project": str(tacc(script_spec, "pyproject")),
                 },
             )
+        from pyscriptc.audit import compile_notes
+
+        audit_fences: list[dict[str, Any]] = [
+            *(tget(module, "islandFences") or []),
+            *(tget(module, "fences") or []),
+        ]
+        tset(report_data, "notes", compile_notes(audit_fences, fallback_map))
         report_path = _output_path(args, source_path, ".report.json")
         report_path.parent.mkdir(parents=True, exist_ok=True)
         _write_text(report_path, json.dumps(report_data, indent=2) + "\n")

@@ -56,6 +56,17 @@
       "status": "partly"
     },
     {
+      "definitions": 1,
+      "fenced": 1,
+      "fences": 15,
+      "file": "audit.py",
+      "island": 0,
+      "module": "pyscriptc.audit",
+      "native": 0,
+      "plane": "compatibility",
+      "status": "refused"
+    },
+    {
       "definitions": 29,
       "fenced": 25,
       "fences": 58,
@@ -870,9 +881,9 @@
       "status": "refused"
     },
     {
-      "definitions": 38,
-      "fenced": 27,
-      "fences": 59,
+      "definitions": 39,
+      "fenced": 28,
+      "fences": 62,
       "file": "restlower/_argparse.py",
       "island": 0,
       "module": "pyscriptc.restlower._argparse",
@@ -1466,15 +1477,15 @@
   ],
   "schemaVersion": 1,
   "summary": {
-    "compatibilityModules": 46,
-    "definitions": 2707,
+    "compatibilityModules": 47,
+    "definitions": 2709,
     "emptyModules": 1,
-    "fencedDefinitions": 1871,
-    "fences": 3868,
+    "fencedDefinitions": 1873,
+    "fences": 3886,
     "islandDefinitions": 9,
     "mixedModules": 80,
-    "modules": 133,
-    "nativeDefinitionShare": 0.3055,
+    "modules": 134,
+    "nativeDefinitionShare": 0.3053,
     "nativeDefinitions": 827,
     "nativeReadyModules": 6
   },

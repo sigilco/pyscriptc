@@ -352,3 +352,48 @@ def test_unlowered_members_fence() -> None:
         "PS2001",
         "TarFile.getmember is not lowered",
     )
+
+
+def test_getmembers_size_and_name_byte_exact(tmp_path: Path) -> None:
+    """The tar_list corpus shape: iterate getmembers, print size and name."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_members.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["tar"]!r}, "r") as archive:',
+                "        for member in archive.getmembers():",
+                "            print(member.size, member.name)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_getmembers_gz_byte_exact(tmp_path: Path) -> None:
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_members_gz.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["gz"]!r}, "r:gz") as archive:',
+                "        count = 0",
+                "        total = 0",
+                "        for member in archive.getmembers():",
+                "            count = count + 1",
+                "            total = total + member.size",
+                "        print(count, total)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
