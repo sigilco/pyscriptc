@@ -9,7 +9,6 @@ doc = "the zip archive recognition"
 [[member]]
 name = "is_zipfile"
 kind = "function"
-emit = false
 class = "pure"
 returns = "bool"
 symbol = "ps_zipfile_is_zipfile"

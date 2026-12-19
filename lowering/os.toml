@@ -7,7 +7,6 @@ runtime = ["ps_path.c", "ps_osfd.c", "ps_sub.c", "ps_osmore.c"]
 doc = "the fixed-shape slice of the operating system interface"
 
 [[member]]
-emit = false
 name = "getcwd"
 kind = "function"
 class = "pure"
@@ -16,7 +15,6 @@ symbol = "ps_os_getcwd"
 params = []
 
 [[member]]
-emit = false
 name = "getpid"
 kind = "function"
 class = "pure"
@@ -25,7 +23,6 @@ symbol = "ps_os_getpid"
 params = []
 
 [[member]]
-emit = false
 name = "fspath"
 kind = "function"
 class = "pure"
@@ -36,7 +33,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "readlink"
 kind = "function"
 class = "pure"
@@ -47,7 +43,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "access"
 kind = "function"
 class = "pure"
@@ -59,7 +54,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "chmod"
 kind = "function"
 class = "pure"
@@ -71,7 +65,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "kill"
 kind = "function"
 class = "pure"
@@ -83,7 +76,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "killpg"
 kind = "function"
 class = "pure"
@@ -95,7 +87,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "rename"
 kind = "function"
 class = "pure"
@@ -107,7 +98,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "symlink"
 kind = "function"
 class = "pure"
@@ -119,7 +109,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "replace"
 kind = "function"
 class = "pure"
@@ -131,7 +120,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "remove"
 kind = "function"
 class = "pure"
@@ -142,7 +130,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "unlink"
 kind = "function"
 class = "pure"
@@ -153,7 +140,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "chdir"
 kind = "function"
 class = "pure"
@@ -164,7 +150,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "mkdir"
 kind = "function"
 class = "pure"
@@ -175,7 +160,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "rmdir"
 kind = "function"
 class = "pure"
@@ -186,7 +170,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "removedirs"
 kind = "function"
 class = "pure"
@@ -197,7 +180,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "utime"
 kind = "function"
 class = "pure"
@@ -208,7 +190,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "close"
 kind = "function"
 class = "pure"
@@ -219,7 +200,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "write"
 kind = "function"
 class = "pure"
@@ -231,7 +211,6 @@ params = [
 ]
 
 [[member]]
-emit = false
 name = "system"
 kind = "function"
 class = "pure"

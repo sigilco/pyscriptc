@@ -84,8 +84,11 @@ print(json.dumps({"success": result["success"], "modules": modules}))
     # migration's kernel machinery, reviewed as one further module.
     # restlower/_inspect.py (#2196) is the inspect.isawaitable static fold:
     # lowering machinery, reviewed as one further module.
+    # The scalar migration wave (#2232, PR #2321) rows fifty members across
+    # eleven modules plus the os batch: every rowed module generates its
+    # binding module, measuring 141, so the ceiling moves to 145.
     assert (
-        len(payload["modules"]) <= 130
+        len(payload["modules"]) <= 145
     )  # the row migration generates _gen_<module> binding modules, one per rowed module needing keyword binding
 
 
@@ -125,7 +128,9 @@ def test_browser_payload_is_kernel_scoped(tmp_path: Path, monkeypatch) -> None:
     # audit.py (#2231) joins the kernel: the audit stream is compile
     # semantics, so the browser lane emits the same notes the CLI does.
     # _gen_copy.py (the first templated row) is one more payload module.
-    assert metadata["entries"] < 146
+    # The scalar migration wave adds one generated binding module per rowed
+    # module (posixpath through unicodedata plus the os batch): 157 entries.
+    assert metadata["entries"] < 160
     with tarfile.open(archive) as tar:
         names = set(tar.getnames())
         tar.extractall(tmp_path / "extracted")
