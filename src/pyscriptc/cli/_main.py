@@ -2720,7 +2720,11 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
         # machine-readable stream stays the report's; this line is the
         # human pointer to it.
         island_units: list[str] = sorted(
-            {str(tget(note, "unit")) for note in audit_note_list if tget(note, "plane") == "island" and tget(note, "unit")}
+            {
+                str(tget(note, "unit"))
+                for note in audit_note_list
+                if tget(note, "plane") == "island" and tget(note, "unit")
+            }
         )
         if island_units and not strict_mode:
             shown = ", ".join(island_units[:3])
