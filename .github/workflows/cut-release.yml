@@ -221,21 +221,30 @@ jobs:
 
           changelog = Path("CHANGELOG.md")
           text = changelog.read_text()
+          import os
+
+          version = os.environ["VERSION"]
+          repo = os.environ["GITHUB_REPOSITORY"]
           prev = None
           for line in text.splitlines():
               if line.startswith("## [") and not line.startswith("## [Unreleased]"):
-                  prev = line[4 : line.index("]")]
-                  break
-          repo = "$GITHUB_REPOSITORY"
-          link = f"[{VERSION}]: https://github.com/{repo}/compare/v{prev}...v{VERSION}" if prev else f"[{VERSION}]: https://github.com/{repo}/releases/tag/v{VERSION}"
-          if f"[{VERSION}]:" not in text:
+                  candidate = line[4 : line.index("]")]
+                  if candidate != version:
+                      prev = candidate
+                      break
+          link = f"[{version}]: https://github.com/{repo}/compare/v{prev}...v{version}" if prev else f"[{version}]: https://github.com/{repo}/releases/tag/v{version}"
+          if f"[{version}]:" not in text:
               text = text.rstrip() + f"\n\n{link}\n"
               changelog.write_text(text)
           PY2
           uv lock
+          # The compat shards embed the released-channel version: regenerate
+          # them over the committed score so tests/test_compat_json.py sees no
+          # stale row on the release branch.
+          uv run python scripts/build_compat_json.py --score nightly/visible-score.json
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add pyproject.toml CHANGELOG.md uv.lock
+          git add pyproject.toml CHANGELOG.md uv.lock data/compat
           msg="chore(release): v$VERSION"
           if [ "$BAR_PASSED" != "true" ]; then msg="$msg"$'\n\n'"Bar bypassed: $BYPASS_REASON"; fi
           git commit -m "$msg"

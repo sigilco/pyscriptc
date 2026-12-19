@@ -39,6 +39,10 @@ from pathlib import Path
 USER_CODE_PREFIXES = ("src/", "packaging/", "docs/")
 USER_DOCS = frozenset({"README.md"})
 RELEASE_COMMIT_FILES = frozenset({"pyproject.toml", "uv.lock", "CHANGELOG.md"})
+# The compat shards are generated data the prepare step rebuilds because the
+# released-channel version embeds in their meta; they cannot affect the
+# artifacts a rehearsal validates, so the parent-rehearsal shortcut covers them.
+RELEASE_COMMIT_PREFIXES = ("data/compat/",)
 USER_KINDS = frozenset({"feat", "fix", "perf"})
 CONVENTIONAL = re.compile(r"^(\w+)(\([^)]*\))?(!)?: (.+)$")
 VERSION = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:(b|rc)(\d+))?$")
@@ -236,7 +240,11 @@ def rehearsal_covers(
         return False, f"no rehearsal of {tagged_sha[:12]} and it has no parent"
     if not has_rehearsal(runs, parent_sha):
         return False, f"no successful rehearsal run for {tagged_sha[:12]} or its parent {parent_sha[:12]}"
-    extra = sorted(set(changed_files) - RELEASE_COMMIT_FILES)
+    extra = sorted(
+        path
+        for path in set(changed_files) - RELEASE_COMMIT_FILES
+        if not path.startswith(RELEASE_COMMIT_PREFIXES)
+    )
     if extra:
         return False, f"parent {parent_sha[:12]} was rehearsed but the release commit also changes: {', '.join(extra)}"
     return (
