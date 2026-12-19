@@ -24,6 +24,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from tests.sanexec import run_binary
 
 from pyscriptc.boxed import boxed_definitions
 from pyscriptc.ffi_manifest import load_manifests
@@ -312,7 +313,7 @@ def test_the_program_probe_matches_cpython(tmp_path: Path, extra: list[str]) -> 
         capture_output=True,
     )
     assert built.returncode == 0, built.stderr.decode("utf-8", "replace")
-    native = subprocess.run([str(binary)], capture_output=True, timeout=120, cwd=tmp_path)
+    native = run_binary(binary, capture_output=True, timeout=120, cwd=tmp_path)
     oracle = subprocess.run(
         [_oracle_bin(), "-B", str(PROBE)],
         capture_output=True,

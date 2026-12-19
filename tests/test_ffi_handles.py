@@ -13,10 +13,10 @@ manifest [[source]] unit compiles exactly like this.
 from __future__ import annotations
 
 import shutil
-import subprocess
 from pathlib import Path
 
 import pytest
+from tests.sanexec import run_binary
 
 from pyscriptc._irnode import F_TMARK_HANDLE
 from pyscriptc.emit.llvm import emit_llvm, link_binary
@@ -407,7 +407,7 @@ def test_handle_lifecycle_runs_and_frees(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source)
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
 
 
@@ -416,7 +416,7 @@ def test_scope_exit_free_runs(tmp_path: Path) -> None:
     """A handle the scope still owns is freed when the scope ends."""
     source = "import ffx\n\ndef main() -> int:\n    r: ffx.Resource = ffx.open('x')\n    return ffx.use(r, 3)\n"
     binary = _build(tmp_path, source)
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "ps_ffi_ffx_close" not in proc.stderr
 
@@ -434,7 +434,7 @@ def test_sanitized_handle_lifecycle_is_leak_free(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source, sanitize=["address", "undefined"])
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "LeakSanitizer" not in proc.stderr
     assert "AddressSanitizer" not in proc.stderr
@@ -445,7 +445,7 @@ def test_sanitized_scope_exit_free_is_leak_free(tmp_path: Path) -> None:
     """The scope-exit free releases the handle, so ASan sees no leak."""
     source = "import ffx\n\ndef main() -> int:\n    r: ffx.Resource = ffx.open('x')\n    return ffx.use(r, 3)\n"
     binary = _build(tmp_path, source, sanitize=["address", "undefined"])
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "LeakSanitizer" not in proc.stderr
     assert "AddressSanitizer" not in proc.stderr
@@ -468,7 +468,7 @@ def test_returned_handle_is_freed_once(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source, sanitize=["address", "undefined"])
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "LeakSanitizer" not in proc.stderr
     assert "AddressSanitizer" not in proc.stderr
@@ -489,7 +489,7 @@ def test_close_count_matches_open_count(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source)
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
 
 
@@ -513,7 +513,7 @@ def test_sanitized_borrow_is_leak_free(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source, sanitize=["address", "undefined"])
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "LeakSanitizer" not in proc.stderr
     assert "AddressSanitizer" not in proc.stderr
@@ -540,7 +540,7 @@ def test_sanitized_rebind_to_a_borrow_is_leak_free(tmp_path: Path) -> None:
         "    return n\n"
     )
     binary = _build(tmp_path, source, sanitize=["address", "undefined"])
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert "LeakSanitizer" not in proc.stderr
     assert "AddressSanitizer" not in proc.stderr
@@ -550,7 +550,7 @@ def test_sanitized_rebind_to_a_borrow_is_leak_free(tmp_path: Path) -> None:
 def test_str_round_trip_prints_the_same_text(tmp_path: Path) -> None:
     source = "import ffx\n\ndef main() -> None:\n    s: str = ffx.echo('hello world')\n    print(s)\n"
     binary = _build(tmp_path, source)
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "hello world\n"
 
@@ -561,6 +561,6 @@ def test_bytes_round_trip_keeps_the_embedded_nul(tmp_path: Path) -> None:
     C string, is what travels."""
     source = "import ffx\n\ndef main() -> None:\n    b: bytes = ffx.bounce(b'a\\x00b')\n    print(len(b))\n"
     binary = _build(tmp_path, source)
-    proc = subprocess.run([str(binary)], capture_output=True, text=True, check=False)
+    proc = run_binary(binary, capture_output=True, text=True, check=False)
     assert proc.returncode == 0, proc.stderr
     assert proc.stdout == "3\n"
