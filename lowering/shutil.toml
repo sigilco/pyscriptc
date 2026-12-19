@@ -1,0 +1,78 @@
+# The shutil lowering rows (issue #2232 migration wave).
+schema = 1
+
+[module]
+name = "shutil"
+runtime = "ps_osmore.c"
+doc = "the high-level file operations"
+
+[[member]]
+name = "copy"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_shutil_copy"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "copy2"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_shutil_copy2"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "copyfile"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_shutil_copyfile"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "copytree"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_shutil_copytree"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "move"
+kind = "function"
+class = "pure"
+returns = "str"
+symbol = "ps_shutil_move"
+params = [
+  { name = "src", type = "str", required = true },
+  { name = "dst", type = "str", required = true }
+]
+
+[[member]]
+name = "make_archive"
+kind = "unsupported"
+fence = { code = "PS2001", message = "shutil.make_archive is not in the lowered subset of shutil" }
+
+[[member]]
+name = "disk_usage"
+kind = "unsupported"
+fence = { code = "PS2001", message = "shutil.disk_usage is not in the lowered subset of shutil" }
+
+[[member]]
+name = "chown"
+kind = "unsupported"
+fence = { code = "PS2001", message = "shutil.chown is not in the lowered subset of shutil" }
+

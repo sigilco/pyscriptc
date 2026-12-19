@@ -2,8 +2,9 @@
   "label": "`tarfile`",
   "status": "🟡",
   "count": 1,
-  "missing": "TarFile",
+  "missing": "TarFile, tarfile.is_tarfile name of wrong type",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }

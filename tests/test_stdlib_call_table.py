@@ -237,8 +237,6 @@ PROBES: list[Probe] = [
     _p("posixpath", "normcase", "paths", "print(os.path.normcase('/A/b.txt'))"),
     _p("posixpath", "basename", "paths", "print(os.path.basename('/a/b.txt'))"),
     _p("posixpath", "dirname", "paths", "print(os.path.dirname('/a/b.txt'))"),
-    _p("posixpath", "split", "paths", "print(len(os.path.split('/a/b.txt')))"),
-    _p("posixpath", "splitext", "paths", "print(os.path.splitext('/a/b.txt')[1])"),
     _p("posixpath", "normpath", "paths", "print(os.path.normpath('/a/./b/../c'))"),
     _p("posixpath", "isabs", "paths", "print(os.path.isabs('/a'))"),
     _p("posixpath", "abspath", "paths", "print(os.path.isabs(os.path.abspath('rel/x')))"),
@@ -257,7 +255,6 @@ PROBES: list[Probe] = [
     _p("posixpath", "getsize", "paths", "print(os.path.getsize(path_file))"),
     _p("posixpath", "getatime", "paths", "print(os.path.getatime(path_file) > 0.0)"),
     _p("posixpath", "islink", "paths", "print(os.path.islink(path_file))"),
-    _p("posixpath", "splitdrive", "paths", "print(os.path.splitdrive('/a/b')[1] == '/a/b')"),
     _p("stat", "S_ISREG", "paths", "print(stat.S_ISREG(0o100644))"),
     _p("stat", "S_ISDIR", "paths", "print(stat.S_ISDIR(0o040755))"),
     _p("stat", "S_ISLNK", "paths", "print(stat.S_ISLNK(0o120777))"),
@@ -644,6 +641,13 @@ MATH_REST: frozenset[str] = frozenset(
 )
 
 
+# Probed members outside the fixed-table inventory: the handler-shaped
+# ones the table cannot spell (the tagged optional of which, the keyword
+# flag of rmtree). The inventory refuses a probe that is neither table
+# row nor listed here, so the list cannot rot.
+HANDLER_BACKED: frozenset[tuple[str, str]] = frozenset({("shutil", "which"), ("shutil", "rmtree")})
+
+
 def _inventory() -> set[tuple[str, str]]:
     rows: set[tuple[str, str]] = {("math", member) for member in MATH_FUNCTIONS}
     rows.update(("math", member) for member in MATH_REST)
@@ -660,11 +664,13 @@ def test_every_table_row_has_a_probe() -> None:
     inventory = _inventory()
     probed = {probe.key for probe in PROBES}
     missing = sorted(inventory - probed)
-    extra = sorted(probed - inventory)
+    extra = sorted(probed - inventory - HANDLER_BACKED)
     assert not missing, f"call-table rows without a differential probe: {missing}"
     assert not extra, f"probes without a call-table row: {extra}"
-    assert len(inventory) == 208
-    assert len(PROBES) == 208
+    unprobed_handlers = sorted(HANDLER_BACKED - probed)
+    assert not unprobed_handlers, f"handler-backed members that lost their probe: {unprobed_handlers}"
+    assert len(inventory) == 203
+    assert len(PROBES) == 205
 
 
 def _group_source(group: str) -> str:

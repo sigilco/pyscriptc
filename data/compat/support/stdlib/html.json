@@ -2,8 +2,9 @@
   "label": "`html`",
   "status": "🟡",
   "count": 1,
-  "missing": "escape is not lowered yet",
+  "missing": "escape is not lowered yet, html.unescape s of wrong type, html.escape is outside the subset",
   "codes": [
+    "PS1003",
     "PS2001"
   ]
 }
