@@ -344,6 +344,11 @@ class CoreMixin(EmitterBase):
                     self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
                     self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
                     reg = self._load("%ps.str", slot_ptr2)
+                # The read owns a reference like every other cell read: the
+                # consumption-release discipline counts on it uniformly.
+                self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+                self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+                self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
                 return reg
             return self._load(_llvm_type(proven), slot)
         if typ_kind == "none":
