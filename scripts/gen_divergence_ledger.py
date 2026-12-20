@@ -466,6 +466,14 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#128",
     ),
     _row(
+        "D129",
+        "a mutation inside a print argument list is invisible to that print: the compiled "
+        "plane snapshots the container argument at its own program point where CPython "
+        "formats the live object after every argument evaluates",
+        "d129_print_arg_mutation.py",
+        docs=f"{DOC}#129",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
