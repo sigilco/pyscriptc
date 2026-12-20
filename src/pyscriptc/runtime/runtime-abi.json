@@ -22,57 +22,39 @@
     "copies through ps_buf_copy, so every value escaping to emitted code is backing-shaped."
   ],
   "symbols": {
-    "ps_str_backing": {
+    "ps_arg_set_str": {
       "params": {
-        "n": {
-          "type": "int",
-          "ownership": "plain"
+        "value": {
+          "type": "cstring",
+          "ownership": "borrowed"
         }
       },
       "return": {
         "type": "backing",
         "ownership": "owned"
       },
-      "notes": "the backing-object allocation primitive: rc word at the return minus 8"
+      "notes": "the argparse result slot escape: the copy is backing-shaped from birth since the program counts what the slots hold"
     },
-    "ps_str_release": {
+    "ps_b64_decode": {
       "params": {
-        "data": {
-          "type": "backing",
-          "ownership": "consumed"
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
         }
       },
       "return": {
         "type": "void",
         "ownership": "none"
       },
-      "notes": "stage 1: ps_free(data - 8); stage 2: the decrement-and-maybe-free. THE single release point."
-    },
-    "ps_rt_str_retain": {
-      "params": {
-        "data": {
-          "type": "backing-or-null",
-          "ownership": "borrowed"
-        }
-      },
-      "return": {
-        "type": "none",
-        "ownership": "none"
-      },
-      "notes": "the emitted-program entry point of the retain half: increfs the count word unless immortal or null; carries the layout-validation canary while the escape audit completes"
-    },
-    "ps_rt_str_release": {
-      "params": {
-        "data": {
-          "type": "backing-or-null",
-          "ownership": "owned"
-        }
-      },
-      "return": {
-        "type": "none",
-        "ownership": "none"
-      },
-      "notes": "the emitted-program entry point of the release half: decrefs the count word and frees at zero unless immortal or null; the canary aborts on memory that was never backing-shaped"
+      "notes": "out.data backing-shaped from birth (ps_str_backing); internal scratch (filtered) stays plain end to end. ps_b64_url_decode is the same contract"
     },
     "ps_buf_copy": {
       "params": {
@@ -94,6 +76,86 @@
         "ownership": "none"
       },
       "notes": "the universal funnel: copies any byte run into fresh backing; out.data is owned by the caller"
+    },
+    "ps_codec_decode": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "enc": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "err": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller"
+    },
+    "ps_csv_read_io": {
+      "params": {
+        "io": {
+          "type": "io",
+          "ownership": "borrowed"
+        },
+        "delim": {
+          "type": "backing",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "seq",
+        "ownership": "owned"
+      },
+      "notes": "the row fields escape as backing-shaped memory from birth: csv_end_field finishes through ps_grow_finish_str"
+    },
+    "ps_empty_byte": {
+      "params": {},
+      "return": {
+        "type": "backing",
+        "ownership": "immortal"
+      },
+      "notes": "the empty-string singleton is a byte inside the immortal ps_empty_backing array: the rc word leads at index 0, so the counting pair no-ops on the empty answer"
+    },
+    "ps_exc_class": {
+      "params": {
+        "e": {
+          "type": "exc",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "backing",
+        "ownership": "owned"
+      },
+      "notes": "answers a backing copy of the class name; the empty answer is the immortal empty singleton"
+    },
+    "ps_exc_str": {
+      "params": {
+        "e": {
+          "type": "exc",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "backing",
+        "ownership": "owned"
+      },
+      "notes": "answers a backing copy: the exception object's message lives in the object's plain internal economy, so the answer copies through ps_buf_copy; the empty answer is the immortal empty singleton"
     },
     "ps_grow_finish": {
       "params": {
@@ -128,149 +190,6 @@
         "ownership": "none"
       },
       "notes": "escaping variant: out.data is backing-shaped, owned by the caller; stage 1 copies, the headroom-preserving rewrap is the measured follow-up"
-    },
-    "ps_repr_str": {
-      "params": {
-        "n": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "p": {
-          "type": "bytes",
-          "ownership": "borrowed"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "out.data backing-shaped, owned by caller"
-    },
-    "ps_repr_bytes": {
-      "params": {
-        "n": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "p": {
-          "type": "bytes",
-          "ownership": "borrowed"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "out.data backing-shaped, owned by caller"
-    },
-    "ps_codec_decode": {
-      "params": {
-        "n": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "p": {
-          "type": "bytes",
-          "ownership": "borrowed"
-        },
-        "enc": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "err": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "out.data backing-shaped, owned by caller"
-    },
-    "ps_io_decode": {
-      "params": {
-        "io": {
-          "type": "PsIO*",
-          "ownership": "borrowed"
-        },
-        "buf": {
-          "type": "PsBuf*",
-          "ownership": "consumed"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "CONSUMES buf's backing (releases it) and replaces it with the decoded backing \u2014 every byte run reaching it must be backing-shaped from birth, which is why io reads allocate the backing object"
-    },
-    "ps_sub_readhandle": {
-      "params": {
-        "h": {
-          "type": "handle",
-          "ownership": "plain"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "pipe capture finishes backing-shaped (escaping variant); binary-mode output escapes as bytes backing unchanged"
-    },
-    "ps_b64_decode": {
-      "params": {
-        "n": {
-          "type": "int",
-          "ownership": "plain"
-        },
-        "p": {
-          "type": "bytes",
-          "ownership": "borrowed"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "out.data backing-shaped from birth (ps_str_backing); internal scratch (filtered) stays plain end to end. ps_b64_url_decode is the same contract"
-    },
-    "ps_parse_string": {
-      "params": {
-        "j": {
-          "type": "PsJson*",
-          "ownership": "borrowed"
-        },
-        "out": {
-          "type": "PsBuf*",
-          "ownership": "plain"
-        }
-      },
-      "return": {
-        "type": "void",
-        "ownership": "none"
-      },
-      "notes": "out.data backing-shaped both lanes: the fast path copies through ps_str_backing, the escape path finishes through ps_grow_finish_str. mid-build error paths free the raw grow buffer with the system free \u2014 grow memory is plain realloc memory until a finish converts it"
     },
     "ps_httpstream_open": {
       "params": {
@@ -313,82 +232,153 @@
       },
       "notes": "the stream record is module-plain end to end: the curl-facing cstring copies are plain malloc (the header block grows through realloc, which backing memory cannot do) and close() pairs them with the system free; escaping reads copy through ps_buf_copy at the boundary"
     },
-    "ps_exc_str": {
-      "params": {
-        "e": {
-          "type": "exc",
-          "ownership": "borrowed"
-        }
-      },
-      "return": {
-        "type": "backing",
-        "ownership": "owned"
-      },
-      "notes": "answers a backing copy: the exception object's message lives in the object's plain internal economy, so the answer copies through ps_buf_copy; the empty answer is the immortal empty singleton"
-    },
-    "ps_exc_class": {
-      "params": {
-        "e": {
-          "type": "exc",
-          "ownership": "borrowed"
-        }
-      },
-      "return": {
-        "type": "backing",
-        "ownership": "owned"
-      },
-      "notes": "answers a backing copy of the class name; the empty answer is the immortal empty singleton"
-    },
-    "ps_csv_read_io": {
+    "ps_io_decode": {
       "params": {
         "io": {
-          "type": "io",
+          "type": "PsIO*",
           "ownership": "borrowed"
         },
-        "delim": {
-          "type": "backing",
-          "ownership": "borrowed"
+        "buf": {
+          "type": "PsBuf*",
+          "ownership": "consumed"
         }
       },
       "return": {
-        "type": "seq",
-        "ownership": "owned"
+        "type": "void",
+        "ownership": "none"
       },
-      "notes": "the row fields escape as backing-shaped memory from birth: csv_end_field finishes through ps_grow_finish_str"
+      "notes": "CONSUMES buf's backing (releases it) and replaces it with the decoded backing \u2014 every byte run reaching it must be backing-shaped from birth, which is why io reads allocate the backing object"
     },
-    "ps_arg_set_str": {
+    "ps_parse_string": {
       "params": {
-        "value": {
-          "type": "cstring",
+        "j": {
+          "type": "PsJson*",
           "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped both lanes: the fast path copies through ps_str_backing, the escape path finishes through ps_grow_finish_str. mid-build error paths free the raw grow buffer with the system free \u2014 grow memory is plain realloc memory until a finish converts it"
+    },
+    "ps_repr_bytes": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller"
+    },
+    "ps_repr_str": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data backing-shaped, owned by caller"
+    },
+    "ps_rt_str_release": {
+      "params": {
+        "data": {
+          "type": "backing-or-null",
+          "ownership": "owned"
+        }
+      },
+      "return": {
+        "type": "none",
+        "ownership": "none"
+      },
+      "notes": "the emitted-program entry point of the release half: decrefs the count word and frees at zero unless immortal or null; the canary aborts on memory that was never backing-shaped"
+    },
+    "ps_rt_str_retain": {
+      "params": {
+        "data": {
+          "type": "backing-or-null",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "none",
+        "ownership": "none"
+      },
+      "notes": "the emitted-program entry point of the retain half: increfs the count word unless immortal or null; carries the layout-validation canary while the escape audit completes"
+    },
+    "ps_str_backing": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
         }
       },
       "return": {
         "type": "backing",
         "ownership": "owned"
       },
-      "notes": "the argparse result slot escape: the copy is backing-shaped from birth since the program counts what the slots hold"
+      "notes": "the backing-object allocation primitive: rc word at the return minus 8"
     },
-    "ps_empty_byte": {
-      "params": {},
-      "return": {
-        "type": "backing",
-        "ownership": "immortal"
+    "ps_str_release": {
+      "params": {
+        "data": {
+          "type": "backing",
+          "ownership": "consumed"
+        }
       },
-      "notes": "the empty-string singleton is a byte inside the immortal ps_empty_backing array: the rc word leads at index 0, so the counting pair no-ops on the empty answer"
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "stage 1: ps_free(data - 8); stage 2: the decrement-and-maybe-free. THE single release point."
+    },
+    "ps_sub_readhandle": {
+      "params": {
+        "h": {
+          "type": "handle",
+          "ownership": "plain"
+        },
+        "out": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "pipe capture finishes backing-shaped (escaping variant); binary-mode output escapes as bytes backing unchanged"
     }
   },
   "module_economies": {
-    "plain": {
-      "modules": [
-        "ps_email",
-        "ps_argparse",
-        "ps_dotenv",
-        "ps_http_server (request records)",
-        "ps_httpstream (record cstrings)"
-      ],
-      "rule": "internal memory is plain malloc/free end to end; escaping values copy through ps_buf_copy at the boundary, so no internal buffer is ever backing-shaped and no plain free ever touches backing"
-    },
     "backing": {
       "modules": [
         "ps_rt",
@@ -404,6 +394,16 @@
         "ps_hash"
       ],
       "rule": "transient string memory is backing-shaped throughout; every release routes through ps_str_release"
+    },
+    "plain": {
+      "modules": [
+        "ps_email",
+        "ps_argparse",
+        "ps_dotenv",
+        "ps_http_server (request records)",
+        "ps_httpstream (record cstrings)"
+      ],
+      "rule": "internal memory is plain malloc/free end to end; escaping values copy through ps_buf_copy at the boundary, so no internal buffer is ever backing-shaped and no plain free ever touches backing"
     }
   }
 }
