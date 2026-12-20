@@ -1,3 +1,5 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
 /* pyscriptc runtime — the small-object allocator (stage 1 of #2337).
  *
  * A port of scriptc's scr_alloc.c core, per the approved design
