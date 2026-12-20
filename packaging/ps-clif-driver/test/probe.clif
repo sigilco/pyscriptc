@@ -1,0 +1,7 @@
+function %add42(i64, i64) -> i64 {
+block0(v0: i64, v1: i64):
+    v2 = iadd v0, v1
+    v3 = iconst.i64 42
+    v4 = iadd v2, v3
+    return v4
+}
