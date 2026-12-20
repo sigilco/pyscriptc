@@ -1057,16 +1057,9 @@ __attribute__((noinline, noreturn)) void ps_raise_system_exit(int32_t code, int6
     ps_deliver();
 }
 
-void *ps_alloc(int64_t n) {
-    if (n < 1) {
-        n = 1;
-    }
-    void *p = calloc(1, (size_t)n);
-    if (p == NULL) {
-        abort();
-    }
-    return p;
-}
+/* ps_alloc and ps_free are the size-class windowed allocator in
+   ps_alloc.c (stage 1 of #2337). Memory from ps_alloc is freed with
+   ps_free, never the system free; the reverse never either. */
 
 /* The bump arena for objects that live until the process dies: the dynval
    cell, the sequence and map headers. None of them is ever freed, so
