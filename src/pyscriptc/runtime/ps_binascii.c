@@ -37,7 +37,9 @@ void ps_bin_unhexlify(int64_t n, const char *p, PsBuf *out) {
     if (n % 2 != 0) {
         ps_raise_cstr(PS_VALUE, "binascii.Error: odd-length string");
     }
-    char *q = malloc((size_t)n / 2 + 1);
+    /* The decode escapes as a program value, backing-shaped like the
+       encode half: the pair disciplines agree inside one module. */
+    char *q = ps_str_backing((int64_t)(n / 2));
     if (q == NULL) {
         abort();
     }
@@ -46,7 +48,7 @@ void ps_bin_unhexlify(int64_t n, const char *p, PsBuf *out) {
         int hi = ps_bin_hexval(p[i]);
         int lo = ps_bin_hexval(p[i + 1]);
         if (hi < 0 || lo < 0) {
-            free(q);
+            ps_str_release(q);
             ps_raise_cstr(PS_VALUE, "binascii.Error: Non-hexadecimal digit found");
         }
         q[w++] = (char)((hi << 4) | lo);
