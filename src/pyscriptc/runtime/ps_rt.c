@@ -3857,7 +3857,7 @@ static int ps_text_space(unsigned char c) { return ps_space(c) || c == 0x85 || c
 
 static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
     PsBuf piece;
-    ps_view(&piece, p, n);
+    ps_buf_copy(&piece, p, n);
     ps_seq_push(seq, &piece);
 }
 

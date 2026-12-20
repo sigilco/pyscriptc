@@ -192,7 +192,7 @@ void ps_sock_getsockname(void *box) {
    half. */
 void ps_sock_peer_host(void *box, PsBuf *out) {
     PsSock *sock = ps_sock_of(box);
-    ps_buf_view(out, sock->peer_host, (int64_t)strlen(sock->peer_host));
+    ps_buf_copy(out, sock->peer_host, (int64_t)strlen(sock->peer_host));
 }
 
 /* The peer port of the last accept, the pair's second half. */
