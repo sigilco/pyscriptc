@@ -344,26 +344,52 @@ static int64_t ps_int_read(int64_t n, const char *s, int strip) {
         }
     }
     int digits = 0;
-    for (; i < end; i++) {
-        char c = s[i];
+    for (; i < end;) {
+        /* The digit read is byte-wise for the bytes kind (ASCII only,
+           CPython's bytes contract) and code-point-wise for str: any
+           Unicode Nd digit converts, at its decimal value (CPython's
+           literal read; divergence 127). */
+        unsigned char c = (unsigned char)s[i];
+        int dval = -1;
+        int width = 1;
         if (c == '_') {
             if (digits == 0 || i + 1 >= end || s[i + 1] == '_') {
                 ps_int_bad_literal_kind(n, s, strip);
             }
-            char nx = s[i + 1];
-            if (nx < '0' || nx > '9') {
+            /* The character after the underscore must itself be a digit:
+               ASCII always; a Unicode Nd digit in the str kind. */
+            unsigned char nx = (unsigned char)s[i + 1];
+            int next_is_digit = nx >= '0' && nx <= '9';
+            if (!next_is_digit && !strip) {
+                uint32_t ncp;
+                ps_int_next_cp(n, s, i + 1, &ncp);
+                next_is_digit = ps_unicode_decimal_cp(ncp) >= 0;
+            }
+            if (!next_is_digit) {
                 ps_int_bad_literal_kind(n, s, strip);
             }
+            i++;
             continue;
         }
-        if (c < '0' || c > '9') {
+        if (c >= '0' && c <= '9') {
+            dval = c - '0';
+        } else if (!strip && c >= 0x80) {
+            uint32_t cp;
+            width = ps_int_next_cp(n, s, i, &cp);
+            if (width == 0) {
+                width = 1;
+            }
+            dval = ps_unicode_decimal_cp(cp);
+        }
+        if (dval < 0) {
             ps_int_bad_literal_kind(n, s, strip);
         }
         digits++;
-        if (mag > (UINT64_MAX - (uint64_t)(c - '0')) / 10) {
+        if (mag > (UINT64_MAX - (uint64_t)dval) / 10) {
             ps_raise_cstr(PS_VALUE, "int() literal does not fit in i64");
         }
-        mag = mag * 10 + (uint64_t)(c - '0');
+        mag = mag * 10 + (uint64_t)dval;
+        i += width;
     }
     if (digits == 0) {
         ps_int_bad_literal_kind(n, s, strip);

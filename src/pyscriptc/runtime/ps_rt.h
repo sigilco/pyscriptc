@@ -569,6 +569,7 @@ void ps_str_header(int64_t nbytes, const char *p, int64_t *nchars, int32_t *flag
 int ps_str_cased(uint32_t cp);
 uint16_t ps_unicode_cat_packed(uint32_t cp);
 int ps_unicode_in_decimal(uint32_t cp);
+int ps_unicode_decimal_cp(uint32_t cp);
 int ps_unicode_in_digit(uint32_t cp);
 int ps_unicode_in_numeric(uint32_t cp);
 int ps_unicode_in_upper(uint32_t cp);
