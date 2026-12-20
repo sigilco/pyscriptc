@@ -1103,9 +1103,10 @@ class MirEmitter:
             # (mir.py's none_ref invariant: a slot the op reads always
             # carries the constant).
             self._abi_decl("ps_seq_new_k", "ptr", ["i64", "i64", "i32"])
-            self.line(
-                f"{reg} = call ptr @ps_seq_new_k(i64 {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, i32 {self.operand(fn, a3)})"
-            )
+            elemsz = self.operand(fn, a1)
+            count = self.operand(fn, a2)
+            kind = self.operand(fn, a3)
+            self.line(f"{reg} = call ptr @ps_seq_new_k(i64 {elemsz}, i64 {count}, i32 {kind})")
             tset(self.reg, dst, reg)
             return
         if op == MIR_SEQLEN:
