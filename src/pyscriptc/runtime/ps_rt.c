@@ -1543,6 +1543,10 @@ void ps_obj_release(void *obj) {
         ps_seq_release_objects((PsSeq *)obj);
         return;
     }
+    if (layout == PS_LAYOUT_DICT) {
+        ps_map_release_objects((PsMap *)obj);
+        return;
+    }
 }
 
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {
@@ -1891,7 +1895,7 @@ static void ps_index_build(PsMap *m) {
     }
 }
 
-PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap) {
+PsMap *ps_map_new_k(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap, int32_t val_kind) {
     if (cap < 0 || key_size <= 0 || val_size <= 0) {
         ps_raise_code(PS_OVERFLOW);
     }
@@ -1901,6 +1905,7 @@ PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t 
     PsMap *m = ps_alloc((int64_t)sizeof(PsMap));
     m->rc = ps_rc_new(PS_LAYOUT_DICT);
     m->key_kind = key_kind;
+    m->val_kind = val_kind;
     m->key_size = key_size;
     m->val_size = val_size;
     m->cap = cap;
@@ -1918,6 +1923,11 @@ PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t 
         ps_index_build(m);
     }
     return m;
+}
+
+/* The untagged legacy entry point: kind 0, the leak-safe default. */
+PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap) {
+    return ps_map_new_k(key_kind, key_size, val_size, cap, 0);
 }
 
 int64_t ps_map_len(PsMap *m) { return m->len; }
@@ -2103,7 +2113,7 @@ void ps_map_release_objects(PsMap *m) {
             abort();
         }
     }
-    if (m->vals != NULL && m->val_size == (int64_t)sizeof(void *)) {
+    if (m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
         for (int64_t i = 0; i < m->rows; i++) {
             if (m->hashes[i] == PS_DEAD_HASH) {
                 continue;

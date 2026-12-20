@@ -783,7 +783,7 @@ class MirEmitter:
                 # A dict display constructs through the runtime constructor
                 # call rather than a dedicated op: `rt:ps_map_new` is the
                 # same always-fresh uniquely-owned producer class.
-                if fn.callees.get(fn.arg1[i]) == "rt:ps_map_new":
+                if fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k"):
                     construction_vids.add(fn.dsts[i])
 
         copy_srcs: Dict[int, set[int]] = {}
@@ -2026,6 +2026,11 @@ class MirEmitter:
             # ps_map_new's first word is the i32 key-kind selector; the
             # remaining three stay i64.
             rendered = f"i32 {values[0]}, " + ", ".join(parts[1:])
+        elif symbol == "ps_map_new_k":
+            # The val-kind-tagged constructor: key-kind leads, val-kind
+            # trails, both i32.
+            self._abi_decl("ps_map_new_k", "ptr", ["i32", "i64", "i64", "i64", "i32"])
+            rendered = f"i32 {values[0]}, " + ", ".join(parts[1:-1]) + f", i32 {values[4]}"
         else:
             rendered = ", ".join(parts)
         if tag == MIR_VOID:

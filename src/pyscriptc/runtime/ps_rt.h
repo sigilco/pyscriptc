@@ -259,6 +259,10 @@ typedef struct PsMap {
     int64_t len; /* live keys */
     int64_t cap; /* dense rows the keys and vals arrays hold */
     int32_t key_kind;
+    int32_t val_kind; /* 0 no-walk, 1 buf cells, 2 object shells - the teardown
+                         walk key, set at construction from the static val type;
+                         untagged legacy construction leaves 0, the leak-safe
+                         default. */
     int64_t key_size;
     int64_t val_size;
     void *keys;
@@ -551,6 +555,7 @@ int32_t ps_seq_has_f64(PsSeq *s, double needle);
 int32_t ps_seq_has_buf(PsSeq *s, int64_t n, char *p);
 
 PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap);
+PsMap *ps_map_new_k(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap, int32_t val_kind);
 void ps_map_put(PsMap *m, void *key, void *val);
 void ps_map_put_owning(PsMap *m, void *key, void *val);
 int32_t ps_map_has(PsMap *m, void *key);
