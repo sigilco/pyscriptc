@@ -374,6 +374,7 @@ void *ps_httpstream_open(int64_t ulen, const char *url, int64_t mlen, const char
     curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_NOPROGRESS, 0L);
     curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_XFERINFOFUNCTION, ps_hs_progress);
     curl_easy_setopt((CURL *)rec->easy, 10057, rec); /* CURLOPT_XFERINFODATA */
+    ps_rc_note_thread();
     if (pthread_create(&rec->worker, NULL, ps_hs_worker, rec) != 0) {
         curl_easy_cleanup((CURL *)rec->easy);
         curl_slist_free_all((struct curl_slist *)rec->slist);

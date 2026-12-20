@@ -330,6 +330,7 @@ void ps_thread_start2(void *box) {
     pthread_mutex_lock(&ps_active_lock);
     ps_active_threads += 1;
     pthread_mutex_unlock(&ps_active_lock);
+    ps_rc_note_thread();
     if (pthread_create(&rec->handle, NULL, ps_thread_trampoline, rec) != 0) {
         pthread_mutex_lock(&ps_active_lock);
         ps_active_threads -= 1;
@@ -758,7 +759,9 @@ void ps_thread_set_daemon(void *box, int64_t flag) {
 }
 
 static char *ps_thread_cstr(int64_t n, const char *s) {
-    char *text = (char *)ps_str_backing((int64_t)(n));
+    /* Thread names stay in the record's plain cstring economy; reads copy
+       through backing at the attribute boundary. */
+    char *text = (char *)malloc((size_t)n + 1);
     if (text == NULL) {
         ps_raise_cstr(PS_RUNTIME, "out of memory");
     }

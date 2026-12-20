@@ -147,6 +147,16 @@ class PrintMixin(EmitterBase):
             helper = "ps_flush_stderr" if err else "ps_flush_stdout"
             self._abi_decl(helper, "void", [])
             self.line(f"call void @{helper}()")
+        # `print` borrows its arguments. Each argument evaluation owned one
+        # reference, so the print callsite ends those lifetimes once the
+        # text is written; sep/end follow the same rule.
+        for value, typ in zip(values, arg_ts, strict=True):
+            if typ.kind in {"str", "bytes"}:
+                self._release_str_value(value)
+        if sep is not None:
+            self._release_str_value(sep)
+        if end is not None:
+            self._release_str_value(end)
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None, err: bool = False) -> None:
         fmt = self.format_global(name, data)
@@ -210,6 +220,7 @@ class PrintMixin(EmitterBase):
             length, ptr = self._buf_parts(out)
             self._abi_decl("ps_f64_str", "void", ["double", "ptr"])
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "bool":
             picked = self.tmp()
             self.line(
@@ -223,11 +234,13 @@ class PrintMixin(EmitterBase):
             out = self._buf_out("ps_repr_bytes", [f"i64 {rlen}", f"ptr {rptr}"])
             length, ptr = self._buf_parts(out)
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "exc":
             self._abi_decl("ps_exc_str", "void", ["ptr", "ptr"])
             out = self._buf_out("ps_exc_str", [f"ptr {value}"])
             length, ptr = self._buf_parts(out)
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "class" and self._is_tuple(typ.name):
             self._print_tuple(typ.name, value, err)
         else:
@@ -277,6 +290,8 @@ class PrintMixin(EmitterBase):
                     out = self._buf_out("ps_repr_bytes", [f"i64 {length}", f"ptr {ptr}"])
                     length, ptr = self._buf_parts(out)
                 self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+                if ftype.kind in {"str", "bytes"}:
+                    self._release_str_value(out)
             else:
                 loaded = self._load(_llvm_type(ftype_dict), slot)
                 self._print_one(ftype, loaded, err)
@@ -296,3 +311,24 @@ class PrintMixin(EmitterBase):
         if symbol not in defined:
             self.globals.append(f"{symbol} = {body}")
         return symbol
+
+    def immortal_global(self, name: str, data: bytes) -> str:
+        """A format constant shaped as an immortal heap object: the refcount
+        word leads the bytes so the array is a valid str value backing, for
+        the emission paths that answer a compile-time constant as a runtime
+        string (str(True) being the one in tree). Returns the data pointer
+        past the word, ready for a %ps.str insertvalue."""
+        base = f"@ps.fmti.{name}"
+        word = (1 << 63) | 0xFFFFFFFF | (1 << 32)
+        prefix = bytes(word.to_bytes(8, "little"))
+        n = len(data)
+        body = f'private unnamed_addr constant [{n + 9} x i8] c"{_llvm_bytes(prefix + data)}", align 8'
+        defined = {g.split(" = ", 1)[0] for g in self.globals}
+        symbol = base
+        suffix = 0
+        while symbol in defined and f"{symbol} = {body}" not in self.globals:
+            suffix += 1
+            symbol = f"{base}.{suffix}"
+        if symbol not in defined:
+            self.globals.append(f"{symbol} = {body}")
+        return f"getelementptr inbounds ([{n + 9} x i8], ptr {symbol}, i64 0, i64 8)"

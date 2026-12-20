@@ -1,0 +1,158 @@
+{
+  "target": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+  "outcome": "fences",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "notes": [
+    {
+      "kind": "fence",
+      "code": "PS1003",
+      "severity": "note",
+      "message": "open path is str",
+      "unit": "calculate_file_hash",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 34,
+        "col": 14,
+        "endLine": 34,
+        "endCol": 34
+      },
+      "guidance": "the value's type is outside what the inference can prove; annotate it with a concrete type, or keep the unit on the island plane"
+    },
+    {
+      "kind": "fence",
+      "code": "PS1103",
+      "severity": "note",
+      "message": "DefaultDict is not a lowered type in the IR",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 58,
+        "col": 15,
+        "endLine": 58,
+        "endCol": 43
+      },
+      "guidance": "the unit runs on the embedded-CPython island plane; compile-native it by rewriting the fenced construct into the lowered subset, or leave it - the binary is correct either way"
+    },
+    {
+      "kind": "fence",
+      "code": "PS1003",
+      "severity": "note",
+      "message": "os.walk top is str",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 61,
+        "col": 27,
+        "endLine": 61,
+        "endCol": 40
+      },
+      "guidance": "the value's type is outside what the inference can prove; annotate it with a concrete type, or keep the unit on the island plane"
+    },
+    {
+      "kind": "fence",
+      "code": "PS1103",
+      "severity": "note",
+      "message": "DefaultDict is not a lowered type in the IR",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 76,
+        "col": 15,
+        "endLine": 76,
+        "endCol": 43
+      },
+      "guidance": "the unit runs on the embedded-CPython island plane; compile-native it by rewriting the fenced construct into the lowered subset, or leave it - the binary is correct either way"
+    },
+    {
+      "kind": "fence",
+      "code": "PS2002",
+      "severity": "note",
+      "message": "size_map is not a local or parameter",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 78,
+        "col": 28,
+        "endLine": 78,
+        "endCol": 36
+      },
+      "guidance": "rewrite the call into the lowered subset (see docs/reference/subset.md), or keep the unit on the island plane"
+    },
+    {
+      "kind": "fence",
+      "code": "PS1001",
+      "severity": "note",
+      "message": "duplicates needs an annotation before use",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 86,
+        "col": 5,
+        "endLine": 86,
+        "endCol": 79
+      },
+      "guidance": "the unit runs on the embedded-CPython island plane; compile-native it by rewriting the fenced construct into the lowered subset, or leave it - the binary is correct either way"
+    },
+    {
+      "kind": "fence",
+      "code": "PS2002",
+      "severity": "note",
+      "message": "duplicates is not a local or parameter",
+      "unit": "find_duplicate_files",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 87,
+        "col": 12,
+        "endLine": 87,
+        "endCol": 22
+      },
+      "guidance": "rewrite the call into the lowered subset (see docs/reference/subset.md), or keep the unit on the island plane"
+    },
+    {
+      "kind": "fence",
+      "code": "PS1003",
+      "severity": "note",
+      "message": "bytes_size is float, annotation says int",
+      "unit": "format_size",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 95,
+        "col": 9,
+        "endLine": 95,
+        "endCol": 29
+      },
+      "guidance": "the value's type is outside what the inference can prove; annotate it with a concrete type, or keep the unit on the island plane"
+    },
+    {
+      "kind": "fence",
+      "code": "PS2002",
+      "severity": "note",
+      "message": "for unpacks flat names",
+      "unit": "main",
+      "plane": "island",
+      "span": {
+        "file": "benchmarks/real_scripts/scripts/duplicate_file_finder.py",
+        "line": 128,
+        "col": 16,
+        "endLine": 128,
+        "endCol": 39
+      },
+      "guidance": "rewrite the call into the lowered subset (see docs/reference/subset.md), or keep the unit on the island plane"
+    }
+  ]
+}

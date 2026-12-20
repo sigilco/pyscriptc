@@ -49,25 +49,27 @@ b0 entry():
   v-1:void = call @print(v11, v12)
   v13:s = copy c9
   v3:s = copy v13
-  v-1:void = call @print(v13)
-  v14:s = copy c10
-  v15:w = call @twice(c0)
-  v-1:void = call @print(v14, v13, v15)
+  v14:s = copy v3
+  v-1:void = call @print(v14)
+  v15:s = copy c10
+  v16:s = copy v3
+  v17:w = call @twice(c0)
+  v-1:void = call @print(v15, v16, v17)
   v4:w = copy c11
   jmp b1
 b1 while.cond():
-  v16:w = copy v4
-  v17:b = cltw v16, c7
-  br v17, b2(), b3()
-b2 while.body():
   v18:w = copy v4
-  v-1:void = call @print(c12, v18)
-  v19:w = addw v18, c0
-  v4:w = copy v19
+  v19:b = cltw v18, c7
+  br v19, b2(), b3()
+b2 while.body():
+  v20:w = copy v4
+  v-1:void = call @print(c12, v20)
+  v21:w = addw v20, c0
+  v4:w = copy v21
   jmp b1
 b3 while.end():
-  v20:b = copy v2
-  br v20, b4(), b5()
+  v22:b = copy v2
+  br v22, b4(), b5()
 b4 then():
   v-1:void = call @print(c3)
   jmp b6

@@ -299,6 +299,18 @@ class CoreMixin(EmitterBase):
         self.line(f"store ptr {ptr}, ptr {data_ptr}")
         return slot
 
+    def _own_stash_cell(self, typ: dict[str, Any], value: str) -> str:
+        """The owning-store twin of `_stash_cell`: a str or bytes value a
+        container (or queue, or record slot) keeps past the statement is
+        retained, so the reference the store copies carries its own count.
+        Lookups and deletes borrow and keep the plain stash."""
+        if dict_to_type(typ).kind in {"str", "bytes"}:
+            ptr = self.tmp()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+        return self._stash_cell(typ, value)
+
     def _widen_cell(self, typ: dict[str, Any], slot: str, proven: dict[str, Any] | None = None) -> str:
         """Load a value out of a runtime-visible cell: a str widens from the
         16-byte %ps.buf prefix, and `ps_str_counts` refills the count and
@@ -332,6 +344,11 @@ class CoreMixin(EmitterBase):
                     self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
                     self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
                     reg = self._load("%ps.str", slot_ptr2)
+                # The read owns a reference like every other cell read: the
+                # consumption-release discipline counts on it uniformly.
+                self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+                self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+                self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
                 return reg
             return self._load(_llvm_type(proven), slot)
         if typ_kind == "none":
@@ -344,6 +361,12 @@ class CoreMixin(EmitterBase):
         data_ptr = self.tmp()
         self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
         self.line(f"{ptr} = load ptr, ptr {data_ptr}")
+        # The read rule of the rc-word discipline: a value read out of a cell
+        # owns the reference it carries, so the backing increfs here. The
+        # consumption that ends the read's lifetime decrefs again; immortal
+        # constants no-op inside the runtime pair.
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         first = self.tmp()
         second = self.tmp()
         third = self.tmp()
@@ -476,6 +499,20 @@ class CoreMixin(EmitterBase):
         self.out.append("}")
         self.out.append("")
 
+    def _retain_str_value(self, value: str) -> None:
+        """Acquire one owned reference of a str/bytes aggregate value."""
+        ptr = self.tmp()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+
+    def _release_str_value(self, value: str) -> None:
+        """End one owned reference of a str/bytes aggregate value."""
+        ptr = self.tmp()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_release(ptr {ptr})")
+
     def store(self, name: str, value: str) -> None:
         ptr, typ = self.slots[name]
         store_kind: str = dict_to_type(typ).kind
@@ -491,9 +528,18 @@ class CoreMixin(EmitterBase):
             len_ptr = self.tmp()
             data_ptr = self.tmp()
             self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 0")
-            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
+            # The rebind rule of the rc-word discipline: the value transfers
+            # its ownership into the cell, and the previous backing decrefs
+            # after the new pair is in place. The old pointer must load
+            # before the overwrite; the release runs last so a self-aliasing
+            # rebind (`s = s`) decrements only the reference the read added.
+            old_ptr = self.tmp()
+            self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
             return
         self.line(f"store {_llvm_type(typ)} {value}, ptr {ptr}")
 

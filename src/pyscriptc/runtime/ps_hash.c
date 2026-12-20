@@ -645,7 +645,8 @@ PsBuf *ps_hash_sha512(int64_t n, char *p) { return ps_sha512_of(p, n); }
 
 void ps_hash_hex(PsBuf *h, PsBuf *out) {
     static const char *hexd = "0123456789abcdef";
-    char *q = malloc((size_t)h->len * 2 + 1);
+    /* The hex text escapes as the program's str: backing from birth. */
+    char *q = ps_str_backing(h->len * 2);
     if (q == NULL) {
         abort();
     }

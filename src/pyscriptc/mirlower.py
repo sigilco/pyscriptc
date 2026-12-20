@@ -2316,10 +2316,14 @@ class _FnLowerer:
         vid = self.slot_vids.get(name)
         if vid is None:
             raise MirLowerError(f"the MIR leaf slice has no slot for {name}")
-        cached = self.slot_vals.get(name)
-        if cached is not None and cached[0] == self.builder.current_bid():
-            return cached[1]
         tag = _param_tag(self.kind_of(name))
+        cached = self.slot_vals.get(name)
+        if tag != MIR_S and cached is not None and cached[0] == self.builder.current_bid():
+            return cached[1]
+        # A str/bytes read always copies out of the cell: the copy is the
+        # read's ownership acquisition. Reusing the producer's SSA value
+        # would pass the cell-owned reference to a consumer with no incref,
+        # so the consumption release would drop the binding itself.
         copied = self.builder.emit_copy(vid, tag)
         tset(self.slot_vals, name, (self.builder.current_bid(), copied))
         return copied

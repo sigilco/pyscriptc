@@ -746,7 +746,14 @@ int32_t ps_global_is_set(int64_t n, const char *name) {
 void ps_global_set_str(int64_t nn, const char *name, int64_t vn, const char *val) {
     PsGlobal *slot = ps_global_slot(nn, name, 1);
     pthread_mutex_lock(&ps_global_lock);
-    ps_buf_copy(&slot->buf, val, vn);
+    /* The slot owns its copy: replacement releases the previous backing
+       (the empty sentinel is immortal, so the first store is a no-op). */
+    PsBuf fresh;
+    ps_buf_copy(&fresh, val, vn);
+    if (slot->buf.data != NULL) {
+        ps_rt_str_release(slot->buf.data);
+    }
+    slot->buf = fresh;
     slot->is_int = 0;
     slot->is_ptr = 0;
     slot->set = 1;
@@ -845,7 +852,12 @@ void *ps_global_get_ptr(int64_t n, const char *name) {
 void ps_global_set_path(int64_t n, const char *name, PsPath *path) {
     PsGlobal *slot = ps_global_slot(n, name, 1);
     pthread_mutex_lock(&ps_global_lock);
-    ps_buf_copy(&slot->buf, path->path.data == NULL ? "" : path->path.data, path->path.len);
+    PsBuf fresh;
+    ps_buf_copy(&fresh, path->path.data == NULL ? "" : path->path.data, path->path.len);
+    if (slot->buf.data != NULL) {
+        ps_rt_str_release(slot->buf.data);
+    }
+    slot->buf = fresh;
     slot->is_int = 0;
     slot->is_ptr = 0;
     slot->set = 1;

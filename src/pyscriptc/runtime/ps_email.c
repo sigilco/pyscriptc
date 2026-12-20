@@ -621,8 +621,11 @@ void ps_email_header_get(void *handle, int64_t n, const char *name, PsBuf *out) 
     }
     free(lowered);
     char *decoded = ps_email_decode_value(raw.data, raw.len);
-    out->len = (int64_t)strlen(decoded);
-    out->data = decoded;
+    /* The decoded text escapes as a program value: copy through backing and
+       release the module-plain intermediate. The module's internal economy
+       stays plain end to end. */
+    ps_buf_copy(out, decoded, (int64_t)strlen(decoded));
+    free(decoded);
 }
 
 /* get_all(name): the decoded values in wire order. The count call and the
@@ -653,7 +656,10 @@ PsSeq *ps_email_header_values(void *handle, int64_t n, const char *name) {
         PsBuf raw;
         ps_seq_get(part->values, i, &raw);
         char *decoded = ps_email_decode_value(raw.data, raw.len);
-        PsBuf value = {(int64_t)strlen(decoded), decoded};
+        /* The list elements escape as program values: backing copies. */
+        PsBuf value;
+        ps_buf_copy(&value, decoded, (int64_t)strlen(decoded));
+        free(decoded);
         ps_seq_push(out, &value);
     }
     return out;
@@ -666,7 +672,11 @@ PsSeq *ps_email_keys(void *handle) {
     for (int64_t i = 0; i < part->names->len; i++) {
         PsBuf wire;
         ps_seq_get(part->names, i, &wire);
-        ps_seq_push(out, &wire);
+        /* The keys escape as program values: backing copies, since the wire
+           names live in the module's plain economy. */
+        PsBuf keyed;
+        ps_buf_copy(&keyed, wire.data, wire.len);
+        ps_seq_push(out, &keyed);
     }
     return out;
 }
@@ -687,9 +697,15 @@ PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize) {
             abort();
         }
         memset(tuple, 0, (size_t)csize);
-        memcpy(tuple, &wire, sizeof wire);
+        /* The record fields escape as program values: backing copies, since
+           the wire name and the decode both live in the plain economy. */
+        PsBuf keycopy;
+        ps_buf_copy(&keycopy, wire.data, wire.len);
+        memcpy(tuple, &keycopy, sizeof keycopy);
         char *decoded = ps_email_decode_value(raw.data, raw.len);
-        PsBuf value = {(int64_t)strlen(decoded), decoded};
+        PsBuf value;
+        ps_buf_copy(&value, decoded, (int64_t)strlen(decoded));
+        free(decoded);
         memcpy(tuple + voff, &value, sizeof value);
         void *cell = tuple;
         ps_seq_push(seq, &cell);
@@ -798,7 +814,8 @@ void ps_email_payload_decoded(void *handle, PsBuf *out) {
             }
             ps_grow_byte(&grow, (unsigned char)c);
         }
-        ps_grow_finish(&grow, out);
+        /* The decoded payload escapes as a program value: backing finish. */
+        ps_grow_finish_str(&grow, out);
     } else if (encoding != NULL && strcmp(encoding, "base64") == 0) {
         PsGrow grow;
         ps_grow_init(&grow);
@@ -829,7 +846,7 @@ void ps_email_payload_decoded(void *handle, PsBuf *out) {
                 ps_grow_byte(&grow, (unsigned char)((acc >> bits) & 0xFF));
             }
         }
-        ps_grow_finish(&grow, out);
+        ps_grow_finish_str(&grow, out);
     } else {
         ps_buf_copy(out, part->body, part->body_len);
     }
@@ -1537,7 +1554,8 @@ void ps_email_as_string(void *handle, PsBuf *out) {
     } else {
         ps_email_write_lines(&grow, part->body, part->body_len);
     }
-    ps_grow_finish(&grow, out);
+    /* The serialized message escapes as a program value: backing finish. */
+    ps_grow_finish_str(&grow, out);
 }
 
 
@@ -1969,7 +1987,9 @@ void ps_email_set_bytes(
     /* The Content-Type value: the maintype and the subtype joined by a
        slash (CPython's _prepare_set). */
     int64_t ctype_len = maintype_len + 1 + subtype_len;
-    char *ctype = ps_str_backing((int64_t)(ctype_len));
+    /* content_type is module-internal cstring memory: readers copy it into
+       backing at the boundary, and replacement pairs it with plain free. */
+    char *ctype = malloc((size_t)ctype_len + 1);
     if (ctype == NULL) {
         abort();
     }

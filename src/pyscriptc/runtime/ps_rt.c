@@ -6,6 +6,7 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 */
 
 #include "ps_rt.h"
+#include <unistd.h>
 #include "ps_rc.h"
 #include "ps_case.c"
 
@@ -27,7 +28,9 @@ typedef struct PsJmp {
 
 static _Thread_local PsJmp *ps_top;
 static _Thread_local PsExc *ps_current;
-char ps_empty_byte;
+/* The empty backing is an immortal heap object like the compile-time
+   constants: the rc word leads, the NUL byte answers at data - 8 + 8. */
+char ps_empty_backing[16] = {'\xff', '\xff', '\xff', '\xff', 1, 0, 0, 0x80, 0};
 
 /* Free list for the jump slots. A `try` runs once per loop iteration in hot
 code (a generator's `for` body is a try), so the slot allocation must not be
@@ -613,7 +616,7 @@ void ps_exc_str(PsExc *e, PsBuf *out) {
         char num[24];
         snprintf(num, sizeof(num), "%lld", (long long)n);
         size_t need = (size_t)e->message.len + strlen(num) + 32;
-        char *buf = malloc(need);
+        char *buf = ps_str_backing((int64_t)need);
         if (buf == NULL) {
             abort();
         }
@@ -623,7 +626,9 @@ void ps_exc_str(PsExc *e, PsBuf *out) {
         out->len = (int64_t)len;
         return;
     }
-    *out = e->message;
+    /* The message lives in the exception object's plain economy, so the
+       answer copies through backing: the program counts what it holds. */
+    ps_buf_copy(out, e->message.data, e->message.len);
 }
 
 void ps_exc_class(PsExc *e, PsBuf *out) {
@@ -632,7 +637,7 @@ void ps_exc_class(PsExc *e, PsBuf *out) {
         out->data = &ps_empty_byte;
         return;
     }
-    *out = e->name;
+    ps_buf_copy(out, e->name.data, e->name.len);
 }
 
 /* CPython repr: Name('message') or Name() when raised without one. */
@@ -680,7 +685,12 @@ PsSeq *ps_exc_args(PsExc *e) {
         abort();
     }
     if (has) {
-        ps_seq_set(s, 0, &e->message);
+        /* The exception object keeps its message in the plain internal
+           economy; the args sequence is a program boundary and owns a
+           backing copy. */
+        PsBuf arg;
+        ps_buf_copy(&arg, e->message.data, e->message.len);
+        ps_seq_set(s, 0, &arg);
     }
     return s;
 }
@@ -1063,12 +1073,13 @@ __attribute__((noinline, noreturn)) void ps_raise_system_exit(int32_t code, int6
    ps_free, never the system free; the reverse never either. */
 
 /* The bump arena for objects that live until the process dies: the dynval
-   cell, the sequence and map headers. None of them is ever freed, so
-   suballocating them out of zeroed chunks turns the per-object calloc and
-   registry anchor into a pointer bump. The chunk chain is anchored start
-   to start through the global head, so every chunk stays reachable at the
-   exit fence by construction and the per-object ps_own entry is not owed.
-   Large requests pass through to calloc. */
+   cell and the map header. Neither is ever freed, so suballocating them out
+   of zeroed chunks turns the per-object calloc and registry anchor into a
+   pointer bump. Sequence headers left the arena when stage 2 gained the
+   proven-nonescaping teardown: a list shell must be ps_free-able. The chunk
+   chain is anchored start to start through the global head, so every chunk
+   stays reachable at the exit fence by construction and the per-object
+   ps_own entry is not owed. Large requests pass through to calloc. */
 #define PS_ARENA_CHUNK (1 << 16)
 static void *ps_arena_head = NULL;
 static pthread_mutex_t ps_arena_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1174,34 +1185,106 @@ static int64_t ps_index(int64_t len, int64_t i, const char *what) {
     return i;
 }
 
-typedef struct PsOwned {
-    void *obj;
-    int32_t pad;
-} PsOwned;
+/* The LSan root set of intentionally live heap objects. Stage 2 still
+   leaks escaping objects by design; the root set is how that design stays
+   distinguishable from an accidental leak under the sanitizer. Unlike the
+   first arena-only registry this set also supports removal: a counted
+   object that dies leaves the root set before its memory returns to the
+   allocator, so the root cannot go stale or grow with churn. */
+#define PS_OWNED_TOMBSTONE ((void *)(uintptr_t)1)
 
-static PsOwned *ps_owned;
-static int64_t ps_owned_len;
-static int64_t ps_owned_cap;
+static void **ps_owned_slots;
+static size_t ps_owned_cap;
+static size_t ps_owned_len;
+static size_t ps_owned_tombs;
+static pthread_mutex_t ps_owned_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void ps_owned_push(void *obj) {
-    if (ps_owned_len == ps_owned_cap) {
-        int64_t cap = ps_owned_cap == 0 ? 64 : ps_owned_cap * 2;
-        PsOwned *grown = realloc(ps_owned, (size_t)cap * sizeof *grown);
-        if (grown == NULL) {
-            abort();
+static inline size_t ps_owned_hash(void *obj) {
+    uintptr_t x = (uintptr_t)obj;
+    x ^= x >> 33;
+    x *= (uintptr_t)0xff51afd7ed558ccdull;
+    x ^= x >> 33;
+    return (size_t)x;
+}
+
+static size_t ps_owned_probe(void *obj, int for_insert) {
+    size_t at = ps_owned_hash(obj) & (ps_owned_cap - 1);
+    size_t first_tomb = SIZE_MAX;
+    while (1) {
+        void *cur = ps_owned_slots[at];
+        if (cur == NULL) {
+            return for_insert && first_tomb != SIZE_MAX ? first_tomb : at;
         }
-        ps_owned = grown;
-        ps_owned_cap = cap;
+        if (cur == obj) {
+            return at;
+        }
+        if (cur == PS_OWNED_TOMBSTONE && first_tomb == SIZE_MAX) {
+            first_tomb = at;
+        }
+        at = (at + 1) & (ps_owned_cap - 1);
     }
-    ps_owned[ps_owned_len].obj = obj;
-    ps_owned[ps_owned_len].pad = 0;
-    ps_owned_len += 1;
+}
+
+static void ps_owned_grow(void) {
+    size_t old_cap = ps_owned_cap;
+    void **old = ps_owned_slots;
+    size_t cap = old_cap == 0 ? 128 : old_cap * 2;
+    void **slots = calloc(cap, sizeof(void *));
+    if (slots == NULL) {
+        abort();
+    }
+    ps_owned_slots = slots;
+    ps_owned_cap = cap;
+    ps_owned_len = 0;
+    ps_owned_tombs = 0;
+    for (size_t i = 0; i < old_cap; i++) {
+        void *obj = old[i];
+        if (obj != NULL && obj != PS_OWNED_TOMBSTONE) {
+            size_t at = ps_owned_probe(obj, 1);
+            ps_owned_slots[at] = obj;
+            ps_owned_len += 1;
+        }
+    }
+    free(old);
 }
 
 /* The anchoring entry the runtime modules that allocate their own heap
    objects call (ps_dyn.c: the dynamic value's cell). Same rule as the
    registry comment above: nothing is freed, the anchor keeps LSan silent. */
-void ps_own(void *obj) { ps_owned_push(obj); }
+void ps_own(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&ps_owned_lock);
+    if (ps_owned_cap == 0 || (ps_owned_len + ps_owned_tombs + 1) * 4 >= ps_owned_cap * 3) {
+        ps_owned_grow();
+    }
+    size_t at = ps_owned_probe(obj, 1);
+    if (ps_owned_slots[at] != obj) {
+        if (ps_owned_slots[at] == PS_OWNED_TOMBSTONE) {
+            ps_owned_tombs -= 1;
+        }
+        ps_owned_slots[at] = obj;
+        ps_owned_len += 1;
+    }
+    pthread_mutex_unlock(&ps_owned_lock);
+}
+
+void ps_disown(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&ps_owned_lock);
+    if (ps_owned_cap != 0) {
+        size_t at = ps_owned_probe(obj, 0);
+        if (ps_owned_slots[at] == obj) {
+            ps_owned_slots[at] = PS_OWNED_TOMBSTONE;
+            ps_owned_len -= 1;
+            ps_owned_tombs += 1;
+        }
+    }
+    pthread_mutex_unlock(&ps_owned_lock);
+}
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     if (elem <= 0 || n < 0) {
@@ -1210,7 +1293,8 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     if (n > 0 && (uint64_t)n > UINT64_MAX / (uint64_t)elem) {
         ps_raise_code(PS_OVERFLOW);
     }
-    PsSeq *s = ps_arena((int64_t)sizeof(PsSeq));
+    PsSeq *s = ps_alloc((int64_t)sizeof(PsSeq));
+    ps_own(s);
     s->rc = ps_rc_new(PS_LAYOUT_LIST);
     s->len = n;
     s->elem = elem;
@@ -1227,6 +1311,80 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
 }
 
 int64_t ps_seq_len(PsSeq *s) { return s->len; }
+
+/* Retain the backing of one str/bytes cell copied into a second owning
+   container. Scalar cells carry no object reference, so the size test is
+   the whole type test the runtime layout has. */
+void ps_seq_cell_retain(PsSeq *s, void *cell) {
+    if (s->elem == (int64_t)sizeof(PsBuf)) {
+        ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+    }
+}
+
+void ps_seq_retain(PsSeq *s) {
+    if (s == NULL || ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        (void)__atomic_add_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        return;
+    }
+    s->rc += 1;
+}
+
+/* Stage 2's proven-nonescaping list[str] teardown: release one counted
+   shell reference. At zero, release the container-owned reference of every
+   str/bytes cell, then free the shell and its arrays. The compiler-owned
+   iteration alias is counted too: rebinding the source list inside a for
+   loop must leave the loop's original sequence alive. */
+void ps_seq_release_strs(PsSeq *s) {
+    if (s == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(s->rc);
+        if (count > 1) {
+            s->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead sequence\n", 25);
+            abort();
+        }
+    }
+    if (s->elem == (int64_t)sizeof(PsBuf)) {
+        char *base = (char *)s->data;
+        if (base != NULL) {
+            for (int64_t i = 0; i < s->len; i++) {
+                PsBuf *cell = (PsBuf *)(base + i * s->elem);
+                char *data = (char *)cell->data;
+                cell->data = NULL;
+                ps_rt_str_release(data);
+            }
+        }
+    }
+    free(s->idx_slots);
+    free(s->idx_hashes);
+    free(s->data);
+    ps_disown(s);
+    ps_free(s);
+}
+
+/* The rebind form: a self-assignment keeps the same container alive, so the
+   teardown is a no-op when the old and new sequence pointers agree. */
+void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
+    if (s != next) {
+        ps_seq_release_strs(s);
+    }
+}
 
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {
     i = ps_index(s->len, i, "list");
@@ -1434,6 +1592,20 @@ void ps_seq_set(PsSeq *s, int64_t i, void *src) {
     i = ps_index(s->len, i, "list");
     memcpy((char *)s->data + (size_t)i * (size_t)s->elem, src, (size_t)s->elem);
     ps_seq_index_invalidate(s);
+}
+
+/* Emitted-code replacement of a str/bytes element. The caller has already
+   acquired the container-owned reference of the incoming value, so the old
+   cell's reference can end after the copy even when old and new are the
+   same object. Runtime-internal sequence construction keeps using the
+   plain ps_seq_set move primitive. */
+void ps_seq_set_str(PsSeq *s, int64_t i, void *src) {
+    i = ps_index(s->len, i, "list");
+    PsBuf *cell = (PsBuf *)((char *)s->data + (size_t)i * (size_t)s->elem);
+    char *old = (char *)cell->data;
+    memcpy(cell, src, (size_t)s->elem);
+    ps_seq_index_invalidate(s);
+    ps_rt_str_release(old);
 }
 
 static int ps_buf_eq(PsBuf a, PsBuf b) {
@@ -1659,7 +1831,7 @@ static void ps_map_grow(PsMap *m) {
     ps_index_build(m);
 }
 
-void ps_map_put(PsMap *m, void *key, void *val) {
+static void ps_map_put_impl(PsMap *m, void *key, void *val, int owning) {
     if (m->slot_mask == 0) {
         ps_index_build(m);
     }
@@ -1670,7 +1842,19 @@ void ps_map_put(PsMap *m, void *key, void *val) {
         if (cell > 0) {
             int64_t i = cell - 1;
             if (m->hashes[i] == h && ps_key_eq(m, (char *)m->keys + (size_t)i * (size_t)m->key_size, key)) {
+                char *old_val = NULL;
+                if (owning && m->val_size == (int64_t)sizeof(PsBuf)) {
+                    old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size))->data;
+                }
                 memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
+                if (owning) {
+                    if (m->key_size == (int64_t)sizeof(PsBuf)) {
+                        /* CPython keeps the first equal key object. The
+                           incoming key's container reference was speculative. */
+                        ps_rt_str_release((char *)((PsBuf *)key)->data);
+                    }
+                    ps_rt_str_release(old_val);
+                }
                 return;
             }
         }
@@ -1706,6 +1890,14 @@ void ps_map_put(PsMap *m, void *key, void *val) {
     }
     memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
 }
+
+void ps_map_put(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 0); }
+
+/* Emitted-code owning put: the caller has already acquired any str/bytes
+   key/value references it is offering to the container. On replacement the
+   old value reference ends, and the speculative incoming key reference ends
+   because the first equal key stays in the map. */
+void ps_map_put_owning(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 1); }
 
 void ps_map_get(PsMap *m, void *key, void *out) {
     int64_t at = ps_map_find(m, key);
@@ -1786,9 +1978,41 @@ int64_t ps_map_delete(PsMap *m, void *key) {
     return at;
 }
 
+/* Owning-delete twin for emitted str/bytes dictionaries. Capture the row's
+   owned references before the dense row is marked dead, then end them after
+   removal; caller-held references to the same objects stay independent. */
+void ps_map_del_owning(PsMap *m, void *key) {
+    int64_t at = ps_map_find(m, key);
+    if (at < 0) {
+        ps_raise_code(PS_KEY);
+    }
+    char *old_key = NULL;
+    char *old_val = NULL;
+    if (m->key_size == (int64_t)sizeof(PsBuf)) {
+        old_key = (char *)((PsBuf *)((char *)m->keys + (size_t)at * (size_t)m->key_size))->data;
+    }
+    if (m->val_size == (int64_t)sizeof(PsBuf)) {
+        old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)at * (size_t)m->val_size))->data;
+    }
+    (void)ps_map_delete(m, key);
+    ps_rt_str_release(old_key);
+    ps_rt_str_release(old_val);
+}
+
 /* Drop every key: the probe table is emptied and the dense rows are
    released, so the map is empty but keeps its capacity. */
 void ps_map_reset(PsMap *m) {
+    for (int64_t r = 0; r < m->rows; r++) {
+        if (m->hashes[r] == PS_DEAD_HASH) {
+            continue;
+        }
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_release((char *)((PsBuf *)((char *)m->keys + (size_t)r * (size_t)m->key_size))->data);
+        }
+        if (m->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_release((char *)((PsBuf *)((char *)m->vals + (size_t)r * (size_t)m->val_size))->data);
+        }
+    }
     if (m->slot_count > 0) {
         memset(m->slots, 0, (size_t)m->slot_count * sizeof(int32_t));
     }
@@ -1836,7 +2060,11 @@ PsSeq *ps_dict_keys(PsMap *m) {
     PsSeq *seq = ps_seq_new(m->key_size, m->len);
     for (int64_t p = 0; p < m->len; p++) {
         int64_t r = ps_map_row_at(m, p);
-        ps_seq_set(seq, p, (char *)m->keys + (size_t)r * (size_t)m->key_size);
+        char *cell = (char *)m->keys + (size_t)r * (size_t)m->key_size;
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
+        ps_seq_set(seq, p, cell);
     }
     return seq;
 }
@@ -1891,11 +2119,21 @@ void ps_buf_copy(PsBuf *out, const char *p, int64_t n) {
 }
 
 /* Iteration memo (issue #1936): ps_str_counts and ps_all_ascii scan the
-   whole string on every call, so a `for ch in s` loop costs O(n^2). The
-   allocator is leak-tolerant - memory is never reused - and strings are
-   immutable, so (p, n) identifies exactly one string for the process
-   lifetime and a one-entry memo is exact, not heuristic. Thread-local
-   like the rest of the runtime's mutable state, so no locking. */
+   whole string on every call, so a `for ch in s` loop costs O(n^2).
+   Strings are immutable, so (p, n) identifies one byte sequence while the
+   backing stays alive; under ARC the memo owns one reference per slot so
+   the address cannot be reused beneath a later lookup. Thread-local like
+   the rest of the runtime's mutable state, so no locking. */
+static void ps_memo_pin(const char **slot, const char *p) {
+    if (*slot == p) {
+        return;
+    }
+    ps_rt_str_retain((char *)p);
+    if (*slot != NULL) {
+        ps_rt_str_release((char *)*slot);
+    }
+    *slot = p;
+}
 /* Four slots per memo, round-robin replacement (issue #1952): the
    one-entry shape ping-ponged whenever a scan alternated between the
    source string and a slice of 64+ bytes - the slice evicted the
@@ -1910,6 +2148,30 @@ static _Thread_local int64_t ps_scan_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_scan_memo_chars[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int32_t ps_scan_memo_ascii[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int64_t ps_scan_memo_lastna[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
+
+/* The memoless one-pass scan both the memoized entry and the raw internal
+   entries share. Runtime-internal consumers scanning memory outside the
+   program's backing economy (transient grow buffers, parser intermediates)
+   must use the raw entries: the memo pins its keys, and pinning memory the
+   program does not count corrupts the economy it was never part of. */
+static void ps_str_scan_core(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out, int64_t *lastna_out) {
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    int64_t lastna = -1;
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if ((c & 0xC0) != 0x80) {
+            chars++;
+        }
+        if (c >= 0x80) {
+            ascii = 0;
+            lastna = i;
+        }
+    }
+    *nchars = chars;
+    *ascii_out = ascii;
+    *lastna_out = lastna;
+}
 
 static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
     /* Small strings are cheaper to scan than to key, and letting them
@@ -1969,16 +2231,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
     int64_t chars = 0;
     int32_t ascii = 1;
     int64_t lastna = -1;
-    for (int64_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)p[i];
-        if ((c & 0xC0) != 0x80) {
-            chars++;
-        }
-        if (c >= 0x80) {
-            ascii = 0;
-            lastna = i;
-        }
-    }
+    ps_str_scan_core(n, p, &chars, &ascii, &lastna);
     /* Same-string slot reuse, like the walk memo: the large source of a
        scan/slice alternation keeps its slot across the rounds, and the
        one-shot slices rotate through the rest. Without the reuse the
@@ -2004,7 +2257,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
             }
         }
     }
-    ps_scan_memo_p[slot] = p;
+    ps_memo_pin(&ps_scan_memo_p[slot], p);
     ps_scan_memo_n[slot] = n;
     ps_scan_memo_chars[slot] = chars;
     ps_scan_memo_ascii[slot] = ascii;
@@ -2065,14 +2318,37 @@ int ps_utf8_len(unsigned char c) {
    for monotonically increasing code-point indexes, so remembering the
    last (index, byte offset) pair of a string turns each step of a `for
    ch in s` loop into one code-point decode instead of a walk from byte
-   zero. Sound for the same reason as the scan memo: memory is never
-   reused and strings are immutable, so (p, n) is a process-lifetime
-   identity. A miss - random access, a different string, a backward
+   zero. Sound for the same reason as the scan memo: the slot owns the
+   backing it keys, so the address cannot be reused beneath the memo. A
+   miss - random access, a different string, a backward
    step - simply walks from the start as before. */
 static _Thread_local const char *ps_walk_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NULL, NULL};
 static _Thread_local int64_t ps_walk_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_walk_memo_idx[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_walk_memo_off[PS_MEMO_SLOTS] = {0, 0, 0, 0};
+
+static int64_t ps_str_offset_core(int64_t n, const char *p, int64_t i, int64_t at, int64_t seen) {
+    while (at < n && seen < i) {
+        at += ps_utf8_len((unsigned char)p[at]);
+        seen++;
+    }
+    return seen == i ? at : -1;
+}
+
+/* The memoless entry for memory outside the program backing economy. */
+int64_t ps_str_offset_raw(int64_t n, const char *p, int64_t i) {
+    if (i < 0) {
+        int64_t chars = 0;
+        int32_t ascii = 1;
+        int64_t lastna = -1;
+        ps_str_scan_core(n, p, &chars, &ascii, &lastna);
+        i += chars;
+        if (i < 0) {
+            return -1;
+        }
+    }
+    return ps_str_offset_core(n, p, i, 0, 0);
+}
 
 int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
     int64_t at = 0;
@@ -2093,12 +2369,10 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
             seen = ps_walk_memo_idx[slot];
         }
     }
-    while (at < n && seen < i) {
-        at += ps_utf8_len((unsigned char)p[at]);
-        seen++;
-    }
-    int64_t result = seen == i ? at : -1;
+    int64_t result = ps_str_offset_core(n, p, i, at, seen);
+    seen = i;
     if (result >= 0) {
+        at = result;
         /* Replace the slot this string already owns when it has one, so a
            backward-and-forward access pattern does not burn two slots on
            one string; otherwise round-robin. */
@@ -2120,7 +2394,7 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
                 }
             }
         }
-        ps_walk_memo_p[slot] = p;
+        ps_memo_pin(&ps_walk_memo_p[slot], p);
         ps_walk_memo_n[slot] = n;
         ps_walk_memo_idx[slot] = seen;
         ps_walk_memo_off[slot] = at;
@@ -2152,6 +2426,15 @@ int64_t ps_str_nchars(int64_t n, const char *p) {
     int64_t chars = 0;
     int32_t ascii = 1;
     ps_str_scan(n, p, &chars, &ascii);
+    return chars;
+}
+
+/* The memoless count for memory outside the program backing economy. */
+int64_t ps_str_nchars_raw(int64_t n, const char *p) {
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    int64_t lastna = -1;
+    ps_str_scan_core(n, p, &chars, &ascii, &lastna);
     return chars;
 }
 
@@ -3754,6 +4037,9 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
         PsSeq *out = ps_seq_new(s->elem, count);
         if (count > 0 && s->data != NULL) {
             memcpy(out->data, (char *)s->data + (size_t)lo * (size_t)s->elem, (size_t)count * (size_t)s->elem);
+            for (int64_t w = 0; w < count; w++) {
+                ps_seq_cell_retain(out, (char *)out->data + (size_t)w * (size_t)s->elem);
+            }
         }
         return out;
     }
@@ -3762,11 +4048,9 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
     if (count > 0 && s->data != NULL) {
         int64_t i = lo;
         for (int64_t w = 0; w < count; w++) {
-            memcpy(
-                (char *)out->data + (size_t)w * (size_t)s->elem,
-                (char *)s->data + (size_t)i * (size_t)s->elem,
-                (size_t)s->elem
-            );
+            void *out_cell = (char *)out->data + (size_t)w * (size_t)s->elem;
+            memcpy(out_cell, (char *)s->data + (size_t)i * (size_t)s->elem, (size_t)s->elem);
+            ps_seq_cell_retain(out, out_cell);
             i += step;
         }
     }
@@ -3800,6 +4084,27 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
         s->data = data;
         s->cap = cap;
     }
+    /* Acquire the incoming member references before any old cell can end:
+       the insertion source can share objects with the dropped window (or be
+       the same sequence). The raw self-splice snapshot below is still needed
+       because the memmove can overwrite the cells the copy reads. */
+    int counted = s->elem == (int64_t)sizeof(PsBuf);
+    if (counted) {
+        for (int64_t w = 0; w < add; w++) {
+            ps_seq_cell_retain(items, (char *)items->data + (size_t)w * (size_t)items->elem);
+        }
+    }
+    char **dropped = NULL;
+    if (counted && drop > 0) {
+        dropped = malloc((size_t)drop * sizeof(char *));
+        if (dropped == NULL) {
+            abort();
+        }
+        for (int64_t w = 0; w < drop; w++) {
+            PsBuf *cell = (PsBuf *)((char *)s->data + (size_t)(lo + w) * (size_t)s->elem);
+            dropped[w] = (char *)cell->data;
+        }
+    }
     /* `xs[a:b] = xs` reads its own cells; snapshot them before the shift. */
     void *src = items->data;
     void *held = NULL;
@@ -3826,6 +4131,12 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
     }
     s->len = len;
     free(held);
+    if (dropped != NULL) {
+        for (int64_t w = 0; w < drop; w++) {
+            ps_rt_str_release(dropped[w]);
+        }
+        free(dropped);
+    }
     ps_seq_index_invalidate(s);
 }
 
@@ -3856,6 +4167,23 @@ void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start
         s->data = data;
         s->cap = cap;
     }
+    int counted = s->elem == (int64_t)sizeof(PsBuf);
+    if (counted) {
+        for (int64_t w = 0; w < add; w++) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
+    }
+    char **dropped = NULL;
+    if (counted && drop > 0) {
+        dropped = malloc((size_t)drop * sizeof(char *));
+        if (dropped == NULL) {
+            abort();
+        }
+        for (int64_t w = 0; w < drop; w++) {
+            PsBuf *old_cell = (PsBuf *)((char *)s->data + (size_t)(lo + w) * (size_t)s->elem);
+            dropped[w] = (char *)old_cell->data;
+        }
+    }
     if (drop != add) {
         memmove(
             (char *)s->data + (size_t)(lo + add) * (size_t)s->elem,
@@ -3877,6 +4205,12 @@ void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start
         }
     }
     s->len = len;
+    if (dropped != NULL) {
+        for (int64_t w = 0; w < drop; w++) {
+            ps_rt_str_release(dropped[w]);
+        }
+        free(dropped);
+    }
     ps_seq_index_invalidate(s);
 }
 
@@ -4688,4 +5022,48 @@ double ps_math_sumprod_f64(PsSeq *p, PsSeq *q) {
         total = ps_tl_fma(pi, qi, total);
     }
     return ps_tl_to_d(total);
+}
+
+int ps_rc_threads_live = 0;
+
+void ps_rc_note_thread(void) {
+    __atomic_store_n(&ps_rc_threads_live, 1, __ATOMIC_RELEASE);
+}
+
+/* The emitted-program entry points of the counting pair (stage 2 of #2337):
+   the inline pair in ps_rc.h serves the runtime translation units, while the
+   compiled program needs extern symbols to call. The wrappers keep the
+   emitted reference surface two symbols wide. */
+void ps_rt_str_retain(char *data) {
+    if (data != NULL) {
+        uint64_t *word = (uint64_t *)(data - 8);
+        uint64_t rc = *word;
+        if (!ps_rc_is_immortal(rc)) {
+            uint32_t layout = ps_rc_layout(rc);
+            uint32_t count = ps_rc_count(rc);
+            if ((layout != 1 && layout != 8) || count == 0 || count > 1000000) {
+                (void)write(2, "retain of non-backing memory\n", 29);
+                abort();
+            }
+        }
+    }
+    ps_str_retain(data);
+}
+
+void ps_rt_str_release(char *data) {
+    if (data != NULL) {
+        uint64_t *word = (uint64_t *)(data - 8);
+        uint64_t rc = *word;
+        if (!ps_rc_is_immortal(rc)) {
+            uint32_t layout = ps_rc_layout(rc);
+            uint32_t count = ps_rc_count(rc);
+            /* Debug canary while the escape audit completes: a release of
+               memory that was never backing-shaped reads garbage bits. */
+            if ((layout != 1 && layout != 8) || count == 0 || count > 1000000) {
+                (void)write(2, "release of non-backing memory\n", 29);
+                abort();
+            }
+        }
+    }
+    ps_str_release(data);
 }

@@ -24,7 +24,7 @@ enum { PS_LOG_DEBUG = 10, PS_LOG_INFO = 20, PS_LOG_WARNING = 30, PS_LOG_ERROR = 
 
 void ps_log_new(int64_t n, const char *name, PsLogger *out) {
     out->name.len = n;
-    out->name.data = ps_alloc(n + 1);
+    out->name.data = ps_str_backing(n + 1);
     if (n > 0) {
         memcpy(out->name.data, name, (size_t)n);
     }

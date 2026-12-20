@@ -36,6 +36,8 @@ carries the value's own type. */
 #include <stdlib.h>
 #include <string.h>
 
+void ps_own(void *obj);
+
 #include "ps_rt.h"
 #include "vendor/sqlite3.h"
 
@@ -76,6 +78,11 @@ void *ps_ffi_sqlite_connect(int64_t n, const char *path) {
     }
     ps_sqlite_conn *conn = ps_alloc((int64_t)sizeof *conn);
     conn->db = db;
+    /* Connection and cursor objects anchor like the rest of the runtime's
+       owned heap until stage-3 generalized destruction: the counting
+       discipline frees the program-side cells that used to keep them
+       reachable, which is what exposed the leak to the sanitizer. */
+    ps_own(conn);
     return conn;
 }
 
@@ -530,6 +537,7 @@ void *ps_ffi_sqlite_conn_execute(void *handle, int64_t n, const char *sql, void 
     sqlite3 *db = ps_sqlite_live(handle);
     sqlite3_stmt *stmt = ps_sqlite_prepare(db, n, sql);
     ps_sqlite_cursor *cur = ps_alloc((int64_t)sizeof *cur);
+    ps_own(cur);
     cur->db = db;
     cur->stmt = stmt;
     /* CPython: a non-DML statement reports -1 from the call, a DML one 0
@@ -582,6 +590,7 @@ void *ps_ffi_sqlite_conn_executemany(void *handle, int64_t n, const char *sql, v
     sqlite3 *db = ps_sqlite_live(handle);
     PsSeq *seq = (PsSeq *)rows;
     ps_sqlite_cursor *cur = ps_alloc((int64_t)sizeof *cur);
+    ps_own(cur);
     cur->db = db;
     cur->stmt = NULL;
     /* CPython refuses a read statement here before the loop; the rowcount

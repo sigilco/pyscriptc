@@ -463,14 +463,16 @@ void ps_sub_run(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd, in
         int enc = (int)((flags >> 3) & 3);
         int err = (int)((flags >> 5) & 3);
         PsBuf text;
+        PsBuf errtext;
         ps_codec_decode(out->stdout_buf.len, out->stdout_buf.data, enc, err, &text);
-        ps_codec_decode(out->stderr_buf.len, out->stderr_buf.data, enc, err, &out->stderr_buf);
+        ps_codec_decode(out->stderr_buf.len, out->stderr_buf.data, enc, err, &errtext);
         /* The pipe capture is backing memory from birth (the read handle
-           finishes through the escaping variant), so the raw bytes pair
-           with the backing release. The stderr decode replaced its buffer
-           in place; the raw stderr memory abandons to the stage-1 leak. */
+           finishes through the escaping variant), so each raw byte run
+           pairs with the backing release after its decode copies out. */
         ps_str_release(out->stdout_buf.data);
+        ps_str_release(out->stderr_buf.data);
         out->stdout_buf = text;
+        out->stderr_buf = errtext;
     }
     out->returncode = ps_sub_code(status);
     if ((flags & 2) && out->returncode != 0) {

@@ -122,7 +122,7 @@ void ps_data_rebase(int64_t pn, const char *path, int64_t rn, const char *root, 
     int boundary = rn <= pn && (rn == pn || path[rn] == '/');
     if (staged >= 0 && boundary && (rn == 0 || memcmp(path, root, (size_t)rn) == 0)) {
         int64_t rest = pn - rn;
-        char *data = ps_alloc(staged + rest + 1);
+        char *data = ps_str_backing(staged + rest + 1);
         memcpy(data, ps_data_staged, (size_t)staged);
         memcpy(data + staged, path + rn, (size_t)rest);
         data[staged + rest] = '\0';

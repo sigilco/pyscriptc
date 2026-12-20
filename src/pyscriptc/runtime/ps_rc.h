@@ -41,6 +41,18 @@ enum {
 #define PS_RC_PROGRAM (1ull << 63)
 #define PS_RC_IMMORTAL (PS_RC_PROGRAM | PS_RC_COUNT_MASK)
 
+/* Thread escalation of the stage-2 str pair. A program that never starts a
+   thread keeps the owner-thread non-atomic fast path. The first thread
+   start publishes this flag before the spawn edge; every later retain or
+   release uses one atomic RMW, so backing shared across threads cannot
+   lose a count. Biased refcounting replaces this conservative escalation
+   with per-object owner fast paths in the generalized stage. */
+extern int ps_rc_threads_live;
+void ps_rc_note_thread(void);
+static inline int ps_rc_threaded(void) {
+    return __atomic_load_n(&ps_rc_threads_live, __ATOMIC_ACQUIRE) != 0;
+}
+
 /* The word of a fresh object: count 1, no bits, the kind's layout id. */
 static inline uint64_t ps_rc_new(unsigned layout) {
     return 1 | ((uint64_t)layout << 32);
@@ -52,17 +64,6 @@ static inline uint64_t ps_rc_new(unsigned layout) {
  * test and the count never wraps. */
 #include <stdlib.h>
 
-
-/* The stage-1 release: memory backing a string value is a heap object
-   whose refcount word sits at data - 8, so the system free must be given
-   the object base, never the data pointer. Stage 2 turns this into the
-   decrement-and-maybe-free; every backing free in the runtime routes
-   through here so the ARC pass is a one-function change. */
-static inline void ps_str_release(char *data) {
-    if (data != NULL) {
-        ps_free(data - 8);
-    }
-}
 
 static inline uint64_t ps_rc_immortal(unsigned layout) {
     return PS_RC_IMMORTAL | ((uint64_t)layout << 32);
@@ -78,10 +79,69 @@ static inline unsigned ps_rc_layout(uint64_t rc) {
     return (unsigned)((rc >> 32) & 0x3FFFFFFFu);
 }
 
+
 /* The immortal test the incref/decref fast paths lead with: one bit
  * test, no atomic for the constants a program holds most. */
 static inline int ps_rc_is_immortal(uint64_t rc) {
     return (rc & PS_RC_PROGRAM) != 0;
 }
+
+/* The retain/release pair (stage 2 of #2337): memory backing a string
+   value is a heap object whose refcount word sits at data - 8. Retain
+   increments, release decrements and frees at zero. Both lead with the
+   immortal test: compile-time constants carry the program-lifetime bit
+   and the all-ones count, so a pair on one is a no-op costing one bit
+   test each — constants are free to share exactly as the design says.
+
+   Stage-2a discipline: every object is born count-1 and insertion has
+   not begun, so the first release of any backing still drops the count
+   to zero and frees — byte-identical behavior to stage 1. The counting
+   uses the non-atomic owner fast path until the process starts its first
+   thread, then escalates every later pair to atomic RMWs. The per-object
+   biased-rc machinery of the design replaces that conservative escalation
+   in the generalized stage. */
+static inline void ps_str_retain(char *data) {
+    if (data == NULL) {
+        return;
+    }
+    uint64_t *word = (uint64_t *)(data - 8);
+    uint64_t rc = *word;
+    if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        (void)__atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
+        return;
+    }
+    *word = rc + 1;
+}
+
+static inline void ps_str_release(char *data) {
+    if (data == NULL) {
+        return;
+    }
+    uint64_t *word = (uint64_t *)(data - 8);
+    uint64_t rc = *word;
+    if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(word, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) == 0) {
+            ps_free(data - 8);
+        }
+        return;
+    }
+    uint32_t count = ps_rc_count(rc);
+    if (count <= 1) {
+        /* count 1 is the last reference: the object dies here. count 0
+           is a double-release — the allocator's tripwires catch the
+           shape downstream either way, since the memory is already gone. */
+        ps_free(data - 8);
+        return;
+    }
+    *word = rc - 1;
+}
+
 
 #endif

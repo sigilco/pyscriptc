@@ -488,11 +488,18 @@ class StdlibMixin(EmitterBase):
                     continue
                 pdata = str(bound).encode("utf-8")
                 psym = f"@ps.json.pat.{len(self.globals)}"
+                # The pattern escapes into the regex compiled-program cache,
+                # whose pointer keys must be refcounted backing memory: shape
+                # the constant like every compile-time string, the immortal
+                # rc word leading the bytes.
+                word = (1 << 63) | 0xFFFFFFFF | (1 << 32)
+                prefix = bytes(word.to_bytes(8, "little"))
+                payload = _llvm_bytes(prefix + pdata)
                 self.globals.append(
-                    f'{psym} = private unnamed_addr constant [{len(pdata) + 1} x i8] c"{_llvm_bytes(pdata)}"'
+                    f'{psym} = private unnamed_addr constant [{len(pdata) + 9} x i8] c"{payload}", align 8'
                 )
                 pgep = self.tmp()
-                self.line(f"{pgep} = getelementptr [{len(pdata) + 1} x i8], ptr {psym}, i64 0, i64 0")
+                self.line(f"{pgep} = getelementptr [{len(pdata) + 9} x i8], ptr {psym}, i64 0, i64 8")
                 dslot = self.tmp()
                 self.line(f"{dslot} = getelementptr i8, ptr {slot}, i64 8")
                 dptr = self._load("ptr", dslot)
@@ -929,13 +936,18 @@ class StdlibMixin(EmitterBase):
                     # into the slot and the immutable text is shared.
                     data = raw.encode("utf-8")
                     bsym = f"@ps.json.sdefb.{n}.{index}"
+                    # The slot copies the constant PsBuf verbatim, so the
+                    # program retains the text: the bytes carry the immortal
+                    # refcount word in front like every compile-time
+                    # constant, the data pointer eight bytes in.
+                    word = "\\ff\\ff\\ff\\ff\\01\\00\\00\\80"
                     self.globals.append(
-                        f'{bsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"'
+                        f'{bsym} = private unnamed_addr constant [{len(data) + 9} x i8] c"{word}{_llvm_bytes(data)}"'
                     )
                     ssym = f"@ps.json.sdef.{n}.{index}"
                     self.globals.append(
                         f"{ssym} = private constant {{ i64, ptr }} "
-                        f"{{ i64 {len(data)}, ptr getelementptr ([{len(data) + 1} x i8], ptr {bsym}, i64 0, i64 0) }}"
+                        f"{{ i64 {len(data)}, ptr getelementptr ([{len(data) + 9} x i8], ptr {bsym}, i64 0, i64 8) }}"
                     )
                     defbits = f"ptrtoint (ptr {ssym} to i64)"
                     hasdef = 4

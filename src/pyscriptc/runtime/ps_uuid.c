@@ -44,7 +44,7 @@ static int ps_uuid_hexval(char c) {
 
 /* The canonical form: 8-4-4-4-12 hex digits. */
 static void ps_uuid_text(const unsigned char *b, PsBuf *out) {
-    char *q = malloc(37);
+    char *q = ps_str_backing(36);
     if (q == NULL) {
         abort();
     }

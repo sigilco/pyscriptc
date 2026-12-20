@@ -153,7 +153,10 @@ static unsigned char *ps_archive_slurp(const char *path, int64_t *size_out) {
         fclose(file);
         ps_archive_fail("the archive file could not be read");
     }
-    data = malloc((size_t)(size) + 1);
+    /* The slurp is module-internal: the member reads copy their answers
+       through backing at the escape boundary, so the body stays plain end
+       to end and the close pairs it with the system free. */
+    data = malloc((size_t)size + 1);
     if (data == NULL) {
         abort();
     }

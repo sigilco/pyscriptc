@@ -624,12 +624,16 @@ class StmtAMixin:
                     container = self._expr(target.value)
                     index = self._expr(target.slice)
                     self._expect(stmt, tacc(index, "type"), tacc(tacc(container, "type"), "key"), "dict key")
+                    dtype = tacc(container, "type")
+                    counted = _type_kind(tacc(dtype, "key")) in {"str", "bytes"} or _type_kind(
+                        tacc(dtype, "value")
+                    ) in {"str", "bytes"}
                     call = self._abi_call(
                         "builtins",
                         "dict.delitem",
                         [container, index],
                         {"kind": "none"},
-                        "ps_map_del",
+                        "ps_map_del_owning" if counted else "ps_map_del",
                         span,
                     )
                     return [_expr_wrap(call, span)]
@@ -638,12 +642,14 @@ class StmtAMixin:
                     index = self._expr(target.slice)
                     if _node_type_kind(index) != "int":
                         self.fail(stmt, "PS1003", "a list index is int")
+                    elem = tacc(tacc(container, "type"), "elem")
+                    symbol = "ps_seq_del_str" if _type_kind(elem) in {"str", "bytes"} else "ps_seq_del"
                     call = self._abi_call(
                         "builtins",
                         "list.delitem",
                         [container, index],
                         {"kind": "none"},
-                        "ps_seq_del",
+                        symbol,
                         span,
                     )
                     return [_expr_wrap(call, span)]

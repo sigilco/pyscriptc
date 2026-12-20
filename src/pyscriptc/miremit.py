@@ -1,8 +1,9 @@
 """LLVM emission from the 3AC MIR: the R4 leaf slice's backend lane.
 
-The lane mirrors `emit/llvm/_driver.py`'s `emit_llvm` contract: the same
-module dict goes in, the same LLVM text comes out, byte for byte, for the
-functions the slice covers (`mirlower.supported_fn`). The MIR lane is a
+The lane mirrors `emit/llvm/_driver.py`'s `emit_llvm` contract at the module
+seam. Since the rc-word insertion the lanes are semantically paired rather
+than byte-identical: both carry the discipline, with lane-specific ordering.
+The MIR lane is a
 strangler lane: an env var opts in, the direct path stays the default, and
 a function outside the slice is refused here rather than half-emitted
 (`mirlower.lower_module` reports the skipped names; `emit_llvm_mir` raises
@@ -304,6 +305,8 @@ class MirEmitter:
         self.slot_vid = {}
         self.slot_vid_set = set()
         self.slot_tag = {}
+        self.slot_type = {}
+        self.slot_name = {}
         self._str_seq = []
         self._str_n = 0
         self._hoisted = []
@@ -330,7 +333,8 @@ class MirEmitter:
         # rest ride the direct emitter. One Emitter renders the whole
         # module shape (classes, the entry point, the runtime tables); the
         # direct path's per-function bodies the MIR covers are replaced by
-        # the MIR lane's text, which is byte-identical by construction.
+        # the MIR lane's text. The counting discipline means the lanes
+        # are semantically paired, not byte-identical.
         wasm_flag = self.wasm != 0
         emitter: Emitter = Emitter(self.module, self.dwarf, wasm=wasm_flag)
         direct = emitter.emit(call, args, standalone, library=library, binding=binding)
@@ -372,7 +376,41 @@ class MirEmitter:
                 continue
             out.append(line)
             i += 1
-        return "\n".join(out)
+        spliced = "\n".join(out)
+        # The splice-time walk can need symbols the direct walk never used
+        # (the discipline is no longer byte-identical across the lanes).
+        # Declarations and interned globals are module-shaped state, not
+        # body text, so they land back at the module head after the bodies
+        # swap. Without this merge a MIR-only helper references an
+        # undefined symbol.
+        defined_globals = set()
+        declared = set()
+        for line in spliced.split("\n"):
+            if " = " in line and line.startswith("@"):
+                defined_globals.add(line.split(" = ", 1)[0])
+            if line.startswith("declare ") and " @" in line:
+                symbol = line.split(" @", 1)[1].split("(", 1)[0]
+                declared.add(symbol)
+        missing_globals = [g for g in self.globals if g.startswith("@") and g.split(" = ", 1)[0] not in defined_globals]
+        missing_decls = []
+        for line in self._abi_lines():
+            symbol = line.split(" @", 1)[1].split("(", 1)[0]
+            if symbol not in declared:
+                missing_decls.append(line)
+        if not missing_globals and not missing_decls:
+            return spliced
+        lines = spliced.split("\n")
+        if missing_globals:
+            at = 0
+            while at < len(lines) and not lines[at].startswith("declare "):
+                at += 1
+            lines[at:at] = missing_globals
+        if missing_decls:
+            at = 0
+            while at < len(lines) and not lines[at].startswith("define "):
+                at += 1
+            lines[at:at] = missing_decls
+        return "\n".join(lines)
 
     def _define_name(self, line: str) -> str | None:
         """The user-function name of a `define` line, or None."""
@@ -432,9 +470,13 @@ class MirEmitter:
                 continue
             tset(self.slot_vid, lname, vid)
             tset(self.slot_tag, vid, _param_tag(lkind))
+            tset(self.slot_type, vid, ltyp)
+            tset(self.slot_name, vid, lname)
             seen.add(vid)
             self.slot_vid_set = seen
             vid += 1
+        self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
+        self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # One alloca per name slot, in the locals order the direct walk
         # uses, the return slot for a non-void function, then the flow
         # slot: the direct path's allocation sequence, inside the entry
@@ -458,6 +500,18 @@ class MirEmitter:
         for slot_vid in self._slot_vids():
             tset(self.reg, slot_vid, self.tmp_reg())
             self.line(f"{self.reg[slot_vid]} = alloca {_mem_llvm(self._slot_tag(slot_vid))}")
+            if self._slot_tag(slot_vid) == MIR_S:
+                # The rc-word discipline (stage 2 of #2337): the first store
+                # must find a null pair so the rebind release is a no-op.
+                len_z = self.tmp_reg()
+                data_z = self.tmp_reg()
+                self.line(f"{len_z} = getelementptr %ps.buf, ptr {self.reg[slot_vid]}, i32 0, i32 0")
+                self.line(f"store i64 0, ptr {len_z}")
+                self.line(f"{data_z} = getelementptr %ps.buf, ptr {self.reg[slot_vid]}, i32 0, i32 1")
+                self.line(f"store ptr null, ptr {data_z}")
+            elif slot_vid in self._counted_str_seqs:
+                # The first rebind teardown must find no container.
+                self.line(f"store ptr null, ptr {self.reg[slot_vid]}")
         if ret != "void":
             ret_reg = self.tmp_reg()
             self._ret_reg = ret_reg
@@ -547,6 +601,180 @@ class MirEmitter:
                 vids.append(vid)
         return vids
 
+    def _is_str_seq_type(self, typ: Any) -> bool:
+        if tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem")
+        if elem is None:
+            return False
+        return tacc(elem, "kind") in ("str", "bytes")
+
+    def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
+        """The list[str] slots whose container cannot escape this function.
+
+        This is the stage-2 proof carve-out, deliberately conservative: a
+        user-visible alias or any use outside the sequence's borrow surface
+        disqualifies the slot. The compiler's `.ps_seq_N` iteration temporary
+        is the one alias that does not disqualify it; the temporary is
+        compiler-owned and counted, because rebinding the source inside the
+        loop must leave the sequence the loop reads alive. The teardown frees
+        the shell as well as the members once the counted aliases drop to
+        zero; generalized escaping-container destruction is still stage 3.
+        """
+        vids = self._slot_vids()
+        # A parameter slot is never a teardown candidate: the sequence the
+        # caller passed belongs to the caller, so the callee's slot is a
+        # borrowed alias no matter how local its uses are. Counting it as
+        # an owner freed the caller's sequence at scope exit — the generic
+        # instantiation lane's use-after-free.
+        param_vids = {param.vid for param in fn.params}
+        strseqs: set[int] = set()
+        hidden: set[int] = set()
+        for vid in vids:
+            typ = self.slot_type.get(vid)
+            if typ is None or not self._is_str_seq_type(typ):
+                continue
+            name = self.slot_name.get(vid, "")
+            if name.startswith(".ps_seq_"):
+                hidden.add(vid)
+            elif vid not in param_vids:
+                strseqs.add(vid)
+        if not strseqs:
+            return set(), set()
+        copy_src: Dict[int, int] = {}
+        copies: list[tuple[int, int]] = []
+        for i in range(len(fn.ops)):
+            if fn.ops[i] != MIR_COPY:
+                continue
+            dst = fn.dsts[i]
+            src = fn.arg1[i]
+            if dst >= 0 and src >= 0:
+                copy_src[dst] = src
+                copies.append((dst, src))
+
+        slot_sources: Dict[int, set[int]] = {}
+        for dst, src in copies:
+            if dst in self.slot_vid_set:
+                owners = slot_sources.get(src)
+                if owners is None:
+                    owners = set()
+                    slot_sources[src] = owners
+                owners.add(dst)
+
+        def classes(vid: int) -> set[int]:
+            # Reachability over the copy/store graph, iterative: the
+            # recursion branched at every level, so cyclic SSA shapes blew
+            # up exponentially despite the depth cap.
+            out: set[int] = set()
+            seen: set[int] = set()
+            stack = [vid]
+            while stack:
+                cur = stack.pop()
+                if cur in seen:
+                    continue
+                seen.add(cur)
+                if cur in self.slot_vid_set:
+                    out.add(cur)
+                src = copy_src.get(cur)
+                if src is not None:
+                    stack.append(src)
+                # The pointer lanes keep the producer's SSA value alive after
+                # it stores into a slot (`xs = []; return xs` can return the
+                # newseq register itself). That register names the same
+                # object as the slot, so escape analysis must follow the
+                # store backwards too.
+                stack.extend(slot_sources.get(cur, set()))
+            return out
+
+        aliases: Dict[int, set[int]] = {vid: set() for vid in strseqs}
+        for dst, src in copies:
+            if dst not in self.slot_vid_set:
+                continue
+            for owner in classes(src):
+                if owner in strseqs:
+                    aliases[owner].add(dst)
+        accepted: set[int] = set()
+        for owner in strseqs:
+            user_aliases = {vid for vid in aliases[owner] if vid != owner and vid not in hidden}
+            if not user_aliases:
+                accepted.add(owner)
+
+        # A slot whose value flows from a parameter is never a teardown
+        # candidate either: the sequence the caller passed belongs to the
+        # caller, so the callee's slot is a borrowed alias no matter how
+        # local its uses are. The parameter's value id is not the slot's —
+        # the binding is a copy — so the exclusion follows the copy graph,
+        # and it must walk every value id: the parameter itself is not a
+        # slot, so the slot-only classes set never names it.
+        def reaches_param(vid: int) -> bool:
+            seen: set[int] = set()
+            stack = [vid]
+            while stack:
+                cur = stack.pop()
+                if cur in seen:
+                    continue
+                if cur in param_vids:
+                    return True
+                seen.add(cur)
+                src = copy_src.get(cur)
+                if src is not None:
+                    stack.append(src)
+                stack.extend(slot_sources.get(cur, set()))
+            return False
+
+        keep: set[int] = set()
+        for owner in accepted:
+            if not reaches_param(owner):
+                keep.add(owner)
+        accepted = keep
+        if not accepted:
+            return set(), set()
+        escaped: set[int] = set()
+        for i in range(len(fn.ops)):
+            op = fn.ops[i]
+            if op == MIR_COPY:
+                continue
+            operands: list[int] = []
+            if op == MIR_CALL or op == MIR_INITCALL:
+                # The callee and result tag ride arg1/arg2; only the
+                # out-of-band argument list carries values.
+                pass
+            elif op == MIR_SEQGET or op == MIR_MAP_GET:
+                operands.extend((fn.arg1[i], fn.arg2[i]))
+            elif op == MIR_GETATTR:
+                operands.append(fn.arg1[i])
+            elif op == MIR_SEQSET or op == MIR_SETATTR or op == MIR_MAP_PUT:
+                operands.extend((fn.arg1[i], fn.arg2[i], fn.arg3[i] if i < len(fn.arg3) else -1))
+            elif op == MIR_JMP:
+                pass
+            elif op == MIR_BR:
+                # arg2 is successor bookkeeping, not a value operand.
+                operands.append(fn.arg1[i])
+            elif op == MIR_NEWSEQ or op == MIR_RETLOD or op == MIR_FLOWLD or op == MIR_EXCCODE or op == MIR_EXCCUR:
+                pass
+            else:
+                operands.extend((fn.arg1[i], fn.arg2[i]))
+            for arg in fn.call_args.get(i, []):
+                operands.append(arg)
+            for operand in operands:
+                if operand < 0:
+                    continue
+                owners = classes(operand) & accepted
+                if not owners:
+                    continue
+                seq_container_op = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
+                if seq_container_op and operand == fn.arg1[i]:
+                    continue
+                escaped.update(owners)
+        proven = accepted - escaped
+        # Hidden iteration aliases are counted whether or not their source
+        # qualifies for teardown. On an escaping source the retain/release
+        # pair is balanced and harmless; on a proven source it is what keeps
+        # the loop's original sequence alive across a rebind. Control-flow
+        # merges can give one alias several possible owners, and counting
+        # must not depend on proving that set small.
+        return proven, set(hidden)
+
     def _slot_tag(self, vid: int) -> int:
         """The MIR tag of a name slot's alloca.
 
@@ -634,6 +862,34 @@ class MirEmitter:
         k, which = divmod(bid - 1, 3)
         return f"L{3 * k + which + 1}.{'then' if which == 0 else 'else' if which == 1 else 'merge'}"
 
+    def _emit_scope_exit_decrefs_mir(self) -> None:
+        """The scope-exit rule of the rc-word discipline in the MIR lane:
+        every str name slot decrefs in reverse binding order, the direct
+        path's `_emit_scope_exit_decrefs` mirrored per slot vid. The null
+        pair of a never-assigned binding releases as a no-op."""
+        vids = self._slot_vids()
+        if not vids:
+            return
+        declared = False
+        for vid in reversed(vids):
+            slot = self.reg[vid]
+            if vid in self._counted_str_seqs:
+                old_container = self.tmp_reg()
+                self.line(f"{old_container} = load ptr, ptr {slot}")
+                self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
+                self.line(f"call void @ps_seq_release_strs(ptr {old_container})")
+                continue
+            if self._slot_tag(vid) != MIR_S:
+                continue
+            if not declared:
+                self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+                declared = True
+            data_ptr = self.tmp_reg()
+            old = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"{old} = load ptr, ptr {data_ptr}")
+            self.line(f"call void @ps_rt_str_release(ptr {old})")
+
     def emit_instr(self, fn: MirFunction, i: int) -> None:
         op = fn.ops[i]
         dst = fn.dsts[i]
@@ -642,11 +898,19 @@ class MirEmitter:
         a3 = fn.arg3[i] if i < len(fn.arg3) else -1
         if op == MIR_RET:
             # A void return reads no operand and renders `ret void`; a
-            # value return renders the value's type and the value.
+            # value return renders the value's type and the value. The
+            # operand materializes before the scope-exit decrefs: a
+            # returned binding's read carries the ownership the handoff
+            # passes to the caller, so its incref must exist before the
+            # binding's own release runs.
             if a2 == MIR_VOID:
+                self._emit_scope_exit_decrefs_mir()
                 self.line("ret void")
                 return
-            self.line(f"ret {self.llvm_of(fn, a1)} {self.operand(fn, a1)}")
+            llvm = self.llvm_of(fn, a1)
+            value = self.operand(fn, a1)
+            self._emit_scope_exit_decrefs_mir()
+            self.line(f"ret {llvm} {value}")
             return
         if op == MIR_JMP:
             self.line(f"br label %{self._label(a1)}")
@@ -686,6 +950,25 @@ class MirEmitter:
                 if helper == "str_contains" or helper == "str_ncontains":
                     self._emit_str_contains(fn, dst, a1, a2, helper == "str_ncontains")
                     return
+                if helper == "strconcat":
+                    # The consumption rule of the rc-word discipline: the
+                    # concat borrows both operands, so the references the
+                    # evaluation owned end when the result exists.
+                    needed = self.needed
+                    needed.add(helper)
+                    self.needed = needed
+                    llvm = _tag_llvm(tag)
+                    left = self.operand(fn, a1)
+                    right = self.operand(fn, a2)
+                    reg = self.tmp_reg()
+                    self.line(f"{reg} = call {llvm} @ps.{helper}({llvm} {left}, {llvm} {right})")
+                    self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+                    for operand in (left, right):
+                        optr = self.tmp_reg()
+                        self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
+                        self.line(f"call void @ps_rt_str_release(ptr {optr})")
+                    tset(self.reg, dst, reg)
+                    return
                 needed: set[str] = self.needed
                 needed.add(helper)
                 self.needed = needed
@@ -703,6 +986,25 @@ class MirEmitter:
                 # `store` does.
                 if self._slot_tag(dst) == MIR_S:
                     self._store_str_slot(fn, dst, a1)
+                    return
+                if dst in self._counted_str_seqs:
+                    value = self.operand(fn, a1)
+                    if dst in self._hidden_str_seqs:
+                        # The compiler's iteration alias is an owning reference:
+                        # rebinding the source list inside the loop must leave
+                        # the sequence the loop is reading alive.
+                        self._abi_decl("ps_seq_retain", "void", ["ptr"])
+                        self.line(f"call void @ps_seq_retain(ptr {value})")
+                        old_container = self.tmp_reg()
+                        self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
+                        self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
+                        self.line(f"call void @ps_seq_release_strs(ptr {old_container})")
+                    else:
+                        old_container = self.tmp_reg()
+                        self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
+                        self._abi_decl("ps_seq_release_strs_rebind", "void", ["ptr", "ptr"])
+                        self.line(f"call void @ps_seq_release_strs_rebind(ptr {old_container}, ptr {value})")
+                    self.line(f"store ptr {value}, ptr {self.reg[dst]}")
                     return
                 self.line(f"store {_tag_llvm(self._slot_tag(dst))} {self.operand(fn, a1)}, ptr {self.reg[dst]}")
                 return
@@ -760,26 +1062,47 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             value_tag: int = self._operand_tag(fn, a3)
-            slot: str = self._stash_cell_tag(value_tag, self.operand(fn, a3))
-            self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
+            value = self.operand(fn, a3)
+            slot: str = self._own_stash_cell_tag(value_tag, value)
+            if value_tag == MIR_S:
+                self._abi_decl("ps_seq_set_str", "void", ["ptr", "i64", "ptr"])
+                container = self.operand(fn, a1)
+                index = self.operand(fn, a2)
+                self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
+                self._release_str_value(value)
+            else:
+                self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             return
         if op == MIR_SEQPUSH:
             needed = self.needed
             needed.add("seq")
             self.needed = needed
             value_tag = self._operand_tag(fn, a2)
-            slot = self._stash_cell_tag(value_tag, self.operand(fn, a2))
+            value = self.operand(fn, a2)
+            slot = self._own_stash_cell_tag(value_tag, value)
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
+            if value_tag == MIR_S:
+                self._release_str_value(value)
             return
         if op == MIR_MAP_PUT:
             needed = self.needed
             needed.add("map")
             self.needed = needed
             key_tag = self._operand_tag(fn, a2)
-            key_slot = self._stash_cell_tag(key_tag, self.operand(fn, a2))
+            key = self.operand(fn, a2)
+            key_slot = self._own_stash_cell_tag(key_tag, key)
             val_tag = self._operand_tag(fn, a3)
-            val_slot = self._stash_cell_tag(val_tag, self.operand(fn, a3))
-            self.line(f"call void @ps_map_put(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            val = self.operand(fn, a3)
+            val_slot = self._own_stash_cell_tag(val_tag, val)
+            if key_tag == MIR_S or val_tag == MIR_S:
+                self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            else:
+                self.line(f"call void @ps_map_put(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            if key_tag == MIR_S:
+                self._release_str_value(key)
+            if val_tag == MIR_S:
+                self._release_str_value(val)
             return
         if op == MIR_MAP_GET:
             self._emit_map_get(fn, dst, a1, a2, a3)
@@ -1029,6 +1352,18 @@ class MirEmitter:
             raise IRError(f"no definition of v{dst}")
         return index
 
+    def _retain_str_value(self, value: str) -> None:
+        ptr = self.tmp_reg()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+
+    def _release_str_value(self, value: str) -> None:
+        ptr = self.tmp_reg()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_release(ptr {ptr})")
+
     def _emit_call(self, fn: MirFunction, i: int, dst: int, callee_vid: int, tag: int) -> None:
         """A `MIR_CALL`: the callee's symbol, the args, the result type.
 
@@ -1072,18 +1407,33 @@ class MirEmitter:
         ret: str = _llvm_type(ret_type)
         ir_params: list[Dict[str, Any]] = tacc(ir_fn, "params")
         args_i: list[int] = fn.call_args[i]
-        parts: list[str] = []
+        values: list[str] = []
+        for position in range(len(args_i)):
+            values.append(self.operand(fn, args_i[position]))
+        counted: list[str] = []
         for position in range(len(args_i)):
             param: Dict[str, Any] = tacc(ir_params, position)
             p_type: Dict[str, Any] = tacc(param, "type")
-            parts.append(f"{_llvm_type(p_type)} {self.operand(fn, args_i[position])}")
+            if tacc(p_type, "kind") in ("str", "bytes"):
+                counted.append(values[position])
+                self._retain_str_value(values[position])
+        parts: list[str] = []
+        for position in range(len(args_i)):
+            param = tacc(ir_params, position)
+            p_type = tacc(param, "type")
+            parts.append(f"{_llvm_type(p_type)} {values[position]}")
         symbol: str = _fn_symbol(name)
         rendered: str = ", ".join(parts)
+        reg = ""
         if ret == "void":
             self.line(f"call void @{symbol}({rendered})")
+        else:
+            reg = self.tmp_reg()
+            self.line(f"{reg} = call {ret} @{symbol}({rendered})")
+        for value in counted:
+            self._release_str_value(value)
+        if ret == "void":
             return
-        reg: str = self.tmp_reg()
-        self.line(f"{reg} = call {ret} @{symbol}({rendered})")
         tset(self.reg, dst, reg)
 
     def _emit_print(self, fn: MirFunction, i: int, args_i: list[int]) -> None:
@@ -1126,11 +1476,16 @@ class MirEmitter:
                 length, ptr = self._buf_parts(out)
                 self._abi_decl("ps_f64_str", "void", ["double", "ptr"])
                 self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"])
+                self._release_str_value(out)
             elif tag == MIR_S:
                 length, ptr = self._buf_parts(value)
                 self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"])
             else:
                 self._print_fmt("int", b"%lld", [f"i64 {value}"])
+            if tag == MIR_S:
+                # `print` borrows the argument; the reference the argument
+                # evaluation owned ends once its text is written.
+                self._release_str_value(value)
         self._print_fmt("nl", b"\n")
 
     def _operand_tag(self, fn: MirFunction, operand: int) -> int:
@@ -1156,6 +1511,8 @@ class MirEmitter:
         if name == "len":
             reg = self.tmp_reg()
             self.line(f"{reg} = extractvalue %ps.str {value}, 2")
+            if vtag == MIR_S:
+                self._release_str_value(value)
             tset(self.reg, dst, reg)
             return
         if name == "str":
@@ -1167,8 +1524,8 @@ class MirEmitter:
                 t_ptr = self.tmp_reg()
                 self.line(f"{t_len} = select i1 {value}, i64 4, i64 5")
                 self.line(
-                    f"{t_ptr} = select i1 {value}, ptr {self.format_global('boolT', b'True')}, "
-                    f"ptr {self.format_global('boolF', b'False')}"
+                    f"{t_ptr} = select i1 {value}, ptr {self.immortal_global('boolT', b'True')}, "
+                    f"ptr {self.immortal_global('boolF', b'False')}"
                 )
                 agg = self.tmp_reg()
                 p1 = self.tmp_reg()
@@ -1191,6 +1548,7 @@ class MirEmitter:
             length, ptr = self._buf_parts(value)
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps_int_from_bytes(i64 {length}, ptr {ptr})")
+            self._release_str_value(value)
             tset(self.reg, dst, reg)
             return
         needed: set[str] = self.needed
@@ -1236,12 +1594,15 @@ class MirEmitter:
             abi_params.append("ptr")
             self._abi_decl(symbol, "void", abi_params)
             tset(self.reg, dst, self._buf_out(symbol, rendered))
-            return
-        ret = "i64" if tag == MIR_W else "double"
-        self._abi_decl(symbol, ret, types)
-        reg = self.tmp_reg()
-        self.line(f"{reg} = call {ret} @{symbol}({', '.join(rendered)})")
-        tset(self.reg, dst, reg)
+        else:
+            ret = "i64" if tag == MIR_W else "double"
+            self._abi_decl(symbol, ret, types)
+            reg = self.tmp_reg()
+            self.line(f"{reg} = call {ret} @{symbol}({', '.join(rendered)})")
+            tset(self.reg, dst, reg)
+        for arg_i in args_i:
+            if self._operand_tag(fn, arg_i) == MIR_S:
+                self._release_str_value(self.operand(fn, arg_i))
 
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:
         """A str subscript: the direct `emit_subscript` str arm.
@@ -1303,6 +1664,23 @@ class MirEmitter:
             globals_: list[str] = self.globals
             globals_.append(f"{symbol} = {body}")
         return symbol
+
+    def immortal_global(self, name: str, data: bytes) -> str:
+        """The direct emitter's immortal format constant, same symbol and body."""
+        base = f"@ps.fmti.{name}"
+        word = (1 << 63) | 0xFFFFFFFF | (1 << 32)
+        prefix = bytes(word.to_bytes(8, "little"))
+        n = len(data)
+        body = f'private unnamed_addr constant [{n + 9} x i8] c"{_llvm_bytes(prefix + data)}", align 8'
+        defined = {g.split(" = ", 1)[0] for g in self.globals}
+        symbol = base
+        suffix = 0
+        while symbol in defined and f"{symbol} = {body}" not in self.globals:
+            suffix += 1
+            symbol = f"{base}.{suffix}"
+        if symbol not in defined:
+            self.globals.append(f"{symbol} = {body}")
+        return f"getelementptr inbounds ([{n + 9} x i8], ptr {symbol}, i64 0, i64 8)"
 
     def _buf_out(self, symbol: str, args: list[str]) -> str:
         """The direct `_buf_out`'s spelling: alloca, call, the four loads, the scan.
@@ -1382,6 +1760,13 @@ class MirEmitter:
                 parts.append(f"i64 {value}")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
+        if symbol in {"ps_map_del", "ps_map_del_owning"}:
+            key_slot = self._stash_cell_tag(tags[1], values[1])
+            self._abi_decl(symbol, "void", ["ptr", "ptr"])
+            self.line(f"call void @{symbol}(ptr {values[0]}, ptr {key_slot})")
+            if tags[1] == MIR_S:
+                self._release_str_value(values[1])
+            return
         if symbol == "ps_map_new":
             # ps_map_new's first word is the i32 key-kind selector; the
             # remaining three stay i64.
@@ -1390,18 +1775,20 @@ class MirEmitter:
             rendered = ", ".join(parts)
         if tag == MIR_VOID:
             self.line(f"call void @{symbol}({rendered})")
-            return
-        if tag == MIR_B:
+        elif tag == MIR_B:
             raw: str = self.tmp_reg()
             self.line(f"{raw} = call i32 @{symbol}({rendered})")
             reg: str = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
-            return
-        llvm: str = _tag_llvm(tag)
-        reg2: str = self.tmp_reg()
-        self.line(f"{reg2} = call {llvm} @{symbol}({rendered})")
-        tset(self.reg, dst, reg2)
+        else:
+            llvm: str = _tag_llvm(tag)
+            reg2: str = self.tmp_reg()
+            self.line(f"{reg2} = call {llvm} @{symbol}({rendered})")
+            tset(self.reg, dst, reg2)
+        for position in range(len(args_i)):
+            if tags[position] == MIR_S:
+                self._release_str_value(values[position])
 
     def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.
@@ -1415,9 +1802,12 @@ class MirEmitter:
         needed.add("map")
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, self.operand(fn, a2))
+        key = self.operand(fn, a2)
+        key_slot: str = self._stash_cell_tag(key_tag, key)
         out_slot: str = self._mir_alloca(_mem_llvm(a3))
         self.line(f"call void @ps_map_get(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {out_slot})")
+        if key_tag == MIR_S:
+            self._release_str_value(key)
         if a3 == MIR_S:
             tset(self.reg, dst, self._widen_str_cell(out_slot))
             return
@@ -1436,9 +1826,12 @@ class MirEmitter:
         needed.add("map")
         self.needed = needed
         key_tag: int = self._operand_tag(fn, a2)
-        key_slot: str = self._stash_cell_tag(key_tag, self.operand(fn, a2))
+        key = self.operand(fn, a2)
+        key_slot: str = self._stash_cell_tag(key_tag, key)
         raw: str = self.tmp_reg()
         self.line(f"{raw} = call i32 @ps_map_has(ptr {self.operand(fn, a1)}, ptr {key_slot})")
+        if key_tag == MIR_S:
+            self._release_str_value(key)
         reg: str = self.tmp_reg()
         self.line(f"{reg} = icmp ne i32 {raw}, 0")
         tset(self.reg, dst, reg)
@@ -1655,7 +2048,17 @@ class MirEmitter:
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
+        owns = tacc(field_type, "kind") == "str"
+        if owns:
+            # The object keeps the field past the statement: the store
+            # retains like every owning container store (stage 2 of #2337).
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
+        if owns:
+            self._release_str_value(value)
 
     def _emit_getattr(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
         """A field load: the direct `emit_attr`'s field gep and `_load`,
@@ -1668,6 +2071,12 @@ class MirEmitter:
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
+        if tacc(field_type, "kind") == "str":
+            # The read owns a reference, the same rule as the cell reads.
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:
@@ -1722,9 +2131,16 @@ class MirEmitter:
         len_ptr = self.tmp_reg()
         data_ptr = self.tmp_reg()
         self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
-        self.line(f"store i64 {length}, ptr {len_ptr}")
+        # The rebind rule of the rc-word discipline: the old backing's data
+        # pointer loads before the overwrite, the release fires after the
+        # new pair is in place so a self-aliasing rebind never use-after-frees.
+        old_ptr = self.tmp_reg()
         self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+        self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
+        self.line(f"store i64 {length}, ptr {len_ptr}")
         self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
 
     def _mir_alloca(self, llvm_type: str) -> str:
         """An alloca in the direct path's shape: inline in the entry
@@ -1774,6 +2190,17 @@ class MirEmitter:
         self.line(f"store {llvm} {value}, ptr {slot}")
         return slot
 
+    def _own_stash_cell_tag(self, tag: int, value: str) -> str:
+        """The owning-store twin of `_stash_cell_tag`: a str value the
+        container keeps past the statement is retained, so the reference
+        the store copies carries its own count (stage 2 of #2337)."""
+        if tag == MIR_S:
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+        return self._stash_cell_tag(tag, value)
+
     def _widen_str_slot(self, a1: int) -> str:
         """Read a str name slot: widen the `%ps.buf` cell to `%ps.str`."""
         return self._widen_str_cell(self.reg[a1])
@@ -1811,6 +2238,12 @@ class MirEmitter:
         self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
         final = self.tmp_reg()
         self.line(f"{final} = load %ps.str, ptr {slot_ptr}")
+        # The read owns a reference (stage 2 of #2337): every consumption
+        # release and scope-exit decref counts on the uniformity.
+        final_ptr = self.tmp_reg()
+        self.line(f"{final_ptr} = extractvalue %ps.str {final}, 1")
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {final_ptr})")
         return final
 
     def _emit_str_cmp(self, fn: MirFunction, dst: int, a1: int, a2: int, helper: str) -> None:

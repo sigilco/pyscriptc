@@ -143,6 +143,18 @@ class TupleKeyMixin:
             return slot
         return self._stash_cell(key_type, value)
 
+    def _own_map_key(self, key_type: dict[str, Any], value: str) -> str:
+        """The owning-store twin of `_stash_map_key` for scalar keys.
+
+        Tuple-key packing is still the borrowed stage-2 gap; scalar str and
+        bytes keys retain like every other owning container store."""
+        if self._map_key_kind(key_type) == 4:
+            slot = self._alloca("ptr")
+            rec = self._pack_tuple_key(tacc(key_type, "name"), value)
+            self.line(f"store ptr {rec}, ptr {slot}")
+            return slot
+        return self._own_stash_cell(key_type, value)
+
     def _tuple_key_fields(self, class_name: str) -> list[dict[str, Any]]:
         """The fields of a tuple class: the class table's own list."""
         return list(_items(_record(self.class_index, class_name), "fields"))

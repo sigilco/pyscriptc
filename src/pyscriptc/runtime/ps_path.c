@@ -666,7 +666,7 @@ static void ps_walk_dir(const char *path, PsSeq *rows, int64_t size) {
         abort();
     }
     row.path.len = (int64_t)n;
-    row.path.data = malloc(n + 1);
+    row.path.data = ps_str_backing(n + 1);
     if (row.path.data == NULL) {
         abort();
     }
@@ -1329,6 +1329,7 @@ PsSeq *ps_fnfilter(PsSeq *names, int64_t pn, const char *pat) {
         PsBuf name;
         memcpy(&name, (char *)names->data + (size_t)i * (size_t)names->elem, sizeof name);
         if (ps_fnmatch(name.len, name.data, pn, pat)) {
+            ps_rt_str_retain(name.data);
             ps_seq_push(out, &name);
         }
     }
@@ -1537,19 +1538,20 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
         fclose(fp);
         ps_raise_os_path(err, n, path);
     }
-    buf = malloc((size_t)(size) + 1);
+    /* The bytes escape as the program's read result, so they are backing
+       from birth rather than a plain slurp copied later. */
+    buf = ps_str_backing((int64_t)size);
     if (buf == NULL) {
         fclose(fp);
         abort();
     }
     if (size > 0 && fread(buf, 1, (size_t)size, fp) != (size_t)size) {
         int err = errno;
-        free(buf);
+        ps_str_release(buf);
         fclose(fp);
         ps_raise_os_path(err, n, path);
     }
     fclose(fp);
-    buf[size] = '\0';
     out->len = (int64_t)size;
     out->data = buf;
 }

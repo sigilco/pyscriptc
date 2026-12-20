@@ -140,10 +140,12 @@ class CallsMixin(EmitterBase):
             # The code-point count: field 2 (field 0 is the byte length).
             reg = self.tmp()
             self.line(f"{reg} = extractvalue %ps.str {values[0]}, 2")
+            self._release_str_value(values[0])
             return reg
         if name == "len" and arg_kind == "bytes":
             reg = self.tmp()
             self.line(f"{reg} = extractvalue %ps.str {values[0]}, 0")
+            self._release_str_value(values[0])
             return reg
         if name == "len" and arg_kind == "list":
             needed: set[str] = self.needed
@@ -191,7 +193,9 @@ class CallsMixin(EmitterBase):
                 parts1: tuple[str, str] = self._buf_parts(values[0])
                 length: str = parts1[0]
                 ptr: str = parts1[1]
-                return self._call_ret("i64", isym, [f"i64 {length}", f"ptr {ptr}"])
+                reg = self._call_ret("i64", isym, [f"i64 {length}", f"ptr {ptr}"])
+                self._release_str_value(values[0])
+                return reg
             needed = self.needed
             needed.add("math")
             return self._call_ret("i64", "ps_float_to_int", [f"double {values[0]}"])
@@ -209,7 +213,9 @@ class CallsMixin(EmitterBase):
             parts2: tuple[str, str] = self._buf_parts(values[0])
             length: str = parts2[0]
             ptr: str = parts2[1]
-            return self._call_ret("double", "ps_float_from_str", [f"i64 {length}", f"ptr {ptr}"])
+            reg = self._call_ret("double", "ps_float_from_str", [f"i64 {length}", f"ptr {ptr}"])
+            self._release_str_value(values[0])
+            return reg
         if name == "str":
             kind: str = arg_kind
             if kind == "str":
@@ -225,8 +231,8 @@ class CallsMixin(EmitterBase):
                 t_ptr = self.tmp()
                 self.line(f"{t_len} = select i1 {values[0]}, i64 4, i64 5")
                 self.line(
-                    f"{t_ptr} = select i1 {values[0]}, ptr {self.format_global('boolT', b'True')}, "
-                    f"ptr {self.format_global('boolF', b'False')}"
+                    f"{t_ptr} = select i1 {values[0]}, ptr {self.immortal_global('boolT', b'True')}, "
+                    f"ptr {self.immortal_global('boolF', b'False')}"
                 )
                 # "True"/"False" are ASCII: the count is the byte count and
                 # the flag is set.
@@ -300,9 +306,11 @@ class CallsMixin(EmitterBase):
                 stash_args: list[dict[str, Any]] = _node_args(expr)
                 stash_arg: dict[str, Any] = stash_args[2]
                 stash_typ: dict[str, Any] = _arg_type(stash_arg)
-                slot = self._stash_cell(stash_typ, values[2])
+                slot = self._own_stash_cell(stash_typ, values[2])
                 self._abi_decl("ps_queue_put", "void", ["ptr", "i64", "ptr"])
                 self._call_void("ps_queue_put", [f"ptr {values[0]}", f"i64 {values[1]}", f"ptr {slot}"])
+                if self._type_kind(stash_typ) in {"str", "bytes"}:
+                    self._release_str_value(values[2])
                 return ""
             if symbol == "ps_queue_get":
                 out = self._alloca(_memory_type(typ))
@@ -315,9 +323,12 @@ class CallsMixin(EmitterBase):
                 aq_args: list[dict[str, Any]] = _node_args(expr)
                 aq_arg: dict[str, Any] = aq_args[1]
                 aq_typ: dict[str, Any] = _arg_type(aq_arg)
-                slot = self._stash_cell(aq_typ, values[1])
+                slot = self._own_stash_cell(aq_typ, values[1])
                 self._abi_decl("ps_aqueue_put", "i64", ["ptr", "ptr"])
-                return self._call_ret("i64", "ps_aqueue_put", [f"ptr {values[0]}", f"ptr {slot}"])
+                reg = self._call_ret("i64", "ps_aqueue_put", [f"ptr {values[0]}", f"ptr {slot}"])
+                if self._type_kind(aq_typ) in {"str", "bytes"}:
+                    self._release_str_value(values[1])
+                return reg
             if symbol == "ps_aqueue_taken":
                 # The element the take removed rides out through an out pointer.
                 elem: dict[str, Any] = typ
@@ -416,15 +427,17 @@ class CallsMixin(EmitterBase):
                 ret = "i64" if symbol == "ps_dyn_int" else "double" if symbol == "ps_dyn_float" else "ptr"
                 self._abi_decl(symbol, ret, ["ptr"])
                 return self._call_ret(ret, symbol, [f"ptr {values[0]}"])
-            if symbol == "ps_map_del":
+            if symbol in {"ps_map_del", "ps_map_del_owning"}:
                 needed = self.needed
                 needed.add("map")
                 del_args: list[dict[str, Any]] = _node_args(expr)
                 del_arg: dict[str, Any] = del_args[1]
                 del_typ: dict[str, Any] = _arg_type(del_arg)
                 key = self._stash_cell(del_typ, values[1])
-                self._abi_decl("ps_map_del", "void", ["ptr", "ptr"])
-                self._call_void("ps_map_del", [f"ptr {values[0]}", f"ptr {key}"])
+                self._abi_decl(symbol, "void", ["ptr", "ptr"])
+                self._call_void(symbol, [f"ptr {values[0]}", f"ptr {key}"])
+                if dict_to_type(del_typ).kind in {"str", "bytes"}:
+                    self._release_str_value(values[1])
                 return ""
             if symbol == "ps_copy_deep":
                 return self._emit_copy_deep(expr, values)

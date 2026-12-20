@@ -940,12 +940,13 @@ class CallAttrMixin:
             v_t = self._temp("popv").replace(".", "_")
             tset(self.locals, v_t, val_t)
             getitem = _subscript_node(_name(d_t, dtyp, span), _name(k_t, key_t, span), val_t, span)
+            counted = _type_kind(key_t) in {"str", "bytes"} or _type_kind(val_t) in {"str", "bytes"}
             delitem = self._abi_call(
                 "builtins",
                 "dict.delitem",
                 [_name(d_t, dtyp, span), _name(k_t, key_t, span)],
                 {"kind": "none"},
-                "ps_map_del",
+                "ps_map_del_owning" if counted else "ps_map_del",
                 span,
             )
             then = [_assign(v_t, getitem, span), _expr_node(delitem, span)]

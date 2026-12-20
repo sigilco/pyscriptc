@@ -436,7 +436,10 @@ def test_self_census_ballpark() -> None:
     # The rows migration wave (#2232) generates one handler module per rowed
     # module — the os batch alone is twenty-one handlers — measuring 127,278:
     # the ceiling moves to 128k.
-    assert 11_000 <= census["lines"] <= 128_000
+    # The stage-2 ownership insertion wave (#2329) adds the MIR/direct
+    # counting hooks, owning container stores and runtime ownership rows,
+    # measuring 128,442: the ceiling moves to 129k.
+    assert 11_000 <= census["lines"] <= 129_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.

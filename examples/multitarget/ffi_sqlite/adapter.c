@@ -21,9 +21,11 @@ typedef struct ffi_sqlite_db {
 
 /* The PsBuf payload of a str slot (ps_rt.h: byte length, data). The
    marshalling buffer is the adapter's own, never the runtime's: plain
-   malloc/free pairs. Memory from the runtime's ps_alloc must be released
-   with ps_free, never the system free — the small-object allocator hands
-   out window memory the system free cannot accept. */
+   malloc/free pairs. Result strings cross into the program, so those
+   allocate through ps_str_backing instead: the program's retain/release
+   pair owns them from birth. Memory from the runtime's ps_alloc must be
+   released with ps_free, never the system free — the small-object
+   allocator hands out window memory the system free cannot accept. */
 static char *cstr_of(const PsBuf *b) {
     char *s = (char *)malloc((size_t)b->len + 1);
     if (s == NULL) {
@@ -88,11 +90,10 @@ void *ps_ffi_sqlite_execute(ffi_sqlite_db *conn, int64_t sql_len, const char *sq
     while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         const unsigned char *text = sqlite3_column_text(stmt, 0);
         int64_t len = text != NULL ? (int64_t)sqlite3_column_bytes(stmt, 0) : 0;
-        char *copy = (char *)ps_alloc(len + 1);
+        char *copy = ps_str_backing(len);
         if (len > 0) {
             memcpy(copy, text, (size_t)len);
         }
-        copy[len] = 0;
         PsBuf cell = { len, copy };
         ps_seq_push(rows, &cell);
     }

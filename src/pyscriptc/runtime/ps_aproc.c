@@ -94,7 +94,9 @@ static char **ps_aproc_argv(PsSeq *args) {
     for (i = 0; i < args->len; i++) {
         PsBuf item;
         memcpy(&item, (char *)args->data + (size_t)i * (size_t)args->elem, sizeof item);
-        argv[i] = ps_str_backing((int64_t)(item.len));
+        /* argv is an internal exec-spelling cstring array, never a program
+           value: plain memory, paired with plain free after the fork. */
+        argv[i] = malloc((size_t)item.len + 1);
         if (argv[i] == NULL) {
             abort();
         }
@@ -105,6 +107,13 @@ static char **ps_aproc_argv(PsSeq *args) {
     }
     argv[args->len] = NULL;
     return argv;
+}
+
+static void ps_aproc_argv_free(char **argv) {
+    for (int64_t i = 0; argv[i] != NULL; i++) {
+        free(argv[i]);
+    }
+    free(argv);
 }
 #endif
 
@@ -129,16 +138,16 @@ void *ps_aproc_new(PsSeq *args, int64_t pipe_mask) {
         int out_pipe[2] = {-1, -1};
         int err_pipe[2] = {-1, -1};
         if ((pipe_mask & 1) != 0 && pipe(out_pipe) != 0) {
-            free(argv);
+            ps_aproc_argv_free(argv);
             ps_raise_cstr(PS_RUNTIME, "asyncio.create_subprocess_exec pipe failed");
         }
         if ((pipe_mask & 2) != 0 && pipe(err_pipe) != 0) {
-            free(argv);
+            ps_aproc_argv_free(argv);
             ps_raise_cstr(PS_RUNTIME, "asyncio.create_subprocess_exec pipe failed");
         }
         pid_t pid = fork();
         if (pid < 0) {
-            free(argv);
+            ps_aproc_argv_free(argv);
             ps_raise_cstr(PS_RUNTIME, "asyncio.create_subprocess_exec fork failed");
         }
         if (pid == 0) {
@@ -163,6 +172,7 @@ void *ps_aproc_new(PsSeq *args, int64_t pipe_mask) {
             close(err_pipe[1]);
             proc->err_fd = err_pipe[0];
         }
+        ps_aproc_argv_free(argv);
         proc->pid = (int64_t)pid;
         proc->live = 1;
     }

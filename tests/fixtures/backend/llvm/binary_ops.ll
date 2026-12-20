@@ -10,7 +10,9 @@ declare { i64, i1 } @llvm.sadd.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.ssub.with.overflow.i64(i64, i64)
 declare { i64, i1 } @llvm.smul.with.overflow.i64(i64, i64)
 declare ptr @malloc(i64)
+declare ptr @ps_str_backing(i64)
 declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)
+declare void @ps_rt_str_release(ptr)
 
 define internal i64 @ps.iadd(i64 %a, i64 %b) {
 entry:
@@ -180,7 +182,7 @@ sized:
   br i1 %atmax, label %trap, label %alloc
 alloc:
   %n1 = add i64 %n, 1
-  %mem = call ptr @malloc(i64 %n1)
+  %mem = call ptr @ps_str_backing(i64 %n1)
   %null = icmp eq ptr %mem, null
   br i1 %null, label %nomem, label %copy
 copy:
@@ -223,45 +225,55 @@ entry:
   %t11 = alloca double
   %t12 = alloca double
   %t13 = alloca %ps.buf
-  %t14 = alloca i32
-  %t15 = call i64 @ps.iadd(i64 1, i64 2)
-  store i64 %t15, ptr %t1
-  %t16 = call i64 @ps.isub(i64 1, i64 2)
-  store i64 %t16, ptr %t2
-  %t17 = call i64 @ps.imul(i64 1, i64 2)
-  store i64 %t17, ptr %t3
-  %t18 = call i64 @ps.floordiv(i64 1, i64 2)
-  store i64 %t18, ptr %t4
-  %t19 = call i64 @ps.imod(i64 1, i64 2)
-  store i64 %t19, ptr %t5
-  %t20 = and i64 1, 2
-  store i64 %t20, ptr %t6
-  %t21 = or i64 1, 2
-  store i64 %t21, ptr %t7
-  %t22 = xor i64 1, 2
-  store i64 %t22, ptr %t8
-  %t23 = call i64 @ps.ishl(i64 1, i64 2)
-  store i64 %t23, ptr %t9
-  %t24 = call i64 @ps.ishr(i64 1, i64 2)
-  store i64 %t24, ptr %t10
-  %t25 = fadd double 0x3FF8000000000000, 0x4004000000000000
-  store double %t25, ptr %t11
-  %t26 = call double @ps.fdiv(double 0x3FF8000000000000, double 0x4004000000000000)
-  store double %t26, ptr %t12
-  %t27 = insertvalue %ps.str poison, i64 1, 0
-  %t28 = insertvalue %ps.str %t27, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
-  %t29 = insertvalue %ps.str %t28, i64 1, 2
-  %t30 = insertvalue %ps.str %t29, i32 1, 3
-  %t31 = insertvalue %ps.str poison, i64 1, 0
-  %t32 = insertvalue %ps.str %t31, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.1, i64 0, i64 8), 1
-  %t33 = insertvalue %ps.str %t32, i64 1, 2
-  %t34 = insertvalue %ps.str %t33, i32 1, 3
-  %t35 = call %ps.str @ps.strconcat(%ps.str %t30, %ps.str %t34)
-  %t36 = extractvalue %ps.str %t35, 0
-  %t37 = extractvalue %ps.str %t35, 1
-  %t38 = getelementptr %ps.buf, ptr %t13, i32 0, i32 0
-  store i64 %t36, ptr %t38
-  %t39 = getelementptr %ps.buf, ptr %t13, i32 0, i32 1
-  store ptr %t37, ptr %t39
+  %t14 = getelementptr %ps.buf, ptr %t13, i32 0, i32 0
+  store i64 0, ptr %t14
+  %t15 = getelementptr %ps.buf, ptr %t13, i32 0, i32 1
+  store ptr null, ptr %t15
+  %t16 = alloca i32
+  %t17 = call i64 @ps.iadd(i64 1, i64 2)
+  store i64 %t17, ptr %t1
+  %t18 = call i64 @ps.isub(i64 1, i64 2)
+  store i64 %t18, ptr %t2
+  %t19 = call i64 @ps.imul(i64 1, i64 2)
+  store i64 %t19, ptr %t3
+  %t20 = call i64 @ps.floordiv(i64 1, i64 2)
+  store i64 %t20, ptr %t4
+  %t21 = call i64 @ps.imod(i64 1, i64 2)
+  store i64 %t21, ptr %t5
+  %t22 = and i64 1, 2
+  store i64 %t22, ptr %t6
+  %t23 = or i64 1, 2
+  store i64 %t23, ptr %t7
+  %t24 = xor i64 1, 2
+  store i64 %t24, ptr %t8
+  %t25 = call i64 @ps.ishl(i64 1, i64 2)
+  store i64 %t25, ptr %t9
+  %t26 = call i64 @ps.ishr(i64 1, i64 2)
+  store i64 %t26, ptr %t10
+  %t27 = fadd double 0x3FF8000000000000, 0x4004000000000000
+  store double %t27, ptr %t11
+  %t28 = call double @ps.fdiv(double 0x3FF8000000000000, double 0x4004000000000000)
+  store double %t28, ptr %t12
+  %t29 = insertvalue %ps.str poison, i64 1, 0
+  %t30 = insertvalue %ps.str %t29, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
+  %t31 = insertvalue %ps.str %t30, i64 1, 2
+  %t32 = insertvalue %ps.str %t31, i32 1, 3
+  %t33 = insertvalue %ps.str poison, i64 1, 0
+  %t34 = insertvalue %ps.str %t33, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.1, i64 0, i64 8), 1
+  %t35 = insertvalue %ps.str %t34, i64 1, 2
+  %t36 = insertvalue %ps.str %t35, i32 1, 3
+  %t37 = call %ps.str @ps.strconcat(%ps.str %t32, %ps.str %t36)
+  %t38 = extractvalue %ps.str %t32, 1
+  call void @ps_rt_str_release(ptr %t38)
+  %t39 = extractvalue %ps.str %t36, 1
+  call void @ps_rt_str_release(ptr %t39)
+  %t40 = extractvalue %ps.str %t37, 0
+  %t41 = extractvalue %ps.str %t37, 1
+  %t42 = getelementptr %ps.buf, ptr %t13, i32 0, i32 0
+  %t43 = getelementptr %ps.buf, ptr %t13, i32 0, i32 1
+  %t44 = load ptr, ptr %t43
+  store i64 %t40, ptr %t42
+  store ptr %t41, ptr %t43
+  call void @ps_rt_str_release(ptr %t44)
   ret void
 }

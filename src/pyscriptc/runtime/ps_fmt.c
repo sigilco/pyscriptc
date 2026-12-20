@@ -485,10 +485,10 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
 /* str (and bytes through its repr) formatting. The precision cuts code
    points and the width counts code points (S3). */
 static void emit_text(PsGrow *g, const char *p, int64_t n, const Spec *s) {
-    if (s->prec >= 0 && s->prec < ps_str_nchars(n, p)) {
-        n = ps_str_offset(n, p, s->prec);
+    if (s->prec >= 0 && s->prec < ps_str_nchars_raw(n, p)) {
+        n = ps_str_offset_raw(n, p, s->prec);
     }
-    emit_padded(g, p, n, ps_str_nchars(n, p), 0, s, 0);
+    emit_padded(g, p, n, ps_str_nchars_raw(n, p), 0, s, 0);
 }
 
 static void bad_spec(const char *msg) { ps_raise_cstr(PS_VALUE, msg); }
@@ -569,7 +569,7 @@ static void percent_spec(PsGrow *g, const PsArg *arg, Spec *s, char t, int ascii
                 ps_raise_cstr(PS_VALUE, "%c arg not in range(0x110000)");
             }
         } else if ((arg->kind == PS_ARG_STR || arg->kind == PS_ARG_BYTES) &&
-                   ps_str_nchars(arg->b.len, arg->b.data) == 1) {
+                   ps_str_nchars_raw(arg->b.len, arg->b.data) == 1) {
             text = arg->b.data;
         } else {
             ps_raise_cstr(PS_VALUE, "%c requires int or char");
@@ -612,12 +612,12 @@ static void percent_spec(PsGrow *g, const PsArg *arg, Spec *s, char t, int ascii
     /* %s with a precision cuts the text's code points; %r of a str goes
        through the repr path above, whose escapes are ASCII, so the cut
        splits code points for the former and bytes for the latter. */
-    if (t == 's' && s->prec >= 0 && s->prec < ps_str_nchars(n, body.data)) {
-        n = ps_str_offset(n, body.data, s->prec);
+    if (t == 's' && s->prec >= 0 && s->prec < ps_str_nchars_raw(n, body.data)) {
+        n = ps_str_offset_raw(n, body.data, s->prec);
     } else if (t != 's' && s->prec >= 0 && s->prec < n) {
         n = s->prec;
     }
-    emit_padded(g, body.data ? body.data : "", n, ps_str_nchars(n, body.data), 0, s, 1);
+    emit_padded(g, body.data ? body.data : "", n, ps_str_nchars_raw(n, body.data), 0, s, 1);
     free(body.data);
 }
 

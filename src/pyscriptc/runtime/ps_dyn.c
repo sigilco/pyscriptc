@@ -49,6 +49,10 @@ PsDyn *ps_dyn_new_float(double f) {
 
 PsDyn *ps_dyn_new_str(int64_t len, char *data) {
     PsDyn *v = ps_dyn_new(PS_DYN_STR);
+    /* A dynamic cell keeps the string past the call like every other
+       owning container. The caller's evaluation reference ends separately
+       at the consumption boundary. */
+    ps_rt_str_retain(data);
     v->b.len = len;
     v->b.data = data;
     return v;
@@ -417,8 +421,9 @@ void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out) {
    only sound marshalling. The compiler passes the element kind (the
    PS_DYN_* tag) and the concrete stride, both static at the call site.
    Nested concrete containers stay fenced compiler-side, so the element is
-   always a scalar or a str here. The str bytes are immutable and never
-   freed, so the cell references them; every other arm copies by value. */
+   always a scalar or a str here. The str bytes are immutable; the cell
+   holds a counted reference through ps_dyn_new_str, and every other arm
+   copies by value. */
 static PsDyn *dyn_copy_scalar(const char *cell, int64_t kind) {
     switch ((int32_t)kind) {
     case PS_DYN_BOOL:
@@ -470,7 +475,8 @@ void *ps_dyn_copy_map(void *mapv, int64_t valkind, int64_t val_stride) {
         ps_map_key_at(src, i, key);
         ps_map_val_at(src, i, val);
         PsDyn *dyn = dyn_copy_scalar(val, valkind);
-        ps_map_put(out, key, &dyn);
+        ps_rt_str_retain((char *)((PsBuf *)key)->data);
+        ps_map_put_owning(out, key, &dyn);
     }
     free(key);
     free(val);
