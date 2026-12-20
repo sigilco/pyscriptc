@@ -470,7 +470,6 @@ class Gen:
         parts: list[str] = []
         shape = self.rng.random()
         if shape < 0.4:
-            n = self.rng.randint(2, 4)
             mul = self.rng.randint(2, 3)
             parts.append(
                 "def make_values(n: int) -> list[int]:\n"
