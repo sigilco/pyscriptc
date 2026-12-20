@@ -551,6 +551,79 @@
       },
       "notes": "copies an already container-owned incoming reference into the cell and ends the replaced cell reference after the copy, so self-replacement is safe"
     },
+    "ps_seq_new_k": {
+      "params": {
+        "elem_size": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "count": {
+          "type": "int64_t",
+          "ownership": "plain"
+        },
+        "cell_kind": {
+          "type": "int32_t",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "cell-kind-tagged sequence construction (stage 3): kind 0 no-walk scalar cells, kind 1 buf cells with backing to release, kind 2 object shells to recurse into; untagged ps_seq_new delegates with kind 0, the leak-safe default"
+    },
+    "ps_obj_retain": {
+      "params": {
+        "obj": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "generic incref for rc-first objects (stage 3): no layout dispatch needed because the incref shape is identical for every rc-first object; EMIT-GATED — only sound for operands whose static type is a shell type, since tuple-key records carry no rc word"
+    },
+    "ps_obj_release": {
+      "params": {
+        "obj": {
+          "type": "void*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "generic decref with layout-id dispatch for member recursion (stage 3): reads the layout bits out of the rc word and recurses into the matching teardown (currently PS_LAYOUT_LIST only); object members are shells, backing memory is never a direct object member"
+    },
+    "ps_seq_release_objects": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the object-element teardown walk (stage 3): cell-kind-driven — kind 1 releases buf backings, kind 2 recurses ps_obj_release per member; inert until the coherent object slice lands (type-aware store increfs plus read increfs plus consumption-at-store)"
+    },
+    "ps_seq_release_objects_rebind": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the rebind twin of ps_seq_release_objects: same teardown walk, the decref skips the immortal/anchored fast path the scope-exit variant uses"
+    },
     "ps_seq_release_scalars": {
       "params": {
         "seq": {
