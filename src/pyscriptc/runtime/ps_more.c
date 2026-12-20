@@ -1860,10 +1860,7 @@ void ps_str_zfill(int64_t n, const char *p, int64_t width, PsBuf *out) {
         return;
     }
     pad = width - chars;
-    q = malloc((size_t)(n + pad) + 1);
-    if (q == NULL) {
-        abort();
-    }
+    q = ps_str_backing(n + pad);
     if (n > 0 && (p[0] == '+' || p[0] == '-')) {
         q[0] = p[0];
         s = 1;
@@ -1890,10 +1887,7 @@ void ps_str_justify(int64_t n, const char *p, int64_t width, int64_t fn, const c
     }
     int64_t padb = pad * fn;
     int64_t leftb = left * fn;
-    char *q = malloc((size_t)(n + padb) + 1);
-    if (q == NULL) {
-        abort();
-    }
+    char *q = ps_str_backing(n + padb);
     /* The fill restarts at each side: the left run from the first fill
        byte, the right run again from the first fill byte (CPython does
        not continue the pattern across the text). */
@@ -2110,10 +2104,7 @@ void ps_buf_zfill(int64_t n, const char *p, int64_t width, PsBuf *out) {
     }
     int64_t pad = width - n;
     int64_t s = 0;
-    char *q = malloc((size_t)(n + pad) + 1);
-    if (q == NULL) {
-        abort();
-    }
+    char *q = ps_str_backing(n + pad);
     if (n > 0 && (p[0] == '+' || p[0] == '-')) {
         q[0] = p[0];
         s = 1;
@@ -2138,10 +2129,7 @@ void ps_buf_justify(int64_t n, const char *p, int64_t width, int64_t fn, const c
     }
     int64_t padb = pad * fn;
     int64_t leftb = left * fn;
-    char *q = malloc((size_t)(n + padb) + 1);
-    if (q == NULL) {
-        abort();
-    }
+    char *q = ps_str_backing(n + padb);
     memcpy(q, fc, (size_t)leftb);
     memcpy(q + leftb, p, (size_t)n);
     memset(q + leftb + n, fc[0], (size_t)(padb - leftb));
