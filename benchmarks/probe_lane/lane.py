@@ -180,15 +180,21 @@ class Program:
     # `-O` on the assert probe, for example: CPython skips the assert and the
     # recorded bytes say so, so the lane has to run the oracle the same way.
     oracle_args: tuple[str, ...] = ()
+    # Compile with --strict: the cpython corpus measures the native plane, so
+    # a probe that can no longer compile natively must read as FENCED, never
+    # as a vacuous island match (issue #2326).
+    strict: bool = False
 
 
 def semantic_probes() -> list[Program]:
     """Every probe source under `probes/`, one construct each.
 
-    The two directories are the lane's semantic input: `differential/` holds the
+    The three inputs are the lane's semantic corpus: `differential/` holds the
     per-PR probe the AGENTS.md differential probe rule requires for a new
-    lowering, `divergences/` holds the probe each ledger row pins. Both are
-    plain Python programs, so both compile and run the same way.
+    lowering, `divergences/` holds the probe each ledger row pins, and
+    `cpython/` holds the probes extracted from CPython's own test suite by
+    scripts/cpython_corpus_extract.py (#2326). All are plain Python programs,
+    so all compile and run the same way.
     """
 
     programs: list[Program] = []
@@ -203,6 +209,18 @@ def semantic_probes() -> list[Program]:
                     lane=LANE_PROBES,
                     path=path,
                     kind="program",
+                )
+            )
+    cpython_dir = PROBES / "cpython"
+    if cpython_dir.is_dir():
+        for path in sorted(cpython_dir.glob("*/*.py")):
+            programs.append(
+                Program(
+                    name=f"cpython/{path.parent.name}/{path.stem}",
+                    lane=LANE_PROBES,
+                    path=path,
+                    kind="program",
+                    strict=True,
                 )
             )
     return programs
@@ -338,6 +356,8 @@ def compile_program(
     args = [sys.executable, "-m", "pyscriptc", "compile", str(program.path)]
     if skip_check:
         args.append("--skip-check")
+    if program.strict:
+        args.append("--strict")
     args += ["--emit", "bin", "-o", str(output)]
     return subprocess.run(
         args,

@@ -776,6 +776,54 @@ jobs:
   # A red run means the MIR lane diverged somewhere in the suite; it is
   # signal for the strangler lane, never a merge blocker. The lane
   # changes no default: MIR stays opt-in and `MIR_DEFAULT` is untouched.
+  fuzz-lane:
+    name: differential fuzz lane (generated programs, byte-exact vs CPython)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"  # emSign CA incident: uv 0.13.4 dropped the compromised root
+          enable-cache: true
+          python-version: "3.14"
+
+      - name: Install clang
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq clang
+
+      - run: uv python install 3.14.9
+
+      - name: Sync dependencies
+        run: uv sync --frozen
+
+      - name: Differential fuzz lane
+        id: fuzz
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          mkdir -p nightly
+          base=$(( (${{ github.run_number }} * 100) % 100000 ))
+          uv run python scripts/differential_fuzz_run.py \
+            --seeds "${base}-$((base + 99))" \
+            --workers 4 \
+            --out nightly/fuzz-findings \
+            | tee nightly/fuzz-lane.txt
+          {
+            echo "### Differential fuzz lane (seeds ${base}-$((base + 99)))"
+            echo '\`\`\`'
+            cat nightly/fuzz-lane.txt
+            echo '\`\`\`'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: nightly-fuzz-lane-${{ github.run_id }}
+          path: nightly/
+          retention-days: 90
+          if-no-files-found: warn
+
   mir-lane:
     name: MIR lane (PYSC_MIR=1, report only)
     # Same runner and toolchain pins as the ci.yml macos-safe shards, so

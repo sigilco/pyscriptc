@@ -1,0 +1,274 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Differential fuzzing over the compilable subset (#2326 lane 2).
+
+Generates random small programs from a typed grammar that is compilable by
+construction, runs each under the pinned CPython oracle and the natively
+compiled binary, and byte-compares stdout, stderr and exit code. A difference
+is a candidate divergence; the failing program saves verbatim for triage.
+
+The grammar deliberately steers around the numbered divergences — rediscovering
+ledger entries is noise, not signal:
+
+* ints stay small (|v| < 2^20 arithmetic depth limited) so i64 overflow
+  (divergence 1) cannot fire;
+* floats print only through repr of values the shortest-spelling search
+  spells identically — whole floats are excluded from the pool (divergence
+  36), arithmetic results print rounded through repr(float) only when the
+  value is non-whole;
+* mutation-aliasing shapes (divergences 50/51) are not generated: a container
+  is either mutated or aliased, never both — the generator simply never
+  aliases containers at all;
+* dict mutation during iteration (divergence 126) is not generated: loops
+  over containers never mutate the iterated container.
+
+What remains is the dense semantic core the rearchitecture must not break:
+arithmetic precedence and coercion, str method semantics, container indexing
+and iteration, comparisons and boolean logic, control flow. Everything prints,
+so every computed value is byte-compared.
+
+    uv run python scripts/differential_fuzz.py --seeds 0-99 --out findings/
+"""
+
+from __future__ import annotations
+
+import argparse
+import random
+import sys
+from pathlib import Path
+
+STR_POOL = ["abc", "Hello World", "x", "aBc dEf", "  pad  ", "a,b,c", "", "zxy", "caf\u00e9", "\u00df", "aAbB"]
+INT_POOL = [0, 1, 2, 3, 5, 7, -3, 10, 17, 100]
+
+
+class Gen:
+    """Typed random program generator. Every expression carries its type."""
+
+    def __init__(self, rng: random.Random):
+        self.rng = rng
+        self.lines: list[str] = []
+        self.ind = 0
+        self.counters = 0
+
+    def emit(self, line: str) -> None:
+        self.lines.append("    " * self.ind + line)
+
+    # -- expressions, each returning (source, type) --
+
+    def int_expr(self, depth: int) -> str:
+        r = self.rng
+        if depth <= 0 or r.random() < 0.35:
+            return str(r.choice(INT_POOL))
+        roll = r.random()
+        if roll < 0.25:
+            # floored division and modulo, the classic sign-semantics bug
+            # farm. Divisors are nonzero literals: ZeroDivisionError is a
+            # valid outcome both sides produce, but noise in the fuzzer.
+            op = r.choice(["//", "%"])
+            divisor = r.choice([2, 3, -2, -3, 5, -7])
+            return f"({self.int_expr(depth - 1)} {op} {divisor})"
+        op = r.choice(["+", "-", "*"])
+        left = self.int_expr(depth - 1)
+        right = self.int_expr(depth - 1)
+        # small bounded arithmetic: depth caps the value growth
+        return f"({left} {op} {right})"
+
+    def small_int(self) -> str:
+        return str(self.rng.randint(0, 4))
+
+    def str_expr(self, depth: int) -> str:
+        """A str-typed expression — ONLY str. find/count/len live in int_expr,
+        startswith/endswith in bool_expr: the subset refuses type confusion at
+        compile time, so the grammar never produces it."""
+        r = self.rng
+        if depth <= 0 or r.random() < 0.4:
+            return repr(r.choice(STR_POOL))
+        choice = r.random()
+        if choice < 0.3:
+            return f"({self.str_expr(depth - 1)} + {self.str_expr(depth - 1)})"
+        if choice < 0.5:
+            method = r.choice(["upper", "lower", "capitalize", "title", "strip", "swapcase"])
+            return f"{self.str_expr(depth - 1)}.{method}()"
+        if choice < 0.62:
+            old = repr(r.choice(["a", "b", "x", " "]))
+            new = repr(r.choice(["X", "yy", ""]))
+            return f"{self.str_expr(depth - 1)}.replace({old}, {new})"
+        if choice < 0.72:
+            return f"{repr(r.choice(['-', ', ', '']))}.join([{self.str_expr(0)}, {self.str_expr(0)}])"
+        if choice < 0.84:
+            return f"({self.str_expr(depth - 1)} * {self.small_int()})"
+        # slicing: the base must be str-typed, and this branch is the one
+        # place nested slicing is safe because the recursion is bounded
+        base = self.str_expr(depth - 1)
+        if base.startswith("(") and "[" in base:
+            base = repr(r.choice(STR_POOL))  # no slice-of-slice: keep the shape simple
+        lo = r.randint(0, 3)
+        hi = r.randint(lo, 6)
+        return f"{base}[{lo}:{hi}]"
+
+    def int_expr_full(self, depth: int) -> str:
+        """int-typed, including the str methods that answer ints."""
+        r = self.rng
+        if depth > 0 and r.random() < 0.4:
+            choice = r.random()
+            if choice < 0.4:
+                return f"len({self.str_expr(depth - 1)})"
+            if choice < 0.7:
+                method = r.choice(["find", "count"])
+                return f"{self.str_expr(depth - 1)}.{method}({repr(r.choice(['a', 'b', 'x', 'l', ' ']))})"
+            return f"len({self.str_expr(0)}.split({repr(r.choice([',', ' ']))}))"
+        return self.int_expr(depth)
+
+    def bool_expr(self, depth: int) -> str:
+        r = self.rng
+        if depth <= 0 or r.random() < 0.4:
+            left = self.int_expr(1)
+            op = r.choice(["<", "<=", ">", ">=", "==", "!="])
+            right = self.int_expr(1)
+            return f"({left} {op} {right})"
+        choice = r.random()
+        if choice < 0.4:
+            op = r.choice(["and", "or"])
+            return f"({self.bool_expr(depth - 1)} {op} {self.bool_expr(depth - 1)})"
+        if choice < 0.6:
+            return f"(not {self.bool_expr(depth - 1)})"
+        if choice < 0.7:
+            return f"({repr(r.choice(['a', 'x', 'z']))} in {self.str_expr(1)})"
+        if choice < 0.85:
+            method = r.choice(["startswith", "endswith"])
+            return f"{self.str_expr(1)}.{method}({repr(r.choice(['a', 'H', 'x', ' ']))})"
+        left = self.str_expr(1)
+        op = r.choice(["==", "!=", "<", ">"])
+        return f"({left} {op} {self.str_expr(1)})"
+
+    # -- statements --
+
+    def print_stmt(self, depth: int = 2) -> None:
+        kind = self.rng.random()
+        if kind < 0.45:
+            self.emit(f"print(repr({self.str_expr(depth)}))")
+        elif kind < 0.8:
+            self.emit(f"print({self.int_expr_full(depth)})")
+        else:
+            self.emit(f"print({self.bool_expr(depth)})")
+
+    def if_stmt(self) -> None:
+        self.emit(f"if {self.bool_expr(2)}:")
+        self.ind += 1
+        self.print_stmt()
+        self.ind -= 1
+        if self.rng.random() < 0.6:
+            self.emit("else:")
+            self.ind += 1
+            self.print_stmt()
+            self.ind -= 1
+
+    def for_range_stmt(self) -> None:
+        self.counters += 1
+        var = f"i{self.counters}"
+        limit = self.rng.randint(1, 5)
+        self.emit(f"for {var} in range({limit}):")
+        self.ind += 1
+        choice = self.rng.random()
+        if choice < 0.5:
+            self.emit(f"print({var} * {self.int_expr(1)} + {self.int_expr(1)})")
+        elif choice < 0.8:
+            self.emit(f"print(repr(str({var}) + {self.str_expr(1)}))")
+        else:
+            self.emit(f"print({var} % 2 == 0, {var})")
+        self.ind -= 1
+
+    def list_stmt(self) -> None:
+        self.counters += 1
+        var = f"xs{self.counters}"
+        n = self.rng.randint(2, 4)
+        elems = ", ".join(str(self.rng.randint(-20, 20)) for _ in range(n))
+        self.emit(f"{var}: list[int] = [{elems}]")
+        choice = self.rng.random()
+        if choice < 0.3:
+            self.emit(f"print(sorted({var}), len({var}))")
+        elif choice < 0.5:
+            self.emit(f"{var}.append({self.int_expr(1)})")
+            self.emit(f"print({var}, len({var}))")
+        elif choice < 0.7:
+            self.emit(f"print({var}[0], {var}[-1], sum({var}))")
+        elif choice < 0.78:
+            idx = self.rng.randint(-2, 1)
+            self.emit(f"print({var}[{idx}], {var}.count({var}[0]))")
+        elif choice < 0.9:
+            self.emit(f"print(list(reversed({var})), min({var}), max({var}))")
+        else:
+            self.counters += 1
+            it = f"x{self.counters}"
+            self.emit(f"for {it} in {var}:")
+            self.ind += 1
+            self.emit(f"print({it} * 2)")
+            self.ind -= 1
+
+    def dict_stmt(self) -> None:
+        self.counters += 1
+        var = f"d{self.counters}"
+        keys = self.rng.sample(["a", "b", "c", "k", "z"], self.rng.randint(2, 3))
+        items = ", ".join(f"{repr(k)}: {self.rng.randint(0, 50)}" for k in keys)
+        self.emit(f"{var}: dict[str, int] = {{{items}}}")
+        choice = self.rng.random()
+        if choice < 0.4:
+            key = self.rng.choice(keys)
+            self.emit(f"print({var}[{repr(key)}], len({var}), sorted({var}))")
+        elif choice < 0.7:
+            self.emit(f"{var}[{repr('new')}] = {self.int_expr(1)}")
+            self.emit(f"print(len({var}), {repr('new') in var if False else repr('new')} in {var})")
+        else:
+            self.emit(f"print(sorted({var}.keys()), sorted({var}.values()))")
+
+    def generate(self) -> str:
+        n = self.rng.randint(4, 8)
+        for _ in range(n):
+            pick = self.rng.random()
+            if pick < 0.35:
+                self.print_stmt()
+            elif pick < 0.5:
+                self.if_stmt()
+            elif pick < 0.65:
+                self.for_range_stmt()
+            elif pick < 0.85:
+                self.list_stmt()
+            else:
+                self.dict_stmt()
+        body = "\n".join(self.lines)
+        return (
+            "# SPDX-License-Identifier: Apache-2.0\n"
+            '"""Generated by scripts/differential_fuzz.py (#2326 lane 2)."""\n\n\n'
+            "def probe_main() -> None:\n"
+            + "\n".join("    " + line for line in body.splitlines())
+            + "\n\n\nprobe_main()\n"
+        )
+
+
+def generate_program(seed: int) -> str:
+    return Gen(random.Random(seed)).generate()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--seeds", default="0-99", help="seed range, e.g. 0-99 or a single seed")
+    parser.add_argument("--out", type=Path, default=Path("fuzz-findings"), help="where diverging programs save")
+    parser.add_argument("--emit", type=int, metavar="SEED", help="print the program of one seed and exit")
+    parser.add_argument("--workers", type=int, default=8)
+    args = parser.parse_args(argv)
+
+    if args.emit is not None:
+        print(generate_program(args.emit))
+        return 0
+
+    # Lazy import: the heavy runner machinery lives in the lane runner so the
+    # generator stays importable on its own.
+    runner = Path(__file__).with_name("differential_fuzz_run.py")
+    import subprocess
+
+    cmd = [sys.executable, str(runner), "--seeds", args.seeds, "--out", str(args.out), "--workers", str(args.workers)]
+    return subprocess.run(cmd, cwd=Path(__file__).resolve().parents[1]).returncode
+
+
+if __name__ == "__main__":
+    sys.exit(main())
