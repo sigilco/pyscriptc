@@ -91,3 +91,11 @@ mise run bench:baseline
 ## Reporting bugs
 
 Attach `pyscriptc logs` output or a `--debug-dir` dump, the `PSxxxx` fence codes you hit, and the smallest source file that reproduces.
+
+## Surface governance
+
+The support contract — what is tier-1, what is experimental, what is parked — lives in `SUPPORT-TIERS.md` at the repository root. Two rules from it shape every PR:
+
+**Island-first.** The default answer to any new compatibility surface is island routing. A native implementation PR requires a receipt-criticality justification in its issue: which user-facing receipt, benchmark, or workload fails if the feature stays on the island. The island is the surface-control mechanism — every feature absorbed into island execution is surface never maintained natively — and the rows-as-data program is the second lever: generated data beats handwritten surface because it is regenerated, not maintained.
+
+**The ratchet.** New compatibility surface requires retiring equivalent surface, and the PR body records what is retired. "Surface" is anything the project must maintain byte-parity for: stdlib modules, platform-specific runtime paths, emission contracts, public compiler flags. For 0.13.0 the platform set is additionally frozen — no new targets while the rearchitecture ships.
