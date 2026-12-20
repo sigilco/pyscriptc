@@ -2,6 +2,7 @@
 %ps.buf = type { i64, ptr }
 
 declare ptr @ps_alloc(i64)
+declare void @ps_rt_str_release(ptr)
 
 define void @make() {
 entry:

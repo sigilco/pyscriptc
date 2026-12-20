@@ -24,12 +24,14 @@ static void ps_crypto_runtime_error(const char *message) { ps_raise_cstr(PS_RUNT
 
 static int ps_crypto_int_size(int64_t n) { return n >= 0 && n <= INT_MAX; }
 
+extern char *ps_str_backing(int64_t n);
+
 static void ps_crypto_out_bytes(const unsigned char *data, int64_t len, void *outv) {
     PsBuf *out = outv;
-    char *copy = malloc((size_t)len + 1);
-    if (copy == NULL) {
-        abort();
-    }
+    /* The copy escapes as the program bytes value, so it is backing-shaped:
+       the caller's counting retains and releases it. Internal scratch stays
+       plain and dies inside the call. */
+    char *copy = ps_str_backing(len);
     if (len > 0) {
         memcpy(copy, data, (size_t)len);
     }

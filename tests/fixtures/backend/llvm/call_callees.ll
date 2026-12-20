@@ -9,6 +9,7 @@ declare ptr @ps_seq_new(i64, i64)
 declare i64 @ps_seq_len(ptr)
 declare void @ps_seq_get(ptr, i64, ptr)
 declare void @ps_seq_set(ptr, i64, ptr)
+declare void @ps_seq_set_str(ptr, i64, ptr)
 declare i32 @ps_seq_has_i64(ptr, i64)
 declare i32 @ps_seq_has_f64(ptr, double)
 declare i32 @ps_seq_has_buf(ptr, i64, ptr)
@@ -83,6 +84,7 @@ declare double @ps_math_erfc(double)
 declare double @ps_math_gamma(double)
 declare double @ps_math_lgamma(double)
 declare void @ps_str_counts(i64, ptr, ptr, ptr)
+declare void @ps_rt_str_release(ptr)
 
 define void @call_callees() {
 entry:
@@ -91,40 +93,46 @@ entry:
   %t3 = alloca i64
   %t4 = alloca i64
   %t5 = alloca %ps.buf
-  %t6 = alloca ptr
-  %t7 = alloca i32
-  %t8 = load ptr, ptr %t1
-  %t9 = call i64 @ps_seq_len(ptr %t8)
-  store i64 %t9, ptr %t2
-  %t10 = call i64 @helper(i64 1)
-  store i64 %t10, ptr %t3
-  %t11 = call double @ps_math_sqrt(double 0x4000000000000000)
-  store i64 %t11, ptr %t4
-  %t12 = insertvalue %ps.str poison, i64 1, 0
-  %t13 = insertvalue %ps.str %t12, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
-  %t14 = insertvalue %ps.str %t13, i64 1, 2
-  %t15 = insertvalue %ps.str %t14, i32 1, 3
-  %t16 = extractvalue %ps.str %t15, 0
-  %t17 = extractvalue %ps.str %t15, 1
-  %t18 = alloca %ps.str
-  call void @ps_str_upper(i64 %t16, ptr %t17, ptr %t18)
-  %t21 = load i64, ptr %t18
-  %t22 = getelementptr %ps.str, ptr %t18, i32 0, i32 1
-  %t23 = load ptr, ptr %t22
-  %t19 = getelementptr %ps.str, ptr %t18, i32 0, i32 2
-  %t20 = getelementptr %ps.str, ptr %t18, i32 0, i32 3
-  call void @ps_str_counts(i64 %t21, ptr %t23, ptr %t19, ptr %t20)
-  %t24 = load %ps.str, ptr %t18
-  %t25 = extractvalue %ps.str %t24, 0
-  %t26 = extractvalue %ps.str %t24, 1
-  %t27 = getelementptr %ps.buf, ptr %t5, i32 0, i32 0
-  store i64 %t25, ptr %t27
-  %t28 = getelementptr %ps.buf, ptr %t5, i32 0, i32 1
-  store ptr %t26, ptr %t28
-  %t29 = getelementptr %cls.Point, ptr null, i64 1
-  %t30 = ptrtoint ptr %t29 to i64
-  %t31 = call ptr @ps_alloc(i64 %t30)
-  store ptr %t31, ptr %t6
+  %t6 = getelementptr %ps.buf, ptr %t5, i32 0, i32 0
+  store i64 0, ptr %t6
+  %t7 = getelementptr %ps.buf, ptr %t5, i32 0, i32 1
+  store ptr null, ptr %t7
+  %t8 = alloca ptr
+  %t9 = alloca i32
+  %t10 = load ptr, ptr %t1
+  %t11 = call i64 @ps_seq_len(ptr %t10)
+  store i64 %t11, ptr %t2
+  %t12 = call i64 @helper(i64 1)
+  store i64 %t12, ptr %t3
+  %t13 = call double @ps_math_sqrt(double 0x4000000000000000)
+  store i64 %t13, ptr %t4
+  %t14 = insertvalue %ps.str poison, i64 1, 0
+  %t15 = insertvalue %ps.str %t14, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
+  %t16 = insertvalue %ps.str %t15, i64 1, 2
+  %t17 = insertvalue %ps.str %t16, i32 1, 3
+  %t18 = extractvalue %ps.str %t17, 0
+  %t19 = extractvalue %ps.str %t17, 1
+  %t20 = alloca %ps.str
+  call void @ps_str_upper(i64 %t18, ptr %t19, ptr %t20)
+  %t23 = load i64, ptr %t20
+  %t24 = getelementptr %ps.str, ptr %t20, i32 0, i32 1
+  %t25 = load ptr, ptr %t24
+  %t21 = getelementptr %ps.str, ptr %t20, i32 0, i32 2
+  %t22 = getelementptr %ps.str, ptr %t20, i32 0, i32 3
+  call void @ps_str_counts(i64 %t23, ptr %t25, ptr %t21, ptr %t22)
+  %t26 = load %ps.str, ptr %t20
+  %t27 = extractvalue %ps.str %t26, 0
+  %t28 = extractvalue %ps.str %t26, 1
+  %t29 = getelementptr %ps.buf, ptr %t5, i32 0, i32 0
+  %t30 = getelementptr %ps.buf, ptr %t5, i32 0, i32 1
+  %t31 = load ptr, ptr %t30
+  store i64 %t27, ptr %t29
+  store ptr %t28, ptr %t30
+  call void @ps_rt_str_release(ptr %t31)
+  %t32 = getelementptr %cls.Point, ptr null, i64 1
+  %t33 = ptrtoint ptr %t32 to i64
+  %t34 = call ptr @ps_alloc(i64 %t33)
+  store ptr %t34, ptr %t8
   ret void
 }
 

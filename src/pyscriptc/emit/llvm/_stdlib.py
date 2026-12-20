@@ -488,11 +488,17 @@ class StdlibMixin(EmitterBase):
                     continue
                 pdata = str(bound).encode("utf-8")
                 psym = f"@ps.json.pat.{len(self.globals)}"
+                # The pattern escapes into the regex compiled-program cache,
+                # whose pointer keys must be refcounted backing memory: shape
+                # the constant like every compile-time string, the immortal
+                # rc word leading the bytes.
+                word = (1 << 63) | 0xFFFFFFFF | (1 << 32)
+                prefix = bytes(word.to_bytes(8, "little"))
                 self.globals.append(
-                    f'{psym} = private unnamed_addr constant [{len(pdata) + 1} x i8] c"{_llvm_bytes(pdata)}"'
+                    f'{psym} = private unnamed_addr constant [{len(pdata) + 9} x i8] c"{_llvm_bytes(prefix + pdata)}", align 8'
                 )
                 pgep = self.tmp()
-                self.line(f"{pgep} = getelementptr [{len(pdata) + 1} x i8], ptr {psym}, i64 0, i64 0")
+                self.line(f"{pgep} = getelementptr [{len(pdata) + 9} x i8], ptr {psym}, i64 0, i64 8")
                 dslot = self.tmp()
                 self.line(f"{dslot} = getelementptr i8, ptr {slot}, i64 8")
                 dptr = self._load("ptr", dslot)

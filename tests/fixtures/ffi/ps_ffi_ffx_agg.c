@@ -41,16 +41,16 @@ typedef struct PsMap {
 } PsMap;
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
+char *ps_str_backing(int64_t n);
 void ps_seq_set(PsSeq *s, int64_t i, const void *src);
 PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap);
 void ps_map_put(PsMap *m, void *key, void *val);
 
 static PsBuf ffx_str(const char *text) {
     int64_t n = (int64_t)strlen(text);
-    char *data = malloc((size_t)n);
-    if (data == NULL) {
-        abort();
-    }
+    /* Adapter memory the program receives as a string value is runtime
+       backing by contract: the caller's counting retains and releases it. */
+    char *data = ps_str_backing(n);
     memcpy(data, text, (size_t)n);
     PsBuf out;
     out.len = n;

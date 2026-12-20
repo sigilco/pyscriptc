@@ -696,7 +696,6 @@ class MirEmitter:
                 accepted.add(owner)
         if not accepted:
             return set(), set()
-        seq_container_ops = {MIR_SEQLEN, MIR_SEQGET, MIR_SEQSET, MIR_SEQPUSH}
         escaped: set[int] = set()
         for i in range(len(fn.ops)):
             op = fn.ops[i]
@@ -730,7 +729,8 @@ class MirEmitter:
                 owners = classes(operand) & accepted
                 if not owners:
                     continue
-                if op in seq_container_ops and operand == fn.arg1[i]:
+                seq_container_op = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
+                if seq_container_op and operand == fn.arg1[i]:
                     continue
                 escaped.update(owners)
         proven = accepted - escaped
