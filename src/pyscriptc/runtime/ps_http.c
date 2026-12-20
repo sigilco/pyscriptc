@@ -901,14 +901,22 @@ PsHttpReq *ps_http_request_new(
     double timeout
 ) {
     PsHttpReq *out = ps_alloc((int64_t)sizeof(PsHttpReq));
-    out->url.len = url_len;
-    out->url.data = ps_http_dup(url_len, url_ptr);
-    out->method.len = method_len;
-    out->method.data = ps_http_dup(method_len, method_ptr);
+    /* The record fields escape as program values when the response surface
+       reads them back, so the copies are backing-shaped from birth. */
+    ps_buf_copy(&out->url, url_ptr, url_len);
+    ps_buf_copy(&out->method, method_ptr, method_len);
     out->body.len = body_len;
-    out->body.data = body_len > 0 ? ps_http_dup(body_len, body_ptr) : (char *)&ps_empty_byte;
+    if (body_len > 0) {
+        ps_buf_copy(&out->body, body_ptr, body_len);
+    } else {
+        out->body.data = (char *)&ps_empty_byte;
+    }
     out->headers.len = headers_len;
-    out->headers.data = headers_len > 0 ? ps_http_dup(headers_len, headers_ptr) : (char *)&ps_empty_byte;
+    if (headers_len > 0) {
+        ps_buf_copy(&out->headers, headers_ptr, headers_len);
+    } else {
+        out->headers.data = (char *)&ps_empty_byte;
+    }
     out->timeout = timeout;
     return out;
 }
@@ -1041,14 +1049,22 @@ PsHttpReq *ps_http_request_new(
     double timeout
 ) {
     PsHttpReq *out = ps_alloc((int64_t)sizeof(PsHttpReq));
-    out->url.len = url_len;
-    out->url.data = ps_http_dup(url_len, url_ptr);
-    out->method.len = method_len;
-    out->method.data = ps_http_dup(method_len, method_ptr);
+    /* The record fields escape as program values when the response surface
+       reads them back, so the copies are backing-shaped from birth. */
+    ps_buf_copy(&out->url, url_ptr, url_len);
+    ps_buf_copy(&out->method, method_ptr, method_len);
     out->body.len = body_len;
-    out->body.data = body_len > 0 ? ps_http_dup(body_len, body_ptr) : (char *)&ps_empty_byte;
+    if (body_len > 0) {
+        ps_buf_copy(&out->body, body_ptr, body_len);
+    } else {
+        out->body.data = (char *)&ps_empty_byte;
+    }
     out->headers.len = headers_len;
-    out->headers.data = headers_len > 0 ? ps_http_dup(headers_len, headers_ptr) : (char *)&ps_empty_byte;
+    if (headers_len > 0) {
+        ps_buf_copy(&out->headers, headers_ptr, headers_len);
+    } else {
+        out->headers.data = (char *)&ps_empty_byte;
+    }
     out->timeout = timeout;
     return out;
 }
