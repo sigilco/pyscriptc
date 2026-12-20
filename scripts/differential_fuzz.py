@@ -413,6 +413,54 @@ class Gen:
             else:
                 self.emit(f'print({var} + b"z", {var} * 2)')
 
+    def methods_stmt(self) -> None:
+        """The dense object-model method surface, probe-verified byte-exact:
+        list sort/reverse/count/index, dict keys/values/items/get, str
+        split/find/strip/replace/case/justify. The semantics the memory
+        rearchitecture must preserve byte-exact."""
+        shape = self.rng.random()
+        if shape < 0.25:
+            self.counters += 1
+            var = f"lm{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}.sort()")
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print({var}, {var}.count({vals[0]}))")
+            else:
+                self.emit(f"{var}.reverse()")
+                self.emit(f"print({var}, len({var}))")
+        elif shape < 0.5:
+            self.counters += 1
+            var = f"dg{self.counters}"
+            k1, k2 = self.rng.sample(["a", "b", "c"], 2)
+            self.emit(f'{var}: dict[str, int] = {{"{k1}": {self.rng.randint(0, 9)}, "{k2}": {self.rng.randint(0, 9)}}}')
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print(sorted({var}.keys()), sorted({var}.values()))")
+            else:
+                self.emit(f'print({var}.get("{k1}", 0), {var}.get("zz", 9))')
+        elif shape < 0.75:
+            s = repr(self.rng.choice(["a,b,c", "x,y,,z", "p,q,r,s"]))
+            choice = self.rng.random()
+            if choice < 0.4:
+                self.emit(f'print({s}.split(","))')
+            elif choice < 0.7:
+                self.emit(f'print({s}.find("b"), {s}.find("zz"), {s}.startswith("a"))')
+            else:
+                self.emit(f'print({s}.replace(",", "-"), {s}.count(","))')
+        else:
+            s = repr(self.rng.choice(["abc", "AbC dE", "  pad  "]))
+            choice = self.rng.random()
+            if choice < 0.4:
+                self.emit(f"print({s}.upper(), {s}.lower())")
+            elif choice < 0.7:
+                self.emit(f"print(repr({s}.strip()), len({s}.strip()))")
+            else:
+                w = self.rng.randint(5, 8)
+                self.emit(f'print({s}.ljust({w}, "."), {s}.rjust({w}, "."))')
+
     def generate(self) -> str:
         n = self.rng.randint(4, 8)
         for _ in range(n):
@@ -433,10 +481,12 @@ class Gen:
                 self.nested_list_stmt()
             elif pick < 0.90:
                 self.exception_stmt()
-            elif pick < 0.94:
+            elif pick < 0.92:
                 self.mutation_stmt()
-            elif pick < 0.97:
+            elif pick < 0.95:
                 self.format_stmt()
+            elif pick < 0.98:
+                self.methods_stmt()
             else:
                 self.dict_stmt()
         body = "\n".join(self.lines)
