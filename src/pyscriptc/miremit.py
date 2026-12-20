@@ -698,6 +698,7 @@ class MirEmitter:
             user_aliases = {vid for vid in aliases[owner] if vid != owner and vid not in hidden}
             if not user_aliases:
                 accepted.add(owner)
+
         # A slot whose value flows from a parameter is never a teardown
         # candidate either: the sequence the caller passed belongs to the
         # caller, so the callee's slot is a borrowed alias no matter how
