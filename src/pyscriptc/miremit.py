@@ -1224,6 +1224,9 @@ class MirEmitter:
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
+            shell_val = val_tag == MIR_P and self._shell_val_container(a1)
+            if shell_val:
+                self._retain_obj_value(val)
             if key_tag == MIR_S or val_tag == MIR_S:
                 self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
                 self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
@@ -1233,6 +1236,8 @@ class MirEmitter:
                 self._release_str_value(key)
             if val_tag == MIR_S:
                 self._release_str_value(val)
+            if shell_val:
+                self._release_obj_value(val)
             return
         if op == MIR_MAP_GET:
             self._emit_map_get(fn, dst, a1, a2, a3)
