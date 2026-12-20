@@ -145,6 +145,11 @@ select = ["E", "F", "I", "UP", "B"]
 [tool.ruff.lint.per-file-ignores]
 # The table generator emits C source with percent formats.
 "scripts/gen_case_tables.py" = ["UP031"]
+# The cpython corpus probes are byte-verbatim extractions of the CPython test
+# suite (#2326): their spellings are the oracle's semantics, so style rules
+# that would rewrite them (printf formats, strip idioms, dead assignments the
+# original tests carry) do not apply.
+"probes/cpython/**" = ["B005", "UP031", "F841"]
 "scripts/gen_unicode_tables.py" = ["UP031"]
 # The erased-annotation probe exercises the PEP 613 TypeAlias spelling the
 # subset lowers (issue #413); PEP 695 `type` is a different construct.

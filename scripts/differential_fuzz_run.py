@@ -30,10 +30,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 sys.path.insert(0, str(ROOT))
 
+import shutil  # noqa: E402
+
 from benchmarks.probe_lane.lane import compile_env, run_env  # noqa: E402
 from scripts.differential_fuzz import generate_program  # noqa: E402
-
-import shutil  # noqa: E402
 
 
 def oracle_bin() -> str:
@@ -98,7 +98,6 @@ def run_one(seed: int) -> tuple[str, int, str]:
         findings = workdir / "finding.txt"
         findings.write_text(f"native exit {native.returncode} oracle exit {oracle.returncode}\n")
         # persist the finding outside the tempdir: the caller copies
-        outdir = Path(tmp).parent / f"fuzzfinding{seed}"
         return (
             "DIFF",
             seed,

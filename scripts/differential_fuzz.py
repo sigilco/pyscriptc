@@ -90,7 +90,9 @@ class Gen:
             method = r.choice(["upper", "lower", "capitalize", "title", "strip", "swapcase"])
             return f"{self.str_expr(depth - 1)}.{method}()"
         if choice < 0.62:
-            return f"{self.str_expr(depth - 1)}.replace({repr(r.choice(['a', 'b', 'x', ' ']))}, {repr(r.choice(['X', 'yy', '']))})"
+            old = repr(r.choice(["a", "b", "x", " "]))
+            new = repr(r.choice(["X", "yy", ""]))
+            return f"{self.str_expr(depth - 1)}.replace({old}, {new})"
         if choice < 0.72:
             return f"{repr(r.choice(['-', ', ', '']))}.join([{self.str_expr(0)}, {self.str_expr(0)}])"
         if choice < 0.84:
@@ -258,12 +260,6 @@ def main(argv: list[str] | None = None) -> int:
     if args.emit is not None:
         print(generate_program(args.emit))
         return 0
-
-    if "-" in args.seeds:
-        lo, hi = args.seeds.split("-", 1)
-        seeds = list(range(int(lo), int(hi) + 1))
-    else:
-        seeds = [int(args.seeds)]
 
     # Lazy import: the heavy runner machinery lives in the lane runner so the
     # generator stays importable on its own.
