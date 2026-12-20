@@ -1987,7 +1987,9 @@ void ps_email_set_bytes(
     /* The Content-Type value: the maintype and the subtype joined by a
        slash (CPython's _prepare_set). */
     int64_t ctype_len = maintype_len + 1 + subtype_len;
-    char *ctype = ps_str_backing((int64_t)(ctype_len));
+    /* content_type is module-internal cstring memory: readers copy it into
+       backing at the boundary, and replacement pairs it with plain free. */
+    char *ctype = malloc((size_t)ctype_len + 1);
     if (ctype == NULL) {
         abort();
     }
