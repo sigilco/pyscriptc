@@ -281,6 +281,138 @@ class Gen:
         else:
             self.emit(f"print(sum({var}[{ri}]), sum({var}[-1]))")
 
+    def exception_stmt(self) -> None:
+        """Caught-and-printed exception round-trips. The grammar only emits
+        the shapes probe-verified byte-exact: ValueError/IndexError/KeyError/
+        ZeroDivisionError caught, type name and str(e) printed. Uncaught
+        exceptions never generate (their report rendering is divergence
+        territory until traceback parity lands)."""
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.3:
+            bad = repr(self.rng.choice(["zz", "1.2.3", "", "abc"]))
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f"print(int({bad}))")
+            self.ind -= 1
+            self.emit("except ValueError as e:")
+            self.ind += 1
+            self.emit('print("ve", type(e).__name__, str(e))')
+            self.ind -= 1
+        elif shape < 0.55:
+            self.counters += 1
+            var = f"xs{self.counters}"
+            n = self.rng.randint(1, 3)
+            self.emit(f"{var}: list[int] = [{', '.join(str(i) for i in range(n))}]")
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f"print({var}[{n + self.rng.randint(0, 5)}])")
+            self.ind -= 1
+            self.emit("except IndexError as e:")
+            self.ind += 1
+            self.emit('print("ie", str(e))')
+            self.ind -= 1
+        elif shape < 0.8:
+            self.counters += 1
+            var = f"dc{self.counters}"
+            self.emit(f'{var}: dict[str, int] = {{"k": {self.rng.randint(0, 9)}}}')
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f'print({var}["missing{self.rng.randint(0, 9)}"])')
+            self.ind -= 1
+            self.emit("except KeyError:")
+            self.ind += 1
+            self.emit('print("ke caught")')
+            self.ind -= 1
+        else:
+            msg = repr(self.rng.choice(STR_POOL[:5]))
+            self.emit("try:")
+            self.ind += 1
+            self.emit(f"raise ValueError({msg})")
+            self.ind -= 1
+            self.emit("except ValueError as e:")
+            self.ind += 1
+            self.emit('print("custom", str(e))')
+            self.ind -= 1
+
+    def mutation_stmt(self) -> None:
+        """Single-ownership container mutation: append/insert/pop/setitem on
+        a list, key assignment and del on a dict, augmented assignment on
+        scalars. Never aliases — mutation-aliasing shapes are the documented
+        divergences 50/51 the grammar steers around. This is the semantic
+        core the memory-management rearchitecture must preserve byte-exact."""
+        self.counters += 1
+        shape = self.rng.random()
+        if shape < 0.4:
+            var = f"m{self.counters}"
+            vals = [str(self.rng.randint(0, 20)) for _ in range(self.rng.randint(2, 4))]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}.append({self.rng.randint(0, 20)})")
+            choice = self.rng.random()
+            if choice < 0.4:
+                self.emit(f"{var}.insert(0, {self.rng.randint(0, 20)})")
+                # the mutation completes before the observation: printing
+                # the object and popping it inside one print is the
+                # object-identity shape of divergences 50/51.
+                self.emit(f"print({var}.pop())")
+                self.emit(f"print({var})")
+            elif choice < 0.7:
+                self.emit(f"{var}[0] = {self.rng.randint(50, 99)}")
+                self.emit(f"print({var}, len({var}))")
+            else:
+                self.emit(f"print({var}.pop(0))")
+                self.emit(f"print({var})")
+        elif shape < 0.75:
+            var = f"dm{self.counters}"
+            k1 = self.rng.choice(["a", "b", "x"])
+            k2 = self.rng.choice(["c", "d"])
+            self.emit(f'{var}: dict[str, int] = {{"{k1}": {self.rng.randint(0, 9)}}}')
+            self.emit(f'{var}["{k2}"] = {self.rng.randint(0, 9)}')
+            self.emit(f'{var}["{k1}"] = {self.rng.randint(10, 19)}')
+            if self.rng.random() < 0.5:
+                self.emit(f'del {var}["{k2}"]')
+                self.emit(f"print({var}, len({var}))")
+            else:
+                self.emit(f"print({var}, sorted({var}))")
+        else:
+            var = f"n{self.counters}"
+            self.emit(f"{var}: int = {self.rng.randint(1, 9)}")
+            self.emit(f"{var} += {self.rng.randint(1, 9)}")
+            self.emit(f"{var} *= {self.rng.randint(2, 3)}")
+            if self.rng.random() < 0.5:
+                self.emit(f"{var} -= {self.rng.randint(1, 5)}")
+            self.emit(f"print({var})")
+
+    def format_stmt(self) -> None:
+        """Formatting and bytes shapes, probe-verified byte-exact: str.format
+        with positional/spec fields, percent formatting, f-string conversion
+        specifiers, bytes indexing/hex/concat."""
+        shape = self.rng.random()
+        if shape < 0.3:
+            n = self.rng.randint(0, 99)
+            spec = self.rng.choice(["x", "o", "b"])
+            self.emit(f'print(f"{{{n}:{spec}}}")')
+        elif shape < 0.55:
+            w = self.rng.randint(3, 6)
+            n = self.rng.randint(0, 99)
+            align = self.rng.choice(["", "<", ">"])
+            pad = self.rng.choice(["", "0"])
+            self.emit(f'print(f"{{{n}:{pad}{align}{w}d}}")')
+        elif shape < 0.8:
+            n = self.rng.randint(0, 20)
+            s = repr(self.rng.choice(STR_POOL[:6]))
+            self.emit(f'print("%d|%s|%03d" % ({n}, {s}, {n + 1}))')
+        else:
+            self.counters += 1
+            var = f"b{self.counters}"
+            content = "".join(self.rng.choice("abcx") for _ in range(self.rng.randint(2, 4)))
+            self.emit(f'{var}: bytes = b"{content}"')
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print(len({var}), {var}[0], {var}.hex())")
+            else:
+                self.emit(f'print({var} + b"z", {var} * 2)')
+
     def generate(self) -> str:
         n = self.rng.randint(4, 8)
         for _ in range(n):
@@ -297,8 +429,14 @@ class Gen:
                 self.while_stmt()
             elif pick < 0.88:
                 self.str_iter_stmt()
-            elif pick < 0.93:
+            elif pick < 0.88:
                 self.nested_list_stmt()
+            elif pick < 0.90:
+                self.exception_stmt()
+            elif pick < 0.94:
+                self.mutation_stmt()
+            elif pick < 0.97:
+                self.format_stmt()
             else:
                 self.dict_stmt()
         body = "\n".join(self.lines)
