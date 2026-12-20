@@ -675,8 +675,27 @@ class MirEmitter:
         return vids
 
     def _seq_release_names(self, vid: int) -> tuple[str, str]:
-        flavor = self._seq_release_flavor(self.slot_type.get(vid))
+        flavor = self._teardown_flavor(self.slot_type.get(vid))
+        if flavor == "map_objects":
+            return "ps_map_release_objects", "ps_map_release_objects_rebind"
         return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
+
+    def _teardown_flavor(self, typ: Any) -> str:
+        flavor = self._seq_release_flavor(typ)
+        if flavor:
+            return flavor
+        if tacc(typ, "kind") != "dict":
+            return ""
+        val = tacc(typ, "value")
+        if val is None:
+            return ""
+        if tacc(val, "kind") in ("list", "dict", "set"):
+            # The map half of the object slice: shell-valued dicts tear
+            # down through ps_map_release_objects, the runtime walking
+            # the live rows and ending the container's reference of each
+            # member. tuple values are excluded - no rc word.
+            return "map_objects"
+        return ""
 
     def _seq_release_flavor(self, typ: Any) -> str:
         # The teardown entry point the element kind implies: str/bytes cells
@@ -694,10 +713,9 @@ class MirEmitter:
         if kind in ("int", "float", "bool"):
             return "scalars"
         if kind in ("list", "dict", "set"):
-            # The coherent object slice: the runtime increfs what a kind-2
-            # store keeps (cell-kind is authoritative inside ps_seq_push and
-            # ps_seq_set, so no emission-site type tracking is needed), the
-            # teardown walk ends exactly that reference, and reads stay
+            # The coherent object slice: the emission retains what a store
+            # keeps and consumes the evaluator's reference after, the
+            # teardown walk ends exactly the container's reference, and reads stay
             # borrowed end to end - sound because zero-init, rebind and
             # scope-exit releases only ever touch construction-provenance
             # slots, never read-fed ones. tuple elements are excluded:
@@ -728,7 +746,7 @@ class MirEmitter:
         hidden: set[int] = set()
         for vid in vids:
             typ = self.slot_type.get(vid)
-            if typ is None or not self._seq_release_flavor(typ):
+            if typ is None or not self._teardown_flavor(typ):
                 continue
             name = self.slot_name.get(vid, "")
             if name.startswith(".ps_seq_"):
@@ -761,6 +779,12 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
                 construction_vids.add(fn.dsts[i])
+            elif fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
+                # A dict display constructs through the runtime constructor
+                # call rather than a dedicated op: `rt:ps_map_new` is the
+                # same always-fresh uniquely-owned producer class.
+                if fn.callees.get(fn.arg1[i]) == "rt:ps_map_new":
+                    construction_vids.add(fn.dsts[i])
 
         copy_srcs: Dict[int, set[int]] = {}
         for dst, src in copies:
@@ -926,7 +950,8 @@ class MirEmitter:
                 if not owners:
                     continue
                 seq_container_op = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
-                if seq_container_op and operand == fn.arg1[i]:
+                map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
+                if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
                     continue
                 escaped.update(owners)
         proven = accepted - escaped
@@ -1281,7 +1306,13 @@ class MirEmitter:
             shell_val = val_tag == MIR_P and self._shell_val_container(a1)
             if shell_val:
                 self._retain_obj_value(val)
-            if key_tag == MIR_S or val_tag == MIR_S:
+            if shell_val:
+                # The object-valued owning put: the overwrite path ends
+                # the container reference of the replaced shell - the
+                # replacement-release half of the removal discipline.
+                self._abi_decl("ps_map_put_owning_obj", "void", ["ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_map_put_owning_obj(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            elif key_tag == MIR_S or val_tag == MIR_S:
                 self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
                 self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
             else:
