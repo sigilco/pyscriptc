@@ -458,6 +458,15 @@ class MirEmitter:
         for slot_vid in self._slot_vids():
             tset(self.reg, slot_vid, self.tmp_reg())
             self.line(f"{self.reg[slot_vid]} = alloca {_mem_llvm(self._slot_tag(slot_vid))}")
+            if self._slot_tag(slot_vid) == MIR_S:
+                # The rc-word discipline (stage 2 of #2337): the first store
+                # must find a null pair so the rebind release is a no-op.
+                len_z = self.tmp_reg()
+                data_z = self.tmp_reg()
+                self.line(f"{len_z} = getelementptr %ps.buf, ptr {self.reg[slot_vid]}, i32 0, i32 0")
+                self.line(f"store i64 0, ptr {len_z}")
+                self.line(f"{data_z} = getelementptr %ps.buf, ptr {self.reg[slot_vid]}, i32 0, i32 1")
+                self.line(f"store ptr null, ptr {data_z}")
         if ret != "void":
             ret_reg = self.tmp_reg()
             self._ret_reg = ret_reg
@@ -634,6 +643,28 @@ class MirEmitter:
         k, which = divmod(bid - 1, 3)
         return f"L{3 * k + which + 1}.{'then' if which == 0 else 'else' if which == 1 else 'merge'}"
 
+    def _emit_scope_exit_decrefs_mir(self) -> None:
+        """The scope-exit rule of the rc-word discipline in the MIR lane:
+        every str name slot decrefs in reverse binding order, the direct
+        path's `_emit_scope_exit_decrefs` mirrored per slot vid. The null
+        pair of a never-assigned binding releases as a no-op."""
+        vids = self._slot_vids()
+        if not vids:
+            return
+        declared = False
+        for vid in reversed(vids):
+            if self._slot_tag(vid) != MIR_S:
+                continue
+            if not declared:
+                self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+                declared = True
+            slot = self.reg[vid]
+            data_ptr = self.tmp_reg()
+            old = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"{old} = load ptr, ptr {data_ptr}")
+            self.line(f"call void @ps_rt_str_release(ptr {old})")
+
     def emit_instr(self, fn: MirFunction, i: int) -> None:
         op = fn.ops[i]
         dst = fn.dsts[i]
@@ -643,6 +674,7 @@ class MirEmitter:
         if op == MIR_RET:
             # A void return reads no operand and renders `ret void`; a
             # value return renders the value's type and the value.
+            self._emit_scope_exit_decrefs_mir()
             if a2 == MIR_VOID:
                 self.line("ret void")
                 return
@@ -685,6 +717,25 @@ class MirEmitter:
                     return
                 if helper == "str_contains" or helper == "str_ncontains":
                     self._emit_str_contains(fn, dst, a1, a2, helper == "str_ncontains")
+                    return
+                if helper == "strconcat":
+                    # The consumption rule of the rc-word discipline: the
+                    # concat borrows both operands, so the references the
+                    # evaluation owned end when the result exists.
+                    needed = self.needed
+                    needed.add(helper)
+                    self.needed = needed
+                    llvm = _tag_llvm(tag)
+                    left = self.operand(fn, a1)
+                    right = self.operand(fn, a2)
+                    reg = self.tmp_reg()
+                    self.line(f"{reg} = call {llvm} @ps.{helper}({llvm} {left}, {llvm} {right})")
+                    self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+                    for operand in (left, right):
+                        optr = self.tmp_reg()
+                        self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
+                        self.line(f"call void @ps_rt_str_release(ptr {optr})")
+                    tset(self.reg, dst, reg)
                     return
                 needed: set[str] = self.needed
                 needed.add(helper)
@@ -760,7 +811,7 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             value_tag: int = self._operand_tag(fn, a3)
-            slot: str = self._stash_cell_tag(value_tag, self.operand(fn, a3))
+            slot: str = self._own_stash_cell_tag(value_tag, self.operand(fn, a3))
             self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             return
         if op == MIR_SEQPUSH:
@@ -768,7 +819,7 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             value_tag = self._operand_tag(fn, a2)
-            slot = self._stash_cell_tag(value_tag, self.operand(fn, a2))
+            slot = self._own_stash_cell_tag(value_tag, self.operand(fn, a2))
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             return
         if op == MIR_MAP_PUT:
@@ -778,7 +829,7 @@ class MirEmitter:
             key_tag = self._operand_tag(fn, a2)
             key_slot = self._stash_cell_tag(key_tag, self.operand(fn, a2))
             val_tag = self._operand_tag(fn, a3)
-            val_slot = self._stash_cell_tag(val_tag, self.operand(fn, a3))
+            val_slot = self._own_stash_cell_tag(val_tag, self.operand(fn, a3))
             self.line(f"call void @ps_map_put(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
             return
         if op == MIR_MAP_GET:
@@ -1655,6 +1706,13 @@ class MirEmitter:
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
+        if tacc(field_type, "kind") == "str":
+            # The object keeps the field past the statement: the store
+            # retains like every owning container store (stage 2 of #2337).
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
 
     def _emit_getattr(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
@@ -1668,6 +1726,12 @@ class MirEmitter:
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
+        if tacc(field_type, "kind") == "str":
+            # The read owns a reference, the same rule as the cell reads.
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:
@@ -1722,9 +1786,16 @@ class MirEmitter:
         len_ptr = self.tmp_reg()
         data_ptr = self.tmp_reg()
         self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
-        self.line(f"store i64 {length}, ptr {len_ptr}")
+        # The rebind rule of the rc-word discipline: the old backing's data
+        # pointer loads before the overwrite, the release fires after the
+        # new pair is in place so a self-aliasing rebind never use-after-frees.
+        old_ptr = self.tmp_reg()
         self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+        self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
+        self.line(f"store i64 {length}, ptr {len_ptr}")
         self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
 
     def _mir_alloca(self, llvm_type: str) -> str:
         """An alloca in the direct path's shape: inline in the entry
@@ -1774,6 +1845,17 @@ class MirEmitter:
         self.line(f"store {llvm} {value}, ptr {slot}")
         return slot
 
+    def _own_stash_cell_tag(self, tag: int, value: str) -> str:
+        """The owning-store twin of `_stash_cell_tag`: a str value the
+        container keeps past the statement is retained, so the reference
+        the store copies carries its own count (stage 2 of #2337)."""
+        if tag == MIR_S:
+            ptr = self.tmp_reg()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+        return self._stash_cell_tag(tag, value)
+
     def _widen_str_slot(self, a1: int) -> str:
         """Read a str name slot: widen the `%ps.buf` cell to `%ps.str`."""
         return self._widen_str_cell(self.reg[a1])
@@ -1811,6 +1893,12 @@ class MirEmitter:
         self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
         final = self.tmp_reg()
         self.line(f"{final} = load %ps.str, ptr {slot_ptr}")
+        # The read owns a reference (stage 2 of #2337): every consumption
+        # release and scope-exit decref counts on the uniformity.
+        final_ptr = self.tmp_reg()
+        self.line(f"{final_ptr} = extractvalue %ps.str {final}, 1")
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {final_ptr})")
         return final
 
     def _emit_str_cmp(self, fn: MirFunction, dst: int, a1: int, a2: int, helper: str) -> None:
