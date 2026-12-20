@@ -233,6 +233,14 @@ int ps_unicode_in_decimal(uint32_t cp) {
     return ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp) != NULL;
 }
 
+/* The decimal value of one code point, or -1 when it carries none: the
+   digit loop of the int literal read consumes Unicode Nd digits where
+   CPython does (divergence 127). */
+int ps_unicode_decimal_cp(uint32_t cp) {
+    const PsUniNum *row = ps_uni_find(ps_uni_decimal, PS_UNI_DECIMAL_N, sizeof(PsUniNum), cp);
+    return row == NULL ? -1 : (int)row->val;
+}
+
 int ps_unicode_in_digit(uint32_t cp) {
     return ps_uni_find(ps_uni_digit, PS_UNI_DIGIT_N, sizeof(PsUniNum), cp) != NULL;
 }

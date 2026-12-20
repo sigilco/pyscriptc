@@ -906,7 +906,7 @@
         "stage": "run",
         "exit": 1,
         "stdout": "",
-        "stderr": "ValueError: invalid literal for int() with base 10: '१२३४५६७८९०1234567890'\n"
+        "stderr": "ValueError: int() literal does not fit in i64\n"
       },
       "status": "divergent"
     },
