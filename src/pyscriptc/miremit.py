@@ -1311,7 +1311,8 @@ class MirEmitter:
                 # the container reference of the replaced shell - the
                 # replacement-release half of the removal discipline.
                 self._abi_decl("ps_map_put_owning_obj", "void", ["ptr", "ptr", "ptr"])
-                self.line(f"call void @ps_map_put_owning_obj(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+                mapval = f"ptr {key_slot}, ptr {val_slot}"
+                self.line(f"call void @ps_map_put_owning_obj(ptr {self.operand(fn, a1)}, {mapval})")
             elif key_tag == MIR_S or val_tag == MIR_S:
                 self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
                 self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
