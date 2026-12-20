@@ -6,6 +6,7 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 */
 
 #include "ps_rt.h"
+#include <unistd.h>
 #include "ps_rc.h"
 #include "ps_case.c"
 
@@ -4688,4 +4689,42 @@ double ps_math_sumprod_f64(PsSeq *p, PsSeq *q) {
         total = ps_tl_fma(pi, qi, total);
     }
     return ps_tl_to_d(total);
+}
+
+/* The emitted-program entry points of the counting pair (stage 2 of #2337):
+   the inline pair in ps_rc.h serves the runtime translation units, while the
+   compiled program needs extern symbols to call. The wrappers keep the
+   emitted reference surface two symbols wide. */
+void ps_rt_str_retain(char *data) {
+    if (data != NULL) {
+        uint64_t *word = (uint64_t *)(data - 8);
+        uint64_t rc = *word;
+        if (!ps_rc_is_immortal(rc)) {
+            uint32_t layout = ps_rc_layout(rc);
+            uint32_t count = ps_rc_count(rc);
+            if ((layout != 1 && layout != 8) || count == 0 || count > 1000000) {
+                (void)write(2, "retain of non-backing memory\n", 29);
+                abort();
+            }
+        }
+    }
+    ps_str_retain(data);
+}
+
+void ps_rt_str_release(char *data) {
+    if (data != NULL) {
+        uint64_t *word = (uint64_t *)(data - 8);
+        uint64_t rc = *word;
+        if (!ps_rc_is_immortal(rc)) {
+            uint32_t layout = ps_rc_layout(rc);
+            uint32_t count = ps_rc_count(rc);
+            /* Debug canary while the escape audit completes: a release of
+               memory that was never backing-shaped reads garbage bits. */
+            if ((layout != 1 && layout != 8) || count == 0 || count > 1000000) {
+                (void)write(2, "release of non-backing memory\n", 29);
+                abort();
+            }
+        }
+    }
+    ps_str_release(data);
 }

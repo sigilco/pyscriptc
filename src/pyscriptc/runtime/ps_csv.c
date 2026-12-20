@@ -29,7 +29,9 @@ static void csv_init(PsCsv *st, char delim) {
 
 static void csv_end_field(PsCsv *st) {
     PsBuf b;
-    ps_grow_finish(&st->field, &b);
+    /* The field escapes into the program as a value the rc-word discipline
+       counts, so the finish answers backing-shaped memory. */
+    ps_grow_finish_str(&st->field, &b);
     ps_grow_init(&st->field);
     ps_seq_push(st->row, &b);
     st->started = 0;
@@ -335,7 +337,7 @@ void ps_csv_dict_writerow(void *handle, PsMap *row) {
         if (!ps_map_has(row, &key)) {
             memset(&val, 0, sizeof val);
             val.len = 0;
-            val.data = ps_alloc(1);
+            val.data = ps_str_backing(1);
             val.data[0] = '\0';
         } else {
             ps_map_get(row, &key, &val);

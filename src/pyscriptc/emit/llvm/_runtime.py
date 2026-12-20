@@ -106,6 +106,10 @@ def _declarations(needed: set[str], wasm: bool = False) -> list[str]:
         # #469 found this on every str concat).
         size = "i32" if wasm else "i64"
         lines.append(f"declare ptr @malloc({size})")
+        # The concat output is a heap object of the rc-word discipline: the
+        # backing allocator writes the count word the retain/release pair
+        # reads, where a bare malloc would leave the word uninitialised.
+        lines.append("declare ptr @ps_str_backing(i64)")
         lines.append("declare void @llvm.memcpy.p0.p0.i64(ptr, ptr, i64, i1)")
     if thas(needed, "dbg"):
         lines.append("declare void @llvm.dbg.value(metadata, metadata, metadata)")
@@ -501,10 +505,10 @@ trap:
         # time, which is what the target receipt for #469 measured.
         if wasm:
             max_len = "2147483647"
-            alloc = "  %n1 = add i64 %n, 1\n  %n1t = trunc i64 %n1 to i32\n  %mem = call ptr @malloc(i32 %n1t)\n"
+            alloc = "  %n1 = add i64 %n, 1\n  %mem = call ptr @ps_str_backing(i64 %n1)\n"
         else:
             max_len = "9223372036854775807"
-            alloc = "  %n1 = add i64 %n, 1\n  %mem = call ptr @malloc(i64 %n1)\n"
+            alloc = "  %n1 = add i64 %n, 1\n  %mem = call ptr @ps_str_backing(i64 %n1)\n"
         chunks.append(
             """define internal %ps.str @ps.strconcat(%ps.str %a, %ps.str %b) {
 entry:

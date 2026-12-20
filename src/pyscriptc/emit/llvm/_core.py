@@ -344,6 +344,12 @@ class CoreMixin(EmitterBase):
         data_ptr = self.tmp()
         self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
         self.line(f"{ptr} = load ptr, ptr {data_ptr}")
+        # The read rule of the rc-word discipline: a value read out of a cell
+        # owns the reference it carries, so the backing increfs here. The
+        # consumption that ends the read's lifetime decrefs again; immortal
+        # constants no-op inside the runtime pair.
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
         first = self.tmp()
         second = self.tmp()
         third = self.tmp()
@@ -491,9 +497,18 @@ class CoreMixin(EmitterBase):
             len_ptr = self.tmp()
             data_ptr = self.tmp()
             self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 0")
-            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
+            # The rebind rule of the rc-word discipline: the value transfers
+            # its ownership into the cell, and the previous backing decrefs
+            # after the new pair is in place. The old pointer must load
+            # before the overwrite; the release runs last so a self-aliasing
+            # rebind (`s = s`) decrements only the reference the read added.
+            old_ptr = self.tmp()
+            self.line(f"{old_ptr} = load ptr, ptr {data_ptr}")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"store ptr {ptr_val}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_ptr})")
             return
         self.line(f"store {_llvm_type(typ)} {value}, ptr {ptr}")
 

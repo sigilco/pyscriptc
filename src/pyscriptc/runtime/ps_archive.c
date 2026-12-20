@@ -153,7 +153,7 @@ static unsigned char *ps_archive_slurp(const char *path, int64_t *size_out) {
         fclose(file);
         ps_archive_fail("the archive file could not be read");
     }
-    data = malloc((size_t)(size) + 1);
+    data = ps_str_backing((int64_t)size + 1);
     if (data == NULL) {
         abort();
     }

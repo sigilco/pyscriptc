@@ -137,7 +137,7 @@ void ps_argparse_new(PsArgParser *out) {
 void ps_argparse_add(PsArgParser *parser, int64_t sn, const char *spec) {
     PsBuf row;
     row.len = sn;
-    row.data = ps_alloc(sn + 1);
+    row.data = ps_str_backing(sn + 1);
     memcpy(row.data, spec, (size_t)sn + 1);
     ps_seq_push(parser->specs, &row);
 }
@@ -212,7 +212,9 @@ static int64_t ps_arg_kind(PsSeq *kinds, int64_t slot) {
 static void ps_arg_set_str(void *out, int64_t offset, const char *value) {
     PsBuf *slot = (PsBuf *)((char *)out + offset);
     slot->len = (int64_t)strlen(value);
-    slot->data = ps_alloc(slot->len + 1);
+    /* The slot escapes into the program as a value the rc-word discipline
+       counts, so the copy is backing-shaped from birth. */
+    slot->data = ps_str_backing(slot->len + 1);
     memcpy(slot->data, value, (size_t)slot->len + 1);
 }
 

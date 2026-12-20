@@ -158,6 +158,17 @@ class FuncsMixin(EmitterBase):
                 if self._type_flags(local_type) & (_ir.F_TMARK_ISLAND | _ir.F_TMARK_HANDLE):
                     self.line(f"store ptr null, ptr {ptr}")
                 # boxed:end
+                if self._type_kind(local_type) in {"str", "bytes"}:
+                    # The rc-word discipline (stage 2 of #2337) decrefs the
+                    # previous backing on rebind; the first store must find a
+                    # null pair so the release is a no-op rather than a free
+                    # of uninitialised memory.
+                    len_z = self.tmp()
+                    data_z = self.tmp()
+                    self.line(f"{len_z} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 0")
+                    self.line(f"store i64 0, ptr {len_z}")
+                    self.line(f"{data_z} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
+                    self.line(f"store ptr null, ptr {data_z}")
             tset(self.slots, local_name, (ptr, local_type))
             self.slot_order.append(local_name)
             tset(self.slot_types, local_name, local_type)
@@ -570,6 +581,28 @@ class FuncsMixin(EmitterBase):
             self.emit_stmt(stmt_dict)
             self.span = saved
 
+    def _emit_scope_exit_decrefs(self) -> None:
+        """The scope-exit rule of the rc-word discipline: every owned str or
+        bytes binding decrefs in reverse binding order. Boxed and env slots
+        are excluded: their ownership lives in the closure environment, which
+        stage 3 counts. The release of a null pair is a no-op, so bindings
+        never assigned cost nothing."""
+        if not self.slot_order:
+            return
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        for name in reversed(self.slot_order):
+            slot = self.slots.get(name)
+            if slot is None:
+                continue
+            ptr, typ = slot
+            if self._type_kind(typ) not in {"str", "bytes"} or not ptr:
+                continue
+            data_ptr = self.tmp()
+            old = self.tmp()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {ptr}, i32 0, i32 1")
+            self.line(f"{old} = load ptr, ptr {data_ptr}")
+            self.line(f"call void @ps_rt_str_release(ptr {old})")
+
     def _emit_return(self, stmt: dict[str, Any]) -> None:
         node: Any = dict_to_node(stmt)
         expr_node: Any = node.value
@@ -607,9 +640,13 @@ class FuncsMixin(EmitterBase):
                 self.emit_expr(dict_to_dict(expr_node))
             if self.terminated:
                 return
+            self._emit_scope_exit_decrefs()
             self.line("ret void")
         else:
             value = self.emit_expr(dict_to_dict(expr_node))
+            if self.terminated:
+                return
+            self._emit_scope_exit_decrefs()
             self.line(f"ret {_llvm_type(expr_type)} {value}")
         self.terminated = True
 

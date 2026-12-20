@@ -447,6 +447,8 @@ report must not quote it a second time. */
 #define PS_EXC_FLAG_EXIT_MSG 4
 
 extern char ps_empty_byte;
+void ps_rt_str_retain(char *data);
+void ps_rt_str_release(char *data);
 
 __attribute__((noreturn)) void ps_raise_cstr(int32_t code, const char *msg);
 PsExc *ps_exc_make_cstr(int32_t code, const char *msg);

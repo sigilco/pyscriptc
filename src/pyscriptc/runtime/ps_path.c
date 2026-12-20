@@ -666,7 +666,7 @@ static void ps_walk_dir(const char *path, PsSeq *rows, int64_t size) {
         abort();
     }
     row.path.len = (int64_t)n;
-    row.path.data = malloc(n + 1);
+    row.path.data = ps_str_backing(n + 1);
     if (row.path.data == NULL) {
         abort();
     }

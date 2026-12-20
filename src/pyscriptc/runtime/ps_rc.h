@@ -53,17 +53,6 @@ static inline uint64_t ps_rc_new(unsigned layout) {
 #include <stdlib.h>
 
 
-/* The stage-1 release: memory backing a string value is a heap object
-   whose refcount word sits at data - 8, so the system free must be given
-   the object base, never the data pointer. Stage 2 turns this into the
-   decrement-and-maybe-free; every backing free in the runtime routes
-   through here so the ARC pass is a one-function change. */
-static inline void ps_str_release(char *data) {
-    if (data != NULL) {
-        ps_free(data - 8);
-    }
-}
-
 static inline uint64_t ps_rc_immortal(unsigned layout) {
     return PS_RC_IMMORTAL | ((uint64_t)layout << 32);
 }
@@ -78,10 +67,58 @@ static inline unsigned ps_rc_layout(uint64_t rc) {
     return (unsigned)((rc >> 32) & 0x3FFFFFFFu);
 }
 
+
 /* The immortal test the incref/decref fast paths lead with: one bit
  * test, no atomic for the constants a program holds most. */
 static inline int ps_rc_is_immortal(uint64_t rc) {
     return (rc & PS_RC_PROGRAM) != 0;
 }
+
+/* The retain/release pair (stage 2 of #2337): memory backing a string
+   value is a heap object whose refcount word sits at data - 8. Retain
+   increments, release decrements and frees at zero. Both lead with the
+   immortal test: compile-time constants carry the program-lifetime bit
+   and the all-ones count, so a pair on one is a no-op costing one bit
+   test each — constants are free to share exactly as the design says.
+
+   Stage-2a discipline: every object is born count-1 and insertion has
+   not begun, so the first release of any backing still drops the count
+   to zero and frees — byte-identical behavior to stage 1. The counting
+   is correct for the owner-thread traffic the first insertion shapes
+   produce; the biased-rc shared-count machinery (the design's section
+   on threading) lands before any shape can share backing across
+   threads, which the str-first insertion order does not produce. */
+static inline void ps_str_retain(char *data) {
+    if (data == NULL) {
+        return;
+    }
+    uint64_t *word = (uint64_t *)(data - 8);
+    uint64_t rc = *word;
+    if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    *word = rc + 1;
+}
+
+static inline void ps_str_release(char *data) {
+    if (data == NULL) {
+        return;
+    }
+    uint64_t *word = (uint64_t *)(data - 8);
+    uint64_t rc = *word;
+    if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    uint32_t count = ps_rc_count(rc);
+    if (count <= 1) {
+        /* count 1 is the last reference: the object dies here. count 0
+           is a double-release — the allocator's tripwires catch the
+           shape downstream either way, since the memory is already gone. */
+        ps_free(data - 8);
+        return;
+    }
+    *word = rc - 1;
+}
+
 
 #endif

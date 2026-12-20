@@ -30,7 +30,7 @@ void ps_argv_init(int32_t argc, char **argv) {
                 snprintf(ps_argv_what, sizeof ps_argv_what, "sys.argv[%d]", (int)i);
             }
         }
-        b.data = ps_alloc(b.len + 1);
+        b.data = ps_str_backing(b.len + 1);
         memcpy(b.data, argv[i], (size_t)b.len + 1);
         ps_seq_push(seq, &b);
     }
