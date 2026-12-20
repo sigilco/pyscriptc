@@ -94,7 +94,7 @@ Attach `pyscriptc logs` output or a `--debug-dir` dump, the `PSxxxx` fence codes
 
 ## Surface governance
 
-The support contract — what is tier-1, what is experimental, what is parked — lives in [SUPPORT-TIERS.md](../../SUPPORT-TIERS.md) at the repository root. Two rules from it shape every PR:
+The support contract — what is tier-1, what is experimental, what is parked — lives in `SUPPORT-TIERS.md` at the repository root. Two rules from it shape every PR:
 
 **Island-first.** The default answer to any new compatibility surface is island routing. A native implementation PR requires a receipt-criticality justification in its issue: which user-facing receipt, benchmark, or workload fails if the feature stays on the island. The island is the surface-control mechanism — every feature absorbed into island execution is surface never maintained natively — and the rows-as-data program is the second lever: generated data beats handwritten surface because it is regenerated, not maintained.
 
