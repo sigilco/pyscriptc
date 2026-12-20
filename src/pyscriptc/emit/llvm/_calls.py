@@ -300,7 +300,7 @@ class CallsMixin(EmitterBase):
                 stash_args: list[dict[str, Any]] = _node_args(expr)
                 stash_arg: dict[str, Any] = stash_args[2]
                 stash_typ: dict[str, Any] = _arg_type(stash_arg)
-                slot = self._stash_cell(stash_typ, values[2])
+                slot = self._own_stash_cell(stash_typ, values[2])
                 self._abi_decl("ps_queue_put", "void", ["ptr", "i64", "ptr"])
                 self._call_void("ps_queue_put", [f"ptr {values[0]}", f"i64 {values[1]}", f"ptr {slot}"])
                 return ""
@@ -315,7 +315,7 @@ class CallsMixin(EmitterBase):
                 aq_args: list[dict[str, Any]] = _node_args(expr)
                 aq_arg: dict[str, Any] = aq_args[1]
                 aq_typ: dict[str, Any] = _arg_type(aq_arg)
-                slot = self._stash_cell(aq_typ, values[1])
+                slot = self._own_stash_cell(aq_typ, values[1])
                 self._abi_decl("ps_aqueue_put", "i64", ["ptr", "ptr"])
                 return self._call_ret("i64", "ps_aqueue_put", [f"ptr {values[0]}", f"ptr {slot}"])
             if symbol == "ps_aqueue_taken":

@@ -299,6 +299,18 @@ class CoreMixin(EmitterBase):
         self.line(f"store ptr {ptr}, ptr {data_ptr}")
         return slot
 
+    def _own_stash_cell(self, typ: dict[str, Any], value: str) -> str:
+        """The owning-store twin of `_stash_cell`: a str or bytes value a
+        container (or queue, or record slot) keeps past the statement is
+        retained, so the reference the store copies carries its own count.
+        Lookups and deletes borrow and keep the plain stash."""
+        if dict_to_type(typ).kind in {"str", "bytes"}:
+            ptr = self.tmp()
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+        return self._stash_cell(typ, value)
+
     def _widen_cell(self, typ: dict[str, Any], slot: str, proven: dict[str, Any] | None = None) -> str:
         """Load a value out of a runtime-visible cell: a str widens from the
         16-byte %ps.buf prefix, and `ps_str_counts` refills the count and

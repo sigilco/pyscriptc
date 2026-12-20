@@ -475,7 +475,7 @@ class ExprsMixin(EmitterBase):
         values = [self.emit_expr(dict_to_dict(item)) for item in node.elems or []]
         reg = self._call_ret("ptr", "ps_seq_new", [f"i64 {_elem_size(elem)}", f"i64 {len(values)}"])
         for index, value in enumerate(values):
-            slot = self._stash_cell(elem, value)
+            slot = self._own_stash_cell(elem, value)
             self.line(f"call void @ps_seq_set(ptr {reg}, i64 {index}, ptr {slot})")
         return reg
 
@@ -502,7 +502,7 @@ class ExprsMixin(EmitterBase):
         )
         for key_v, val_v in stored:
             key = self._stash_map_key(key_t, key_v)
-            value = self._stash_cell(val_t, val_v)
+            value = self._own_stash_cell(val_t, val_v)
             self.line(f"call void @ps_map_put(ptr {reg}, ptr {key}, ptr {value})")
         return reg
 
