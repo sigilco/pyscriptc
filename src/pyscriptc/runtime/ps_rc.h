@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* pyscriptc runtime — the refcount word (stage 1 of #2337).
+/* pyscriptc runtime - the refcount word (stage 1 of #2337).
  *
  * The contract of docs/superpowers/plans/arc-port-design.md section 1:
  * the first word of every heap object carries the count in bits 0-31,
  * the layout id in bits 32-61, the frozen bit at 62 and the program-
- * lifetime bit at 63. The count never reaches 2^32 — the immortal count
- * is all-ones — so count reads go through the masked accessor and never
+ * lifetime bit at 63. The count never reaches 2^32 - the immortal count
+ * is all-ones - so count reads go through the masked accessor and never
  * test the raw word.
  *
  * Stage-1 discipline: constructors write the word; nothing decrements

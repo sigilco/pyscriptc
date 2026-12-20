@@ -113,7 +113,9 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
     }
     if (scan < j->n && j->p[scan] == '"') {
         int64_t len = scan - j->i;
-        char *copy = ps_alloc(len + 1);
+        /* The copy escapes as the parsed string value: backing-object
+           memory, since the consumers release it through ps_str_release. */
+        char *copy = ps_str_backing(len);
         if (len > 0) {
             memcpy(copy, j->p + j->i, (size_t)len);
         }
@@ -133,7 +135,7 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
         if (c == '\\') {
             int64_t bs = j->i - 1;
             if (j->i >= j->n) {
-                ps_str_release(g.data);
+                free(g.data);
                 ps_json_fail_at(j, "Unterminated string starting at", quote);
             }
             char e = j->p[j->i++];
@@ -153,12 +155,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                 int cp = 0;
                 for (int k = 0; k < 4; k++) {
                     if (j->i >= j->n) {
-                        ps_str_release(g.data);
+                        free(g.data);
                         ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     int d = ps_hex_digit(j->p[j->i++]);
                     if (d < 0) {
-                        ps_str_release(g.data);
+                        free(g.data);
                         ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     cp = (cp << 4) | d;
@@ -172,12 +174,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     int lo = 0;
                     for (int k = 0; k < 4; k++) {
                         if (j->i >= j->n) {
-                            ps_str_release(g.data);
+                            free(g.data);
                             ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         int d = ps_hex_digit(j->p[j->i++]);
                         if (d < 0) {
-                            ps_str_release(g.data);
+                            free(g.data);
                             ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         lo = (lo << 4) | d;
@@ -185,11 +187,11 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     if (lo >= 0xDC00 && lo <= 0xDFFF) {
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                     } else {
-                        ps_str_release(g.data);
+                        free(g.data);
                         ps_json_fail("lone surrogate in JSON string");
                     }
                 } else if (cp >= 0xD800 && cp <= 0xDFFF) {
-                    ps_str_release(g.data);
+                    free(g.data);
                     ps_json_fail("lone surrogate in JSON string");
                 }
                 /* The code point goes out as the UTF-8 the str model
@@ -210,13 +212,13 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     ps_grow_byte(&g, (unsigned char)(0x80 | (cp & 0x3F)));
                 }
             } else {
-                ps_str_release(g.data);
+                free(g.data);
                 ps_json_fail_at(j, "Invalid \\escape", bs);
             }
             continue;
         }
         if (c < 0x20) {
-            ps_str_release(g.data);
+            free(g.data);
             ps_json_fail_at(j, "Invalid control character at", j->i - 1);
         }
         /* Raw UTF-8 reads as the bytes it already is: the str model stores
@@ -226,7 +228,7 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
            re-read). */
         ps_grow_byte(&g, c);
     }
-    ps_str_release(g.data);
+    free(g.data);
     ps_json_fail_at(j, "Unterminated string starting at", quote);
 }
 

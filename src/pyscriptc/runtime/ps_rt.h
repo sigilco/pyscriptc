@@ -592,8 +592,8 @@ void ps_grow_add(PsGrow *g, const char *p, int64_t n);
 void ps_grow_byte(PsGrow *g, unsigned char c);
 void ps_grow_finish(PsGrow *g, PsBuf *out);
 /* The escaping-string variant of the finish: the bytes become backing-
-   object memory (the refcount word at data - 8). Transient uses — memory
-   a free() ever reaches — keep ps_grow_finish, whose bytes stay plain
+   object memory (the refcount word at data - 8). Transient uses - memory
+   a free() ever reaches - keep ps_grow_finish, whose bytes stay plain
    system memory the system free accepts. */
 void ps_grow_finish_str(PsGrow *g, PsBuf *out);
 /* The backing-object allocation primitive: n zero-terminated bytes of

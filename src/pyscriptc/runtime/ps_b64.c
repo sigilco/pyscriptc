@@ -122,7 +122,10 @@ static void ps_b64_decode(int64_t n, const char *p, int url, PsBuf *out) {
         ps_raise_cstr(PS_VALUE, "incorrect base64 padding");
     }
     int64_t total = m == 0 ? 0 : (m / 4) * 3 - pad;
-    char *q = malloc((size_t)(total) + 1);
+    /* The decoded bytes escape as the output buffer, so the allocation is
+       string backing from birth, paired with ps_str_release at the
+       consumers — the jwt module releases it that way. */
+    char *q = ps_str_backing(total);
     if (q == NULL) {
         free(filtered);
         abort();
@@ -135,17 +138,17 @@ static void ps_b64_decode(int64_t n, const char *p, int url, PsBuf *out) {
         int v3 = 0;
         if (!ps_b64_val((unsigned char)filtered[i], &v0) || !ps_b64_val((unsigned char)filtered[i + 1], &v1)) {
             free(filtered);
-            free(q);
+            ps_str_release(q);
             ps_raise_cstr(PS_VALUE, "incorrect base64 padding");
         }
         if (filtered[i + 2] != '=' && !ps_b64_val((unsigned char)filtered[i + 2], &v2)) {
             free(filtered);
-            free(q);
+            ps_str_release(q);
             ps_raise_cstr(PS_VALUE, "incorrect base64 padding");
         }
         if (filtered[i + 3] != '=' && !ps_b64_val((unsigned char)filtered[i + 3], &v3)) {
             free(filtered);
-            free(q);
+            ps_str_release(q);
             ps_raise_cstr(PS_VALUE, "incorrect base64 padding");
         }
         unsigned int v = ((unsigned int)v0 << 18) | ((unsigned int)v1 << 12) | ((unsigned int)v2 << 6) | (unsigned int)v3;

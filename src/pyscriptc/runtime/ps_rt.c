@@ -2210,7 +2210,7 @@ void ps_grow_finish(PsGrow *g, PsBuf *out) {
 void ps_grow_finish_str(PsGrow *g, PsBuf *out) {
     /* The escaping-string variant: the finished bytes become backing-
        object memory. Stage 1 copies rather than rewrapping the grow
-       buffer in place — the headroom-preserving version is the follow-up
+       buffer in place - the headroom-preserving version is the follow-up
        the stage gate measures; the word is written, never read, so the
        copy is the only behavioral difference and it is invisible. */
     ps_buf_copy(out, g->data == NULL ? "" : g->data, g->len);

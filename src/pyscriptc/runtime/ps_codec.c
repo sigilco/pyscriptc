@@ -199,7 +199,7 @@ void ps_codec_decode(int64_t n, const char *p, int enc, int err, PsBuf *out) {
                         why
                     );
                 }
-                ps_str_release(g.data);
+                free(g.data);
                 ps_raise_cstr(PS_UNICODEDECODE, msg);
             }
         }

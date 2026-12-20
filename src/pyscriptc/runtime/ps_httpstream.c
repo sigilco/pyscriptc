@@ -287,7 +287,10 @@ void *ps_httpstream_wrap(
     rec->headers_ready = 1;
     pthread_mutex_lock(&rec->lock);
     if (headers_len > 0) {
-        rec->hblock = ps_str_backing((int64_t)(headers_len));
+        rec->hblock = malloc((size_t)headers_len + 1);
+        if (rec->hblock == NULL) {
+            abort();
+        }
         memcpy(rec->hblock, headers_ptr, (size_t)headers_len);
         rec->hlen = (size_t)headers_len;
         rec->hcap = (size_t)headers_len + 1;
@@ -312,7 +315,10 @@ void *ps_httpstream_open(int64_t ulen, const char *url, int64_t mlen, const char
         free(rec);
         ps_raise_cstr(PS_OSERROR, "HTTP request failed: curl_easy_init returned NULL");
     }
-    rec->urlz = ps_str_backing((int64_t)(ulen));
+    rec->urlz = malloc((size_t)ulen + 1);
+    if (rec->urlz == NULL) {
+        abort();
+    }
     memcpy(rec->urlz, url, (size_t)ulen);
     rec->urlz[ulen] = '\0';
     curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_URL, rec->urlz);
@@ -325,7 +331,10 @@ void *ps_httpstream_open(int64_t ulen, const char *url, int64_t mlen, const char
         curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_POSTFIELDSIZE_LARGE, (long long)blen);
     }
     if (mlen > 0 && !(mlen == 3 && memcmp(method, "GET", 3) == 0) && !(is_post && mlen == 4 && memcmp(method, "POST", 4) == 0)) {
-        rec->methodz = ps_str_backing((int64_t)(mlen));
+        rec->methodz = malloc((size_t)mlen + 1);
+        if (rec->methodz == NULL) {
+            abort();
+        }
         memcpy(rec->methodz, method, (size_t)mlen);
         rec->methodz[mlen] = '\0';
         curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_CUSTOMREQUEST, rec->methodz);

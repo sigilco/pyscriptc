@@ -97,7 +97,7 @@ static void ps_unquote(int64_t n, const char *p, int plus, PsBuf *out) {
             if (hi >= 0 && lo >= 0) {
                 unsigned char decoded = (unsigned char)((hi << 4) | lo);
                 if (decoded > 127) {
-                    ps_str_release(g.data);
+                    free(g.data);
                     ps_raise_cstr(PS_VALUE, "non-ASCII URL escape is not lowered");
                 }
                 ps_grow_byte(&g, decoded);
@@ -106,7 +106,7 @@ static void ps_unquote(int64_t n, const char *p, int plus, PsBuf *out) {
             }
         }
         if (c > 127) {
-            ps_str_release(g.data);
+            free(g.data);
             ps_raise_cstr(PS_VALUE, "non-ASCII URL text is not lowered");
         }
         ps_grow_byte(&g, c);
