@@ -19,9 +19,16 @@ typedef struct ffi_sqlite_db {
     sqlite3 *db; /* NULL once closed */
 } ffi_sqlite_db;
 
-/* The PsBuf payload of a str slot (ps_rt.h: byte length, data). */
+/* The PsBuf payload of a str slot (ps_rt.h: byte length, data). The
+   marshalling buffer is the adapter's own, never the runtime's: plain
+   malloc/free pairs. Memory from the runtime's ps_alloc must be released
+   with ps_free, never the system free — the small-object allocator hands
+   out window memory the system free cannot accept. */
 static char *cstr_of(const PsBuf *b) {
-    char *s = (char *)ps_alloc(b->len + 1);
+    char *s = (char *)malloc((size_t)b->len + 1);
+    if (s == NULL) {
+        abort();
+    }
     memcpy(s, b->data, (size_t)b->len);
     s[b->len] = 0;
     return s;
