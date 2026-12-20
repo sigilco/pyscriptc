@@ -2239,9 +2239,16 @@ void ps_map_del_owning(PsMap *m, void *key) {
     if (m->val_size == (int64_t)sizeof(PsBuf)) {
         old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)at * (size_t)m->val_size))->data;
     }
+    void *old_obj = NULL;
+    if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+        old_obj = *(void **)((char *)m->vals + (size_t)at * (size_t)m->val_size);
+    }
     (void)ps_map_delete(m, key);
     ps_rt_str_release(old_key);
     ps_rt_str_release(old_val);
+    if (old_obj != NULL) {
+        ps_obj_release(old_obj);
+    }
 }
 
 /* Drop every key: the probe table is emptied and the dense rows are
