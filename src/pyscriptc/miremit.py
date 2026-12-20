@@ -657,21 +657,29 @@ class MirEmitter:
                     slot_sources[src] = owners
                 owners.add(dst)
 
-        def classes(vid: int, depth: int = 0) -> set[int]:
-            if depth > 32:
-                return set()
+        def classes(vid: int) -> set[int]:
+            # Reachability over the copy/store graph, iterative: the
+            # recursion branched at every level, so cyclic SSA shapes blew
+            # up exponentially despite the depth cap.
             out: set[int] = set()
-            if vid in self.slot_vid_set:
-                out.add(vid)
-            src = copy_src.get(vid)
-            if src is not None:
-                out.update(classes(src, depth + 1))
-            # The pointer lanes keep the producer's SSA value alive after it
-            # stores into a slot (`xs = []; return xs` can return the newseq
-            # register itself). That register names the same object as the
-            # slot, so escape analysis must follow the store backwards too.
-            for slot in slot_sources.get(vid, set()):
-                out.update(classes(slot, depth + 1))
+            seen: set[int] = set()
+            stack = [vid]
+            while stack:
+                cur = stack.pop()
+                if cur in seen:
+                    continue
+                seen.add(cur)
+                if cur in self.slot_vid_set:
+                    out.add(cur)
+                src = copy_src.get(cur)
+                if src is not None:
+                    stack.append(src)
+                # The pointer lanes keep the producer's SSA value alive after
+                # it stores into a slot (`xs = []; return xs` can return the
+                # newseq register itself). That register names the same
+                # object as the slot, so escape analysis must follow the
+                # store backwards too.
+                stack.extend(slot_sources.get(cur, set()))
             return out
 
         aliases: Dict[int, set[int]] = {vid: set() for vid in strseqs}
