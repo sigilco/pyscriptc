@@ -721,9 +721,11 @@ class MirEmitter:
                 stack.extend(slot_sources.get(cur, set()))
             return False
 
-        for owner in set(accepted):
-            if reaches_param(owner):
-                accepted.discard(owner)
+        keep: set[int] = set()
+        for owner in accepted:
+            if not reaches_param(owner):
+                keep.add(owner)
+        accepted = keep
         if not accepted:
             return set(), set()
         escaped: set[int] = set()
