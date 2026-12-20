@@ -119,6 +119,9 @@ static PsSeq *ps_sorted(PsSeq *src, int (*cmp)(const void *, const void *)) {
     PsSeq *out = ps_seq_new(src->elem, src->len);
     if (src->len > 0) {
         memcpy(out->data, src->data, (size_t)src->len * (size_t)src->elem);
+        for (int64_t i = 0; i < out->len; i++) {
+            ps_seq_cell_retain(out, (char *)out->data + (size_t)i * (size_t)out->elem);
+        }
         qsort(out->data, (size_t)src->len, (size_t)src->elem, cmp);
     }
     return out;

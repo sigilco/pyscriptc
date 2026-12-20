@@ -726,12 +726,13 @@ class MirEmitter:
                     continue
                 escaped.update(owners)
         proven = accepted - escaped
-        counted_hidden: set[int] = set()
-        for vid in hidden:
-            owners = {owner for owner in strseqs if vid in aliases[owner]}
-            if owners and owners <= proven:
-                counted_hidden.add(vid)
-        return proven, counted_hidden
+        # Hidden iteration aliases are counted whether or not their source
+        # qualifies for teardown. On an escaping source the retain/release
+        # pair is balanced and harmless; on a proven source it is what keeps
+        # the loop's original sequence alive across a rebind. Control-flow
+        # merges can give one alias several possible owners, and counting
+        # must not depend on proving that set small.
+        return proven, set(hidden)
 
     def _slot_tag(self, vid: int) -> int:
         """The MIR tag of a name slot's alloca.
@@ -1022,9 +1023,14 @@ class MirEmitter:
             value_tag: int = self._operand_tag(fn, a3)
             value = self.operand(fn, a3)
             slot: str = self._own_stash_cell_tag(value_tag, value)
-            self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             if value_tag == MIR_S:
+                self._abi_decl("ps_seq_set_str", "void", ["ptr", "i64", "ptr"])
+                container = self.operand(fn, a1)
+                index = self.operand(fn, a2)
+                self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
+            else:
+                self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             return
         if op == MIR_SEQPUSH:
             needed = self.needed
@@ -1047,7 +1053,11 @@ class MirEmitter:
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
-            self.line(f"call void @ps_map_put(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            if key_tag == MIR_S or val_tag == MIR_S:
+                self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
+            else:
+                self.line(f"call void @ps_map_put(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
             if key_tag == MIR_S:
                 self._release_str_value(key)
             if val_tag == MIR_S:
@@ -1543,12 +1553,15 @@ class MirEmitter:
             abi_params.append("ptr")
             self._abi_decl(symbol, "void", abi_params)
             tset(self.reg, dst, self._buf_out(symbol, rendered))
-            return
-        ret = "i64" if tag == MIR_W else "double"
-        self._abi_decl(symbol, ret, types)
-        reg = self.tmp_reg()
-        self.line(f"{reg} = call {ret} @{symbol}({', '.join(rendered)})")
-        tset(self.reg, dst, reg)
+        else:
+            ret = "i64" if tag == MIR_W else "double"
+            self._abi_decl(symbol, ret, types)
+            reg = self.tmp_reg()
+            self.line(f"{reg} = call {ret} @{symbol}({', '.join(rendered)})")
+            tset(self.reg, dst, reg)
+        for arg_i in args_i:
+            if self._operand_tag(fn, arg_i) == MIR_S:
+                self._release_str_value(self.operand(fn, arg_i))
 
     def _emit_strget(self, fn: MirFunction, dst: int, args_i: list[int]) -> None:
         """A str subscript: the direct `emit_subscript` str arm.
@@ -1706,6 +1719,13 @@ class MirEmitter:
                 parts.append(f"i64 {value}")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
+        if symbol in {"ps_map_del", "ps_map_del_owning"}:
+            key_slot = self._stash_cell_tag(tags[1], values[1])
+            self._abi_decl(symbol, "void", ["ptr", "ptr"])
+            self.line(f"call void @{symbol}(ptr {values[0]}, ptr {key_slot})")
+            if tags[1] == MIR_S:
+                self._release_str_value(values[1])
+            return
         if symbol == "ps_map_new":
             # ps_map_new's first word is the i32 key-kind selector; the
             # remaining three stay i64.
@@ -1714,18 +1734,20 @@ class MirEmitter:
             rendered = ", ".join(parts)
         if tag == MIR_VOID:
             self.line(f"call void @{symbol}({rendered})")
-            return
-        if tag == MIR_B:
+        elif tag == MIR_B:
             raw: str = self.tmp_reg()
             self.line(f"{raw} = call i32 @{symbol}({rendered})")
             reg: str = self.tmp_reg()
             self.line(f"{reg} = icmp ne i32 {raw}, 0")
             tset(self.reg, dst, reg)
-            return
-        llvm: str = _tag_llvm(tag)
-        reg2: str = self.tmp_reg()
-        self.line(f"{reg2} = call {llvm} @{symbol}({rendered})")
-        tset(self.reg, dst, reg2)
+        else:
+            llvm: str = _tag_llvm(tag)
+            reg2: str = self.tmp_reg()
+            self.line(f"{reg2} = call {llvm} @{symbol}({rendered})")
+            tset(self.reg, dst, reg2)
+        for position in range(len(args_i)):
+            if tags[position] == MIR_S:
+                self._release_str_value(values[position])
 
     def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.

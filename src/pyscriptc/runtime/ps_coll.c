@@ -70,7 +70,11 @@ PsDeque *ps_deque_from(int64_t elem, PsSeq *src) {
         if (d->len == d->cap) {
             ps_grow(d);
         }
-        memcpy(ps_at(d, d->len), (char *)src->data + (size_t)i * (size_t)elem, (size_t)elem);
+        char *cell = ps_at(d, d->len);
+        memcpy(cell, (char *)src->data + (size_t)i * (size_t)elem, (size_t)elem);
+        if (elem == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
         d->len += 1;
     }
     return d;
@@ -141,7 +145,10 @@ void ps_counter_add(PsMap *m, void *key) {
         ps_map_get(m, key, &n);
     }
     n += 1;
-    ps_map_put(m, key, &n);
+    if (m->key_size == (int64_t)sizeof(PsBuf)) {
+        ps_rt_str_retain((char *)((PsBuf *)key)->data);
+    }
+    ps_map_put_owning(m, key, &n);
 }
 
 PsMap *ps_counter_from_buf(int64_t len, const char *p) {
@@ -150,8 +157,13 @@ PsMap *ps_counter_from_buf(int64_t len, const char *p) {
     int64_t i;
     key.len = 1;
     for (i = 0; i < len; i++) {
-        key.data = (char *)p + i;
+        /* A character of the input string is only a view into someone
+           else's backing. Counter keys are owning map keys, so each one
+           crosses the boundary as its own backing object. */
+        key.data = ps_str_backing(1);
+        key.data[0] = p[i];
         ps_counter_add(m, &key);
+        ps_rt_str_release(key.data);
     }
     return m;
 }
@@ -180,7 +192,10 @@ void ps_counter_update(PsMap *dst, PsMap *src) {
             ps_map_get(dst, cell, &cur);
             n += cur;
         }
-        ps_map_put(dst, cell, &n);
+        if (dst->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
+        ps_map_put_owning(dst, cell, &n);
     }
 }
 

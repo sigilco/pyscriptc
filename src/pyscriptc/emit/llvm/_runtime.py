@@ -137,6 +137,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare i64 @ps_seq_len(ptr)",
                 "declare void @ps_seq_get(ptr, i64, ptr)",
                 "declare void @ps_seq_set(ptr, i64, ptr)",
+                "declare void @ps_seq_set_str(ptr, i64, ptr)",
                 "declare i32 @ps_seq_has_i64(ptr, i64)",
                 "declare i32 @ps_seq_has_f64(ptr, double)",
                 "declare i32 @ps_seq_has_buf(ptr, i64, ptr)",
@@ -148,6 +149,7 @@ def _runtime_declarations(needed: set[str]) -> list[str]:
                 "declare ptr @ps_map_new(i32, i64, i64, i64)",
                 "declare i64 @ps_map_len(ptr)",
                 "declare void @ps_map_put(ptr, ptr, ptr)",
+                "declare void @ps_map_put_owning(ptr, ptr, ptr)",
                 "declare void @ps_map_get(ptr, ptr, ptr)",
                 "declare i32 @ps_map_has(ptr, ptr)",
                 # The tuple dict key (issue #1368): the record's builder

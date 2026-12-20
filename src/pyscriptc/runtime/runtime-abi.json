@@ -377,6 +377,180 @@
       },
       "notes": "pipe capture finishes backing-shaped (escaping variant); binary-mode output escapes as bytes backing unchanged"
     },
+    "ps_dict_items": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "voff": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "csize": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "materializes item tuples; str/bytes key and value references are retained for the tuple owners even though tuple-object destruction is stage 3"
+    },
+    "ps_dict_keys": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "materializes keys; str/bytes members are retained because the result sequence carries container-owned references"
+    },
+    "ps_dict_values": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "materializes values; str/bytes members are retained because the result sequence carries container-owned references"
+    },
+    "ps_map_clear": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "ends every live str/bytes key/value reference owned by the map, then empties the rows"
+    },
+    "ps_map_del_owning": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "key": {
+          "type": "key-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the lookup key is borrowed; the removed row's owned str/bytes key/value references end"
+    },
+    "ps_map_put_owning": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "key": {
+          "type": "key-cell",
+          "ownership": "plain"
+        },
+        "val": {
+          "type": "value-cell",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the caller acquires str/bytes references before the call; insertion stores them, replacement ends the old value and the speculative incoming key"
+    },
+    "ps_map_update": {
+      "params": {
+        "dst": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "src": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies through the owning put: str/bytes key/value references are acquired for dst independent of src"
+    },
+    "ps_seq_del_str": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "index": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "removes one str/bytes element and ends the container-owned reference of the dropped cell; the sequence itself remains owned by the caller"
+    },
+    "ps_seq_remove_buf": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "p": {
+          "type": "bytes",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the needle is borrowed for equality; the removed container member's owned reference ends"
+    },
+    "ps_seq_set_str": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "index": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "src": {
+          "type": "PsBuf*",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies an already container-owned incoming reference into the cell and ends the replaced cell reference after the copy, so self-replacement is safe"
+    },
     "ps_seq_release_strs": {
       "params": {
         "seq": {
@@ -419,6 +593,177 @@
         "ownership": "none"
       },
       "notes": "acquires one counted reference of a proven-nonescaping sequence shell; currently emitted for compiler-owned iteration aliases"
+    },
+    "ps_exc_args": {
+      "params": {
+        "exc": {
+          "type": "PsExc*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "materializes the args sequence; the message is copied into backing because the exception object keeps a plain internal economy"
+    },
+    "ps_counter_add": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "key": {
+          "type": "key-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "acquires one str/bytes key reference for the owning counter row"
+    },
+    "ps_counter_update": {
+      "params": {
+        "dst": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "src": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "copies counts and acquires one str/bytes key reference for each owning destination row"
+    },
+    "ps_copy_seq": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "shallow copy; acquires one str/bytes reference for every copied element"
+    },
+    "ps_copy_map": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsMap*",
+        "ownership": "owned"
+      },
+      "notes": "shallow copy; acquires str/bytes key and value references for the copy"
+    },
+    "ps_seq_splice": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "items": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "acquires inserted str/bytes members before ending the owned references of the dropped window"
+    },
+    "ps_seq_fill_splice": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "cell": {
+          "type": "element-cell",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the repeated-fill twin of ps_seq_splice; each copied str/bytes slot owns one reference"
+    },
+    "ps_sorted_buf": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "materializes the sorted copy and acquires one reference for every copied str/bytes element"
+    },
+    "ps_fnfilter": {
+      "params": {
+        "names": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "pattern": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "acquires one reference for every copied matching name"
+    },
+    "ps_deque_from": {
+      "params": {
+        "elem": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "src": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsDeque*",
+        "ownership": "owned"
+      },
+      "notes": "acquires one str/bytes reference for every element copied into the deque"
+    },
+    "ps_dyn_new_str": {
+      "params": {
+        "len": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "data": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsDyn*",
+        "ownership": "owned"
+      },
+      "notes": "the dynamic cell acquires the string reference it holds"
     }
   },
   "module_economies": {

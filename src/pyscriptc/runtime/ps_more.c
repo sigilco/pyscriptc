@@ -54,6 +54,9 @@ PsSeq *ps_seq_concat(PsSeq *a, PsSeq *b) {
     if (b->len > 0) {
         memcpy(ps_cell(out, a->len), b->data, (size_t)b->len * (size_t)b->elem);
     }
+    for (int64_t i = 0; i < out->len; i++) {
+        ps_seq_cell_retain(out, ps_cell(out, i));
+    }
     return out;
 }
 
@@ -80,6 +83,9 @@ PsSeq *ps_seq_repeat(PsSeq *s, int64_t n) {
         memcpy((char *)out->data + (size_t)copied * (size_t)s->elem, out->data, (size_t)chunk * (size_t)s->elem);
         copied += chunk;
     }
+    for (int64_t i = 0; i < out->len; i++) {
+        ps_seq_cell_retain(out, ps_cell(out, i));
+    }
     return out;
 }
 
@@ -89,7 +95,9 @@ void ps_seq_extend(PsSeq *dst, PsSeq *src) {
         ps_raise_cstr(PS_VALUE, "list extend element size mismatch");
     }
     for (i = 0; i < src->len; i++) {
-        ps_seq_push(dst, ps_cell(src, i));
+        void *cell = ps_cell(src, i);
+        ps_seq_cell_retain(dst, cell);
+        ps_seq_push(dst, cell);
     }
 }
 
@@ -583,7 +591,10 @@ void ps_seq_remove_f64(PsSeq *s, double needle) {
 }
 
 void ps_seq_remove_buf(PsSeq *s, int64_t n, char *p) {
-    ps_seq_drop(s, ps_seq_index_buf(s, n, p));
+    int64_t i = ps_seq_index_buf(s, n, p);
+    char *old = (char *)((PsBuf *)ps_cell(s, i))->data;
+    ps_seq_drop(s, i);
+    ps_rt_str_release(old);
 }
 
 /* dict core (R1) */
@@ -629,7 +640,13 @@ void ps_map_update(PsMap *dst, PsMap *src) {
     for (i = 0; i < src->len; i++) {
         ps_map_key_at(src, i, key);
         ps_map_val_at(src, i, val);
-        ps_map_put(dst, key, val);
+        if (src->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)key)->data);
+        }
+        if (src->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)val)->data);
+        }
+        ps_map_put_owning(dst, key, val);
     }
     free(key);
     free(val);
@@ -638,7 +655,11 @@ void ps_map_update(PsMap *dst, PsMap *src) {
 PsSeq *ps_dict_values(PsMap *m) {
     PsSeq *seq = ps_seq_new(m->val_size, m->len);
     for (int64_t i = 0; i < m->len; i++) {
-        ps_map_val_at(m, i, (char *)ps_cell(seq, i));
+        char *cell = (char *)ps_cell(seq, i);
+        ps_map_val_at(m, i, cell);
+        if (m->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
     }
     return seq;
 }
@@ -655,6 +676,12 @@ PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t csize) {
         }
         ps_map_key_at(m, i, tup);
         ps_map_val_at(m, i, tup + voff);
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)tup)->data);
+        }
+        if (m->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)(tup + voff))->data);
+        }
         *(void **)ps_cell(seq, i) = tup;
     }
     return seq;
@@ -2269,6 +2296,7 @@ void ps_seq_insert_buf(PsSeq *s, int64_t i, int64_t n, char *p) {
     PsBuf b;
     b.len = n;
     b.data = p;
+    ps_rt_str_retain(p);
     ps_seq_insert(s, i, &b);
 }
 
@@ -2304,3 +2332,13 @@ void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out) {
 
 /* `del xs[i]` drops one slot with the same index wrap and IndexError as pop. */
 void ps_seq_del(PsSeq *s, int64_t i) { ps_seq_drop(s, ps_pop_index(s, i)); }
+
+/* The str/bytes twin ends the container-owned reference of the dropped
+   element. pop stays a transfer instead: its out cell takes that reference
+   to the caller. */
+void ps_seq_del_str(PsSeq *s, int64_t i) {
+    i = ps_pop_index(s, i);
+    char *old = (char *)((PsBuf *)ps_cell(s, i))->data;
+    ps_seq_drop(s, i);
+    ps_rt_str_release(old);
+}

@@ -685,7 +685,12 @@ PsSeq *ps_exc_args(PsExc *e) {
         abort();
     }
     if (has) {
-        ps_seq_set(s, 0, &e->message);
+        /* The exception object keeps its message in the plain internal
+           economy; the args sequence is a program boundary and owns a
+           backing copy. */
+        PsBuf arg;
+        ps_buf_copy(&arg, e->message.data, e->message.len);
+        ps_seq_set(s, 0, &arg);
     }
     return s;
 }
@@ -1307,6 +1312,15 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
 
 int64_t ps_seq_len(PsSeq *s) { return s->len; }
 
+/* Retain the backing of one str/bytes cell copied into a second owning
+   container. Scalar cells carry no object reference, so the size test is
+   the whole type test the runtime layout has. */
+void ps_seq_cell_retain(PsSeq *s, void *cell) {
+    if (s->elem == (int64_t)sizeof(PsBuf)) {
+        ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+    }
+}
+
 void ps_seq_retain(PsSeq *s) {
     if (s == NULL || ps_rc_is_immortal(s->rc)) {
         return;
@@ -1580,6 +1594,20 @@ void ps_seq_set(PsSeq *s, int64_t i, void *src) {
     ps_seq_index_invalidate(s);
 }
 
+/* Emitted-code replacement of a str/bytes element. The caller has already
+   acquired the container-owned reference of the incoming value, so the old
+   cell's reference can end after the copy even when old and new are the
+   same object. Runtime-internal sequence construction keeps using the
+   plain ps_seq_set move primitive. */
+void ps_seq_set_str(PsSeq *s, int64_t i, void *src) {
+    i = ps_index(s->len, i, "list");
+    PsBuf *cell = (PsBuf *)((char *)s->data + (size_t)i * (size_t)s->elem);
+    char *old = (char *)cell->data;
+    memcpy(cell, src, (size_t)s->elem);
+    ps_seq_index_invalidate(s);
+    ps_rt_str_release(old);
+}
+
 static int ps_buf_eq(PsBuf a, PsBuf b) {
     if (a.len != b.len) {
         return 0;
@@ -1803,7 +1831,7 @@ static void ps_map_grow(PsMap *m) {
     ps_index_build(m);
 }
 
-void ps_map_put(PsMap *m, void *key, void *val) {
+static void ps_map_put_impl(PsMap *m, void *key, void *val, int owning) {
     if (m->slot_mask == 0) {
         ps_index_build(m);
     }
@@ -1814,7 +1842,19 @@ void ps_map_put(PsMap *m, void *key, void *val) {
         if (cell > 0) {
             int64_t i = cell - 1;
             if (m->hashes[i] == h && ps_key_eq(m, (char *)m->keys + (size_t)i * (size_t)m->key_size, key)) {
+                char *old_val = NULL;
+                if (owning && m->val_size == (int64_t)sizeof(PsBuf)) {
+                    old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size))->data;
+                }
                 memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
+                if (owning) {
+                    if (m->key_size == (int64_t)sizeof(PsBuf)) {
+                        /* CPython keeps the first equal key object. The
+                           incoming key's container reference was speculative. */
+                        ps_rt_str_release((char *)((PsBuf *)key)->data);
+                    }
+                    ps_rt_str_release(old_val);
+                }
                 return;
             }
         }
@@ -1850,6 +1890,14 @@ void ps_map_put(PsMap *m, void *key, void *val) {
     }
     memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
 }
+
+void ps_map_put(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 0); }
+
+/* Emitted-code owning put: the caller has already acquired any str/bytes
+   key/value references it is offering to the container. On replacement the
+   old value reference ends, and the speculative incoming key reference ends
+   because the first equal key stays in the map. */
+void ps_map_put_owning(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 1); }
 
 void ps_map_get(PsMap *m, void *key, void *out) {
     int64_t at = ps_map_find(m, key);
@@ -1930,9 +1978,41 @@ int64_t ps_map_delete(PsMap *m, void *key) {
     return at;
 }
 
+/* Owning-delete twin for emitted str/bytes dictionaries. Capture the row's
+   owned references before the dense row is marked dead, then end them after
+   removal; caller-held references to the same objects stay independent. */
+void ps_map_del_owning(PsMap *m, void *key) {
+    int64_t at = ps_map_find(m, key);
+    if (at < 0) {
+        ps_raise_code(PS_KEY);
+    }
+    char *old_key = NULL;
+    char *old_val = NULL;
+    if (m->key_size == (int64_t)sizeof(PsBuf)) {
+        old_key = (char *)((PsBuf *)((char *)m->keys + (size_t)at * (size_t)m->key_size))->data;
+    }
+    if (m->val_size == (int64_t)sizeof(PsBuf)) {
+        old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)at * (size_t)m->val_size))->data;
+    }
+    (void)ps_map_delete(m, key);
+    ps_rt_str_release(old_key);
+    ps_rt_str_release(old_val);
+}
+
 /* Drop every key: the probe table is emptied and the dense rows are
    released, so the map is empty but keeps its capacity. */
 void ps_map_reset(PsMap *m) {
+    for (int64_t r = 0; r < m->rows; r++) {
+        if (m->hashes[r] == PS_DEAD_HASH) {
+            continue;
+        }
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_release((char *)((PsBuf *)((char *)m->keys + (size_t)r * (size_t)m->key_size))->data);
+        }
+        if (m->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_release((char *)((PsBuf *)((char *)m->vals + (size_t)r * (size_t)m->val_size))->data);
+        }
+    }
     if (m->slot_count > 0) {
         memset(m->slots, 0, (size_t)m->slot_count * sizeof(int32_t));
     }
@@ -1980,7 +2060,11 @@ PsSeq *ps_dict_keys(PsMap *m) {
     PsSeq *seq = ps_seq_new(m->key_size, m->len);
     for (int64_t p = 0; p < m->len; p++) {
         int64_t r = ps_map_row_at(m, p);
-        ps_seq_set(seq, p, (char *)m->keys + (size_t)r * (size_t)m->key_size);
+        char *cell = (char *)m->keys + (size_t)r * (size_t)m->key_size;
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
+        ps_seq_set(seq, p, cell);
     }
     return seq;
 }
@@ -3898,6 +3982,9 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
         PsSeq *out = ps_seq_new(s->elem, count);
         if (count > 0 && s->data != NULL) {
             memcpy(out->data, (char *)s->data + (size_t)lo * (size_t)s->elem, (size_t)count * (size_t)s->elem);
+            for (int64_t w = 0; w < count; w++) {
+                ps_seq_cell_retain(out, (char *)out->data + (size_t)w * (size_t)s->elem);
+            }
         }
         return out;
     }
@@ -3906,11 +3993,9 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
     if (count > 0 && s->data != NULL) {
         int64_t i = lo;
         for (int64_t w = 0; w < count; w++) {
-            memcpy(
-                (char *)out->data + (size_t)w * (size_t)s->elem,
-                (char *)s->data + (size_t)i * (size_t)s->elem,
-                (size_t)s->elem
-            );
+            void *out_cell = (char *)out->data + (size_t)w * (size_t)s->elem;
+            memcpy(out_cell, (char *)s->data + (size_t)i * (size_t)s->elem, (size_t)s->elem);
+            ps_seq_cell_retain(out, out_cell);
             i += step;
         }
     }
@@ -3944,6 +4029,27 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
         s->data = data;
         s->cap = cap;
     }
+    /* Acquire the incoming member references before any old cell can end:
+       the insertion source can share objects with the dropped window (or be
+       the same sequence). The raw self-splice snapshot below is still needed
+       because the memmove can overwrite the cells the copy reads. */
+    int counted = s->elem == (int64_t)sizeof(PsBuf);
+    if (counted) {
+        for (int64_t w = 0; w < add; w++) {
+            ps_seq_cell_retain(items, (char *)items->data + (size_t)w * (size_t)items->elem);
+        }
+    }
+    char **dropped = NULL;
+    if (counted && drop > 0) {
+        dropped = malloc((size_t)drop * sizeof(char *));
+        if (dropped == NULL) {
+            abort();
+        }
+        for (int64_t w = 0; w < drop; w++) {
+            PsBuf *cell = (PsBuf *)((char *)s->data + (size_t)(lo + w) * (size_t)s->elem);
+            dropped[w] = (char *)cell->data;
+        }
+    }
     /* `xs[a:b] = xs` reads its own cells; snapshot them before the shift. */
     void *src = items->data;
     void *held = NULL;
@@ -3970,6 +4076,12 @@ void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int
     }
     s->len = len;
     free(held);
+    if (dropped != NULL) {
+        for (int64_t w = 0; w < drop; w++) {
+            ps_rt_str_release(dropped[w]);
+        }
+        free(dropped);
+    }
     ps_seq_index_invalidate(s);
 }
 
@@ -4000,6 +4112,23 @@ void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start
         s->data = data;
         s->cap = cap;
     }
+    int counted = s->elem == (int64_t)sizeof(PsBuf);
+    if (counted) {
+        for (int64_t w = 0; w < add; w++) {
+            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+        }
+    }
+    char **dropped = NULL;
+    if (counted && drop > 0) {
+        dropped = malloc((size_t)drop * sizeof(char *));
+        if (dropped == NULL) {
+            abort();
+        }
+        for (int64_t w = 0; w < drop; w++) {
+            PsBuf *old_cell = (PsBuf *)((char *)s->data + (size_t)(lo + w) * (size_t)s->elem);
+            dropped[w] = (char *)old_cell->data;
+        }
+    }
     if (drop != add) {
         memmove(
             (char *)s->data + (size_t)(lo + add) * (size_t)s->elem,
@@ -4021,6 +4150,12 @@ void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start
         }
     }
     s->len = len;
+    if (dropped != NULL) {
+        for (int64_t w = 0; w < drop; w++) {
+            ps_rt_str_release(dropped[w]);
+        }
+        free(dropped);
+    }
     ps_seq_index_invalidate(s);
 }
 

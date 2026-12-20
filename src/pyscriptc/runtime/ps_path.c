@@ -1329,6 +1329,7 @@ PsSeq *ps_fnfilter(PsSeq *names, int64_t pn, const char *pat) {
         PsBuf name;
         memcpy(&name, (char *)names->data + (size_t)i * (size_t)names->elem, sizeof name);
         if (ps_fnmatch(name.len, name.data, pn, pat)) {
+            ps_rt_str_retain(name.data);
             ps_seq_push(out, &name);
         }
     }

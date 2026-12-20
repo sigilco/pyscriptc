@@ -19,6 +19,9 @@ PsSeq *ps_copy_seq(PsSeq *s) {
     PsSeq *out = ps_seq_new(s->elem, s->len);
     if (s->len > 0) {
         memcpy(out->data, s->data, (size_t)(s->elem * s->len));
+        for (int64_t i = 0; i < out->len; i++) {
+            ps_seq_cell_retain(out, (char *)out->data + (size_t)i * (size_t)out->elem);
+        }
     }
     return out;
 }
@@ -34,7 +37,13 @@ PsMap *ps_copy_map(PsMap *m) {
     for (i = 0; i < m->len; i++) {
         ps_map_key_at(m, i, kbuf);
         ps_map_val_at(m, i, vbuf);
-        ps_map_put(out, kbuf, vbuf);
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)kbuf)->data);
+        }
+        if (m->val_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)vbuf)->data);
+        }
+        ps_map_put_owning(out, kbuf, vbuf);
     }
     free(kbuf);
     free(vbuf);
@@ -67,7 +76,10 @@ static PsMap *cp_map(const PsMap *m, const PsCpType *t, int32_t vidx) {
         ps_map_key_at((PsMap *)m, i, kbuf);
         ps_map_val_at((PsMap *)m, i, vbuf);
         cp_val(t, vidx, vbuf, vout);
-        ps_map_put(out, kbuf, vout);
+        if (m->key_size == (int64_t)sizeof(PsBuf)) {
+            ps_rt_str_retain((char *)((PsBuf *)kbuf)->data);
+        }
+        ps_map_put_owning(out, kbuf, vout);
     }
     free(kbuf);
     free(vbuf);
@@ -84,6 +96,7 @@ static void cp_val(const PsCpType *t, int32_t idx, const void *src, void *out) {
     case 3:
     case 4:
         memcpy(out, src, (size_t)sizeof(PsBuf));
+        ps_rt_str_retain((char *)((PsBuf *)out)->data);
         break;
     case 5:
         *(PsSeq **)out = cp_seq(*(PsSeq *const *)src, t, t[idx].child);

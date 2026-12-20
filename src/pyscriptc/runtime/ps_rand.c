@@ -296,7 +296,9 @@ void ps_rand_bytes(int64_t n, PsBuf *out) {
 /* ---- choices and sample ------------------------------------------------ */
 
 static void seq_copy_elem(PsSeq *dst, int64_t di, PsSeq *src, int64_t si) {
-    memcpy((char *)dst->data + di * dst->elem, (char *)src->data + si * src->elem, (size_t)src->elem);
+    char *cell = (char *)dst->data + di * dst->elem;
+    memcpy(cell, (char *)src->data + si * src->elem, (size_t)src->elem);
+    ps_seq_cell_retain(dst, cell);
 }
 
 static PsSeq *seq_empty_like(PsSeq *pop, int64_t n) {

@@ -724,9 +724,11 @@ class StmtsMixin(EmitterBase):
             self.needed.add("seq")
             value_t = _type_of(value_node)
             slot = self._own_stash_cell(value_t, value)
-            self.line(f"call void @ps_seq_set(ptr {container}, i64 {index}, ptr {slot})")
             if self._type_kind(value_t) in {"str", "bytes"}:
+                self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
+            else:
+                self.line(f"call void @ps_seq_set(ptr {container}, i64 {index}, ptr {slot})")
             return
         if kind == "dict":
             self.needed.add("map")
@@ -737,7 +739,10 @@ class StmtsMixin(EmitterBase):
             # its own proven type.
             value_t = _type_of(value_node)
             slot = self._own_stash_cell(value_t, value)
-            self.line(f"call void @ps_map_put(ptr {container}, ptr {key}, ptr {slot})")
+            if self._type_kind(index_t) in {"str", "bytes"} or self._type_kind(value_t) in {"str", "bytes"}:
+                self.line(f"call void @ps_map_put_owning(ptr {container}, ptr {key}, ptr {slot})")
+            else:
+                self.line(f"call void @ps_map_put(ptr {container}, ptr {key}, ptr {slot})")
             if self._type_kind(index_t) in {"str", "bytes"}:
                 self._release_str_value(index)
             if self._type_kind(value_t) in {"str", "bytes"}:

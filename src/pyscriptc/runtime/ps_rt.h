@@ -518,11 +518,13 @@ void *ps_arena(int64_t n);
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);
+void ps_seq_cell_retain(PsSeq *s, void *cell);
 void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
 void ps_seq_set(PsSeq *s, int64_t i, void *src);
+void ps_seq_set_str(PsSeq *s, int64_t i, void *src);
 void ps_seq_push(PsSeq *s, const void *src);
 /* The membership index of a sequence used as a set: a mutation that moves
    cells around drops the index, and the next containment test rebuilds
@@ -535,6 +537,7 @@ int32_t ps_seq_has_buf(PsSeq *s, int64_t n, char *p);
 
 PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap);
 void ps_map_put(PsMap *m, void *key, void *val);
+void ps_map_put_owning(PsMap *m, void *key, void *val);
 int32_t ps_map_has(PsMap *m, void *key);
 void ps_map_get(PsMap *m, void *key, void *out);
 int64_t ps_map_len(PsMap *m);
@@ -740,6 +743,7 @@ int64_t ps_seq_pop_i64(PsSeq *s, int64_t i);
 double ps_seq_pop_f64(PsSeq *s, int64_t i);
 void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out);
 void ps_seq_del(PsSeq *s, int64_t i);
+void ps_seq_del_str(PsSeq *s, int64_t i);
 void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, PsSeq *items);
 void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, void *cell, int64_t count);
 int64_t ps_stdout_write(int64_t n, const char *s);
@@ -792,6 +796,7 @@ int64_t ps_server_port(void *server);
 int64_t ps_sock_fd(void *sock);
 void *ps_sock_wrap(int64_t fd);
 void ps_map_del(PsMap *m, void *key);
+void ps_map_del_owning(PsMap *m, void *key);
 void ps_map_clear(PsMap *m);
 void ps_map_update(PsMap *dst, PsMap *src);
 void ps_dict_first_key(PsMap *m, void *out);

@@ -476,9 +476,11 @@ class ExprsMixin(EmitterBase):
         reg = self._call_ret("ptr", "ps_seq_new", [f"i64 {_elem_size(elem)}", f"i64 {len(values)}"])
         for index, value in enumerate(values):
             slot = self._own_stash_cell(elem, value)
-            self.line(f"call void @ps_seq_set(ptr {reg}, i64 {index}, ptr {slot})")
             if self._type_kind(elem) in {"str", "bytes"}:
+                self.line(f"call void @ps_seq_set_str(ptr {reg}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
+            else:
+                self.line(f"call void @ps_seq_set(ptr {reg}, i64 {index}, ptr {slot})")
         return reg
 
     def emit_dict(self, expr: dict[str, Any]) -> str:
@@ -505,7 +507,10 @@ class ExprsMixin(EmitterBase):
         for key_v, val_v in stored:
             key = self._own_map_key(key_t, key_v)
             value = self._own_stash_cell(val_t, val_v)
-            self.line(f"call void @ps_map_put(ptr {reg}, ptr {key}, ptr {value})")
+            if self._type_kind(key_t) in {"str", "bytes"} or self._type_kind(val_t) in {"str", "bytes"}:
+                self.line(f"call void @ps_map_put_owning(ptr {reg}, ptr {key}, ptr {value})")
+            else:
+                self.line(f"call void @ps_map_put(ptr {reg}, ptr {key}, ptr {value})")
             if self._type_kind(key_t) in {"str", "bytes"}:
                 self._release_str_value(key_v)
             if self._type_kind(val_t) in {"str", "bytes"}:

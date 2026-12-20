@@ -427,15 +427,17 @@ class CallsMixin(EmitterBase):
                 ret = "i64" if symbol == "ps_dyn_int" else "double" if symbol == "ps_dyn_float" else "ptr"
                 self._abi_decl(symbol, ret, ["ptr"])
                 return self._call_ret(ret, symbol, [f"ptr {values[0]}"])
-            if symbol == "ps_map_del":
+            if symbol in {"ps_map_del", "ps_map_del_owning"}:
                 needed = self.needed
                 needed.add("map")
                 del_args: list[dict[str, Any]] = _node_args(expr)
                 del_arg: dict[str, Any] = del_args[1]
                 del_typ: dict[str, Any] = _arg_type(del_arg)
                 key = self._stash_cell(del_typ, values[1])
-                self._abi_decl("ps_map_del", "void", ["ptr", "ptr"])
-                self._call_void("ps_map_del", [f"ptr {values[0]}", f"ptr {key}"])
+                self._abi_decl(symbol, "void", ["ptr", "ptr"])
+                self._call_void(symbol, [f"ptr {values[0]}", f"ptr {key}"])
+                if dict_to_type(del_typ).kind in {"str", "bytes"}:
+                    self._release_str_value(values[1])
                 return ""
             if symbol == "ps_copy_deep":
                 return self._emit_copy_deep(expr, values)

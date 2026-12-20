@@ -1679,6 +1679,7 @@ static void ps_parse_dyn(PsJson *j, PsDyn **out) {
         PsBuf buf;
         ps_parse_string(j, &buf);
         *out = ps_dyn_new_str(buf.len, buf.data);
+        ps_rt_str_release(buf.data);
         return;
     }
     if (c == '[') {
