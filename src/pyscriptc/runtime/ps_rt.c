@@ -6,6 +6,7 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 #include "ps_case.c"
 
 #include <float.h>
@@ -1217,6 +1218,7 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
         ps_raise_code(PS_OVERFLOW);
     }
     PsSeq *s = ps_arena((int64_t)sizeof(PsSeq));
+    s->rc = ps_rc_new(PS_LAYOUT_LIST);
     s->len = n;
     s->elem = elem;
     s->cap = n;
@@ -1569,6 +1571,7 @@ PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t 
         ps_raise_code(PS_OVERFLOW);
     }
     PsMap *m = ps_arena((int64_t)sizeof(PsMap));
+    m->rc = ps_rc_new(PS_LAYOUT_DICT);
     m->key_kind = key_kind;
     m->key_size = key_size;
     m->val_size = val_size;

@@ -12,12 +12,17 @@
    runtime already owns, so no ownership propagates through the cell. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
 
 PsDyn *ps_dyn_new(int32_t tag) {
     PsDyn *v = ps_arena((int64_t)sizeof(PsDyn));
+    /* The dynamic cell rewrites its arm through the tag, so the layout id
+       stays the generic one until the arms destructor-dispatch in stage
+       3; nothing reads the id in stage 1. */
+    v->rc = ps_rc_new(PS_LAYOUT_NONE);
     v->tag = tag;
     return v;
 }
