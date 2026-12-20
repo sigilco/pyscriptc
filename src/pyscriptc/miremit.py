@@ -391,9 +391,7 @@ class MirEmitter:
             if line.startswith("declare ") and " @" in line:
                 symbol = line.split(" @", 1)[1].split("(", 1)[0]
                 declared.add(symbol)
-        missing_globals = [
-            g for g in self.globals if g.startswith("@") and g.split(" = ", 1)[0] not in defined_globals
-        ]
+        missing_globals = [g for g in self.globals if g.startswith("@") and g.split(" = ", 1)[0] not in defined_globals]
         missing_decls = []
         for line in self._abi_lines():
             symbol = line.split(" @", 1)[1].split("(", 1)[0]

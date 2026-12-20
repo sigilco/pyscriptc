@@ -494,8 +494,9 @@ class StdlibMixin(EmitterBase):
                 # rc word leading the bytes.
                 word = (1 << 63) | 0xFFFFFFFF | (1 << 32)
                 prefix = bytes(word.to_bytes(8, "little"))
+                payload = _llvm_bytes(prefix + pdata)
                 self.globals.append(
-                    f'{psym} = private unnamed_addr constant [{len(pdata) + 9} x i8] c"{_llvm_bytes(prefix + pdata)}", align 8'
+                    f'{psym} = private unnamed_addr constant [{len(pdata) + 9} x i8] c"{payload}", align 8'
                 )
                 pgep = self.tmp()
                 self.line(f"{pgep} = getelementptr [{len(pdata) + 9} x i8], ptr {psym}, i64 0, i64 8")
