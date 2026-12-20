@@ -40,15 +40,27 @@ Parked lanes are not abandoned; they are documented so a third-party contributor
 
 ### Browser selfhost (parked, must not rot)
 
-The compiler running in the browser as a WASM payload, proven end to end in the playground. Entry points: `apps/web/` (the playground app), `docs/reference/browser-playground.md`, `src/pyscriptc/webcompiler.py` and `tests/test_webcompiler.py`. The lane matters beyond the playground: it is the foundation for cloud-edge deployment shapes (a compiler or compiled tooling running on edge workers). Reproduce: `pnpm --dir apps/web test` for the asset tests; the playground deploys the wasm payload built by the selfhost track. Status: functional proof complete; not a shipping product surface.
+The compiler running in the browser as a WASM payload, proven end to end in the playground. Entry points: `apps/web/` (the playground app), `docs/reference/browser-playground.md`, `src/pyscriptc/webcompiler.py` and `tests/test_webcompiler.py`. The lane matters beyond the playground: it is the foundation for cloud-edge deployment shapes (a compiler or compiled tooling running on edge workers), which is why it must not rot.
+
+Reproduce: `pnpm --dir apps/web test` for the asset tests; the playground deploys the wasm payload built by the selfhost track. The selfhost inventory is a CI lane, not a nightly: the `self-host ratchet` job in `ci.yml` regenerates the browser-kernel inventory from the PR tree via `scripts/selfhost_ratchet.py` and diffs the native-definition share against the committed inventory, posting the delta to the step summary (informational; it never fails).
+
+Status: functional proof complete; not a shipping product surface. Gap list to the next milestone: the ratchet is informational rather than enforcing (enforcing flips on when the migration tail lands); the payload carries the compiler front end only, so the browser cannot link a finished binary; the playground is a demo shell, not a product surface with persistence or sharing.
 
 ### WASM component model (parked)
 
-The component-model emission backend, complementary to the core wasm evaluation. Entry points: `docs/reference/wasm-backend-evaluation.md` for the evaluation and the decision record. Reproduce: the evaluation document carries the probe inventory and the harness. Status: evaluated, not adopted; the backend decision is revisited when edge deployment becomes a product requirement.
+The component-model emission backend, complementary to the core wasm evaluation. Status: specced-not-built — the spec is the reproducible state. The spike hypothesis lives in issue #2068: run the island as a separate wasm component beside the compiled program, typed component calls over WIT interfaces, so browsers and edge hosts can cache the CPython component across applications. Pyodide is explicitly not the vehicle (emscripten ABI, incompatible).
+
+Where a contributor starts: read `docs/reference/wasm-backend-evaluation.md` for the backend evaluation and the decision record — it carries the probe inventory and the harness the evaluation ran. Then the spike receipts under `docs/superpowers/plans/wasm-compiler-*-receipt.json`, which record what the payload spike proved and where it stopped. The first buildable milestone is the two-component shape of #2068 with one typed call crossing; everything the evaluation measured about the core wasm backend applies unchanged.
+
+Status: evaluated, not adopted; the backend decision is revisited when edge deployment becomes a product requirement.
 
 ### Mobile (parked)
 
-Mobile form-factor shells of the compiler tooling. Status: exploratory only, no reproducible harness in-repo yet — the lane's first contribution should be exactly that harness.
+The mobile static-library mode (#356): compiled output packaged as linkable archives for iOS simulator, iOS device, and Android. What the fences guarantee: the `mobile archives and link-checks` CI leg builds all three archives on every compiler-affecting merge — the iOS-simulator archive links into a host executable that runs, the device and Android archives pack the expected member sets. That is a link-shape guarantee, not a runtime-semantics one: nothing executes the archives on-device.
+
+Reproduce: `packaging/mobile/smoke.sh` on a macOS host runs every leg the host supports; `PYSC_SMOKE_SKIP=android` skips the NDK leg (the Apple legs need Xcode, the Android leg needs `PYSC_ANDROID_NDK` pointing at the NDK).
+
+Gap list to a real mobile leg: on-device or simulator execution of a behavioral probe battery (today only the simulator host executable runs); a runtime-semantics harness comparable to the WASI parity battery; the rearchitecture's allocator fallback validation on mobile memory models. Entry points for a contributor: `packaging/mobile/smoke.sh` for the harness, the `mobile-archives` job in `ci.yml` for the CI shape.
 
 ## Amending this file
 
