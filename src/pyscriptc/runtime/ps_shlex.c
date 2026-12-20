@@ -45,7 +45,8 @@ typedef struct {
     PsGrow token;
 } ShlexLex;
 
-/* One word: 1 when a word was read, 0 at the end of the text. */
+/* One word: 1 when a word was read, 0 at the end of the text. Tokens
+   escape as program strings, so they finish through the backing variant. */
 static int ps_shlex_word(ShlexLex *lex, PsBuf *out) {
     int quoted = 0;
     ps_grow_init(&lex->token);
@@ -84,7 +85,7 @@ static int ps_shlex_word(ShlexLex *lex, PsBuf *out) {
         }
         if (lex->state == '\'' || lex->state == '"') {
             if (!have) {
-                ps_grow_finish(&lex->token, out);
+                ps_grow_finish_str(&lex->token, out);
                 ps_raise_cstr(PS_VALUE, "No closing quotation");
             }
             lex->at++;
@@ -105,7 +106,7 @@ static int ps_shlex_word(ShlexLex *lex, PsBuf *out) {
         }
         if (lex->state == '\\') {
             if (!have) {
-                ps_grow_finish(&lex->token, out);
+                ps_grow_finish_str(&lex->token, out);
                 ps_raise_cstr(PS_VALUE, "No escaped character");
             }
             lex->at++;
@@ -152,10 +153,10 @@ static int ps_shlex_word(ShlexLex *lex, PsBuf *out) {
         ps_grow_byte(&lex->token, (unsigned char)c);
     }
     if (lex->token.len == 0 && !quoted) {
-        ps_grow_finish(&lex->token, out);
+        ps_grow_finish_str(&lex->token, out);
         return 0;
     }
-    ps_grow_finish(&lex->token, out);
+    ps_grow_finish_str(&lex->token, out);
     return 1;
 }
 
