@@ -117,6 +117,18 @@ class Gen:
                 method = r.choice(["find", "count"])
                 return f"{self.str_expr(depth - 1)}.{method}({repr(r.choice(['a', 'b', 'x', 'l', ' ']))})"
             return f"len({self.str_expr(0)}.split({repr(r.choice([',', ' ']))}))"
+        if depth > 0 and r.random() < 0.3:
+            choice = r.random()
+            if choice < 0.4:
+                op = r.choice(["&", "|", "^", "<<", ">>"])
+                shift = r.randint(1, 3) if op in ("<<", ">>") else None
+                right = str(shift) if shift is not None else str(r.randint(1, 15))
+                return f"({self.int_expr(depth - 1)} {op} {right})"
+            if choice < 0.6:
+                return f"abs({self.int_expr(depth - 1)})"
+            if choice < 0.8:
+                return f"divmod({self.int_expr(depth - 1)}, {r.choice([2, 3, 5])})[0]"
+            return f"max({self.int_expr(1)}, {self.int_expr(1)}) + min({self.int_expr(1)}, {self.int_expr(1)})"
         return self.int_expr(depth)
 
     def bool_expr(self, depth: int) -> str:
@@ -218,8 +230,56 @@ class Gen:
         elif choice < 0.7:
             self.emit(f"{var}[{repr('new')}] = {self.int_expr(1)}")
             self.emit(f"print(len({var}), {repr('new') in var if False else repr('new')} in {var})")
-        else:
+        elif choice < 0.85:
             self.emit(f"print(sorted({var}.keys()), sorted({var}.values()))")
+        else:
+            # insertion-order iteration: the object-model semantics the
+            # rearchitecture must not break - sorted() would hide the order
+            self.counters += 1
+            kk = f"k{self.counters}"
+            self.emit(f"for {kk} in {var}:")
+            self.ind += 1
+            self.emit(f"print({kk}, {var}[{kk}])")
+            self.ind -= 1
+
+    def while_stmt(self) -> None:
+        self.counters += 1
+        var = f"n{self.counters}"
+        start = self.rng.randint(3, 8)
+        self.emit(f"{var}: int = {start}")
+        self.emit(f"while {var} > 0:")
+        self.ind += 1
+        choice = self.rng.random()
+        if choice < 0.5:
+            self.emit(f"print({var} * {self.int_expr(1)})")
+        else:
+            self.emit(f"print({var} % {self.rng.choice([2, 3])}, {var})")
+        self.emit(f"{var} = {var} - {self.rng.randint(1, 2)}")
+        self.ind -= 1
+
+    def str_iter_stmt(self) -> None:
+        self.counters += 1
+        ch = f"c{self.counters}"
+        word = repr(self.rng.choice(STR_POOL))
+        self.emit(f"for {ch} in {word}:")
+        self.ind += 1
+        self.emit(f"print(repr({ch}.upper()), ord({ch}) % 7)")
+        self.ind -= 1
+
+    def nested_list_stmt(self) -> None:
+        self.counters += 1
+        var = f"grid{self.counters}"
+        rows = self.rng.randint(2, 3)
+        cols = self.rng.randint(2, 3)
+        body = ", ".join("[" + ", ".join(str(self.rng.randint(0, 20)) for _ in range(cols)) + "]" for _ in range(rows))
+        self.emit(f"{var}: list[list[int]] = [{body}]")
+        ri = self.rng.randint(0, rows - 1)
+        ci = self.rng.randint(0, cols - 1)
+        choice = self.rng.random()
+        if choice < 0.5:
+            self.emit(f"print({var}[{ri}][{ci}], len({var}), len({var}[0]))")
+        else:
+            self.emit(f"print(sum({var}[{ri}]), sum({var}[-1]))")
 
     def generate(self) -> str:
         n = self.rng.randint(4, 8)
@@ -231,8 +291,14 @@ class Gen:
                 self.if_stmt()
             elif pick < 0.65:
                 self.for_range_stmt()
-            elif pick < 0.85:
+            elif pick < 0.75:
                 self.list_stmt()
+            elif pick < 0.82:
+                self.while_stmt()
+            elif pick < 0.88:
+                self.str_iter_stmt()
+            elif pick < 0.93:
+                self.nested_list_stmt()
             else:
                 self.dict_stmt()
         body = "\n".join(self.lines)
