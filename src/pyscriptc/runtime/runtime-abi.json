@@ -388,7 +388,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "releases the container-owned str/bytes member references of a proven-nonescaping list and consumes the sequence shell and arrays"
+      "notes": "ends one counted shell reference; at zero releases container-owned str/bytes member references and consumes the sequence shell and arrays"
     },
     "ps_seq_release_strs_rebind": {
       "params": {
@@ -405,7 +405,20 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "rebind twin of ps_seq_release_strs; same-container self-assignment is a no-op, otherwise seq is consumed"
+      "notes": "rebind twin of ps_seq_release_strs; same-container self-assignment is a no-op, otherwise one counted shell reference ends"
+    },
+    "ps_seq_retain": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "acquires one counted reference of a proven-nonescaping sequence shell; currently emitted for compiler-owned iteration aliases"
     }
   },
   "module_economies": {

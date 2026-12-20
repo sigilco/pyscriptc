@@ -1537,19 +1537,20 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
         fclose(fp);
         ps_raise_os_path(err, n, path);
     }
-    buf = malloc((size_t)(size) + 1);
+    /* The bytes escape as the program's read result, so they are backing
+       from birth rather than a plain slurp copied later. */
+    buf = ps_str_backing((int64_t)size);
     if (buf == NULL) {
         fclose(fp);
         abort();
     }
     if (size > 0 && fread(buf, 1, (size_t)size, fp) != (size_t)size) {
         int err = errno;
-        free(buf);
+        ps_str_release(buf);
         fclose(fp);
         ps_raise_os_path(err, n, path);
     }
     fclose(fp);
-    buf[size] = '\0';
     out->len = (int64_t)size;
     out->data = buf;
 }

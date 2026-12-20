@@ -1180,34 +1180,106 @@ static int64_t ps_index(int64_t len, int64_t i, const char *what) {
     return i;
 }
 
-typedef struct PsOwned {
-    void *obj;
-    int32_t pad;
-} PsOwned;
+/* The LSan root set of intentionally live heap objects. Stage 2 still
+   leaks escaping objects by design; the root set is how that design stays
+   distinguishable from an accidental leak under the sanitizer. Unlike the
+   first arena-only registry this set also supports removal: a counted
+   object that dies leaves the root set before its memory returns to the
+   allocator, so the root cannot go stale or grow with churn. */
+#define PS_OWNED_TOMBSTONE ((void *)(uintptr_t)1)
 
-static PsOwned *ps_owned;
-static int64_t ps_owned_len;
-static int64_t ps_owned_cap;
+static void **ps_owned_slots;
+static size_t ps_owned_cap;
+static size_t ps_owned_len;
+static size_t ps_owned_tombs;
+static pthread_mutex_t ps_owned_lock = PTHREAD_MUTEX_INITIALIZER;
 
-static void ps_owned_push(void *obj) {
-    if (ps_owned_len == ps_owned_cap) {
-        int64_t cap = ps_owned_cap == 0 ? 64 : ps_owned_cap * 2;
-        PsOwned *grown = realloc(ps_owned, (size_t)cap * sizeof *grown);
-        if (grown == NULL) {
-            abort();
+static inline size_t ps_owned_hash(void *obj) {
+    uintptr_t x = (uintptr_t)obj;
+    x ^= x >> 33;
+    x *= (uintptr_t)0xff51afd7ed558ccdull;
+    x ^= x >> 33;
+    return (size_t)x;
+}
+
+static size_t ps_owned_probe(void *obj, int for_insert) {
+    size_t at = ps_owned_hash(obj) & (ps_owned_cap - 1);
+    size_t first_tomb = SIZE_MAX;
+    while (1) {
+        void *cur = ps_owned_slots[at];
+        if (cur == NULL) {
+            return for_insert && first_tomb != SIZE_MAX ? first_tomb : at;
         }
-        ps_owned = grown;
-        ps_owned_cap = cap;
+        if (cur == obj) {
+            return at;
+        }
+        if (cur == PS_OWNED_TOMBSTONE && first_tomb == SIZE_MAX) {
+            first_tomb = at;
+        }
+        at = (at + 1) & (ps_owned_cap - 1);
     }
-    ps_owned[ps_owned_len].obj = obj;
-    ps_owned[ps_owned_len].pad = 0;
-    ps_owned_len += 1;
+}
+
+static void ps_owned_grow(void) {
+    size_t old_cap = ps_owned_cap;
+    void **old = ps_owned_slots;
+    size_t cap = old_cap == 0 ? 128 : old_cap * 2;
+    void **slots = calloc(cap, sizeof(void *));
+    if (slots == NULL) {
+        abort();
+    }
+    ps_owned_slots = slots;
+    ps_owned_cap = cap;
+    ps_owned_len = 0;
+    ps_owned_tombs = 0;
+    for (size_t i = 0; i < old_cap; i++) {
+        void *obj = old[i];
+        if (obj != NULL && obj != PS_OWNED_TOMBSTONE) {
+            size_t at = ps_owned_probe(obj, 1);
+            ps_owned_slots[at] = obj;
+            ps_owned_len += 1;
+        }
+    }
+    free(old);
 }
 
 /* The anchoring entry the runtime modules that allocate their own heap
    objects call (ps_dyn.c: the dynamic value's cell). Same rule as the
    registry comment above: nothing is freed, the anchor keeps LSan silent. */
-void ps_own(void *obj) { ps_owned_push(obj); }
+void ps_own(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&ps_owned_lock);
+    if (ps_owned_cap == 0 || (ps_owned_len + ps_owned_tombs + 1) * 4 >= ps_owned_cap * 3) {
+        ps_owned_grow();
+    }
+    size_t at = ps_owned_probe(obj, 1);
+    if (ps_owned_slots[at] != obj) {
+        if (ps_owned_slots[at] == PS_OWNED_TOMBSTONE) {
+            ps_owned_tombs -= 1;
+        }
+        ps_owned_slots[at] = obj;
+        ps_owned_len += 1;
+    }
+    pthread_mutex_unlock(&ps_owned_lock);
+}
+
+void ps_disown(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    pthread_mutex_lock(&ps_owned_lock);
+    if (ps_owned_cap != 0) {
+        size_t at = ps_owned_probe(obj, 0);
+        if (ps_owned_slots[at] == obj) {
+            ps_owned_slots[at] = PS_OWNED_TOMBSTONE;
+            ps_owned_len -= 1;
+            ps_owned_tombs += 1;
+        }
+    }
+    pthread_mutex_unlock(&ps_owned_lock);
+}
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     if (elem <= 0 || n < 0) {
@@ -1217,6 +1289,7 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
         ps_raise_code(PS_OVERFLOW);
     }
     PsSeq *s = ps_alloc((int64_t)sizeof(PsSeq));
+    ps_own(s);
     s->rc = ps_rc_new(PS_LAYOUT_LIST);
     s->len = n;
     s->elem = elem;
@@ -1234,26 +1307,60 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
 
 int64_t ps_seq_len(PsSeq *s) { return s->len; }
 
-/* Stage 2's proven-nonescaping list[str] teardown: release the container-
-   owned reference of every str/bytes cell, then free the shell and its
-   arrays. The emitter may call this only for a binding it proves cannot
-   alias or escape; generalized container destruction is stage 3. */
-void ps_seq_release_strs(PsSeq *s) {
-    if (s == NULL || s->elem != (int64_t)sizeof(PsBuf)) {
+void ps_seq_retain(PsSeq *s) {
+    if (s == NULL || ps_rc_is_immortal(s->rc)) {
         return;
     }
-    char *base = (char *)s->data;
-    if (base != NULL) {
-        for (int64_t i = 0; i < s->len; i++) {
-            PsBuf *cell = (PsBuf *)(base + i * s->elem);
-            char *data = (char *)cell->data;
-            cell->data = NULL;
-            ps_rt_str_release(data);
+    if (ps_rc_threaded()) {
+        (void)__atomic_add_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        return;
+    }
+    s->rc += 1;
+}
+
+/* Stage 2's proven-nonescaping list[str] teardown: release one counted
+   shell reference. At zero, release the container-owned reference of every
+   str/bytes cell, then free the shell and its arrays. The compiler-owned
+   iteration alias is counted too: rebinding the source list inside a for
+   loop must leave the loop's original sequence alive. */
+void ps_seq_release_strs(PsSeq *s) {
+    if (s == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(s->rc);
+        if (count > 1) {
+            s->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead sequence\n", 25);
+            abort();
+        }
+    }
+    if (s->elem == (int64_t)sizeof(PsBuf)) {
+        char *base = (char *)s->data;
+        if (base != NULL) {
+            for (int64_t i = 0; i < s->len; i++) {
+                PsBuf *cell = (PsBuf *)(base + i * s->elem);
+                char *data = (char *)cell->data;
+                cell->data = NULL;
+                ps_rt_str_release(data);
+            }
         }
     }
     free(s->idx_slots);
     free(s->idx_hashes);
     free(s->data);
+    ps_disown(s);
     ps_free(s);
 }
 

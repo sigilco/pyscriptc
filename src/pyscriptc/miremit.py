@@ -477,7 +477,8 @@ class MirEmitter:
             seen.add(vid)
             self.slot_vid_set = seen
             vid += 1
-        self._nonescape_str_seqs = self._find_nonescaping_str_seqs(fn)
+        self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
+        self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # One alloca per name slot, in the locals order the direct walk
         # uses, the return slot for a non-void function, then the flow
         # slot: the direct path's allocation sequence, inside the entry
@@ -510,7 +511,7 @@ class MirEmitter:
                 self.line(f"store i64 0, ptr {len_z}")
                 self.line(f"{data_z} = getelementptr %ps.buf, ptr {self.reg[slot_vid]}, i32 0, i32 1")
                 self.line(f"store ptr null, ptr {data_z}")
-            elif slot_vid in self._nonescape_str_seqs:
+            elif slot_vid in self._counted_str_seqs:
                 # The first rebind teardown must find no container.
                 self.line(f"store ptr null, ptr {self.reg[slot_vid]}")
         if ret != "void":
@@ -610,17 +611,17 @@ class MirEmitter:
             return False
         return tacc(elem, "kind") in ("str", "bytes")
 
-    def _find_nonescaping_str_seqs(self, fn: MirFunction) -> set[int]:
+    def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
         """The list[str] slots whose container cannot escape this function.
 
         This is the stage-2 proof carve-out, deliberately conservative: a
         user-visible alias or any use outside the sequence's borrow surface
         disqualifies the slot. The compiler's `.ps_seq_N` iteration temporary
-        is the one alias that does not disqualify it — the lowerer owns that
-        temporary, rebinds it before every read, and never reads the stale
-        container after the owner moves on. The teardown frees the shell as
-        well as the members; generalized escaping-container destruction is
-        still stage 3.
+        is the one alias that does not disqualify it; the temporary is
+        compiler-owned and counted, because rebinding the source inside the
+        loop must leave the sequence the loop reads alive. The teardown frees
+        the shell as well as the members once the counted aliases drop to
+        zero; generalized escaping-container destruction is still stage 3.
         """
         vids = self._slot_vids()
         strseqs: set[int] = set()
@@ -635,7 +636,7 @@ class MirEmitter:
             else:
                 strseqs.add(vid)
         if not strseqs:
-            return set()
+            return set(), set()
         copy_src: Dict[int, int] = {}
         copies: list[tuple[int, int]] = []
         for i in range(len(fn.ops)):
@@ -686,7 +687,7 @@ class MirEmitter:
             if not user_aliases:
                 accepted.add(owner)
         if not accepted:
-            return set()
+            return set(), set()
         seq_container_ops = {MIR_SEQLEN, MIR_SEQGET, MIR_SEQSET, MIR_SEQPUSH}
         escaped: set[int] = set()
         for i in range(len(fn.ops)):
@@ -724,7 +725,13 @@ class MirEmitter:
                 if op in seq_container_ops and operand == fn.arg1[i]:
                     continue
                 escaped.update(owners)
-        return accepted - escaped
+        proven = accepted - escaped
+        counted_hidden: set[int] = set()
+        for vid in hidden:
+            owners = {owner for owner in strseqs if vid in aliases[owner]}
+            if owners and owners <= proven:
+                counted_hidden.add(vid)
+        return proven, counted_hidden
 
     def _slot_tag(self, vid: int) -> int:
         """The MIR tag of a name slot's alloca.
@@ -824,7 +831,7 @@ class MirEmitter:
         declared = False
         for vid in reversed(vids):
             slot = self.reg[vid]
-            if vid in self._nonescape_str_seqs:
+            if vid in self._counted_str_seqs:
                 old_container = self.tmp_reg()
                 self.line(f"{old_container} = load ptr, ptr {slot}")
                 self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
@@ -938,12 +945,23 @@ class MirEmitter:
                 if self._slot_tag(dst) == MIR_S:
                     self._store_str_slot(fn, dst, a1)
                     return
-                if dst in self._nonescape_str_seqs:
+                if dst in self._counted_str_seqs:
                     value = self.operand(fn, a1)
-                    old_container = self.tmp_reg()
-                    self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
-                    self._abi_decl("ps_seq_release_strs_rebind", "void", ["ptr", "ptr"])
-                    self.line(f"call void @ps_seq_release_strs_rebind(ptr {old_container}, ptr {value})")
+                    if dst in self._hidden_str_seqs:
+                        # The compiler's iteration alias is an owning reference:
+                        # rebinding the source list inside the loop must leave
+                        # the sequence the loop is reading alive.
+                        self._abi_decl("ps_seq_retain", "void", ["ptr"])
+                        self.line(f"call void @ps_seq_retain(ptr {value})")
+                        old_container = self.tmp_reg()
+                        self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
+                        self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
+                        self.line(f"call void @ps_seq_release_strs(ptr {old_container})")
+                    else:
+                        old_container = self.tmp_reg()
+                        self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
+                        self._abi_decl("ps_seq_release_strs_rebind", "void", ["ptr", "ptr"])
+                        self.line(f"call void @ps_seq_release_strs_rebind(ptr {old_container}, ptr {value})")
                     self.line(f"store ptr {value}, ptr {self.reg[dst]}")
                     return
                 self.line(f"store {_tag_llvm(self._slot_tag(dst))} {self.operand(fn, a1)}, ptr {self.reg[dst]}")

@@ -518,6 +518,7 @@ void *ps_arena(int64_t n);
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);
+void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
@@ -611,6 +612,7 @@ char *ps_str_backing(int64_t n);
    allocate their own heap objects (ps_dyn.c). Nothing is freed; the anchor
    keeps the object reachable at exit so LeakSanitizer stays silent. */
 void ps_own(void *obj);
+void ps_disown(void *obj);
 
 void ps_buf_slice(
     int64_t n, const char *p, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step, PsBuf *out
