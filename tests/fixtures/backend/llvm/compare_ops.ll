@@ -1,8 +1,8 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-@ps.str.0 = private unnamed_addr constant [2 x i8] c"a\00"
-@ps.str.1 = private unnamed_addr constant [2 x i8] c"b\00"
+@ps.str.0 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80a\00", align 8
+@ps.str.1 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80b\00", align 8
 
 declare void @ps_str_get(i64, ptr, i64, ptr)
 declare i64 @ps_buf_at(i64, ptr, i64)
@@ -64,11 +64,11 @@ entry:
   %t18 = fcmp olt double 0x3FF8000000000000, 0x4004000000000000
   store i1 %t18, ptr %t7
   %t19 = insertvalue %ps.str poison, i64 1, 0
-  %t20 = insertvalue %ps.str %t19, ptr @ps.str.0, 1
+  %t20 = insertvalue %ps.str %t19, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
   %t21 = insertvalue %ps.str %t20, i64 1, 2
   %t22 = insertvalue %ps.str %t21, i32 1, 3
   %t23 = insertvalue %ps.str poison, i64 1, 0
-  %t24 = insertvalue %ps.str %t23, ptr @ps.str.1, 1
+  %t24 = insertvalue %ps.str %t23, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.1, i64 0, i64 8), 1
   %t25 = insertvalue %ps.str %t24, i64 1, 2
   %t26 = insertvalue %ps.str %t25, i32 1, 3
   %t28 = extractvalue %ps.str %t22, 0

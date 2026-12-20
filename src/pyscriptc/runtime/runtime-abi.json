@@ -47,7 +47,7 @@
         "out": {"type": "PsBuf*", "ownership": "plain"}
       },
       "return": {"type": "void", "ownership": "none"},
-      "notes": "transient variant: out.data is PLAIN memory the system free accepts — never backing-shaped, never escapes as object memory"
+      "notes": "transient variant: out.data is PLAIN memory the system free accepts — never backing-shaped, never escapes as object memory. the zero-byte case is a plain one-byte allocation for the same reason: the empty answer cannot be ps_buf_copy, which is backing"
     },
     "ps_grow_finish_str": {
       "params": {
@@ -81,11 +81,26 @@
       "params": {"h": {"type": "handle", "ownership": "plain"}, "out": {"type": "PsBuf*", "ownership": "plain"}},
       "return": {"type": "void", "ownership": "none"},
       "notes": "pipe capture finishes backing-shaped (escaping variant); binary-mode output escapes as bytes backing unchanged"
+    },
+    "ps_b64_decode": {
+      "params": {"n": {"type": "int", "ownership": "plain"}, "p": {"type": "bytes", "ownership": "borrowed"}, "out": {"type": "PsBuf*", "ownership": "plain"}},
+      "return": {"type": "void", "ownership": "none"},
+      "notes": "out.data backing-shaped from birth (ps_str_backing); internal scratch (filtered) stays plain end to end. ps_b64_url_decode is the same contract"
+    },
+    "ps_parse_string": {
+      "params": {"j": {"type": "PsJson*", "ownership": "borrowed"}, "out": {"type": "PsBuf*", "ownership": "plain"}},
+      "return": {"type": "void", "ownership": "none"},
+      "notes": "out.data backing-shaped both lanes: the fast path copies through ps_str_backing, the escape path finishes through ps_grow_finish_str. mid-build error paths free the raw grow buffer with the system free — grow memory is plain realloc memory until a finish converts it"
+    },
+    "ps_httpstream_open": {
+      "params": {"ulen": {"type": "int", "ownership": "plain"}, "url": {"type": "bytes", "ownership": "borrowed"}, "mlen": {"type": "int", "ownership": "plain"}, "method": {"type": "bytes", "ownership": "borrowed"}, "hlen": {"type": "int", "ownership": "plain"}, "headers": {"type": "bytes", "ownership": "borrowed"}, "blen": {"type": "int", "ownership": "plain"}, "body": {"type": "bytes", "ownership": "borrowed"}},
+      "return": {"type": "handle", "ownership": "plain"},
+      "notes": "the stream record is module-plain end to end: the curl-facing cstring copies are plain malloc (the header block grows through realloc, which backing memory cannot do) and close() pairs them with the system free; escaping reads copy through ps_buf_copy at the boundary"
     }
   },
   "module_economies": {
     "plain": {
-      "modules": ["ps_email", "ps_argparse", "ps_dotenv", "ps_http_server (request records)"],
+      "modules": ["ps_email", "ps_argparse", "ps_dotenv", "ps_http_server (request records)", "ps_httpstream (record cstrings)"],
       "rule": "internal memory is plain malloc/free end to end; escaping values copy through ps_buf_copy at the boundary, so no internal buffer is ever backing-shaped and no plain free ever touches backing"
     },
     "backing": {

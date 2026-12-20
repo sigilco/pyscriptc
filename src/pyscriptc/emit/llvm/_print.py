@@ -39,7 +39,20 @@ class PrintMixin(EmitterBase):
         idx = len(self.string_data)
         self.string_data.append(data)
         symbol = f"@ps.str.{idx}"
-        self.globals.append(f'{symbol} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
+        # Compile-time constants are immortal heap objects (arc-port-design
+        # section 1): the backing array carries the refcount word first —
+        # count all-ones, the program-lifetime bit, the layout id — then the
+        # bytes, so the word sits at data - 8 exactly like runtime backing.
+        # The retain/release pair stage 2 emits on a constant is a no-op on
+        # the immortal count, which is what makes constants free to share.
+        layout = 8 if binary else 1
+        word = (1 << 63) | 0xFFFFFFFF | (layout << 32)
+        prefix = bytes(word.to_bytes(8, "little"))
+        n = len(data)
+        payload = _llvm_bytes(prefix + data)
+        self.globals.append(
+            f'{symbol} = private unnamed_addr constant [{n + 9} x i8] c"{payload}", align 8'
+        )
         # The compiler knows the code-point count and the ASCII flag from
         # the source text, so the constant path fills all four fields.
         count = len(text)
@@ -49,7 +62,10 @@ class PrintMixin(EmitterBase):
         second = self.tmp()
         third = self.tmp()
         self.line(f"{parts} = insertvalue %ps.str poison, i64 {len(data)}, 0")
-        self.line(f"{first} = insertvalue %ps.str {parts}, ptr {symbol}, 1")
+        self.line(
+            f"{first} = insertvalue %ps.str {parts}, "
+            f"ptr getelementptr inbounds ([{n + 9} x i8], ptr {symbol}, i64 0, i64 8), 1"
+        )
         self.line(f"{second} = insertvalue %ps.str {first}, i64 {count}, 2")
         self.line(f"{third} = insertvalue %ps.str {second}, i32 {ascii_flag}, 3")
         return third

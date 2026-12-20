@@ -2,7 +2,7 @@
 %ps.buf = type { i64, ptr }
 
 %cls.Point = type { i64 }
-@ps.str.0 = private unnamed_addr constant [2 x i8] c"a\00"
+@ps.str.0 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80a\00", align 8
 
 declare ptr @ps_alloc(i64)
 declare ptr @ps_seq_new(i64, i64)
@@ -101,7 +101,7 @@ entry:
   %t11 = call double @ps_math_sqrt(double 0x4000000000000000)
   store i64 %t11, ptr %t4
   %t12 = insertvalue %ps.str poison, i64 1, 0
-  %t13 = insertvalue %ps.str %t12, ptr @ps.str.0, 1
+  %t13 = insertvalue %ps.str %t12, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
   %t14 = insertvalue %ps.str %t13, i64 1, 2
   %t15 = insertvalue %ps.str %t14, i32 1, 3
   %t16 = extractvalue %ps.str %t15, 0

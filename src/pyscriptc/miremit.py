@@ -1695,7 +1695,13 @@ class MirEmitter:
         second = self.tmp_reg()
         third = self.tmp_reg()
         self.line(f"{parts} = insertvalue %ps.str poison, i64 {len(data)}, 0")
-        self.line(f"{first} = insertvalue %ps.str {parts}, ptr @ps.str.{index}, 1")
+        # The backing array is the immortal-object shape the direct lane
+        # emits: refcount word first, bytes after — the data pointer is
+        # the array body at offset 8, the word at data - 8.
+        self.line(
+            f"{first} = insertvalue %ps.str {parts}, "
+            f"ptr getelementptr inbounds ([{len(data) + 9} x i8], ptr @ps.str.{index}, i64 0, i64 8), 1"
+        )
         self.line(f"{second} = insertvalue %ps.str {first}, i64 {count}, 2")
         self.line(f"{third} = insertvalue %ps.str {second}, i32 {ascii_flag}, 3")
         return third
