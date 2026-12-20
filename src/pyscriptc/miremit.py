@@ -620,6 +620,12 @@ class MirEmitter:
             return "strs"
         if kind in ("int", "float", "bool"):
             return "scalars"
+        # Object elements stay uncounted until the coherent slice lands:
+        # member teardown is only sound when container stores incref AND
+        # the evaluator's reference is consumed at the store AND reads of
+        # object slots incref — one increment, not three. The infrastructure
+        # (cell-kind tags, ps_obj_retain/ps_obj_release, the recursive walk)
+        # is in the runtime already, inert until then.
         return ""
 
     def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
@@ -1091,7 +1097,15 @@ class MirEmitter:
             needed.add("seq")
             self.needed = needed
             reg = self.tmp_reg()
-            self.line(f"{reg} = call ptr @ps_seq_new(i64 {self.operand(fn, a1)}, i64 {self.operand(fn, a2)})")
+            # The kind operand is unconditional: the lowerer always emits
+            # it, and the -1 sentinel doubles as const_ref(0) — a constant
+            # of pool index 0 — so no sentinel test can tell them apart
+            # (mir.py's none_ref invariant: a slot the op reads always
+            # carries the constant).
+            self._abi_decl("ps_seq_new_k", "ptr", ["i64", "i64", "i32"])
+            self.line(
+                f"{reg} = call ptr @ps_seq_new_k(i64 {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, i32 {self.operand(fn, a3)})"
+            )
             tset(self.reg, dst, reg)
             return
         if op == MIR_SEQLEN:
@@ -1133,6 +1147,8 @@ class MirEmitter:
                 self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
             else:
+                if value_tag == MIR_P:
+                    self._retain_obj_value(value)
                 self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             return
         if op == MIR_SEQPUSH:
@@ -1142,6 +1158,8 @@ class MirEmitter:
             value_tag = self._operand_tag(fn, a2)
             value = self.operand(fn, a2)
             slot = self._own_stash_cell_tag(value_tag, value)
+            if value_tag == MIR_P:
+                self._retain_obj_value(value)
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
@@ -1156,6 +1174,10 @@ class MirEmitter:
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
+            if key_tag == MIR_P:
+                self._retain_obj_value(key)
+            if val_tag == MIR_P:
+                self._retain_obj_value(val)
             if key_tag == MIR_S or val_tag == MIR_S:
                 self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
                 self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
@@ -1413,6 +1435,14 @@ class MirEmitter:
         if index is None:
             raise IRError(f"no definition of v{dst}")
         return index
+
+    def _retain_obj_value(self, value: str) -> None:
+        # The container-store incref of the generalized discipline: a
+        # container increfs what it stores, so the member lives as long as
+        # the container holds it — the teardown walk's decref then ends
+        # exactly the container's own reference.
+        self._abi_decl("ps_obj_retain", "void", ["ptr"])
+        self.line(f"call void @ps_obj_retain(ptr {value})")
 
     def _retain_str_value(self, value: str) -> None:
         ptr = self.tmp_reg()

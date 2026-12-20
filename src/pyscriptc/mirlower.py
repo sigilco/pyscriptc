@@ -2470,8 +2470,22 @@ class _FnLowerer:
             elem_size = 1
         elif ekind == "str" or ekind == "bytes" or ekind == "any":
             elem_size = 16
-        seq: int = self.builder.emit_val(
-            MIR_NEWSEQ, self.builder.const_w(elem_size), self.builder.const_w(len(values)), MIR_P
+        # The teardown tag (stage 3 of #2337): what one cell carries, so the
+        # release walk knows whether members need releasing. Buf cells are
+        # the str/bytes shape; object cells release recursively; everything
+        # else is the no-walk zero — the leak-safe default, since a missing
+        # tag leaks members rather than releasing memory it misreads.
+        cell_kind = 0
+        if ekind == "str" or ekind == "bytes":
+            cell_kind = 1
+        elif ekind == "list" or ekind == "dict" or ekind == "set" or ekind == "tuple":
+            cell_kind = 2
+        seq: int = self.builder.emit_val3(
+            MIR_NEWSEQ,
+            self.builder.const_w(elem_size),
+            self.builder.const_w(len(values)),
+            self.builder.const_w(cell_kind),
+            MIR_P,
         )
         for index in range(len(values)):
             self.builder.emit(MIR_SEQSET, -1, seq, self.builder.const_w(index), values[index])
