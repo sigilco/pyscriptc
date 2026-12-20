@@ -43,6 +43,12 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+# The consolidation shims print a deprecation pointer on every casualty
+# invocation (#2280); the test lane pins the silence knob in conftest, so the
+# ledger must generate under the same pin or every compile-stage row records
+# a note the test comparison never sees.
+os.environ.setdefault("PYSC_NO_DEPRECATION", "1")
+
 ROOT = Path(__file__).resolve().parents[1]
 PROBES = ROOT / "probes" / "divergences"
 LEDGER = ROOT / "docs" / "reference" / "divergence-ledger.json"
