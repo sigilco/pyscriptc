@@ -330,6 +330,7 @@ void ps_thread_start2(void *box) {
     pthread_mutex_lock(&ps_active_lock);
     ps_active_threads += 1;
     pthread_mutex_unlock(&ps_active_lock);
+    ps_rc_note_thread();
     if (pthread_create(&rec->handle, NULL, ps_thread_trampoline, rec) != 0) {
         pthread_mutex_lock(&ps_active_lock);
         ps_active_threads -= 1;

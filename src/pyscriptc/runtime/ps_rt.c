@@ -1068,12 +1068,13 @@ __attribute__((noinline, noreturn)) void ps_raise_system_exit(int32_t code, int6
    ps_free, never the system free; the reverse never either. */
 
 /* The bump arena for objects that live until the process dies: the dynval
-   cell, the sequence and map headers. None of them is ever freed, so
-   suballocating them out of zeroed chunks turns the per-object calloc and
-   registry anchor into a pointer bump. The chunk chain is anchored start
-   to start through the global head, so every chunk stays reachable at the
-   exit fence by construction and the per-object ps_own entry is not owed.
-   Large requests pass through to calloc. */
+   cell and the map header. Neither is ever freed, so suballocating them out
+   of zeroed chunks turns the per-object calloc and registry anchor into a
+   pointer bump. Sequence headers left the arena when stage 2 gained the
+   proven-nonescaping teardown: a list shell must be ps_free-able. The chunk
+   chain is anchored start to start through the global head, so every chunk
+   stays reachable at the exit fence by construction and the per-object
+   ps_own entry is not owed. Large requests pass through to calloc. */
 #define PS_ARENA_CHUNK (1 << 16)
 static void *ps_arena_head = NULL;
 static pthread_mutex_t ps_arena_lock = PTHREAD_MUTEX_INITIALIZER;
@@ -1215,7 +1216,7 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     if (n > 0 && (uint64_t)n > UINT64_MAX / (uint64_t)elem) {
         ps_raise_code(PS_OVERFLOW);
     }
-    PsSeq *s = ps_arena((int64_t)sizeof(PsSeq));
+    PsSeq *s = ps_alloc((int64_t)sizeof(PsSeq));
     s->rc = ps_rc_new(PS_LAYOUT_LIST);
     s->len = n;
     s->elem = elem;
@@ -1232,6 +1233,37 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
 }
 
 int64_t ps_seq_len(PsSeq *s) { return s->len; }
+
+/* Stage 2's proven-nonescaping list[str] teardown: release the container-
+   owned reference of every str/bytes cell, then free the shell and its
+   arrays. The emitter may call this only for a binding it proves cannot
+   alias or escape; generalized container destruction is stage 3. */
+void ps_seq_release_strs(PsSeq *s) {
+    if (s == NULL || s->elem != (int64_t)sizeof(PsBuf)) {
+        return;
+    }
+    char *base = (char *)s->data;
+    if (base != NULL) {
+        for (int64_t i = 0; i < s->len; i++) {
+            PsBuf *cell = (PsBuf *)(base + i * s->elem);
+            char *data = (char *)cell->data;
+            cell->data = NULL;
+            ps_rt_str_release(data);
+        }
+    }
+    free(s->idx_slots);
+    free(s->idx_hashes);
+    free(s->data);
+    ps_free(s);
+}
+
+/* The rebind form: a self-assignment keeps the same container alive, so the
+   teardown is a no-op when the old and new sequence pointers agree. */
+void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
+    if (s != next) {
+        ps_seq_release_strs(s);
+    }
+}
 
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {
     i = ps_index(s->len, i, "list");
@@ -4693,6 +4725,12 @@ double ps_math_sumprod_f64(PsSeq *p, PsSeq *q) {
         total = ps_tl_fma(pi, qi, total);
     }
     return ps_tl_to_d(total);
+}
+
+int ps_rc_threads_live = 0;
+
+void ps_rc_note_thread(void) {
+    __atomic_store_n(&ps_rc_threads_live, 1, __ATOMIC_RELEASE);
 }
 
 /* The emitted-program entry points of the counting pair (stage 2 of #2337):

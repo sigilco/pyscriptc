@@ -147,6 +147,16 @@ class PrintMixin(EmitterBase):
             helper = "ps_flush_stderr" if err else "ps_flush_stdout"
             self._abi_decl(helper, "void", [])
             self.line(f"call void @{helper}()")
+        # `print` borrows its arguments. Each argument evaluation owned one
+        # reference, so the print callsite ends those lifetimes once the
+        # text is written; sep/end follow the same rule.
+        for value, typ in zip(values, arg_ts, strict=True):
+            if typ.kind in {"str", "bytes"}:
+                self._release_str_value(value)
+        if sep is not None:
+            self._release_str_value(sep)
+        if end is not None:
+            self._release_str_value(end)
 
     def _print_fmt(self, name: str, data: bytes, args: list[str] | None = None, err: bool = False) -> None:
         fmt = self.format_global(name, data)
@@ -210,6 +220,7 @@ class PrintMixin(EmitterBase):
             length, ptr = self._buf_parts(out)
             self._abi_decl("ps_f64_str", "void", ["double", "ptr"])
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "bool":
             picked = self.tmp()
             self.line(
@@ -223,11 +234,13 @@ class PrintMixin(EmitterBase):
             out = self._buf_out("ps_repr_bytes", [f"i64 {rlen}", f"ptr {rptr}"])
             length, ptr = self._buf_parts(out)
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "exc":
             self._abi_decl("ps_exc_str", "void", ["ptr", "ptr"])
             out = self._buf_out("ps_exc_str", [f"ptr {value}"])
             length, ptr = self._buf_parts(out)
             self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+            self._release_str_value(out)
         elif kind == "class" and self._is_tuple(typ.name):
             self._print_tuple(typ.name, value, err)
         else:
@@ -277,6 +290,8 @@ class PrintMixin(EmitterBase):
                     out = self._buf_out("ps_repr_bytes", [f"i64 {length}", f"ptr {ptr}"])
                     length, ptr = self._buf_parts(out)
                 self._print_fmt("str", b"%.*s", [f"i64 {length}", f"ptr {ptr}"], err=err)
+                if ftype.kind in {"str", "bytes"}:
+                    self._release_str_value(out)
             else:
                 loaded = self._load(_llvm_type(ftype_dict), slot)
                 self._print_one(ftype, loaded, err)

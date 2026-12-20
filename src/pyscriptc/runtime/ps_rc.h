@@ -41,6 +41,18 @@ enum {
 #define PS_RC_PROGRAM (1ull << 63)
 #define PS_RC_IMMORTAL (PS_RC_PROGRAM | PS_RC_COUNT_MASK)
 
+/* Thread escalation of the stage-2 str pair. A program that never starts a
+   thread keeps the owner-thread non-atomic fast path. The first thread
+   start publishes this flag before the spawn edge; every later retain or
+   release uses one atomic RMW, so backing shared across threads cannot
+   lose a count. Biased refcounting replaces this conservative escalation
+   with per-object owner fast paths in the generalized stage. */
+extern int ps_rc_threads_live;
+void ps_rc_note_thread(void);
+static inline int ps_rc_threaded(void) {
+    return __atomic_load_n(&ps_rc_threads_live, __ATOMIC_ACQUIRE) != 0;
+}
+
 /* The word of a fresh object: count 1, no bits, the kind's layout id. */
 static inline uint64_t ps_rc_new(unsigned layout) {
     return 1 | ((uint64_t)layout << 32);
@@ -84,10 +96,10 @@ static inline int ps_rc_is_immortal(uint64_t rc) {
    Stage-2a discipline: every object is born count-1 and insertion has
    not begun, so the first release of any backing still drops the count
    to zero and frees — byte-identical behavior to stage 1. The counting
-   is correct for the owner-thread traffic the first insertion shapes
-   produce; the biased-rc shared-count machinery (the design's section
-   on threading) lands before any shape can share backing across
-   threads, which the str-first insertion order does not produce. */
+   uses the non-atomic owner fast path until the process starts its first
+   thread, then escalates every later pair to atomic RMWs. The per-object
+   biased-rc machinery of the design replaces that conservative escalation
+   in the generalized stage. */
 static inline void ps_str_retain(char *data) {
     if (data == NULL) {
         return;
@@ -95,6 +107,10 @@ static inline void ps_str_retain(char *data) {
     uint64_t *word = (uint64_t *)(data - 8);
     uint64_t rc = *word;
     if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        (void)__atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
         return;
     }
     *word = rc + 1;
@@ -107,6 +123,13 @@ static inline void ps_str_release(char *data) {
     uint64_t *word = (uint64_t *)(data - 8);
     uint64_t rc = *word;
     if (ps_rc_is_immortal(rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(word, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) == 0) {
+            ps_free(data - 8);
+        }
         return;
     }
     uint32_t count = ps_rc_count(rc);

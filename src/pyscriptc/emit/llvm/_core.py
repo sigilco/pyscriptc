@@ -499,6 +499,20 @@ class CoreMixin(EmitterBase):
         self.out.append("}")
         self.out.append("")
 
+    def _retain_str_value(self, value: str) -> None:
+        """Acquire one owned reference of a str/bytes aggregate value."""
+        ptr = self.tmp()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+
+    def _release_str_value(self, value: str) -> None:
+        """End one owned reference of a str/bytes aggregate value."""
+        ptr = self.tmp()
+        self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        self.line(f"call void @ps_rt_str_release(ptr {ptr})")
+
     def store(self, name: str, value: str) -> None:
         ptr, typ = self.slots[name]
         store_kind: str = dict_to_type(typ).kind

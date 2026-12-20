@@ -28,6 +28,7 @@ pump keeps polling (issue #400).
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <pthread.h>
 #include <stdlib.h>
@@ -468,6 +469,7 @@ void ps_to_thread_start(void *box, void *pair) {
     }
     call->pair = pair;
     pthread_t handle;
+    ps_rc_note_thread();
     if (pthread_create(&handle, NULL, ps_to_thread_body, call) != 0) {
         ps_raise_cstr(PS_RUNTIME, "cannot start a thread");
     }

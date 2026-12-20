@@ -1121,9 +1121,12 @@ class AbiMixin(EmitterBase):
         seq, elem = values
         all_args: list[dict[str, Any]] = _node_args(expr)
         arg1: dict[str, Any] = all_args[1]
-        slot = self._own_stash_cell(_arg_type(arg1), elem)
+        elem_t = _arg_type(arg1)
+        slot = self._own_stash_cell(elem_t, elem)
         self._abi_decl("ps_seq_push", "void", ["ptr", "ptr"])
         self._call_void("ps_seq_push", [f"ptr {seq}", f"ptr {slot}"])
+        if self._type_kind(elem_t) in {"str", "bytes"}:
+            self._release_str_value(elem)
         return ""
 
     def _emit_seq_fill_splice(self, expr: dict[str, Any], values: list[str]) -> str:
@@ -1133,7 +1136,8 @@ class AbiMixin(EmitterBase):
         seq, start, stop, has_start, has_stop, _elt_val, count = values
         all_args: list[dict[str, Any]] = _node_args(expr)
         elt_arg: dict[str, Any] = all_args[5]
-        slot = self._own_stash_cell(_arg_type(elt_arg), values[5])
+        elt_t = _arg_type(elt_arg)
+        slot = self._own_stash_cell(elt_t, values[5])
         self._abi_decl("ps_seq_fill_splice", "void", ["ptr", "i64", "i64", "i64", "i64", "ptr", "i64"])
         self._call_void(
             "ps_seq_fill_splice",
@@ -1147,6 +1151,8 @@ class AbiMixin(EmitterBase):
                 f"i64 {count}",
             ],
         )
+        if self._type_kind(elt_t) in {"str", "bytes"}:
+            self._release_str_value(values[5])
         return ""
 
     def _emit_atexit(self, expr: dict[str, Any]) -> str:
@@ -1267,10 +1273,13 @@ class AbiMixin(EmitterBase):
     def _emit_deque_store(self, expr: dict[str, Any], values: list[str]) -> str:
         all_args: list[dict[str, Any]] = _node_args(expr)
         arg1: dict[str, Any] = all_args[1]
-        slot = self._own_stash_cell(_arg_type(arg1), values[1])
+        elem_t = _arg_type(arg1)
+        slot = self._own_stash_cell(elem_t, values[1])
         symbol: str = _node_symbol(expr)
         self._abi_decl(symbol, "void", ["ptr", "ptr"])
         self._call_void(symbol, [f"ptr {values[0]}", f"ptr {slot}"])
+        if self._type_kind(elem_t) in {"str", "bytes"}:
+            self._release_str_value(values[1])
         return ""
 
     def _emit_deque_load(self, expr: dict[str, Any], values: list[str]) -> str:

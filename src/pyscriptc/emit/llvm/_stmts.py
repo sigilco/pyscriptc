@@ -722,17 +722,26 @@ class StmtsMixin(EmitterBase):
         kind: str = dict_to_type(_type_of(container_node)).kind
         if kind == "list":
             self.needed.add("seq")
-            slot = self._own_stash_cell(_type_of(value_node), value)
+            value_t = _type_of(value_node)
+            slot = self._own_stash_cell(value_t, value)
             self.line(f"call void @ps_seq_set(ptr {container}, i64 {index}, ptr {slot})")
+            if self._type_kind(value_t) in {"str", "bytes"}:
+                self._release_str_value(value)
             return
         if kind == "dict":
             self.needed.add("map")
-            key = self._stash_map_key(_type_of(index_node), index)
+            index_t = _type_of(index_node)
+            key = self._own_map_key(index_t, index)
             # Issue #781: an Any container's slot is unresolved; the write
             # site's value is concrete, and the cell takes the value under
             # its own proven type.
-            slot = self._own_stash_cell(_type_of(value_node), value)
+            value_t = _type_of(value_node)
+            slot = self._own_stash_cell(value_t, value)
             self.line(f"call void @ps_map_put(ptr {container}, ptr {key}, ptr {slot})")
+            if self._type_kind(index_t) in {"str", "bytes"}:
+                self._release_str_value(index)
+            if self._type_kind(value_t) in {"str", "bytes"}:
+                self._release_str_value(value)
             return
         raise IRError(f"cannot assign into {kind}")
 

@@ -477,6 +477,8 @@ class ExprsMixin(EmitterBase):
         for index, value in enumerate(values):
             slot = self._own_stash_cell(elem, value)
             self.line(f"call void @ps_seq_set(ptr {reg}, i64 {index}, ptr {slot})")
+            if self._type_kind(elem) in {"str", "bytes"}:
+                self._release_str_value(value)
         return reg
 
     def emit_dict(self, expr: dict[str, Any]) -> str:
@@ -501,9 +503,13 @@ class ExprsMixin(EmitterBase):
             ],
         )
         for key_v, val_v in stored:
-            key = self._stash_map_key(key_t, key_v)
+            key = self._own_map_key(key_t, key_v)
             value = self._own_stash_cell(val_t, val_v)
             self.line(f"call void @ps_map_put(ptr {reg}, ptr {key}, ptr {value})")
+            if self._type_kind(key_t) in {"str", "bytes"}:
+                self._release_str_value(key_v)
+            if self._type_kind(val_t) in {"str", "bytes"}:
+                self._release_str_value(val_v)
         return reg
 
     def emit_subscript(self, expr: dict[str, Any]) -> str:
@@ -526,9 +532,12 @@ class ExprsMixin(EmitterBase):
         if kind == "dict":
             slot = tacc(vt, "value")
             self.needed.add("map")
-            key = self._stash_map_key(_type_dict_of(node.index), index)
+            key_t = _type_dict_of(node.index)
+            key = self._stash_map_key(key_t, index)
             out = self._alloca(_memory_type(out_t))
             self.line(f"call void @ps_map_get(ptr {value}, ptr {key}, ptr {out})")
+            if self._type_kind(key_t) in {"str", "bytes"}:
+                self._release_str_value(index)
             return self._widen_cell(out_t, out, slot if vt_t.value is not None and vt_t.value.kind == "any" else None)
         if kind == "str":
             self.needed.add("str")
@@ -608,6 +617,16 @@ class ExprsMixin(EmitterBase):
             self.line(f"{flag} = icmp ne i32 {raw}, 0")
         else:
             raise IRError(f"cannot emit containment for {hay_kind}")
+        needle_t = _type_dict_of(node.needle)
+        needle_counted = self._type_kind(needle_t) in {"str", "bytes"}
+        if hay_kind in {"str", "bytes"}:
+            self._release_str_value(hay)
+            if needle_counted:
+                self._release_str_value(needle)
+        elif hay_kind == "list" and needle_counted:
+            self._release_str_value(needle)
+        elif hay_kind == "dict" and needle_counted:
+            self._release_str_value(needle)
         if not (node.flags & F_NEGATED):
             return flag
         reg = self.tmp()
@@ -695,13 +714,27 @@ class ExprsMixin(EmitterBase):
 
     def call_function(self, fn: dict[str, Any], values: list[str]) -> str:
         ret = _llvm_type(_return_type(fn))
+        params = _fn_params(fn)
+        # Parameter passing is a new owned reference for the callee; the
+        # caller keeps and then ends the reference its argument evaluation
+        # owned. The pair straddles the call, so the callee can neither
+        # use-after-free its parameter nor inherit the caller's reference.
+        counted: list[str] = []
+        for param, value in zip(params, values, strict=True):
+            if self._type_kind(_type_of(param)) in {"str", "bytes"}:
+                counted.append(value)
+                self._retain_str_value(value)
         rendered = ", ".join(
-            f"{_llvm_type(_type_of(param))} {value}" for param, value in zip(_fn_params(fn), values, strict=True)
+            f"{_llvm_type(_type_of(param))} {value}" for param, value in zip(params, values, strict=True)
         )
         symbol = _fn_symbol(_fn_name(fn))
         if ret == "void":
             self.line(f"call void @{symbol}({rendered})")
+        else:
+            reg = self.tmp()
+            self.line(f"{reg} = call {ret} @{symbol}({rendered})")
+        for value in counted:
+            self._release_str_value(value)
+        if ret == "void":
             return ""
-        reg = self.tmp()
-        self.line(f"{reg} = call {ret} @{symbol}({rendered})")
         return reg

@@ -37,7 +37,7 @@ The standard patterns follow directly. A flag a worker sets and the main thread 
 
 ## Objects, containers, and sharing
 
-Objects cross threads freely. Because nothing a program builds is ever reclaimed (see below), a reference one thread publishes can never dangle: there is no use-after-free in compiled programs, ever, and no reclamation race of any kind. This is a materially simpler situation than C++ or even CPython-with-free-threading, and it is deliberate.
+Objects cross threads freely. A reference one thread publishes through a synchronizing edge keeps the object alive: str backing and the stage-2 teardown shapes are reference-counted, and the counting escalates to atomic updates once a process starts threads. Most object kinds still live until process exit while generalized ARC is staged in (see below). A correct program therefore has no use-after-free and no reclamation race to reason about; what it must not rely on is reuse order or address layout.
 
 What does not follow is container safety. `list`, `dict`, `set` and the other containers perform no internal locking. A concurrent mutation during a read or another mutation is a data race, and the outcome is undefined: the container's header and backing store are plain memory, so a reader can observe a half-updated pair. Treat every container as thread-confined unless every access is behind the same lock. The safe sharing shapes are:
 
@@ -68,9 +68,9 @@ Two pieces are deliberately not synchronized, and threaded programs must respect
 
 The allocation facts shape what threaded programs cost:
 
-- Reclamation has not landed yet: the runtime's reference counts and the emitted code's decrement operations are the rearchitecture program's stages 1 and 2, and until they land every object still lives until the process exits. The consequence for long-running programs is unchanged: memory grows monotonically, and genuinely long-running workloads should measure.
+- Reclamation is partial while the rearchitecture program is staged. `str`/`bytes` backing is reference-counted, expression-owned references are released, and a list the compiler proves cannot escape or alias is torn down with its members. Other object kinds, escaping containers, module-global containers, and cycles still live until the process exits in this stage; long-running workloads using those shapes should still measure.
 - Small allocations (up to 512 bytes) come from a windowed size-class allocator. One process-wide window of address space — reserved once, pages committing on first touch, so the reservation itself costs no memory — is handed out in 4 MiB chunks. Each thread carves its size classes from chunks of its own, so the common case, an allocation made and released on one thread, touches no atomic and no lock anywhere in the system.
-- A thread can nonetheless release memory another thread allocated: the release lands on a lock-free inbox the owning thread drains the next time it restocks that size class. Because reclamation has not landed, this path today serves the runtime's own transient buffers rather than object memory.
+- A thread can nonetheless release memory another thread allocated: the release lands on a lock-free inbox the owning thread drains the next time it restocks that size class. Before the first thread starts, string refcount updates use the owner-thread non-atomic fast path; thread start publishes an escalation flag and later updates use atomic read-modify-write operations. Per-object biased refcounting replaces that conservative escalation in the generalized stage.
 - Larger allocations, and any allocation the window cannot serve, fall to the system allocator. Windows and WASI hosts use the system allocator for everything in this stage; the geometry is POSIX-only for now.
 - What a program may rely on: allocation is safe from any thread, scales with cores for thread-confined workloads, and never returns memory two threads could observe as shared. What it may not rely on: the address layout, the reuse order, or any relationship between two allocations' addresses.
 

@@ -518,6 +518,8 @@ void *ps_arena(int64_t n);
 
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);
+void ps_seq_release_strs(PsSeq *s);
+void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
 void ps_seq_set(PsSeq *s, int64_t i, void *src);
 void ps_seq_push(PsSeq *s, const void *src);

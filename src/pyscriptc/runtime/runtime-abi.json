@@ -376,6 +376,36 @@
         "ownership": "none"
       },
       "notes": "pipe capture finishes backing-shaped (escaping variant); binary-mode output escapes as bytes backing unchanged"
+    },
+    "ps_seq_release_strs": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "releases the container-owned str/bytes member references of a proven-nonescaping list and consumes the sequence shell and arrays"
+    },
+    "ps_seq_release_strs_rebind": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        },
+        "next": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "rebind twin of ps_seq_release_strs; same-container self-assignment is a no-op, otherwise seq is consumed"
     }
   },
   "module_economies": {
