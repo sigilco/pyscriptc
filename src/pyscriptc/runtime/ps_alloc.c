@@ -33,22 +33,31 @@
  */
 #include "ps_rt.h"
 
-#include <pthread.h>
 #include <stdlib.h>
 #include <limits.h>
 #include <string.h>
-#include <sched.h>
-#include <sys/mman.h>
-#include <unistd.h>
 
-#if defined(__wasi__) || defined(__wasm__)
-/* The window reservation needs mmap semantics. WASI keeps the system-
- * malloc fallback for the whole allocator: every entry point passes
- * through, exactly as the design's fallback clause specifies. */
+/* The window reservation needs POSIX mmap semantics. Windows and WASI
+ * keep the system-malloc fallback for the whole allocator in v1 — every
+ * entry point passes through, exactly as the design's fallback clause
+ * specifies. (Windows gets the window when the contract proves itself on
+ * POSIX; the chunk-table ownership scheme ports onto VirtualAlloc with
+ * the same geometry, and the fallback keeps every correct program
+ * correct meanwhile.) */
+#if defined(_WIN32) || defined(__wasi__) || defined(__wasm__)
 #define PS_SA_SUPPORTED 0
 #else
 #define PS_SA_SUPPORTED 1
 #endif
+
+#if PS_SA_SUPPORTED
+#include <pthread.h>
+#include <sched.h>
+#include <sys/mman.h>
+#include <unistd.h>
+#endif
+
+#if PS_SA_SUPPORTED
 
 /* ── size classes ───────────────────────────────────────────────────────
  * The reference table verbatim: requests up to 128 bytes take a class per
@@ -386,6 +395,8 @@ static inline void ps_sa_free_small(void *p) {
     }
     ps_sa_free_foreign(p, entry);
 }
+
+#endif /* PS_SA_SUPPORTED */
 
 /* ── entry points ───────────────────────────────────────────────────────
  * ps_alloc keeps its exact contract: zeroed memory, abort on failure.
