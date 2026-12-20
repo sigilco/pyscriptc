@@ -2197,7 +2197,16 @@ void ps_grow_byte(PsGrow *g, unsigned char c) {
 
 void ps_grow_finish(PsGrow *g, PsBuf *out) {
     if (g->data == NULL) {
-        ps_buf_copy(out, "", 0);
+        /* The plain finish answers plain memory in every case: the consumers
+           pair it with the system free, so the empty answer cannot be the
+           backing copy ps_buf_copy produces. */
+        char *empty = malloc(1);
+        if (empty == NULL) {
+            abort();
+        }
+        empty[0] = '\0';
+        out->len = 0;
+        out->data = empty;
         return;
     }
     out->len = g->len;
