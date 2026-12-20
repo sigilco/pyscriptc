@@ -446,7 +446,10 @@ report must not quote it a second time. */
 /* `raise SystemExit("bye")`: message is printed to stderr, exit 1. */
 #define PS_EXC_FLAG_EXIT_MSG 4
 
-extern char ps_empty_byte;
+extern char ps_empty_backing[16];
+/* The byte answers through the backing array so the empty string is an
+   immortal object the counting pair no-ops on. */
+#define ps_empty_byte (ps_empty_backing[8])
 void ps_rt_str_retain(char *data);
 void ps_rt_str_release(char *data);
 

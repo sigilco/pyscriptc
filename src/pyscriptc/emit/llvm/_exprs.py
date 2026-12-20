@@ -303,7 +303,18 @@ class ExprsMixin(EmitterBase):
                 return reg
             return self.helper_call(_FHELPER[op], "double", [left, right], arg_type="double")
         if kind in {"str", "bytes"} and op == "+":
-            return self.helper_call("strconcat", "%ps.str", [left, right], arg_type="%ps.str")
+            out = self.helper_call("strconcat", "%ps.str", [left, right], arg_type="%ps.str")
+            # The consumption rule of the rc-word discipline: the concat
+            # borrows both operands for the copy, so the references the
+            # evaluation owned end here. Immortal constants no-op inside the
+            # release, and each operand carries its own reference, so a
+            # `s + s` pair balances the two reads it came from.
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            for operand in (left, right):
+                optr = self.tmp()
+                self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
+                self.line(f"call void @ps_rt_str_release(ptr {optr})")
+            return out
         if _type_kind_of(node.left) == "class":
             return self._emit_class_binary(expr, left, right)
         raise IRError(f"cannot emit {op} on {kind}")

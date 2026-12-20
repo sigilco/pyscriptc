@@ -225,8 +225,8 @@ class CallsMixin(EmitterBase):
                 t_ptr = self.tmp()
                 self.line(f"{t_len} = select i1 {values[0]}, i64 4, i64 5")
                 self.line(
-                    f"{t_ptr} = select i1 {values[0]}, ptr {self.format_global('boolT', b'True')}, "
-                    f"ptr {self.format_global('boolF', b'False')}"
+                    f"{t_ptr} = select i1 {values[0]}, ptr {self.immortal_global('boolT', b'True')}, "
+                    f"ptr {self.immortal_global('boolF', b'False')}"
                 )
                 # "True"/"False" are ASCII: the count is the byte count and
                 # the flag is set.

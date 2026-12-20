@@ -28,7 +28,9 @@ typedef struct PsJmp {
 
 static _Thread_local PsJmp *ps_top;
 static _Thread_local PsExc *ps_current;
-char ps_empty_byte;
+/* The empty backing is an immortal heap object like the compile-time
+   constants: the rc word leads, the NUL byte answers at data - 8 + 8. */
+char ps_empty_backing[16] = {'\xff', '\xff', '\xff', '\xff', 1, 0, 0, 0x80, 0};
 
 /* Free list for the jump slots. A `try` runs once per loop iteration in hot
 code (a generator's `for` body is a try), so the slot allocation must not be
@@ -614,7 +616,7 @@ void ps_exc_str(PsExc *e, PsBuf *out) {
         char num[24];
         snprintf(num, sizeof(num), "%lld", (long long)n);
         size_t need = (size_t)e->message.len + strlen(num) + 32;
-        char *buf = malloc(need);
+        char *buf = ps_str_backing((int64_t)need);
         if (buf == NULL) {
             abort();
         }
@@ -624,7 +626,9 @@ void ps_exc_str(PsExc *e, PsBuf *out) {
         out->len = (int64_t)len;
         return;
     }
-    *out = e->message;
+    /* The message lives in the exception object's plain economy, so the
+       answer copies through backing: the program counts what it holds. */
+    ps_buf_copy(out, e->message.data, e->message.len);
 }
 
 void ps_exc_class(PsExc *e, PsBuf *out) {
@@ -633,7 +637,7 @@ void ps_exc_class(PsExc *e, PsBuf *out) {
         out->data = &ps_empty_byte;
         return;
     }
-    *out = e->name;
+    ps_buf_copy(out, e->name.data, e->name.len);
 }
 
 /* CPython repr: Name('message') or Name() when raised without one. */
