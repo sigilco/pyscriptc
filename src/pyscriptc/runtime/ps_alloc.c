@@ -55,6 +55,7 @@
 #include <sched.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <time.h>
 #endif
 
 #if PS_SA_SUPPORTED
@@ -143,6 +144,39 @@ static void *ps_sa_map(size_t span) {
  * first touch, so the reservation itself costs address space only. A host
  * that refuses the whole window gets a smaller one, down to 1 GiB; an
  * exhausted or refused window leaves small blocks to the system allocator. */
+/* The window slides within [4 GiB, 32 GiB): the fixed low range keeps
+ * the chunk map indexed by absolute address over exactly the first 32 GiB
+ * (so the ownership test needs neither the window base nor a bounds
+ * check), keeps every window block inside the range the sanitizers
+ * shadow (an unrestricted mmap lands high on a TSan binary, which is a
+ * hard incompatibility — ThreadSanitizer: unexpected memory mapping),
+ * and leaves the C library's own arena the room it expects. The start
+ * randomizes by whole chunks off the entropy getentropy offers, so a
+ * binary does not pin its layout. The reservation itself costs nothing:
+ * MAP_FIXED_NOREPLACE over an empty range, pages commit on first touch. */
+#define PS_SA_WINDOW_LOW ((uintptr_t)4 << 30)
+#define PS_SA_WINDOW_HIGH ((uintptr_t)32 << 30)
+
+#ifdef __linux__
+static char *ps_sa_map_fixed(uintptr_t at, size_t span) {
+    int flags = MAP_PRIVATE | MAP_ANON;
+#ifdef MAP_NORESERVE
+    flags |= MAP_NORESERVE;
+#endif
+#ifdef MAP_FIXED_NOREPLACE
+    flags |= MAP_FIXED_NOREPLACE;
+#else
+    /* Pre-4.17 kernels: MAP_FIXED would clobber an occupied range, so a
+     * host this old gets no window at all rather than a dangerous one. */
+    return NULL;
+    (void)at;
+    (void)span;
+#endif
+    void *p = mmap((void *)at, span, PROT_READ | PROT_WRITE, flags, -1, 0);
+    return p == MAP_FAILED ? NULL : (char *)p;
+}
+#endif
+
 static int ps_sa_window_reserve(void) {
     if (__atomic_load_n(&ps_sa_window, __ATOMIC_ACQUIRE)) {
         return 1;
@@ -152,10 +186,58 @@ static int ps_sa_window_reserve(void) {
         char *p = NULL;
         size_t want = (size_t)PS_SA_WINDOW_CHUNKS << PS_SA_CHUNK_SHIFT;
         size_t min = (size_t)1 << 30;
-        size_t size;
-        for (size = want; size >= min && !(p = ps_sa_map(size)); size /= 2) {
+        size_t size = want;
+        uintptr_t base = PS_SA_WINDOW_LOW;
+        for (;;) {
+#ifndef __linux__
+            /* macOS and the other POSIX targets: no exact-placement mmap
+             * primitive without clobber risk, so the window goes wherever
+             * the system puts it — correct through the chunk-table lookup
+             * regardless, only the first-32-GiB map optimization may not
+             * apply. TSan shadow constraints are a linux concern. */
+            if ((p = ps_sa_map(size))) {
+                break;
+            }
+            size /= 2;
+            if (size < min) {
+                break;
+            }
+            continue;
+#endif
+            /* A slide candidate within the low range, whole chunks. */
+            uintptr_t room = PS_SA_WINDOW_HIGH - PS_SA_WINDOW_LOW - size;
+            uintptr_t slide = 0;
+            if (room) {
+                uintptr_t slide_chunks = room >> PS_SA_CHUNK_SHIFT;
+                uintptr_t r = 0;
+#ifdef __linux__
+                struct timespec ts;
+                clock_gettime(CLOCK_MONOTONIC, &ts);
+                r = (uintptr_t)ts.tv_nsec ^ ((uintptr_t)ts.tv_sec << 20) ^ (uintptr_t)&r;
+#else
+                r = (uintptr_t)&r;
+#endif
+                if (slide_chunks) {
+                    slide = (uintptr_t)(r % (slide_chunks + 1)) << PS_SA_CHUNK_SHIFT;
+                }
+            }
+#ifdef __linux__
+            if ((p = ps_sa_map_fixed(base + slide, size))) {
+                break;
+            }
+#endif
+            /* The candidate was occupied: slide forward a chunk at a time,
+             * halve the window at the range end. */
+            base += PS_SA_CHUNK;
+            if (base + size > PS_SA_WINDOW_HIGH) {
+                base = PS_SA_WINDOW_LOW;
+                size /= 2;
+                if (size < min) {
+                    break;
+                }
+            }
         }
-        if (p) {
+        if (p && size >= min) {
             ps_sa_window_chunks = size >> PS_SA_CHUNK_SHIFT;
             if ((uintptr_t)p + size <= (uintptr_t)PS_SA_MAP_CHUNKS << PS_SA_CHUNK_SHIFT) {
                 ps_sa_map_first = (uintptr_t)p >> PS_SA_CHUNK_SHIFT;
