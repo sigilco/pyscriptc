@@ -438,13 +438,20 @@ def main(argv: list[str] | None = None) -> int:
     )
     seen: dict[str, int] = {}
     written = 0
+    vacuous = 0
     for name, src in probes:
+        # A probe whose assertions all dropped prints nothing: it compiles and
+        # matches vacuously, validating nothing. Skip it rather than commit a
+        # green checkmark over an empty body.
+        if "print(" not in src:
+            vacuous += 1
+            continue
         count = seen.get(name, 0)
         seen[name] = count + 1
         fname = name if count == 0 else f"{name}_{count}"
         (args.out / f"{fname}.py").write_text(header + src + "\n")
         written += 1
-    print(f"{written} probes written to {args.out}")
+    print(f"{written} probes written to {args.out} ({vacuous} vacuous dropped)")
     if args.compile_filter:
         import subprocess
         import tempfile
