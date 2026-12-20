@@ -131,7 +131,7 @@ static void ps_req_of(void *box, PsHttpReq **out) {
 void ps_httpreq_method(void *box, PsBuf *out) {
     PsHttpReq *req;
     ps_req_of(box, &req);
-    ps_buf_view(out, req->method, (int64_t)strlen(req->method));
+    ps_buf_copy(out, req->method, (int64_t)strlen(req->method));
 }
 
 /* The request path: the target of the request line, the way CPython's
@@ -139,7 +139,7 @@ void ps_httpreq_method(void *box, PsBuf *out) {
 void ps_httpreq_path(void *box, PsBuf *out) {
     PsHttpReq *req;
     ps_req_of(box, &req);
-    ps_buf_view(out, req->path, (int64_t)strlen(req->path));
+    ps_buf_copy(out, req->path, (int64_t)strlen(req->path));
 }
 
 /* The body of the request: the bytes the Content-Length named. */
@@ -226,7 +226,7 @@ void ps_httpreq_header(void *box, int64_t n, const char *name, PsBuf *out) {
     const char *val = "";
     int64_t val_len = 0;
     if (ps_header_find(req, n, name, &val, &val_len)) {
-        ps_buf_view(out, val, val_len);
+        ps_buf_copy(out, val, val_len);
         return;
     }
     ps_buf_view(out, "", 0);
@@ -512,7 +512,7 @@ void *ps_httpresp_wfile(void *box) {
    the pair in separate calls, the way the socket subset reads its own. */
 void ps_httpsrv_host(void *box, PsBuf *out) {
     PsHttpServer *srv = ps_srv_of(box);
-    ps_buf_view(out, srv->host, (int64_t)strlen(srv->host));
+    ps_buf_copy(out, srv->host, (int64_t)strlen(srv->host));
 }
 
 /* The bound port, read on its own. */

@@ -35,7 +35,7 @@ static void ps_seq_gap(PsSeq *s) {
 
 static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
     PsBuf piece;
-    ps_buf_view(&piece, p, n);
+    ps_buf_copy(&piece, p, n);
     ps_seq_push(seq, &piece);
 }
 
