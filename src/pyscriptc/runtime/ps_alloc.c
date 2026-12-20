@@ -236,6 +236,9 @@ static unsigned ps_sa_register(void) {
  * carve needs no memset — the reuse path zeroes instead. */
 static inline void *ps_sa_carve(unsigned c, size_t sz) {
     char *p = ps_sa.bump[c];
+    if (p == NULL) {
+        return NULL;
+    }
     char *next = p + sz;
     if (next > ps_sa.lim[c]) {
         return NULL;
