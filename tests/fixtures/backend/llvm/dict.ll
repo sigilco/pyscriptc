@@ -1,7 +1,7 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-@ps.str.0 = private unnamed_addr constant [2 x i8] c"k\00"
+@ps.str.0 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80k\00", align 8
 
 declare ptr @ps_map_new(i32, i64, i64, i64)
 declare i64 @ps_map_len(ptr)
@@ -16,7 +16,7 @@ entry:
   %t1 = alloca ptr
   %t2 = alloca i32
   %t3 = insertvalue %ps.str poison, i64 1, 0
-  %t4 = insertvalue %ps.str %t3, ptr @ps.str.0, 1
+  %t4 = insertvalue %ps.str %t3, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
   %t5 = insertvalue %ps.str %t4, i64 1, 2
   %t6 = insertvalue %ps.str %t5, i32 1, 3
   %t7 = call ptr @ps_map_new(i32 2, i64 16, i64 8, i64 1)

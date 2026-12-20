@@ -1,8 +1,8 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-@ps.str.0 = private unnamed_addr constant [2 x i8] c"a\00"
-@ps.str.1 = private unnamed_addr constant [2 x i8] c"b\00"
+@ps.str.0 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80a\00", align 8
+@ps.str.1 = private unnamed_addr constant [10 x i8] c"\FF\FF\FF\FF\01\00\00\80b\00", align 8
 
 declare void @ps_raise_code(i32) noreturn
 declare void @ps_raise_zdi(i32) noreturn
@@ -249,11 +249,11 @@ entry:
   %t26 = call double @ps.fdiv(double 0x3FF8000000000000, double 0x4004000000000000)
   store double %t26, ptr %t12
   %t27 = insertvalue %ps.str poison, i64 1, 0
-  %t28 = insertvalue %ps.str %t27, ptr @ps.str.0, 1
+  %t28 = insertvalue %ps.str %t27, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.0, i64 0, i64 8), 1
   %t29 = insertvalue %ps.str %t28, i64 1, 2
   %t30 = insertvalue %ps.str %t29, i32 1, 3
   %t31 = insertvalue %ps.str poison, i64 1, 0
-  %t32 = insertvalue %ps.str %t31, ptr @ps.str.1, 1
+  %t32 = insertvalue %ps.str %t31, ptr getelementptr inbounds ([10 x i8], ptr @ps.str.1, i64 0, i64 8), 1
   %t33 = insertvalue %ps.str %t32, i64 1, 2
   %t34 = insertvalue %ps.str %t33, i32 1, 3
   %t35 = call %ps.str @ps.strconcat(%ps.str %t30, %ps.str %t34)
