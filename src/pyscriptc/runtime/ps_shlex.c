@@ -14,6 +14,7 @@ the embedded single quotes spelled `'"'"'`.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -214,7 +215,7 @@ void ps_shlex_quote(int64_t n, const char *s, PsBuf *out) {
         }
     }
     ps_grow_byte(&grow, '\'');
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }
 
 /* `join(words)`: the command line that spells the words. */
@@ -231,7 +232,7 @@ void ps_shlex_join(PsSeq *words, PsBuf *out) {
         PsBuf quoted;
         ps_shlex_quote(word.len, word.data, &quoted);
         ps_grow_add(&grow, quoted.data, quoted.len);
-        free(quoted.data);
+        ps_str_release(quoted.data);
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }

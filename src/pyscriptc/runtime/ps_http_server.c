@@ -40,6 +40,7 @@
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stddef.h>
 
@@ -736,7 +737,7 @@ static void ps_http_parse_request(int fd, PsHttpReq *req) {
         }
     }
     if (body_len > 0) {
-        char *body = malloc((size_t)body_len + 1);
+        char *body = ps_str_backing((int64_t)(body_len));
         if (body == NULL) {
             abort();
         }

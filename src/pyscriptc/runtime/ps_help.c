@@ -4,6 +4,7 @@ compare.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -247,14 +248,14 @@ static void ps_int_bad_literal_msg(int64_t n, const char *s, int64_t base, int b
         plen = 0;
     }
     size_t total = (size_t)plen + (size_t)lit.len;
-    char *msg = malloc(total + 1);
+    char *msg = ps_str_backing((int64_t)total);
     if (msg == NULL) {
         abort();
     }
     memcpy(msg, prefix, (size_t)plen);
     memcpy(msg + plen, lit.data, (size_t)lit.len);
     msg[total] = '\0';
-    free(lit.data);
+    ps_str_release(lit.data);
     ps_raise_exc(ps_exc_make(PS_VALUE, (int64_t)total, msg));
 }
 

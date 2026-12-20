@@ -6,6 +6,7 @@
    still decodes text files. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -198,13 +199,12 @@ void ps_codec_decode(int64_t n, const char *p, int enc, int err, PsBuf *out) {
                         why
                     );
                 }
-                free(g.data);
+                ps_str_release(g.data);
                 ps_raise_cstr(PS_UNICODEDECODE, msg);
             }
         }
     }
     ps_sub_newlines(&g);
-    out->len = g.len;
-    out->data = g.data;
+    ps_grow_finish_str(&g, out);
 }
 

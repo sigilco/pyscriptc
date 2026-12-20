@@ -30,6 +30,7 @@ The kind table tells the runtime how wide each slot is.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <ctype.h>
 #include <stdarg.h>

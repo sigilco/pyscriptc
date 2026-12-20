@@ -8,6 +8,7 @@ the runtime raises the ValueError code.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -63,7 +64,7 @@ void ps_bin_hexlify(int64_t n, const char *p, PsBuf *out) {
     if (n > INT64_MAX / 2) {
         ps_raise_cstr(PS_OVERFLOW, "binascii result does not fit");
     }
-    char *q = malloc((size_t)n * 2 + 1);
+    char *q = ps_str_backing((int64_t)(n * 2));
     if (q == NULL) {
         abort();
     }

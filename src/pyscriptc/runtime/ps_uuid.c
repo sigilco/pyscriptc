@@ -20,6 +20,7 @@
    canonical text. The `.int`, `.urn` and `.bytes` forms stay refused. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -339,7 +340,7 @@ void ps_uuid_parse(int64_t n, const char *p, PsBuf *out) {
 /* The `.hex` attribute of a lowered uuid call: the canonical text without
    the dashes, which is what CPython's UUID.hex holds. */
 void ps_uuid_hex(int64_t n, const char *p, PsBuf *out) {
-    char *q = malloc((size_t)n + 1);
+    char *q = malloc((size_t)(n) + 1);
     if (q == NULL) {
         abort();
     }

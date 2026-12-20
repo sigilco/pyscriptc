@@ -1015,7 +1015,7 @@ void ps_yaml_to_json(int64_t n, const char *p, PsBuf *out) {
     }
     if (y_eof(&t)) {
         ps_grow_add(&t.out, "null", 4);
-        ps_grow_finish(&t.out, out);
+        ps_grow_finish_str(&t.out, out);
         return;
     }
     YNode *root = y_block(&t, y_indent(&t, t.i));
@@ -1024,5 +1024,5 @@ void ps_yaml_to_json(int64_t n, const char *p, PsBuf *out) {
         y_fail(&t, "YAML: content after the document end");
     }
     j_emit(&t, root);
-    ps_grow_finish(&t.out, out);
+    ps_grow_finish_str(&t.out, out);
 }

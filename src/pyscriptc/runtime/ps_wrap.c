@@ -5,6 +5,7 @@
    max_lines only through shorten() (placeholder ' [...]').
    The chunk splitter matches CPython's wordsep_re on ASCII input. */
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -63,7 +64,7 @@ static void munge_ws(int64_t n, const char *p, PsBuf *out) {
         ps_grow_byte(&g, c);
         col++;
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* wordsep_re equivalent: whitespace runs stay together; a run of 2+
@@ -154,7 +155,7 @@ static void push_line(PsSeq *lines, PsSeq *cur) {
             ps_grow_add(&g, part->data, part->len);
         }
     }
-    ps_grow_finish(&g, &b);
+    ps_grow_finish_str(&g, &b);
     ps_seq_push(lines, &b);
 }
 
@@ -286,7 +287,7 @@ static PsSeq *wrap_run(PsSeq *chunks, int64_t width, int64_t max_lines) {
                                 ps_grow_add(&g, prev->data, prev->len);
                             }
                             ps_grow_add(&g, PLACEHOLDER, (int64_t)sizeof(PLACEHOLDER) - 1);
-                            ps_grow_finish(&g, &joined);
+                            ps_grow_finish_str(&g, &joined);
                             *prev = joined;
                             done = 1;
                         }
@@ -343,7 +344,7 @@ void ps_wrap_shorten(int64_t n, const char *p, int64_t width, PsBuf *out) {
     }
     {
         PsBuf flat;
-        ps_grow_finish(&g, &flat);
+        ps_grow_finish_str(&g, &flat);
         lines = wrap_text(flat.len, flat.data == NULL ? "" : flat.data, width, 1);
     }
     ps_str_join(1, "\n", lines, out);
@@ -407,7 +408,7 @@ void ps_wrap_dedent(int64_t n, const char *p, PsBuf *out) {
                 if (w < e) {
                     int64_t il = w - a;
                     if (margin == NULL) {
-                        margin = malloc((size_t)il + 1);
+                        margin = malloc((size_t)(il) + 1);
                         if (margin == NULL) {
                             abort();
                         }
@@ -468,7 +469,7 @@ void ps_wrap_dedent(int64_t n, const char *p, PsBuf *out) {
                 break;
             }
         }
-        ps_grow_finish(&res, out);
+        ps_grow_finish_str(&res, out);
     }
     free(margin);
 }
@@ -518,5 +519,5 @@ void ps_wrap_indent(int64_t n, const char *p, int64_t pn, const char *pp, PsBuf 
         }
         ps_grow_add(&g, p + a, e - a);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }

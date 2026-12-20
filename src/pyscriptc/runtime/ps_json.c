@@ -4,6 +4,7 @@ matching the opt_* class layout; `null` writes a zeroed cell (tag unset).
 Object key order follows insertion. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -126,13 +127,13 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
     while (j->i < j->n) {
         unsigned char c = (unsigned char)j->p[j->i++];
         if (c == '"') {
-            ps_grow_finish(&g, out);
+            ps_grow_finish_str(&g, out);
             return;
         }
         if (c == '\\') {
             int64_t bs = j->i - 1;
             if (j->i >= j->n) {
-                free(g.data);
+                ps_str_release(g.data);
                 ps_json_fail_at(j, "Unterminated string starting at", quote);
             }
             char e = j->p[j->i++];
@@ -152,12 +153,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                 int cp = 0;
                 for (int k = 0; k < 4; k++) {
                     if (j->i >= j->n) {
-                        free(g.data);
+                        ps_str_release(g.data);
                         ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     int d = ps_hex_digit(j->p[j->i++]);
                     if (d < 0) {
-                        free(g.data);
+                        ps_str_release(g.data);
                         ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                     }
                     cp = (cp << 4) | d;
@@ -171,12 +172,12 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     int lo = 0;
                     for (int k = 0; k < 4; k++) {
                         if (j->i >= j->n) {
-                            free(g.data);
+                            ps_str_release(g.data);
                             ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         int d = ps_hex_digit(j->p[j->i++]);
                         if (d < 0) {
-                            free(g.data);
+                            ps_str_release(g.data);
                             ps_json_fail_at(j, "Invalid \\uXXXX escape", bs + 1);
                         }
                         lo = (lo << 4) | d;
@@ -184,11 +185,11 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     if (lo >= 0xDC00 && lo <= 0xDFFF) {
                         cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
                     } else {
-                        free(g.data);
+                        ps_str_release(g.data);
                         ps_json_fail("lone surrogate in JSON string");
                     }
                 } else if (cp >= 0xD800 && cp <= 0xDFFF) {
-                    free(g.data);
+                    ps_str_release(g.data);
                     ps_json_fail("lone surrogate in JSON string");
                 }
                 /* The code point goes out as the UTF-8 the str model
@@ -209,13 +210,13 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
                     ps_grow_byte(&g, (unsigned char)(0x80 | (cp & 0x3F)));
                 }
             } else {
-                free(g.data);
+                ps_str_release(g.data);
                 ps_json_fail_at(j, "Invalid \\escape", bs);
             }
             continue;
         }
         if (c < 0x20) {
-            free(g.data);
+            ps_str_release(g.data);
             ps_json_fail_at(j, "Invalid control character at", j->i - 1);
         }
         /* Raw UTF-8 reads as the bytes it already is: the str model stores
@@ -225,7 +226,7 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
            re-read). */
         ps_grow_byte(&g, c);
     }
-    free(g.data);
+    ps_str_release(g.data);
     ps_json_fail_at(j, "Unterminated string starting at", quote);
 }
 
@@ -1395,7 +1396,7 @@ void ps_json_dumps_opts(const PsType *types, int32_t root, void *value, int32_t 
     int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
     ps_dump_fmt(types, root, value, &g, indent, 0, sort_keys, compact, compact_colon, raw);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* ---- the typed-parse model writer (issue #1666, the dumps slice) ------
@@ -1552,7 +1553,7 @@ void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsB
     PsGrow g;
     ps_grow_init(&g);
     ps_dump_model_obj(model, obj, &g, flags);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* The root list-of-models dump: `[obj, ...]` off the seq of struct
@@ -1579,7 +1580,7 @@ void ps_json_dumps_model_list(const PsJsonModel *model, char *seqptr, int32_t fl
         ps_dump_model_obj(model, child, &g, flags);
     }
     ps_grow_byte(&g, ']');
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 
@@ -1919,7 +1920,7 @@ void ps_json_dumps_dyn_opts(const PsDyn *v, int32_t flags, PsBuf *out) {
     int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
     ps_dump_dyn_cell(v, &g, indent, 0, sort_keys, compact, compact_colon, raw);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_json_dumps_dyn(const PsDyn *v, PsBuf *out) {

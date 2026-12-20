@@ -2,6 +2,7 @@
 '@' is refused by the lowerer. Out of range values are ValueError. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -268,10 +269,10 @@ static void ps_walk(const char *fmt, int64_t fn, int pack, PsArg *args, int64_t 
     }
     if (pack) {
         if (argi != nargs) {
-            free(g.data);
+            ps_str_release(g.data);
             ps_raise_cstr(PS_VALUE, "struct.pack has too many arguments");
         }
-        ps_grow_finish(&g, packed);
+        ps_grow_finish_str(&g, packed);
         return;
     }
     if (cursor != dn) {

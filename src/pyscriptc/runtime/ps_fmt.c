@@ -10,6 +10,7 @@
    addressable as positional argument 0 as well. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -87,7 +88,7 @@ static void repr_str_into(PsGrow *g, int64_t n, const char *p, int ascii_only) {
         PsBuf t;
         ps_repr_str(n, p, &t);
         ps_grow_add(g, t.data, t.len);
-        free(t.data);
+        ps_str_release(t.data);
         return;
     }
     int64_t start = 0;
@@ -102,7 +103,7 @@ static void repr_str_into(PsGrow *g, int64_t n, const char *p, int ascii_only) {
             PsBuf piece;
             ps_repr_str(i - start, p + start, &piece);
             ps_grow_add(g, piece.data + 1, piece.len - 2);
-            free(piece.data);
+            ps_str_release(piece.data);
         }
         int width = ps_utf8_len(c);
         uint32_t cp = c & (uint32_t)(0xFF >> (width + 1));
@@ -121,7 +122,7 @@ static void repr_str_into(PsGrow *g, int64_t n, const char *p, int ascii_only) {
         PsBuf piece;
         ps_repr_str(n - start, p + start, &piece);
         ps_grow_add(g, piece.data + 1, piece.len - 2);
-        free(piece.data);
+        ps_str_release(piece.data);
     }
     ps_grow_byte(g, '\'');
 }
@@ -447,7 +448,7 @@ static void emit_f64(PsGrow *g, double v, const Spec *s, int percent, int fixup)
     if (need < 0) {
         ps_raise_cstr(PS_VALUE, "float formatting failed");
     }
-    char *buf = malloc((size_t)need + 1);
+    char *buf = malloc((size_t)(need) + 1);
     if (buf == NULL) {
         abort();
     }
@@ -1299,14 +1300,14 @@ void ps_seq_repr(PsSeq *s, int64_t sn, const char *sp, int64_t is_set, PsBuf *ou
     PsGrow g;
     ps_grow_init(&g);
     repr_seq_spec(&g, s, sp, sn, is_set);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_map_repr(PsMap *m, int64_t sn, const char *sp, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     repr_dict_cell(&g, m, sp, sn);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* ---- entry point ---------------------------------------------------- */
@@ -1356,7 +1357,7 @@ void ps_str_format(int64_t fn, const char *f, const PsArg *args, int64_t an, int
                 i++;
             }
         }
-        ps_grow_finish(&g, out);
+        ps_grow_finish_str(&g, out);
         return;
     }
     while (i < fn) {
@@ -1492,5 +1493,5 @@ void ps_str_format(int64_t fn, const char *f, const PsArg *args, int64_t an, int
     if (c.at < c.npos && !(style == 2 && c.at == 0)) {
         ps_raise_cstr(PS_VALUE, "not all arguments converted during string formatting");
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }

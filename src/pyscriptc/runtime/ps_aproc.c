@@ -14,6 +14,7 @@ machinery is shared, but the two runtimes keep their own records.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -93,7 +94,7 @@ static char **ps_aproc_argv(PsSeq *args) {
     for (i = 0; i < args->len; i++) {
         PsBuf item;
         memcpy(&item, (char *)args->data + (size_t)i * (size_t)args->elem, sizeof item);
-        argv[i] = malloc((size_t)item.len + 1);
+        argv[i] = ps_str_backing((int64_t)(item.len));
         if (argv[i] == NULL) {
             abort();
         }
@@ -184,7 +185,7 @@ static void ps_aproc_drain(int fd, PsBuf *out) {
         }
         close(fd);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* `await proc.communicate()`: drain both pipes to EOF, then reap the

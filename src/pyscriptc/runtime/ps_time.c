@@ -5,6 +5,7 @@ tm_yday is 1-366. C's tm_* is converted at the boundary.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <errno.h>
 #include <math.h>
@@ -164,7 +165,7 @@ void ps_time_strftime(int64_t n, const char *fmt, PsStructTime *st, PsBuf *out) 
     if (n < 0 || n > 200) {
         ps_raise_cstr(PS_VALUE, "strftime format is too long");
     }
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }

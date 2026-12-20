@@ -17,6 +17,7 @@ outside classes, and A/U are no-ops on the ASCII alphabet. L, T,
 DEBUG, and unknown bits raise ValueError at the call. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <pthread.h>
 #include <stdio.h>
@@ -1768,7 +1769,7 @@ static void sub_core(int64_t pn, char *pat, int64_t rn, char *repl, int64_t tn, 
     eng_free(&eng);
     comp_close(&comp);
     *subs = did;
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_re_sub(int64_t pn, char *pat, int64_t rn, char *repl, int64_t tn, char *text, int64_t count,
@@ -1835,5 +1836,5 @@ void ps_re_escape(int64_t n, char *p, PsBuf *out) {
         }
         ps_grow_byte(&g, c);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }

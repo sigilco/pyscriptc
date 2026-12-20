@@ -5,6 +5,7 @@ File writes are flushed so a later open sees them. OS errors are RuntimeError.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <ctype.h>
 #include <errno.h>
@@ -156,7 +157,7 @@ PsIO *ps_io_open(int64_t n, const char *path, int64_t mode) {
         ps_raise_cstr(PS_VALUE, "open mode is not lowered");
     }
     kind = ps_open_kind(mode);
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }
@@ -271,7 +272,10 @@ static void ps_io_decode(PsIO *io, PsBuf *buf) {
     }
     PsBuf decoded;
     ps_codec_decode(buf->len, buf->data, io->enc, io->err, &decoded);
-    free(buf->data);
+    /* Every byte run a text read decodes is backing memory — the read
+       paths allocate the backing object from birth — so the consumed
+       input pairs with the backing release, never the system free. */
+    ps_str_release(buf->data);
     *buf = decoded;
 }
 
@@ -322,7 +326,7 @@ static void ps_io_encode(int64_t n, const char *s, unsigned int limit, int32_t e
         at += w;
         pos++;
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }
 
 /* CPython's universal newlines: in text mode a `\r\n` pair and a lone `\r`
@@ -369,12 +373,15 @@ void ps_io_read(PsIO *io, PsBuf *out) {
         if (left < 0) {
             left = 0;
         }
-        buf = malloc((size_t)left + 1);
+        /* The bytes a read hands back are string backing from birth: the
+           decode below pairs every input with the backing release, so the
+           read buffer is the backing object, never plain memory. */
+        buf = ps_str_backing(left);
         if (buf == NULL) {
             abort();
         }
         if (left > 0 && fread(buf, 1, (size_t)left, io->fp) != (size_t)left) {
-            free(buf);
+            ps_str_release(buf);
             ps_raise_cstr(PS_RUNTIME, "read failed");
         }
         buf[left] = '\0';
@@ -436,7 +443,7 @@ void ps_io_read_n(PsIO *io, int64_t n, PsBuf *out) {
                 free(grow.data);
                 ps_raise_cstr(PS_RUNTIME, "read failed");
             }
-            ps_grow_finish(&grow, out);
+            ps_grow_finish_str(&grow, out);
             io->tell += got;
             return;
         }
@@ -497,10 +504,10 @@ void ps_io_read_n(PsIO *io, int64_t n, PsBuf *out) {
                 }
             }
             if (ferror(io->fp)) {
-                free(grow.data);
+                ps_str_release(grow.data);
                 ps_raise_cstr(PS_RUNTIME, "read failed");
             }
-            ps_grow_finish(&grow, out);
+            ps_grow_finish_str(&grow, out);
             io->tell += bytes;
             ps_io_decode(io, out);
             return;
@@ -581,10 +588,10 @@ int64_t ps_io_write(PsIO *io, int64_t n, const char *s) {
             m = coded.len;
         }
         if (m > 0 && fwrite(bytes, 1, (size_t)m, io->fp) != (size_t)m) {
-            free(coded.data);
+            ps_str_release(coded.data);
             ps_raise_cstr(PS_RUNTIME, "write failed");
         }
-        free(coded.data);
+        ps_str_release(coded.data);
         if (fflush(io->fp) != 0) {
             ps_raise_cstr(PS_RUNTIME, "write failed");
         }
@@ -658,7 +665,7 @@ void ps_io_readline(PsIO *io, PsBuf *out) {
             free(line.data);
             ps_raise_cstr(PS_RUNTIME, "readline failed");
         }
-        ps_grow_finish(&line, out);
+        ps_grow_finish_str(&line, out);
         io->tell += bytes;
         ps_io_decode(io, out);
         return;
@@ -674,7 +681,7 @@ void ps_io_readline(PsIO *io, PsBuf *out) {
             break;
         }
     }
-    ps_grow_finish(&line, out);
+    ps_grow_finish_str(&line, out);
 }
 
 void ps_io_close(PsIO *io) {
@@ -786,7 +793,7 @@ void ps_stdin_readline(PsBuf *out) {
         }
         ch = fgetc(stdin);
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
     ps_utf8_require(out->len, out->data, NULL);
 }
 
@@ -825,6 +832,6 @@ void ps_input_line(PsBuf *out) {
     if (ch == EOF && !got) {
         ps_raise_cstr(PS_RUNTIME, "EOF when reading a line");
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
     ps_utf8_require(out->len, out->data, NULL);
 }

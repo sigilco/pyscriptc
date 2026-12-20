@@ -6,6 +6,7 @@ mutating helper works in place on the caller's PsSeq/PsMap.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <math.h>
 
@@ -202,7 +203,7 @@ int64_t ps_int_bit_length(int64_t v) {
 /* bytes.hex is two lowercase digits per byte, no separator. */
 void ps_buf_hex(int64_t n, const char *p, PsBuf *out) {
     static const char digits[] = "0123456789abcdef";
-    char *q = malloc((size_t)n * 2 + 1);
+    char *q = malloc((size_t)(n * 2) + 1);
     for (int64_t i = 0; i < n; i++) {
         unsigned char c = (unsigned char)p[i];
         q[i * 2] = digits[c >> 4];
@@ -363,7 +364,7 @@ void ps_int_to_bytes(int64_t value, int64_t length, int64_t blen, const char *bp
             }
         }
     }
-    char *q = malloc((size_t)length + 1);
+    char *q = malloc((size_t)(length) + 1);
     uint64_t uv = (uint64_t)value;
     for (int64_t i = 0; i < length; i++) {
         char byte = (char)((uv >> (8 * i)) & 0xFF);
@@ -1240,7 +1241,7 @@ void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, 
         int64_t slots = n + 1;
         int64_t reps = maxcount < 0 || maxcount > slots ? slots : maxcount;
         int64_t total = reps * nn + n;
-        char *q = malloc((size_t)total + 1);
+        char *q = ps_str_backing((int64_t)(total));
         if (q == NULL) {
             abort();
         }
@@ -1283,7 +1284,7 @@ void ps_str_replace_count(int64_t n, const char *p, int64_t on, const char *op, 
     if (total < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    char *q = malloc((size_t)total + 1);
+    char *q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -1561,7 +1562,7 @@ int64_t ps_buf_islower(int64_t n, const char *p) {
 /* bytes.upper / bytes.lower: only ASCII letters move; every other byte
    copies through (#1424). */
 void ps_buf_upper(int64_t n, const char *p, PsBuf *out) {
-    char *q = malloc((size_t)n + 1);
+    char *q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }
@@ -1575,7 +1576,7 @@ void ps_buf_upper(int64_t n, const char *p, PsBuf *out) {
 }
 
 void ps_buf_lower(int64_t n, const char *p, PsBuf *out) {
-    char *q = malloc((size_t)n + 1);
+    char *q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }
@@ -1918,7 +1919,7 @@ void ps_str_expandtabs(int64_t n, const char *p, int64_t tabsize, PsBuf *out) {
             i += w2;
         }
     }
-    q = malloc((size_t)total + 1);
+    q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -2124,7 +2125,7 @@ void ps_buf_justify(int64_t n, const char *p, int64_t width, int64_t fn, const c
 /* R4/R5: repr of a bytes value (b'...' with escapes) and float(str). */
 void ps_repr_bytes(int64_t n, const char *p, PsBuf *out) {
     /* worst case: each byte -> \xNN (4) plus b'' quotes */
-    char *q = malloc((size_t)n * 4 + 4);
+    char *q = ps_str_backing(n * 4 + 3);
     char *w = q;
     int64_t i;
     int quote = '\'';

@@ -3,6 +3,7 @@ alphabet are ignored, matching CPython's default validate=False. binascii.Error
 is reported as ValueError. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -43,7 +44,7 @@ static void ps_b64_encode(int64_t n, const char *p, int url, PsBuf *out) {
         ps_raise_cstr(PS_OVERFLOW, "base64 result does not fit");
     }
     int64_t total = groups * 4;
-    char *q = malloc((size_t)total + 1);
+    char *q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -78,7 +79,7 @@ static void ps_b64_encode(int64_t n, const char *p, int url, PsBuf *out) {
 }
 
 static void ps_b64_decode(int64_t n, const char *p, int url, PsBuf *out) {
-    char *filtered = malloc((size_t)n + 1);
+    char *filtered = malloc((size_t)(n) + 1);
     if (filtered == NULL && n > 0) {
         abort();
     }
@@ -121,7 +122,7 @@ static void ps_b64_decode(int64_t n, const char *p, int url, PsBuf *out) {
         ps_raise_cstr(PS_VALUE, "incorrect base64 padding");
     }
     int64_t total = m == 0 ? 0 : (m / 4) * 3 - pad;
-    char *q = malloc((size_t)total + 1);
+    char *q = malloc((size_t)(total) + 1);
     if (q == NULL) {
         free(filtered);
         abort();

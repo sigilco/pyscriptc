@@ -5,6 +5,7 @@ getenv raises KeyError, which is the subset stand-in for None.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <ctype.h>
 #include <dirent.h>
@@ -62,7 +63,7 @@ static char *ps_cstr(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }
@@ -146,7 +147,7 @@ void ps_path_join(PsBuf *parts, int64_t n, PsBuf *out) {
         /* Every operand was a bare dot: `.` / `.` parses to `.`. */
         ps_grow_byte(&g, '.');
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 PsSeq *ps_path_split(int64_t n, const char *s) {
@@ -342,7 +343,7 @@ void ps_path_norm(int64_t n, const char *s, PsBuf *out) {
 #endif
         ps_grow_add(&g, s + parts_at[p], parts_n[p]);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_os_getcwd(PsBuf *out) {
@@ -377,8 +378,8 @@ void ps_path_abs(int64_t n, const char *s, PsBuf *out) {
     parts[1].data = (char *)s;
     ps_path_join(parts, 2, &joined);
     ps_path_norm(joined.len, joined.data, out);
-    free(cwd.data);
-    free(joined.data);
+    ps_str_release(cwd.data);
+    ps_str_release(joined.data);
 }
 
 static int ps_stat_into(int64_t n, const char *s, struct stat *st) {
@@ -796,13 +797,13 @@ void ps_path_expanduser(int64_t n, const char *s, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     ps_grow_add(&g, home.data, home.len);
-    free(home.data);
+    ps_str_release(home.data);
     if (rest_at < n) {
         /* keep the user's separator shape: `~/x` keeps `/x`, `~` alone adds
            nothing, and a trailing slash stays. */
         ps_grow_add(&g, s + rest_at, n - rest_at);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* expandvars per posixpath: `$name`, `${name}` (unclosed left as-is), unset
@@ -856,7 +857,7 @@ void ps_path_expandvars(int64_t n, const char *s, PsBuf *out) {
         }
         i = braced ? end + 1 : end;
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* realpath: CPython resolves symlinks on the existing leading components
@@ -872,7 +873,7 @@ void ps_path_realpath(int64_t n, const char *s, PsBuf *out) {
     if (resolved != NULL) {
         ps_buf_copy(out, resolved, (int64_t)strlen(resolved));
         free(resolved);
-        free(abs.data);
+        ps_str_release(abs.data);
         free(text);
         return;
     }
@@ -900,7 +901,7 @@ void ps_path_realpath(int64_t n, const char *s, PsBuf *out) {
         if (resolved == NULL) {
             /* Not even the root resolved: hand back the lexical form. */
             ps_buf_copy(out, abs.data, abs.len);
-            free(abs.data);
+            ps_str_release(abs.data);
             free(text);
             return;
         }
@@ -917,7 +918,7 @@ void ps_path_realpath(int64_t n, const char *s, PsBuf *out) {
             free(resolved);
         }
     }
-    free(abs.data);
+    ps_str_release(abs.data);
     free(text);
 }
 
@@ -998,7 +999,7 @@ void ps_path_relpath(int64_t an, const char *a, int64_t bn, const char *b, PsBuf
         {
             PsBuf tmp;
             ps_path_abs(abs_b.len, abs_b.data, &tmp);
-            free(abs_b.data);
+            ps_str_release(abs_b.data);
             abs_b = tmp;
         }
     } else {
@@ -1028,12 +1029,12 @@ void ps_path_relpath(int64_t an, const char *a, int64_t bn, const char *b, PsBuf
         }
         ps_grow_add(&g, pa[i].at, pa[i].len);
     }
-    free(abs_a.data);
-    free(abs_b.data);
+    ps_str_release(abs_a.data);
+    ps_str_release(abs_b.data);
     if (g.len == 0) {
         ps_grow_byte(&g, '.');
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* splitdrive on posix always has an empty drive. */
@@ -1497,7 +1498,7 @@ void ps_path_relative_to(PsPath *path, PsPath *base, PsPath *out) {
         ps_grow_add(&g, pa[i].at, pa[i].len);
     }
     PsBuf rel;
-    ps_grow_finish(&g, &rel);
+    ps_grow_finish_str(&g, &rel);
     out->path = rel;
 }
 
@@ -1536,7 +1537,7 @@ static void ps_read_file(int64_t n, const char *path, PsBuf *out) {
         fclose(fp);
         ps_raise_os_path(err, n, path);
     }
-    buf = malloc((size_t)size + 1);
+    buf = malloc((size_t)(size) + 1);
     if (buf == NULL) {
         fclose(fp);
         abort();

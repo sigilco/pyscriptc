@@ -28,6 +28,7 @@ read, so a program that never touches a compressed member links without
 zlib. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -73,7 +74,7 @@ static char *ps_archive_cstr(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }
@@ -152,7 +153,7 @@ static unsigned char *ps_archive_slurp(const char *path, int64_t *size_out) {
         fclose(file);
         ps_archive_fail("the archive file could not be read");
     }
-    data = malloc((size_t)size + 1);
+    data = malloc((size_t)(size) + 1);
     if (data == NULL) {
         abort();
     }
@@ -661,7 +662,7 @@ PsIO *ps_archive_extractfile_make(void *handle, int64_t nn, const char *name) {
             PsIO *io;
             ps_archive_member_bytes(archive, member, &bytes);
             io = ps_io_bytes(bytes.len, bytes.data == NULL ? "" : bytes.data);
-            free(bytes.data);
+            ps_str_release(bytes.data);
             return io;
         }
     }
@@ -792,13 +793,13 @@ void ps_archive_extractall(void *handle, int64_t dn, const char *dest) {
                 PsBuf bytes;
                 ps_archive_member_bytes(archive, member, &bytes);
                 if (bytes.len > 0 && fwrite(bytes.data, 1, (size_t)bytes.len, out) != (size_t)bytes.len) {
-                    free(bytes.data);
+                    ps_str_release(bytes.data);
                     fclose(out);
                     free(target);
                     free(destination);
                     ps_archive_fail("the extracted file could not be written");
                 }
-                free(bytes.data);
+                ps_str_release(bytes.data);
             }
             fclose(out);
         }

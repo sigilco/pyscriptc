@@ -27,6 +27,7 @@ and relative path with . and .. segments).
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 #include "ps_tls.h"
 
 #if !defined(__wasi__) && !defined(_WIN32)
@@ -70,7 +71,7 @@ static char *ps_http_dup(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }
@@ -990,7 +991,7 @@ static char *ps_http_dup(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = malloc((size_t)n + 1);
+    text = ps_str_backing((int64_t)(n));
     if (text == NULL) {
         abort();
     }

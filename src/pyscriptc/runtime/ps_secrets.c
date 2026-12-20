@@ -11,6 +11,7 @@ The entropy comes from the host's `/dev/urandom`, the source CPython's
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -67,7 +68,7 @@ void ps_secrets_token_bytes(int64_t n, PsBuf *out) {
     if (n < 0) {
         ps_raise_cstr(PS_VALUE, "negative count");
     }
-    char *q = malloc((size_t)n + 1);
+    char *q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }
@@ -86,11 +87,11 @@ void ps_secrets_token_hex(int64_t n, PsBuf *out) {
     if (n > INT64_MAX / 2) {
         ps_raise_cstr(PS_OVERFLOW, "secrets: result does not fit");
     }
-    char *q = malloc((size_t)n * 2 + 1);
+    char *q = ps_str_backing((int64_t)(n * 2));
     if (q == NULL) {
         abort();
     }
-    unsigned char *raw = malloc((size_t)n + 1);
+    unsigned char *raw = malloc((size_t)(n) + 1);
     if (raw == NULL) {
         abort();
     }
@@ -117,7 +118,7 @@ void ps_secrets_token_urlsafe(int64_t n, PsBuf *out) {
     if (n > (INT64_MAX - 2) / 4 * 3) {
         ps_raise_cstr(PS_OVERFLOW, "secrets: result does not fit");
     }
-    unsigned char *raw = malloc((size_t)n + 1);
+    unsigned char *raw = malloc((size_t)(n) + 1);
     if (raw == NULL) {
         abort();
     }
@@ -126,7 +127,7 @@ void ps_secrets_token_urlsafe(int64_t n, PsBuf *out) {
     int64_t groups = n / 3;
     int64_t rem = n - groups * 3;
     int64_t wlen = groups * 4 + (rem == 0 ? 0 : rem + 1);
-    char *q = malloc((size_t)wlen + 1);
+    char *q = ps_str_backing((int64_t)(wlen));
     if (q == NULL) {
         abort();
     }
