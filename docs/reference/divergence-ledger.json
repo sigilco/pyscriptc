@@ -891,6 +891,46 @@
       "status": "divergent"
     },
     {
+      "id": "D127",
+      "seam": "the int(text) read accepts ASCII digits only: the non-ASCII decimal digits of the Unicode Nd category raise ValueError where CPython converts them",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#127",
+      "probe": "probes/divergences/d127_int_unicode_digits.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "12345678901234567890\n1234567890\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "ValueError: invalid literal for int() with base 10: '१२३४५६७८९०1234567890'\n"
+      },
+      "status": "divergent"
+    },
+    {
+      "id": "D128",
+      "seam": "repr of a range value spells the list representation in a program whose range uses stay sequence-shaped; the object shape is byte-exact",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#128",
+      "probe": "probes/divergences/d128_range_repr_list.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "range(0, 1)\nrange(1, 2)\nrange(1, 2, 3)\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "[0]\n[1]\n[1]\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
