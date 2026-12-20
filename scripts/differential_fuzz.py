@@ -383,6 +383,36 @@ class Gen:
                 self.emit(f"{var} -= {self.rng.randint(1, 5)}")
             self.emit(f"print({var})")
 
+    def format_stmt(self) -> None:
+        """Formatting and bytes shapes, probe-verified byte-exact: str.format
+        with positional/spec fields, percent formatting, f-string conversion
+        specifiers, bytes indexing/hex/concat."""
+        shape = self.rng.random()
+        if shape < 0.3:
+            n = self.rng.randint(0, 99)
+            spec = self.rng.choice(["x", "o", "b"])
+            self.emit(f'print(f"{{{n}:{spec}}}")')
+        elif shape < 0.55:
+            w = self.rng.randint(3, 6)
+            n = self.rng.randint(0, 99)
+            align = self.rng.choice(["", "<", ">"])
+            pad = self.rng.choice(["", "0"])
+            self.emit(f'print(f"{{{n}:{pad}{align}{w}d}}")')
+        elif shape < 0.8:
+            n = self.rng.randint(0, 20)
+            s = repr(self.rng.choice(STR_POOL[:6]))
+            self.emit(f'print("%d|%s|%03d" % ({n}, {s}, {n + 1}))')
+        else:
+            self.counters += 1
+            var = f"b{self.counters}"
+            content = "".join(self.rng.choice("abcx") for _ in range(self.rng.randint(2, 4)))
+            self.emit(f'{var}: bytes = b"{content}"')
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print(len({var}), {var}[0], {var}.hex())")
+            else:
+                self.emit(f'print({var} + b"z", {var} * 2)')
+
     def generate(self) -> str:
         n = self.rng.randint(4, 8)
         for _ in range(n):
@@ -401,10 +431,12 @@ class Gen:
                 self.str_iter_stmt()
             elif pick < 0.88:
                 self.nested_list_stmt()
-            elif pick < 0.92:
+            elif pick < 0.90:
                 self.exception_stmt()
-            elif pick < 0.96:
+            elif pick < 0.94:
                 self.mutation_stmt()
+            elif pick < 0.97:
+                self.format_stmt()
             else:
                 self.dict_stmt()
         body = "\n".join(self.lines)
