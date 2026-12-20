@@ -409,6 +409,13 @@ ROWS: list[dict[str, Any]] = [
         "host probe spells the seam",
     ),
     _row(
+        "D126",
+        "a dict mutated during iteration raises no RuntimeError: the compiled iteration walks "
+        "the dense rows with no mutation check and finishes the rows the dict started with",
+        "d126_dict_mutating_iteration.py",
+        docs=f"{DOC}#126",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",

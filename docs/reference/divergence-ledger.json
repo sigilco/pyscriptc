@@ -281,7 +281,7 @@
         "stage": "compile",
         "exit": 2,
         "stdout": "",
-        "stderr": "probes/divergences/d14_abc.py:10: error: Cannot instantiate `A` because the following members are abstract: `f` [bad-instantiation]\nnote: this is the checker preflight; `compile --skip-check` bypasses it\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nprobes/divergences/d14_abc.py:10: error: Cannot instantiate `A` because the following members are abstract: `f` [bad-instantiation]\nnote: this is the checker preflight; `compile --skip-check` bypasses it\n"
       },
       "status": "fenced"
     },
@@ -343,9 +343,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 2,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d19_gen_send.py:9: error: Object of class `Iterator` has no attribute `send` [missing-attribute]\nnote: this is the checker preflight; `compile --skip-check` bypasses it\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: suppressed 1 checker diagnostic routed to the island\nnote: probes/divergences/d19_gen_send.py:9: error: Object of class `Iterator` has no attribute `send` [missing-attribute]\nnote: 2 units compile on the island plane: gen, main - correct either way, native is faster; d19_gen_send.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d19_gen_send.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -364,9 +364,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d20_gen_throw.py:12:1: PS2002: generator.throw takes one exception class\n  g.throw(ValueError(\"x\"))\n  ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 2 units compile on the island plane: gen, main - correct either way, native is faster; d20_gen_throw.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d20_gen_throw.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -469,9 +469,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 2,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d27_urlretrieve.py:3: error: No attribute `urlretrieve` in module `urllib.request` [missing-attribute]\nnote: this is the checker preflight; `compile --skip-check` bypasses it\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: suppressed 1 checker diagnostic routed to the island\nnote: probes/divergences/d27_urlretrieve.py:3: error: No attribute `urlretrieve` in module `urllib.request` [missing-attribute]\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d27_urlretrieve.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d27_urlretrieve.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -501,9 +501,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d29_ssl.py:5:11: PS2001: ssl.create_default_context is not in the lowered subset of ssl\n      ctx = ssl.create_default_context()\n            ^\n(and 1 more fence that follows from it)\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: run - correct either way, native is faster; d29_ssl.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d29_ssl.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -576,9 +576,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d35_setattr.py:6:1: PS2002: a module assignment must be a constant\n  p: P = P()\n  ^\nprobes/divergences/d35_setattr.py:7:1: PS2002: module assignment is not lowered\n  p.x = 1\n  ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nPS4304: the linked binary <cwd>/d35_setattr.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -616,9 +616,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d37_round_fence.py:1:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(1.5, 9))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d37_round_fence.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d37_round_fence.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -729,9 +729,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d43_argparse.py:5:1: PS2003: argparse type=Path needs required=True or a str default\n  p.add_argument(\"--out\", type=Path)\n  ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d43_argparse.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d43_argparse.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -749,9 +749,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 2,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d44_optional.py:4: error: `None` is not assignable to variable `lp` with type `Path`\n  The declared type does not allow `None`. Consider changing the declared type to `Path | None`. [bad-assignment]\nnote: `T | None` values (os.getenv, dict.get, re.search) stay optional in the subset; narrow with `is not None` or annotate `T | None`\nnote: this is the checker preflight; `compile --skip-check` bypasses it\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: suppressed 1 checker diagnostic routed to the island\nnote: probes/divergences/d44_optional.py:4: error: `None` is not assignable to variable `lp` with type `Path`\n  The declared type does not allow `None`. Consider changing the declared type to `Path | None`. [bad-assignment]\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d44_optional.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d44_optional.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -769,9 +769,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it parse(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d118_json_typed_model.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d118_json_typed_model.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -838,6 +838,26 @@
       "status": "unprobed"
     },
     {
+      "id": "D126",
+      "seam": "a dict mutated during iteration raises no RuntimeError: the compiled iteration walks the dense rows with no mutation check and finishes the rows the dict started with",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#126",
+      "probe": "probes/divergences/d126_dict_mutating_iteration.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "raise-hit\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "raise-miss\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,
@@ -851,9 +871,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d45_set_dict.py:2:7: PS2002: set() takes a list of int or str\n  print(set(d))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d45_set_dict.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d45_set_dict.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -924,9 +944,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d50_container_const.py:2:1: PS2002: xs is a module-scope constant: every read is a fresh copy, so xs.sort mutates a container nothing keeps — annotate xs (xs: list[int] = ...) so the container keeps one identity\n  xs.sort()\n  ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d50_container_const.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d50_container_const.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1003,12 +1023,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "wrapped\n3\n8\n",
-        "stderr": ""
+        "stage": "compile",
+        "exit": 1,
+        "stdout": "",
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: PS3099 (total): the method decorator is erased: the method lowers undecorated and the wrap never runs, where CPython replaces the attribute with whatever the decorator returns (docs/reference/divergences.md #54, PS3099)\nnote: 2 units compile on the island plane: deco, helper - correct either way, native is faster; d54_method_decorator_erased.bin.report.json names why (compile-audit/1)\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 203, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/tmp/wt-2326/src/pyscriptc/__main__.py\", line 3, in <module>\n    raise SystemExit(main())\n                     ~~~~^^\n  File \"/tmp/wt-2326/src/pyscriptc/cli/_main.py\", line 1197, in main\n    return _cli_pkg.compile_cmd(args)\n           ~~~~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/cli/_main.py\", line 2002, in compile_cmd\n    return _compile_cmd(args, state)\n  File \"/tmp/wt-2326/src/pyscriptc/cli/_main.py\", line 3135, in _compile_cmd\n    llvm_text = emit_fn(\n        module,\n    ...<6 lines>...\n        **extra,\n    )\n  File \"/tmp/wt-2326/src/pyscriptc/miremit.py\", line 2098, in emit_llvm_mir\n    return emitter.emit(call, call_args, standalone, library, binding)\n           ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/miremit.py\", line 336, in emit\n    direct = emitter.emit(call, args, standalone, library=library, binding=binding)\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_core.py\", line 179, in emit\n    self.emit_main(_opt_str(entry_fn, \"name\"), [])\n    ~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_funcs.py\", line 291, in emit_main\n    self.emit_expr(init)\n    ~~~~~~~~~~~~~~^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_exprs.py\", line 197, in emit_expr\n    return self.emit_call(expr)\n           ~~~~~~~~~~~~~~^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_calls.py\", line 109, in emit_call\n    values: list[str] = [self.emit_expr(arg) for arg in args]\n                         ~~~~~~~~~~~~~~^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_exprs.py\", line 197, in emit_expr\n    return self.emit_call(expr)\n           ~~~~~~~~~~~~~~^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_calls.py\", line 109, in emit_call\n    values: list[str] = [self.emit_expr(arg) for arg in args]\n                         ~~~~~~~~~~~~~~^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_exprs.py\", line 216, in emit_expr\n    return self.emit_closure(expr)\n           ~~~~~~~~~~~~~~~~~^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/emit/llvm/_exprs.py\", line 623, in emit_closure\n    fn = _record(self.functions, node.name)\n  File \"/tmp/wt-2326/src/pyscriptc/emit/_ir.py\", line 471, in _record\n    value: dict[str, Any] = tacc(record, key)\n                            ~~~~^^^^^^^^^^^^^\n  File \"/tmp/wt-2326/src/pyscriptc/tacc.py\", line 230, in tacc\n    return node[key]\n           ~~~~^^^^^\nKeyError: 'helper'\n"
       },
-      "status": "divergent"
+      "status": "fenced"
     },
     {
       "id": "D55",
@@ -1024,9 +1044,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d55_uuid.py:3:7: PS2001: uuid.NAMESPACE_DNS is not in the lowered subset of uuid\n  print(uuid.NAMESPACE_DNS)\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d55_uuid.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d55_uuid.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1044,9 +1064,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d56_binascii.py:3:7: PS2001: binascii.Error is not in the lowered subset of binascii\n  print(binascii.Error)\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d56_binascii.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d56_binascii.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1064,9 +1084,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d57_shlex.py:3:7: PS2001: shlex.shlex is not in the lowered subset of shlex\n  print(shlex.shlex)\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d57_shlex.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d57_shlex.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1084,9 +1104,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d58_secrets.py:3:7: PS2001: secrets.token_urlsafe.__name__ is not in the lowered subset of secrets\n  print(secrets.token_urlsafe.__name__)\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d58_secrets.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d58_secrets.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1175,9 +1195,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d63_random.py:3:7: PS2001: random.vonmisesvariate.__name__ is not in the lowered subset of random\n  print(random.vonmisesvariate.__name__)\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d63_random.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d63_random.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1277,9 +1297,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d69_covariant_slot.py:12:12: PS2001: Sender.send dispatches statically but Logging overrides it; a method call on an inherited receiver has no virtual call (use the concrete type)\n      return s.send(msg)\n             ^\nprobes/divergences/d69_covariant_slot.py:15:7: PS1003: argument s of deliver has the wrong type\n  print(deliver(Logging(), \"x\"))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 2 units compile on the island plane: deliver, main - correct either way, native is faster; d69_covariant_slot.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d69_covariant_slot.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1337,9 +1357,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d73_union_first_arm.py:12:11: PS1003: argument x of take has the wrong type\n      print(take(\"five\"))\n            ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 2 units compile on the island plane: run, take - correct either way, native is faster; d73_union_first_arm.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d73_union_first_arm.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1702,9 +1722,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/ad04_round_neg.py:2:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(x, -2))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; ad04_round_neg.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/ad04_round_neg.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1722,9 +1742,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/ad05_round_big.py:1:7: PS2003: round ndigits must be between 0 and 8; CPython also rounds by -8 <= ndigits < 0\n  print(round(1.5, 9))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; ad05_round_big.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/ad05_round_big.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -1975,9 +1995,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d102_cached_property_write.py:24:1: PS2001: C.y is a cached property: the value lives in the instance slot, and an instance-dictionary write is not lowered\n  c.y = 5\n  ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d102_cached_property_write.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d102_cached_property_write.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -2014,12 +2034,12 @@
         "stderr": ""
       },
       "pyscriptc": {
-        "stage": "run",
-        "exit": 0,
-        "stdout": "t:1,t:2,t:3,\nNone;4;30\n01201\n",
-        "stderr": ""
+        "stage": "compile",
+        "exit": 3,
+        "stdout": "",
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nprobes/divergences/d104_generator_g3b.py:18:13: PS2002: yield is not lowered\n              yield tag + str(i)\n              ^\nprobes/divergences/d104_generator_g3b.py:31:19: PS2002: yield is not lowered\n              got = yield got\n                    ^\n"
       },
-      "status": "identical"
+      "status": "fenced"
     },
     {
       "id": "D106",
@@ -2036,9 +2056,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d106_property_class_access.py:12:12: PS2002: Box.n reads the property object: the subset has no descriptor objects (read it on an instance)\n  print(type(Box.n).__name__)\n             ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d106_property_class_access.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d106_property_class_access.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -2118,9 +2138,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d107_namedtuple_fields.py:11:7: PS2001: Point._fields is not a field\n  print(p._fields)\n        ^\nprobes/divergences/d107_namedtuple_fields.py:12:7: PS2001: Point._asdict is not a method\n  print(p._asdict())\n        ^\nprobes/divergences/d107_namedtuple_fields.py:13:7: PS2001: Point._replace is not a method\n  print(p._replace(y=\"z\"))\n        ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d107_namedtuple_fields.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d107_namedtuple_fields.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -2181,9 +2201,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d110_throw_instance.py:15:5: PS2002: generator.throw takes one exception class\n      g.throw(ValueError(\"x\"))\n      ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 2 units compile on the island plane: gen, main - correct either way, native is faster; d110_throw_instance.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d110_throw_instance.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     },
@@ -2325,9 +2345,9 @@
       },
       "pyscriptc": {
         "stage": "compile",
-        "exit": 3,
+        "exit": 1,
         "stdout": "",
-        "stderr": "probes/divergences/d118_json_typed_model.py:11:11: PS2002: json.loads no longer parses under a class annotation (strict-subset revert); spell it parse(User, text) from the pyscriptc package\n  u: User = json.loads('{\"name\": \"ada\", \"age\": 36, \"extra\": true}')\n            ^\n"
+        "stderr": "note: `compile` is deprecated; `build <file>` carries the same pipeline (the alias retires next release)\nnote: 1 unit compiles on the island plane: main - correct either way, native is faster; d118_json_typed_model.bin.report.json names why (compile-audit/1)\nPS4304: the linked binary <cwd>/d118_json_typed_model.bin dynamically links the build host's libpython (libpython3.14.so.1.0), so it runs only where that exact interpreter library exists; rebuild with `--embed-python=bundle` to ship the pinned runtime next to the binary (relocatable), or pass `--allow-host-libpython` to accept the host link.\n"
       },
       "status": "fenced"
     }
