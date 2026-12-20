@@ -43,10 +43,13 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
-# The consolidation shims print a deprecation pointer on every casualty
-# invocation (#2280); the test lane pins the silence knob in conftest, so the
-# ledger must generate under the same pin or every compile-stage row records
-# a note the test comparison never sees.
+# The test lane replays the ledger under pytest, where the root conftest
+# pins two compile-shaping environment variables session-wide: PYSC_STRICT=1
+# (every compile strict, so island-routable checker diagnostics hard-refuse)
+# and PYSC_NO_DEPRECATION=1 (the consolidation shims' pointers silenced,
+# #2280). The generator must compile under the same pins or every row it
+# records diverges from what the test measures.
+os.environ.setdefault("PYSC_STRICT", "1")
 os.environ.setdefault("PYSC_NO_DEPRECATION", "1")
 
 ROOT = Path(__file__).resolve().parents[1]
