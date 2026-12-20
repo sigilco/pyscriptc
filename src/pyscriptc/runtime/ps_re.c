@@ -88,9 +88,9 @@ typedef struct Comp {
 } Comp;
 
 /* The compiled-program cache (issue #1666, the pattern-constraint
-   follow-up). Strings are immutable and the runtime never frees, so a
-   pattern pointer identifies one byte sequence for the life of the
-   program and pointer equality is a sound key. A hit shares the ops and
+   follow-up). Strings are immutable and the cache retains every pattern
+   it keys, so a pattern pointer identifies one byte sequence for the life
+   of the program and pointer equality is a sound key. A hit shares the ops and
    bit tables read-only across engines; a miss publishes the freshly
    compiled program and never frees it, matching the runtime's arena
    discipline. Thirty-two entries cover the constant patterns a program
@@ -1248,6 +1248,10 @@ static void compile_or_raise(Comp *c) {
     pthread_mutex_lock(&re_cache_mu);
     if (re_cache_n < RE_CACHE_SIZE) {
         ReCacheEnt *ent = &re_cache[re_cache_n];
+        /* The key is the pattern pointer by design, so the cache owns a
+           reference: ARC may otherwise free the backing and hand the same
+           address to a different pattern, which would collide here. */
+        ps_rt_str_retain(c->keypat);
         ent->pat = c->keypat;
         ent->pn = c->keypn;
         ent->flags = c->keyflags;
