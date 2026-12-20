@@ -2330,3 +2330,12 @@ void ps_seq_del_str(PsSeq *s, int64_t i) {
     ps_seq_drop(s, i);
     ps_rt_str_release(old);
 }
+
+/* The object-member twin ends the container-owned reference of the
+   dropped shell. pop stays a transfer for objects too. */
+void ps_seq_del_obj(PsSeq *s, int64_t i) {
+    i = ps_pop_index(s, i);
+    void *old = *(void **)ps_cell(s, i);
+    ps_seq_drop(s, i);
+    ps_obj_release(old);
+}

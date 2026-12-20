@@ -764,6 +764,7 @@ double ps_seq_pop_f64(PsSeq *s, int64_t i);
 void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out);
 void ps_seq_del(PsSeq *s, int64_t i);
 void ps_seq_del_str(PsSeq *s, int64_t i);
+void ps_seq_del_obj(PsSeq *s, int64_t i);
 void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, PsSeq *items);
 void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, void *cell, int64_t count);
 int64_t ps_stdout_write(int64_t n, const char *s);

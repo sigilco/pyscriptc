@@ -643,7 +643,7 @@ class StmtAMixin:
                     if _node_type_kind(index) != "int":
                         self.fail(stmt, "PS1003", "a list index is int")
                     elem = tacc(tacc(container, "type"), "elem")
-                    symbol = "ps_seq_del_str" if _type_kind(elem) in {"str", "bytes"} else "ps_seq_del"
+                    symbol = "ps_seq_del_str" if _type_kind(elem) in {"str", "bytes"} else ("ps_seq_del_obj" if _type_kind(elem) in {"list", "dict", "set"} else "ps_seq_del")
                     call = self._abi_call(
                         "builtins",
                         "list.delitem",

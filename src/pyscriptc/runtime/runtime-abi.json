@@ -509,6 +509,23 @@
       },
       "notes": "removes one str/bytes element and ends the container-owned reference of the dropped cell; the sequence itself remains owned by the caller"
     },
+    "ps_seq_del_obj": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "index": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "removes one object-shell element (list/dict/set member) and ends the container-owned reference of the dropped shell through ps_obj_release and ends the container-owned reference of the dropped cell; the sequence itself remains owned by the caller"
+    },
     "ps_seq_remove_buf": {
       "params": {
         "seq": {
