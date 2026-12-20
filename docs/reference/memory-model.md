@@ -68,9 +68,11 @@ Two pieces are deliberately not synchronized, and threaded programs must respect
 
 The allocation facts shape what threaded programs cost:
 
-- The runtime has no reference counts and no garbage collector, and the emitted code contains no free operation. Every object lives until the process exits.
-- Allocation is a thread-local bump over 64KiB chunks: each thread advances its own cursor with no atomics and no locking except when a fresh chunk is chained, so allocation from many threads scales linearly.
-- The consequence for long-running programs: memory grows monotonically. A threaded server that allocates per request never reclaims. Short-lived and bounded workloads are unaffected; genuinely long-running workloads should measure. This tradeoff is the standing memory-management direction, and it is independent of threading.
+- Reclamation has not landed yet: the runtime's reference counts and the emitted code's decrement operations are the rearchitecture program's stages 1 and 2, and until they land every object still lives until the process exits. The consequence for long-running programs is unchanged: memory grows monotonically, and genuinely long-running workloads should measure.
+- Small allocations (up to 512 bytes) come from a windowed size-class allocator. One process-wide window of address space — reserved once, pages committing on first touch, so the reservation itself costs no memory — is handed out in 4 MiB chunks. Each thread carves its size classes from chunks of its own, so the common case, an allocation made and released on one thread, touches no atomic and no lock anywhere in the system.
+- A thread can nonetheless release memory another thread allocated: the release lands on a lock-free inbox the owning thread drains the next time it restocks that size class. Because reclamation has not landed, this path today serves the runtime's own transient buffers rather than object memory.
+- Larger allocations, and any allocation the window cannot serve, fall to the system allocator. Windows and WASI hosts use the system allocator for everything in this stage; the geometry is POSIX-only for now.
+- What a program may rely on: allocation is safe from any thread, scales with cores for thread-confined workloads, and never returns memory two threads could observe as shared. What it may not rely on: the address layout, the reuse order, or any relationship between two allocations' addresses.
 
 ## Threads and process exit
 

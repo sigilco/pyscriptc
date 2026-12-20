@@ -362,7 +362,7 @@ static int ps_sub_spawn(PsSeq *args, const char *cwd, int64_t timeout_ms, PsBuf 
     for (int64_t i = 0; argv[i] != NULL; i++) {
         free(argv[i]);
     }
-    free(argv);
+    ps_free(argv);
     return timed_out ? -1 : status;
 }
 
