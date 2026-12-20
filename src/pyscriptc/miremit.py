@@ -475,6 +475,25 @@ class MirEmitter:
             seen.add(vid)
             self.slot_vid_set = seen
             vid += 1
+        # Copy chains carry the slot's static type: the operand a store
+        # reads is usually a copy of the typed slot, not the slot vid
+        # itself, and the shell-element test at the store sites types the
+        # container through this env. Iterate to the fixpoint so chains of
+        # copies through loop blocks all resolve.
+        changed = True
+        while changed:
+            changed = False
+            for i in range(len(fn.ops)):
+                if fn.ops[i] != MIR_COPY:
+                    continue
+                src = fn.arg1[i]
+                dst = fn.dsts[i]
+                if dst < 0:
+                    continue
+                typ = self.slot_type.get(src)
+                if typ is not None and self.slot_type.get(dst) is not typ:
+                    tset(self.slot_type, dst, typ)
+                    changed = True
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # One alloca per name slot, in the locals order the direct walk
@@ -620,12 +639,16 @@ class MirEmitter:
             return "strs"
         if kind in ("int", "float", "bool"):
             return "scalars"
-        # Object elements stay uncounted until the coherent slice lands:
-        # member teardown is only sound when container stores incref AND
-        # the evaluator's reference is consumed at the store AND reads of
-        # object slots incref — one increment, not three. The infrastructure
-        # (cell-kind tags, ps_obj_retain/ps_obj_release, the recursive walk)
-        # is in the runtime already, inert until then.
+        if kind in ("list", "dict", "set"):
+            # The coherent object slice: the runtime increfs what a kind-2
+            # store keeps (cell-kind is authoritative inside ps_seq_push and
+            # ps_seq_set, so no emission-site type tracking is needed), the
+            # teardown walk ends exactly that reference, and reads stay
+            # borrowed end to end - sound because zero-init, rebind and
+            # scope-exit releases only ever touch construction-provenance
+            # slots, never read-fed ones. tuple elements are excluded:
+            # their records carry no rc word.
+            return "objects"
         return ""
 
     def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
@@ -1168,7 +1191,12 @@ class MirEmitter:
                 self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
             else:
+                shell_member = value_tag == MIR_P and self._shell_elem_container(a1)
+                if shell_member:
+                    self._retain_obj_value(value)
                 self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
+                if shell_member:
+                    self._release_obj_value(value)
             return
         if op == MIR_SEQPUSH:
             needed = self.needed
@@ -1177,9 +1205,14 @@ class MirEmitter:
             value_tag = self._operand_tag(fn, a2)
             value = self.operand(fn, a2)
             slot = self._own_stash_cell_tag(value_tag, value)
+            shell_member = value_tag == MIR_P and self._shell_elem_container(a1)
+            if shell_member:
+                self._retain_obj_value(value)
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
+            if shell_member:
+                self._release_obj_value(value)
             return
         if op == MIR_MAP_PUT:
             needed = self.needed
@@ -1449,15 +1482,40 @@ class MirEmitter:
             raise IRError(f"no definition of v{dst}")
         return index
 
+    def _shell_elem_container(self, vid: int) -> bool:
+        # Whether the container vid's static type is a list whose elements
+        # are rc-first shells (list/dict/set). tuple elements are excluded:
+        # their records carry no rc word. Only slot types are available in
+        # the MIR - a temporary container carries no type and falls back to
+        # the leak-safe uncounted default.
+        typ = self.slot_type.get(vid)
+        if typ is None or tacc(typ, "kind") != "list":
+            return False
+        elem = tacc(typ, "elem")
+        if elem is None:
+            return False
+        return tacc(elem, "kind") in ("list", "dict", "set")
+
+    def _shell_val_container(self, vid: int) -> bool:
+        # The dict twin: values that are rc-first shells.
+        typ = self.slot_type.get(vid)
+        if typ is None or tacc(typ, "kind") != "dict":
+            return False
+        val = tacc(typ, "value")
+        if val is None:
+            return False
+        return tacc(val, "kind") in ("list", "dict", "set")
+
     def _retain_obj_value(self, value: str) -> None:
-        # The container-store incref of the generalized discipline. NOT
-        # EMITTED yet: MIR_P is not uniformly rc-shaped — tuple-key records
-        # carry their field count in the first word, and a blind incref
-        # corrupts it (the nestdict wrong-value regression). The coherent
-        # slice must emit this only for operands whose static type is a
-        # shell type, which needs type tracking at the store sites.
+        # The owning-store incref of the object slice: emitted only where
+        # the container's static element type is a shell kind, so the value
+        # is provably rc-first - never a tuple-key record.
         self._abi_decl("ps_obj_retain", "void", ["ptr"])
         self.line(f"call void @ps_obj_retain(ptr {value})")
+
+    def _release_obj_value(self, value: str) -> None:
+        self._abi_decl("ps_obj_release", "void", ["ptr"])
+        self.line(f"call void @ps_obj_release(ptr {value})")
 
     def _retain_str_value(self, value: str) -> None:
         ptr = self.tmp_reg()

@@ -1749,7 +1749,8 @@ void ps_seq_push(PsSeq *s, const void *src) {
 
 void ps_seq_set(PsSeq *s, int64_t i, void *src) {
     i = ps_index(s->len, i, "list");
-    memcpy((char *)s->data + (size_t)i * (size_t)s->elem, src, (size_t)s->elem);
+    void *cell = (char *)s->data + (size_t)i * (size_t)s->elem;
+    memcpy(cell, src, (size_t)s->elem);
     ps_seq_index_invalidate(s);
 }
 
