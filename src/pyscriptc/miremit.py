@@ -793,6 +793,26 @@ class MirEmitter:
             if not reaches_param(owner) and construction_only(owner):
                 keep.add(owner)
         accepted = keep
+
+        # A slot captured into a try outline's env is out of the counting
+        # discipline entirely: the trypack packs the slot's own alloca by
+        # NAME (the operands never reach the value scan above), the
+        # outline reads and spreads the sequence through that pointer, and
+        # the argument packing inside consumes it - the scope-exit release
+        # then frees memory the outline already released. The capture is
+        # invisible to every vid-based walk, so the exclusion reads the
+        # helpers entries directly.
+        captured: set[int] = set()
+        for entry in fn.helpers.values():
+            parts = entry.strip().split(" ")
+            if not parts or parts[0] != "trypack":
+                continue
+            for name in parts[1:]:
+                vid = self.slot_vid.get(name)
+                if vid is not None:
+                    captured.add(vid)
+        if captured:
+            accepted = {owner for owner in accepted if owner not in captured}
         if not accepted:
             return set(), set()
         escaped: set[int] = set()
