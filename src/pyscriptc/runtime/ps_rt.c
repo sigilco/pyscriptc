@@ -2264,6 +2264,12 @@ void ps_map_reset(PsMap *m) {
         if (m->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_release((char *)((PsBuf *)((char *)m->vals + (size_t)r * (size_t)m->val_size))->data);
         }
+        if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+            void *member = *(void **)((char *)m->vals + (size_t)r * (size_t)m->val_size);
+            if (member != NULL) {
+                ps_obj_release(member);
+            }
+        }
     }
     if (m->slot_count > 0) {
         memset(m->slots, 0, (size_t)m->slot_count * sizeof(int32_t));
