@@ -646,7 +646,20 @@ void ps_map_update(PsMap *dst, PsMap *src) {
         if (src->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_retain((char *)((PsBuf *)val)->data);
         }
-        ps_map_put_owning(dst, key, val);
+        if (src->val_kind == 2 && src->val_size == (int64_t)sizeof(void *)) {
+            /* Composite-operation counting: the emission discipline cannot
+               see inside a bulk update, so the helper itself retains each
+               incoming shell (the destination's own reference) and routes
+               through the owning-object put, which ends any replaced
+               member's container reference. */
+            void *shell = *(void **)val;
+            if (shell != NULL) {
+                ps_obj_retain(shell);
+            }
+            ps_map_put_owning_obj(dst, key, val);
+        } else {
+            ps_map_put_owning(dst, key, val);
+        }
     }
     free(key);
     free(val);
