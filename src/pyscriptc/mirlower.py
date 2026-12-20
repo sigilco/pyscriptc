@@ -2478,8 +2478,11 @@ class _FnLowerer:
         cell_kind = 0
         if ekind == "str" or ekind == "bytes":
             cell_kind = 1
-        elif ekind == "list" or ekind == "dict" or ekind == "set" or ekind == "tuple":
+        elif ekind == "list" or ekind == "dict" or ekind == "set":
             cell_kind = 2
+        # tuple elements stay kind 0: tuple values are tuple-key records
+        # whose first word is the field count, not an rc word, so the
+        # object walk must never touch them (the leak-safe default).
         seq: int = self.builder.emit_val3(
             MIR_NEWSEQ,
             self.builder.const_w(elem_size),
