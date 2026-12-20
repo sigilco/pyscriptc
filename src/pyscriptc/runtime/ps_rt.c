@@ -1336,7 +1336,7 @@ void ps_seq_cell_retain(PsSeq *s, void *cell) {
 }
 
 /* The generic object retain: half of the container-store rule for object
-   members (arc-port-design.md section 5) — a container increfs what it
+   members (arc-port-design.md section 5) - a container increfs what it
    stores. Unlike the release the increment needs no layout dispatch:
    every heap object's rc word is the first member, so the bump is the
    same shape for all of them. */
@@ -1421,7 +1421,7 @@ void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
 }
 
 /* Stage 3's scalar-element variant: the members are inline ints, floats or
-   bools, so there is no member walk — the counting discipline is identical
+   bools, so there is no member walk - the counting discipline is identical
    and the teardown frees the shell and its arrays directly. The compiler
    picks the entry point from the sequence's static element type; mixing
    them up is exactly the unshaped-memory class the layout canary exists to
@@ -1463,7 +1463,7 @@ void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next) {
 }
 
 /* Stage 3's generalized teardown: one counted shell reference ends; at
-   zero the member walk is driven by the cell_kind tag — scalar cells
+   zero the member walk is driven by the cell_kind tag - scalar cells
    inline, buf cells release their backing, object cells release the
    object recursively through ps_obj_release. */
 void ps_seq_release_objects(PsSeq *s) {
@@ -1523,7 +1523,7 @@ void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next) {
    refcounted object carries its type identity there (arc-port-design.md
    section 1), which is what makes container-member recursion possible
    without the container knowing the member's static type. Layouts without
-   a teardown row yet leak rather than misrelease — the safe direction
+   a teardown row yet leak rather than misrelease - the safe direction
    until their increment lands. */
 void ps_obj_release(void *obj) {
     if (obj == NULL) {
@@ -1533,7 +1533,7 @@ void ps_obj_release(void *obj) {
     if (ps_rc_is_immortal(word)) {
         return;
     }
-    /* Object members are shells — their rc word is the first member, so
+    /* Object members are shells - their rc word is the first member, so
        the dispatch reads it at the object pointer. str/bytes backing is
        never a direct object member (the backing's rc word leads the
        bytes at data - 8 instead); buf cells release through the cell

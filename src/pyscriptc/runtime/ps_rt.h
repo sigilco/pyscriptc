@@ -249,7 +249,7 @@ typedef struct PsSeq {
        member memory), 1 a str/bytes PsBuf cell (release the backing), 2
        an object pointer (release the object recursively). The compiler
        sets it from the static element type at construction; the zero
-       default is the leak-safe direction — a missing tag leaks members
+       default is the leak-safe direction - a missing tag leaks members
        rather than releasing memory it misreads. */
     int32_t cell_kind;
 } PsSeq;
