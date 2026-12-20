@@ -423,7 +423,7 @@ void ps_dotenv_values(int64_t pn, const char *path, PsBuf *out) {
     t.n = text.len;
     d_parse(&t);
     d_emit(&t, out);
-    ps_str_release(text.data);
+    free(text.data);
 }
 
 int32_t ps_dotenv_load(int64_t pn, const char *path) {
@@ -451,6 +451,6 @@ int32_t ps_dotenv_load(int64_t pn, const char *path) {
     }
     free(t.blobs);
     free(t.binds);
-    ps_str_release(text.data);
+    free(text.data);
     return seen;
 }
