@@ -14,7 +14,9 @@ def work(n: int) -> int:
         i += 1
     return total
 
+
 def main() -> None:
     print(work(100000))
+
 
 main()
