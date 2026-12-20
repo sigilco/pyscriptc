@@ -1290,7 +1290,7 @@ static PsBuf slice_of(const char *text, int64_t a, int64_t b) {
         ps_buf_copy(&out, "", 0);
         return out;
     }
-    ps_buf_view(&out, text + a, b - a);
+    ps_buf_copy(&out, text + a, b - a);
     return out;
 }
 
@@ -1560,7 +1560,7 @@ void ps_match_group(PsMatch *m, int64_t g, PsBuf *out) {
         ps_buf_copy(out, "", 0);
         return;
     }
-    ps_buf_view(out, m->text.data + sp[0], sp[1] - sp[0]);
+    ps_buf_copy(out, m->text.data + sp[0], sp[1] - sp[0]);
 }
 
 int64_t ps_match_start(PsMatch *m, int64_t g) { return match_span(m, g)[0]; }

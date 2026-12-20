@@ -2203,14 +2203,14 @@ void ps_str_get(int64_t n, char *p, int64_t i, PsBuf *out) {
        byte offset is the index), the scanned offset otherwise. */
     if (ps_all_ascii(n, p)) {
         i = ps_index(n, i, "string");
-        ps_view(out, p + i, 1);
+        ps_buf_copy(out, p + i, 1);
         return;
     }
     int64_t at = ps_str_offset(n, p, i);
     if (at < 0) {
         ps_index(ps_str_nchars(n, p), i, "string");
     }
-    ps_view(out, p + at, ps_str_char_len(n, p, at));
+    ps_buf_copy(out, p + at, ps_str_char_len(n, p, at));
 }
 
 int64_t ps_buf_at(int64_t n, char *p, int64_t i) {
@@ -2231,7 +2231,7 @@ static void ps_trim(int64_t n, const char *p, int which, PsBuf *out) {
             j--;
         }
     }
-    ps_view(out, p + i, j - i);
+    ps_buf_copy(out, p + i, j - i);
 }
 
 void ps_str_strip(int64_t n, char *p, PsBuf *out) { ps_trim(n, p, 0, out); }
@@ -3584,7 +3584,7 @@ void ps_buf_slice(
         int64_t hi = 0;
         ps_slice_bounds(n, start, stop, has_start, has_stop, &lo, &hi);
         if (step == 1) {
-            ps_view(out, p + lo, hi - lo);
+            ps_buf_copy(out, p + lo, hi - lo);
             return;
         }
         int64_t count = ps_slice_count(lo, hi, step);
@@ -3642,7 +3642,7 @@ void ps_str_slice(
         if (ps_all_ascii(n, p)) {
             ps_slice_bounds(n, start, stop, has_start, has_stop, &lo, &hi);
             if (step == 1) {
-                ps_view(out, p + lo, hi - lo);
+                ps_buf_copy(out, p + lo, hi - lo);
                 return;
             }
             int64_t count = ps_slice_count(lo, hi, step);
@@ -3669,7 +3669,7 @@ void ps_str_slice(
         int64_t at = ps_str_offset(n, p, lo);
         int64_t end = hi >= chars ? n : ps_str_offset(n, p, hi);
         if (step == 1) {
-            ps_view(out, p + at, end - at);
+            ps_buf_copy(out, p + at, end - at);
             return;
         }
         int64_t count = ps_slice_count(lo, hi, step);
@@ -3857,7 +3857,7 @@ static int ps_text_space(unsigned char c) { return ps_space(c) || c == 0x85 || c
 
 static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
     PsBuf piece;
-    ps_view(&piece, p, n);
+    ps_buf_copy(&piece, p, n);
     ps_seq_push(seq, &piece);
 }
 
