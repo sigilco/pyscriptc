@@ -999,7 +999,10 @@ static char *ps_http_dup(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = ps_str_backing((int64_t)(n));
+    /* The transport copies are internal cstrings: request records copy
+       separately at their program boundary, so this plain memory pairs
+       with the transport's plain free. */
+    text = malloc((size_t)n + 1);
     if (text == NULL) {
         abort();
     }

@@ -504,7 +504,7 @@ void ps_io_read_n(PsIO *io, int64_t n, PsBuf *out) {
                 }
             }
             if (ferror(io->fp)) {
-                ps_str_release(grow.data);
+                free(grow.data);
                 ps_raise_cstr(PS_RUNTIME, "read failed");
             }
             ps_grow_finish_str(&grow, out);

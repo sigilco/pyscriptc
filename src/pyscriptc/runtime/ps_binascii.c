@@ -89,7 +89,9 @@ void ps_bytes_fromhex(int64_t n, const char *p, PsBuf *out) {
     if (n < 0) {
         ps_raise_cstr(PS_VALUE, "bytes.fromhex length is negative");
     }
-    char *q = malloc((size_t)n / 2 + 2);
+    /* The decoded bytes escape as a program value, so they are backing
+       from birth like hexlify/unhexlify. */
+    char *q = ps_str_backing((int64_t)(n / 2 + 2));
     if (q == NULL) {
         abort();
     }
@@ -102,7 +104,7 @@ void ps_bytes_fromhex(int64_t n, const char *p, PsBuf *out) {
         }
         int v = ps_bin_hexval(c);
         if (v < 0) {
-            free(q);
+            ps_str_release(q);
             ps_raise_cstr(PS_VALUE, "non-hexadecimal number found in fromhex() arg");
         }
         if (hi < 0) {
@@ -113,7 +115,7 @@ void ps_bytes_fromhex(int64_t n, const char *p, PsBuf *out) {
         }
     }
     if (hi >= 0) {
-        free(q);
+        ps_str_release(q);
         ps_raise_cstr(PS_VALUE, "non-hexadecimal number found in fromhex() arg");
     }
     out->len = w;

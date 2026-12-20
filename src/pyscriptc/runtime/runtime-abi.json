@@ -748,6 +748,79 @@
       },
       "notes": "acquires one str/bytes reference for every element copied into the deque"
     },
+    "ps_bytes_from_ints": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data is backing-shaped from birth and owned by the caller; the range-error path releases the partially built backing before raising"
+    },
+    "ps_bytes_zero": {
+      "params": {
+        "n": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data is backing-shaped from birth and owned by the caller"
+    },
+    "ps_bytes_fromhex": {
+      "params": {
+        "text": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "out.data is backing-shaped from birth and owned by the caller; decode-error paths release the partial backing before raising"
+    },
+    "ps_re_match_make": {
+      "params": {
+        "pattern": {
+          "type": "str",
+          "ownership": "borrowed"
+        },
+        "text": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "a hit retains the subject backing because the match record stores a view into it; ps_re_search_make and ps_re_fullmatch_make share the contract"
+    },
+    "ps_re_finditer": {
+      "params": {
+        "pattern": {
+          "type": "str",
+          "ownership": "borrowed"
+        },
+        "text": {
+          "type": "str",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "PsSeq*",
+        "ownership": "owned"
+      },
+      "notes": "every materialized match record retains the subject backing it views; match destruction is the stage-3 object pass"
+    },
     "ps_dyn_new_str": {
       "params": {
         "len": {
@@ -779,7 +852,10 @@
         "ps_binascii",
         "ps_more",
         "ps_help",
-        "ps_hash"
+        "ps_hash",
+        "ps_uuid",
+        "ps_rand",
+        "ps_secrets"
       ],
       "rule": "transient string memory is backing-shaped throughout; every release routes through ps_str_release"
     },
@@ -789,7 +865,9 @@
         "ps_argparse",
         "ps_dotenv",
         "ps_http_server (request records)",
-        "ps_httpstream (record cstrings)"
+        "ps_httpstream (record cstrings)",
+        "ps_http (transport copies)",
+        "ps_thread (record names)"
       ],
       "rule": "internal memory is plain malloc/free end to end; escaping values copy through ps_buf_copy at the boundary, so no internal buffer is ever backing-shaped and no plain free ever touches backing"
     }

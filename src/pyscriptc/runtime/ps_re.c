@@ -1521,6 +1521,9 @@ static void re_make(int64_t pn, char *pat, int64_t tn, char *text, int64_t flags
     Eng eng;
     PsSeq *seq = ps_seq_new(8, 0);
     if (re_once(&comp, &eng, text, tn, anchor)) {
+        /* A match object keeps its subject alive in CPython. The text field
+           is a view, so the record acquires the backing it points into. */
+        ps_rt_str_retain(text);
         ps_buf_view(&out->text, text, tn);
         for (int g = 0; g <= comp.groups; g++) {
             ps_seq_push(seq, &eng.cs[g]);
@@ -1588,6 +1591,7 @@ PsSeq *ps_re_finditer(int64_t pn, char *pat, int64_t tn, char *text, int64_t fla
             break;
         }
         PsMatch *m = ps_alloc((int64_t)sizeof(PsMatch));
+        ps_rt_str_retain(text);
         ps_buf_view(&m->text, text, tn);
         PsSeq *seq = ps_seq_new(8, 0);
         for (int g = 0; g <= comp.groups; g++) {

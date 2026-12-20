@@ -856,16 +856,17 @@ void ps_max_buf(PsSeq *s, PsBuf *out) {
    argument types): a list of ints is the byte values, each range-checked
    like CPython; an int is that many zero bytes; a str is the utf-8 bytes
    it already carries, the encoding spelling being exactly the no-op the
-   subset's single encoding makes it. The allocator is leak-tolerant, so
-   the bytes own their malloc'd data the way every runtime string does. */
+   subset's single encoding makes it. The result escapes as a program
+   value, so it is backing-shaped from birth. */
 void ps_bytes_from_ints(PsSeq *seq, PsBuf *out) {
-    char *buf = malloc((size_t)(seq->len > 0 ? seq->len : 1));
+    char *buf = ps_str_backing(seq->len > 0 ? seq->len : 1);
     if (buf == NULL) {
         abort();
     }
     for (int64_t i = 0; i < seq->len; i++) {
         int64_t v = ((int64_t *)seq->data)[i];
         if (v < 0 || v > 255) {
+            ps_str_release(buf);
             ps_raise_cstr(PS_VALUE, "bytes must be in range(0, 256)");
         }
         buf[i] = (char)v;
@@ -878,10 +879,11 @@ void ps_bytes_zero(int64_t n, PsBuf *out) {
     if (n < 0) {
         ps_raise_cstr(PS_VALUE, "negative count");
     }
-    char *buf = calloc((size_t)n + 1, 1);
+    char *buf = ps_str_backing(n);
     if (buf == NULL) {
         abort();
     }
+    memset(buf, 0, (size_t)n + 1);
     out->len = n;
     out->data = buf;
 }

@@ -829,34 +829,46 @@ class AbiMixin(EmitterBase):
             needed.add("hash")
         rendered: list[str] = []
         types: list[str] = []
+        consumable: list[str] = []
         arg_index = 0
         for value in values:
             all_args: list[dict[str, Any]] = _node_args(expr)
             arg: dict[str, Any] = all_args[arg_index]
             arg_index = arg_index + 1
+            if self._t_kind(_arg_type(arg)) in {"str", "bytes"}:
+                consumable.append(value)
             for piece, typ in self._c_pieces(value, _arg_type(arg)):
                 rendered.append(piece)
                 types.append(typ)
+
+        def finish(result: str) -> str:
+            # Every evaluated str/bytes argument owns one reference for the
+            # duration of the runtime call. The callee copies or retains what
+            # it keeps; the evaluation reference ends after the return.
+            for consumed in consumable:
+                self._release_str_value(consumed)
+            return result
+
         ret: dict[str, Any] = _type_of(expr)
         kind: str = self._t_kind(ret)
         if kind in {"str", "bytes"}:
             abi_params: list[str] = list(types)
             abi_params.append("ptr")
             self._abi_decl(symbol, "void", abi_params)
-            return self._buf_out(symbol, rendered)
+            return finish(self._buf_out(symbol, rendered))
         if kind == "int":
             self._abi_decl(symbol, "i64", types)
-            return self._call_ret("i64", symbol, rendered)
+            return finish(self._call_ret("i64", symbol, rendered))
         if kind == "float":
             self._abi_decl(symbol, "double", types)
-            return self._call_ret("double", symbol, rendered)
+            return finish(self._call_ret("double", symbol, rendered))
         if kind == "bool":
             self._abi_decl(symbol, "i32", types)
-            return self._flag(self._call_ret("i32", symbol, rendered))
+            return finish(self._flag(self._call_ret("i32", symbol, rendered)))
         if kind == "none":
             self._abi_decl(symbol, "void", types)
             self._call_void(symbol, rendered)
-            return ""
+            return finish("")
         if kind in {"list", "dict", "func", "exc", "dynval"} or (
             kind == "class"
             and (
@@ -937,7 +949,7 @@ class AbiMixin(EmitterBase):
             )
         ):
             self._abi_decl(symbol, "ptr", types)
-            return self._call_ret("ptr", symbol, rendered)
+            return finish(self._call_ret("ptr", symbol, rendered))
         if kind == "class":
             if symbol == "ps_os_pipe":
                 # The (read, write) fd pair (issue #1245): the runtime fills
@@ -961,7 +973,7 @@ class AbiMixin(EmitterBase):
                 write_field = self.tmp()
                 self.line(f"{write_field} = getelementptr %cls.{self._t_name(ret)}, ptr {mem}, i32 0, i32 1")
                 self.line(f"store i64 {write_fd}, ptr {write_field}")
-                return mem
+                return finish(mem)
             if symbol == "ps_temp_mkstemp":
                 # The (fd, path) tuple: the runtime fills the fd slot and
                 # the path's 16-byte PsBuf prefix; the tuple record is the
@@ -993,7 +1005,7 @@ class AbiMixin(EmitterBase):
                 self.line(f"{dat_field} = getelementptr %ps.buf, ptr {buf_field}, i32 0, i32 1")
                 self.line(f"store i64 {path_len}, ptr {len_field}")
                 self.line(f"store ptr {path_dat}, ptr {dat_field}")
-                return mem
+                return finish(mem)
             if symbol == "ps_global_get_path":
                 # A Path module slot stores its bytes in the slot buffer
                 # (`ps_global_set_path`); the read copies them out through the
@@ -1017,7 +1029,7 @@ class AbiMixin(EmitterBase):
                 mem = self._alloc_class(self._t_name(ret))
                 self._abi_decl("ps_path_new", "void", ["i64", "ptr", "ptr"])
                 self._call_void("ps_path_new", [f"i64 {length}", f"ptr {data_ptr}", f"ptr {mem}"])
-                return mem
+                return finish(mem)
             if symbol in {"ps_global_get_ptr"} or symbol in {
                 "ps_event_new",
                 "ps_sem_new",
@@ -1049,7 +1061,7 @@ class AbiMixin(EmitterBase):
             }:
                 # The runtime owns the record: the value is the record pointer.
                 self._abi_decl(symbol, "ptr", types)
-                return self._call_ret("ptr", symbol, rendered)
+                return finish(self._call_ret("ptr", symbol, rendered))
             tail_params: list[str] = list(types)
             tail_params.append("ptr")
             self._abi_decl(symbol, "void", tail_params)
@@ -1057,7 +1069,7 @@ class AbiMixin(EmitterBase):
             tail_args: list[str] = list(rendered)
             tail_args.append(f"ptr {mem}")
             self._call_void(symbol, tail_args)
-            return mem
+            return finish(mem)
         raise IRError(f"cannot emit {symbol}")
 
     def _emit_thread_new(self, expr: dict[str, Any]) -> str:
