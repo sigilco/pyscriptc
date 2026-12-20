@@ -2119,11 +2119,21 @@ void ps_buf_copy(PsBuf *out, const char *p, int64_t n) {
 }
 
 /* Iteration memo (issue #1936): ps_str_counts and ps_all_ascii scan the
-   whole string on every call, so a `for ch in s` loop costs O(n^2). The
-   allocator is leak-tolerant - memory is never reused - and strings are
-   immutable, so (p, n) identifies exactly one string for the process
-   lifetime and a one-entry memo is exact, not heuristic. Thread-local
-   like the rest of the runtime's mutable state, so no locking. */
+   whole string on every call, so a `for ch in s` loop costs O(n^2).
+   Strings are immutable, so (p, n) identifies one byte sequence while the
+   backing stays alive; under ARC the memo owns one reference per slot so
+   the address cannot be reused beneath a later lookup. Thread-local like
+   the rest of the runtime's mutable state, so no locking. */
+static void ps_memo_pin(const char **slot, const char *p) {
+    if (*slot == p) {
+        return;
+    }
+    ps_rt_str_retain((char *)p);
+    if (*slot != NULL) {
+        ps_rt_str_release((char *)*slot);
+    }
+    *slot = p;
+}
 /* Four slots per memo, round-robin replacement (issue #1952): the
    one-entry shape ping-ponged whenever a scan alternated between the
    source string and a slice of 64+ bytes - the slice evicted the
@@ -2232,7 +2242,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
             }
         }
     }
-    ps_scan_memo_p[slot] = p;
+    ps_memo_pin(&ps_scan_memo_p[slot], p);
     ps_scan_memo_n[slot] = n;
     ps_scan_memo_chars[slot] = chars;
     ps_scan_memo_ascii[slot] = ascii;
@@ -2293,9 +2303,9 @@ int ps_utf8_len(unsigned char c) {
    for monotonically increasing code-point indexes, so remembering the
    last (index, byte offset) pair of a string turns each step of a `for
    ch in s` loop into one code-point decode instead of a walk from byte
-   zero. Sound for the same reason as the scan memo: memory is never
-   reused and strings are immutable, so (p, n) is a process-lifetime
-   identity. A miss - random access, a different string, a backward
+   zero. Sound for the same reason as the scan memo: the slot owns the
+   backing it keys, so the address cannot be reused beneath the memo. A
+   miss - random access, a different string, a backward
    step - simply walks from the start as before. */
 static _Thread_local const char *ps_walk_memo_p[PS_MEMO_SLOTS] = {NULL, NULL, NULL, NULL};
 static _Thread_local int64_t ps_walk_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
@@ -2348,7 +2358,7 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
                 }
             }
         }
-        ps_walk_memo_p[slot] = p;
+        ps_memo_pin(&ps_walk_memo_p[slot], p);
         ps_walk_memo_n[slot] = n;
         ps_walk_memo_idx[slot] = seen;
         ps_walk_memo_off[slot] = at;
