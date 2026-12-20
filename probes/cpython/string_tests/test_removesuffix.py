@@ -6,13 +6,15 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr('spam'.removesuffix('am')))
-    print(repr('spamspamspam'.removesuffix('spam')))
-    print(repr('spam'.removesuffix('python')))
-    print(repr('spam'.removesuffix('blam')))
-    print(repr('spam'.removesuffix('eggs and spam')))
-    print(repr(''.removesuffix('')))
-    print(repr(''.removesuffix('abcde')))
-    print(repr('abcde'.removesuffix('')))
-    print(repr('abcde'.removesuffix('abcde')))
+    print(repr("spam".removesuffix("am")))
+    print(repr("spamspamspam".removesuffix("spam")))
+    print(repr("spam".removesuffix("python")))
+    print(repr("spam".removesuffix("blam")))
+    print(repr("spam".removesuffix("eggs and spam")))
+    print(repr("".removesuffix("")))
+    print(repr("".removesuffix("abcde")))
+    print(repr("abcde".removesuffix("")))
+    print(repr("abcde".removesuffix("abcde")))
+
+
 probe_main()

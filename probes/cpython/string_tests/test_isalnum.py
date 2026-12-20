@@ -6,12 +6,14 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(''.isalnum()))
-    print(repr('a'.isalnum()))
-    print(repr('A'.isalnum()))
-    print(repr('\n'.isalnum()))
-    print(repr('123abc456'.isalnum()))
-    print(repr('a1b3c'.isalnum()))
-    print(repr('aBc000 '.isalnum()))
-    print(repr('abc\n'.isalnum()))
+    print(repr("".isalnum()))
+    print(repr("a".isalnum()))
+    print(repr("A".isalnum()))
+    print(repr("\n".isalnum()))
+    print(repr("123abc456".isalnum()))
+    print(repr("a1b3c".isalnum()))
+    print(repr("aBc000 ".isalnum()))
+    print(repr("abc\n".isalnum()))
+
+
 probe_main()

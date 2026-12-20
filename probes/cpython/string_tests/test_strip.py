@@ -6,10 +6,12 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr('xyzzyhelloxyzzy'.strip('xyz')))
-    print(repr('xyzzyhelloxyzzy'.lstrip('xyz')))
-    print(repr('xyzzyhelloxyzzy'.rstrip('xyz')))
-    print(repr('hello'.strip('xyz')))
-    print(repr('mississippi'.strip('mississippi')))
-    print(repr('mississippi'.strip('i')))
+    print(repr("xyzzyhelloxyzzy".strip("xyz")))
+    print(repr("xyzzyhelloxyzzy".lstrip("xyz")))
+    print(repr("xyzzyhelloxyzzy".rstrip("xyz")))
+    print(repr("hello".strip("xyz")))
+    print(repr("mississippi".strip("mississippi")))
+    print(repr("mississippi".strip("i")))
+
+
 probe_main()

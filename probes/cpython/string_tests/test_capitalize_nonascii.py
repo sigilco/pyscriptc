@@ -6,10 +6,12 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr('ῳῳῼῼ'.capitalize()))
-    print(repr('ⓅⓎⓉⒽⓄⓃ'.capitalize()))
-    print(repr('ⓟⓨⓣⓗⓞⓝ'.capitalize()))
-    print(repr('ⅠⅡⅢ'.capitalize()))
-    print(repr('ⅰⅱⅲ'.capitalize()))
-    print(repr('ᴀᶆȡᾷ'.capitalize()))
+    print(repr("ῳῳῼῼ".capitalize()))
+    print(repr("ⓅⓎⓉⒽⓄⓃ".capitalize()))
+    print(repr("ⓟⓨⓣⓗⓞⓝ".capitalize()))
+    print(repr("ⅠⅡⅢ".capitalize()))
+    print(repr("ⅰⅱⅲ".capitalize()))
+    print(repr("ᴀᶆȡᾷ".capitalize()))
+
+
 probe_main()

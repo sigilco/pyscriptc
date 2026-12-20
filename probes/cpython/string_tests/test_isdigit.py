@@ -6,9 +6,11 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(''.isdigit()))
-    print(repr('a'.isdigit()))
-    print(repr('0'.isdigit()))
-    print(repr('0123456789'.isdigit()))
-    print(repr('0123456789a'.isdigit()))
+    print(repr("".isdigit()))
+    print(repr("a".isdigit()))
+    print(repr("0".isdigit()))
+    print(repr("0123456789".isdigit()))
+    print(repr("0123456789a".isdigit()))
+
+
 probe_main()

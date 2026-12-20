@@ -54,8 +54,7 @@ class MethodDrop(Exception):
 def is_literal(node: ast.expr) -> bool:
     """A compile-time constant: no evaluation semantics worth printing."""
     return isinstance(node, ast.Constant) or (
-        isinstance(node, (ast.Tuple, ast.List))
-        and all(is_literal(e) for e in node.elts)
+        isinstance(node, (ast.Tuple, ast.List)) and all(is_literal(e) for e in node.elts)
     )
 
 
@@ -74,9 +73,7 @@ def print_call(arg: ast.expr) -> ast.Expr:
 
 
 def repr_print(expr: ast.expr) -> ast.Expr:
-    return print_call(
-        ast.Call(func=ast.Name(id="repr", ctx=ast.Load()), args=[expr], keywords=[])
-    )
+    return print_call(ast.Call(func=ast.Name(id="repr", ctx=ast.Load()), args=[expr], keywords=[]))
 
 
 def unwrap_fixtype(node: ast.expr) -> ast.expr:
@@ -118,7 +115,12 @@ def rewrite_assert_call(call: ast.Call) -> list[ast.stmt]:
     if name == "checkequal" and len(args) >= 3 and isinstance(args[2], ast.Constant) and isinstance(args[2].value, str):
         call = method_call(args[1], args[2].value, [unwrap_fixtype(a) for a in args[3:]])
         return [repr_print(call)]
-    if name == "checkraises" and len(args) >= 3 and isinstance(args[2], ast.Constant) and isinstance(args[2].value, str):
+    if (
+        name == "checkraises"
+        and len(args) >= 3
+        and isinstance(args[2], ast.Constant)
+        and isinstance(args[2].value, str)
+    ):
         # error-arity and error-type calls are static errors in pyscriptc by
         # design (the checker refuses what CPython raises on at run time), so
         # most of these can never compile natively. Dropping the statement
@@ -128,15 +130,16 @@ def rewrite_assert_call(call: ast.Call) -> list[ast.stmt]:
         return []
     if name == "checktype" and len(args) >= 3:
         return [print_call(ast.Constant(value=True))]  # type-tag checks are CPython implementation detail
-    if name == "checkequal_noorder" and len(args) >= 3 and isinstance(args[2], ast.Constant) and isinstance(args[2].value, str):
+    if (
+        name == "checkequal_noorder"
+        and len(args) >= 3
+        and isinstance(args[2], ast.Constant)
+        and isinstance(args[2].value, str)
+    ):
         call = method_call(args[1], args[2].value, [unwrap_fixtype(a) for a in args[3:]])
         return [repr_print(call)]
     if name in ("assertTrue", "assertFalse") and len(args) == 1:
-        return [
-            print_call(
-                ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[args[0]], keywords=[])
-            )
-        ]
+        return [print_call(ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[args[0]], keywords=[]))]
     if name == "assertIsNone" and len(args) == 1:
         return [
             print_call(
@@ -161,11 +164,7 @@ def rewrite_assert_call(call: ast.Call) -> list[ast.stmt]:
         op = ast.In() if name == "assertIn" else ast.NotIn()
         return [print_call(ast.Compare(left=args[0], ops=[op], comparators=[args[1]]))]
     if name == "assertIsInstance" and len(args) == 2:
-        return [
-            print_call(
-                ast.Call(func=ast.Name(id="isinstance", ctx=ast.Load()), args=list(args), keywords=[])
-            )
-        ]
+        return [print_call(ast.Call(func=ast.Name(id="isinstance", ctx=ast.Load()), args=list(args), keywords=[]))]
     if name == "assertIs" and len(args) == 2:
         return [print_call(ast.Compare(left=args[0], ops=[ast.Is()], comparators=[args[1]]))]
     if name in ("assertGreater", "assertLess", "assertGreaterEqual", "assertLessEqual") and len(args) == 2:
@@ -188,11 +187,7 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
     if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Call):
         value = stmt.value
         func = value.func
-        if (
-            isinstance(func, ast.Attribute)
-            and isinstance(func.value, ast.Name)
-            and func.value.id == "self"
-        ):
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "self":
             return rewrite_assert_call(value)
         # a bare expression call of a helper we cannot model
         raise MethodDrop()
@@ -250,7 +245,9 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         return [ast.Try(body=body, handlers=handlers, orelse=orelse, finalbody=finalbody)]
     if isinstance(stmt, ast.Assert):
         return [print_call(ast.Call(func=ast.Name(id="bool", ctx=ast.Load()), args=[stmt.test], keywords=[]))]
-    if isinstance(stmt, (ast.Raise, ast.Delete, ast.Import, ast.ImportFrom, ast.Return, ast.Pass, ast.Break, ast.Continue)):
+    if isinstance(
+        stmt, (ast.Raise, ast.Delete, ast.Import, ast.ImportFrom, ast.Return, ast.Pass, ast.Break, ast.Continue)
+    ):
         return [stmt]
     if isinstance(stmt, (ast.FunctionDef, ast.ClassDef)):
         body = rewrite_block(stmt.body)
@@ -267,19 +264,86 @@ def rewrite_block(stmts: list[ast.stmt]) -> list[ast.stmt]:
 
 
 ALLOWED_BUILTINS = {
-    "print", "repr", "bool", "len", "str", "int", "float", "list", "dict",
-    "set", "tuple", "bytes", "range", "enumerate", "zip", "sorted", "reversed",
-    "min", "max", "sum", "abs", "ord", "chr", "hex", "bin", "oct", "isinstance",
-    "type", "hasattr", "getattr", "iter", "next", "map", "filter", "any", "all",
-    "divmod", "pow", "round", "hash", "id", "callable", "format", "object",
-    "bytearray", "memoryview", "slice", "frozenset", "complex", "vars",
-    "True", "False", "None", "NotImplemented", "Ellipsis",
-    "Exception", "ValueError", "TypeError", "KeyError", "IndexError",
-    "AttributeError", "RuntimeError", "StopIteration", "ZeroDivisionError",
-    "UnicodeError", "UnicodeEncodeError", "UnicodeDecodeError", "OverflowError",
-    "NameError", "UnboundLocalError", "LookupError", "ArithmeticError",
-    "AssertionError", "NotImplementedError", "RecursionError", "MemoryError",
-    "BaseException", "SystemExit", "KeyboardInterrupt", "GeneratorExit",
+    "print",
+    "repr",
+    "bool",
+    "len",
+    "str",
+    "int",
+    "float",
+    "list",
+    "dict",
+    "set",
+    "tuple",
+    "bytes",
+    "range",
+    "enumerate",
+    "zip",
+    "sorted",
+    "reversed",
+    "min",
+    "max",
+    "sum",
+    "abs",
+    "ord",
+    "chr",
+    "hex",
+    "bin",
+    "oct",
+    "isinstance",
+    "type",
+    "hasattr",
+    "getattr",
+    "iter",
+    "next",
+    "map",
+    "filter",
+    "any",
+    "all",
+    "divmod",
+    "pow",
+    "round",
+    "hash",
+    "id",
+    "callable",
+    "format",
+    "object",
+    "bytearray",
+    "memoryview",
+    "slice",
+    "frozenset",
+    "complex",
+    "vars",
+    "True",
+    "False",
+    "None",
+    "NotImplemented",
+    "Ellipsis",
+    "Exception",
+    "ValueError",
+    "TypeError",
+    "KeyError",
+    "IndexError",
+    "AttributeError",
+    "RuntimeError",
+    "StopIteration",
+    "ZeroDivisionError",
+    "UnicodeError",
+    "UnicodeEncodeError",
+    "UnicodeDecodeError",
+    "OverflowError",
+    "NameError",
+    "UnboundLocalError",
+    "LookupError",
+    "ArithmeticError",
+    "AssertionError",
+    "NotImplementedError",
+    "RecursionError",
+    "MemoryError",
+    "BaseException",
+    "SystemExit",
+    "KeyboardInterrupt",
+    "GeneratorExit",
 }
 
 
@@ -303,17 +367,13 @@ def extract(path: Path) -> list[tuple[str, str]]:
                 continue
             fn = ast.FunctionDef(
                 name="probe_main",
-                args=ast.arguments(
-                    posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]
-                ),
+                args=ast.arguments(posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]),
                 body=body,
                 decorator_list=[],
                 returns=ast.Constant(value=None),
                 type_comment=None,
             )
-            call = ast.Expr(
-                value=ast.Call(func=ast.Name(id="probe_main", ctx=ast.Load()), args=[], keywords=[])
-            )
+            call = ast.Expr(value=ast.Call(func=ast.Name(id="probe_main", ctx=ast.Load()), args=[], keywords=[]))
             module = ast.Module(body=[fn, call], type_ignores=[])
             # drop probes referencing names neither bound inside nor builtin
             bound: set[str] = {"probe_main", "print", "repr", "bool"}
@@ -395,8 +455,17 @@ def main(argv: list[str] | None = None) -> int:
                 out = Path(tmp) / "probe.bin"
                 built = subprocess.run(
                     [
-                        sys.executable, "-m", "pyscriptc", "compile", str(probe),
-                        "--skip-check", "--strict", "--emit", "bin", "-o", str(out),
+                        sys.executable,
+                        "-m",
+                        "pyscriptc",
+                        "compile",
+                        str(probe),
+                        "--skip-check",
+                        "--strict",
+                        "--emit",
+                        "bin",
+                        "-o",
+                        str(out),
                     ],
                     capture_output=True,
                     timeout=180,

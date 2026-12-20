@@ -6,6 +6,8 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr('HeLLo'.lower()))
-    print(repr('hello'.lower()))
+    print(repr("HeLLo".lower()))
+    print(repr("hello".lower()))
+
+
 probe_main()

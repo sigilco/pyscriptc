@@ -6,10 +6,12 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    A, B = ('A' * 1000, 'B' * 1000)
+    A, B = ("A" * 1000, "B" * 1000)
     AABAA = A + A + B + A + A
     ABBA = A + B + B + A
-    print(repr((AABAA + ABBA).replace(ABBA, 'ccc', 0)))
-    print(repr((AABAA + ABBA).replace(ABBA, 'ccc', 1)))
-    print(repr((AABAA + ABBA).replace(ABBA, 'ccc', 2)))
+    print(repr((AABAA + ABBA).replace(ABBA, "ccc", 0)))
+    print(repr((AABAA + ABBA).replace(ABBA, "ccc", 1)))
+    print(repr((AABAA + ABBA).replace(ABBA, "ccc", 2)))
+
+
 probe_main()

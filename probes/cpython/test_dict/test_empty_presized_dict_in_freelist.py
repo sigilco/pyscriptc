@@ -7,9 +7,11 @@ assertion values under test; CPython is the oracle.
 
 def probe_main() -> None:
     try:
-        d = {'a': 1 // 0, 'b': None, 'c': None, 'd': None, 'e': None, 'f': None, 'g': None, 'h': None}
-        print('raise-miss')
+        d = {"a": 1 // 0, "b": None, "c": None, "d": None, "e": None, "f": None, "g": None, "h": None}
+        print("raise-miss")
     except ZeroDivisionError:
-        print('raise-hit')
+        print("raise-hit")
     d = {}
+
+
 probe_main()

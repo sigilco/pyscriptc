@@ -6,15 +6,17 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(''.istitle()))
-    print(repr('a'.istitle()))
-    print(repr('A'.istitle()))
-    print(repr('\n'.istitle()))
-    print(repr('A Titlecased Line'.istitle()))
-    print(repr('A\nTitlecased Line'.istitle()))
-    print(repr('A Titlecased, Line'.istitle()))
-    print(repr('Not a capitalized String'.istitle()))
-    print(repr('Not\ta Titlecase String'.istitle()))
-    print(repr('Not--a Titlecase String'.istitle()))
-    print(repr('NOT'.istitle()))
+    print(repr("".istitle()))
+    print(repr("a".istitle()))
+    print(repr("A".istitle()))
+    print(repr("\n".istitle()))
+    print(repr("A Titlecased Line".istitle()))
+    print(repr("A\nTitlecased Line".istitle()))
+    print(repr("A Titlecased, Line".istitle()))
+    print(repr("Not a capitalized String".istitle()))
+    print(repr("Not\ta Titlecase String".istitle()))
+    print(repr("Not--a Titlecase String".istitle()))
+    print(repr("NOT".istitle()))
+
+
 probe_main()

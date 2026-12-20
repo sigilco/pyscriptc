@@ -6,10 +6,12 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(' hello '.title()))
-    print(repr('hello '.title()))
-    print(repr('Hello '.title()))
-    print(repr('fOrMaT thIs aS titLe String'.title()))
-    print(repr('fOrMaT,thIs-aS*titLe;String'.title()))
-    print(repr('getInt'.title()))
+    print(repr(" hello ".title()))
+    print(repr("hello ".title()))
+    print(repr("Hello ".title()))
+    print(repr("fOrMaT thIs aS titLe String".title()))
+    print(repr("fOrMaT,thIs-aS*titLe;String".title()))
+    print(repr("getInt".title()))
+
+
 probe_main()

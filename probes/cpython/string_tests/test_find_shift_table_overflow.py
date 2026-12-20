@@ -6,11 +6,13 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    N = 2 ** 8 + 100
-    pattern1 = 'a' * N + 'b' + 'a' * N
-    text1 = 'babbaa' * N + pattern1
+    N = 2**8 + 100
+    pattern1 = "a" * N + "b" + "a" * N
+    text1 = "babbaa" * N + pattern1
     print(repr(text1.find(pattern1)))
-    pattern2 = 'ddd' + 'abc' * N + 'eee'
-    text2 = pattern2[:-1] + 'ddeede' * 2 * N + pattern2 + 'de' * N
+    pattern2 = "ddd" + "abc" * N + "eee"
+    text2 = pattern2[:-1] + "ddeede" * 2 * N + pattern2 + "de" * N
     print(repr(text2.find(pattern2)))
+
+
 probe_main()

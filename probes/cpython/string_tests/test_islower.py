@@ -6,11 +6,13 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(''.islower()))
-    print(repr('a'.islower()))
-    print(repr('A'.islower()))
-    print(repr('\n'.islower()))
-    print(repr('abc'.islower()))
-    print(repr('aBc'.islower()))
-    print(repr('abc\n'.islower()))
+    print(repr("".islower()))
+    print(repr("a".islower()))
+    print(repr("A".islower()))
+    print(repr("\n".islower()))
+    print(repr("abc".islower()))
+    print(repr("aBc".islower()))
+    print(repr("abc\n".islower()))
+
+
 probe_main()

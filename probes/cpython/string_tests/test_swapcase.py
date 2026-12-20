@@ -6,5 +6,7 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr('HeLLo cOmpUteRs'.swapcase()))
+    print(repr("HeLLo cOmpUteRs".swapcase()))
+
+
 probe_main()

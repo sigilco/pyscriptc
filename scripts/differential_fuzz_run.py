@@ -55,8 +55,19 @@ def run_one(seed: int) -> tuple[str, int, str]:
         binary = workdir / "fuzz.bin"
         try:
             built = subprocess.run(
-                [sys.executable, "-m", "pyscriptc", "compile", str(probe),
-                 "--skip-check", "--strict", "--emit", "bin", "-o", str(binary)],
+                [
+                    sys.executable,
+                    "-m",
+                    "pyscriptc",
+                    "compile",
+                    str(probe),
+                    "--skip-check",
+                    "--strict",
+                    "--emit",
+                    "bin",
+                    "-o",
+                    str(binary),
+                ],
                 cwd=ROOT,
                 env=compile_env(),
                 capture_output=True,
@@ -68,9 +79,7 @@ def run_one(seed: int) -> tuple[str, int, str]:
             note = built.stderr.decode("utf-8", "replace")[:200].replace("\n", " | ")
             return ("FENCED", seed, note)
         try:
-            native = subprocess.run(
-                [str(binary)], cwd=workdir, capture_output=True, timeout=30, env=run_env()
-            )
+            native = subprocess.run([str(binary)], cwd=workdir, capture_output=True, timeout=30, env=run_env())
         except subprocess.TimeoutExpired:
             return ("ERROR", seed, "native run timed out")
         try:
@@ -87,12 +96,14 @@ def run_one(seed: int) -> tuple[str, int, str]:
         if native.stdout == oracle.stdout:
             first = "stderr" if native.stderr != oracle.stderr else "exit-code"
         findings = workdir / "finding.txt"
-        findings.write_text(
-            f"native exit {native.returncode} oracle exit {oracle.returncode}\n"
-        )
+        findings.write_text(f"native exit {native.returncode} oracle exit {oracle.returncode}\n")
         # persist the finding outside the tempdir: the caller copies
         outdir = Path(tmp).parent / f"fuzzfinding{seed}"
-        return ("DIFF", seed, f"first difference in {first}: native {native.stdout[:80]!r} oracle {oracle.stdout[:80]!r}")
+        return (
+            "DIFF",
+            seed,
+            f"first difference in {first}: native {native.stdout[:80]!r} oracle {oracle.stdout[:80]!r}",
+        )
 
 
 def persist(seed: int, out: Path) -> None:

@@ -6,7 +6,9 @@ assertion values under test; CPython is the oracle.
 
 
 def probe_main() -> None:
-    print(repr(repr('𐀀')))
+    print(repr(repr("𐀀")))
     print(repr("'%c'" % (65536,)))
-    print(repr(repr('\U00100001')))
+    print(repr(repr("\U00100001")))
+
+
 probe_main()
