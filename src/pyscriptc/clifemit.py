@@ -447,9 +447,17 @@ def emit_clif_function(fn: MirFunction, hir_fn: dict[str, Any] | None = None, sl
     return ClifFunctionEmitter(fn, hir_fn, slot_count).emit()
 
 
-def emit_clif_module(module: MirModule) -> str:
-    """The CLIF text of a lowered module: every function, in order."""
+def emit_clif_module(module: MirModule, hir_module: dict[str, Any] | None = None) -> str:
+    """The CLIF text of a lowered module: every function, in order.
+
+    The HIR module is where the local type kinds live; without it the slot
+    loads fall back to the integer type, correct only for int-only slices.
+    """
     if module.skipped:
         raise ClifError(f"functions outside the slice: {', '.join(module.skipped)}")
-    chunks = [emit_clif_function(fn) for fn in module.functions]
+    hir_fns: dict[str, dict[str, Any]] = {}
+    if hir_module is not None:
+        for hf in hir_module.get("functions", []):
+            hir_fns[hf.get("name", "")] = hf
+    chunks = [emit_clif_function(fn, hir_fns.get(fn.name)) for fn in module.functions]
     return "\n".join(chunks)
