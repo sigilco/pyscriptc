@@ -1148,8 +1148,6 @@ class MirEmitter:
                 self.line(f"call void @ps_seq_set_str(ptr {container}, i64 {index}, ptr {slot})")
                 self._release_str_value(value)
             else:
-                if value_tag == MIR_P:
-                    self._retain_obj_value(value)
                 self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
             return
         if op == MIR_SEQPUSH:
@@ -1159,8 +1157,6 @@ class MirEmitter:
             value_tag = self._operand_tag(fn, a2)
             value = self.operand(fn, a2)
             slot = self._own_stash_cell_tag(value_tag, value)
-            if value_tag == MIR_P:
-                self._retain_obj_value(value)
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
@@ -1175,10 +1171,6 @@ class MirEmitter:
             val_tag = self._operand_tag(fn, a3)
             val = self.operand(fn, a3)
             val_slot = self._own_stash_cell_tag(val_tag, val)
-            if key_tag == MIR_P:
-                self._retain_obj_value(key)
-            if val_tag == MIR_P:
-                self._retain_obj_value(val)
             if key_tag == MIR_S or val_tag == MIR_S:
                 self._abi_decl("ps_map_put_owning", "void", ["ptr", "ptr", "ptr"])
                 self.line(f"call void @ps_map_put_owning(ptr {self.operand(fn, a1)}, ptr {key_slot}, ptr {val_slot})")
@@ -1438,10 +1430,12 @@ class MirEmitter:
         return index
 
     def _retain_obj_value(self, value: str) -> None:
-        # The container-store incref of the generalized discipline: a
-        # container increfs what it stores, so the member lives as long as
-        # the container holds it — the teardown walk's decref then ends
-        # exactly the container's own reference.
+        # The container-store incref of the generalized discipline. NOT
+        # EMITTED yet: MIR_P is not uniformly rc-shaped — tuple-key records
+        # carry their field count in the first word, and a blind incref
+        # corrupts it (the nestdict wrong-value regression). The coherent
+        # slice must emit this only for operands whose static type is a
+        # shell type, which needs type tracking at the store sites.
         self._abi_decl("ps_obj_retain", "void", ["ptr"])
         self.line(f"call void @ps_obj_retain(ptr {value})")
 
