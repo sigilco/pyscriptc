@@ -413,37 +413,141 @@ class Gen:
             else:
                 self.emit(f'print({var} + b"z", {var} * 2)')
 
+    def methods_stmt(self) -> None:
+        """The dense object-model method surface, probe-verified byte-exact:
+        list sort/reverse/count/index, dict keys/values/items/get, str
+        split/find/strip/replace/case/justify. The semantics the memory
+        rearchitecture must preserve byte-exact."""
+        shape = self.rng.random()
+        if shape < 0.25:
+            self.counters += 1
+            var = f"lm{self.counters}"
+            vals = [str(self.rng.randint(0, 9)) for _ in range(3)]
+            self.emit(f"{var}: list[int] = [{', '.join(vals)}]")
+            self.emit(f"{var}.sort()")
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print({var}, {var}.count({vals[0]}))")
+            else:
+                self.emit(f"{var}.reverse()")
+                self.emit(f"print({var}, len({var}))")
+        elif shape < 0.5:
+            self.counters += 1
+            var = f"dg{self.counters}"
+            k1, k2 = self.rng.sample(["a", "b", "c"], 2)
+            self.emit(f'{var}: dict[str, int] = {{"{k1}": {self.rng.randint(0, 9)}, "{k2}": {self.rng.randint(0, 9)}}}')
+            choice = self.rng.random()
+            if choice < 0.5:
+                self.emit(f"print(sorted({var}.keys()), sorted({var}.values()))")
+            else:
+                self.emit(f'print({var}.get("{k1}", 0), {var}.get("zz", 9))')
+        elif shape < 0.75:
+            s = repr(self.rng.choice(["a,b,c", "x,y,,z", "p,q,r,s"]))
+            choice = self.rng.random()
+            if choice < 0.4:
+                self.emit(f'print({s}.split(","))')
+            elif choice < 0.7:
+                self.emit(f'print({s}.find("b"), {s}.find("zz"), {s}.startswith("a"))')
+            else:
+                self.emit(f'print({s}.replace(",", "-"), {s}.count(","))')
+        else:
+            s = repr(self.rng.choice(["abc", "AbC dE", "  pad  "]))
+            choice = self.rng.random()
+            if choice < 0.4:
+                self.emit(f"print({s}.upper(), {s}.lower())")
+            elif choice < 0.7:
+                self.emit(f"print(repr({s}.strip()), len({s}.strip()))")
+            else:
+                w = self.rng.randint(5, 8)
+                self.emit(f'print({s}.ljust({w}, "."), {s}.rjust({w}, "."))')
+
+    def helper_defs(self) -> str:
+        """Small typed helpers the probe calls across function boundaries.
+        The ownership-transfer shapes ARC insertion lives in: a container
+        built in one function and consumed in another, in-place mutation
+        through a parameter (byte-exact under single ownership), scalar
+        transformation chains. Verified byte-exact shapes only."""
+        parts: list[str] = []
+        shape = self.rng.random()
+        if shape < 0.4:
+            mul = self.rng.randint(2, 3)
+            parts.append(
+                "def make_values(n: int) -> list[int]:\n"
+                "    out: list[int] = []\n"
+                "    for i in range(n):\n"
+                f"        out.append(i * {mul})\n"
+                "    return out\n"
+            )
+            parts.append(
+                "def total_of(xs: list[int]) -> int:\n"
+                "    total: int = 0\n"
+                "    for x in xs:\n"
+                "        total += x\n"
+                "    return total\n"
+            )
+            self.helper_kind = "make_consume"
+        elif shape < 0.7:
+            extra = self.rng.randint(10, 99)
+            parts.append(f"def push_extra(xs: list[int]) -> None:\n    xs.append({extra})\n")
+            self.helper_kind = "mutate_param"
+        else:
+            suffix = self.rng.choice(["!", "?", "."])
+            parts.append(f'def shout(s: str) -> str:\n    return s.upper() + "{suffix}"\n')
+            self.helper_kind = "transform"
+        return "\n".join(parts)
+
+    def call_helper_stmt(self) -> None:
+        kind = getattr(self, "helper_kind", "")
+        self.counters += 1
+        var = f"hv{self.counters}"
+        if kind == "make_consume":
+            n = self.rng.randint(2, 4)
+            self.emit(f"{var}: list[int] = make_values({n})")
+            self.emit(f"print({var}, total_of({var}))")
+        elif kind == "mutate_param":
+            vals = ", ".join(str(self.rng.randint(0, 9)) for _ in range(2))
+            self.emit(f"{var}: list[int] = [{vals}]")
+            self.emit(f"push_extra({var})")
+            self.emit(f"print({var}, len({var}))")
+        elif kind == "transform":
+            word = repr(self.rng.choice(STR_POOL[:6]))
+            self.emit(f"print(shout({word}), shout(shout({word})[0:1]))")
+
     def generate(self) -> str:
         n = self.rng.randint(4, 8)
         for _ in range(n):
             pick = self.rng.random()
             if pick < 0.35:
                 self.print_stmt()
-            elif pick < 0.5:
+            elif pick < 0.48:
                 self.if_stmt()
-            elif pick < 0.65:
+            elif pick < 0.60:
                 self.for_range_stmt()
-            elif pick < 0.75:
+            elif pick < 0.68:
                 self.list_stmt()
-            elif pick < 0.82:
+            elif pick < 0.74:
                 self.while_stmt()
-            elif pick < 0.88:
+            elif pick < 0.79:
                 self.str_iter_stmt()
-            elif pick < 0.88:
+            elif pick < 0.83:
                 self.nested_list_stmt()
-            elif pick < 0.90:
+            elif pick < 0.87:
                 self.exception_stmt()
-            elif pick < 0.94:
+            elif pick < 0.90:
                 self.mutation_stmt()
-            elif pick < 0.97:
+            elif pick < 0.93:
                 self.format_stmt()
+            elif pick < 0.96:
+                self.methods_stmt()
             else:
                 self.dict_stmt()
+        self.call_helper_stmt()
         body = "\n".join(self.lines)
         return (
             "# SPDX-License-Identifier: Apache-2.0\n"
             '"""Generated by scripts/differential_fuzz.py (#2326 lane 2)."""\n\n\n'
-            "def probe_main() -> None:\n"
+            + self.helper_defs()
+            + "\n\ndef probe_main() -> None:\n"
             + "\n".join("    " + line for line in body.splitlines())
             + "\n\n\nprobe_main()\n"
         )
