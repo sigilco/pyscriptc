@@ -3,6 +3,7 @@ urlencode of dict[str, str], parse_qs (blank values dropped, separator '&'),
 urlsplit into five strings, and urlparse into six (the uses_params semicolon split). Non-ASCII results are refused. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -52,7 +53,7 @@ static void ps_quote(int64_t n, const char *p, int64_t sn, const char *safe, int
         ps_grow_byte(&g, (unsigned char)hexd[c >> 4]);
         ps_grow_byte(&g, (unsigned char)hexd[c & 15]);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_url_quote(int64_t n, char *p, int64_t sn, char *safe, PsBuf *out) { ps_quote(n, p, sn, safe, 0, out); }
@@ -110,7 +111,7 @@ static void ps_unquote(int64_t n, const char *p, int plus, PsBuf *out) {
         }
         ps_grow_byte(&g, c);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_url_unquote(int64_t n, char *p, PsBuf *out) { ps_unquote(n, p, 0, out); }
@@ -134,10 +135,10 @@ void ps_url_encode(PsMap *m, PsBuf *out) {
         ps_grow_add(&g, qk.data, qk.len);
         ps_grow_byte(&g, '=');
         ps_grow_add(&g, qv.data, qv.len);
-        free(qk.data);
-        free(qv.data);
+        ps_str_release(qk.data);
+        ps_str_release(qv.data);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 PsMap *ps_url_parse_qs(int64_t n, char *p) {
@@ -179,12 +180,12 @@ PsMap *ps_url_parse_qs(int64_t n, char *p) {
                     ps_map_put(m, &key, &existing);
                 } else {
                     ps_seq_push(existing, &val);
-                    free(key.data);
+                    ps_str_release(key.data);
                     (void)at;
                 }
             } else {
-                free(key.data);
-                free(val.data);
+                ps_str_release(key.data);
+                ps_str_release(val.data);
             }
         }
         if (i >= n) {
@@ -254,7 +255,7 @@ void ps_url_split(int64_t n, char *p, void *raw) {
             }
         }
         if (ok) {
-            free(scheme.data);
+            ps_str_release(scheme.data);
             ps_buf_copy(&scheme, text, colon);
             for (int64_t i = 0; i < scheme.len; i++) {
                 if (scheme.data[i] >= 'A' && scheme.data[i] <= 'Z') {
@@ -274,7 +275,7 @@ void ps_url_split(int64_t n, char *p, void *raw) {
                 break;
             }
         }
-        free(netloc.data);
+        ps_str_release(netloc.data);
         ps_buf_copy(&netloc, url + 2, delim - 2);
         int open = 0;
         int close = 0;
@@ -301,7 +302,7 @@ void ps_url_split(int64_t n, char *p, void *raw) {
         }
     }
     if (hash >= 0) {
-        free(fragment.data);
+        ps_str_release(fragment.data);
         ps_buf_copy(&fragment, url + hash + 1, un - hash - 1);
         un = hash;
     }
@@ -313,7 +314,7 @@ void ps_url_split(int64_t n, char *p, void *raw) {
         }
     }
     if (q >= 0) {
-        free(query.data);
+        ps_str_release(query.data);
         ps_buf_copy(&query, url + q + 1, un - q - 1);
         un = q;
     }
@@ -373,11 +374,11 @@ void ps_url_parse(int64_t n, char *p, void *raw) {
             }
         }
         if (semi >= 0) {
-            free(params.data);
+            ps_str_release(params.data);
             ps_buf_copy(&params, path.data + semi + 1, path.len - semi - 1);
             PsBuf trimmed;
             ps_buf_copy(&trimmed, path.data, semi);
-            free(path.data);
+            ps_str_release(path.data);
             path = trimmed;
         }
     }

@@ -30,6 +30,7 @@
    runtime only reads them back, hashes them and compares them. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdint.h>
@@ -326,7 +327,7 @@ static void ps_tk_repr_field(PsGrow *g, int32_t kind, const uint8_t *p) {
             PsBuf quoted;
             ps_repr_str(b.len, b.data, &quoted);
             ps_grow_add(g, quoted.data, quoted.len);
-            free(quoted.data);
+            ps_str_release(quoted.data);
             return;
         }
         default:
@@ -364,5 +365,5 @@ void ps_tuple_key_repr(void *key, PsBuf *out) {
         ps_grow_byte(&g, ',');
     }
     ps_grow_byte(&g, ')');
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }

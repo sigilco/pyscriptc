@@ -39,6 +39,7 @@ a filter program needs, not a general MIME generator.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -66,7 +67,7 @@ typedef struct PsEmailPart {
 } PsEmailPart;
 
 static char *ps_email_dup(const char *p, int64_t n) {
-    char *out = malloc((size_t)n + 1);
+    char *out = malloc((size_t)(n) + 1);
     if (out == NULL) {
         abort();
     }
@@ -470,10 +471,16 @@ static PsEmailPart *ps_email_parse(const char *p, int64_t n) {
             /* The raw value grows by the fold: the newline and the line's
                own whitespace survive, CPython's raw folded form. */
             int64_t old = prev.len;
-            char *grown = realloc(prev.data, (size_t)(old + (nl - at) + 1));
+            /* The module's internal strings are plain memory end to end,
+               so the fold cannot realloc backing in place: it copies into
+               a fresh plain buffer and the old one is abandoned to the
+               stage-1 leak. The seq and the map both move below. */
+            int64_t newlen = old + (nl - at) + 1;
+            char *grown = malloc((size_t)newlen + 1);
             if (grown == NULL) {
                 abort();
             }
+            memcpy(grown, prev.data, (size_t)old);
             memcpy(grown + old, p + at, (size_t)(nl - at));
             if (nl < n) {
                 grown[old + (nl - at)] = '\n';
@@ -1962,7 +1969,7 @@ void ps_email_set_bytes(
     /* The Content-Type value: the maintype and the subtype joined by a
        slash (CPython's _prepare_set). */
     int64_t ctype_len = maintype_len + 1 + subtype_len;
-    char *ctype = malloc((size_t)ctype_len + 1);
+    char *ctype = ps_str_backing((int64_t)(ctype_len));
     if (ctype == NULL) {
         abort();
     }

@@ -1,12 +1,12 @@
 /* SPDX-License-Identifier: Apache-2.0 */
 
-/* pyscriptc runtime — the refcount word (stage 1 of #2337).
+/* pyscriptc runtime - the refcount word (stage 1 of #2337).
  *
  * The contract of docs/superpowers/plans/arc-port-design.md section 1:
  * the first word of every heap object carries the count in bits 0-31,
  * the layout id in bits 32-61, the frozen bit at 62 and the program-
- * lifetime bit at 63. The count never reaches 2^32 — the immortal count
- * is all-ones — so count reads go through the masked accessor and never
+ * lifetime bit at 63. The count never reaches 2^32 - the immortal count
+ * is all-ones - so count reads go through the masked accessor and never
  * test the raw word.
  *
  * Stage-1 discipline: constructors write the word; nothing decrements
@@ -50,6 +50,20 @@ static inline uint64_t ps_rc_new(unsigned layout) {
  * the singletons carry the program-lifetime bit and the all-ones count,
  * so an incref/decref pair on one is a no-op by the first-instruction
  * test and the count never wraps. */
+#include <stdlib.h>
+
+
+/* The stage-1 release: memory backing a string value is a heap object
+   whose refcount word sits at data - 8, so the system free must be given
+   the object base, never the data pointer. Stage 2 turns this into the
+   decrement-and-maybe-free; every backing free in the runtime routes
+   through here so the ARC pass is a one-function change. */
+static inline void ps_str_release(char *data) {
+    if (data != NULL) {
+        ps_free(data - 8);
+    }
+}
+
 static inline uint64_t ps_rc_immortal(unsigned layout) {
     return PS_RC_IMMORTAL | ((uint64_t)layout << 32);
 }

@@ -2,6 +2,7 @@
 digest buffer; hexdigest formats it. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -883,5 +884,5 @@ void ps_hash_hexdigest(PsHash *h, PsBuf *out) {
     PsBuf raw;
     ps_hash_final(h, &raw);
     ps_hash_hex(&raw, out);
-    free(raw.data);
+    ps_str_release(raw.data);
 }

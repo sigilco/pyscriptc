@@ -30,6 +30,7 @@
    Host-only like the rest of the transport: a WASI or Windows build
    raises the same unsupported-target error shape ps_http.c writes. */
 #include "ps_rt.h"
+#include "ps_rc.h"
 #include <stddef.h>
 #if !defined(__wasi__) && !defined(_WIN32)
 #include <pthread.h>
@@ -287,6 +288,9 @@ void *ps_httpstream_wrap(
     pthread_mutex_lock(&rec->lock);
     if (headers_len > 0) {
         rec->hblock = malloc((size_t)headers_len + 1);
+        if (rec->hblock == NULL) {
+            abort();
+        }
         memcpy(rec->hblock, headers_ptr, (size_t)headers_len);
         rec->hlen = (size_t)headers_len;
         rec->hcap = (size_t)headers_len + 1;
@@ -312,6 +316,9 @@ void *ps_httpstream_open(int64_t ulen, const char *url, int64_t mlen, const char
         ps_raise_cstr(PS_OSERROR, "HTTP request failed: curl_easy_init returned NULL");
     }
     rec->urlz = malloc((size_t)ulen + 1);
+    if (rec->urlz == NULL) {
+        abort();
+    }
     memcpy(rec->urlz, url, (size_t)ulen);
     rec->urlz[ulen] = '\0';
     curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_URL, rec->urlz);
@@ -325,6 +332,9 @@ void *ps_httpstream_open(int64_t ulen, const char *url, int64_t mlen, const char
     }
     if (mlen > 0 && !(mlen == 3 && memcmp(method, "GET", 3) == 0) && !(is_post && mlen == 4 && memcmp(method, "POST", 4) == 0)) {
         rec->methodz = malloc((size_t)mlen + 1);
+        if (rec->methodz == NULL) {
+            abort();
+        }
         memcpy(rec->methodz, method, (size_t)mlen);
         rec->methodz[mlen] = '\0';
         curl_easy_setopt((CURL *)rec->easy, PS_CURL_OPT_CUSTOMREQUEST, rec->methodz);

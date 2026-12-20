@@ -40,6 +40,7 @@
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stddef.h>
 
@@ -736,6 +737,9 @@ static void ps_http_parse_request(int fd, PsHttpReq *req) {
         }
     }
     if (body_len > 0) {
+        /* The request body is the server module's own memory: escaping
+           reads copy through ps_buf_copy, and the finish path pairs it
+           with the system free, so it is plain memory end to end. */
         char *body = malloc((size_t)body_len + 1);
         if (body == NULL) {
             abort();

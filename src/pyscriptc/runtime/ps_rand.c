@@ -3,6 +3,7 @@
    32-bit limbs — so an int seed gives a CPython-identical stream.
    seed() with no argument is nondeterministic (time/clock/address mix). */
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <pthread.h>
 #include <math.h>
@@ -267,7 +268,7 @@ void ps_rand_bytes(int64_t n, PsBuf *out) {
     if (n < 0) {
         ps_raise_cstr(PS_VALUE, "number of bits must be non-negative");
     }
-    q = malloc((size_t)n + 1);
+    q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }

@@ -288,7 +288,7 @@ static void repr_dyn_str(PsGrow *g, int64_t n, const char *p) {
     PsBuf t;
     ps_repr_str(n, p, &t);
     ps_grow_add(g, t.data, t.len);
-    free(t.data);
+    ps_str_release(t.data);
 }
 
 static void dyn_repr_seq(PsGrow *g, PsSeq *s, int str_form) {
@@ -347,7 +347,7 @@ static void dyn_repr_cell(PsGrow *g, const PsDyn *v, int str_form) {
         PsBuf t;
         ps_i64_str(v->i, &t);
         ps_grow_add(g, t.data, t.len);
-        free(t.data);
+        ps_str_release(t.data);
         return;
     }
     if (v->tag == PS_DYN_FLOAT) {
@@ -356,7 +356,7 @@ static void dyn_repr_cell(PsGrow *g, const PsDyn *v, int str_form) {
         PsBuf t;
         ps_f64_str(f, &t);
         ps_grow_add(g, t.data, t.len);
-        free(t.data);
+        ps_str_release(t.data);
         return;
     }
     if (v->tag == PS_DYN_STR) {
@@ -384,7 +384,7 @@ void ps_dyn_repr(const PsDyn *v, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     dyn_repr_cell(&g, v, 0);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* The `str()` form print lowers to: the str arm's text, every other arm's
@@ -394,21 +394,21 @@ void ps_dyn_str_form(const PsDyn *v, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     dyn_repr_cell(&g, v, 1);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_dyn_map_repr(const PsMap *m, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     dyn_repr_map(&g, (PsMap *)m, 0);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_dyn_seq_repr(const PsSeq *s, PsBuf *out) {
     PsGrow g;
     ps_grow_init(&g);
     dyn_repr_seq(&g, (PsSeq *)s, 0);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* Copy-boxing a concrete container into the sum (issue #1611). A

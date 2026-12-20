@@ -31,6 +31,7 @@
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stddef.h>
 
@@ -267,7 +268,7 @@ void ps_sock_recv(void *box, int64_t size, PsBuf *out) {
     if (size < 0) {
         ps_raise_code(PS_VALUE);
     }
-    char *buf = malloc((size_t)size + 1);
+    char *buf = malloc((size_t)(size) + 1);
     if (buf == NULL) {
         abort();
     }

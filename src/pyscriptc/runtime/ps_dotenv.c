@@ -25,6 +25,7 @@ whether the document held any binding, as python-dotenv does. Non-ASCII keys or 
 path ("non-ASCII JSON string is not lowered"), as the json module does. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>

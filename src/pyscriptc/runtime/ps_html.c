@@ -256,5 +256,5 @@ void ps_html_unescape(int64_t len, const char *data, PsBuf *out) {
         }
         i = pos + 1 + rlen;
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }

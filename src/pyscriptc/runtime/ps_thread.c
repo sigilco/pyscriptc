@@ -11,6 +11,7 @@ emitted IR never depends on the pthread_mutex_t layout.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <errno.h>
 #include <pthread.h>
@@ -757,7 +758,7 @@ void ps_thread_set_daemon(void *box, int64_t flag) {
 }
 
 static char *ps_thread_cstr(int64_t n, const char *s) {
-    char *text = (char *)malloc((size_t)n + 1);
+    char *text = (char *)ps_str_backing((int64_t)(n));
     if (text == NULL) {
         ps_raise_cstr(PS_RUNTIME, "out of memory");
     }

@@ -266,7 +266,7 @@ void ps_report_quoted(PsGrow *g, const PsBuf *msg) {
     PsBuf quoted;
     ps_repr_str(msg->len, msg->data, &quoted);
     ps_grow_add(g, quoted.data, quoted.len);
-    free(quoted.data);
+    ps_str_release(quoted.data);
 }
 
 /* The message a KeyError shows: CPython prints its argument as a repr. */
@@ -275,7 +275,7 @@ static PsBuf ps_exc_quoted(const PsBuf *msg) {
     PsBuf out;
     ps_grow_init(&g);
     ps_report_quoted(&g, msg);
-    ps_grow_finish(&g, &out);
+    ps_grow_finish_str(&g, &out);
     return out;
 }
 
@@ -288,7 +288,7 @@ void ps_repr_quoted(int64_t n, const char *p, PsBuf *out) {
     msg.data = (char *)p;
     ps_grow_init(&g);
     ps_report_quoted(&g, &msg);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 static void ps_report_one(PsExc *e) {
@@ -301,7 +301,7 @@ static void ps_report_one(PsExc *e) {
             /* CPython prints a KeyError message as its repr: quoted. */
             PsBuf quoted = ps_exc_quoted(&e->message);
             fprintf(stderr, "%s: %s\n", ps_exc_name(e->code), quoted.data);
-            free(quoted.data);
+            ps_str_release(quoted.data);
         } else {
             fprintf(stderr, "%s: %s\n", ps_exc_name(e->code), e->message.data);
         }
@@ -644,7 +644,7 @@ void ps_exc_repr(PsExc *e, PsBuf *out) {
     }
     int64_t quoted = e->message.len > 0 ? e->message.len + 2 : 0;
     int64_t n = e->name.len + 2 + quoted;
-    char *q = malloc((size_t)n + 1);
+    char *q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }
@@ -1722,7 +1722,7 @@ void ps_map_get(PsMap *m, void *key, void *out) {
             PsBuf repr;
             ps_tuple_key_repr(rec, &repr);
             snprintf(msg, sizeof msg, "%.*s", (int)(repr.len < 250 ? repr.len : 250), repr.data);
-            free(repr.data);
+            ps_str_release(repr.data);
         } else {
             PsBuf *k = key;
             PsGrow g;
@@ -1861,18 +1861,31 @@ static void ps_view(PsBuf *out, const char *p, int64_t n) {
 
 void ps_buf_view(PsBuf *out, const char *p, int64_t n) { ps_view(out, p, n); }
 
+char *ps_str_backing(int64_t n) {
+    /* The backing bytes of a string value as a heap object: the refcount
+       word in front (ps_rc.h), the bytes after it, so the word lives at
+       data - 8 exactly as the object layout specifies. Zero-terminated
+       at [n] the way every backing in the runtime is. */
+    if (n < 0) {
+        ps_raise_code(PS_OVERFLOW);
+    }
+    char *base = ps_alloc((size_t)n + 1 + 8);
+    if (base == NULL) {
+        abort();
+    }
+    *(uint64_t *)base = ps_rc_new(PS_LAYOUT_STR);
+    base[8 + n] = '\0';
+    return base + 8;
+}
+
 void ps_buf_copy(PsBuf *out, const char *p, int64_t n) {
     if (n < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    char *q = malloc((size_t)n + 1);
-    if (q == NULL) {
-        abort();
-    }
+    char *q = ps_str_backing(n);
     if (n > 0) {
         memcpy(q, p, (size_t)n);
     }
-    q[n] = '\0';
     out->len = n;
     out->data = q;
 }
@@ -2184,11 +2197,33 @@ void ps_grow_byte(PsGrow *g, unsigned char c) {
 
 void ps_grow_finish(PsGrow *g, PsBuf *out) {
     if (g->data == NULL) {
-        ps_buf_copy(out, "", 0);
+        /* The plain finish answers plain memory in every case: the consumers
+           pair it with the system free, so the empty answer cannot be the
+           backing copy ps_buf_copy produces. */
+        char *empty = malloc(1);
+        if (empty == NULL) {
+            abort();
+        }
+        empty[0] = '\0';
+        out->len = 0;
+        out->data = empty;
         return;
     }
     out->len = g->len;
     out->data = g->data;
+    g->data = NULL;
+    g->len = 0;
+    g->cap = 0;
+}
+
+void ps_grow_finish_str(PsGrow *g, PsBuf *out) {
+    /* The escaping-string variant: the finished bytes become backing-
+       object memory. Stage 1 copies rather than rewrapping the grow
+       buffer in place - the headroom-preserving version is the follow-up
+       the stage gate measures; the word is written, never read, so the
+       copy is the only behavioral difference and it is invisible. */
+    ps_buf_copy(out, g->data == NULL ? "" : g->data, g->len);
+    free(g->data);
     g->data = NULL;
     g->len = 0;
     g->cap = 0;
@@ -2625,7 +2660,7 @@ static void ps_case_run(int64_t n, const char *p, PsCaseKind kind, PsBuf *out) {
         word_start = !prev_cased;
     }
     free(cps);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_str_upper(int64_t n, char *p, PsBuf *out) { ps_case_run(n, p, PS_CASE_TO_UPPER, out); }
@@ -2647,7 +2682,7 @@ void ps_str_capitalize(int64_t n, const char *p, PsBuf *out) {
         ps_case_apply(&g, cps[i], PS_CASE_TO_TITLE, i == 0, cps, m, i, &prev_cased);
     }
     free(cps);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 void ps_str_casefold(int64_t n, const char *p, PsBuf *out) { ps_case_run(n, p, PS_CASE_TO_FOLD, out); }
 void ps_str_swapcase(int64_t n, const char *p, PsBuf *out) {
@@ -2680,7 +2715,7 @@ void ps_str_swapcase(int64_t n, const char *p, PsBuf *out) {
         }
     }
     free(cps);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_str_repeat(int64_t n, char *p, int64_t count, PsBuf *out) {
@@ -2691,7 +2726,7 @@ void ps_str_repeat(int64_t n, char *p, int64_t count, PsBuf *out) {
         ps_raise_code(PS_OVERFLOW);
     }
     int64_t total = n * count;
-    char *q = malloc((size_t)total + 1);
+    char *q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -2709,7 +2744,7 @@ void ps_str_replace(int64_t n, char *p, int64_t on, char *op, int64_t nn, char *
             ps_raise_code(PS_OVERFLOW);
         }
         int64_t total = (n + 1) * nn + n;
-        char *q = malloc((size_t)total + 1);
+        char *q = ps_str_backing((int64_t)(total));
         if (q == NULL) {
             abort();
         }
@@ -2743,7 +2778,7 @@ void ps_str_replace(int64_t n, char *p, int64_t on, char *op, int64_t nn, char *
     if (total < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    char *q = malloc((size_t)total + 1);
+    char *q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -3588,7 +3623,7 @@ void ps_buf_slice(
             ps_view(out, "", 0);
             return;
         }
-        char *q = malloc((size_t)count + 1);
+        char *q = ps_str_backing((int64_t)(count));
         if (q == NULL) {
             abort();
         }
@@ -3610,7 +3645,7 @@ void ps_buf_slice(
         ps_view(out, "", 0);
         return;
     }
-    char *q = malloc((size_t)count + 1);
+    char *q = ps_str_backing((int64_t)(count));
     if (q == NULL) {
         abort();
     }
@@ -3646,7 +3681,7 @@ void ps_str_slice(
                 ps_view(out, "", 0);
                 return;
             }
-            char *q = malloc((size_t)count + 1);
+            char *q = ps_str_backing((int64_t)(count));
             if (q == NULL) {
                 abort();
             }
@@ -3681,7 +3716,7 @@ void ps_str_slice(
             ps_grow_add(&grow, p + off, ps_str_char_len(n, p, off));
             i += step;
         }
-        ps_grow_finish(&grow, out);
+        ps_grow_finish_str(&grow, out);
         return;
     }
     /* Negative step: code-point indices, walked right to left. */
@@ -3702,7 +3737,7 @@ void ps_str_slice(
         ps_grow_add(&grow, p + off, ps_str_char_len(n, p, off));
         i += step;
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }
 
 PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, int64_t step) {
@@ -3933,7 +3968,7 @@ void ps_str_join(int64_t n, const char *sep, PsSeq *parts, PsBuf *out) {
         }
         total += piece.len;
     }
-    char *q = malloc((size_t)total + 1);
+    char *q = ps_str_backing((int64_t)(total));
     if (q == NULL) {
         abort();
     }
@@ -4147,7 +4182,7 @@ void ps_latin1_encode(int64_t n, const char *p, PsBuf *out) {
        the walk re-decodes the buffer and emits the low byte, and a code
        point above U+00FF raises with CPython's own words - the character,
        the code-point position and the range reminder. */
-    char *q = malloc((size_t)n + 1);
+    char *q = ps_str_backing((int64_t)(n));
     if (q == NULL) {
         abort();
     }
@@ -4197,7 +4232,7 @@ void ps_latin1_decode(int64_t n, const char *p, PsBuf *out) {
             ps_grow_byte(&grow, (unsigned char)(0x80 | (c & 0x3F)));
         }
     }
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }
 
 void ps_i64_str(int64_t v, PsBuf *out) {

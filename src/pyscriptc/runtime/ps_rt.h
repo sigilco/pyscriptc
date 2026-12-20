@@ -591,6 +591,14 @@ void ps_grow_init(PsGrow *g);
 void ps_grow_add(PsGrow *g, const char *p, int64_t n);
 void ps_grow_byte(PsGrow *g, unsigned char c);
 void ps_grow_finish(PsGrow *g, PsBuf *out);
+/* The escaping-string variant of the finish: the bytes become backing-
+   object memory (the refcount word at data - 8). Transient uses - memory
+   a free() ever reaches - keep ps_grow_finish, whose bytes stay plain
+   system memory the system free accepts. */
+void ps_grow_finish_str(PsGrow *g, PsBuf *out);
+/* The backing-object allocation primitive: n zero-terminated bytes of
+   string backing as a heap object, refcount word at the return minus 8. */
+char *ps_str_backing(int64_t n);
 
 /* The exit registry's anchoring entry, for the runtime modules that
    allocate their own heap objects (ps_dyn.c). Nothing is freed; the anchor

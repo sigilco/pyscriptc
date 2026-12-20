@@ -786,6 +786,6 @@ void ps_toml_to_json(int64_t n, const char *p, PsBuf *out) {
         t_eol(&t);
     }
     j_emit(&t, root);
-    ps_grow_finish(&t.out, out);
+    ps_grow_finish_str(&t.out, out);
     t_free(&t);
 }

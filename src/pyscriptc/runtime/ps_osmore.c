@@ -9,6 +9,7 @@ are not searched. as_file of one of these paths is the path itself.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <dirent.h>
 #include <errno.h>
@@ -47,7 +48,7 @@ static char *ps_cstr(int64_t n, const char *s) {
     if (n < 0) {
         ps_raise_code(PS_VALUE);
     }
-    text = malloc((size_t)n + 1);
+    text = malloc((size_t)(n) + 1);
     if (text == NULL) {
         abort();
     }
@@ -116,12 +117,12 @@ static void ps_temp_abspath(const char *dir, char *out, size_t cap) {
     PsBuf abs;
     ps_path_abs((int64_t)strlen(dir), dir, &abs);
     if (abs.len + 1 > cap) {
-        free(abs.data);
+        ps_str_release(abs.data);
         ps_os_fail("tempdir");
     }
     memcpy(out, abs.data, (size_t)abs.len);
     out[abs.len] = '\0';
-    free(abs.data);
+    ps_str_release(abs.data);
 }
 
 static void ps_copy_tempdir(char *out, size_t cap) {
@@ -716,7 +717,7 @@ static PsGlobal *ps_global_slot(int64_t n, const char *name, int create) {
         ps_raise_cstr(PS_RUNTIME, "too many global slots");
     }
     slot = &ps_globals[ps_global_n++];
-    slot->name = malloc((size_t)n + 1);
+    slot->name = ps_str_backing((int64_t)(n));
     if (slot->name == NULL) {
         pthread_mutex_unlock(&ps_global_lock);
         ps_raise_cstr(PS_RUNTIME, "out of memory");

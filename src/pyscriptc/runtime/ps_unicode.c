@@ -12,6 +12,7 @@
    the answer by arithmetic. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include "ps_unicode_data.c"
 
@@ -714,7 +715,7 @@ static void ps_uni_normalize(int form, int64_t n, const char *s, PsBuf *out) {
         ps_uni_put(&grow, res[k]);
     }
     free(res);
-    ps_grow_finish(&grow, out);
+    ps_grow_finish_str(&grow, out);
 }
 
 void ps_unicode_normalize(int64_t fn, const char *form, int64_t n, const char *s, PsBuf *out) {
@@ -735,7 +736,7 @@ int32_t ps_unicode_is_normalized(int64_t fn, const char *form, int64_t n, const 
     PsBuf normalized;
     ps_uni_normalize(id, n, s, &normalized);
     int32_t ok = normalized.len == n && memcmp(normalized.data, s, (size_t)n) == 0;
-    free(normalized.data);
+    ps_str_release(normalized.data);
     return ok;
 }
 
@@ -747,7 +748,7 @@ int32_t ps_unicode_is_normalized(int64_t fn, const char *form, int64_t n, const 
    escape as \xNN (below U+0100), \uNNNN (below U+010000) or \UNNNNNNNN.
    Shared by the repr() builtin, the tuple display and the !r conversion. */
 void ps_repr_str(int64_t n, const char *p, PsBuf *out) {
-    char *q = malloc((size_t)n * 10 + 3);
+    char *q = ps_str_backing(n * 10 + 2);
     if (q == NULL) {
         abort();
     }

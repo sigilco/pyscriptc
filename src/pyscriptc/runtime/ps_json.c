@@ -4,6 +4,7 @@ matching the opt_* class layout; `null` writes a zeroed cell (tag unset).
 Object key order follows insertion. */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <math.h>
 #include <stdio.h>
@@ -112,7 +113,9 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
     }
     if (scan < j->n && j->p[scan] == '"') {
         int64_t len = scan - j->i;
-        char *copy = ps_alloc(len + 1);
+        /* The copy escapes as the parsed string value: backing-object
+           memory, since the consumers release it through ps_str_release. */
+        char *copy = ps_str_backing(len);
         if (len > 0) {
             memcpy(copy, j->p + j->i, (size_t)len);
         }
@@ -126,7 +129,7 @@ static void ps_parse_string(PsJson *j, PsBuf *out) {
     while (j->i < j->n) {
         unsigned char c = (unsigned char)j->p[j->i++];
         if (c == '"') {
-            ps_grow_finish(&g, out);
+            ps_grow_finish_str(&g, out);
             return;
         }
         if (c == '\\') {
@@ -1395,7 +1398,7 @@ void ps_json_dumps_opts(const PsType *types, int32_t root, void *value, int32_t 
     int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
     ps_dump_fmt(types, root, value, &g, indent, 0, sort_keys, compact, compact_colon, raw);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* ---- the typed-parse model writer (issue #1666, the dumps slice) ------
@@ -1552,7 +1555,7 @@ void ps_json_dumps_model(const PsJsonModel *model, char *obj, int32_t flags, PsB
     PsGrow g;
     ps_grow_init(&g);
     ps_dump_model_obj(model, obj, &g, flags);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* The root list-of-models dump: `[obj, ...]` off the seq of struct
@@ -1579,7 +1582,7 @@ void ps_json_dumps_model_list(const PsJsonModel *model, char *seqptr, int32_t fl
         ps_dump_model_obj(model, child, &g, flags);
     }
     ps_grow_byte(&g, ']');
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 
@@ -1919,7 +1922,7 @@ void ps_json_dumps_dyn_opts(const PsDyn *v, int32_t flags, PsBuf *out) {
     int32_t compact_colon = flags & PS_JSON_COMPACT_COLON;
     int32_t raw = flags & PS_JSON_RAW_UTF8;
     ps_dump_dyn_cell(v, &g, indent, 0, sort_keys, compact, compact_colon, raw);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 void ps_json_dumps_dyn(const PsDyn *v, PsBuf *out) {

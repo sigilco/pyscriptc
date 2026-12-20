@@ -13,6 +13,7 @@ claims beyond str values (int exp, list aud) are outside the subset.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -51,7 +52,7 @@ static void ps_jwt_b64url(int64_t n, const char *p, PsBuf *out) {
 static void ps_jwt_b64url_decode(int64_t n, const char *p, PsBuf *out) {
     int64_t rem = n - (n / 4) * 4;
     int64_t total = n + (rem == 0 ? 0 : 4 - rem);
-    char *padded = malloc((size_t)total + 1);
+    char *padded = malloc((size_t)(total) + 1);
     if (padded == NULL) {
         abort();
     }
@@ -101,7 +102,7 @@ static void ps_jwt_header(int64_t an, const char *alg, PsBuf *out) {
     ps_grow_add(&g, "{\"alg\":\"", 8);
     ps_grow_add(&g, alg, an);
     ps_grow_add(&g, "\",\"typ\":\"JWT\"}", 14);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 /* The payload JSON: compact dumps of dict[str, str] with sorted keys.
@@ -189,13 +190,13 @@ void ps_jwt_encode(PsMap *payload, int64_t kn, const char *key, int64_t an, cons
     ps_grow_add(&outg, signing, slen);
     ps_grow_byte(&outg, '.');
     ps_grow_add(&outg, sb.data, sb.len);
-    ps_grow_finish(&outg, out);
+    ps_grow_finish_str(&outg, out);
     free(signing);
-    free(hb.data);
-    free(cb.data);
-    free(sig.data);
-    free(sb.data);
-    free(head.data);
+    ps_str_release(hb.data);
+    ps_str_release(cb.data);
+    ps_str_release(sig.data);
+    ps_str_release(sb.data);
+    ps_str_release(head.data);
     free(claims.data);
 }
 
@@ -262,7 +263,7 @@ static void ps_jwt_b64_join(int64_t hn, const char *head, int64_t pn, const char
     ps_grow_add(&g, head, hn);
     ps_grow_byte(&g, '.');
     ps_grow_add(&g, payload, pn);
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key, PsSeq *algorithms) {
@@ -293,7 +294,7 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
     int64_t an = 0;
     const char *ap = NULL;
     if (!ps_jwt_header_alg(head_raw.len, head_raw.data, &an, &ap)) {
-        free(head_raw.data);
+        ps_str_release(head_raw.data);
         ps_raise_cstr(PS_VALUE, "Invalid header string");
     }
     int code = ps_jwt_alg(an, ap);
@@ -301,7 +302,7 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
     if (code != 0 && an > 0 && an <= 5) {
         memcpy(alg_name, ap, (size_t)an);
     }
-    free(head_raw.data);
+    ps_str_release(head_raw.data);
     if (code == 0) {
         ps_raise_cstr(PS_VALUE, "Algorithm not supported");
     }
@@ -325,9 +326,9 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
     PsBuf actual;
     ps_jwt_b64url_decode(sn, sp, &actual);
     int ok = actual.len == expected.len && ps_hmac_compare(actual.len, actual.data, expected.len, expected.data);
-    free(signing.data);
-    free(expected.data);
-    free(actual.data);
+    ps_str_release(signing.data);
+    ps_str_release(expected.data);
+    ps_str_release(actual.data);
     if (!ok) {
         ps_raise_cstr(PS_VALUE, "Signature verification failed");
     }
@@ -343,7 +344,7 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
         i++;
     }
     if (i >= n || p[i] != '{') {
-        free(claims_raw.data);
+        ps_str_release(claims_raw.data);
         ps_raise_cstr(PS_VALUE, "Invalid payload string");
     }
     i++;
@@ -355,7 +356,7 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
             break;
         }
         if (i >= n || p[i] != '"') {
-            free(claims_raw.data);
+            ps_str_release(claims_raw.data);
             ps_raise_cstr(PS_VALUE, "Invalid payload string");
         }
         i++;
@@ -388,7 +389,7 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
         }
         if (i >= n || p[i] != '"') {
             free(kg.data);
-            free(claims_raw.data);
+            ps_str_release(claims_raw.data);
             ps_raise_cstr(PS_VALUE, "Invalid payload string");
         }
         i++;
@@ -417,13 +418,13 @@ PsMap *ps_jwt_decode(int64_t tn, const char *token, int64_t kn, const char *key,
         }
         i++;
         PsBuf k;
-        ps_grow_finish(&kg, &k);
+        ps_grow_finish_str(&kg, &k);
         PsBuf v;
-        ps_grow_finish(&vg, &v);
+        ps_grow_finish_str(&vg, &v);
         /* The map stores the PsBuf struct, so it owns the grow buffers:
            freeing them here would leave every claim dangling. */
         ps_map_put(out, &k, &v);
     }
-    free(claims_raw.data);
+    ps_str_release(claims_raw.data);
     return out;
 }

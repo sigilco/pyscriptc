@@ -23,6 +23,7 @@ so two spellings of `proc.stdout` read the same stream.
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -124,7 +125,7 @@ static char **ps_popen_argv(PsSeq *args) {
     for (i = 0; i < args->len; i++) {
         PsBuf item;
         memcpy(&item, (char *)args->data + (size_t)i * (size_t)args->elem, sizeof item);
-        argv[i] = malloc((size_t)item.len + 1);
+        argv[i] = malloc((size_t)(item.len) + 1);
         if (argv[i] == NULL) {
             abort();
         }
@@ -287,7 +288,7 @@ void *ps_popen_new(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd,
         int err_pipe[2] = {-1, -1};
         int status_pipe[2] = {-1, -1};
         if (cwd_len > 0 && cwd != NULL) {
-            cwd_cstr = malloc((size_t)cwd_len + 1);
+            cwd_cstr = malloc((size_t)(cwd_len) + 1);
             if (cwd_cstr == NULL) {
                 abort();
             }
@@ -436,12 +437,12 @@ void *ps_popen_new(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd,
         {
             PsBuf repr;
             ps_seq_repr(args, 1, "s", 0, &repr);
-            proc->cmd_repr = malloc((size_t)repr.len + 1);
+            proc->cmd_repr = malloc((size_t)(repr.len) + 1);
             if (proc->cmd_repr != NULL) {
                 memcpy(proc->cmd_repr, repr.data, (size_t)repr.len);
                 proc->cmd_repr[repr.len] = '\0';
             }
-            free(repr.data);
+            ps_str_release(repr.data);
         }
         ps_popen_free_vec(argv);
         ps_popen_free_vec(envp);
@@ -729,7 +730,7 @@ void ps_pipe_read(void *box, int64_t n, PsBuf *out) {
             *pos = 0;
         }
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 #else
     (void)box;
     (void)n;
@@ -771,7 +772,7 @@ static void ps_pipe_readline_impl(PsPipe *pipe, PsBuf *out) {
         *len = got;
         *pos = 0;
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 #else
     (void)pipe;
     (void)out;
@@ -869,14 +870,14 @@ void ps_pipe_text_read(void *box, PsBuf *out) {
     PsBuf raw;
     ps_pipe_read(box, -1, &raw);
     ps_codec_decode(raw.len, raw.data, 0, 0, out);
-    free(raw.data);
+    ps_str_release(raw.data);
 }
 
 void ps_pipe_text_readline(void *box, PsBuf *out) {
     PsBuf raw;
     ps_pipe_out_readline(box, &raw);
     ps_codec_decode(raw.len, raw.data, 0, 0, out);
-    free(raw.data);
+    ps_str_release(raw.data);
 }
 
 int64_t ps_pipe_text_write(void *box, int64_t n, const char *s) {

@@ -11,6 +11,7 @@ and the run raises TimeoutExpired, the way CPython's does (issue #1223).
 */
 
 #include "ps_rt.h"
+#include "ps_rc.h"
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -128,7 +129,7 @@ static void ps_sub_readhandle(HANDLE h, PsBuf *out) {
     while (ReadFile(h, chunk, sizeof chunk, &bytesRead, NULL) && bytesRead > 0) {
         ps_grow_add(&g, chunk, (int64_t)bytesRead);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
 }
 
 static int ps_sub_spawn(PsSeq *args, const char *cwd, int64_t timeout_ms, PsBuf *out_stdout, PsBuf *out_stderr) {
@@ -245,7 +246,7 @@ static void ps_sub_readall(int fd, PsBuf *out) {
     while ((n = read(fd, chunk, sizeof chunk)) > 0) {
         ps_grow_add(&g, chunk, (int64_t)n);
     }
-    ps_grow_finish(&g, out);
+    ps_grow_finish_str(&g, out);
     if (n < 0) {
         ps_sub_fail("subprocess read failed");
     }
@@ -455,7 +456,7 @@ void ps_sub_run(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd, in
             cmd_repr.data,
             (double)timeout_ms / 1000.0
         );
-        free(cmd_repr.data);
+        ps_str_release(cmd_repr.data);
         ps_raise_cstr(code, msg);
     }
     if (flags & 4) {
@@ -464,7 +465,11 @@ void ps_sub_run(PsSeq *args, int64_t flags, int64_t cwd_len, const char *cwd, in
         PsBuf text;
         ps_codec_decode(out->stdout_buf.len, out->stdout_buf.data, enc, err, &text);
         ps_codec_decode(out->stderr_buf.len, out->stderr_buf.data, enc, err, &out->stderr_buf);
-        free(out->stdout_buf.data);
+        /* The pipe capture is backing memory from birth (the read handle
+           finishes through the escaping variant), so the raw bytes pair
+           with the backing release. The stderr decode replaced its buffer
+           in place; the raw stderr memory abandons to the stage-1 leak. */
+        ps_str_release(out->stdout_buf.data);
         out->stdout_buf = text;
     }
     out->returncode = ps_sub_code(status);
