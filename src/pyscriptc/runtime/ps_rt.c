@@ -1386,6 +1386,48 @@ void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
     }
 }
 
+/* Stage 3's scalar-element variant: the members are inline ints, floats or
+   bools, so there is no member walk — the counting discipline is identical
+   and the teardown frees the shell and its arrays directly. The compiler
+   picks the entry point from the sequence's static element type; mixing
+   them up is exactly the unshaped-memory class the layout canary exists to
+   catch. */
+void ps_seq_release_scalars(PsSeq *s) {
+    if (s == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(s->rc);
+        if (count > 1) {
+            s->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead sequence\n", 25);
+            abort();
+        }
+    }
+    free(s->idx_slots);
+    free(s->idx_hashes);
+    free(s->data);
+    ps_disown(s);
+    ps_free(s);
+}
+
+void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next) {
+    if (s != next) {
+        ps_seq_release_scalars(s);
+    }
+}
+
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {
     i = ps_index(s->len, i, "list");
     memcpy(out, (char *)s->data + (size_t)i * (size_t)s->elem, (size_t)s->elem);

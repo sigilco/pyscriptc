@@ -522,6 +522,8 @@ void ps_seq_cell_retain(PsSeq *s, void *cell);
 void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
+void ps_seq_release_scalars(PsSeq *s);
+void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
 void ps_seq_set(PsSeq *s, int64_t i, void *src);
 void ps_seq_set_str(PsSeq *s, int64_t i, void *src);

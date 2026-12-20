@@ -601,13 +601,26 @@ class MirEmitter:
                 vids.append(vid)
         return vids
 
-    def _is_str_seq_type(self, typ: Any) -> bool:
+    def _seq_release_names(self, vid: int) -> tuple[str, str]:
+        flavor = self._seq_release_flavor(self.slot_type.get(vid))
+        return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
+
+    def _seq_release_flavor(self, typ: Any) -> str:
+        # The teardown entry point the element kind implies: str/bytes cells
+        # release each member's backing, scalar members are inline and free
+        # with the shell. Object-member recursion is the next stage-3
+        # increment — until it lands those element types stay uncounted.
         if tacc(typ, "kind") != "list":
-            return False
+            return ""
         elem = tacc(typ, "elem")
         if elem is None:
-            return False
-        return tacc(elem, "kind") in ("str", "bytes")
+            return ""
+        kind = tacc(elem, "kind")
+        if kind in ("str", "bytes"):
+            return "strs"
+        if kind in ("int", "float", "bool"):
+            return "scalars"
+        return ""
 
     def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
         """The list[str] slots whose container cannot escape this function.
@@ -632,7 +645,7 @@ class MirEmitter:
         hidden: set[int] = set()
         for vid in vids:
             typ = self.slot_type.get(vid)
-            if typ is None or not self._is_str_seq_type(typ):
+            if typ is None or not self._seq_release_flavor(typ):
                 continue
             name = self.slot_name.get(vid, "")
             if name.startswith(".ps_seq_"):
@@ -660,6 +673,19 @@ class MirEmitter:
                     owners = set()
                     slot_sources[src] = owners
                 owners.add(dst)
+
+        construction_vids: set[int] = set()
+        for i in range(len(fn.ops)):
+            if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
+                construction_vids.add(fn.dsts[i])
+
+        copy_srcs: Dict[int, set[int]] = {}
+        for dst, src in copies:
+            srcs = copy_srcs.get(dst)
+            if srcs is None:
+                srcs = set()
+                copy_srcs[dst] = srcs
+            srcs.add(src)
 
         def classes(vid: int) -> set[int]:
             # Reachability over the copy/store graph, iterative: the
@@ -722,9 +748,43 @@ class MirEmitter:
                 stack.extend(slot_sources.get(cur, set()))
             return False
 
+        def construction_only(vid: int) -> bool:
+            # A teardown owner may only release memory it uniquely owns.
+            # Until generalized member counting lands, a container read
+            # (map lookup, sequence get) hands out a borrowed reference to
+            # memory the container owns — releasing it is the "release of
+            # dead sequence" double-free — and a producer of unknown shape
+            # is borrowed until proven otherwise. The one producer class
+            # that is always a fresh, uniquely-owned sequence is display
+            # construction, so every terminal of the owner's copy graph
+            # must be a construction result. This is the escaping-producer
+            # rule applied to the shell itself.
+            # Producer-chain walk, copy edges only: the reverse store
+            # edges of the escape walk close a construction↔slot cycle
+            # (the display's register stores into the slot it produces)
+            # that would swallow every terminal. The multimap matters:
+            # a slot rebound in a loop carries one construction per
+            # round, and the singlemap keeps only the last.
+            seen: set[int] = set()
+            stack = [vid]
+            terminals = 0
+            while stack:
+                cur = stack.pop()
+                if cur in seen:
+                    continue
+                seen.add(cur)
+                upstream = copy_srcs.get(cur)
+                if not upstream:
+                    terminals += 1
+                    if cur not in construction_vids and cur != vid:
+                        return False
+                else:
+                    stack.extend(upstream)
+            return terminals > 0
+
         keep: set[int] = set()
         for owner in accepted:
-            if not reaches_param(owner):
+            if not reaches_param(owner) and construction_only(owner):
                 keep.add(owner)
         accepted = keep
         if not accepted:
@@ -874,10 +934,11 @@ class MirEmitter:
         for vid in reversed(vids):
             slot = self.reg[vid]
             if vid in self._counted_str_seqs:
+                release, _rebind = self._seq_release_names(vid)
                 old_container = self.tmp_reg()
                 self.line(f"{old_container} = load ptr, ptr {slot}")
-                self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
-                self.line(f"call void @ps_seq_release_strs(ptr {old_container})")
+                self._abi_decl(release, "void", ["ptr"])
+                self.line(f"call void @{release}(ptr {old_container})")
                 continue
             if self._slot_tag(vid) != MIR_S:
                 continue
@@ -989,6 +1050,7 @@ class MirEmitter:
                     return
                 if dst in self._counted_str_seqs:
                     value = self.operand(fn, a1)
+                    release, rebind_release = self._seq_release_names(dst)
                     if dst in self._hidden_str_seqs:
                         # The compiler's iteration alias is an owning reference:
                         # rebinding the source list inside the loop must leave
@@ -997,13 +1059,13 @@ class MirEmitter:
                         self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
                         self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
-                        self._abi_decl("ps_seq_release_strs", "void", ["ptr"])
-                        self.line(f"call void @ps_seq_release_strs(ptr {old_container})")
+                        self._abi_decl(release, "void", ["ptr"])
+                        self.line(f"call void @{release}(ptr {old_container})")
                     else:
                         old_container = self.tmp_reg()
                         self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
-                        self._abi_decl("ps_seq_release_strs_rebind", "void", ["ptr", "ptr"])
-                        self.line(f"call void @ps_seq_release_strs_rebind(ptr {old_container}, ptr {value})")
+                        self._abi_decl(rebind_release, "void", ["ptr", "ptr"])
+                        self.line(f"call void @{rebind_release}(ptr {old_container}, ptr {value})")
                     self.line(f"store ptr {value}, ptr {self.reg[dst]}")
                     return
                 self.line(f"store {_tag_llvm(self._slot_tag(dst))} {self.operand(fn, a1)}, ptr {self.reg[dst]}")

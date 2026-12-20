@@ -551,6 +551,19 @@
       },
       "notes": "copies an already container-owned incoming reference into the cell and ends the replaced cell reference after the copy, so self-replacement is safe"
     },
+    "ps_seq_release_scalars": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the scalar-element twin of ps_seq_release_strs (stage 3): int/float/bool members are inline, so the teardown frees the shell and arrays without a member walk; the compiler picks the entry point from the static element type"
+    },
     "ps_seq_release_strs": {
       "params": {
         "seq": {
@@ -563,6 +576,23 @@
         "ownership": "none"
       },
       "notes": "ends one counted shell reference; at zero releases container-owned str/bytes member references and consumes the sequence shell and arrays"
+    },
+    "ps_seq_release_scalars_rebind": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "consumed"
+        },
+        "next": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "rebind twin of ps_seq_release_scalars; same-container self-assignment is a no-op"
     },
     "ps_seq_release_strs_rebind": {
       "params": {
