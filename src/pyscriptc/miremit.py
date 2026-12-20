@@ -622,6 +622,12 @@ class MirEmitter:
         zero; generalized escaping-container destruction is still stage 3.
         """
         vids = self._slot_vids()
+        # A parameter slot is never a teardown candidate: the sequence the
+        # caller passed belongs to the caller, so the callee's slot is a
+        # borrowed alias no matter how local its uses are. Counting it as
+        # an owner freed the caller's sequence at scope exit — the generic
+        # instantiation lane's use-after-free.
+        param_vids = {param.vid for param in fn.params}
         strseqs: set[int] = set()
         hidden: set[int] = set()
         for vid in vids:
@@ -631,7 +637,7 @@ class MirEmitter:
             name = self.slot_name.get(vid, "")
             if name.startswith(".ps_seq_"):
                 hidden.add(vid)
-            else:
+            elif vid not in param_vids:
                 strseqs.add(vid)
         if not strseqs:
             return set(), set()
@@ -692,6 +698,32 @@ class MirEmitter:
             user_aliases = {vid for vid in aliases[owner] if vid != owner and vid not in hidden}
             if not user_aliases:
                 accepted.add(owner)
+        # A slot whose value flows from a parameter is never a teardown
+        # candidate either: the sequence the caller passed belongs to the
+        # caller, so the callee's slot is a borrowed alias no matter how
+        # local its uses are. The parameter's value id is not the slot's —
+        # the binding is a copy — so the exclusion follows the copy graph,
+        # and it must walk every value id: the parameter itself is not a
+        # slot, so the slot-only classes set never names it.
+        def reaches_param(vid: int) -> bool:
+            seen: set[int] = set()
+            stack = [vid]
+            while stack:
+                cur = stack.pop()
+                if cur in seen:
+                    continue
+                if cur in param_vids:
+                    return True
+                seen.add(cur)
+                src = copy_src.get(cur)
+                if src is not None:
+                    stack.append(src)
+                stack.extend(slot_sources.get(cur, set()))
+            return False
+
+        for owner in set(accepted):
+            if reaches_param(owner):
+                accepted.discard(owner)
         if not accepted:
             return set(), set()
         escaped: set[int] = set()
