@@ -32,6 +32,8 @@ Notes on the encoding:
 
 from __future__ import annotations
 
+from typing import Any
+
 from pyscriptc.mir import (
     MIR_ADDD,
     MIR_ADDW,
@@ -71,11 +73,11 @@ from pyscriptc.mir import (
     MirFunction,
     MirModule,
     const_index,
-    float_bits,
     is_const_ref,
     is_terminator,
     op_name,
 )
+from pyscriptc.mirlower import _param_tag
 
 
 class ClifError(Exception):
@@ -128,8 +130,21 @@ def _spans(fn: MirFunction) -> list:
 class ClifFunctionEmitter:
     """One function's worth of CLIF text."""
 
-    def __init__(self, fn: MirFunction, slot_count: int = 0) -> None:
+    def __init__(self, fn: MirFunction, hir_fn: dict[str, Any] | None = None, slot_count: int = 0) -> None:
         self.fn = fn
+        # The slot value types: params carry their tags on the MIR; locals
+        # recover theirs from the HIR type kinds in the lowerer's allocation
+        # order (none-typed locals take no slot, exactly as in miremit).
+        self.slot_type: dict[int, int] = {p.vid: p.typ for p in fn.params}
+        if hir_fn is not None:
+            vid = len(fn.params)
+            for local in hir_fn.get("locals", []):
+                kind = local.get("type", {}).get("kind", "int")
+                if kind == "none":
+                    continue
+                self.slot_type[vid] = _param_tag(kind)
+                vid += 1
+            slot_count = vid - len(fn.params)
         self.slot_count = slot_count
         self.lines: list[str] = []
         self.alias: dict[int, int] = {}
@@ -201,7 +216,8 @@ class ClifFunctionEmitter:
             vid = self.alias[vid]
         if self.is_slot(vid):
             out = self.fresh()
-            lines.append(f"    v{out} = stack_load.{_CLIF_TYPE[typ]} ss{self.ss_of(vid)}")
+            load_typ = self.slot_type.get(vid, typ)
+            lines.append(f"    v{out} = stack_load.{_CLIF_TYPE[load_typ]} ss{self.ss_of(vid)}")
             return out
         return self.resolve(operand)
 
@@ -216,8 +232,18 @@ class ClifFunctionEmitter:
             elif const.typ == MIR_B:
                 lines.append(f"    v{vid} = iconst.i8 {const.ival}")
             elif const.typ == MIR_D:
-                bits = float_bits(const.dval)
-                lines.append(f"    v{vid} = f64const 0x{bits:016x}")
+                # cranelift's float text format is the hexadecimal floating
+                # notation (0x1.8000000000000p0), not the raw IEEE bits:
+                # float.hex() spells exactly that, exact by construction.
+                # nan and inf have no hex form in python; cranelift parses
+                # their decimal spellings.
+                dval = const.dval
+                if dval != dval or dval in (float("inf"), float("-inf")):
+                    lines.append(f"    v{vid} = f64const {dval!r}")
+                else:
+                    # python spells the exponent sign with a plus (p+0)
+                    # where cranelift parses only the bare digits (p0).
+                    lines.append(f"    v{vid} = f64const {dval.hex().replace('p+', 'p')}")
             else:
                 raise ClifError(f"constant type tag {const.typ} outside the scalar slice")
         return lines
@@ -413,11 +439,12 @@ class ClifFunctionEmitter:
         raise ClifError(f"instruction {instr} in no block")
 
 
-def emit_clif_function(fn: MirFunction, slot_count: int = 0) -> str:
-    """The CLIF text of one lowered function. `slot_count` is the number
-    of MIR name slots (params mirrored plus locals), recomputed from the
-    IR exactly the way `miremit` does."""
-    return ClifFunctionEmitter(fn, slot_count).emit()
+def emit_clif_function(fn: MirFunction, hir_fn: dict[str, Any] | None = None, slot_count: int = 0) -> str:
+    """The CLIF text of one lowered function. `hir_fn` is the lowered IR
+    function the MIR came from: its locals carry the type kinds the slot
+    loads and stores are typed by (a float local loads as f64, an int as
+    i64). `slot_count` is the fallback when no IR is at hand."""
+    return ClifFunctionEmitter(fn, hir_fn, slot_count).emit()
 
 
 def emit_clif_module(module: MirModule) -> str:
