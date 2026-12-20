@@ -1,0 +1,73 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+
+/* pyscriptc runtime — the refcount word (stage 1 of #2337).
+ *
+ * The contract of docs/superpowers/plans/arc-port-design.md section 1:
+ * the first word of every heap object carries the count in bits 0-31,
+ * the layout id in bits 32-61, the frozen bit at 62 and the program-
+ * lifetime bit at 63. The count never reaches 2^32 — the immortal count
+ * is all-ones — so count reads go through the masked accessor and never
+ * test the raw word.
+ *
+ * Stage-1 discipline: constructors write the word; nothing decrements
+ * and nothing reads it back yet. The accessors exist so stage 2's
+ * insertion pass emits against a fixed contract.
+ */
+#ifndef PS_RC_H
+#define PS_RC_H
+
+#include <stdint.h>
+
+/* The layout ids of the builtin types, fixed small numbers so the
+ * insertion pass can special-case the immortal kinds without a table
+ * read. User classes count from the emitted-class base the compiler
+ * assigns. */
+enum {
+    PS_LAYOUT_NONE = 0,
+    PS_LAYOUT_STR = 1,
+    PS_LAYOUT_INT = 2,
+    PS_LAYOUT_FLOAT = 3,
+    PS_LAYOUT_LIST = 4,
+    PS_LAYOUT_DICT = 5,
+    PS_LAYOUT_SET = 6,
+    PS_LAYOUT_TUPLE = 7,
+    PS_LAYOUT_BYTES = 8,
+    PS_LAYOUT_BOOL = 9,
+    PS_LAYOUT_USER_BASE = 16
+};
+
+#define PS_RC_COUNT_MASK 0xFFFFFFFFull
+#define PS_RC_FROZEN (1ull << 62)
+#define PS_RC_PROGRAM (1ull << 63)
+#define PS_RC_IMMORTAL (PS_RC_PROGRAM | PS_RC_COUNT_MASK)
+
+/* The word of a fresh object: count 1, no bits, the kind's layout id. */
+static inline uint64_t ps_rc_new(unsigned layout) {
+    return 1 | ((uint64_t)layout << 32);
+}
+
+/* The word of an immortal: compile-time constants, interned strings and
+ * the singletons carry the program-lifetime bit and the all-ones count,
+ * so an incref/decref pair on one is a no-op by the first-instruction
+ * test and the count never wraps. */
+static inline uint64_t ps_rc_immortal(unsigned layout) {
+    return PS_RC_IMMORTAL | ((uint64_t)layout << 32);
+}
+
+/* Count reads mask the word: the immortal count reads as all-ones and
+ * never reaches the zero test. */
+static inline uint32_t ps_rc_count(uint64_t rc) {
+    return (uint32_t)(rc & PS_RC_COUNT_MASK);
+}
+
+static inline unsigned ps_rc_layout(uint64_t rc) {
+    return (unsigned)((rc >> 32) & 0x3FFFFFFFu);
+}
+
+/* The immortal test the incref/decref fast paths lead with: one bit
+ * test, no atomic for the constants a program holds most. */
+static inline int ps_rc_is_immortal(uint64_t rc) {
+    return (rc & PS_RC_PROGRAM) != 0;
+}
+
+#endif

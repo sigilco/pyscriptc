@@ -170,6 +170,7 @@ enum {
    a heap object: the runtime has no refcounts and no GC, so it lives until
    the process dies like every other sequence and map. */
 typedef struct PsDyn {
+    uint64_t rc; /* the refcount word; see PsSeq */
     int32_t tag;
     int32_t pad;
     int64_t i;
@@ -222,6 +223,11 @@ void ps_dyn_str_form(const PsDyn *v, PsBuf *out);
 
 
 typedef struct PsSeq {
+    /* The refcount word (arc-port-design.md section 1): count in bits
+       0-31, layout id in bits 32-61, frozen at 62, program-lifetime at
+       63. First member of every heap object. Stage 1 writes it and
+       nothing reads it back; stage 2's insertion pass consumes it. */
+    uint64_t rc;
     int64_t len;
     int64_t elem;
     void *data;
@@ -241,6 +247,7 @@ typedef struct PsSeq {
 } PsSeq;
 
 typedef struct PsMap {
+    uint64_t rc; /* the refcount word; see PsSeq */
     int64_t len; /* live keys */
     int64_t cap; /* dense rows the keys and vals arrays hold */
     int32_t key_kind;
