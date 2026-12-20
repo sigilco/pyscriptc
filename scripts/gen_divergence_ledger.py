@@ -418,6 +418,33 @@ ROWS: list[dict[str, Any]] = [
         "host probe spells the seam",
     ),
     _row(
+        "D123",
+        "the with/async-with exit carrier passes the exception's class name as a string and an "
+        "always-empty traceback stand-in, not CPython's (type, value, traceback) triple",
+        None,
+        docs=f"{DOC}#123",
+        note="the entry predates the ledger and carries no probe yet; the carrier shape is "
+        "documented in the entry itself",
+    ),
+    _row(
+        "D124",
+        "the Logger level methods format eagerly at the call site where CPython formats lazily, "
+        "visible only when the formatting raises or side-effects under an unreached level",
+        None,
+        docs=f"{DOC}#124",
+        note="the entry predates the ledger and carries no probe yet; every emitted record is "
+        "byte-identical and the seam needs a side-effecting format argument to observe",
+    ),
+    _row(
+        "D125",
+        "Path.parts rides the list lowering underneath the tuple repr: mutation operations compile "
+        "and mutate where CPython's tuple raises",
+        None,
+        docs=f"{DOC}#125",
+        note="the entry predates the ledger and carries no probe yet; the repr surface is "
+        "byte-exact and the mutation seam has no CPython oracle to compare against",
+    ),
+    _row(
         "D126",
         "a dict mutated during iteration raises no RuntimeError: the compiled iteration walks "
         "the dense rows with no mutation check and finishes the rows the dict started with",

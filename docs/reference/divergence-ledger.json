@@ -838,6 +838,39 @@
       "status": "unprobed"
     },
     {
+      "id": "D123",
+      "seam": "the with/async-with exit carrier passes the exception's class name as a string and an always-empty traceback stand-in, not CPython's (type, value, traceback) triple",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#123",
+      "probe": null,
+      "note": "the entry predates the ledger and carries no probe yet; the carrier shape is documented in the entry itself",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
+      "id": "D124",
+      "seam": "the Logger level methods format eagerly at the call site where CPython formats lazily, visible only when the formatting raises or side-effects under an unreached level",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#124",
+      "probe": null,
+      "note": "the entry predates the ledger and carries no probe yet; every emitted record is byte-identical and the seam needs a side-effecting format argument to observe",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
+      "id": "D125",
+      "seam": "Path.parts rides the list lowering underneath the tuple repr: mutation operations compile and mutate where CPython's tuple raises",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#125",
+      "probe": null,
+      "note": "the entry predates the ledger and carries no probe yet; the repr surface is byte-exact and the mutation seam has no CPython oracle to compare against",
+      "cpython": null,
+      "pyscriptc": null,
+      "status": "unprobed"
+    },
+    {
       "id": "D126",
       "seam": "a dict mutated during iteration raises no RuntimeError: the compiled iteration walks the dense rows with no mutation check and finishes the rows the dict started with",
       "listed": true,
