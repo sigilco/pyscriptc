@@ -1,0 +1,17 @@
+[package]
+name = "ps-clif-driver"
+version = "0.1.0"
+edition = "2021"
+description = "CLIF text to object file driver for the pyscriptc dev-tier backend (#2298)"
+
+[dependencies]
+cranelift-codegen = "0.119"
+cranelift-object = "0.119"
+cranelift-reader = "0.119"
+cranelift-module = "0.119"
+target-lexicon = "0.13"
+anyhow = "1"
+
+[profile.release]
+lto = true
+codegen-units = 1

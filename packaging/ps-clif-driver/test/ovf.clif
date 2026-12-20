@@ -1,0 +1,15 @@
+function %checked_add(i64, i64) -> i64 {
+    fn0 = %ps_raise_code(i32)
+
+block0(v0: i64, v1: i64):
+    v2, v3 = sadd_overflow v0, v1
+    brif v3, block1, block2
+
+block1:
+    v4 = iconst.i32 1
+    call fn0(v4)
+    trap int_ovf
+
+block2:
+    return v2
+}
