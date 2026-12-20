@@ -452,6 +452,20 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#126",
     ),
     _row(
+        "D127",
+        "the int(text) read accepts ASCII digits only: the non-ASCII decimal digits of the "
+        "Unicode Nd category raise ValueError where CPython converts them",
+        "d127_int_unicode_digits.py",
+        docs=f"{DOC}#127",
+    ),
+    _row(
+        "D128",
+        "repr of a range value spells the list representation in a program whose range uses "
+        "stay sequence-shaped; the object shape is byte-exact",
+        "d128_range_repr_list.py",
+        docs=f"{DOC}#128",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
