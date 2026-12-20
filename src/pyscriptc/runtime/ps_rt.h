@@ -244,6 +244,14 @@ typedef struct PsSeq {
     int64_t idx_count; /* slots in use */
     int64_t *idx_hashes;
     int32_t idx_kind; /* 1 int, 2 str; 0 when there is no index */
+    /* Stage 3's teardown tag: what one cell carries, so the teardown walk
+       knows whether members need releasing and how. 0 inline scalar (no
+       member memory), 1 a str/bytes PsBuf cell (release the backing), 2
+       an object pointer (release the object recursively). The compiler
+       sets it from the static element type at construction; the zero
+       default is the leak-safe direction - a missing tag leaks members
+       rather than releasing memory it misreads. */
+    int32_t cell_kind;
 } PsSeq;
 
 typedef struct PsMap {
@@ -519,9 +527,16 @@ void *ps_arena(int64_t n);
 PsSeq *ps_seq_new(int64_t elem, int64_t n);
 int64_t ps_seq_len(PsSeq *s);
 void ps_seq_cell_retain(PsSeq *s, void *cell);
+PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind);
+void ps_obj_release(void *obj);
+void ps_seq_release_objects(PsSeq *s);
+void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
+void ps_obj_retain(void *obj);
 void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
+void ps_seq_release_scalars(PsSeq *s);
+void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_get(PsSeq *s, int64_t i, void *out);
 void ps_seq_set(PsSeq *s, int64_t i, void *src);
 void ps_seq_set_str(PsSeq *s, int64_t i, void *src);

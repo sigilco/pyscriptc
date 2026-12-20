@@ -1286,7 +1286,7 @@ void ps_disown(void *obj) {
     pthread_mutex_unlock(&ps_owned_lock);
 }
 
-PsSeq *ps_seq_new(int64_t elem, int64_t n) {
+PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind) {
     if (elem <= 0 || n < 0) {
         ps_raise_code(PS_OVERFLOW);
     }
@@ -1299,6 +1299,12 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     s->len = n;
     s->elem = elem;
     s->cap = n;
+    s->idx_slots = NULL;
+    s->idx_mask = 0;
+    s->idx_count = 0;
+    s->idx_hashes = NULL;
+    s->idx_kind = 0;
+    s->cell_kind = cell_kind;
     if (n == 0) {
         s->data = NULL;
         return s;
@@ -1310,6 +1316,14 @@ PsSeq *ps_seq_new(int64_t elem, int64_t n) {
     return s;
 }
 
+PsSeq *ps_seq_new(int64_t elem, int64_t n) {
+    /* The untagged legacy entry: scalar cells are the safe default, since
+       a missing tag leaks members rather than releasing memory it
+       misreads. Emitted code calls ps_seq_new_k with the static element
+       kind; runtime-internal creators tag through it as they convert. */
+    return ps_seq_new_k(elem, n, 0);
+}
+
 int64_t ps_seq_len(PsSeq *s) { return s->len; }
 
 /* Retain the backing of one str/bytes cell copied into a second owning
@@ -1319,6 +1333,26 @@ void ps_seq_cell_retain(PsSeq *s, void *cell) {
     if (s->elem == (int64_t)sizeof(PsBuf)) {
         ps_rt_str_retain((char *)((PsBuf *)cell)->data);
     }
+}
+
+/* The generic object retain: half of the container-store rule for object
+   members (arc-port-design.md section 5) - a container increfs what it
+   stores. Unlike the release the increment needs no layout dispatch:
+   every heap object's rc word is the first member, so the bump is the
+   same shape for all of them. */
+void ps_obj_retain(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    uint64_t *word = (uint64_t *)obj;
+    if (ps_rc_is_immortal(*word)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        (void)__atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
+        return;
+    }
+    *word += 1;
 }
 
 void ps_seq_retain(PsSeq *s) {
@@ -1383,6 +1417,131 @@ void ps_seq_release_strs(PsSeq *s) {
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
     if (s != next) {
         ps_seq_release_strs(s);
+    }
+}
+
+/* Stage 3's scalar-element variant: the members are inline ints, floats or
+   bools, so there is no member walk - the counting discipline is identical
+   and the teardown frees the shell and its arrays directly. The compiler
+   picks the entry point from the sequence's static element type; mixing
+   them up is exactly the unshaped-memory class the layout canary exists to
+   catch. */
+void ps_seq_release_scalars(PsSeq *s) {
+    if (s == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(s->rc);
+        if (count > 1) {
+            s->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead sequence\n", 25);
+            abort();
+        }
+    }
+    free(s->idx_slots);
+    free(s->idx_hashes);
+    free(s->data);
+    ps_disown(s);
+    ps_free(s);
+}
+
+void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next) {
+    if (s != next) {
+        ps_seq_release_scalars(s);
+    }
+}
+
+/* Stage 3's generalized teardown: one counted shell reference ends; at
+   zero the member walk is driven by the cell_kind tag - scalar cells
+   inline, buf cells release their backing, object cells release the
+   object recursively through ps_obj_release. */
+void ps_seq_release_objects(PsSeq *s) {
+    if (s == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(s->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(s->rc);
+        if (count > 1) {
+            s->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead sequence\n", 25);
+            abort();
+        }
+    }
+    char *base = (char *)s->data;
+    if (base != NULL) {
+        if (s->cell_kind == 1 && s->elem == (int64_t)sizeof(PsBuf)) {
+            for (int64_t i = 0; i < s->len; i++) {
+                PsBuf *cell = (PsBuf *)(base + i * s->elem);
+                char *data = (char *)cell->data;
+                cell->data = NULL;
+                ps_rt_str_release(data);
+            }
+        } else if (s->cell_kind == 2 && s->elem == (int64_t)sizeof(void *)) {
+            for (int64_t i = 0; i < s->len; i++) {
+                void *member = ((void **)base)[i];
+                ((void **)base)[i] = NULL;
+                ps_obj_release(member);
+            }
+        }
+    }
+    free(s->idx_slots);
+    free(s->idx_hashes);
+    free(s->data);
+    ps_disown(s);
+    ps_free(s);
+}
+
+void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next) {
+    if (s != next) {
+        ps_seq_release_objects(s);
+    }
+}
+
+/* The generic object release: dispatch on the rc word's layout id. Every
+   refcounted object carries its type identity there (arc-port-design.md
+   section 1), which is what makes container-member recursion possible
+   without the container knowing the member's static type. Layouts without
+   a teardown row yet leak rather than misrelease - the safe direction
+   until their increment lands. */
+void ps_obj_release(void *obj) {
+    if (obj == NULL) {
+        return;
+    }
+    uint64_t word = *(uint64_t *)((char *)obj);
+    if (ps_rc_is_immortal(word)) {
+        return;
+    }
+    /* Object members are shells - their rc word is the first member, so
+       the dispatch reads it at the object pointer. str/bytes backing is
+       never a direct object member (the backing's rc word leads the
+       bytes at data - 8 instead); buf cells release through the cell
+       walk, not here. */
+    uint64_t layout = (word >> 32) & 0x3FFFFFFF;
+    if (layout == PS_LAYOUT_LIST) {
+        ps_seq_release_objects((PsSeq *)obj);
+        return;
     }
 }
 
