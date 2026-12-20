@@ -406,7 +406,9 @@ static void d_emit(DParse *t, PsBuf *out) {
         }
     }
     ps_grow_byte(&t->out, '}');
-    ps_grow_finish(&t->out, out);
+    /* The JSON text escapes as the program string json.loads consumes:
+       the backing finish, not the plain one. */
+    ps_grow_finish_str(&t->out, out);
     for (int64_t i = 0; i < t->nl; i++) {
         free(t->blobs[i]);
     }

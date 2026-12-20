@@ -2149,6 +2149,30 @@ static _Thread_local int64_t ps_scan_memo_chars[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int32_t ps_scan_memo_ascii[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 static _Thread_local int64_t ps_scan_memo_lastna[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 
+/* The memoless one-pass scan both the memoized entry and the raw internal
+   entries share. Runtime-internal consumers scanning memory outside the
+   program's backing economy (transient grow buffers, parser intermediates)
+   must use the raw entries: the memo pins its keys, and pinning memory the
+   program does not count corrupts the economy it was never part of. */
+static void ps_str_scan_core(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out, int64_t *lastna_out) {
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    int64_t lastna = -1;
+    for (int64_t i = 0; i < n; i++) {
+        unsigned char c = (unsigned char)p[i];
+        if ((c & 0xC0) != 0x80) {
+            chars++;
+        }
+        if (c >= 0x80) {
+            ascii = 0;
+            lastna = i;
+        }
+    }
+    *nchars = chars;
+    *ascii_out = ascii;
+    *lastna_out = lastna;
+}
+
 static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *ascii_out) {
     /* Small strings are cheaper to scan than to key, and letting them
        touch the memo would evict the large entries every time a loop
@@ -2207,16 +2231,7 @@ static void ps_str_scan(int64_t n, const char *p, int64_t *nchars, int32_t *asci
     int64_t chars = 0;
     int32_t ascii = 1;
     int64_t lastna = -1;
-    for (int64_t i = 0; i < n; i++) {
-        unsigned char c = (unsigned char)p[i];
-        if ((c & 0xC0) != 0x80) {
-            chars++;
-        }
-        if (c >= 0x80) {
-            ascii = 0;
-            lastna = i;
-        }
-    }
+    ps_str_scan_core(n, p, &chars, &ascii, &lastna);
     /* Same-string slot reuse, like the walk memo: the large source of a
        scan/slice alternation keeps its slot across the rounds, and the
        one-shot slices rotate through the rest. Without the reuse the
@@ -2312,6 +2327,29 @@ static _Thread_local int64_t ps_walk_memo_n[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_walk_memo_idx[PS_MEMO_SLOTS] = {-1, -1, -1, -1};
 static _Thread_local int64_t ps_walk_memo_off[PS_MEMO_SLOTS] = {0, 0, 0, 0};
 
+static int64_t ps_str_offset_core(int64_t n, const char *p, int64_t i, int64_t at, int64_t seen) {
+    while (at < n && seen < i) {
+        at += ps_utf8_len((unsigned char)p[at]);
+        seen++;
+    }
+    return seen == i ? at : -1;
+}
+
+/* The memoless entry for memory outside the program backing economy. */
+int64_t ps_str_offset_raw(int64_t n, const char *p, int64_t i) {
+    if (i < 0) {
+        int64_t chars = 0;
+        int32_t ascii = 1;
+        int64_t lastna = -1;
+        ps_str_scan_core(n, p, &chars, &ascii, &lastna);
+        i += chars;
+        if (i < 0) {
+            return -1;
+        }
+    }
+    return ps_str_offset_core(n, p, i, 0, 0);
+}
+
 int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
     int64_t at = 0;
     int64_t seen = 0;
@@ -2331,12 +2369,10 @@ int64_t ps_str_offset(int64_t n, const char *p, int64_t i) {
             seen = ps_walk_memo_idx[slot];
         }
     }
-    while (at < n && seen < i) {
-        at += ps_utf8_len((unsigned char)p[at]);
-        seen++;
-    }
-    int64_t result = seen == i ? at : -1;
+    int64_t result = ps_str_offset_core(n, p, i, at, seen);
+    seen = i;
     if (result >= 0) {
+        at = result;
         /* Replace the slot this string already owns when it has one, so a
            backward-and-forward access pattern does not burn two slots on
            one string; otherwise round-robin. */
@@ -2390,6 +2426,15 @@ int64_t ps_str_nchars(int64_t n, const char *p) {
     int64_t chars = 0;
     int32_t ascii = 1;
     ps_str_scan(n, p, &chars, &ascii);
+    return chars;
+}
+
+/* The memoless count for memory outside the program backing economy. */
+int64_t ps_str_nchars_raw(int64_t n, const char *p) {
+    int64_t chars = 0;
+    int32_t ascii = 1;
+    int64_t lastna = -1;
+    ps_str_scan_core(n, p, &chars, &ascii, &lastna);
     return chars;
 }
 

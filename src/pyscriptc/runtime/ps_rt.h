@@ -705,6 +705,11 @@ void ps_str_lower(int64_t n, char *p, PsBuf *out);
 void ps_str_replace(int64_t n, char *p, int64_t on, char *op, int64_t nn, char *np, PsBuf *out);
 int64_t ps_str_offset(int64_t n, const char *p, int64_t i);
 int64_t ps_str_nchars(int64_t n, const char *p);
+/* Memoless twins for scans of memory outside the program backing economy
+   (transient grow buffers, parser intermediates): the memoized entries pin
+   their keys, which only backing memory may receive. */
+int64_t ps_str_offset_raw(int64_t n, const char *p, int64_t i);
+int64_t ps_str_nchars_raw(int64_t n, const char *p);
 int ps_utf8_len(unsigned char c);
 
 /* ps_more.c: R1-R5 helpers */
