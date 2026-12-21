@@ -798,6 +798,7 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         "isprintable",
         "istitle",
         "isidentifier",
+        "isascii",
         "isalpha",
         "isalnum",
         "isspace",
@@ -836,7 +837,7 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
             if _type_kind(tacc(rep_arg, "type")) != "str":
                 return False
         return all(supported_expr(rep_arg) for rep_arg in args)
-    if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
+    if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase", "casefold"):
         # The no-argument case-mappings and the whitespace strips: the
         # receiver is the lone argument, the result is a str construction
         # the slot and consumer machinery counts the way join's result
@@ -3015,7 +3016,7 @@ class _FnLowerer:
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase"):
+        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase", "casefold"):
             callee_name = "str." + name
             tag = MIR_S
         elif name in ("find", "rfind", "count", "index", "rindex"):
@@ -3028,6 +3029,7 @@ class _FnLowerer:
             "isprintable",
             "istitle",
             "isidentifier",
+            "isascii",
             "isalpha",
             "isalnum",
             "isspace",
