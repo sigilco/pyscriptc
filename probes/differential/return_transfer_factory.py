@@ -8,7 +8,7 @@ def build(n: int) -> list:
 
 def main() -> None:
     total = 0
-    for rnd in range(200):
+    for _rnd in range(200):
         ys = build(6)
         total += len(ys) + ys[0][0] + ys[5][0]
     print(total)
