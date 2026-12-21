@@ -1,8 +1,13 @@
-/* md5, sha1, sha256, sha384, and sha512. No OpenSSL. The result is an owned
-digest buffer; hexdigest formats it. */
+/* md5, sha1, sha256, sha384, sha512, blake2b, blake2s, and the sha3 family.
+No OpenSSL. The result is an owned digest buffer; hexdigest formats it. */
+
 
 #include "ps_rt.h"
 #include "ps_rc.h"
+struct PsHash *ps_hash_new(int64_t alg);
+void ps_hash_update_ctx(struct PsHash *h, int64_t n, char *p);
+void ps_hash_final(struct PsHash *h, PsBuf *out);
+
 
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +34,7 @@ digest buffer; hexdigest formats it. */
 static uint32_t ps_rotr32(uint32_t x, int n) { return (x >> n) | (x << (32 - n)); }
 static uint64_t ps_rotr64(uint64_t x, int n) { return (x >> n) | (x << (64 - n)); }
 static uint32_t ps_rotl32(uint32_t x, int n) { return (x << n) | (x >> (32 - n)); }
+static uint64_t ps_rotl64(uint64_t x, int n) { return (x << n) | (x >> (64 - n)); }
 
 static uint32_t ps_be32(const uint8_t *p) {
     return ((uint32_t)p[0] << 24) | ((uint32_t)p[1] << 16) | ((uint32_t)p[2] << 8) | (uint32_t)p[3];
@@ -60,6 +66,15 @@ static void ps_store_le32(uint8_t *p, uint32_t v) {
     p[1] = (uint8_t)(v >> 8);
     p[2] = (uint8_t)(v >> 16);
     p[3] = (uint8_t)(v >> 24);
+}
+
+static uint64_t ps_load_le64(const uint8_t *p) {
+    return (uint64_t)ps_le32(p) | ((uint64_t)ps_le32(p + 4) << 32);
+}
+
+static void ps_store_le64(uint8_t *p, uint64_t v) {
+    ps_store_le32(p, (uint32_t)v);
+    ps_store_le32(p + 4, (uint32_t)(v >> 32));
 }
 
 static PsBuf *ps_digest(const uint8_t *bytes, int64_t n) {
@@ -643,6 +658,26 @@ PsBuf *ps_hash_sha256(int64_t n, char *p) { return ps_sha256_of(p, n); }
 PsBuf *ps_hash_sha384(int64_t n, char *p) { return ps_sha384_of(p, n); }
 PsBuf *ps_hash_sha512(int64_t n, char *p) { return ps_sha512_of(p, n); }
 
+/* The one-shot spellings of the streaming-context families. */
+
+static PsBuf *ps_hash_oneshot(int64_t alg, int64_t n, char *p) {
+    struct PsHash *h = ps_hash_new(alg);
+    ps_hash_update_ctx(h, n, p);
+    PsBuf out;
+    ps_hash_final(h, &out);
+    PsBuf *box = ps_alloc((int64_t)sizeof(PsBuf));
+    ps_buf_copy(box, out.data, out.len);
+    ps_str_release(out.data);
+    return box;
+}
+
+PsBuf *ps_hash_blake2b(int64_t n, char *p) { return ps_hash_oneshot(6, n, p); }
+PsBuf *ps_hash_blake2s(int64_t n, char *p) { return ps_hash_oneshot(7, n, p); }
+PsBuf *ps_hash_sha3_224(int64_t n, char *p) { return ps_hash_oneshot(8, n, p); }
+PsBuf *ps_hash_sha3_256(int64_t n, char *p) { return ps_hash_oneshot(9, n, p); }
+PsBuf *ps_hash_sha3_384(int64_t n, char *p) { return ps_hash_oneshot(10, n, p); }
+PsBuf *ps_hash_sha3_512(int64_t n, char *p) { return ps_hash_oneshot(11, n, p); }
+
 void ps_hash_hex(PsBuf *h, PsBuf *out) {
     static const char *hexd = "0123456789abcdef";
     /* The hex text escapes as the program's str: backing from birth. */
@@ -669,15 +704,173 @@ transforms the one-shot calls use. alg follows the hmac numbering (1 md5,
 second digest() copies the memoized output, like CPython's freeze-on-read
 digest. */
 
-#define PS_HASH_MAX_BLOCK 128
+
+/* blake2b and blake2s (RFC 7693), sha3 (FIPS 202). The streaming rules
+differ per family: blake2 must not compress the last full block eagerly
+(the final block carries the last-block flag), sha3 absorbs rate-sized
+chunks into the sponge. */
+
+static const uint8_t PS_B2_SIGMA[12][16] = {
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+    {14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3},
+    {11, 8, 12, 0, 5, 2, 15, 13, 10, 14, 3, 6, 7, 1, 9, 4},
+    {7, 9, 3, 1, 13, 12, 11, 14, 2, 6, 5, 10, 4, 0, 15, 8},
+    {9, 0, 5, 7, 2, 4, 10, 15, 14, 1, 11, 12, 6, 8, 3, 13},
+    {2, 12, 6, 10, 0, 11, 8, 3, 4, 13, 7, 5, 15, 14, 1, 9},
+    {12, 5, 1, 15, 14, 13, 4, 10, 0, 7, 6, 3, 9, 2, 8, 11},
+    {13, 11, 7, 14, 12, 1, 3, 9, 5, 0, 15, 4, 8, 6, 2, 10},
+    {6, 15, 14, 9, 11, 3, 0, 8, 12, 2, 13, 7, 1, 4, 10, 5},
+    {10, 2, 8, 4, 7, 6, 1, 5, 15, 11, 9, 14, 3, 12, 13, 0},
+    {0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15},
+    {14, 10, 4, 8, 9, 15, 13, 6, 1, 12, 0, 2, 11, 7, 5, 3},
+};
+
+#define PS_B2B_G(v, a, b, c, d, x, y)          \
+    do {                                       \
+        v[a] = v[a] + v[b] + (x);              \
+        v[d] = ps_rotr64(v[d] ^ v[a], 32);     \
+        v[c] = v[c] + v[d];                    \
+        v[b] = ps_rotr64(v[b] ^ v[c], 24);     \
+        v[a] = v[a] + v[b] + (y);              \
+        v[d] = ps_rotr64(v[d] ^ v[a], 16);     \
+        v[c] = v[c] + v[d];                    \
+        v[b] = ps_rotr64(v[b] ^ v[c], 63);     \
+    } while (0)
+
+static void ps_b2b_compress(uint64_t st[8], uint64_t t0, uint64_t t1, const uint8_t *block, int last) {
+    static const uint64_t iv[8] = {0x6a09e667f3bcc908ULL, 0xbb67ae8584caa73bULL, 0x3c6ef372fe94f82bULL, 0xa54ff53a5f1d36f1ULL,
+                                   0x510e527fade682d1ULL, 0x9b05688c2b3e6c1fULL, 0x1f83d9abfb41bd6bULL, 0x5be0cd19137e2179ULL};
+    uint64_t m[16];
+    for (int i = 0; i < 16; i++) {
+        m[i] = ps_load_le64(block + (size_t)i * 8);
+    }
+    uint64_t v[16];
+    for (int i = 0; i < 8; i++) {
+        v[i] = st[i];
+        v[i + 8] = iv[i];
+    }
+    v[12] ^= t0;
+    v[13] ^= t1;
+    if (last) {
+        v[14] = ~v[14];
+    }
+    for (int r = 0; r < 12; r++) {
+        const uint8_t *sg = PS_B2_SIGMA[r];
+        PS_B2B_G(v, 0, 4, 8, 12, m[sg[0]], m[sg[1]]);
+        PS_B2B_G(v, 1, 5, 9, 13, m[sg[2]], m[sg[3]]);
+        PS_B2B_G(v, 2, 6, 10, 14, m[sg[4]], m[sg[5]]);
+        PS_B2B_G(v, 3, 7, 11, 15, m[sg[6]], m[sg[7]]);
+        PS_B2B_G(v, 0, 5, 10, 15, m[sg[8]], m[sg[9]]);
+        PS_B2B_G(v, 1, 6, 11, 12, m[sg[10]], m[sg[11]]);
+        PS_B2B_G(v, 2, 7, 8, 13, m[sg[12]], m[sg[13]]);
+        PS_B2B_G(v, 3, 4, 9, 14, m[sg[14]], m[sg[15]]);
+    }
+    for (int i = 0; i < 8; i++) {
+        st[i] ^= v[i] ^ v[i + 8];
+    }
+}
+
+#define PS_B2S_G(v, a, b, c, d, x, y)          \
+    do {                                       \
+        v[a] = v[a] + v[b] + (x);              \
+        v[d] = ps_rotr32(v[d] ^ v[a], 16);     \
+        v[c] = v[c] + v[d];                    \
+        v[b] = ps_rotr32(v[b] ^ v[c], 12);     \
+        v[a] = v[a] + v[b] + (y);              \
+        v[d] = ps_rotr32(v[d] ^ v[a], 8);      \
+        v[c] = v[c] + v[d];                    \
+        v[b] = ps_rotr32(v[b] ^ v[c], 7);      \
+    } while (0)
+
+static void ps_b2s_compress(uint32_t st[8], uint64_t t0, uint64_t t1, const uint8_t *block, int last) {
+    static const uint32_t iv[8] = {0x6a09e667u, 0xbb67ae85u, 0x3c6ef372u, 0xa54ff53au, 0x510e527fu, 0x9b05688cu, 0x1f83d9abu, 0x5be0cd19u};
+    uint32_t m[16];
+    for (int i = 0; i < 16; i++) {
+        m[i] = ps_le32(block + (size_t)i * 4);
+    }
+    uint32_t v[16];
+    for (int i = 0; i < 8; i++) {
+        v[i] = st[i];
+        v[i + 8] = iv[i];
+    }
+    v[12] ^= (uint32_t)t0;
+    v[13] ^= (uint32_t)(t0 >> 32);
+    v[14] ^= (uint32_t)t1;
+    v[15] ^= (uint32_t)(t1 >> 32);
+    if (last) {
+        v[14] = ~v[14];
+    }
+    for (int r = 0; r < 10; r++) {
+        const uint8_t *sg = PS_B2_SIGMA[r];
+        PS_B2S_G(v, 0, 4, 8, 12, m[sg[0]], m[sg[1]]);
+        PS_B2S_G(v, 1, 5, 9, 13, m[sg[2]], m[sg[3]]);
+        PS_B2S_G(v, 2, 6, 10, 14, m[sg[4]], m[sg[5]]);
+        PS_B2S_G(v, 3, 7, 11, 15, m[sg[6]], m[sg[7]]);
+        PS_B2S_G(v, 0, 5, 10, 15, m[sg[8]], m[sg[9]]);
+        PS_B2S_G(v, 1, 6, 11, 12, m[sg[10]], m[sg[11]]);
+        PS_B2S_G(v, 2, 7, 8, 13, m[sg[12]], m[sg[13]]);
+        PS_B2S_G(v, 3, 4, 9, 14, m[sg[14]], m[sg[15]]);
+    }
+    for (int i = 0; i < 8; i++) {
+        st[i] ^= v[i] ^ v[i + 8];
+    }
+}
+
+static void ps_keccakf(uint64_t st[25]) {
+    static const int rotc[24] = {1, 3, 6, 10, 15, 21, 28, 36, 45, 55, 2, 14, 27, 41, 56, 8, 25, 43, 62, 18, 39, 61, 20, 44};
+    static const int piln[24] = {10, 7, 11, 17, 18, 3, 5, 16, 8, 21, 24, 4, 15, 23, 19, 13, 12, 2, 20, 14, 22, 9, 6, 1};
+    static const uint64_t rc[24] = {
+        0x0000000000000001ULL, 0x0000000000008082ULL, 0x800000000000808aULL, 0x8000000080008000ULL,
+        0x000000000000808bULL, 0x0000000080000001ULL, 0x8000000080008081ULL, 0x8000000000008009ULL,
+        0x000000000000008aULL, 0x0000000000000088ULL, 0x0000000080008009ULL, 0x000000008000000aULL,
+        0x000000008000808bULL, 0x800000000000008bULL, 0x8000000000008089ULL, 0x8000000000008003ULL,
+        0x8000000000008002ULL, 0x8000000000000080ULL, 0x000000000000800aULL, 0x800000008000000aULL,
+        0x8000000080008081ULL, 0x8000000000008080ULL, 0x0000000080000001ULL, 0x8000000080008008ULL};
+    for (int round = 0; round < 24; round++) {
+        uint64_t bc[5];
+        for (int i = 0; i < 5; i++) {
+            bc[i] = st[i] ^ st[i + 5] ^ st[i + 10] ^ st[i + 15] ^ st[i + 20];
+        }
+        for (int i = 0; i < 5; i++) {
+            uint64_t t = bc[(i + 4) % 5] ^ ps_rotl64(bc[(i + 1) % 5], 1);
+            for (int j = 0; j < 25; j += 5) {
+                st[j + i] ^= t;
+            }
+        }
+        uint64_t t = st[1];
+        for (int i = 0; i < 24; i++) {
+            int j = piln[i];
+            uint64_t tmp = st[j];
+            st[j] = ps_rotl64(t, rotc[i]);
+            t = tmp;
+        }
+        for (int j = 0; j < 25; j += 5) {
+            uint64_t row[5];
+            for (int i = 0; i < 5; i++) {
+                row[i] = st[j + i];
+            }
+            for (int i = 0; i < 5; i++) {
+                st[j + i] ^= (~row[(i + 1) % 5]) & row[(i + 2) % 5];
+            }
+        }
+        st[0] ^= rc[round];
+    }
+}
+
+#define PS_HASH_MAX_BLOCK 144
 
 typedef struct PsHash {
     int64_t alg;
+    int64_t bs;
+    int64_t dlen;
     uint64_t total;
     int64_t filled;
     int64_t done;
     uint32_t st32[8];
     uint64_t st64[8];
+    uint64_t sp[25];
+    uint64_t t0;
+    uint64_t t1;
     uint8_t block[PS_HASH_MAX_BLOCK];
 } PsHash;
 
@@ -718,7 +911,7 @@ static void ps_hash_ctx_init(PsHash *h, int64_t alg) {
         h->st64[5] = 0x8eb44a8768581511ULL;
         h->st64[6] = 0xdb0c2e0d64f98fa7ULL;
         h->st64[7] = 0x47b5481dbefa4fa4ULL;
-    } else {
+    } else if (alg == 5) {
         h->st64[0] = 0x6a09e667f3bcc908ULL;
         h->st64[1] = 0xbb67ae8584caa73bULL;
         h->st64[2] = 0x3c6ef372fe94f82bULL;
@@ -727,7 +920,27 @@ static void ps_hash_ctx_init(PsHash *h, int64_t alg) {
         h->st64[5] = 0x9b05688c2b3e6c1fULL;
         h->st64[6] = 0x1f83d9abfb41bd6bULL;
         h->st64[7] = 0x5be0cd19137e2179ULL;
+    } else if (alg == 6) {
+        h->st64[0] = 0x6a09e667f3bcc908ULL ^ 0x01010000u ^ 64u;
+        h->st64[1] = 0xbb67ae8584caa73bULL;
+        h->st64[2] = 0x3c6ef372fe94f82bULL;
+        h->st64[3] = 0xa54ff53a5f1d36f1ULL;
+        h->st64[4] = 0x510e527fade682d1ULL;
+        h->st64[5] = 0x9b05688c2b3e6c1fULL;
+        h->st64[6] = 0x1f83d9abfb41bd6bULL;
+        h->st64[7] = 0x5be0cd19137e2179ULL;
+    } else if (alg == 7) {
+        h->st32[0] = 0x6a09e667u ^ 0x01010000u ^ 32u;
+        h->st32[1] = 0xbb67ae85u;
+        h->st32[2] = 0x3c6ef372u;
+        h->st32[3] = 0xa54ff53au;
+        h->st32[4] = 0x510e527fu;
+        h->st32[5] = 0x9b05688cu;
+        h->st32[6] = 0x1f83d9abu;
+        h->st32[7] = 0x5be0cd19u;
     }
+    h->bs = alg <= 3 ? 64 : alg <= 5 ? 128 : alg == 6 ? 128 : alg == 7 ? 64 : alg == 8 ? 144 : alg == 9 ? 136 : alg == 10 ? 104 : 72;
+    h->dlen = alg == 1 ? 16 : alg == 2 ? 20 : alg == 3 ? 32 : alg == 4 ? 48 : alg == 5 ? 64 : alg == 6 ? 64 : alg == 7 ? 32 : alg == 8 ? 28 : alg == 9 ? 32 : alg == 10 ? 48 : 64;
 }
 
 PsHash *ps_hash_new(int64_t alg) {
@@ -736,64 +949,71 @@ PsHash *ps_hash_new(int64_t alg) {
     return h;
 }
 
-/* Fold whole blocks and keep the remainder in the context's buffer. */
+/* One full block through the algorithm's own compression rule. The sha3
+rows absorb into the sponge; the blake2 rows bump the byte counter. */
+
+static void ps_hash_compress_full(PsHash *h, const uint8_t *block) {
+    if (h->alg == 1) {
+        ps_md5_block(h->st32, block);
+    } else if (h->alg == 2) {
+        ps_sha1_block(h->st32, block);
+    } else if (h->alg == 3) {
+        ps_sha256_blocks_active(h->st32, block, 1);
+    } else if (h->alg == 4 || h->alg == 5) {
+        ps_sha512_block(h->st64, block);
+    } else if (h->alg == 6) {
+        h->t0 += 128;
+        if (h->t0 < 128) {
+            h->t1++;
+        }
+        ps_b2b_compress(h->st64, h->t0, h->t1, block, 0);
+    } else if (h->alg == 7) {
+        h->t0 += 64;
+        if (h->t0 < 64) {
+            h->t1++;
+        }
+        ps_b2s_compress(h->st32, h->t0, h->t1, block, 0);
+    } else {
+        int lanes = (int)(h->bs / 8);
+        for (int i = 0; i < lanes; i++) {
+            h->sp[i] ^= ps_load_le64(block + (size_t)i * 8);
+        }
+        ps_keccakf(h->sp);
+    }
+}
+
+/* Fold whole blocks and keep the remainder in the context's buffer. The
+blake2 rows must never compress a block that could be the message's last,
+so the tail loop leaves a full buffer untouched when the input ends. */
 
 static void ps_hash_fold(PsHash *h, const uint8_t *p, int64_t n) {
-    if (h->alg == 1 || h->alg == 2 || h->alg == 3) {
-        int64_t bs = 64;
-        if (h->filled == 0 && n >= bs) {
-            int64_t blocks = n / bs;
-            if (h->alg == 1) {
-                for (int64_t i = 0; i < blocks; i++) {
-                    ps_md5_block(h->st32, p + i * 64);
-                }
-            } else if (h->alg == 2) {
-                for (int64_t i = 0; i < blocks; i++) {
-                    ps_sha1_block(h->st32, p + i * 64);
-                }
-            } else {
-                ps_sha256_blocks_active(h->st32, p, (size_t)blocks);
-            }
-            int64_t ate = blocks * bs;
-            h->total += (uint64_t)ate;
-            p += ate;
-            n -= ate;
+    int64_t bs = h->bs;
+    int blake = h->alg == 6 || h->alg == 7;
+    if (h->filled == 0 && n >= bs) {
+        int64_t blocks = n / bs;
+        if (blake && n % bs == 0) {
+            blocks--;
         }
-        while (n > 0) {
-            int64_t take = bs - h->filled;
-            if (take > n) {
-                take = n;
-            }
-            memcpy(h->block + h->filled, p, (size_t)take);
-            h->filled += take;
-            p += take;
-            n -= take;
-            h->total += (uint64_t)take;
-            if (h->filled == bs) {
-                if (h->alg == 1) {
-                    ps_md5_block(h->st32, h->block);
-                } else if (h->alg == 2) {
-                    ps_sha1_block(h->st32, h->block);
-                } else {
-                    ps_sha256_blocks_active(h->st32, h->block, 1);
-                }
-                h->filled = 0;
+        if (h->alg == 3 && blocks > 0) {
+            ps_sha256_blocks_active(h->st32, p, (size_t)blocks);
+        } else {
+            for (int64_t i = 0; i < blocks; i++) {
+                ps_hash_compress_full(h, p + i * bs);
             }
         }
-        return;
-    }
-    if (h->filled == 0 && n >= 128) {
-        int64_t blocks = n / 128;
-        for (int64_t i = 0; i < blocks; i++) {
-            ps_sha512_block(h->st64, p + i * 128);
-        }
-        int64_t ate = blocks * 128;
+        int64_t ate = blocks * bs;
         h->total += (uint64_t)ate;
         p += ate;
         n -= ate;
     }
     while (n > 0) {
-        int64_t take = 128 - h->filled;
+        if (h->filled == bs) {
+            /* A full buffer the last fold held back (blake2's final-block
+            rule): more input existing proves it is not the last block. */
+            ps_hash_compress_full(h, h->block);
+            h->filled = 0;
+        }
+        int64_t take = bs - h->filled;
         if (take > n) {
             take = n;
         }
@@ -802,8 +1022,8 @@ static void ps_hash_fold(PsHash *h, const uint8_t *p, int64_t n) {
         p += take;
         n -= take;
         h->total += (uint64_t)take;
-        if (h->filled == 128) {
-            ps_sha512_block(h->st64, h->block);
+        if (h->filled == bs && (!blake || n > 0)) {
+            ps_hash_compress_full(h, h->block);
             h->filled = 0;
         }
     }
@@ -872,20 +1092,64 @@ static void ps_hash_finish64(PsHash *h) {
     ps_sha512_block(h->st64, block);
 }
 
+/* The blake2 tail: the buffer holds the message's last bytes (the fold
+never compresses a possibly-final block), the counter grows by exactly the
+bytes present, and the padded block compresses with the last flag. */
+
+static void ps_hash_finish_blake(PsHash *h) {
+    int64_t rem = h->filled;
+    uint8_t block[128];
+    memset(block, 0, sizeof(block));
+    if (rem > 0) {
+        memcpy(block, h->block, (size_t)rem);
+    }
+    h->t0 += (uint64_t)rem;
+    if (h->t0 < (uint64_t)rem) {
+        h->t1++;
+    }
+    if (h->alg == 6) {
+        ps_b2b_compress(h->st64, h->t0, h->t1, block, 1);
+    } else {
+        ps_b2s_compress(h->st32, h->t0, h->t1, block, 1);
+    }
+}
+
+/* The sha3 tail: pad10*1 with the 0x06 domain inside the rate, absorb and
+permute once. Every sha3 digest is shorter than its rate, so the squeeze
+is one read of the lanes. */
+
+static void ps_hash_finish_sha3(PsHash *h) {
+    int64_t rem = h->filled;
+    uint8_t block[PS_HASH_MAX_BLOCK];
+    memset(block, 0, sizeof(block));
+    if (rem > 0) {
+        memcpy(block, h->block, (size_t)rem);
+    }
+    block[rem] = 0x06;
+    block[h->bs - 1] |= 0x80;
+    int lanes = (int)(h->bs / 8);
+    for (int i = 0; i < lanes; i++) {
+        h->sp[i] ^= ps_load_le64(block + (size_t)i * 8);
+    }
+    ps_keccakf(h->sp);
+}
+
 void ps_hash_final(PsHash *h, PsBuf *out) {
     if (!h->done) {
         if (h->alg == 1) {
             ps_hash_finish32(h, 1);
-        } else if (h->alg == 2) {
+        } else if (h->alg == 2 || h->alg == 3) {
             ps_hash_finish32(h, 0);
-        } else if (h->alg == 3) {
-            ps_hash_finish32(h, 0);
-        } else {
+        } else if (h->alg == 4 || h->alg == 5) {
             ps_hash_finish64(h);
+        } else if (h->alg == 6 || h->alg == 7) {
+            ps_hash_finish_blake(h);
+        } else {
+            ps_hash_finish_sha3(h);
         }
         h->done = 1;
     }
-    int64_t n = h->alg == 1 ? 16 : h->alg == 2 ? 20 : h->alg == 3 ? 32 : h->alg == 4 ? 48 : 64;
+    int64_t n = h->dlen;
     uint8_t outb[64];
     if (h->alg == 1) {
         for (int i = 0; i < 4; i++) {
@@ -895,10 +1159,25 @@ void ps_hash_final(PsHash *h, PsBuf *out) {
         for (int i = 0; i < (h->alg == 2 ? 5 : 8); i++) {
             ps_store_be32(outb + i * 4, h->st32[i]);
         }
-    } else {
+    } else if (h->alg == 4 || h->alg == 5) {
         for (int i = 0; i < (h->alg == 4 ? 6 : 8); i++) {
             ps_store_be64(outb + i * 8, h->st64[i]);
         }
+    } else if (h->alg == 6) {
+        for (int i = 0; i < 8; i++) {
+            ps_store_le64(outb + i * 8, h->st64[i]);
+        }
+    } else if (h->alg == 7) {
+        for (int i = 0; i < 8; i++) {
+            ps_store_le32(outb + i * 4, h->st32[i]);
+        }
+    } else {
+        int lanes = (int)((h->dlen + 7) / 8);
+        uint8_t lane_bytes[8 * 25];
+        for (int i = 0; i < lanes; i++) {
+            ps_store_le64(lane_bytes + i * 8, h->sp[i]);
+        }
+        memcpy(outb, lane_bytes, (size_t)n);
     }
     ps_buf_copy(out, (const char *)outb, n);
 }

@@ -25,7 +25,19 @@ from pyscriptc.tirserde import dict_to_node
 
 # The algorithm ids the runtime numbers (the hmac numbering: 1 md5, 2 sha1,
 # 3 sha256, 4 sha384, 5 sha512).
-_ALGS: dict[str, int] = {"md5": 1, "sha1": 2, "sha256": 3, "sha384": 4, "sha512": 5}
+_ALGS: dict[str, int] = {
+    "md5": 1,
+    "sha1": 2,
+    "sha256": 3,
+    "sha384": 4,
+    "sha512": 5,
+    "blake2b": 6,
+    "blake2s": 7,
+    "sha3_224": 8,
+    "sha3_256": 9,
+    "sha3_384": 10,
+    "sha3_512": 11,
+}
 
 
 def _hashlib_call(lo: Any, node: ast.Call, span: dict[str, Any], attr: str) -> dict[str, Any]:
