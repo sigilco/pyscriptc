@@ -174,3 +174,63 @@ def test_the_from_import_form_compiles_clean(tmp_path: Path) -> None:
     )
     digest = py_hashlib.sha256(b"ab").hexdigest()
     assert _run(tmp_path, "fromimport.py", source) == f"{digest}\n{digest}\n0\n"
+
+
+def test_the_widened_family_matches_cpython(tmp_path: Path) -> None:
+    """blake2b/blake2s and the sha3 rows, one-shot and streaming, at the
+    block and rate boundaries."""
+    source = "\n".join(
+        [
+            "import hashlib",
+            "",
+            "def run() -> int:",
+            "    print(hashlib.blake2b(b'abc').hexdigest())",
+            "    print(hashlib.blake2s(b'abc').hexdigest())",
+            "    print(hashlib.sha3_224(b'abc').hexdigest())",
+            "    print(hashlib.sha3_256(b'abc').hexdigest())",
+            "    print(hashlib.sha3_384(b'abc').hexdigest())",
+            "    print(hashlib.sha3_512(b'abc').hexdigest())",
+            "    h = hashlib.blake2b()",
+            "    h.update(b'a' * 128)",
+            "    h.update(b'b')",
+            "    print(h.hexdigest())",
+            "    s = hashlib.sha3_256()",
+            "    s.update(b'a' * 136)",
+            "    s.update(b'b')",
+            "    print(s.hexdigest())",
+            "    print(hashlib.blake2b(b'').hexdigest())",
+            "    print(hashlib.sha3_512(b'').hexdigest())",
+            "    return 0",
+            "",
+        ]
+    )
+    lines = [
+        py_hashlib.blake2b(b"abc").hexdigest(),
+        py_hashlib.blake2s(b"abc").hexdigest(),
+        py_hashlib.sha3_224(b"abc").hexdigest(),
+        py_hashlib.sha3_256(b"abc").hexdigest(),
+        py_hashlib.sha3_384(b"abc").hexdigest(),
+        py_hashlib.sha3_512(b"abc").hexdigest(),
+        py_hashlib.blake2b(b"a" * 128 + b"b").hexdigest(),
+        py_hashlib.sha3_256(b"a" * 136 + b"b").hexdigest(),
+        py_hashlib.blake2b(b"").hexdigest(),
+        py_hashlib.sha3_512(b"").hexdigest(),
+    ]
+    assert _run(tmp_path, "wide.py", source) == "\n".join(lines) + "\n0\n"
+
+
+def test_the_vendored_vector_suite_passes() -> None:
+    """The pshashes known-answer vectors compile and pass with the host cc."""
+    import subprocess
+
+    root = Path(__file__).resolve().parent.parent / "src" / "pyscriptc" / "vendor" / "pyscriptc-hashes"
+    out = Path(subprocess.check_output(["mktemp", "-d"], text=True).strip()) / "kat"
+    build = subprocess.run(
+        ["cc", "-O2", str(root / "src" / "pshashes.c"), str(root / "vectors" / "pshashes_kat.c"), "-o", str(out)],
+        capture_output=True,
+        text=True,
+    )
+    assert build.returncode == 0, build.stderr
+    run = subprocess.run([str(out)], capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout
+    assert run.stdout.strip().endswith("vectors pass")
