@@ -85,11 +85,86 @@ def build() -> str:
     return merged
 
 
+PARSE_DROP = (
+    "from pyscriptc.parser import nodes as N",
+    "from pyscriptc.parser.tokenizer import tokenize",
+    "from pyscriptc.parser.tokens import Tok",
+)
+
+PARSE_DRIVER = """
+
+def main() -> None:
+    path = sys.argv[1]
+    with open(path, encoding="utf-8") as handle:
+        source = handle.read()
+    err: str = parse_err()
+    node: int = parse_module(source)
+    err = parse_err()
+    if err != "":
+        sys.stdout.write("error: " + err + chr(10))
+        return
+    sys.stdout.write(dump(node) + chr(10))
+
+
+main()
+"""
+
+
+def build_parse_driver() -> str:
+    # the parse-mode driver: the tokenizer merge plus nodes.py and
+    # parser.py, with the nodes module namespace rewritten away (the
+    # modules become one file, so make_*/KIND_* are plain module names).
+    merged = build().split(DRIVER)[0]
+    merged = merged.replace("def dump(tokens: list[Tok]) -> str:", "def dump_tokens(tokens: list[Tok]) -> str:")
+    nodes_lines = (PARSER / "nodes.py").read_text(encoding="utf-8").splitlines()
+    parser_lines = (PARSER / "parser.py").read_text(encoding="utf-8").splitlines()
+    keep: list[str] = []
+    for ln in nodes_lines:
+        keep.append(ln)
+    for ln in parser_lines:
+        if ln in PARSE_DROP:
+            continue
+        keep.append(ln)
+    body = "\n".join(keep)
+    out: list[str] = []
+    for ln in body.splitlines():
+        stripped = ln.replace("N.TABLES_", "TABLES_").replace("N.MISSING", "MISSING")
+        out.append(stripped)
+    text = "\n".join(out)
+    prefixes = (
+        "N.make_",
+        "N.get_",
+        "N.set_",
+        "N.TABLES_",
+        "N.init_tables",
+        "N.reset_tables",
+        "N.parse_err",
+        "N.parse_module",
+        "N.KIND",
+        "N.ROW",
+        "N.dump",
+        "N.const_repr",
+        "N.MISSING",
+    )
+    for prefix in prefixes:
+        text = text.replace(prefix, prefix[2:])
+    # MISSING collides: nodes.py defines MISSING and parser.py redefines it;
+    # drop the parser copy.
+    text = text.replace("MISSING: int = -1\n\n\nclass Parser", "class Parser", 1)
+    # the dump walkers collide: tokenizer.dump renders tokens, nodes.dump
+    # renders nodes. Rename the token one for the merged driver.
+    text = text.replace("def dump(tokens: list[Tok]) -> str:", "def dump_tokens(tokens: list[Tok]) -> str:")
+    return merged + "\n\n" + text + PARSE_DRIVER
+
+
 def main() -> int:
-    if len(sys.argv) != 2:
-        print("usage: parser_inline_driver.py OUT.py", file=sys.stderr)
+    if len(sys.argv) not in (2, 3):
+        print("usage: parser_inline_driver.py OUT.py [--parse]", file=sys.stderr)
         return 2
-    Path(sys.argv[1]).write_text(build(), encoding="utf-8")
+    if len(sys.argv) == 3 and sys.argv[2] == "--parse":
+        Path(sys.argv[1]).write_text(build_parse_driver(), encoding="utf-8")
+    else:
+        Path(sys.argv[1]).write_text(build(), encoding="utf-8")
     return 0
 
 

@@ -443,9 +443,11 @@ def test_self_census_ballpark() -> None:
     # the ceiling moves to 130k.
     # The native-parser tokenizer slice (#2366): the pyscriptc.parser
     # subpackage (tokens, tokenizer, fstrings, oracle) plus the wave-3
-    # scalar-shape admissions (#2330) measure past 131k, so the ceiling
-    # moves to 133k.
-    assert 11_000 <= census["lines"] <= 133_000
+    # scalar-shape admissions (#2330) measure past 131k; the full-grammar
+    # parser lane (#2366) - the node store, the expression and statement
+    # parsers, the f-string and match slices - measures 135,833, so the
+    # ceiling moves to 138k.
+    assert 11_000 <= census["lines"] <= 138_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
