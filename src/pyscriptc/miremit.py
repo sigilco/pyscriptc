@@ -424,6 +424,13 @@ class MirEmitter:
         if paren < 0:
             return None
         name = rest[:paren]
+        # A user function the symbol table knows resolves first: the user's
+        # own `main` emits as `ps.user.main` (the C entry point owns the
+        # bare symbol), and the runtime-helper exclusion below would
+        # otherwise swallow it - leaving the most common program shape,
+        # `def main(): ...; main()`, entirely out of the MIR lane.
+        if name in self._symbol_fn:
+            return self._symbol_fn[name]
         # The entry points and the runtime helpers are not user functions.
         if name in ("main", "__main_argc_argv", "pyscriptc_main") or name.startswith("ps."):
             return None
