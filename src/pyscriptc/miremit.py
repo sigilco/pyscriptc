@@ -153,6 +153,10 @@ MIR_DEFAULT = True
 # and the sequence it walks. Positions are the call_args indexes.
 _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_obj": (0,),
+    "rt:ps_seq_clear_i64": (0,),
+    "rt:ps_seq_clear_f64": (0,),
+    "rt:ps_seq_clear_buf": (0,),
+    "rt:ps_seq_clear_obj": (0,),
     "rt:ps_seq_pop_obj": (0,),
     "rt:ps_seq_pop_i64": (0,),
     "rt:ps_seq_pop_f64": (0,),

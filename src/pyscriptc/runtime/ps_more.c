@@ -2378,3 +2378,35 @@ void ps_seq_del_obj(PsSeq *s, int64_t i) {
     ps_seq_drop(s, i);
     ps_obj_release(old);
 }
+
+/* list.clear empties the sequence in place: aliases keep watching the same
+   object drain, matching CPython. The scalar element kinds own nothing; the
+   str and object kinds end the container's reference of every cell before
+   the length drops. */
+void ps_seq_clear_i64(PsSeq *s) {
+    s->len = 0;
+    ps_seq_index_invalidate(s);
+}
+
+void ps_seq_clear_f64(PsSeq *s) {
+    s->len = 0;
+    ps_seq_index_invalidate(s);
+}
+
+void ps_seq_clear_buf(PsSeq *s) {
+    int64_t i;
+    for (i = 0; i < s->len; i++) {
+        ps_rt_str_release((char *)((PsBuf *)ps_cell(s, i))->data);
+    }
+    s->len = 0;
+    ps_seq_index_invalidate(s);
+}
+
+void ps_seq_clear_obj(PsSeq *s) {
+    int64_t i;
+    for (i = 0; i < s->len; i++) {
+        ps_obj_release(*(void **)ps_cell(s, i));
+    }
+    s->len = 0;
+    ps_seq_index_invalidate(s);
+}
