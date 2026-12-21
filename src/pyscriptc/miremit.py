@@ -769,6 +769,7 @@ class MirEmitter:
                     captured.add(src)
                     stack.append(src)
         self._obj_consumable = temp_prov - captured
+        self._obj_provenance = temp_prov
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # One alloca per name slot, in the locals order the direct walk
@@ -1188,7 +1189,15 @@ class MirEmitter:
 
         keep: set[int] = set()
         for owner in accepted:
-            if not reaches_param(owner) and construction_only(owner):
+            # The per-store-site emission discriminates transfer (construction
+            # provenance) from retain (everything borrowed), so the teardown
+            # release is balanced whatever the producer shape: the borrowed
+            # member a loop target receives retains at the store, and the
+            # rebind release ends exactly the previous reference. The
+            # construction-only gate predated that emission rule. Parameters
+            # stay excluded: the call interface binds them without a store,
+            # so nothing ever retains the caller's reference for the callee.
+            if not reaches_param(owner):
                 keep.add(owner)
         accepted = keep
 
@@ -1575,6 +1584,17 @@ class MirEmitter:
                         self._abi_decl(release, "void", ["ptr"])
                         self.line(f"call void @{release}(ptr {old_container})")
                     else:
+                        # The store discriminates per value provenance, the
+                        # same rule the hidden alias path applies: a
+                        # consumable construction temporary transfers (the
+                        # evaluator's reference moves into the slot), and
+                        # everything else is a borrow the store must retain -
+                        # member reads feeding loop targets, copies of other
+                        # slots, iteration members. The rebind release then
+                        # ends exactly the slot's own previous reference.
+                        if a1 not in self._obj_provenance:
+                            self._abi_decl("ps_seq_retain", "void", ["ptr"])
+                            self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
                         self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
                         self._abi_decl(rebind_release, "void", ["ptr", "ptr"])
