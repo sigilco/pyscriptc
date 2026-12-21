@@ -1875,6 +1875,8 @@ class CallAttrMixin:
         elem = tacc(tacc(receiver, "type"), "elem")
         # In-place mutations go through a prelude call; reads return a value.
         suffix = {"int": "i64", "float": "f64", "str": "buf", "bytes": "buf"}.get(tacc(elem, "kind"))
+        if suffix is None and tacc(elem, "kind") in {"list", "dict", "set"}:
+            suffix = "obj"
         if attr == "sort":
             key_node = None
             desc = _const_int(0, span)
@@ -1934,6 +1936,10 @@ class CallAttrMixin:
                 self.prelude.append(_expr_node(call, span))
                 return _const_none(span)
             if attr == "remove":
+                if suffix == "obj":
+                    self.fail(
+                        node, "PS2002", "list.remove needs structural equality, which object elements do not carry"
+                    )
                 if len(node.args) != 1:
                     self.fail(node, "PS2003", "list.remove expects 1 argument(s)")
                 value = self._expr(node.args[0], elem)
@@ -1950,6 +1956,10 @@ class CallAttrMixin:
                 self.prelude.append(_expr_node(call, span))
                 return _const_none(span)
             if attr in {"index", "count"}:
+                if suffix == "obj":
+                    self.fail(
+                        node, "PS2002", f"list.{attr} needs structural equality, which object elements do not carry"
+                    )
                 if len(node.args) != 1:
                     self.fail(node, "PS2003", f"list.{attr} expects 1 argument(s)")
                 value = self._expr(node.args[0], elem)

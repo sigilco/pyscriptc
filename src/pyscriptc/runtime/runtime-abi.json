@@ -651,7 +651,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "generic incref for rc-first objects (stage 3): no layout dispatch needed because the incref shape is identical for every rc-first object; EMIT-GATED — only sound for operands whose static type is a shell type, since tuple-key records carry no rc word"
+      "notes": "generic incref for rc-first objects (stage 3): no layout dispatch needed because the incref shape is identical for every rc-first object; EMIT-GATED \u2014 only sound for operands whose static type is a shell type, since tuple-key records carry no rc word"
     },
     "ps_obj_release": {
       "params": {
@@ -677,7 +677,7 @@
         "type": "void",
         "ownership": "none"
       },
-      "notes": "the object-element teardown walk (stage 3): cell-kind-driven — kind 1 releases buf backings, kind 2 recurses ps_obj_release per member; inert until the coherent object slice lands (type-aware store increfs plus read increfs plus consumption-at-store)"
+      "notes": "the object-element teardown walk (stage 3): cell-kind-driven \u2014 kind 1 releases buf backings, kind 2 recurses ps_obj_release per member; inert until the coherent object slice lands (type-aware store increfs plus read increfs plus consumption-at-store)"
     },
     "ps_seq_release_objects_rebind": {
       "params": {
@@ -1008,6 +1008,44 @@
         "ownership": "owned"
       },
       "notes": "the dynamic cell acquires the string reference it holds"
+    },
+    "ps_seq_insert_obj": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        },
+        "shell": {
+          "type": "void*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the composite retains the shell for the container's own reference before the insert; the emission consumes the construction reference after the call"
+    },
+    "ps_seq_pop_obj": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "i": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void*",
+        "ownership": "owned"
+      },
+      "notes": "transfer: the container's reference moves to the caller untouched; binding it to a variable is balanced, a temporary use leaks until object-temporary consumption lands"
     }
   },
   "module_economies": {

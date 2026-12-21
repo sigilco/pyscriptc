@@ -47,7 +47,7 @@ PsSeq *ps_seq_concat(PsSeq *a, PsSeq *b) {
     if (a->elem != b->elem) {
         ps_raise_cstr(PS_VALUE, "list concat element size mismatch");
     }
-    out = ps_seq_new(a->elem, a->len + b->len);
+    out = ps_seq_new_k(a->elem, a->len + b->len, a->cell_kind);
     if (a->len > 0) {
         memcpy(out->data, a->data, (size_t)a->len * (size_t)a->elem);
     }
@@ -65,10 +65,10 @@ PsSeq *ps_seq_repeat(PsSeq *s, int64_t n) {
     int64_t total;
     PsSeq *out;
     if (n <= 0) {
-        return ps_seq_new(s->elem, 0);
+        return ps_seq_new_k(s->elem, 0, s->cell_kind);
     }
     total = s->len * n;
-    out = ps_seq_new(s->elem, total);
+    out = ps_seq_new_k(s->elem, total, s->cell_kind);
     if (s->len == 0) {
         return out;
     }
@@ -2333,6 +2333,25 @@ void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out) {
 
 /* `del xs[i]` drops one slot with the same index wrap and IndexError as pop. */
 void ps_seq_del(PsSeq *s, int64_t i) { ps_seq_drop(s, ps_pop_index(s, i)); }
+
+/* Object-member variants count inside the composite: the emission store
+   discipline cannot see through a mutation-method call, the same shape as
+   ps_seq_insert_buf's str retain. insert gains the container's reference,
+   remove ends it, pop transfers it to the caller untouched. */
+void ps_seq_insert_obj(PsSeq *s, int64_t i, void *shell) {
+    if (shell != NULL) {
+        ps_obj_retain(shell);
+    }
+    ps_seq_insert(s, i, &shell);
+}
+
+
+void *ps_seq_pop_obj(PsSeq *s, int64_t i) {
+    i = ps_pop_index(s, i);
+    void *v = *(void **)ps_cell(s, i);
+    ps_seq_drop(s, i);
+    return v;
+}
 
 /* The str/bytes twin ends the container-owned reference of the dropped
    element. pop stays a transfer instead: its out cell takes that reference

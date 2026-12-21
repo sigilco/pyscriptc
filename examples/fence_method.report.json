@@ -1,0 +1,30 @@
+{
+  "target": "/tmp/wt-stage3-obj/examples/fence_method.py",
+  "outcome": "fences",
+  "planeMap": {
+    "moduleTopLevel": "native",
+    "functions": {},
+    "classes": {},
+    "topLevelFences": 0,
+    "demotedBy": {},
+    "islandMarked": []
+  },
+  "notes": [
+    {
+      "kind": "fence",
+      "code": "PS2003",
+      "severity": "note",
+      "message": "str.encode lowers the 'utf-8', 'latin-1' and 'ascii' encodings only",
+      "unit": "f",
+      "plane": "island",
+      "span": {
+        "file": "/tmp/wt-stage3-obj/examples/fence_method.py",
+        "line": 2,
+        "col": 12,
+        "endLine": 2,
+        "endCol": 33
+      },
+      "guidance": "the argument shape is outside the lowered surface; respell it with the literal form the lowering accepts"
+    }
+  ]
+}
