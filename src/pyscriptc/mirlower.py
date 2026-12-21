@@ -1003,6 +1003,17 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(ext_seq)
             and supported_expr(ext_oth)
         )
+    if cmodule == "builtins" and mname == "dict.update":
+        # The bulk copy retains every str key, str value and object shell
+        # it moves inside the runtime; both maps are pure borrows and the
+        # result is none.
+        if symbol != "ps_map_update" or len(args) != 2:
+            return False
+        upd_dst: Dict[str, Any] = args[0]
+        upd_src: Dict[str, Any] = args[1]
+        if _type_kind(tacc(upd_dst, "type")) != "dict" or _type_kind(tacc(upd_src, "type")) != "dict":
+            return False
+        return supported_expr(upd_dst) and supported_expr(upd_src)
     if cmodule == "builtins" and mname == "dict.delitem":
         # The owning deletion releases the key and value references
         # inside the runtime; the caller's own key reference ends with
@@ -1186,6 +1197,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
     if cmodule == "builtins" and mname == "dict.delitem":
+        return symbol
+    if cmodule == "builtins" and mname == "dict.update":
         return symbol
     if cmodule == "builtins" and mname in (
         "min",
