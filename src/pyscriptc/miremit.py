@@ -2918,6 +2918,30 @@ class MirEmitter:
             self._release_str_value(recv)
             self._release_str_value(arg)
             return
+        if name in ("strip", "lstrip", "rstrip") and len(args_i) == 2:
+            # The strip-chars forms: receiver and chars buffer parts feed
+            # the one ps_str_strip_chars construction; both references end
+            # with the call.
+            neededsc: set[str] = self.needed
+            neededsc.add("str")
+            self.needed = neededsc
+            recvsc: str = self.operand(fn, args_i[0])
+            rlen9, rptr9 = self._buf_parts(recvsc)
+            chars9: str = self.operand(fn, args_i[1])
+            clen9, cptr9 = self._buf_parts(chars9)
+            which9 = {"strip": 0, "lstrip": 1, "rstrip": 2}[name]
+            self._abi_decl("ps_str_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+            tset(
+                self.reg,
+                dst,
+                self._buf_out(
+                    "ps_str_strip_chars",
+                    [f"i64 {rlen9}", f"ptr {rptr9}", f"i64 {clen9}", f"ptr {cptr9}", f"i64 {which9}"],
+                ),
+            )
+            self._release_str_value(recvsc)
+            self._release_str_value(chars9)
+            return
         if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase", "casefold"):
             # The buf-out case-mappings and whitespace strips: the
             # receiver's buffer parts feed the runtime, the result cell

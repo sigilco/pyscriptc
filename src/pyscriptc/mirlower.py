@@ -891,6 +891,15 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         if _type_kind(tacc(args[1], "type")) != "int":
             return False
         return supported_expr(args[0]) and supported_expr(args[1])
+    if name in ("strip", "lstrip", "rstrip") and len(args) == 2:
+        # The strip-chars forms: the same buf-out construction borrowing
+        # receiver and chars set inside the runtime.
+        if _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for strip_arg in args:
+            if _type_kind(tacc(strip_arg, "type")) != "str":
+                return False
+        return all(supported_expr(strip_arg) for strip_arg in args)
     if name in ("removeprefix", "removesuffix"):
         # The two-str affix removals: a str construction whose counting
         # mirrors the case-mappings, borrowing receiver and affix inside

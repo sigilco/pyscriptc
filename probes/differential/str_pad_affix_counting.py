@@ -18,6 +18,8 @@ def main() -> None:
         b = m.rjust(9, "*")
         c = m.center(11, "-")
         acc += len(a) + len(b) + len(c)
+        q = parts[0] + "xx"
+        acc += len(q.strip("x")) + len(q.lstrip("x")) + len(q.rstrip("x"))
     print(acc)
 
 
