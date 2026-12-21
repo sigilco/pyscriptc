@@ -761,6 +761,7 @@ class MirEmitter:
                     "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
+                    "str.splitlines",
                 ):
                     # ps_seq_pop_obj is a pseudo-construction: the transfer hands
                     # the caller exactly one owned reference, the same shape a
@@ -1159,6 +1160,7 @@ class MirEmitter:
                     "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
+                    "str.splitlines",
                 ):
                     construction_vids.add(fn.dsts[i])
                 elif not fn.helpers.get(i) and self._callee_shell_return(callee):
@@ -2151,7 +2153,14 @@ class MirEmitter:
         if dst in self.slot_vid_set:
             return False
         callee = fn.callees.get(fn.arg1[i], "")
-        counted = callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj", "str.split", "str.rsplit")
+        counted = callee in (
+            "rt:ps_map_new",
+            "rt:ps_map_new_k",
+            "rt:ps_seq_pop_obj",
+            "str.split",
+            "str.rsplit",
+            "str.splitlines",
+        )
         if not counted and not fn.helpers.get(i) and self._callee_shell_return(callee):
             counted = True
         if not counted:
@@ -2226,6 +2235,7 @@ class MirEmitter:
             "rt:ps_sorted_buf",
             "str.split",
             "str.rsplit",
+            "str.splitlines",
         )
 
         def is_read_op(op: int) -> bool:
@@ -2809,6 +2819,27 @@ class MirEmitter:
         `ps_str_split_m` forms. Each spelling matches the direct
         emitter's `values[0]`/`values[1]` order.
         """
+        if name.startswith("int.") or name.startswith("float."):
+            # The scalar numeric queries: no ownership anywhere, the
+            # runtime helper answers a plain i64 or the boolean flag.
+            rk, _, mname = name.partition(".")
+            num: str = self.operand(fn, args_i[0])
+            llvm_num = "i64" if rk == "int" else "double"
+            if mname == "is_integer":
+                sym_num = f"ps_{rk}_is_integer"
+                self._abi_decl(sym_num, "i32", [llvm_num])
+                raw_num = self.tmp_reg()
+                self.line(f"{raw_num} = call i32 @{sym_num}({llvm_num} {num})")
+                reg_num = self.tmp_reg()
+                self.line(f"{reg_num} = icmp ne i32 {raw_num}, 0")
+                tset(self.reg, dst, reg_num)
+                return
+            sym_num = f"ps_{rk}_{mname}"
+            self._abi_decl(sym_num, "i64", [llvm_num])
+            reg_num = self.tmp_reg()
+            self.line(f"{reg_num} = call i64 @{sym_num}({llvm_num} {num})")
+            tset(self.reg, dst, reg_num)
+            return
         if name == "join":
             needed: set[str] = self.needed
             needed.add("str")
@@ -2848,6 +2879,26 @@ class MirEmitter:
             )
             tset(self.reg, dst, reg)
             return
+        if name == "splitlines":
+            # The line split: the receiver's buffer parts and the
+            # keepends flag feed the one ps_str_splitlines construction,
+            # the same borrowing contract the split arm documents.
+            neededsl: set[str] = self.needed
+            neededsl.add("str")
+            self.needed = neededsl
+            recvsl: str = self.operand(fn, args_i[0])
+            slen, sptr = self._buf_parts(recvsl)
+            if len(args_i) == 2:
+                kraw: str = self.operand(fn, args_i[1])
+                kwide = self.tmp_reg()
+                self.line(f"{kwide} = zext i1 {kraw} to i64")
+            else:
+                kwide = "0"
+            self._abi_decl("ps_str_splitlines", "ptr", ["i64", "ptr", "i64"])
+            regsl = self.tmp_reg()
+            self.line(f"{regsl} = call ptr @ps_str_splitlines(i64 {slen}, ptr {sptr}, i64 {kwide})")
+            tset(self.reg, dst, regsl)
+            return
         if name == "startswith" or name == "endswith":
             # The scalar predicates: both operands' buffer parts feed the
             # i32 query, and the consumption rule of the rc-word
@@ -2867,7 +2918,31 @@ class MirEmitter:
             self._release_str_value(recv)
             self._release_str_value(arg)
             return
-        if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
+        if name in ("strip", "lstrip", "rstrip") and len(args_i) == 2:
+            # The strip-chars forms: receiver and chars buffer parts feed
+            # the one ps_str_strip_chars construction; both references end
+            # with the call.
+            neededsc: set[str] = self.needed
+            neededsc.add("str")
+            self.needed = neededsc
+            recvsc: str = self.operand(fn, args_i[0])
+            rlen9, rptr9 = self._buf_parts(recvsc)
+            chars9: str = self.operand(fn, args_i[1])
+            clen9, cptr9 = self._buf_parts(chars9)
+            which9 = {"strip": 0, "lstrip": 1, "rstrip": 2}[name]
+            self._abi_decl("ps_str_strip_chars", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr"])
+            tset(
+                self.reg,
+                dst,
+                self._buf_out(
+                    "ps_str_strip_chars",
+                    [f"i64 {rlen9}", f"ptr {rptr9}", f"i64 {clen9}", f"ptr {cptr9}", f"i64 {which9}"],
+                ),
+            )
+            self._release_str_value(recvsc)
+            self._release_str_value(chars9)
+            return
+        if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase", "casefold"):
             # The buf-out case-mappings and whitespace strips: the
             # receiver's buffer parts feed the runtime, the result cell
             # widens the way join's does, and the consumption release
@@ -2911,18 +2986,111 @@ class MirEmitter:
             olen4, optr4 = self._buf_parts(old4)
             new4: str = self.operand(fn, args_i[2])
             nlen4, nptr4 = self._buf_parts(new4)
-            self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
+            if len(args_i) == 4:
+                count4: str = self.operand(fn, args_i[3])
+                self._abi_decl("ps_str_replace_count", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                tset(
+                    self.reg,
+                    dst,
+                    self._buf_out(
+                        "ps_str_replace_count",
+                        [
+                            f"i64 {rlen4}",
+                            f"ptr {rptr4}",
+                            f"i64 {olen4}",
+                            f"ptr {optr4}",
+                            f"i64 {nlen4}",
+                            f"ptr {nptr4}",
+                            f"i64 {count4}",
+                        ],
+                    ),
+                )
+            else:
+                self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
+                tset(
+                    self.reg,
+                    dst,
+                    self._buf_out(
+                        "ps_str_replace",
+                        [
+                            f"i64 {rlen4}",
+                            f"ptr {rptr4}",
+                            f"i64 {olen4}",
+                            f"ptr {optr4}",
+                            f"i64 {nlen4}",
+                            f"ptr {nptr4}",
+                        ],
+                    ),
+                )
+            self._release_str_value(recv4)
+            self._release_str_value(old4)
+            self._release_str_value(new4)
+            return
+        if name in ("ljust", "rjust", "center"):
+            # The justify paddings: the receiver's buffer parts, the
+            # width, and the optional fill character feed the one
+            # ps_str_justify construction; a missing fill passes the
+            # null length the runtime reads as the space default. Every
+            # str reference the evaluation owned ends with the call.
+            needed6: set[str] = self.needed
+            needed6.add("str")
+            self.needed = needed6
+            recv8: str = self.operand(fn, args_i[0])
+            rlen8, rptr8 = self._buf_parts(recv8)
+            width8: str = self.operand(fn, args_i[1])
+            side8 = {"ljust": 0, "rjust": 1, "center": 2}[name]
+            if len(args_i) == 3:
+                fill8: str = self.operand(fn, args_i[2])
+                flen8, fptr8 = self._buf_parts(fill8)
+                flen_render = f"i64 {flen8}"
+                fptr_render = f"ptr {fptr8}"
+            else:
+                fill8 = ""
+                flen_render = "i64 0"
+                fptr_render = "ptr null"
+            self._abi_decl("ps_str_justify", "void", ["i64", "ptr", "i64", "i64", "ptr", "i64", "ptr"])
             tset(
                 self.reg,
                 dst,
                 self._buf_out(
-                    "ps_str_replace",
-                    [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
+                    "ps_str_justify",
+                    [f"i64 {rlen8}", f"ptr {rptr8}", f"i64 {width8}", flen_render, fptr_render, f"i64 {side8}"],
                 ),
             )
-            self._release_str_value(recv4)
-            self._release_str_value(old4)
-            self._release_str_value(new4)
+            self._release_str_value(recv8)
+            if fill8:
+                self._release_str_value(fill8)
+            return
+        if name in ("zfill", "expandtabs"):
+            # The width paddings: the receiver's buffer parts and the
+            # width integer feed the buf-out construction; the receiver
+            # reference ends with the call.
+            needed5: set[str] = self.needed
+            needed5.add("str")
+            self.needed = needed5
+            recv7: str = self.operand(fn, args_i[0])
+            rlen7, rptr7 = self._buf_parts(recv7)
+            width7: str = self.operand(fn, args_i[1])
+            sym7 = "ps_str_" + name
+            self._abi_decl(sym7, "void", ["i64", "ptr", "i64", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym7, [f"i64 {rlen7}", f"ptr {rptr7}", f"i64 {width7}"]))
+            self._release_str_value(recv7)
+            return
+        if name in ("removeprefix", "removesuffix"):
+            # The affix removals: receiver and affix buffer parts feed
+            # the buf-out construction; both references end with the call.
+            needed4: set[str] = self.needed
+            needed4.add("str")
+            self.needed = needed4
+            recv6: str = self.operand(fn, args_i[0])
+            rlen6, rptr6 = self._buf_parts(recv6)
+            affix6: str = self.operand(fn, args_i[1])
+            alen6, aptr6 = self._buf_parts(affix6)
+            sym6 = "ps_str_" + name
+            self._abi_decl(sym6, "void", ["i64", "ptr", "i64", "ptr", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym6, [f"i64 {rlen6}", f"ptr {rptr6}", f"i64 {alen6}", f"ptr {aptr6}"]))
+            self._release_str_value(recv6)
+            self._release_str_value(affix6)
             return
         if name in (
             "isdigit",
@@ -2931,6 +3099,7 @@ class MirEmitter:
             "isprintable",
             "istitle",
             "isidentifier",
+            "isascii",
             "isalpha",
             "isalnum",
             "isspace",

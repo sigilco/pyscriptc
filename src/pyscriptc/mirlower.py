@@ -774,12 +774,44 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
     and an optional int maxsplit, with a `list[str]` result. Every
     other method stays outside.
     """
-    if not thas(callee, "receiver") or tacc(callee, "receiver") != "str":
+    if not thas(callee, "receiver"):
         return False
+    receiver_kind: str = tacc(callee, "receiver")
     name: str = tacc(callee, "name")
     args: list[Dict[str, Any]] = tacc(expr, "args")
+    if receiver_kind in ("int", "float"):
+        # The scalar numeric queries: no ownership anywhere, the answer
+        # is a plain int or bool. Admitting them keeps the containers
+        # around them inside the lane.
+        if receiver_kind == "int" and name in ("bit_count", "bit_length"):
+            if len(args) != 1 or _type_kind(tacc(expr, "type")) != "int":
+                return False
+            return supported_expr(args[0])
+        if name == "is_integer":
+            if len(args) != 1 or _type_kind(tacc(expr, "type")) != "bool":
+                return False
+            return supported_expr(args[0])
+        return False
+    if receiver_kind != "str":
+        return False
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
+    if name == "splitlines":
+        # The line split: the receiver borrows inside the runtime, the
+        # optional keepends flag is a plain bool, the result counts the
+        # way split's `list[str]` counts.
+        if len(args) not in (1, 2):
+            return False
+        sltype: Dict[str, Any] = tacc(expr, "type")
+        if _type_kind(sltype) != "list" or _type_kind(tacc(sltype, "elem")) != "str":
+            return False
+        if _type_kind(tacc(args[0], "type")) != "str" or not supported_expr(args[0]):
+            return False
+        if len(args) == 2:
+            keepends_arg: Dict[str, Any] = args[1]
+            if _type_kind(tacc(keepends_arg, "type")) != "bool" or not supported_expr(keepends_arg):
+                return False
+        return True
     if name == "startswith" or name == "endswith":
         # The scalar predicates borrow receiver and argument inside the
         # runtime and answer a bool; the consumption release of the
@@ -798,6 +830,7 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         "isprintable",
         "istitle",
         "isidentifier",
+        "isascii",
         "isalpha",
         "isalnum",
         "isspace",
@@ -828,15 +861,59 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
             return False
         return supported_expr(args[0]) and supported_expr(needle)
     if name == "replace":
-        # The three-str buf-out substitution: a str construction whose
-        # counting mirrors the case-mappings.
-        if len(args) != 3 or _type_kind(tacc(expr, "type")) != "str":
+        # The three-str buf-out substitution (the optional count is a
+        # plain int): a str construction whose counting mirrors the
+        # case-mappings.
+        if len(args) not in (3, 4) or _type_kind(tacc(expr, "type")) != "str":
             return False
-        for rep_arg in args:
+        for rep_arg in args[:3]:
             if _type_kind(tacc(rep_arg, "type")) != "str":
                 return False
+        if len(args) == 4 and _type_kind(tacc(args[3], "type")) != "int":
+            return False
         return all(supported_expr(rep_arg) for rep_arg in args)
-    if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
+    if name in ("ljust", "rjust", "center"):
+        # The justify paddings: a str construction borrowing receiver
+        # and the optional fill; the width argument is a plain int.
+        if len(args) not in (2, 3) or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        if _type_kind(tacc(args[0], "type")) != "str":
+            return False
+        if _type_kind(tacc(args[1], "type")) != "int":
+            return False
+        if len(args) == 3 and _type_kind(tacc(args[2], "type")) != "str":
+            return False
+        return all(supported_expr(justify_arg) for justify_arg in args)
+    if name in ("zfill", "expandtabs"):
+        # The width paddings: a str construction borrowing only the
+        # receiver; the width argument is a plain int.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        if _type_kind(tacc(args[0], "type")) != "str":
+            return False
+        if _type_kind(tacc(args[1], "type")) != "int":
+            return False
+        return supported_expr(args[0]) and supported_expr(args[1])
+    if name in ("strip", "lstrip", "rstrip") and len(args) == 2:
+        # The strip-chars forms: the same buf-out construction borrowing
+        # receiver and chars set inside the runtime.
+        if _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for strip_arg in args:
+            if _type_kind(tacc(strip_arg, "type")) != "str":
+                return False
+        return all(supported_expr(strip_arg) for strip_arg in args)
+    if name in ("removeprefix", "removesuffix"):
+        # The two-str affix removals: a str construction whose counting
+        # mirrors the case-mappings, borrowing receiver and affix inside
+        # the runtime.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for affix_arg in args:
+            if _type_kind(tacc(affix_arg, "type")) != "str":
+                return False
+        return all(supported_expr(affix_arg) for affix_arg in args)
+    if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase", "casefold"):
         # The no-argument case-mappings and the whitespace strips: the
         # receiver is the lone argument, the result is a str construction
         # the slot and consumer machinery counts the way join's result
@@ -3009,13 +3086,38 @@ class _FnLowerer:
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
-        if name == "join":
-            callee_name: str = "str.join"
-            tag: int = MIR_S
+        callee_rkind: str = tacc(callee, "receiver") if thas(callee, "receiver") else ""
+        if callee_rkind in ("int", "float"):
+            callee_name = callee_rkind + "." + name
+            tag = MIR_B if name == "is_integer" else MIR_W
+        elif name == "join":
+            callee_name = "str.join"
+            tag = MIR_S
+        elif name == "splitlines":
+            callee_name = "str.splitlines"
+            tag = MIR_P
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase"):
+        elif name in (
+            "upper",
+            "lower",
+            "strip",
+            "lstrip",
+            "rstrip",
+            "replace",
+            "removeprefix",
+            "removesuffix",
+            "zfill",
+            "expandtabs",
+            "ljust",
+            "rjust",
+            "center",
+            "title",
+            "capitalize",
+            "swapcase",
+            "casefold",
+        ):
             callee_name = "str." + name
             tag = MIR_S
         elif name in ("find", "rfind", "count", "index", "rindex"):
@@ -3028,6 +3130,7 @@ class _FnLowerer:
             "isprintable",
             "istitle",
             "isidentifier",
+            "isascii",
             "isalpha",
             "isalnum",
             "isspace",
@@ -3041,7 +3144,8 @@ class _FnLowerer:
             tag = MIR_P
         callee_vid: int = self.builder.add_callee(callee_name)
         dst: int = self.builder.emit_call(callee_vid, values, tag)
-        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "method:" + name
+        marker_name: str = callee_rkind + "." + name if callee_rkind in ("int", "float") else name
+        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "method:" + marker_name
         return dst
 
     def emit_container_repr(self, expr: Dict[str, Any]) -> int:
