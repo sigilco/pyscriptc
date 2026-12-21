@@ -32,3 +32,16 @@ The parser modules are written to the subset discipline regardless - the class-b
 - `str.startswith` with an offset argument is not lowered; a slice comparison is.
 - `str.splitlines` is wrong for a Python tokenizer: it breaks on unicode line boundaries (`\x85`, `\u2028`) that are ordinary string content to the language.
 - Module-level constants read from functions belong in compile-time-constant shapes (tuples), not mutable list bindings.
+
+## The node store
+
+The parser's output layer is `pyscriptc/parser/nodes.py`, generated from the vendored `Python.asdl` (CPython 3.14.9) by `scripts/gen_parser_nodes.py`.
+A node is an integer id: `KIND` tags its constructor, `ROW` indexes its per-constructor payload, and the payload tables row inside a handful of table-of-tables globals, one per storage class.
+The shape is forced twice over: the subset's monomorphic storage refuses the class-per-node hierarchy CPython's ast uses (a base-typed slot never holds a subclass value), and the runtime's 64 global slots refuse one module-level table per field, which the 196 field tables of the full schema would blow past in the first ten constructors.
+
+Sequences of nodes are rows in a shared rows table; optional scalars carry presence rows; the ASDL `constant` type interns into a tagged area covering None, bool, int, float, complex, str, bytes (latin-1 through the str table) and Ellipsis.
+The generated dump walker reproduces `ast.dump` byte-for-byte, including the two omission rules: None-valued optionals and empty sequences vanish from the output entirely.
+`tests/test_parser_nodes.py` pins the byte-equality against the CPython oracle, the byte-stability of the generation itself, and the vendored schema pin.
+
+The store is compilable subset end to end: the same file runs under `python3` for development and strict-compiles to a zero-island static binary whose dumps are byte-identical to the oracle.
+The differential harness the parser proper is validated against is exactly this surface: construct or parse with both implementations, compare dumps.
