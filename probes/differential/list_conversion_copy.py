@@ -28,7 +28,7 @@ def main() -> None:
     print(rr[0], rr[1])
 
     n = 0
-    for i in range(50):
+    for _i in range(50):
         tmp = list(xs)
         n += len(tmp)
     print(n)
