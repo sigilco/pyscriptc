@@ -1,0 +1,78 @@
+// The shared extern contract every zig runtime unit imports: the heap
+// object layouts of ps_rt.h and the runtime entry points the ported units
+// call. Field order and types mirror the C declarations exactly - zig's
+// extern struct layout follows the C ABI, so a matching declaration is a
+// matching layout. Nothing here emits symbols; the module is type and
+// declaration glue only.
+
+pub const PsBuf = extern struct {
+    len: i64,
+    data: ?[*]u8,
+};
+
+pub const PsSeq = extern struct {
+    rc: u64,
+    len: i64,
+    elem: i64,
+    data: ?*anyopaque,
+    cap: i64,
+    idx_slots: ?[*]i32,
+    idx_mask: i32,
+    idx_count: i64,
+    idx_hashes: ?[*]i64,
+    idx_kind: i32,
+    cell_kind: i32,
+};
+
+pub const PsMap = extern struct {
+    rc: u64,
+    len: i64,
+    cap: i64,
+    key_kind: i32,
+    val_kind: i32,
+    key_size: i64,
+    val_size: i64,
+    keys: ?*anyopaque,
+    vals: ?*anyopaque,
+    slots: ?[*]i32,
+    slot_mask: i32,
+    slot_count: i64,
+    tombs: i64,
+    hashes: ?[*]i64,
+    order: ?[*]i32,
+    order_len: i64,
+    order_dirty: i32,
+    orderpos: ?[*]i32,
+    rows: i64,
+};
+
+// The exception-class codes the ported units raise with; the values mirror
+// the enum in ps_rt.h (PS_VALUEERROR = 51, PS_INDEXERROR = 19,
+// PS_OVERFLOWERROR = 10).
+pub const PS_OVERFLOW: i32 = 10;
+pub const PS_INDEX: i32 = 19;
+pub const PS_VALUE: i32 = 51;
+
+pub extern fn ps_rt_str_retain(data: ?[*]u8) void;
+pub extern fn ps_rt_str_release(data: ?[*]u8) void;
+pub extern fn ps_raise_cstr(code: i32, msg: ?[*:0]const u8) noreturn;
+pub extern fn ps_raise_code(code: i32) noreturn;
+
+pub extern fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) ?*PsSeq;
+pub extern fn ps_seq_cell_retain(s: ?*PsSeq, cell: ?*anyopaque) void;
+pub extern fn ps_seq_get(s: ?*PsSeq, i: i64, out: ?*anyopaque) void;
+
+pub extern fn ps_map_new(key_kind: i32, key_size: i64, val_size: i64, cap: i64) ?*PsMap;
+pub extern fn ps_map_put_owning(m: ?*PsMap, key: ?*anyopaque, val: ?*anyopaque) void;
+pub extern fn ps_map_has(m: ?*PsMap, key: ?*anyopaque) i32;
+pub extern fn ps_map_get(m: ?*PsMap, key: ?*anyopaque, out: ?*anyopaque) void;
+pub extern fn ps_map_key_at(m: ?*PsMap, i: i64, out: ?*anyopaque) void;
+pub extern fn ps_map_val_at(m: ?*PsMap, i: i64, out: ?*anyopaque) void;
+
+pub extern fn ps_str_backing(n: i64) ?[*]u8;
+
+pub extern fn memcpy(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) ?*anyopaque;
+pub extern fn malloc(n: usize) ?*anyopaque;
+pub extern fn calloc(n: usize, size: usize) ?*anyopaque;
+pub extern fn free(p: ?*anyopaque) void;
+pub extern fn abort() noreturn;
