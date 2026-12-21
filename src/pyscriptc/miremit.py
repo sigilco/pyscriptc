@@ -2846,6 +2846,25 @@ class MirEmitter:
             )
             tset(self.reg, dst, reg)
             return
+        if name == "startswith" or name == "endswith":
+            # The scalar predicates: both operands' buffer parts feed the
+            # i32 query, and the consumption rule of the rc-word
+            # discipline - the one the compare helper documents - ends
+            # the references the evaluation owned once the answer exists.
+            recv = self.operand(fn, args_i[0])
+            rlen, rptr = self._buf_parts(recv)
+            arg = self.operand(fn, args_i[1])
+            alen, aptr = self._buf_parts(arg)
+            symbol = "ps_str_" + name
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
+            raw = self.tmp_reg()
+            self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = icmp ne i32 {raw}, 0")
+            tset(self.reg, dst, reg)
+            self._release_str_value(recv)
+            self._release_str_value(arg)
+            return
         raise IRError(f"the MIR lane has no method emission for {name}")
 
     def _emit_format_call(self, fn: MirFunction, i: int, dst: int, args_i: list[int], style: int) -> None:

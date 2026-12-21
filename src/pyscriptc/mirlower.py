@@ -780,6 +780,17 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
     args: list[Dict[str, Any]] = tacc(expr, "args")
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
+    if name == "startswith" or name == "endswith":
+        # The scalar predicates borrow receiver and argument inside the
+        # runtime and answer a bool; the consumption release of the
+        # operands is the emission's, the same contract the compare
+        # helper documents.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "bool":
+            return False
+        pred_arg: Dict[str, Any] = args[1]
+        if _type_kind(tacc(pred_arg, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(pred_arg)
     if name != "join":
         return False
     if len(args) != 2:
@@ -2922,6 +2933,9 @@ class _FnLowerer:
         if name == "join":
             callee_name: str = "str.join"
             tag: int = MIR_S
+        elif name == "startswith" or name == "endswith":
+            callee_name = "str." + name
+            tag = MIR_B
         else:
             callee_name = "str." + name
             tag = MIR_P
