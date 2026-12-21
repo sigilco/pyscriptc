@@ -791,6 +791,14 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         if _type_kind(tacc(pred_arg, "type")) != "str":
             return False
         return supported_expr(args[0]) and supported_expr(pred_arg)
+    if name == "upper" or name == "lower" or name == "strip":
+        # The no-argument case-mappings and the whitespace strip: the
+        # receiver is the lone argument, the result is a str construction
+        # the slot and consumer machinery counts the way join's result
+        # counts.
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        return supported_expr(args[0])
     if name != "join":
         return False
     if len(args) != 2:
@@ -2936,6 +2944,9 @@ class _FnLowerer:
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
+        elif name == "upper" or name == "lower" or name == "strip":
+            callee_name = "str." + name
+            tag = MIR_S
         else:
             callee_name = "str." + name
             tag = MIR_P

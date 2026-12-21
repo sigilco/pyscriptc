@@ -2865,6 +2865,21 @@ class MirEmitter:
             self._release_str_value(recv)
             self._release_str_value(arg)
             return
+        if name == "upper" or name == "lower" or name == "strip":
+            # The buf-out case-mappings and whitespace strip: the
+            # receiver's buffer parts feed the runtime, the result cell
+            # widens the way join's does, and the consumption release
+            # ends the reference the receiver evaluation owned.
+            needed2: set[str] = self.needed
+            needed2.add("str")
+            self.needed = needed2
+            recv2: str = self.operand(fn, args_i[0])
+            rlen2, rptr2 = self._buf_parts(recv2)
+            sym2 = "ps_str_" + name
+            self._abi_decl(sym2, "void", ["i64", "ptr", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym2, [f"i64 {rlen2}", f"ptr {rptr2}"]))
+            self._release_str_value(recv2)
+            return
         raise IRError(f"the MIR lane has no method emission for {name}")
 
     def _emit_format_call(self, fn: MirFunction, i: int, dst: int, args_i: list[int], style: int) -> None:
