@@ -50,7 +50,9 @@ class PrintMixin(EmitterBase):
         prefix = bytes(word.to_bytes(8, "little"))
         n = len(data)
         payload = _llvm_bytes(prefix + data)
-        self.globals.append(f'{symbol} = private unnamed_addr constant [{n + 9} x i8] c"{payload}", align 8')
+        self.globals.append(
+            f'{symbol} = private unnamed_addr constant [{n + 9} x i8] c"{payload}", align 8'
+        )
         # The compiler knows the code-point count and the ASCII flag from
         # the source text, so the constant path fills all four fields.
         count = len(text)
