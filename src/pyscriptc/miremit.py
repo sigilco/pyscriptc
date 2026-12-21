@@ -3012,7 +3012,14 @@ class MirEmitter:
                     dst,
                     self._buf_out(
                         "ps_str_replace",
-                        [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
+                        [
+                            f"i64 {rlen4}",
+                            f"ptr {rptr4}",
+                            f"i64 {olen4}",
+                            f"ptr {optr4}",
+                            f"i64 {nlen4}",
+                            f"ptr {nptr4}",
+                        ],
                     ),
                 )
             self._release_str_value(recv4)
