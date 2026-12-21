@@ -2924,6 +2924,41 @@ class MirEmitter:
             self._release_str_value(old4)
             self._release_str_value(new4)
             return
+        if name in ("ljust", "rjust", "center"):
+            # The justify paddings: the receiver's buffer parts, the
+            # width, and the optional fill character feed the one
+            # ps_str_justify construction; a missing fill passes the
+            # null length the runtime reads as the space default. Every
+            # str reference the evaluation owned ends with the call.
+            needed6: set[str] = self.needed
+            needed6.add("str")
+            self.needed = needed6
+            recv8: str = self.operand(fn, args_i[0])
+            rlen8, rptr8 = self._buf_parts(recv8)
+            width8: str = self.operand(fn, args_i[1])
+            side8 = {"ljust": 0, "rjust": 1, "center": 2}[name]
+            if len(args_i) == 3:
+                fill8: str = self.operand(fn, args_i[2])
+                flen8, fptr8 = self._buf_parts(fill8)
+                flen_render = f"i64 {flen8}"
+                fptr_render = f"ptr {fptr8}"
+            else:
+                fill8 = ""
+                flen_render = "i64 0"
+                fptr_render = "ptr null"
+            self._abi_decl("ps_str_justify", "void", ["i64", "ptr", "i64", "i64", "ptr", "i64", "ptr"])
+            tset(
+                self.reg,
+                dst,
+                self._buf_out(
+                    "ps_str_justify",
+                    [f"i64 {rlen8}", f"ptr {rptr8}", f"i64 {width8}", flen_render, fptr_render, f"i64 {side8}"],
+                ),
+            )
+            self._release_str_value(recv8)
+            if fill8:
+                self._release_str_value(fill8)
+            return
         if name in ("zfill", "expandtabs"):
             # The width paddings: the receiver's buffer parts and the
             # width integer feed the buf-out construction; the receiver
