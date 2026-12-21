@@ -274,6 +274,33 @@ _STR_CMPS = {
     ">=": "sge",
 }
 
+_FLIP = {"<": ">", "<=": ">=", ">": "<", ">=": "<=", "==": "==", "!=": "!="}
+_IFCMP_NAMES = {"<": "lt", "<=": "le", ">": "gt", ">=": "ge", "==": "eq", "!=": "ne"}
+
+
+def _int_float_operands(
+    lexpr: Dict[str, Any], rexpr: Dict[str, Any]
+) -> tuple[Dict[str, Any], Dict[str, Any], bool] | None:
+    """The int operand, the float operand and whether the int is on the
+    left, when a compare is an int against a float. The frontend spells the
+    int side as an `int_to_float` cast of the int, so that cast marks the
+    pair - the direct emitter's `_int_float_operands` mirrored on the HIR
+    dicts."""
+    if (
+        tacc(lexpr, "kind") == "cast"
+        and tacc(lexpr, "op") == "int_to_float"
+        and tacc(tacc(rexpr, "type"), "kind") == "float"
+    ):
+        return tacc(lexpr, "value"), rexpr, True
+    if (
+        tacc(rexpr, "kind") == "cast"
+        and tacc(rexpr, "op") == "int_to_float"
+        and tacc(tacc(lexpr, "type"), "kind") == "float"
+    ):
+        return tacc(rexpr, "value"), lexpr, False
+    return None
+
+
 # The ps-helper-backed binary ops the slice lowers, per operand kind.
 _W_HELPER_OPS = {
     "//": "floordiv",
@@ -2883,12 +2910,26 @@ class _FnLowerer:
         return vid
 
     def emit_compare(self, expr: Dict[str, Any]) -> int:
-        left = self.emit_expr(tacc(expr, "left"))
-        right = self.emit_expr(tacc(expr, "right"))
         lexpr: Dict[str, Any] = tacc(expr, "left")
+        rexpr: Dict[str, Any] = tacc(expr, "right")
+        okey0: str = tacc(expr, "op")
+        mixed = _int_float_operands(lexpr, rexpr)
+        if mixed is not None:
+            # An int against a float compares exactly the way CPython does:
+            # widening the int side rounds past 2**53, so the scalar ops
+            # cannot answer it. The runtime helper carries the direct
+            # path's exact algorithm; the operands normalize int-first and
+            # the operator flips when the source had the float on the left.
+            int_expr, float_expr, int_left = mixed
+            op = okey0 if int_left else _FLIP[okey0]
+            a = self.emit_expr(int_expr)
+            f = self.emit_expr(float_expr)
+            return self.emit_helper("ifcmp_" + _IFCMP_NAMES[op], MIR_B, a, f)
+        left = self.emit_expr(lexpr)
+        right = self.emit_expr(rexpr)
         ltyp: Dict[str, Any] = tacc(lexpr, "type")
         kind: str = tacc(ltyp, "kind")
-        okey: str = tacc(expr, "op")
+        okey: str = okey0
         if kind == "str":
             # `ps_str_cmp` returns an i32 ordering; the direct path
             # compares it to 0 with `icmp`. The helper copy's name

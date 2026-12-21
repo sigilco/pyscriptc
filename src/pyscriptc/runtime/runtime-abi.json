@@ -1046,6 +1046,23 @@
         "ownership": "owned"
       },
       "notes": "transfer: the container's reference moves to the caller untouched; binding it to a variable is balanced, a temporary use leaks until object-temporary consumption lands"
+    },
+    "ps_cmp_int_float": {
+      "params": {
+        "a": {
+          "ownership": "plain"
+        },
+        "f": {
+          "ownership": "plain"
+        },
+        "op": {
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "ownership": "plain"
+      },
+      "note": "exact int/float comparison - the direct path's _emit_int_float_compare algorithm; scalar-only, no object traffic"
     }
   },
   "module_economies": {

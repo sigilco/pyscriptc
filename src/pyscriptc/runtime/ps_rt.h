@@ -718,6 +718,7 @@ int64_t ps_str_find(int64_t n, char *p, int64_t pn, char *pp);
 /* `s.find(needle, start)`: the start is a code-point index that wraps
    like a subscript (issue #1246). */
 int64_t ps_str_find_from(int64_t n, char *p, int64_t pn, char *pp, int64_t start);
+int64_t ps_cmp_int_float(int64_t a, double f, int32_t op);
 int32_t ps_str_eq(int64_t an, char *ap, int64_t bn, char *bp);
 int32_t ps_str_cmp(int64_t an, char *ap, int64_t bn, char *bp);
 void ps_str_upper(int64_t n, char *p, PsBuf *out);
