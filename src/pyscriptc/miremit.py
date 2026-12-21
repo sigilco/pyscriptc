@@ -1197,10 +1197,14 @@ class MirEmitter:
                 "rt:ps_seq_repeat",
                 "rt:ps_sum_i64",
                 "rt:ps_sum_f64",
+                "rt:ps_seq_has_i64",
+                "rt:ps_seq_has_f64",
+                "rt:ps_seq_has_buf",
             ):
                 # The mutation composites borrow their container argument:
                 # insert retains the value, pop transfers a member out, and
-                # neither keeps the sequence itself past the call.
+                # neither keeps the sequence itself past the call. The
+                # membership scans are pure reads of the same shape.
                 call0 = fn.call_args.get(i, [])
                 if call0:
                     borrowed_container = call0[0]
