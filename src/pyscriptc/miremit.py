@@ -758,9 +758,7 @@ class MirEmitter:
         # dict_keys materialization feeding `for k in d` leaks otherwise.
         # The hidden set is computed in `_find_nonescaping_str_seqs` after
         # this walk; the name prefix is the same test it applies.
-        hidden_slots = {
-            vid for vid in self.slot_vid_set if self.slot_name.get(vid, "").startswith(".ps_seq_")
-        }
+        hidden_slots = {vid for vid in self.slot_vid_set if self.slot_name.get(vid, "").startswith(".ps_seq_")}
         stack = list(self.slot_vid_set - hidden_slots)
         while stack:
             cur = stack.pop()
