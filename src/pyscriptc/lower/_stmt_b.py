@@ -433,10 +433,8 @@ class StmtBMixin:
             fresh = self._bind_loop_target(target, elem, stmt.target)
         seq = self._temp("seq")
         idx = self._temp("idx")
-        length = self._temp("len")
         tset(self.locals, seq, tacc(iterable, "type"))
         tset(self.locals, idx, {"kind": "int"})
-        tset(self.locals, length, {"kind": "int"})
         int_t = {"kind": "int"}
         item = _item(_name(seq, tacc(iterable, "type"), span), _name(idx, int_t, span), elem, span)
         if unpack:
@@ -477,10 +475,14 @@ class StmtBMixin:
         prefix.extend(
             [
                 _assign(seq, iterable, span),
-                _assign(length, _builtin_call("len", [_name(seq, tacc(iterable, "type"), span)], int_t, span), span),
                 _assign(idx, _const_int(0, span), span),
                 *self._user_while(
-                    _compare("<", _name(idx, int_t, span), _name(length, int_t, span), span),
+                    _compare(
+                        "<",
+                        _name(idx, int_t, span),
+                        _len_call(_name(seq, tacc(iterable, "type"), span), span),
+                        span,
+                    ),
                     step,
                     span,
                 ),
