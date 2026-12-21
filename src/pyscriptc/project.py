@@ -117,6 +117,7 @@ def lower_script(
         config=compile_config,
         staged_data=staged_data,
         bridged=bridged,
+        entry_attr=attr,
     )
     tset(merged, "sourceFile", str(entry_file))
     _retarget_entry(merged, module, attr)

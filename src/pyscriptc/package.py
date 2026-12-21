@@ -102,6 +102,7 @@ def lower_directory(
     exclude: frozenset[Path] | None = None,
     unit_failures: list[dict[str, Any]] | None = None,
     bridged: bool = False,
+    entry_attr: str | None = None,
 ) -> tuple[dict[str, Any], str]:
     """Lower a directory tree into one IR module.
 
@@ -168,6 +169,7 @@ def lower_directory(
         unit_failures=unit_failures,
         roots=root_set,
         bridged=bridged,
+        entry_attr=entry_attr,
     )
     if skipped:
         notes = [*notes, *[_skip_note(root, rel) for rel in skipped]]
@@ -304,6 +306,7 @@ def _lower_units(
     unit_failures: list[dict[str, Any]] | None = None,
     roots: RootSet | None = None,
     bridged: bool = False,
+    entry_attr: str | None = None,
 ) -> tuple[dict[str, Any], list[str]]:
     """Lower a set of module units into one IR module.
 
@@ -400,7 +403,14 @@ def _lower_units(
         if fences:
             # boxed:begin
             island = _program_island(
-                units, root, entry, main_package, path0, staged_data=staged_data or [], package_mode=package_mode
+                units,
+                root,
+                entry,
+                main_package,
+                path0,
+                staged_data=staged_data or [],
+                package_mode=package_mode,
+                entry_attr=entry_attr,
             )
             if island is not None:
                 _finish_dep_cache(dep_cache)
@@ -578,7 +588,14 @@ def _lower_units(
         )
         if not split_ready:
             island = _program_island(
-                units, root, entry, main_package, path0, staged_data=staged_data or [], package_mode=package_mode
+                units,
+                root,
+                entry,
+                main_package,
+                path0,
+                staged_data=staged_data or [],
+                package_mode=package_mode,
+                entry_attr=entry_attr,
             )
             if island is not None:
                 return island, []
@@ -878,6 +895,7 @@ def _program_island(
     path0: Path | None,
     staged_data: list[tuple[Path, bytes]] | None = None,
     package_mode: bool = False,
+    entry_attr: str | None = None,
 ) -> dict[str, Any] | None:
     """The program-wide island module, or None when the tier is off.
 
@@ -935,6 +953,7 @@ def _program_island(
         selfpack=selfpack_payload,
         selfpack_dir=selfpack_dir,
         package_mode=package_mode,
+        entry_attr=entry_attr,
     )
     module: dict[str, Any] = _boxed.program_island_module(source, root, seed, code_cache)
     # The `python -m pkg` shape (issue #765): the bootstrap's `__file__` is

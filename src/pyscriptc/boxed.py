@@ -941,7 +941,16 @@ if %(package_mode)s:
         _sys.argv[0] = __file__
     else:
         _sys.argv = [__file__]
-exec(_ps_code(%(main_name)s, __file__, %(main_source)s), globals())
+_PS_ATTR = %(entry_attr)s
+if _PS_ATTR is not None:
+    # The console-script contract (project mode): CPython imports the entry
+    # module and exits with the attribute's return value; the module body
+    # runs at the import, never as `__main__`.
+    import importlib as _ilm
+    _entrymod = _ilm.import_module(%(main_name)s)
+    _sys.exit(getattr(_entrymod, _PS_ATTR)())
+else:
+    exec(_ps_code(%(main_name)s, __file__, %(main_source)s), globals())
 """
 
 
@@ -1058,6 +1067,7 @@ def program_island_source(
     selfpack: str = "",
     selfpack_dir: str = "",
     package_mode: bool = False,
+    entry_attr: str | None = None,
 ) -> tuple[str, tuple[bytes, bytes], bytes | None]:
     """The island seed of a whole program: finder bootstrap plus the entry.
 
@@ -1100,7 +1110,8 @@ def program_island_source(
     for name, path, is_package in units:
         if name == entry:
             main_path, main_source = str(path), path.read_text(encoding="utf-8")
-            continue
+            if entry_attr is None:
+                continue
         text = path.read_text(encoding="utf-8")
         # The optimizer level is pinned to 0 so the bytecode does not depend
         # on how the compiler itself was invoked (`python -O`).
@@ -1120,10 +1131,13 @@ def program_island_source(
         "selfpack": repr(selfpack),
         "selfpack_dir": repr(selfpack_dir),
         "main_name": repr(entry),
+        "entry_attr": repr(entry_attr),
     }
     # The code cache covers the entry only: every other unit already ships
     # as a marshalled code slice in the body blob, so a second marshalled
     # copy under the source-digest guard would be dead bytes.
+    if entry_attr is not None:
+        return source, (marshal.dumps(index), bytes(body)), None
     main_built = _module_code_entry(main_source, main_path)
     cache = code_cache_blob({entry: main_built}) if main_built is not None else None
     return source, (marshal.dumps(index), bytes(body)), cache

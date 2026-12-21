@@ -85,6 +85,43 @@ def test_script_build_matches_cpython(tmp_path: Path) -> None:
 
 
 @pytest.mark.linux_container  # HEAVY=1 docker/run.sh
+def test_a_whole_program_island_tree_invokes_the_console_script_attribute(tmp_path: Path) -> None:
+    # The whole-program island bootstrap used to exec the entry module's
+    # body and stop: the console script's attribute was never called, so a
+    # fenced tree's binary exited 0 with no output. The bootstrap now runs
+    # the console-script contract: import the entry module, call the
+    # attribute, exit with its return value.
+    root = write_project(
+        tmp_path,
+        "mylib",
+        {
+            "src/mylib/__init__.py": "",
+            "src/mylib/data.py": 'import json\n\nVALUE = json.loads("6")\n\n\ndef dyn() -> int:\n    return VALUE\n',
+            "src/mylib/hello.py": "from .data import dyn\n\n\n"
+            "def main() -> int:\n    print('value is', dyn())\n    return 0\n",
+        },
+        SIMPLE_PYPROJECT,
+    )
+    got = run_cli(
+        "build",
+        str(root),
+        "--script",
+        "hello",
+        "--skip-check",
+        "--no-strict",
+        "--allow-host-libpython",
+        "--out-dir",
+        str(tmp_path / "build"),
+    )
+    assert got.returncode == 0, got.stderr
+    binary = Path(got.stdout.strip().splitlines()[-1])
+    actual = subprocess.run([str(binary)], capture_output=True, text=True)
+    expected = oracle_run(root, "mylib.hello", "main")
+    assert actual.stdout == expected.stdout, f"stderr: {actual.stderr}"
+    assert actual.returncode == expected.returncode
+
+
+@pytest.mark.linux_container  # HEAVY=1 docker/run.sh
 def test_exit_code_is_the_attribute_return_value(tmp_path: Path) -> None:
     root = write_project(
         tmp_path,
