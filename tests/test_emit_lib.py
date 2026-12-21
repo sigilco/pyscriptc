@@ -736,3 +736,175 @@ def test_archive_exports_only_the_documented_entry(tmp_path: Path, isolated_rt_c
     assert nm.returncode == 0
     exported = {line.split()[-1].lstrip("_") for line in nm.stdout.splitlines() if line.strip()}
     assert exported == {"pyscriptc_init", "pyscriptc_main"}
+
+
+# --- the typed-export widening (issue #2368) ---
+
+EXPORTS = """def add(a: int, b: int) -> int:
+    return a + b
+
+
+def greet(name: str) -> str:
+    return "hi " + name
+
+
+def main() -> None:
+    print(str(add(1, 2)))
+"""
+
+
+def test_lib_export_block_renders_prototypes() -> None:
+    from pyscriptc.binding import analyze_binding, render_export_prototypes
+    from pyscriptc.lower import lower_source
+
+    module = lower_source(EXPORTS, "mod.py")
+    emitted, skipped = analyze_binding(module)
+    names = [_node_name_emit(fn) for fn in emitted]
+    assert "add" in names
+    assert "greet" in names
+    block = "\n".join(render_export_prototypes(emitted))
+    assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in block
+    assert "ps_bind_str ps_export_greet(ps_bind_str p0);" in block
+
+
+def _node_name_emit(fn: dict) -> str:
+    from pyscriptc.emit._ir import _node_name
+
+    return _node_name(fn)
+
+
+def test_header_with_exports_carries_the_contract_block() -> None:
+    header = render_header("int64_t ps_export_add(int64_t p0, int64_t p1);", "0.13.0")
+    assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header
+    assert "int32_t ps_bind_pending(void);" in header
+    assert "void ps_bind_free(void *ptr);" in header
+    assert "} ps_bind_str;" in header
+    assert "#define PYSCRIPTC_VERSION_MAJOR 0" in header
+    assert '#define PYSCRIPTC_VERSION "0.13.0"' in header
+    # prototypes land inside the extern "C" region
+    assert header.index("ps_export_add") < header.index('#ifdef __cplusplus\n}')
+
+
+def test_header_without_exports_stays_minimal() -> None:
+    header = render_header()
+    assert "ps_export" not in header
+    assert "ps_bind_str" not in header
+    assert "pyscriptc_main" in header
+
+
+def test_export_shim_marks_the_surface_default_visible() -> None:
+    from pyscriptc.binding import analyze_binding, render_binding_shim
+    from pyscriptc.lower import lower_source
+
+    module = lower_source(EXPORTS, "mod.py")
+    emitted, _ = analyze_binding(module)
+    shim = render_binding_shim("mod", emitted)
+    assert "PS_BIND_VIS" in shim
+    assert 'visibility("default")' in shim
+    assert "PS_BIND_VIS int64_t ps_export_add" in shim or "PS_BIND_VIS" in shim.split("ps_export_add")[0]
+
+
+def test_exported_build_compiles_the_guard_shim(tmp_path: Path) -> None:
+    """The archive of a module with typed exports carries the guard shim object."""
+    path = write_case(tmp_path, "hello.py", EXPORTS)
+    out = tmp_path / "libout"
+    got = compile_cli(
+        tmp_path,
+        path,
+        "--emit",
+        "lib",
+        "--target",
+        ANDROID,
+        "--skip-check",
+        "-o",
+        str(out),
+        env={"PYSC_ANDROID_NDK": str(_fake_ndk(tmp_path))},
+    )
+    assert got.returncode == 0, got.stderr
+    members = subprocess.run(["ar", "t", str(out / LIB_NAME)], capture_output=True, text=True)
+    names = members.stdout.split()
+    assert "hello_export_shim.o" in names
+    # the .ll the archive compiled carries the scalar-ABI wrappers
+    ll = (out / "hello.ll").read_text(encoding="utf-8")
+    assert "ps_bind_target_add" in ll
+    # the header declares the export in the seam's ownership contract
+    header = (out / HEADER_NAME).read_text(encoding="utf-8")
+    assert "int64_t ps_export_add(int64_t p0, int64_t p1);" in header
+    assert "ps_bind_str ps_export_greet(ps_bind_str p0);" in header
+    assert "PYSCRIPTC_VERSION_MAJOR" in header
+
+
+def test_exported_scalar_receipt_links_and_runs(tmp_path: Path) -> None:
+    """The end-to-end receipt: a C consumer links the archive and calls the
+    exported scalar function, init first, correct value back."""
+    path = write_case(tmp_path, "hello.py", EXPORTS)
+    out = tmp_path / "libout"
+    got = compile_cli(
+        tmp_path,
+        path,
+        "--emit",
+        "lib",
+        "--target",
+        ANDROID,
+        "--skip-check",
+        "-o",
+        str(out),
+        env={"PYSC_ANDROID_NDK": str(_fake_ndk(tmp_path))},
+    )
+    assert got.returncode == 0, got.stderr
+    consumer_c = tmp_path / "consumer.c"
+    consumer_c.write_text(
+        "#include <stdio.h>\n"
+        '#include "pyscriptc.h"\n'
+        "int main(void) {\n"
+        "    pyscriptc_init();\n"
+        '    printf("%lld\\n", (long long)ps_export_add(20, 22));\n'
+        "    return 0;\n"
+        "}\n",
+        encoding="utf-8",
+    )
+    consumer = tmp_path / "consumer"
+    linked = subprocess.run(
+        ["cc", str(consumer_c), "-I", str(out), str(out / LIB_NAME), "-lm", "-lpthread", "-o", str(consumer)],
+        capture_output=True,
+        text=True,
+    )
+    assert linked.returncode == 0, linked.stderr
+    ran = subprocess.run([str(consumer)], capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stderr
+    assert ran.stdout == "42\n"
+
+
+def test_island_exports_filter_splits_the_planes() -> None:
+    """The filter the archive build applies: island-routed functions drop with
+    their reason, native ones survive; a module-top-level violation drops
+    nothing (the archive carries the island runtime)."""
+    from pyscriptc.binding import analyze_binding, filter_island_exports
+    from pyscriptc.lower import lower_source
+
+    module = lower_source(EXPORTS, "mod.py")
+    emitted, _ = analyze_binding(module)
+    plane_map = {
+        "moduleTopLevel": "native",
+        "functions": {"add": "native", "greet": "island"},
+        "demotedBy": {"greet": "calls eval"},
+    }
+    kept, dropped = filter_island_exports(emitted, plane_map)
+    kept_names = [_node_name_emit(fn) for fn in kept]
+    assert "add" in kept_names
+    assert "greet" not in kept_names
+    assert dropped == [("greet", "calls eval")]
+
+    top_only = {
+        "moduleTopLevel": "island",
+        "functions": {"add": "native"},
+        "demotedBy": {"<module>": "the module body routes to the island"},
+    }
+    kept, dropped = filter_island_exports(emitted, top_only)
+    assert len(kept) == len(emitted)
+    assert dropped == []
+
+    # empty plane map: nothing drops
+    kept, dropped = filter_island_exports(emitted, None)
+    assert len(kept) == len(emitted)
+    assert dropped == []

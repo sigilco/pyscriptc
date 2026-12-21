@@ -3182,6 +3182,32 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
             tset(state, "stage", "archive")
             dbg.begin("archive")
             mobile = require_mobile_target(args.target, "--emit lib")
+            # The typed-export widening (#2368): the module's typed public
+            # functions join the archive surface in the rung-B seam's own
+            # shape - the same analysis, the same LLVM scalar-ABI wrappers,
+            # the same exception-guard shim, the same ownership contract
+            # (copy in, copy out, ps_bind_free). An island-routed function
+            # cannot cross the boundary, so it drops out of the export list
+            # with a note instead of refusing the archive: the library mode
+            # is island-tolerant by design.
+            from pyscriptc import binding as _libbind
+
+            export_units: list[Path] = []
+            export_block = ""
+            emitted_lib, skipped_lib = _libbind.analyze_binding(module)
+            emitted_lib, dropped_lib = _libbind.filter_island_exports(emitted_lib, fallback_map)
+            for name, reason in sorted(dropped_lib):
+                print(f"note: {name} is not exported: {reason} (island plane)", file=sys.stderr)
+            if emitted_lib:
+                llvm_text = ll_path.read_text(encoding="utf-8")
+                _write_text(ll_path, llvm_text.rstrip() + "\n\n" + _libbind.render_binding_llvm_shim(emitted_lib))
+                shim_c = _library_dir(args, source_path) / f"{source_path.stem}_export_shim.c"
+                shim_c.parent.mkdir(parents=True, exist_ok=True)
+                _write_text(shim_c, _libbind.render_binding_shim(source_path.stem, emitted_lib))
+                export_units.append(shim_c)
+                export_block = "\n".join(_libbind.render_export_prototypes(emitted_lib))
+            from pyscriptc import _resolve_version
+
             artifacts: dict[str, Path] = build_library(
                 ll_path,
                 _library_dir(args, source_path),
@@ -3191,6 +3217,9 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                 record=dbg.commands,
                 timings=dbg.timings_map,
                 debug_info=debug_info,
+                extra_units=export_units,
+                export_block=export_block,
+                version=_resolve_version(),
             )
             dbg.end("archive")
             tset(outputs, "lib", str(tacc(artifacts, "archive")))

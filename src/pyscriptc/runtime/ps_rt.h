@@ -509,10 +509,14 @@ int32_t ps_exc_catch(int32_t (*fn)(void *), void *env, int32_t *status, PsExc **
    a direct call to the unguarded symbol cannot surface a stale error later.
    Name and message stay valid until the next guard or `ps_bind_clear`. */
 int32_t ps_bind_guard(int32_t (*fn)(void *), void *env);
-int32_t ps_bind_pending(void);
-const char *ps_bind_name(void);
-const char *ps_bind_message(void);
-void ps_bind_clear(void);
+/* The introspection triple is part of the library export surface (#2368):
+   inside a `-fvisibility=hidden` archive build they keep default visibility
+   so the consumer can read a parked exception after a guarded export
+   returned its zero value. */
+__attribute__((visibility("default"))) int32_t ps_bind_pending(void);
+__attribute__((visibility("default"))) const char *ps_bind_name(void);
+__attribute__((visibility("default"))) const char *ps_bind_message(void);
+__attribute__((visibility("default"))) void ps_bind_clear(void);
 
 int32_t ps_exc_code_by_name(const char *name);
 void ps_exc_set_cause(PsExc *e, PsExc *cause);
