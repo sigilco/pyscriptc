@@ -13,4 +13,6 @@ def check() -> None:
     negbig: int = -9007199254740993
     negnear: float = -9007199254740992.0
     print(negbig == negnear, negbig < negnear, negbig > negnear, negnear > negbig)
+
+
 check()
