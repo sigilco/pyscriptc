@@ -166,7 +166,7 @@ def main() -> int:
     assert const_tag == 0 and const_int == 1 and const_float == 0 and const_imag == 1 and const_str == 0
 
     field_meta: list[tuple[str, str, str, str, int, int]] = []  # cname, fname, cls, table-id, presence-id
-    for tname, cname, fields in ctors:
+    for _t, cname, fields in ctors:
         for ftype, qual, fname in fields:
             cls = classify(ftype, qual)
             tid = alloc(cname, fname, cls)
@@ -193,7 +193,7 @@ def main() -> int:
     emit("")
     emit("MISSING: int = -1")
     emit("")
-    for idx, (tname, cname, fields) in enumerate(ctors):
+    for idx, (_t, cname, _f) in enumerate(ctors):
         emit(f"KIND_{cname.upper()}: int = {idx}")
     emit("")
     emit("KIND: list[int] = []")
@@ -209,23 +209,23 @@ def main() -> int:
     emit("    # one row per field table inside each storage-class home; the")
     emit("    # row count is a generation-time constant.")
     emit("    i: int = 0")
-    emit("    while i < %d:" % counters["INT"])
+    emit(f"    while i < {counters['INT']}:")
     emit("        TABLES_INT.append([])")
     emit("        i += 1")
     emit("    i = 0")
-    emit("    while i < %d:" % counters["STR"])
+    emit(f"    while i < {counters['STR']}:")
     emit("        TABLES_STR.append([])")
     emit("        i += 1")
     emit("    i = 0")
-    emit("    while i < %d:" % counters["ROWS"])
+    emit(f"    while i < {counters['ROWS']}:")
     emit("        TABLES_ROWS.append([])")
     emit("        i += 1")
     emit("    i = 0")
-    emit("    while i < %d:" % counters["STRROWS"])
+    emit(f"    while i < {counters['STRROWS']}:")
     emit("        TABLES_STRROWS.append([])")
     emit("        i += 1")
     emit("    i = 0")
-    emit("    while i < %d:" % counters["FLOAT"])
+    emit(f"    while i < {counters['FLOAT']}:")
     emit("        TABLES_FLOAT.append([])")
     emit("        i += 1")
     emit("")
@@ -265,9 +265,17 @@ def main() -> int:
     meta_by_ctor: dict[str, list[tuple[str, str, int, int]]] = {}
     for cname, fname, cls, tid, pid in field_meta:
         meta_by_ctor.setdefault(cname, []).append((fname, cls, tid, pid))
-    for tname, cname, fields in ctors:
+    for _t, cname, fields in ctors:
         params = ", ".join(f"{fname}: {pyparam(ftype, qual)}" for ftype, qual, fname in fields)
-        emit(f"def make_{cname.lower()}({params}) -> int:" if params else f"def make_{cname.lower()}() -> int:")
+        if not params:
+            emit(f"def make_{cname.lower()}() -> int:")
+        elif len(f"def make_{cname.lower()}({params}) -> int:") <= 118:
+            emit(f"def make_{cname.lower()}({params}) -> int:")
+        else:
+            emit(f"def make_{cname.lower()}(")
+            for ftype, qual, fname in fields:
+                emit(f"    {fname}: {pyparam(ftype, qual)},")
+            emit(") -> int:")
         emit(f"    KIND.append(KIND_{cname.upper()})")
         metas = meta_by_ctor.get(cname, [])
         if not metas:
@@ -343,7 +351,7 @@ def main() -> int:
     emit("def dump(node: int) -> str:")
     emit("    kind: int = KIND[node]")
     emit("    row: int = ROW[node]")
-    for tname, cname, fields in ctors:
+    for _t, cname, _fields in ctors:
         emit(f"    if kind == KIND_{cname.upper()}:")
         metas = meta_by_ctor.get(cname, [])
         if not metas:

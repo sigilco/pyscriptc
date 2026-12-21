@@ -80,7 +80,6 @@ def test_functiondef_optionals_omit_like_the_oracle() -> None:
 def test_kw_defaults_carry_missing_entries() -> None:
     # the `expr?*` qualifier: a kw_default row is None where the keyword
     # argument has no default, and the dump prints None inside the list.
-    load = N.make_load()
     a_arg = N.make_arg("a", N.MISSING, "")
     b_arg = N.make_arg("b", N.MISSING, "")
     one = N.make_constant(N.make_const_int(1), "")

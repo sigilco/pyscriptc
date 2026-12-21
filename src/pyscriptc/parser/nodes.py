@@ -266,7 +266,15 @@ def make_functiontype(argtypes: list[int], returns: int) -> int:
     return len(KIND) - 1
 
 
-def make_functiondef(name: str, args: int, body: list[int], decorator_list: list[int], returns: int, type_comment: str, type_params: list[int]) -> int:
+def make_functiondef(
+    name: str,
+    args: int,
+    body: list[int],
+    decorator_list: list[int],
+    returns: int,
+    type_comment: str,
+    type_params: list[int],
+) -> int:
     KIND.append(KIND_FUNCTIONDEF)
     ROW.append(len(TABLES_STR[1]))
     TABLES_STR[1].append(name)
@@ -280,7 +288,15 @@ def make_functiondef(name: str, args: int, body: list[int], decorator_list: list
     return len(KIND) - 1
 
 
-def make_asyncfunctiondef(name: str, args: int, body: list[int], decorator_list: list[int], returns: int, type_comment: str, type_params: list[int]) -> int:
+def make_asyncfunctiondef(
+    name: str,
+    args: int,
+    body: list[int],
+    decorator_list: list[int],
+    returns: int,
+    type_comment: str,
+    type_params: list[int],
+) -> int:
     KIND.append(KIND_ASYNCFUNCTIONDEF)
     ROW.append(len(TABLES_STR[3]))
     TABLES_STR[3].append(name)
@@ -294,7 +310,14 @@ def make_asyncfunctiondef(name: str, args: int, body: list[int], decorator_list:
     return len(KIND) - 1
 
 
-def make_classdef(name: str, bases: list[int], keywords: list[int], body: list[int], decorator_list: list[int], type_params: list[int]) -> int:
+def make_classdef(
+    name: str,
+    bases: list[int],
+    keywords: list[int],
+    body: list[int],
+    decorator_list: list[int],
+    type_params: list[int],
+) -> int:
     KIND.append(KIND_CLASSDEF)
     ROW.append(len(TABLES_STR[5]))
     TABLES_STR[5].append(name)
@@ -971,7 +994,15 @@ def make_excepthandler(type: int, name: str, body: list[int]) -> int:
     return len(KIND) - 1
 
 
-def make_arguments(posonlyargs: list[int], args: list[int], vararg: int, kwonlyargs: list[int], kw_defaults: list[int], kwarg: int, defaults: list[int]) -> int:
+def make_arguments(
+    posonlyargs: list[int],
+    args: list[int],
+    vararg: int,
+    kwonlyargs: list[int],
+    kw_defaults: list[int],
+    kwarg: int,
+    defaults: list[int],
+) -> int:
     KIND.append(KIND_ARGUMENTS)
     ROW.append(len(TABLES_ROWS[59]))
     TABLES_ROWS[59].append(posonlyargs)
