@@ -2217,7 +2217,10 @@ class MirEmitter:
             "str.split",
             "str.rsplit",
         )
-        read_ops = (MIR_SEQGET, MIR_SEQLEN, MIR_MAP_GET, MIR_MAP_LEN, MIR_MAP_HAS)
+
+        def is_read_op(op: int) -> bool:
+            return op == MIR_SEQGET or op == MIR_SEQLEN or op == MIR_MAP_GET or op == MIR_MAP_LEN or op == MIR_MAP_HAS
+
         mutation_ops = (MIR_SEQSET, MIR_SEQPUSH, MIR_MAP_PUT)
         release_at: Dict[int, list[int]] = {}
         n = len(fn.ops)
@@ -2227,7 +2230,8 @@ class MirEmitter:
             out: list[int] = []
             if fn.arg1[j] >= 0 and op_j != MIR_JMP:
                 out.append(fn.arg1[j])
-            if fn.arg2[j] >= 0 and op_j not in (MIR_BR, MIR_CALL, MIR_COPY, MIR_RET):
+            skip_a2 = op_j == MIR_BR or op_j == MIR_CALL or op_j == MIR_COPY or op_j == MIR_RET
+            if fn.arg2[j] >= 0 and not skip_a2:
                 out.append(fn.arg2[j])
             a3j = fn.arg3[j] if j < len(fn.arg3) else -1
             if a3j >= 0 and op_j != MIR_SEQGET:
@@ -2272,7 +2276,7 @@ class MirEmitter:
                 if vid in uses:
                     # The container itself only feeds the read ops, and
                     # only in its first operand position.
-                    if op_j not in read_ops or fn.arg1[j] != vid:
+                    if not is_read_op(op_j) or fn.arg1[j] != vid:
                         ok = False
                         break
                 derived_uses = [u for u in uses if u != vid]
