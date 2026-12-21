@@ -913,6 +913,16 @@ class MirEmitter:
             # the live rows and ending the container's reference of each
             # member. tuple values are excluded - no rc word.
             return "map_objects"
+        if tacc(val, "kind") in ("int", "float", "bool"):
+            # Scalar values carry no memory, but str keys are
+            # container-owned for every value kind: the owning put
+            # retains them at the store, and without the teardown walk
+            # each row's key leaks with the shell. The runtime releases
+            # exactly the keys (the value-kind guard keeps scalar cells
+            # untouched).
+            key = tacc(typ, "key")
+            if key is not None and tacc(key, "kind") in ("str", "bytes"):
+                return "map_objects"
         return ""
 
     def _seq_release_flavor(self, typ: Any) -> str:
