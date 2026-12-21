@@ -651,15 +651,23 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
                     and supported_expr(seq_arg)
                     and supported_expr(elem_arg)
                 )
-        if cmodule == "builtins" and mname == "dict.keys" and len(args) == 1:
+        if cmodule == "builtins" and mname in ("dict.keys", "dict.values") and len(args) == 1:
             arg: Dict[str, Any] = args[0]
             atype: Dict[str, Any] = tacc(arg, "type")
+            if mname == "dict.values":
+                # ps_dict_values copies the cells and retains only the
+                # str/bytes ones: a shell member would arrive unretained,
+                # and the counting discipline would release a reference
+                # the copy never took. Scalar and str values only.
+                elem_kind: str = _type_kind(tacc(tacc(expr, "type"), "elem"))
+                if elem_kind not in ("int", "float", "bool", "str", "bytes"):
+                    return False
             if (
                 _type_kind(atype) == "dict"
                 and supported_type(atype)
                 and _is_supported_list(tacc(expr, "type"))
                 and thas(expr, "symbol")
-                and _expr_symbol(expr) == "ps_dict_keys"
+                and _expr_symbol(expr) in ("ps_dict_keys", "ps_dict_values")
                 and supported_expr(arg)
             ):
                 return True
@@ -974,7 +982,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
-    if cmodule == "builtins" and mname == "dict.keys":
+    if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
         return symbol
