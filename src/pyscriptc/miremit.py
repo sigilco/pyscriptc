@@ -2986,15 +2986,35 @@ class MirEmitter:
             olen4, optr4 = self._buf_parts(old4)
             new4: str = self.operand(fn, args_i[2])
             nlen4, nptr4 = self._buf_parts(new4)
-            self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
-            tset(
-                self.reg,
-                dst,
-                self._buf_out(
-                    "ps_str_replace",
-                    [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
-                ),
-            )
+            if len(args_i) == 4:
+                count4: str = self.operand(fn, args_i[3])
+                self._abi_decl("ps_str_replace_count", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "i64", "ptr"])
+                tset(
+                    self.reg,
+                    dst,
+                    self._buf_out(
+                        "ps_str_replace_count",
+                        [
+                            f"i64 {rlen4}",
+                            f"ptr {rptr4}",
+                            f"i64 {olen4}",
+                            f"ptr {optr4}",
+                            f"i64 {nlen4}",
+                            f"ptr {nptr4}",
+                            f"i64 {count4}",
+                        ],
+                    ),
+                )
+            else:
+                self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
+                tset(
+                    self.reg,
+                    dst,
+                    self._buf_out(
+                        "ps_str_replace",
+                        [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
+                    ),
+                )
             self._release_str_value(recv4)
             self._release_str_value(old4)
             self._release_str_value(new4)

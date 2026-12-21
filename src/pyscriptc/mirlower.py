@@ -861,13 +861,16 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
             return False
         return supported_expr(args[0]) and supported_expr(needle)
     if name == "replace":
-        # The three-str buf-out substitution: a str construction whose
-        # counting mirrors the case-mappings.
-        if len(args) != 3 or _type_kind(tacc(expr, "type")) != "str":
+        # The three-str buf-out substitution (the optional count is a
+        # plain int): a str construction whose counting mirrors the
+        # case-mappings.
+        if len(args) not in (3, 4) or _type_kind(tacc(expr, "type")) != "str":
             return False
-        for rep_arg in args:
+        for rep_arg in args[:3]:
             if _type_kind(tacc(rep_arg, "type")) != "str":
                 return False
+        if len(args) == 4 and _type_kind(tacc(args[3], "type")) != "int":
+            return False
         return all(supported_expr(rep_arg) for rep_arg in args)
     if name in ("ljust", "rjust", "center"):
         # The justify paddings: a str construction borrowing receiver
