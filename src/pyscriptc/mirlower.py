@@ -888,6 +888,28 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "slice":
+        # `xs[a:b:c]` is the runtime slice copy: six arguments (value,
+        # start, stop, has_start, has_stop, step), the bounds and step
+        # int-shaped and the value kind keyed by the symbol. The
+        # runtime retains every copied cell, so the result is an
+        # owning construction of exactly the input's type.
+        if len(args) != 6:
+            return False
+        if symbol == "ps_seq_slice":
+            if not _is_supported_list(tacc(expr, "type")):
+                return False
+            if tacc(tacc(args[0], "type"), "kind") != "list":
+                return False
+        else:
+            # The str/bytes spellings return through the `_buf_out` ABI,
+            # not a plain ptr, so they stay outside until the emission
+            # renders that shape.
+            return False
+        for bound in args[1:]:
+            if _type_kind(tacc(bound, "type")) != "int":
+                return False
+        return all(supported_expr(a) for a in args)
     if cmodule == "builtins" and mname == "list.insert" and symbol == "ps_seq_insert_obj":
         # Object-member mutations count inside the runtime composite; the
         # scalar and buf spellings stay outside the slice until their own
@@ -989,6 +1011,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
+        return symbol
+    if cmodule == "builtins" and mname == "slice":
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol
