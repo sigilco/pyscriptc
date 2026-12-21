@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import platform
 import re
+import shutil as shutil_module
 import sys
 from pathlib import Path
 
@@ -103,7 +104,8 @@ def test_shutil_copyfile(tmp_path: Path) -> None:
 
 
 @pytest.mark.skipif(
-    sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"), reason="linux x86_64 zig target"
+    sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64") or shutil_module.which("zig") is None,
+    reason="linux x86_64 zig target",
 )
 def test_shutil_copyfile_compiles_for_the_glibc_floor(tmp_path: Path) -> None:
     path = write_case(
