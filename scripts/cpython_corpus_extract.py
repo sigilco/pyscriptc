@@ -189,10 +189,28 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
         func = value.func
         if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name) and func.value.id == "self":
             return rewrite_assert_call(value)
+        if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+            # a bare method call on a probe-local object: the return value is
+            # discarded and the state mutation is exactly what the later
+            # prints measure, so the statement rewrites to itself. A call on
+            # anything but a plain local name (a module helper, a fixture)
+            # still drops the method.
+            return [stmt]
+        if isinstance(func, ast.Name):
+            # a bare call of a probe-local function, same shape: the names
+            # closure check downstream drops the probe when the callee is not
+            # bound inside it, so keeping the statement is sound.
+            return [stmt]
         # a bare expression call of a helper we cannot model
         raise MethodDrop()
     if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant):
         return []  # docstring
+    if isinstance(stmt, ast.Expr):
+        # a bare non-call expression evaluates for its side effects or its
+        # error - inside an assertRaises rewrite the error IS the semantics
+        # under test, and outside one the evaluation is a no-op either oracle
+        # performs identically.
+        return [stmt]
     if isinstance(stmt, ast.Assign):
         if len(stmt.targets) != 1:
             raise MethodDrop()
@@ -221,7 +239,7 @@ def rewrite_stmt(stmt: ast.stmt) -> list[ast.stmt]:
                 and isinstance(ctx.func, ast.Attribute)
                 and isinstance(ctx.func.value, ast.Name)
                 and ctx.func.value.id == "self"
-                and ctx.func.attr in ("assertRaises",)
+                and ctx.func.attr in ("assertRaises", "assertRaisesRegex")
                 and len(ctx.args) == 1
             ):
                 exc = ctx.args[0]
