@@ -5,7 +5,7 @@ description: "Compiling a Flask or FastAPI app into one binary: what works, what
 
 # Serving Flask and FastAPI
 
-A Flask or FastAPI app compiles into one binary with `--island` (the alias is `--fallback=cpython`).
+A Flask or FastAPI app compiles into one binary with `--fallback=cpython`.
 The framework is dynamic Python, so it runs on the island floor: the binary embeds CPython and the app inside it.
 What the compile buys is the deployable shape: one artifact for app plus framework plus interpreter, no venv and no `pip install` on the target.
 It does not buy native speed; the request path is the framework's own.

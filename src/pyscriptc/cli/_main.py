@@ -307,8 +307,9 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--island",
         action="store_true",
-        help="alias of --fallback=cpython: route every import outside the closed table and "
-        "every function pyscriptc cannot compile to embedded CPython (fallback mode)",
+        help="deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): "
+        "route every import outside the closed table and every function pyscriptc cannot "
+        "compile to embedded CPython (fallback mode)",
     )
     compile_parser.add_argument(
         "--strict",
@@ -335,7 +336,11 @@ def build_parser() -> argparse.ArgumentParser:
         "strict on the modules already migrated, the rest rides the island loudly but "
         "uncharged (issue #2233). Mutually exclusive with --strict",
     )
-    compile_parser.add_argument(
+    bundling = compile_parser.add_argument_group(
+        "bundling",
+        "the relocatable-output knobs: what a bundle carries and how it is shaped",
+    )
+    bundling.add_argument(
         "--embed-python",
         choices=("host", "bundle", "auto"),
         default=None,
@@ -345,7 +350,7 @@ def build_parser() -> argparse.ArgumentParser:
         "libpython, bundle otherwise; the default). Also read from the `embed` key of "
         "[tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--embed-stdlib",
         choices=stdlibzip.STDLIB_MODES,
         default=None,
@@ -354,7 +359,7 @@ def build_parser() -> argparse.ArgumentParser:
         "tkinter, turtledemo, ensurepip, pydoc_data, __phello__) or minimal (an opt-in frozen "
         "closure plus allowlist). Also read from the `stdlib` key of [tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--bundle-exclude",
         action="append",
         default=[],
@@ -370,21 +375,21 @@ def build_parser() -> argparse.ArgumentParser:
         "or cpython for the built-in embedded-CPython engine); resolved, validated and recorded "
         "in the debug summary. Also read from the `engine` key of [tool.pyscriptc.island]",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--embed-headers",
         action="store_true",
         help="stage the runtime pack's CPython headers into a bundle: a bundle that is "
         "itself a compiler (the self-compiled pyscriptc) needs Python.h to compile "
         "island programs at run time",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--onefile",
         action="store_true",
         help="write the bundle as one executable: the payload travels appended to a small "
         "stub, which extracts it into the cache (keyed by the payload's sha256) on the first "
         "run and execs it on every run. Needs --embed-python=bundle",
     )
-    compile_parser.add_argument(
+    bundling.add_argument(
         "--strip-runtime",
         action="store_true",
         help="strip the staged libpython of a bundle: the dynamic symbols the interpreter "
@@ -393,9 +398,9 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--allow-host-libpython",
         action="store_true",
-        help="accept a binary that links the build host's libpython: the post-link audit "
-        "warns instead of refusing (issue #1247). The binary then runs only where that "
-        "exact interpreter library exists",
+        help="deprecated spelling of `--embed-python host` (issue #2369), which is the "
+        "acceptance itself: the post-link audit warns instead of refusing (issue #1247). "
+        "The binary then runs only where that exact interpreter library exists",
     )
     # boxed:end
     compile_parser.add_argument("--call", metavar="FUNC", help="function the generated main calls")
@@ -430,7 +435,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--linker",
         choices=("clang", "zig"),
         default=None,
-        help="driver for the final link step only; env PYSC_LINKER, defaults to --driver",
+        help="deprecated override of --driver for the final link step (issue #2369: zig cc "
+        "drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver",
     )
     compile_parser.add_argument(
         "--sanitize",
@@ -489,7 +495,8 @@ def build_parser() -> argparse.ArgumentParser:
     compile_parser.add_argument(
         "--timings",
         action="store_true",
-        help="print per-stage wall times (parse, check, lower, emit, cc/link) to stderr",
+        help="deprecated spelling of `--debug timings` (issue #2369): print per-stage "
+        "wall times (parse, check, lower, emit, cc/link) to stderr",
     )
     # `check` is compile's analysis half as a command (#2279): same flags, no
     # artifact, no execution. The actions are the compile parser's own objects
@@ -1134,6 +1141,30 @@ def _deprecation_note(old: str, new: str, unit: str = "report") -> None:
         )
 
 
+def _surface_deprecations(raw: list[str]) -> None:
+    """The retired flag spellings of the options consolidation (issue #2369).
+
+    Scanned over the raw argv rather than the parsed namespace so a config
+    file that resolves the same surface never raises the note: the pointer
+    belongs to the spelling the user typed, and only while the spelling
+    still parses. `--island` is one vocabulary with `--fallback=cpython`
+    (the machine-complete tiers win), `--linker` folds into `--driver`
+    (zig cc drives both steps), `--timings` folds into `--debug timings`,
+    and `--allow-host-libpython` is what `--embed-python host` means.
+    """
+    pairs = (
+        ("--allow-host-libpython", "--embed-python host", "acceptance"),
+        ("--island", "--fallback=cpython", "routing"),
+        ("--timings", "--debug timings", "report"),
+    )
+    for token in raw:
+        for old_flag, new_flag, unit in pairs:
+            if token == old_flag:
+                _deprecation_note(old_flag, new_flag, unit)
+        if token == "--linker" or token.startswith("--linker="):
+            _deprecation_note("--linker", "--driver", "toolchain")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     try:
@@ -1180,6 +1211,7 @@ def main(argv: list[str] | None = None) -> int:
                     raw.insert(target_idx + 1, "--report")
         # boxed:end
         args = parser.parse_args(raw)
+        _surface_deprecations(raw)
         args.run_argv = run_argv
         if run_argv and not (args.cmd in ("verify", "run", "assess", "audit") or (args.cmd == "compile" and args.run)):
             parser.error("arguments after `--` need `run`, `compile --run`, `verify`, `assess` or `audit`")
@@ -2140,6 +2172,12 @@ def _apply_env_defaults(args: argparse.Namespace) -> None:
         args.driver = _resolve_default_driver(args.target, _sanitize_list(args.sanitize))
     if not getattr(args, "debug_info", False):
         args.debug_info = tget(os.environ, "PYSC_DEBUG_INFO", "") not in ("", "0", "false", "no")
+    # Issue #2369: `--embed-python host` IS the deliberate acceptance of the
+    # host libpython link, so it implies what `--allow-host-libpython` used
+    # to spell. The implication lands here, after the config merge, so the
+    # `[tool.pyscriptc.island] embed` key resolves the same way.
+    if getattr(args, "embed_python", None) == "host" and hasattr(args, "allow_host_libpython"):
+        args.allow_host_libpython = True
 
 
 def _compile_env_defaults(args: argparse.Namespace) -> None:
@@ -3435,7 +3473,7 @@ def _compile_cmd(args: argparse.Namespace, state: dict[str, Any]) -> int:
                     f"the linked binary {binary} dynamically links the build host's libpython "
                     f"({dylibs}), so it runs only where that exact interpreter library exists; "
                     "rebuild with `--embed-python=bundle` to ship the pinned runtime next to the "
-                    "binary (relocatable), or pass `--allow-host-libpython` to accept the host link"
+                    "binary (relocatable), or build with `--embed-python host` to accept the host link"
                 )
                 if getattr(args, "allow_host_libpython", False):
                     print(f"warning: {message}.", file=sys.stderr)

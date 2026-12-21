@@ -202,12 +202,15 @@ def test_native_binary_prints_nothing_and_exits_zero(tmp_path: Path) -> None:
 @needs_clang
 @needs_host_libpython
 def test_host_island_link_fails_with_the_dylib_path(tmp_path: Path) -> None:
-    """The host island link refuses: non-zero, the dylib path and the remedy
-    in the message."""
+    """The implicitly resolved host island link refuses: non-zero, the dylib
+    path and the remedy in the message. Since issue #2369 an explicit
+    `--embed-python=host` is the acceptance itself, so the gate only fires on
+    the implicit resolution (`auto` on an interpreter with a shared
+    libpython)."""
     src = tmp_path / "prog.py"
     src.write_text(ISLAND_SRC, encoding="utf-8")
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
-    done = _compile(src, tmp_path, ["--island", "--embed-python=host"])
+    done = _compile(src, tmp_path, ["--island"])
     if done.returncode == 0:
         # The audit missed this host link: dump the artifact's load commands
         # so the failure carries the exact shape (the rpath layout differs
@@ -234,6 +237,22 @@ def test_allow_host_libpython_warns_but_links(tmp_path: Path) -> None:
     src.write_text(ISLAND_SRC, encoding="utf-8")
     (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
     done = _compile(src, tmp_path, ["--island", "--embed-python=host", "--allow-host-libpython"])
+    assert done.returncode == 0, done.stderr
+    assert "warning" in done.stderr
+    assert "libpython" in done.stderr
+    assert (tmp_path / "prog").is_file()
+
+
+@needs_clang
+@needs_host_libpython
+def test_embed_python_host_warns_but_links(tmp_path: Path) -> None:
+    """`--embed-python host` IS the acceptance since issue #2369: no
+    `--allow-host-libpython` needed, the deliberate host link warns and
+    succeeds."""
+    src = tmp_path / "prog.py"
+    src.write_text(ISLAND_SRC, encoding="utf-8")
+    (tmp_path / "pyscriptc.toml").write_text('[imports]\nfractions = "island"\n', encoding="utf-8")
+    done = _compile(src, tmp_path, ["--island", "--embed-python=host"])
     assert done.returncode == 0, done.stderr
     assert "warning" in done.stderr
     assert "libpython" in done.stderr
