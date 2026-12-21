@@ -2916,21 +2916,53 @@ def lower_file(
             config = None
 
     text = open(path, encoding="utf-8").read()
-    if not dep_roots:
-        return lower_source(
-            text, path, bridge, timings, ffi, target, dep_lane_report, resource_root, config=config
-        ), text
 
     from pyscriptc.package import (
         _catalogued_note,
         _discover_dep_roots,
+        _discover_sibling_units,
         _lower_units,
         _prune_unreached,
         _pruned_note,
     )
 
     script = Path(path)
-    dep_units, dep_fences = _discover_dep_roots(dep_roots)
+    # sys.path[0] parity: the interpreter resolves the modules and packages
+    # beside the script as plain imports, so a single-file compile closes
+    # over them exactly the way a dependency root does. Siblings win the
+    # name collision over a wheel root, the way the script's directory
+    # heads `sys.path` before site-packages.
+    sibling_units = _discover_sibling_units(script)
+    # The import policy wins over the closure: a sibling the config routes
+    # to the island lane stays invisible to the compile graph exactly the
+    # way it was before the closure existed, so `[imports] mod = "island"`
+    # keeps meaning what it always meant. The wildcard island policy
+    # excepts only the names the user pinned native.
+    if config is not None:
+        island_names = set(config.island_imports())
+        if island_names or config.wildcard_island():
+            native_names = set(config.native_pinned_imports())
+            filtered: list[tuple[str, Any, bool]] = []
+            for unit in sibling_units:
+                head = unit[0].split(".", 1)[0]
+                if head in island_names:
+                    continue
+                if config.wildcard_island() and head not in native_names:
+                    continue
+                filtered.append(unit)
+            sibling_units = filtered
+    dep_units = list(sibling_units)
+    dep_fences: list[dict[str, Any]] = []
+    if dep_roots:
+        root_units, dep_fences = _discover_dep_roots(dep_roots)
+        sibling_names = {name for name, _p, _ip in sibling_units}
+        for unit in root_units:
+            if unit[0] not in sibling_names:
+                dep_units.append(unit)
+    if not dep_units:
+        return lower_source(
+            text, path, bridge, timings, ffi, target, dep_lane_report, resource_root, config=config
+        ), text
     if dep_fences:
         return (
             {
@@ -2948,6 +2980,18 @@ def lower_file(
     kept, catalogued, pruned = _prune_unreached(
         [("__main__", script, False)], dep_units, program=True, entry="__main__"
     )
+    # The multi-unit path lowers the entry through the program machinery,
+    # which is not byte-identical to the single-file lowering. It engages
+    # only when the closure is real: a wheel root was declared (the shape
+    # issue #398 already shipped), or the import graph genuinely reaches a
+    # sibling. Anything else is the compile the file always had, byte for
+    # byte - an unimported file beside the script costs a directory scan
+    # and nothing else.
+    reached_sibling = any((unit_name, unit_path) in {(n, p) for n, p, _ip in sibling_units} for unit_name, unit_path, _ipk in kept)
+    if not dep_roots and not reached_sibling:
+        return lower_source(
+            text, path, bridge, timings, ffi, target, dep_lane_report, resource_root, config=config
+        ), text
     merged, unit_notes = _lower_units(
         [("__main__", script, False), *kept],
         script,
@@ -2963,11 +3007,53 @@ def lower_file(
         config=config,
         bridged=bridged,
     )
+    # Island-seed divergence guard: when the entry module itself falls to
+    # the island seed under the fallback tier, the seed re-imports whatever
+    # the entry imports through real CPython - a sibling closed natively
+    # would exist twice (one native copy, one island-seed copy) and object
+    # identity splits across them (the shape issue #2234's program-mode
+    # builds already carry for wheel roots). The single-file compile never
+    # had the sibling, so the correct fallback compile is exactly the one
+    # the file always had: re-lower with the sibling closure dropped. The
+    # wheel roots keep their pre-existing behavior; only the new closure
+    # is guarded here. A fully native entry never re-lowers, so the common
+    # case pays one pass.
+    sibling_kept = [unit for unit in kept if (unit[0], unit[1]) in {(n, p) for n, p, _ip in sibling_units}]
+    if sibling_kept and "__main__" in (tget(merged, "islandModules") or {}):
+        kept = [unit for unit in kept if unit not in sibling_kept]
+        catalogued = [*catalogued, *sibling_kept]
+        if not kept and not dep_roots:
+            return lower_source(
+                text, path, bridge, timings, ffi, target, dep_lane_report, resource_root, config=config
+            ), text
+        merged, unit_notes = _lower_units(
+            [("__main__", script, False), *kept],
+            script,
+            program=True,
+            entry="__main__",
+            bridge=bridge,
+            ffi=ffi,
+            target=target,
+            dep_names={name for name, _p, _ip in kept},
+            dep_lane_report=dep_lane_report,
+            catalog_units=catalogued,
+            resource_root=resource_root,
+            config=config,
+            bridged=bridged,
+        )
     tset(merged, "sourceFile", str(script))
+    # The prune and catalogue notes explain a wheel dependency's fences; a
+    # sibling file the program never imports is ordinary silence, exactly
+    # the way the interpreter never mentions it.
+    sibling_paths = {unit_path for _n, unit_path, _ip in sibling_units}
     notes = [
         *unit_notes,
-        *[_pruned_note(name, dep_path) for name, dep_path, _is_package in pruned],
-        *[_catalogued_note(name, dep_path) for name, dep_path, _is_package in catalogued],
+        *[_pruned_note(name, dep_path) for name, dep_path, _is_package in pruned if dep_path not in sibling_paths],
+        *[
+            _catalogued_note(name, dep_path)
+            for name, dep_path, _is_package in catalogued
+            if dep_path not in sibling_paths
+        ],
     ]
     if notes:
         tset(merged, "_notes", notes)

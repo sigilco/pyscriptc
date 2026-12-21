@@ -42,6 +42,15 @@ An import outside the closed import table needs no line there: it routes to the 
 The `--json` plane map reports, per function, `native` or `island`, plus the `demotedBy` function that pulled each island demotion.
 Read the plane map, not the per-definition share: the per-definition share answers "how much of this tree is inside the subset", the plane map answers "what actually runs native", and on a framework-heavy app those differ by the whole framework boundary.
 
+## Programs of more than one file
+
+A single-file compile closes over the modules beside the script, the way `python main.py` resolves them: the script's own directory heads `sys.path`, so a sibling module or package the program imports at module level lowers into the same native binary instead of routing to the island.
+The closure is transitive and reach-pruned: only the siblings the program's import graph reaches enter the compile, an unimported file next to the script is never read (a broken or non-importable file there cannot block the compile), and a sibling wins the name over a third-party dependency exactly the way the script's directory heads `sys.path` before site-packages.
+A function-local `from sibling import x` is not an import-time edge: it binds through the island the way it always has, so hoisting the import to module level is the rewrite that moves a sibling onto the native plane.
+A directory passed to `compile` already compiles as one program; this parity extends the same closure to the single-file spelling.
+One exact exception: when the entry module itself falls to the island seed under the fallback tier, the closure disengages and the compile is the single-file compile the program always had - the island seed re-imports what the entry imports through real CPython, and a natively closed sibling would otherwise exist as two divergent copies.
+The import policy wins over the closure: `[imports] mod = "island"` keeps a sibling on the island lane exactly as before, and the wildcard island policy excepts only the names pinned native.
+
 ## When pyscriptc fits and when it does not
 
 pyscriptc fits typed application code: CLIs, data pipelines, file and protocol processing, parsers, simulation and math cores, background jobs.
