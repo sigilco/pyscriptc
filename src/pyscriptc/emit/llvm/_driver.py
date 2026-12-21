@@ -161,21 +161,25 @@ def curl_link_flags(text: str, target: str | None = None) -> list[str]:
 
 
 def zlib_link_flags(text: str, target: str | None = None) -> list[str]:
-    """The zlib link arguments this program's link line gains, if any.
+    """The compression library link arguments the archive runtime gains.
 
     The archive runtime (ps_archive.c) reads the gzip stream of a `.tar.gz`
-    and the deflate method of a zip member through zlib, so a program that
-    reaches one of the archive symbols links zlib. A program that never
-    touches an archive carries no zlib dependency, the way an http-only
-    program carries no libcurl. The wasm and Windows targets never link
-    zlib: their toolchains ship no zlib, and the compressed members raise
-    at run time there.
+    and the deflate method of a zip member through zlib, the `r:bz2` tar
+    mode and the bzip2 zip member through libbz2, and the `r:xz` tar mode
+    through liblzma, so a program that reaches one of the archive symbols
+    links the three. A program that never touches an archive carries none
+    of them, the way an http-only program carries no libcurl. The wasm and
+    Windows targets never link them: their toolchains ship none, and the
+    compressed modes raise at run time there. The libbz2/liblzma adoption
+    is the library-adoption lane (issue #2370): each adopted library
+    retires self-implemented surface - here the runtime raise the modes
+    used to carry.
     """
     if target is not None and (target.startswith("wasm32") or target.endswith("windows")):
         return []
     if not _archive_reachable(text):
         return []
-    return ["-lz"]
+    return ["-lz", "-lbz2", "-llzma"]
 
 
 def refuse_unsupported_target(text: str, target: str | None) -> None:
@@ -365,7 +369,9 @@ def link_binary(
     # exist only under the macro, so a program that never opens an archive
     # links no zlib symbol (issue #1241).
     zlib_flags = zlib_link_flags(text, target)
-    zlib_defines: list[str] = [f"-D{PS_HAVE_ZLIB_DEFINE}"] if zlib_flags else []
+    zlib_defines: list[str] = (
+        [f"-D{PS_HAVE_ZLIB_DEFINE}", "-DPSC_HAVE_BZ2", "-DPSC_HAVE_LZMA"] if zlib_flags else []
+    )
     # Engine defines (issue #667): the island runtime's engine seam
     # (`PS_ENGINE_START` in ps_island.c) compiles the PyPy embedding path
     # under `-DPS_ENGINE_PYPY`. The driver emits the define from the

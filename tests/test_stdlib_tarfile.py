@@ -36,6 +36,16 @@ def _build(tmp_path: Path) -> dict[str, str]:
         t.add(plain_dir / "hello.txt", arcname="hello.txt")
         t.add(plain_dir / "docs", arcname="docs")
     paths["gz"] = str(gz)
+    bz2 = tmp_path / "plain.tar.bz2"
+    with py_tarfile.open(bz2, "w:bz2") as t:
+        t.add(plain_dir / "hello.txt", arcname="hello.txt")
+        t.add(plain_dir / "docs", arcname="docs")
+    paths["bz2"] = str(bz2)
+    xz = tmp_path / "plain.tar.xz"
+    with py_tarfile.open(xz, "w:xz") as t:
+        t.add(plain_dir / "hello.txt", arcname="hello.txt")
+        t.add(plain_dir / "docs", arcname="docs")
+    paths["xz"] = str(xz)
     plain = tmp_path / "plain.tar"
     with py_tarfile.open(plain, "w") as t:
         t.add(plain_dir / "hello.txt", arcname="hello.txt")
@@ -392,6 +402,56 @@ def test_getmembers_gz_byte_exact(tmp_path: Path) -> None:
                 "            count = count + 1",
                 "            total = total + member.size",
                 "        print(count, total)",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_tarfile_bz2_reads_match_cpython(tmp_path: Path) -> None:
+    """The r:bz2 mode reads through libbz2 (issue #2370's adoption slice)."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_bz2.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["bz2"]!r}, "r:bz2") as t:',
+                "        names: list[str] = t.getnames()",
+                "        print(sorted(names))",
+                "        f = t.extractfile('hello.txt')",
+                "        if f is not None:",
+                "            data: bytes = f.read()",
+                "            print(len(data))",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+
+
+def test_tarfile_xz_reads_match_cpython(tmp_path: Path) -> None:
+    """The r:xz mode reads through liblzma (issue #2370's adoption slice)."""
+    paths = _build(tmp_path)
+    _oracle(
+        tmp_path,
+        "tar_xz.py",
+        "\n".join(
+            [
+                "import tarfile",
+                "",
+                "def run() -> int:",
+                f'    with tarfile.open({paths["xz"]!r}, "r:xz") as t:',
+                "        names: list[str] = t.getnames()",
+                "        print(sorted(names))",
+                "        f = t.extractfile('hello.txt')",
+                "        if f is not None:",
+                "            data: bytes = f.read()",
+                "            print(len(data))",
                 "    return 0",
                 "",
             ]
