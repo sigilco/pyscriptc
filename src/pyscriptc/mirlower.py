@@ -1181,11 +1181,16 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             pop_idx_s: Dict[str, Any] = args[1]
             return _type_kind(tacc(pop_idx_s, "type")) == "int" and supported_expr(pop_idx_s)
         return True
-    if cmodule == "builtins" and mname == "list.clear" and symbol in (
-        "ps_seq_clear_i64",
-        "ps_seq_clear_f64",
-        "ps_seq_clear_buf",
-        "ps_seq_clear_obj",
+    if (
+        cmodule == "builtins"
+        and mname == "list.clear"
+        and symbol
+        in (
+            "ps_seq_clear_i64",
+            "ps_seq_clear_f64",
+            "ps_seq_clear_buf",
+            "ps_seq_clear_obj",
+        )
     ):
         # In-place drain: the container is a pure borrow, nothing returns,
         # and the runtime walk ends exactly the references the container
