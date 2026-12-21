@@ -666,7 +666,11 @@ void ps_map_update(PsMap *dst, PsMap *src) {
 }
 
 PsSeq *ps_dict_values(PsMap *m) {
-    PsSeq *seq = ps_seq_new(m->val_size, m->len);
+    /* Str values are the counted members; shell values stay kind 0 because
+       the copy does not retain them (the shell-valued dicts are outside
+       the counting lane until the retention lands). */
+    int32_t vkind = m->val_size == (int64_t)sizeof(PsBuf) ? 1 : 0;
+    PsSeq *seq = ps_seq_new_k(m->val_size, m->len, vkind);
     for (int64_t i = 0; i < m->len; i++) {
         char *cell = (char *)ps_cell(seq, i);
         ps_map_val_at(m, i, cell);
