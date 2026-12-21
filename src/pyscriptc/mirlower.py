@@ -365,12 +365,16 @@ def supported_type(typ: Dict[str, Any]) -> bool:
 
 def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
     """The element types a sequence value may carry: int, float and str
-    at the leaves, and lists of those recursively (the ABI is one pointer
-    tag either way; the element semantics stay in HIR)."""
+    at the leaves, and the rc-first shell kinds recursively (the ABI is
+    one pointer tag either way; the element semantics stay in HIR). tuple
+    elements stay out: their records carry no rc word."""
     ekind: str = tacc(elem, "kind")
     if ekind in ("int", "float", "str", "bool"):
         return True
-    if ekind == "list":
+    if ekind in ("list", "dict", "set"):
+        # The shell element kinds ride the same rc-first object-member
+        # discipline the emitter keys on `_shell_elem_container`: tuple
+        # elements stay out because their records carry no rc word.
         return supported_type(elem)
     return False
 
@@ -884,6 +888,56 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
+        # The in-place mutations transfer nothing: the container is a
+        # pure borrow and the result is none. They enter the lane so the
+        # function's other shapes count; sorted(reverse=True) desugars
+        # through exactly this pair.
+        if symbol == "ps_seq_reverse":
+            if len(args) != 1:
+                return False
+        elif symbol.startswith("ps_seq_sort_"):
+            if len(args) != 2:
+                return False
+            desc: Dict[str, Any] = args[1]
+            if _type_kind(tacc(desc, "type")) != "int" or not supported_expr(desc):
+                return False
+        else:
+            return False
+        mut_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(mut_seq, "type")) and supported_expr(mut_seq)
+    if cmodule == "builtins" and mname == "sorted":
+        # `sorted(xs)` copies through the runtime sort: one argument, the
+        # result a fresh list of the input's type whose cells the runtime
+        # retains - an owning construction the same shape as the slice.
+        if symbol not in ("ps_sorted_i64", "ps_sorted_f64", "ps_sorted_buf"):
+            return False
+        if len(args) != 1 or not _is_supported_list(tacc(expr, "type")):
+            return False
+        sort_arg: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(sort_arg, "type")) and supported_expr(sort_arg)
+    if cmodule == "builtins" and mname == "slice":
+        # `xs[a:b:c]` is the runtime slice copy: six arguments (value,
+        # start, stop, has_start, has_stop, step), the bounds and step
+        # int-shaped and the value kind keyed by the symbol. The
+        # runtime retains every copied cell, so the result is an
+        # owning construction of exactly the input's type.
+        if len(args) != 6:
+            return False
+        if symbol == "ps_seq_slice":
+            if not _is_supported_list(tacc(expr, "type")):
+                return False
+            if tacc(tacc(args[0], "type"), "kind") != "list":
+                return False
+        else:
+            # The str/bytes spellings return through the `_buf_out` ABI,
+            # not a plain ptr, so they stay outside until the emission
+            # renders that shape.
+            return False
+        for bound in args[1:]:
+            if _type_kind(tacc(bound, "type")) != "int":
+                return False
+        return all(supported_expr(a) for a in args)
     if cmodule == "builtins" and mname == "list.insert" and symbol == "ps_seq_insert_obj":
         # Object-member mutations count inside the runtime composite; the
         # scalar and buf spellings stay outside the slice until their own
@@ -900,6 +954,19 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(idx_a)
             and supported_expr(val_a)
         )
+    if cmodule == "builtins" and mname == "list.pop" and symbol in ("ps_seq_pop_i64", "ps_seq_pop_f64"):
+        # The scalar spellings transfer no shell: the result is the popped
+        # scalar itself and the container is a pure borrow. The buf
+        # spelling's str result needs its own counting audit.
+        if len(args) not in (1, 2):
+            return False
+        pop_seq_s: Dict[str, Any] = args[0]
+        if not _is_supported_list(tacc(pop_seq_s, "type")) or not supported_expr(pop_seq_s):
+            return False
+        if len(args) == 2:
+            pop_idx_s: Dict[str, Any] = args[1]
+            return _type_kind(tacc(pop_idx_s, "type")) == "int" and supported_expr(pop_idx_s)
+        return True
     if cmodule == "builtins" and mname == "list.pop" and symbol == "ps_seq_pop_obj":
         if len(args) not in (1, 2):
             return False
@@ -985,6 +1052,12 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
+        return symbol
+    if cmodule == "builtins" and mname == "slice":
+        return symbol
+    if cmodule == "builtins" and mname == "sorted":
+        return symbol
+    if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol

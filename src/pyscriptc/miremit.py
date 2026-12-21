@@ -147,6 +147,35 @@ MIR_DEFAULT = True
 
 # The `icmp` predicate of each word comparison op, and the `fcmp` predicate
 # of each double comparison op. The keys line up with `mirlower`'s tables.
+# The runtime composites whose argument positions never keep the object
+# past the call: insert retains the value, pop transfers a member out, the
+# scans and sums are pure reads, and str.join borrows both the receiver
+# and the sequence it walks. Positions are the call_args indexes.
+_RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
+    "rt:ps_seq_insert_obj": (0,),
+    "rt:ps_seq_pop_obj": (0,),
+    "rt:ps_seq_pop_i64": (0,),
+    "rt:ps_seq_pop_f64": (0,),
+    "rt:ps_dict_keys": (0,),
+    "rt:ps_dict_values": (0,),
+    "rt:ps_seq_repeat": (0,),
+    "rt:ps_sum_i64": (0,),
+    "rt:ps_sum_f64": (0,),
+    "rt:ps_seq_has_i64": (0,),
+    "rt:ps_seq_has_f64": (0,),
+    "rt:ps_seq_has_buf": (0,),
+    "str.join": (0, 1),
+    "rt:ps_seq_slice": (0,),
+    "rt:ps_sorted_i64": (0,),
+    "rt:ps_sorted_f64": (0,),
+    "rt:ps_sorted_buf": (0,),
+    "rt:ps_seq_reverse": (0,),
+    "rt:ps_seq_sort_i64": (0,),
+    "rt:ps_seq_sort_f64": (0,),
+    "rt:ps_seq_sort_buf": (0,),
+}
+
+
 _ICMP_W = {
     MIR_CLTW: "slt",
     MIR_CLEW: "sle",
@@ -327,22 +356,11 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 if op == MIR_CALL:
                     callee = fn.callees.get(fn.arg1[i], "")
                     target = by_name.get(callee)
-                    rt_borrows = (
-                        "rt:ps_seq_insert_obj",
-                        "rt:ps_seq_pop_obj",
-                        "rt:ps_dict_keys",
-                        "rt:ps_dict_values",
-                        "rt:ps_seq_repeat",
-                        "rt:ps_sum_i64",
-                        "rt:ps_sum_f64",
-                        "rt:ps_seq_has_i64",
-                        "rt:ps_seq_has_f64",
-                        "rt:ps_seq_has_buf",
-                    )
+                    rt_borrows = _RT_BORROW_POSITIONS
                     for arg_position, arg in enumerate(fn.call_args.get(i, [])):
                         if arg < 0 or arg not in closure:
                             continue
-                        if callee in rt_borrows and arg_position == 0:
+                        if arg_position in rt_borrows.get(callee, ()):
                             # The container position of the borrowing runtime
                             # composites: the scan or mutation never keeps the
                             # container past the call, the same exemption the
@@ -722,6 +740,10 @@ class MirEmitter:
                     "rt:ps_seq_pop_obj",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_seq_slice",
+                    "rt:ps_sorted_i64",
+                    "rt:ps_sorted_f64",
+                    "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
                 ):
@@ -1111,6 +1133,10 @@ class MirEmitter:
                     "rt:ps_map_new_k",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_seq_slice",
+                    "rt:ps_sorted_i64",
+                    "rt:ps_sorted_f64",
+                    "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
                 ):
@@ -1160,7 +1186,17 @@ class MirEmitter:
                     aliases[owner].add(dst)
         accepted: set[int] = set()
         for owner in strseqs:
-            user_aliases = {vid for vid in aliases[owner] if vid != owner and vid not in hidden}
+            # The `_ps_` desugar temporaries (the dict.get expansion's
+            # `_ps_getd_N` and kin) are borrow aliases of exactly the same
+            # shape as the hidden iteration family: the compiler emits the
+            # copy for a read that ends inside the expression, the source
+            # lives on, and the temporary itself is already excluded from
+            # teardown ownership. Its presence cannot disqualify the owner.
+            user_aliases = {
+                vid
+                for vid in aliases[owner]
+                if vid != owner and vid not in hidden and not self.slot_name.get(vid, "").startswith("_ps_")
+            }
             if not user_aliases:
                 accepted.add(owner)
 
@@ -1281,32 +1317,24 @@ class MirEmitter:
                 pass
             else:
                 operands.extend((fn.arg1[i], fn.arg2[i]))
-            borrowed_container: int = -1
-            if op == MIR_CALL and fn.callees.get(fn.arg1[i]) in (
-                "rt:ps_seq_insert_obj",
-                "rt:ps_seq_pop_obj",
-                "rt:ps_dict_keys",
-                "rt:ps_dict_values",
-                "rt:ps_seq_repeat",
-                "rt:ps_sum_i64",
-                "rt:ps_sum_f64",
-                "rt:ps_seq_has_i64",
-                "rt:ps_seq_has_f64",
-                "rt:ps_seq_has_buf",
-            ):
+            borrowed_containers: set[int] = set()
+            if op == MIR_CALL:
                 # The mutation composites borrow their container argument:
                 # insert retains the value, pop transfers a member out, and
                 # neither keeps the sequence itself past the call. The
-                # membership scans are pure reads of the same shape.
+                # membership scans are pure reads of the same shape, and
+                # str.join borrows both the receiver and the sequence.
+                borrow_positions = _RT_BORROW_POSITIONS.get(fn.callees.get(fn.arg1[i], ""), ())
                 call0 = fn.call_args.get(i, [])
-                if call0:
-                    borrowed_container = call0[0]
+                for pos in borrow_positions:
+                    if pos < len(call0):
+                        borrowed_containers.add(call0[pos])
             for arg in fn.call_args.get(i, []):
                 operands.append(arg)
             for operand in operands:
                 if operand < 0:
                     continue
-                if operand == borrowed_container:
+                if operand in borrowed_containers:
                     continue
                 owners = classes(operand) & accepted
                 if not owners:
