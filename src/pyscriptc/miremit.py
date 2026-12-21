@@ -216,19 +216,31 @@ def _param_reg(name: str) -> str:
     return _safe("pv_" + name)
 
 
-def _param_borrow_summary(module: MirModule) -> Dict[str, set[int]]:
-    """The callee parameter positions whose uses are borrow-only.
+def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) -> Dict[str, set[int]]:
+    """The callee parameter positions whose uses are borrow-or-retained.
 
     The interprocedural kernel of the escaping-container discipline: a
-    call argument in a borrow-only position never outlives the call, so
-    passing a counted owner there cannot move its ownership - the escape
-    stays benign and the owner's scope-exit release is sound. The kernel
-    is deliberately the simple sound core: container-position borrows and
-    plain reads qualify, anything else (stores, returns, passing the value
-    on, unknown ops) escapes. Pass-through chains and param returns are
-    later widenings documented on the stage-3 frontier, and the fixpoint
-    they need is unnecessary while both stay disqualifying.
+    call argument in a qualifying position never moves ownership away
+    from the caller unbalanced, so passing a counted owner there keeps
+    the owner's scope-exit release sound. The qualifying uses:
+
+    - container-position borrows and plain reads: the value never
+      outlives the call.
+    - value-position stores into sequences and maps (MIR_SEQPUSH,
+      MIR_SEQSET, MIR_MAP_PUT): retain-at-store always fires, so the
+      object lives on inside the storing container with its own count,
+      independent of the caller's reference.
+    - returns from shell-returning functions (the names in shell_fns):
+      the return handoff increfs, so the caller of that callee receives
+      a count of its own.
+
+    Attribute stores, key positions, passing the value into further
+    calls, and every unknown op stay disqualifying: attribute stores are
+    not proven retaining, and pass-through chains need the transitive
+    fixpoint the stage-3 frontier documents.
     """
+    if shell_fns is None:
+        shell_fns = set()
     out: Dict[str, set[int]] = {}
     for fn in module.functions:
         copy_dst_src: Dict[int, int] = {}
@@ -286,6 +298,18 @@ def _param_borrow_summary(module: MirModule) -> Dict[str, set[int]]:
                     seq_container = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
+                        continue
+                    if op == MIR_SEQPUSH and operand == fn.arg2[i]:
+                        # Value-position store: retain-at-store always
+                        # fires, so the object keeps a count of its own
+                        # inside the container past the callee's exit.
+                        continue
+                    if (op == MIR_SEQSET or op == MIR_MAP_PUT) and len(fn.arg3) > i and operand == fn.arg3[i]:
+                        continue
+                    if op == MIR_RET and operand == fn.arg1[i] and fn.name in shell_fns:
+                        # The return handoff of a shell-returning
+                        # function increfs the object, so the caller of
+                        # this callee receives a count of its own.
                         continue
                     escaped = True
                     break
@@ -439,7 +463,15 @@ class MirEmitter:
         header, the entry point and the trailing shims the direct path
         produces stay untouched.
         """
-        self._param_borrows = _param_borrow_summary(mir_module)
+        shell_fns: set[str] = set()
+        for mir_fn in mir_module.functions:
+            ir_fn = self._ir_fn_or_none(mir_fn.name)
+            if ir_fn is None:
+                continue
+            ret: Dict[str, Any] = tacc(ir_fn, "returnType")
+            if tacc(ret, "kind") in ("list", "dict"):
+                shell_fns.add(mir_fn.name)
+        self._param_borrows = _param_borrow_summary(mir_module, shell_fns)
         lines = direct.split("\n")
         out: list[str] = []
         i = 0
