@@ -1003,6 +1003,17 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(ext_seq)
             and supported_expr(ext_oth)
         )
+    if cmodule == "builtins" and mname == "dict.delitem":
+        # The owning deletion releases the key and value references
+        # inside the runtime; the caller's own key reference ends with
+        # the call, which the emission's ps_map_del arm already renders.
+        if symbol != "ps_map_del_owning" or len(args) != 2:
+            return False
+        del_map: Dict[str, Any] = args[0]
+        del_key: Dict[str, Any] = args[1]
+        if _type_kind(tacc(del_map, "type")) != "dict":
+            return False
+        return supported_expr(del_map) and supported_expr(del_key)
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         # The in-place mutations transfer nothing: the container is a
         # pure borrow and the result is none. They enter the lane so the
@@ -1173,6 +1184,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "sorted":
         return symbol
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
+        return symbol
+    if cmodule == "builtins" and mname == "dict.delitem":
         return symbol
     if cmodule == "builtins" and mname in (
         "min",
