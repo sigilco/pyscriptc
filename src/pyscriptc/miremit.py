@@ -3227,6 +3227,16 @@ class MirEmitter:
         self.line(f"{cmp} = call i32 @ps_str_cmp(i64 {left_len}, ptr {left_ptr}, i64 {right_len}, ptr {right_ptr})")
         pred = helper.rsplit("_", 1)[1]
         self.line(f"{reg} = icmp {pred} i32 {cmp}, 0")
+        # The consumption rule of the rc-word discipline, the same one
+        # the concat helper documents: the compare borrows both operands,
+        # so the references the evaluation owned end when the result
+        # exists. Without the pair a mapget-or-read feeding the compare
+        # leaks one str reference per evaluation.
+        self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+        for operand in (left, right):
+            optr = self.tmp_reg()
+            self.line(f"{optr} = extractvalue %ps.str {operand}, 1")
+            self.line(f"call void @ps_rt_str_release(ptr {optr})")
         tset(self.reg, dst, reg)
 
     def _emit_str_contains(self, fn: MirFunction, dst: int, a1: int, a2: int, negated: bool) -> None:
