@@ -913,15 +913,17 @@ class MirEmitter:
             # the live rows and ending the container's reference of each
             # member. tuple values are excluded - no rc word.
             return "map_objects"
-        if tacc(val, "kind") in ("int", "float", "bool"):
-            # Scalar values carry no memory, but str keys are
-            # container-owned for every value kind: the owning put
-            # retains them at the store, and without the teardown walk
-            # each row's key leaks with the shell. The runtime releases
-            # exactly the keys (the value-kind guard keeps scalar cells
-            # untouched).
+        if tacc(val, "kind") in ("int", "float", "bool", "str", "bytes"):
+            # Scalar values carry no memory, and str values carry exactly
+            # the backing the owning put retains at the store - both walk
+            # clean through the value-kind guard. Str keys are
+            # container-owned for every value kind, so the teardown walk
+            # ends each row's key (and backing str value) reference
+            # instead of leaking them with the shell.
             key = tacc(typ, "key")
             if key is not None and tacc(key, "kind") in ("str", "bytes"):
+                return "map_objects"
+            if tacc(val, "kind") in ("str", "bytes"):
                 return "map_objects"
         return ""
 
