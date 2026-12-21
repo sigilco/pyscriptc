@@ -2568,18 +2568,27 @@ class _FnLowerer:
         key_t: Dict[str, Any] = tacc(typ, "key")
         val_t: Dict[str, Any] = tacc(typ, "value")
         key_kind: int = 1 if _type_kind(key_t) == "int" else 2
-        reg: int = self._map_new(key_kind, _elem_size(key_t), _elem_size(val_t), len(keys))
+        val_kind: int = 0
+        vkind: str = _type_kind(val_t)
+        if vkind == "str" or vkind == "bytes":
+            val_kind = 1
+        elif vkind == "list" or vkind == "dict" or vkind == "set":
+            # tuple values stay kind 0: their records carry no rc word,
+            # and the teardown walk must never touch them.
+            val_kind = 2
+        reg: int = self._map_new(key_kind, _elem_size(key_t), _elem_size(val_t), len(keys), val_kind)
         for index in range(len(keys)):
             self.builder.emit(MIR_MAP_PUT, -1, reg, keys[index], vals[index])
         return reg
 
-    def _map_new(self, key_kind: int, key_size: int, val_size: int, count: int) -> int:
-        callee = self.builder.add_callee("rt:ps_map_new")
+    def _map_new(self, key_kind: int, key_size: int, val_size: int, count: int, val_kind: int = 0) -> int:
+        callee = self.builder.add_callee("rt:ps_map_new_k")
         args = [
             self.builder.const_w(key_kind),
             self.builder.const_w(key_size),
             self.builder.const_w(val_size),
             self.builder.const_w(count),
+            self.builder.const_w(val_kind),
         ]
         return self.builder.emit_call(callee, args, MIR_P)
 

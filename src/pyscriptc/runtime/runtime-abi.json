@@ -509,6 +509,74 @@
       },
       "notes": "removes one str/bytes element and ends the container-owned reference of the dropped cell; the sequence itself remains owned by the caller"
     },
+    "ps_map_release_objects": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the shell-valued-dict teardown (stage 3): walks the live rows ending the container reference of each shell member and of each owned str key backing, then frees the arrays and the shell; the entry point is a static emission choice and the val-size guard keeps a mistagged call leak-safe"
+    },
+    "ps_map_release_objects_rebind": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "consumed"
+        },
+        "next": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the rebind twin of ps_map_release_objects: releases the old binding only when the rebind actually changes the object identity"
+    },
+    "ps_map_put_owning_obj": {
+      "params": {
+        "map": {
+          "type": "PsMap*",
+          "ownership": "borrowed"
+        },
+        "key": {
+          "type": "void*",
+          "ownership": "consumed"
+        },
+        "val": {
+          "type": "void*",
+          "ownership": "consumed"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "the object-valued owning put: like ps_map_put_owning plus the overwrite path ends the container reference of the replaced shell through ps_obj_release - the replacement-release half of the removal discipline"
+    },
+    "ps_seq_del_obj": {
+      "params": {
+        "seq": {
+          "type": "PsSeq*",
+          "ownership": "borrowed"
+        },
+        "index": {
+          "type": "int",
+          "ownership": "plain"
+        }
+      },
+      "return": {
+        "type": "void",
+        "ownership": "none"
+      },
+      "notes": "removes one object-shell element (list/dict/set member) and ends the container-owned reference of the dropped shell through ps_obj_release and ends the container-owned reference of the dropped cell; the sequence itself remains owned by the caller"
+    },
     "ps_seq_remove_buf": {
       "params": {
         "seq": {

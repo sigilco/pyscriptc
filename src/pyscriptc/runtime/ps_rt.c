@@ -1543,6 +1543,10 @@ void ps_obj_release(void *obj) {
         ps_seq_release_objects((PsSeq *)obj);
         return;
     }
+    if (layout == PS_LAYOUT_DICT) {
+        ps_map_release_objects((PsMap *)obj);
+        return;
+    }
 }
 
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {
@@ -1891,13 +1895,17 @@ static void ps_index_build(PsMap *m) {
     }
 }
 
-PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap) {
+PsMap *ps_map_new_k(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap, int32_t val_kind) {
     if (cap < 0 || key_size <= 0 || val_size <= 0) {
         ps_raise_code(PS_OVERFLOW);
     }
-    PsMap *m = ps_arena((int64_t)sizeof(PsMap));
+    /* ps_alloc, not the arena: the teardown discipline frees map shells
+       individually, and the bump-allocated arena memory is never freed
+       per object. */
+    PsMap *m = ps_alloc((int64_t)sizeof(PsMap));
     m->rc = ps_rc_new(PS_LAYOUT_DICT);
     m->key_kind = key_kind;
+    m->val_kind = val_kind;
     m->key_size = key_size;
     m->val_size = val_size;
     m->cap = cap;
@@ -1915,6 +1923,11 @@ PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t 
         ps_index_build(m);
     }
     return m;
+}
+
+/* The untagged legacy entry point: kind 0, the leak-safe default. */
+PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap) {
+    return ps_map_new_k(key_kind, key_size, val_size, cap, 0);
 }
 
 int64_t ps_map_len(PsMap *m) { return m->len; }
@@ -2003,8 +2016,12 @@ static void ps_map_put_impl(PsMap *m, void *key, void *val, int owning) {
             int64_t i = cell - 1;
             if (m->hashes[i] == h && ps_key_eq(m, (char *)m->keys + (size_t)i * (size_t)m->key_size, key)) {
                 char *old_val = NULL;
-                if (owning && m->val_size == (int64_t)sizeof(PsBuf)) {
+                void *old_obj = NULL;
+                if (owning == 1 && m->val_size == (int64_t)sizeof(PsBuf)) {
                     old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size))->data;
+                }
+                if (owning == 2 && m->val_size == (int64_t)sizeof(void *)) {
+                    old_obj = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
                 }
                 memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
                 if (owning) {
@@ -2014,6 +2031,9 @@ static void ps_map_put_impl(PsMap *m, void *key, void *val, int owning) {
                         ps_rt_str_release((char *)((PsBuf *)key)->data);
                     }
                     ps_rt_str_release(old_val);
+                    if (old_obj != NULL) {
+                        ps_obj_release(old_obj);
+                    }
                 }
                 return;
             }
@@ -2058,6 +2078,71 @@ void ps_map_put(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 0
    old value reference ends, and the speculative incoming key reference ends
    because the first equal key stays in the map. */
 void ps_map_put_owning(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 1); }
+/* The object-valued twin: the overwrite path ends the container reference
+   of the replaced shell, where the str twin releases the backing. */
+void ps_map_put_owning_obj(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 2); }
+
+/* The map twin of ps_seq_release_objects: the teardown a proven
+   nonescaping dict with shell values gets at scope exit. The entry point
+   is a static emission choice - vals must be pointer-sized shells, and
+   the guard below keeps a mistagged call leak-safe instead of corrupt.
+   Str keys are container-owned since the owning put retains them, so the
+   walk ends that reference per live row; int keys carry no memory and
+   tuple keys stay out of the counting discipline entirely (their records
+   have no rc word). */
+void ps_map_release_objects(PsMap *m) {
+    if (m == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(m->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&m->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(m->rc);
+        if (count > 1) {
+            m->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead map\n", 20);
+            abort();
+        }
+    }
+    if (m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+        for (int64_t i = 0; i < m->rows; i++) {
+            if (m->hashes[i] == PS_DEAD_HASH) {
+                continue;
+            }
+            void *val = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
+            ps_obj_release(val);
+            if (m->key_kind != 1 && m->key_kind != 4) {
+                PsBuf *key = (PsBuf *)((char *)m->keys + (size_t)i * (size_t)m->key_size);
+                char *data = (char *)key->data;
+                key->data = NULL;
+                ps_rt_str_release(data);
+            }
+        }
+    }
+    free(m->slots);
+    free(m->hashes);
+    free(m->order);
+    free(m->orderpos);
+    free(m->keys);
+    free(m->vals);
+    ps_disown(m);
+    ps_free(m);
+}
+
+void ps_map_release_objects_rebind(PsMap *m, PsMap *next) {
+    if (m != next) {
+        ps_map_release_objects(m);
+    }
+}
 
 void ps_map_get(PsMap *m, void *key, void *out) {
     int64_t at = ps_map_find(m, key);
@@ -2154,9 +2239,16 @@ void ps_map_del_owning(PsMap *m, void *key) {
     if (m->val_size == (int64_t)sizeof(PsBuf)) {
         old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)at * (size_t)m->val_size))->data;
     }
+    void *old_obj = NULL;
+    if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+        old_obj = *(void **)((char *)m->vals + (size_t)at * (size_t)m->val_size);
+    }
     (void)ps_map_delete(m, key);
     ps_rt_str_release(old_key);
     ps_rt_str_release(old_val);
+    if (old_obj != NULL) {
+        ps_obj_release(old_obj);
+    }
 }
 
 /* Drop every key: the probe table is emptied and the dense rows are
@@ -2171,6 +2263,12 @@ void ps_map_reset(PsMap *m) {
         }
         if (m->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_release((char *)((PsBuf *)((char *)m->vals + (size_t)r * (size_t)m->val_size))->data);
+        }
+        if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+            void *member = *(void **)((char *)m->vals + (size_t)r * (size_t)m->val_size);
+            if (member != NULL) {
+                ps_obj_release(member);
+            }
         }
     }
     if (m->slot_count > 0) {

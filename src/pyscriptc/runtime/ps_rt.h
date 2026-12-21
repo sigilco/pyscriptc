@@ -259,6 +259,10 @@ typedef struct PsMap {
     int64_t len; /* live keys */
     int64_t cap; /* dense rows the keys and vals arrays hold */
     int32_t key_kind;
+    int32_t val_kind; /* 0 no-walk, 1 buf cells, 2 object shells - the teardown
+                         walk key, set at construction from the static val type;
+                         untagged legacy construction leaves 0, the leak-safe
+                         default. */
     int64_t key_size;
     int64_t val_size;
     void *keys;
@@ -551,6 +555,7 @@ int32_t ps_seq_has_f64(PsSeq *s, double needle);
 int32_t ps_seq_has_buf(PsSeq *s, int64_t n, char *p);
 
 PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap);
+PsMap *ps_map_new_k(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap, int32_t val_kind);
 void ps_map_put(PsMap *m, void *key, void *val);
 void ps_map_put_owning(PsMap *m, void *key, void *val);
 int32_t ps_map_has(PsMap *m, void *key);
@@ -764,6 +769,10 @@ double ps_seq_pop_f64(PsSeq *s, int64_t i);
 void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out);
 void ps_seq_del(PsSeq *s, int64_t i);
 void ps_seq_del_str(PsSeq *s, int64_t i);
+void ps_seq_del_obj(PsSeq *s, int64_t i);
+void ps_map_put_owning_obj(PsMap *m, void *key, void *val);
+void ps_map_release_objects(PsMap *m);
+void ps_map_release_objects_rebind(PsMap *m, PsMap *next);
 void ps_seq_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, PsSeq *items);
 void ps_seq_fill_splice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, int64_t has_stop, void *cell, int64_t count);
 int64_t ps_stdout_write(int64_t n, const char *s);

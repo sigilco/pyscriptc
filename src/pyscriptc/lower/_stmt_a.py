@@ -627,7 +627,7 @@ class StmtAMixin:
                     dtype = tacc(container, "type")
                     counted = _type_kind(tacc(dtype, "key")) in {"str", "bytes"} or _type_kind(
                         tacc(dtype, "value")
-                    ) in {"str", "bytes"}
+                    ) in {"str", "bytes", "list", "dict", "set"}
                     call = self._abi_call(
                         "builtins",
                         "dict.delitem",
@@ -643,7 +643,13 @@ class StmtAMixin:
                     if _node_type_kind(index) != "int":
                         self.fail(stmt, "PS1003", "a list index is int")
                     elem = tacc(tacc(container, "type"), "elem")
-                    symbol = "ps_seq_del_str" if _type_kind(elem) in {"str", "bytes"} else "ps_seq_del"
+                    ekind = _type_kind(elem)
+                    if ekind in {"str", "bytes"}:
+                        symbol = "ps_seq_del_str"
+                    elif ekind in {"list", "dict", "set"}:
+                        symbol = "ps_seq_del_obj"
+                    else:
+                        symbol = "ps_seq_del"
                     call = self._abi_call(
                         "builtins",
                         "list.delitem",

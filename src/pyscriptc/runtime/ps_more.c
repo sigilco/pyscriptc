@@ -646,7 +646,20 @@ void ps_map_update(PsMap *dst, PsMap *src) {
         if (src->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_retain((char *)((PsBuf *)val)->data);
         }
-        ps_map_put_owning(dst, key, val);
+        if (src->val_kind == 2 && src->val_size == (int64_t)sizeof(void *)) {
+            /* Composite-operation counting: the emission discipline cannot
+               see inside a bulk update, so the helper itself retains each
+               incoming shell (the destination's own reference) and routes
+               through the owning-object put, which ends any replaced
+               member's container reference. */
+            void *shell = *(void **)val;
+            if (shell != NULL) {
+                ps_obj_retain(shell);
+            }
+            ps_map_put_owning_obj(dst, key, val);
+        } else {
+            ps_map_put_owning(dst, key, val);
+        }
     }
     free(key);
     free(val);
@@ -2329,4 +2342,13 @@ void ps_seq_del_str(PsSeq *s, int64_t i) {
     char *old = (char *)((PsBuf *)ps_cell(s, i))->data;
     ps_seq_drop(s, i);
     ps_rt_str_release(old);
+}
+
+/* The object-member twin ends the container-owned reference of the
+   dropped shell. pop stays a transfer for objects too. */
+void ps_seq_del_obj(PsSeq *s, int64_t i) {
+    i = ps_pop_index(s, i);
+    void *old = *(void **)ps_cell(s, i);
+    ps_seq_drop(s, i);
+    ps_obj_release(old);
 }
