@@ -951,6 +951,26 @@
       "status": "divergent"
     },
     {
+      "id": "D130",
+      "seam": "a drained list iterator revives when the list grows; CPython's exhaustion drops the iterator's reference to the list, so the appended rows stay invisible to it",
+      "listed": true,
+      "docs": "docs/reference/divergences.md#130",
+      "probe": "probes/divergences/d130_list_iterator_sinkstate.py",
+      "cpython": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "[0, 1, 2, 3, 4]\n[]\n",
+        "stderr": ""
+      },
+      "pyscriptc": {
+        "stage": "run",
+        "exit": 0,
+        "stdout": "[0, 1, 2, 3, 4]\n[5, 6, 7, 8, 9]\n",
+        "stderr": ""
+      },
+      "status": "divergent"
+    },
+    {
       "id": "D45",
       "seam": "shapes refused after the mechanical-delta pass, each as its own PS code",
       "listed": true,

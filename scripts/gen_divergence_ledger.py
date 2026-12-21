@@ -474,6 +474,13 @@ ROWS: list[dict[str, Any]] = [
         docs=f"{DOC}#129",
     ),
     _row(
+        "D130",
+        "a drained list iterator revives when the list grows; CPython's exhaustion "
+        "drops the iterator's reference to the list, so the appended rows stay invisible to it",
+        "d130_list_iterator_sinkstate.py",
+        docs=f"{DOC}#130",
+    ),
+    _row(
         "D45",
         "shapes refused after the mechanical-delta pass, each as its own PS code",
         "d45_set_dict.py",
