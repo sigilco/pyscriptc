@@ -926,6 +926,19 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(idx_a)
             and supported_expr(val_a)
         )
+    if cmodule == "builtins" and mname == "list.pop" and symbol in ("ps_seq_pop_i64", "ps_seq_pop_f64"):
+        # The scalar spellings transfer no shell: the result is the popped
+        # scalar itself and the container is a pure borrow. The buf
+        # spelling's str result needs its own counting audit.
+        if len(args) not in (1, 2):
+            return False
+        pop_seq_s: Dict[str, Any] = args[0]
+        if not _is_supported_list(tacc(pop_seq_s, "type")) or not supported_expr(pop_seq_s):
+            return False
+        if len(args) == 2:
+            pop_idx_s: Dict[str, Any] = args[1]
+            return _type_kind(tacc(pop_idx_s, "type")) == "int" and supported_expr(pop_idx_s)
+        return True
     if cmodule == "builtins" and mname == "list.pop" and symbol == "ps_seq_pop_obj":
         if len(args) not in (1, 2):
             return False

@@ -154,6 +154,8 @@ MIR_DEFAULT = True
 _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_obj": (0,),
     "rt:ps_seq_pop_obj": (0,),
+    "rt:ps_seq_pop_i64": (0,),
+    "rt:ps_seq_pop_f64": (0,),
     "rt:ps_dict_keys": (0,),
     "rt:ps_dict_values": (0,),
     "rt:ps_seq_repeat": (0,),
