@@ -2015,20 +2015,17 @@ class MirEmitter:
         (`br_args_true`/`br_args_false`) are genuine value reads living
         outside the operand slots, so they are folded in.
         """
-        skip_a1 = (MIR_JMP,)
-        skip_a2 = (MIR_BR, MIR_CALL, MIR_COPY, MIR_RET)
-        skip_a3 = (MIR_SEQGET,)
         used: set[int] = set()
         for j in range(len(fn.ops)):
             op = fn.ops[j]
             a1 = fn.arg1[j]
             a2 = fn.arg2[j]
             a3 = fn.arg3[j] if j < len(fn.arg3) else -1
-            if a1 >= 0 and op not in skip_a1:
+            if a1 >= 0 and op != MIR_JMP:
                 used.add(a1)
-            if a2 >= 0 and op not in skip_a2:
+            if a2 >= 0 and op != MIR_BR and op != MIR_CALL and op != MIR_COPY and op != MIR_RET:
                 used.add(a2)
-            if a3 >= 0 and op not in skip_a3:
+            if a3 >= 0 and op != MIR_SEQGET:
                 used.add(a3)
             for arg in fn.call_args.get(j, []):
                 if arg >= 0:
