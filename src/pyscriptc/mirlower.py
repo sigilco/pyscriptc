@@ -849,6 +849,32 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "list.insert" and symbol == "ps_seq_insert_obj":
+        # Object-member mutations count inside the runtime composite; the
+        # scalar and buf spellings stay outside the slice until their own
+        # counting audit lands.
+        if len(args) != 3:
+            return False
+        seq_a: Dict[str, Any] = args[0]
+        idx_a: Dict[str, Any] = args[1]
+        val_a: Dict[str, Any] = args[2]
+        return (
+            _is_supported_list(tacc(seq_a, "type"))
+            and _type_kind(tacc(idx_a, "type")) == "int"
+            and supported_expr(seq_a)
+            and supported_expr(idx_a)
+            and supported_expr(val_a)
+        )
+    if cmodule == "builtins" and mname == "list.pop" and symbol == "ps_seq_pop_obj":
+        if len(args) not in (1, 2):
+            return False
+        pop_seq: Dict[str, Any] = args[0]
+        if not _is_supported_list(tacc(pop_seq, "type")) or not supported_expr(pop_seq):
+            return False
+        if len(args) == 2:
+            pop_idx: Dict[str, Any] = args[1]
+            return _type_kind(tacc(pop_idx, "type")) == "int" and supported_expr(pop_idx)
+        return True
     if cmodule == "builtins" and mname == "int" and _type_kind(tacc(expr, "type")) == "int":
         if symbol == "ps_int_from_bytes" and len(args) == 1:
             text_arg: Dict[str, Any] = args[0]
@@ -922,6 +948,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "int":
         return symbol
     if cmodule == "builtins" and mname == "dict.keys":
+        return symbol
+    if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol

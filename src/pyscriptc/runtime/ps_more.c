@@ -2334,6 +2334,25 @@ void ps_seq_pop_buf(PsSeq *s, int64_t i, PsBuf *out) {
 /* `del xs[i]` drops one slot with the same index wrap and IndexError as pop. */
 void ps_seq_del(PsSeq *s, int64_t i) { ps_seq_drop(s, ps_pop_index(s, i)); }
 
+/* Object-member variants count inside the composite: the emission store
+   discipline cannot see through a mutation-method call, the same shape as
+   ps_seq_insert_buf's str retain. insert gains the container's reference,
+   remove ends it, pop transfers it to the caller untouched. */
+void ps_seq_insert_obj(PsSeq *s, int64_t i, void *shell) {
+    if (shell != NULL) {
+        ps_obj_retain(shell);
+    }
+    ps_seq_insert(s, i, &shell);
+}
+
+
+void *ps_seq_pop_obj(PsSeq *s, int64_t i) {
+    i = ps_pop_index(s, i);
+    void *v = *(void **)ps_cell(s, i);
+    ps_seq_drop(s, i);
+    return v;
+}
+
 /* The str/bytes twin ends the container-owned reference of the dropped
    element. pop stays a transfer instead: its out cell takes that reference
    to the caller. */

@@ -949,10 +949,20 @@ class MirEmitter:
                 pass
             else:
                 operands.extend((fn.arg1[i], fn.arg2[i]))
+            borrowed_container: int = -1
+            if op == MIR_CALL and fn.callees.get(fn.arg1[i]) in ("rt:ps_seq_insert_obj", "rt:ps_seq_pop_obj"):
+                # The mutation composites borrow their container argument:
+                # insert retains the value, pop transfers a member out, and
+                # neither keeps the sequence itself past the call.
+                call0 = fn.call_args.get(i, [])
+                if call0:
+                    borrowed_container = call0[0]
             for arg in fn.call_args.get(i, []):
                 operands.append(arg)
             for operand in operands:
                 if operand < 0:
+                    continue
+                if operand == borrowed_container:
                     continue
                 owners = classes(operand) & accepted
                 if not owners:
@@ -2062,6 +2072,11 @@ class MirEmitter:
         for position in range(len(args_i)):
             if tags[position] == MIR_S:
                 self._release_str_value(values[position])
+            elif tags[position] == MIR_P and args_i[position] in self._obj_consumable:
+                # An object construction temporary passed to a runtime call
+                # dies with the call - the callee's borrow ends there, and a
+                # retaining callee (ps_seq_insert_obj) counted its own store.
+                self._release_obj_value(values[position])
 
     def _emit_map_get(self, fn: MirFunction, dst: int, a1: int, a2: int, a3: int) -> None:
         """`MIR_MAP_GET`: the direct `emit_subscript` dict arm.
