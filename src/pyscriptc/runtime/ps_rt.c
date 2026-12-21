@@ -1487,6 +1487,7 @@ void ps_seq_release_objects(PsSeq *s) {
         uint32_t count = ps_rc_count(s->rc);
         if (count > 1) {
             s->rc -= 1;
+            ps_cyc_buffer(s);
             return;
         }
         if (count == 0) {
@@ -1494,6 +1495,10 @@ void ps_seq_release_objects(PsSeq *s) {
             abort();
         }
     }
+    /* the candidate entry goes before member releases: one of them can
+       cascade into a collection pass, and a walk that met this shell
+       half-torn-down would read freed edges */
+    ps_cyc_unbuffer(s);
     char *base = (char *)s->data;
     if (base != NULL) {
         if (s->cell_kind == 1 && s->elem == (int64_t)sizeof(PsBuf)) {
@@ -1861,7 +1866,6 @@ static int64_t ps_key_hash(PsMap *m, const void *key) {
     return (int64_t)ps_mix64(h);
 }
 
-#define PS_DEAD_HASH ((int64_t)INT64_MIN)
 
 /* The probe table is a power of two with two slots per dense row, so the
    load never passes one half and a probe always ends on an empty slot. */
@@ -2111,6 +2115,7 @@ void ps_map_release_objects(PsMap *m) {
         uint32_t count = ps_rc_count(m->rc);
         if (count > 1) {
             m->rc -= 1;
+            ps_cyc_buffer(m);
             return;
         }
         if (count == 0) {
@@ -2118,6 +2123,7 @@ void ps_map_release_objects(PsMap *m) {
             abort();
         }
     }
+    ps_cyc_unbuffer(m);
     if (m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
         for (int64_t i = 0; i < m->rows; i++) {
             if (m->hashes[i] == PS_DEAD_HASH) {
