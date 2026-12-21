@@ -2890,6 +2890,57 @@ int32_t ps_str_eq(int64_t an, char *ap, int64_t bn, char *bp) {
     return ps_buf_eq(a, b);
 }
 
+int64_t ps_cmp_int_float(int64_t a, double f, int32_t op) {
+    /* An int against a float, compared exactly the way CPython does - the
+       direct emitter's `_emit_int_float_compare` as a runtime helper so
+       the MIR lane answers the same bits. Widening the int side rounds
+       past 2**53, so `2**53 + 1 == 2.0**53` would answer True through a
+       plain sitofp/fcmp pair. When g != f the rounding is monotone, so
+       the ordering of a and f is the ordering of g and f (an equality is
+       False). When g == f the two values are within one rounding step:
+       the float is then integral, and an int64 compare against the
+       truncation decides it. A float at or past 2**63 sits above every
+       int64. NaN compares unordered, so `!=` is the only True.
+       op: 0 is <, 1 is <=, 2 is >, 3 is >=, 4 is ==, 5 is != */
+    double g = (double)a;
+    int ne = f != g;
+    int ne_out;
+    if (op == 0 || op == 1) {
+        ne_out = g < f;
+    } else if (op == 2 || op == 3) {
+        ne_out = g > f;
+    } else {
+        ne_out = op == 5;
+    }
+    int inr = f >= -9223372036854775808.0 && f < 9223372036854775808.0;
+    double safe = inr ? f : 0.0;
+    int64_t truncated = (int64_t)safe;
+    int tie;
+    switch (op) {
+        case 0:
+            tie = a < truncated;
+            break;
+        case 1:
+            tie = a <= truncated;
+            break;
+        case 2:
+            tie = a > truncated;
+            break;
+        case 3:
+            tie = a >= truncated;
+            break;
+        case 4:
+            tie = a == truncated;
+            break;
+        default:
+            tie = a != truncated;
+            break;
+    }
+    int above = op == 0 || op == 1 || op == 5;
+    int tie_out = inr ? tie : above;
+    return ne ? ne_out : tie_out;
+}
+
 int32_t ps_str_cmp(int64_t an, char *ap, int64_t bn, char *bp) {
     /* Code-point ordering is byte ordering: UTF-8 preserves code-point
        order, so a memcmp with a length tiebreak is CPython's `<`. */

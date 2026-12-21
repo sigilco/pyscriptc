@@ -1213,6 +1213,23 @@ class MirEmitter:
                 if helper.startswith("str_cmp_"):
                     self._emit_str_cmp(fn, dst, a1, a2, helper)
                     return
+                if helper.startswith("ifcmp_"):
+                    # The exact int/float compare: the helper name carries
+                    # the predicate, the operands are the int and the float
+                    # normalized int-first, and the runtime helper reads
+                    # the operator as the small enum the direct path's
+                    # `_emit_int_float_compare` documents.
+                    ops = {"lt": 0, "le": 1, "gt": 2, "ge": 3, "eq": 4, "ne": 5}
+                    opcode = ops[helper.rsplit("_", 1)[1]]
+                    av = self.operand(fn, a1)
+                    fv = self.operand(fn, a2)
+                    reg = self.tmp_reg()
+                    self._abi_decl("ps_cmp_int_float", "i64", ["i64", "double", "i32"])
+                    self.line(f"{reg} = call i64 @ps_cmp_int_float(i64 {av}, double {fv}, i32 {opcode})")
+                    bit = self.tmp_reg()
+                    self.line(f"{bit} = icmp ne i64 {reg}, 0")
+                    tset(self.reg, dst, bit)
+                    return
                 if helper == "str_contains" or helper == "str_ncontains":
                     self._emit_str_contains(fn, dst, a1, a2, helper == "str_ncontains")
                     return
