@@ -167,7 +167,9 @@ def zlib_link_flags(text: str, target: str | None = None) -> list[str]:
     and the deflate method of a zip member through zlib, the `r:bz2` tar
     mode and the bzip2 zip member through libbz2, and the `r:xz` tar mode
     through liblzma, so a program that reaches one of the archive symbols
-    links the three. A program that never touches an archive carries none
+    links zlib itself, with libbz2 and liblzma joining at the call site
+    behind the header probe (a host without their dev packages still
+    compiles, the modes raising at run time there). A program that never touches an archive carries none
     of them, the way an http-only program carries no libcurl. The wasm and
     Windows targets never link them: their toolchains ship none, and the
     compressed modes raise at run time there. The libbz2/liblzma adoption
@@ -179,7 +181,48 @@ def zlib_link_flags(text: str, target: str | None = None) -> list[str]:
         return []
     if not _archive_reachable(text):
         return []
-    return ["-lz", "-lbz2", "-llzma"]
+    return ["-lz"]
+
+
+_HEADER_PROBE_CACHE: dict[tuple[str, str, str], bool] = {}
+
+
+def cc_has_header(cc: str, header: str, target: str | None) -> bool:
+    """Whether the driver's cc compiles a unit that includes `header`.
+
+    The compression libraries of the archive runtime are a build-host
+    capability, not a given: libbz2 and liblzma ship with fewer base
+    images than zlib, and a zig cross sysroot carries neither. A host
+    without the headers still compiles every program - the compressed
+    modes degrade to the same runtime raise the wasm and Windows targets
+    always carry, because a compiler that refuses on a missing optional
+    dev package breaks the zero-friction contract for a feature the
+    program may never call. The probe goes through the same cc argv (and
+    target triple) the real compile uses, cached per (cc, header,
+    target), so the answer matches what the assemble step would find.
+    """
+    key = (cc, header, target or "")
+    cached = _HEADER_PROBE_CACHE.get(key)
+    if cached is not None:
+        return cached
+    import tempfile
+
+    ok = False
+    try:
+        with tempfile.TemporaryDirectory() as td:
+            src = Path(td) / "probe.c"
+            obj = Path(td) / "probe.o"
+            src.write_text(f"#include <{header}>\nint main(void) {{ return 0; }}\n")
+            argv = [*_cc_argv(cc)]
+            if target is not None:
+                argv += ["-target", target]
+            argv += [str(src), "-c", "-o", str(obj)]
+            proc = subprocess.run(argv, capture_output=True, timeout=60)
+            ok = proc.returncode == 0
+    except Exception:
+        ok = False
+    _HEADER_PROBE_CACHE[key] = ok
+    return ok
 
 
 def refuse_unsupported_target(text: str, target: str | None) -> None:
@@ -369,9 +412,24 @@ def link_binary(
     # exist only under the macro, so a program that never opens an archive
     # links no zlib symbol (issue #1241).
     zlib_flags = zlib_link_flags(text, target)
-    zlib_defines: list[str] = (
-        [f"-D{PS_HAVE_ZLIB_DEFINE}", "-DPSC_HAVE_BZ2", "-DPSC_HAVE_LZMA"] if zlib_flags else []
-    )
+    # libbz2 and liblzma join the link one capability probe each: the
+    # header compiles through the same cc and triple or the mode degrades
+    # to the runtime raise, the way the wasm and Windows targets behave
+    # by construction. zlib keeps the archive-era contract (present on
+    # every supported build host, since #1241 shipped without a probe).
+    bz2_ok = bool(zlib_flags) and cc_has_header(cc, "bzlib.h", target)
+    lzma_ok = bool(zlib_flags) and cc_has_header(cc, "lzma.h", target)
+    if bz2_ok:
+        zlib_flags = [*zlib_flags, "-lbz2"]
+    if lzma_ok:
+        zlib_flags = [*zlib_flags, "-llzma"]
+    zlib_defines: list[str] = []
+    if zlib_flags:
+        zlib_defines.append(f"-D{PS_HAVE_ZLIB_DEFINE}")
+    if bz2_ok:
+        zlib_defines.append("-DPSC_HAVE_BZ2")
+    if lzma_ok:
+        zlib_defines.append("-DPSC_HAVE_LZMA")
     # Engine defines (issue #667): the island runtime's engine seam
     # (`PS_ENGINE_START` in ps_island.c) compiles the PyPy embedding path
     # under `-DPS_ENGINE_PYPY`. The driver emits the define from the

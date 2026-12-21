@@ -15,8 +15,10 @@ import tarfile as py_tarfile
 import zipfile as py_zipfile
 from pathlib import Path
 
+import pytest
 from tests.test_gates import compile_run, oracle, write_case
 
+from pyscriptc.emit.llvm._driver import cc_has_header
 from pyscriptc.lower import lower_source
 
 _PAYLOAD = "hello archive\n"
@@ -409,6 +411,10 @@ def test_getmembers_gz_byte_exact(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.skipif(
+    not cc_has_header("zig cc", "bzlib.h", None),
+    reason="the host cc has no bzlib.h; the mode degrades to the runtime raise",
+)
 def test_tarfile_bz2_reads_match_cpython(tmp_path: Path) -> None:
     """The r:bz2 mode reads through libbz2 (issue #2370's adoption slice)."""
     paths = _build(tmp_path)
@@ -434,6 +440,10 @@ def test_tarfile_bz2_reads_match_cpython(tmp_path: Path) -> None:
     )
 
 
+@pytest.mark.skipif(
+    not cc_has_header("zig cc", "lzma.h", None),
+    reason="the host cc has no lzma.h; the mode degrades to the runtime raise",
+)
 def test_tarfile_xz_reads_match_cpython(tmp_path: Path) -> None:
     """The r:xz mode reads through liblzma (issue #2370's adoption slice)."""
     paths = _build(tmp_path)
