@@ -522,9 +522,13 @@ class MirEmitter:
                 cons_vids.add(fn.dsts[i])
             if (
                 fn.ops[i] == MIR_CALL
-                and fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k")
+                and fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj")
                 and fn.dsts[i] >= 0
             ):
+                # ps_seq_pop_obj is a pseudo-construction: the transfer hands
+                # the caller exactly one owned reference, the same shape a
+                # construction produces. The copy-chain capture analysis then
+                # decides whether a store may consume it.
                 cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_COPY and fn.dsts[i] >= 0:
                 fwd_edges.setdefault(fn.arg1[i], []).append(fn.dsts[i])
