@@ -21,7 +21,7 @@ The Android target needs the NDK and refuses to start without one: point `PYSC_A
 
 ## Calling it from the app
 
-The exported surface is exactly two functions, `pyscriptc_init` and `pyscriptc_main`.
+The exported surface is the entry pair `pyscriptc_init` and `pyscriptc_main`, plus the exception introspection triple `ps_bind_pending`/`ps_bind_name`/`ps_bind_message` with its `ps_bind_clear` - the host reads a parked raise through them.
 Everything else is hidden at compile time (`-fvisibility=hidden`), so the archive cannot leak the runtime namespace into the app's symbol table.
 
 ```c
