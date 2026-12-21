@@ -355,9 +355,7 @@ __attribute__((visibility("default"))) int pyscriptc_main(void);
             "const char *ps_bind_name(void);\n"
             "const char *ps_bind_message(void);\n"
             "void ps_bind_clear(void);\n"
-            "void ps_bind_free(void *ptr);\n\n"
-            + export_block
-            + "\n"
+            "void ps_bind_free(void *ptr);\n\n" + export_block + "\n"
         )
     base += """
 #ifdef __cplusplus

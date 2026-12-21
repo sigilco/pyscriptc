@@ -782,7 +782,7 @@ def test_header_with_exports_carries_the_contract_block() -> None:
     assert "#define PYSCRIPTC_VERSION_MAJOR 0" in header
     assert '#define PYSCRIPTC_VERSION "0.13.0"' in header
     # prototypes land inside the extern "C" region
-    assert header.index("ps_export_add") < header.index('#ifdef __cplusplus\n}')
+    assert header.index("ps_export_add") < header.index("#ifdef __cplusplus\n}")
 
 
 def test_header_without_exports_stays_minimal() -> None:

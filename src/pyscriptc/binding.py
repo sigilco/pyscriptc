@@ -400,7 +400,7 @@ def render_binding_shim(module_name: str, emitted: list[dict[str, Any]]) -> str:
     lines.append("/* The export surface keeps default visibility even when the objects")
     lines.append("   compile into a `-fvisibility=hidden` archive (`--emit lib`, #2368):")
     lines.append("   these are exactly the symbols the consumer is meant to call. */")
-    lines.append("#define PS_BIND_VIS __attribute__((visibility(\"default\")))")
+    lines.append('#define PS_BIND_VIS __attribute__((visibility("default")))')
     lines.append("")
     lines.append('#include "ps_rt.h"')
     lines.append('#include "ps_rc.h"')
