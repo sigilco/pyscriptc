@@ -232,18 +232,31 @@ def refuse_windows_host(target: str | None, driver: str = "zig") -> None:
     )
 
 
-def _bundle_target_matches_linux_x86_64(target: str, libc_floor: str) -> bool:
-    """Whether a zig target can run the linux-x86_64 runtime pack."""
+LINUX_X86_64_BUNDLE_GLIBC_FLOOR = "2.17"
+
+
+def _bundle_target_matches_linux_x86_64(target: str, libc_floor: str, host_platform: str) -> bool:
+    """Whether a zig target can run the linux-x86_64 runtime pack on this host."""
+    if host_platform != "linux-x86_64":
+        return False
     prefix = "x86_64-linux-gnu"
     if target == prefix:
         return True
     if not target.startswith(f"{prefix}."):
         return False
-    version = target[len(prefix) + 1 :].split(".")
-    if len(version) != 2 or not all(part.isdigit() for part in version):
+    version: list[str] = target[len(prefix) + 1 :].split(".")
+    if len(version) != 2 or not version[0].isdigit() or not version[1].isdigit():
         return False
-    floor = libc_floor.split(".")
-    return tuple(int(part) for part in version) >= tuple(int(part) for part in floor)
+    floor: list[str] = libc_floor.split(".")
+    if len(floor) != 2 or not floor[0].isdigit() or not floor[1].isdigit():
+        return False
+    major: int = int(version[0])
+    minor: int = int(version[1])
+    floor_major: int = int(floor[0])
+    floor_minor: int = int(floor[1])
+    if major != floor_major:
+        return major > floor_major
+    return minor >= floor_minor
 
 
 def link_binary(
@@ -433,21 +446,14 @@ def link_binary(
                 embed_mode = embed.resolve_mode(embed_mode)
             if embed_mode == "bundle":
                 bundle_platform = embed.host_platform()
-                if target is not None:
-                    if bundle_platform != "linux-x86_64":
-                        raise IRError(
-                            "--embed-python=bundle target support is currently limited to a linux-x86_64 host "
-                            "because the pinned runtime pack is platform-specific"
-                        )
-                    from pyscriptc import bundletarget
-
-                    bundle_target = bundletarget.target_from_lock(embed.read_lock(), bundle_platform)
-                    floor = bundle_target.libc_floor
-                    if floor is None or not _bundle_target_matches_linux_x86_64(target, floor):
-                        raise IRError(
-                            "--embed-python=bundle target support is currently limited to x86_64-linux-gnu[.X.Y] "
-                            f"at or above glibc {floor} because the pinned runtime pack is platform-specific"
-                        )
+                if target is not None and not _bundle_target_matches_linux_x86_64(
+                    target, LINUX_X86_64_BUNDLE_GLIBC_FLOOR, bundle_platform
+                ):
+                    raise IRError(
+                        "--embed-python=bundle target support is currently limited to x86_64-linux-gnu[.X.Y] "
+                        "at or above the runtime lock's glibc floor on a linux-x86_64 host because the pinned "
+                        "runtime pack is platform-specific"
+                    )
                 pack = embed.lock_pack()
                 pack_directory = embed.ensure_pack(pack)
                 embed_version = embed.python_version()
