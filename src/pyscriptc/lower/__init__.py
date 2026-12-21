@@ -2987,7 +2987,9 @@ def lower_file(
     # sibling. Anything else is the compile the file always had, byte for
     # byte - an unimported file beside the script costs a directory scan
     # and nothing else.
-    reached_sibling = any((unit_name, unit_path) in {(n, p) for n, p, _ip in sibling_units} for unit_name, unit_path, _ipk in kept)
+    reached_sibling = any(
+        (unit_name, unit_path) in {(n, p) for n, p, _ip in sibling_units} for unit_name, unit_path, _ipk in kept
+    )
     if not dep_roots and not reached_sibling:
         return lower_source(
             text, path, bridge, timings, ffi, target, dep_lane_report, resource_root, config=config

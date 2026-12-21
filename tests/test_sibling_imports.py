@@ -170,7 +170,10 @@ def test_island_policy_wins_over_sibling_closure(tmp_path: Path) -> None:
     write(tmp_path / "pyscriptc.toml", '[imports]\ncontainers_mod = "island"\n')
     script = write(
         tmp_path / "main.py",
-        "import containers_mod\n\n\ndef main() -> None:\n    nums: list[int] = containers_mod.make_list()\n    print(len(nums))\n\n\nmain()\n",
+        (
+            "import containers_mod\n\n\ndef main() -> None:\n"
+            "    nums: list[int] = containers_mod.make_list()\n    print(len(nums))\n\n\nmain()\n"
+        ),
     )
     out = tmp_path / "out"
     got = compile_cli(script, "--skip-check", "--emit", "bin", "-o", str(out), "--allow-host-libpython")
