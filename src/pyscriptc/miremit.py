@@ -331,6 +331,7 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                         "rt:ps_seq_insert_obj",
                         "rt:ps_seq_pop_obj",
                         "rt:ps_dict_keys",
+                        "rt:ps_dict_values",
                         "rt:ps_seq_repeat",
                         "rt:ps_sum_i64",
                         "rt:ps_sum_f64",
@@ -720,6 +721,7 @@ class MirEmitter:
                     "rt:ps_map_new_k",
                     "rt:ps_seq_pop_obj",
                     "rt:ps_dict_keys",
+                    "rt:ps_dict_values",
                     "str.split",
                     "str.rsplit",
                 ):
@@ -1075,7 +1077,7 @@ class MirEmitter:
                     "rt:ps_map_new",
                     "rt:ps_map_new_k",
                     "rt:ps_dict_keys",
-                    "rt:ps_dict_vals",
+                    "rt:ps_dict_values",
                     "str.split",
                     "str.rsplit",
                 ):
@@ -1243,6 +1245,7 @@ class MirEmitter:
                 "rt:ps_seq_insert_obj",
                 "rt:ps_seq_pop_obj",
                 "rt:ps_dict_keys",
+                "rt:ps_dict_values",
                 "rt:ps_seq_repeat",
                 "rt:ps_sum_i64",
                 "rt:ps_sum_f64",
