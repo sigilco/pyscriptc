@@ -735,7 +735,23 @@ def test_archive_exports_only_the_documented_entry(tmp_path: Path, isolated_rt_c
     nm = subprocess.run(["nm", "-gU", str(dylib)], capture_output=True, text=True)
     assert nm.returncode == 0
     exported = {line.split()[-1].lstrip("_") for line in nm.stdout.splitlines() if line.strip()}
-    assert exported == {"pyscriptc_init", "pyscriptc_main"}
+    # The documented surface (issue #2368): the entry pair, the exception
+    # introspection quadruple, the typed exports of the fixture's annotated
+    # scalars (main, here), and the binding-shim twins ps_bind_init /
+    # ps_bind_target_main, which stay visible because the archive reuses
+    # the binding shim exactly rather than growing a parallel contract.
+    assert exported == {
+        "pyscriptc_init",
+        "pyscriptc_main",
+        "ps_bind_pending",
+        "ps_bind_name",
+        "ps_bind_message",
+        "ps_bind_clear",
+        "ps_bind_free",
+        "ps_bind_init",
+        "ps_bind_target_main",
+        "ps_export_main",
+    }
 
 
 # --- the typed-export widening (issue #2368) ---
