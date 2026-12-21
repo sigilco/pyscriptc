@@ -772,6 +772,38 @@ class MirEmitter:
         self._obj_provenance = temp_prov
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
+        # The store-transfer lineage walk: a value reaches its store
+        # through copies of copies, and the pass-through chain carries the
+        # construction's own reference when every backward copy-edge
+        # terminal is a construction. Counted slots are opaque borrow
+        # terminals: their own store already consumed or retained the
+        # reference, so passing transparently through one would consume a
+        # reference already consumed there. Non-counted slots are
+        # transparent pass-throughs: their plain stores consume nothing.
+        # Anything else - member reads, params, unknown producers - is a
+        # borrow the store must retain. Mixed provenance retains:
+        # leak-safe, never corrupt.
+        transfer_lineage: set[int] = set()
+        for start in list(back_edges):
+            terms: set[str] = set()
+            stack2 = [start]
+            seen2: set[int] = set()
+            while stack2:
+                cur = stack2.pop()
+                if cur in seen2:
+                    continue
+                seen2.add(cur)
+                if cur in self._counted_str_seqs and cur != start:
+                    terms.add("borrow")
+                    continue
+                srcs = back_edges.get(cur, ())
+                if not srcs:
+                    terms.add("cons" if cur in temp_prov else "borrow")
+                else:
+                    stack2.extend(srcs)
+            if terms == {"cons"}:
+                transfer_lineage.add(start)
+        self._obj_transfer_lineage = transfer_lineage
         # One alloca per name slot, in the locals order the direct walk
         # uses, the return slot for a non-void function, then the flow
         # slot: the direct path's allocation sequence, inside the entry
@@ -1592,7 +1624,7 @@ class MirEmitter:
                         # member reads feeding loop targets, copies of other
                         # slots, iteration members. The rebind release then
                         # ends exactly the slot's own previous reference.
-                        if a1 not in self._obj_provenance:
+                        if a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance:
                             self._abi_decl("ps_seq_retain", "void", ["ptr"])
                             self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
