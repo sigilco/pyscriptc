@@ -2924,6 +2924,21 @@ class MirEmitter:
             self._release_str_value(old4)
             self._release_str_value(new4)
             return
+        if name in ("zfill", "expandtabs"):
+            # The width paddings: the receiver's buffer parts and the
+            # width integer feed the buf-out construction; the receiver
+            # reference ends with the call.
+            needed5: set[str] = self.needed
+            needed5.add("str")
+            self.needed = needed5
+            recv7: str = self.operand(fn, args_i[0])
+            rlen7, rptr7 = self._buf_parts(recv7)
+            width7: str = self.operand(fn, args_i[1])
+            sym7 = "ps_str_" + name
+            self._abi_decl(sym7, "void", ["i64", "ptr", "i64", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym7, [f"i64 {rlen7}", f"ptr {rptr7}", f"i64 {width7}"]))
+            self._release_str_value(recv7)
+            return
         if name in ("removeprefix", "removesuffix"):
             # The affix removals: receiver and affix buffer parts feed
             # the buf-out construction; both references end with the call.
