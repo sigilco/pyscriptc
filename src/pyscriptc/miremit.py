@@ -173,6 +173,11 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_sort_i64": (0,),
     "rt:ps_seq_sort_f64": (0,),
     "rt:ps_seq_sort_buf": (0,),
+    "rt:ps_min_i64": (0,),
+    "rt:ps_max_i64": (0,),
+    "rt:ps_min_f64": (0,),
+    "rt:ps_max_f64": (0,),
+    "rt:ps_seq_extend": (0, 1),
 }
 
 
@@ -870,14 +875,19 @@ class MirEmitter:
         flow_reg = self.tmp_reg()
         self._flow_reg = flow_reg
         self.line(f"{flow_reg} = alloca i32")
+        transient_releases = self._transient_release_map(fn)
         self._in_entry = 1
         for i in self._span(0):
             self.emit_instr(fn, i)
+            for transient_vid in transient_releases.get(i, ()):
+                self._release_obj_value(self.operand(fn, transient_vid))
         self._in_entry = 0
         for bid in range(1, len(fn.blocks)):
             out.append(f"{self._label(bid)}:")
             for i in self._span(bid):
                 self.emit_instr(fn, i)
+                for transient_vid in transient_releases.get(i, ()):
+                    self._release_obj_value(self.operand(fn, transient_vid))
         if self._hoisted:
             # A str slot read inside a non-entry block stages its widened
             # `%ps.str` value through an alloca the direct path hoists to
@@ -2176,6 +2186,125 @@ class MirEmitter:
                 if arg >= 0:
                     used.add(arg)
         return used
+
+    def _transient_release_map(self, fn: MirFunction) -> Dict[int, list[int]]:
+        """op-index -> construction vids to release after that op.
+
+        A construction temporary consumed only by reads - `sorted(xs)[0]`,
+        `xs[:][0]` - is never copied into an owning slot, so neither the
+        store transfer nor the scope-exit teardown ever balances its
+        construction reference: it leaks once per evaluation. The release
+        is sound when the whole derivation closure provably dies inside
+        the one block that constructed the temp: the container itself may
+        only feed the read ops (a copy, a call argument or a mutation of
+        the container is an ownership event the existing discipline
+        owns), the borrowed elements may copy into slots freely (the slot
+        store retains them, so they outlive the container correctly), and
+        every use of every derived temporary must sit in the same block so
+        the last-use point is exact. Anything else keeps the conservative
+        leak rather than risk a use-after-free.
+        """
+        counted_calls = (
+            "rt:ps_map_new",
+            "rt:ps_map_new_k",
+            "rt:ps_seq_pop_obj",
+            "rt:ps_dict_keys",
+            "rt:ps_dict_values",
+            "rt:ps_seq_slice",
+            "rt:ps_sorted_i64",
+            "rt:ps_sorted_f64",
+            "rt:ps_sorted_buf",
+            "str.split",
+            "str.rsplit",
+        )
+        read_ops = (MIR_SEQGET, MIR_SEQLEN, MIR_MAP_GET, MIR_MAP_LEN, MIR_MAP_HAS)
+        mutation_ops = (MIR_SEQSET, MIR_SEQPUSH, MIR_MAP_PUT)
+        release_at: Dict[int, list[int]] = {}
+        n = len(fn.ops)
+
+        def operands_of(j: int) -> list[int]:
+            op_j = fn.ops[j]
+            out: list[int] = []
+            if fn.arg1[j] >= 0 and op_j != MIR_JMP:
+                out.append(fn.arg1[j])
+            if fn.arg2[j] >= 0 and op_j not in (MIR_BR, MIR_CALL, MIR_COPY, MIR_RET):
+                out.append(fn.arg2[j])
+            a3j = fn.arg3[j] if j < len(fn.arg3) else -1
+            if a3j >= 0 and op_j != MIR_SEQGET:
+                out.append(a3j)
+            out.extend(a for a in fn.call_args.get(j, []) if a >= 0)
+            return out
+
+        for d in range(n):
+            vid = fn.dsts[d]
+            if vid < 0 or vid in self.slot_vid_set:
+                continue
+            is_cons = fn.ops[d] == MIR_NEWSEQ
+            if fn.ops[d] == MIR_CALL:
+                callee = fn.callees.get(fn.arg1[d], "")
+                if callee in counted_calls or (not fn.helpers.get(d) and self._callee_shell_return(callee)):
+                    is_cons = True
+            if not is_cons:
+                continue
+            if d >= len(self._instr_block):
+                continue
+            block = self._instr_block[d]
+            # The derivation closure of temporaries: slot copies end the
+            # chain because the slot owns (and retains) what it stores.
+            closure = {vid}
+            grew = True
+            while grew:
+                grew = False
+                for j in range(d + 1, n):
+                    dst_j = fn.dsts[j]
+                    if dst_j < 0 or dst_j in closure or dst_j in self.slot_vid_set:
+                        continue
+                    if any(o in closure for o in operands_of(j)):
+                        closure.add(dst_j)
+                        grew = True
+            ok = True
+            last_use = -1
+            for j in range(d + 1, n):
+                uses = [o for o in operands_of(j) if o in closure]
+                if not uses:
+                    continue
+                op_j = fn.ops[j]
+                if vid in uses:
+                    # The container itself only feeds the read ops, and
+                    # only in its first operand position.
+                    if op_j not in read_ops or fn.arg1[j] != vid:
+                        ok = False
+                        break
+                derived_uses = [u for u in uses if u != vid]
+                if derived_uses and op_j in mutation_ops:
+                    ok = False
+                    break
+                if j >= len(self._instr_block) or self._instr_block[j] != block:
+                    ok = False
+                    break
+                if op_j == MIR_RET:
+                    # A returned closure value escapes the function: the
+                    # caller contract owns it, never this release.
+                    ok = False
+                    break
+                if op_j in (MIR_BR, MIR_JMP):
+                    # The branch condition is fully evaluated before the
+                    # jump and block-argument escapes are already
+                    # disqualified, so the terminator is no hazard - but
+                    # no instruction may follow it, so it cannot be the
+                    # release point either.
+                    continue
+                last_use = max(last_use, j)
+            if not ok or last_use < 0:
+                continue
+            for blk in fn.blocks:
+                if any(a in closure for a in list(blk.br_args_true) + list(blk.br_args_false)):
+                    ok = False
+                    break
+            if not ok:
+                continue
+            release_at.setdefault(last_use, []).append(vid)
+        return release_at
 
     def _emit_call(self, fn: MirFunction, i: int, dst: int, callee_vid: int, tag: int) -> None:
         """A `MIR_CALL`: the callee's symbol, the args, the result type.

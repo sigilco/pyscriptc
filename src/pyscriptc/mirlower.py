@@ -888,6 +888,29 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname in ("min", "max"):
+        # The scan reads the container and answers a scalar; the buf
+        # spellings' str result needs its own counting audit.
+        if symbol not in ("ps_min_i64", "ps_max_i64", "ps_min_f64", "ps_max_f64"):
+            return False
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) not in ("int", "float"):
+            return False
+        mm_arg: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(mm_arg, "type")) and supported_expr(mm_arg)
+    if cmodule == "builtins" and mname == "list.extend":
+        # extend copies the argument's members into the receiver with
+        # retains inside the runtime composite: both containers are pure
+        # borrows and the result is none.
+        if symbol != "ps_seq_extend" or len(args) != 2:
+            return False
+        ext_seq: Dict[str, Any] = args[0]
+        ext_oth: Dict[str, Any] = args[1]
+        return (
+            _is_supported_list(tacc(ext_seq, "type"))
+            and _is_supported_list(tacc(ext_oth, "type"))
+            and supported_expr(ext_seq)
+            and supported_expr(ext_oth)
+        )
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         # The in-place mutations transfer nothing: the container is a
         # pure borrow and the result is none. They enter the lane so the
@@ -1058,6 +1081,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "sorted":
         return symbol
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
+        return symbol
+    if cmodule == "builtins" and mname in ("min", "max", "list.extend"):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol
