@@ -7,7 +7,7 @@ def walk(d: dict[str, int]) -> int:
 
 def main() -> None:
     acc = 0
-    for rnd in range(2000):
+    for _rnd in range(2000):
         d: dict[str, int] = {}
         d["a"] = 1
         d["bb"] = 2
