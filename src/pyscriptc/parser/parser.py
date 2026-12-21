@@ -29,7 +29,15 @@ MISSING: int = -1
 
 class Parser:
     def __init__(self, tokens: list[Tok]) -> None:
-        self.tokens: list[Tok] = tokens
+        # NL and COMMENT tokens are non-semantic by definition: NL exists
+        # only inside brackets and continuations where whitespace is free,
+        # and comments never reach the grammar. Filtering them up front
+        # keeps every bracketed parse simple.
+        self.tokens: list[Tok] = []
+        for tok in tokens:
+            if tok.kind == "NL" or tok.kind == "COMMENT":
+                continue
+            self.tokens.append(tok)
         self.pos: int = 0
         self.error: str = ""
 
@@ -326,13 +334,23 @@ def parse_atom(p: Parser) -> int:
     return p.fail("unexpected token '" + tok.text + "'")
 
 
+def parse_display_item(p: Parser) -> int:
+    if p.at_op("*"):
+        p.advance()
+        inner = parse_test(p)
+        if inner == MISSING:
+            return MISSING
+        return N.make_starred(inner, N.make_load())
+    return parse_test(p)
+
+
 def parse_paren(p: Parser) -> int:
     # (), (x), (x,), (x, y), or a generator expression.
     p.advance()
     if p.at_op(")"):
         p.advance()
         return N.make_tuple([], N.make_load())
-    first = parse_test(p)
+    first = parse_display_item(p)
     if first == MISSING:
         return MISSING
     if p.at_name("for") or p.at_name("async"):
@@ -348,7 +366,7 @@ def parse_paren(p: Parser) -> int:
             p.advance()
             if p.at_op(")"):
                 break
-            item = parse_test(p)
+            item = parse_display_item(p)
             if item == MISSING:
                 return MISSING
             items.append(item)
@@ -365,7 +383,7 @@ def parse_list(p: Parser) -> int:
     if p.at_op("]"):
         p.advance()
         return N.make_list([], N.make_load())
-    first = parse_test(p)
+    first = parse_display_item(p)
     if first == MISSING:
         return MISSING
     if p.at_name("for") or p.at_name("async"):
@@ -380,7 +398,7 @@ def parse_list(p: Parser) -> int:
         p.advance()
         if p.at_op("]"):
             break
-        item = parse_test(p)
+        item = parse_display_item(p)
         if item == MISSING:
             return MISSING
         items.append(item)
@@ -397,7 +415,7 @@ def parse_brace(p: Parser) -> int:
         return N.make_dict([], [])
     if p.at_op("**"):
         return parse_dict_tail(p, [], [])
-    first = parse_test(p)
+    first = parse_display_item(p)
     if first == MISSING:
         return MISSING
     if p.at_op(":"):
@@ -415,7 +433,7 @@ def parse_brace(p: Parser) -> int:
         p.advance()
         if p.at_op("}"):
             break
-        item = parse_test(p)
+        item = parse_display_item(p)
         if item == MISSING:
             return MISSING
         items.append(item)
@@ -890,10 +908,30 @@ def parse_or_test(p: Parser) -> int:
     return N.make_boolop(N.make_or(), values)
 
 
+def parse_yield(p: Parser) -> int:
+    p.advance()
+    if p.at_name("from"):
+        p.advance()
+        inner = parse_test(p)
+        if inner == MISSING:
+            return MISSING
+        return N.make_yieldfrom(inner)
+    # a bare yield or one with a testlist value.
+    tok = p.peek()
+    if tok.kind == "NEWLINE" or tok.kind == "DEDENT" or tok.kind == "ENDMARKER" or p.at_op(")") or p.at_op("]") or p.at_op("}") or p.at_op(",") or p.at_op(";") or p.at_op("="):
+        return N.make_yield(MISSING)
+    value = parse_testlist(p)
+    if value == MISSING:
+        return MISSING
+    return N.make_yield(value)
+
+
 def parse_test(p: Parser) -> int:
-    # the conditional expression, lambda, or plain or_test.
+    # the conditional expression, lambda, yield, or plain or_test.
     if p.at_name("lambda"):
         return parse_lambda(p)
+    if p.at_name("yield"):
+        return parse_yield(p)
     body = parse_or_test(p)
     if body == MISSING:
         return MISSING
@@ -1021,19 +1059,606 @@ def to_store(node: int) -> None:
         return
 
 
+def parse_suite(p: Parser) -> list[int]:
+    # after the colon: either small statements inline on the same line, or
+    # NEWLINE INDENT block DEDENT.
+    if not p.expect_op(":"):
+        return []
+    if p.kind() == "NEWLINE":
+        p.advance()
+        if p.kind() == "INDENT":
+            p.advance()
+            body: list[int] = parse_statements_until(p, "DEDENT")
+            if p.kind() == "DEDENT":
+                p.advance()
+            return body
+        # an empty line then content: CPython requires the indent.
+        p.fail("expected an indented block")
+        return []
+    # inline form: small statements to the newline.
+    return parse_statements_until(p, "NEWLINE")
+
+
+def parse_if(p: Parser) -> int:
+    p.advance()
+    test = parse_test(p)
+    if test == MISSING:
+        return MISSING
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    orelse: list[int] = []
+    if p.at_name("elif"):
+        nested = parse_if(p)
+        if nested == MISSING:
+            return MISSING
+        orelse.append(nested)
+    elif p.at_name("else"):
+        p.advance()
+        orelse = parse_suite(p)
+    return N.make_if(test, body, orelse)
+
+
+def parse_while(p: Parser) -> int:
+    p.advance()
+    test = parse_test(p)
+    if test == MISSING:
+        return MISSING
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    orelse: list[int] = []
+    if p.at_name("else"):
+        p.advance()
+        orelse = parse_suite(p)
+    return N.make_while(test, body, orelse)
+
+
+def parse_for(p: Parser, is_async: int) -> int:
+    p.advance()
+    target = parse_target_list(p)
+    if target == MISSING:
+        return MISSING
+    to_store(target)
+    if not p.at_name("in"):
+        p.fail("expected 'in'")
+        return MISSING
+    p.advance()
+    iter_expr = parse_testlist(p)
+    if iter_expr == MISSING:
+        return MISSING
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    orelse: list[int] = []
+    if p.at_name("else"):
+        p.advance()
+        orelse = parse_suite(p)
+    if is_async == 1:
+        return N.make_asyncfor(target, iter_expr, body, orelse, "")
+    return N.make_for(target, iter_expr, body, orelse, "")
+
+
+def parse_async(p: Parser) -> int:
+    p.advance()
+    if p.at_name("def"):
+        return parse_def(p, [], 1)
+    if p.at_name("for"):
+        return parse_for(p, 1)
+    if p.at_name("with"):
+        return parse_with(p, 1)
+    p.fail("expected def, for or with after async")
+    return MISSING
+
+
+def parse_decorated(p: Parser) -> int:
+    decorators: list[int] = []
+    while p.at_op("@"):
+        p.advance()
+        dec = parse_bitor(p)
+        if dec == MISSING:
+            return MISSING
+        decorators.append(dec)
+        if p.kind() == "NEWLINE":
+            p.advance()
+    if p.at_name("def"):
+        return parse_def(p, decorators, 0)
+    if p.at_name("class"):
+        return parse_class(p, decorators)
+    if p.at_name("async"):
+        p.advance()
+        if p.at_name("def"):
+            return parse_def(p, decorators, 1)
+    p.fail("expected def or class after decorator")
+    return MISSING
+
+
+def parse_def(p: Parser, decorators: list[int], is_async: int) -> int:
+    p.advance()
+    tok = p.peek()
+    if tok.kind != "NAME":
+        p.fail("expected function name")
+        return MISSING
+    p.advance()
+    name: str = tok.text
+    if not p.expect_op("("):
+        return MISSING
+    args = parse_params(p)
+    if args == MISSING:
+        return MISSING
+    if not p.expect_op(")"):
+        return MISSING
+    returns: int = MISSING
+    if p.at_op("->"):
+        p.advance()
+        returns = parse_test(p)
+        if returns == MISSING:
+            return MISSING
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    if is_async == 1:
+        return N.make_asyncfunctiondef(name, args, body, decorators, returns, "", [])
+    return N.make_functiondef(name, args, body, decorators, returns, "", [])
+
+
+def parse_params(p: Parser) -> int:
+    # the full parameter shape: posonly/args with defaults, vararg, kwonly
+    # with their defaults, kwarg. The `/` and bare `*` markers shift the
+    # partitioning exactly the way CPython's grammar does.
+    posonly: list[int] = []
+    regular: list[int] = []
+    defaults: list[int] = []
+    vararg: int = MISSING
+    kwarg: int = MISSING
+    kwonly: list[int] = []
+    kw_defaults: list[int] = []
+    seen_star = False
+    default_count = 0
+    while not p.at_op(")"):
+        if p.at_op("/"):
+            p.advance()
+            # everything before the slash is posonly: shift the regular
+            # list accumulated so far, keeping the default alignment at the
+            # tail of the combined positional sequence.
+            posonly = regular
+            regular = []
+        elif p.at_op("*"):
+            p.advance()
+            seen_star = True
+            if p.kind() == "NAME":
+                ntok = p.advance()
+                ann: int = MISSING
+                if p.at_op(":"):
+                    p.advance()
+                    ann = parse_test(p)
+                    if ann == MISSING:
+                        return MISSING
+                vararg = N.make_arg(ntok.text, ann, "")
+        elif p.at_op("**"):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected parameter name after **")
+                return MISSING
+            p.advance()
+            ann = MISSING
+            if p.at_op(":"):
+                p.advance()
+                ann = parse_test(p)
+                if ann == MISSING:
+                    return MISSING
+            kwarg = N.make_arg(ntok.text, ann, "")
+        elif p.kind() == "NAME":
+            ntok = p.advance()
+            ann = MISSING
+            if p.at_op(":") and not p.at_op(":="):
+                p.advance()
+                ann = parse_test(p)
+                if ann == MISSING:
+                    return MISSING
+            type_comment = ""
+            arg = N.make_arg(ntok.text, ann, type_comment)
+            default: int = MISSING
+            if p.at_op("="):
+                p.advance()
+                default = parse_test(p)
+                if default == MISSING:
+                    return MISSING
+            if seen_star:
+                kwonly.append(arg)
+                kw_defaults.append(default)
+            else:
+                regular.append(arg)
+                if default != MISSING:
+                    default_count += 1
+                    defaults.append(default)
+        else:
+            p.fail("unexpected token in parameters")
+            return MISSING
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    # defaults align to the tail of posonly+args combined; since the node
+    # splits them, the tail-count works out identically because posonly is
+    # a prefix. With everything before `/` in posonly, the defaults still
+    # trail the combined sequence, which is exactly what the flat list
+    # records. No adjustment needed: the ASDL stores defaults flat.
+    return N.make_arguments(posonly, regular, vararg, kwonly, kw_defaults, kwarg, defaults)
+
+
+def parse_class(p: Parser, decorators: list[int]) -> int:
+    p.advance()
+    tok = p.peek()
+    if tok.kind != "NAME":
+        p.fail("expected class name")
+        return MISSING
+    p.advance()
+    name: str = tok.text
+    bases: list[int] = []
+    keywords: list[int] = []
+    if p.at_op("("):
+        p.advance()
+        while not p.at_op(")"):
+            if p.kind() == "NAME" and p.pos + 1 < len(p.tokens) and p.tokens[p.pos + 1].text == "=" and p.tokens[p.pos + 1].kind == "OP":
+                ntok = p.advance()
+                p.advance()
+                value = parse_test(p)
+                if value == MISSING:
+                    return MISSING
+                keywords.append(N.make_keyword(ntok.text, value))
+            else:
+                base = parse_test(p)
+                if base == MISSING:
+                    return MISSING
+                bases.append(base)
+            if p.at_op(","):
+                p.advance()
+                if p.at_op(")"):
+                    break
+                continue
+            break
+        if not p.expect_op(")"):
+            return MISSING
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    return N.make_classdef(name, bases, keywords, body, decorators, [])
+
+
+def parse_with(p: Parser, is_async: int) -> int:
+    p.advance()
+    items: list[int] = []
+    while True:
+        ctx = parse_test(p)
+        if ctx == MISSING:
+            return MISSING
+        optvars: int = MISSING
+        if p.at_name("as"):
+            p.advance()
+            target = parse_bitor(p)
+            if target == MISSING:
+                return MISSING
+            to_store(target)
+            optvars = target
+        items.append(N.make_withitem(ctx, optvars))
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    if is_async == 1:
+        return N.make_asyncwith(items, body, "")
+    return N.make_with(items, body, "")
+
+
+def parse_try(p: Parser) -> int:
+    p.advance()
+    body: list[int] = parse_suite(p)
+    if p.error != "":
+        return MISSING
+    handlers: list[int] = []
+    is_star = False
+    while p.at_name("except"):
+        p.advance()
+        if p.at_op("*"):
+            p.advance()
+            is_star = True
+        typ: int = MISSING
+        name: str = ""
+        if not p.at_op(":"):
+            typ = parse_test(p)
+            if typ == MISSING:
+                return MISSING
+            if p.at_name("as"):
+                p.advance()
+                ntok = p.peek()
+                if ntok.kind != "NAME":
+                    p.fail("expected exception name")
+                    return MISSING
+                p.advance()
+                name = ntok.text
+        hbody: list[int] = parse_suite(p)
+        if p.error != "":
+            return MISSING
+        handlers.append(N.make_excepthandler(typ, name, hbody))
+    orelse: list[int] = []
+    finalbody: list[int] = []
+    if len(handlers) > 0 and p.at_name("else"):
+        p.advance()
+        orelse = parse_suite(p)
+    if p.at_name("finally"):
+        p.advance()
+        finalbody = parse_suite(p)
+    if len(handlers) == 0 and len(finalbody) == 0:
+        p.fail("expected except or finally")
+        return MISSING
+    if is_star:
+        return N.make_trystar(body, handlers, orelse, finalbody)
+    return N.make_try(body, handlers, orelse, finalbody)
+
+
+def to_del(node: int) -> None:
+    # del targets take the Del context: same recursion shape as Store.
+    deleter = N.make_del()
+    kind = N.KIND[node]
+    if kind == N.KIND_NAME:
+        N.set_name_ctx(node, deleter)
+        return
+    if kind == N.KIND_ATTRIBUTE:
+        N.set_attribute_ctx(node, deleter)
+        return
+    if kind == N.KIND_SUBSCRIPT:
+        N.set_subscript_ctx(node, deleter)
+        return
+    if kind == N.KIND_STARRED:
+        N.set_starred_ctx(node, deleter)
+        to_del(N.get_starred_value(node))
+        return
+    if kind == N.KIND_LIST:
+        N.set_list_ctx(node, deleter)
+        for child in N.get_list_elts(node):
+            to_del(child)
+        return
+    if kind == N.KIND_TUPLE:
+        N.set_tuple_ctx(node, deleter)
+        for child in N.get_tuple_elts(node):
+            to_del(child)
+        return
+
+
+def parse_import(p: Parser) -> int:
+    names: list[int] = []
+    while True:
+        dotted: str = parse_dotted_name(p)
+        if dotted == "":
+            return MISSING
+        asname: str = ""
+        if p.at_name("as"):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected import alias")
+                return MISSING
+            p.advance()
+            asname = ntok.text
+        names.append(N.make_alias(dotted, asname))
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    return N.make_import(names)
+
+
+def parse_dotted_name(p: Parser) -> str:
+    if p.kind() != "NAME":
+        p.fail("expected module name")
+        return ""
+    out: str = p.advance().text
+    while p.at_op("."):
+        p.advance()
+        if p.kind() != "NAME":
+            p.fail("expected name after dot")
+            return ""
+        out += "." + p.advance().text
+    return out
+
+
+def parse_importfrom(p: Parser) -> int:
+    level: int = 0
+    while p.at_op("."):
+        p.advance()
+        level += 1
+    module: str = ""
+    if p.kind() == "NAME" and not p.at_name("import"):
+        module = parse_dotted_name(p)
+    elif level == 0:
+        p.fail("expected module name after from")
+        return MISSING
+    if not p.at_name("import"):
+        p.fail("expected import")
+        return MISSING
+    p.advance()
+    names: list[int] = []
+    if p.at_op("*"):
+        p.advance()
+        names.append(N.make_alias("*", ""))
+        return N.make_importfrom(module, names, level)
+    parenthesized = False
+    if p.at_op("("):
+        p.advance()
+        parenthesized = True
+    while True:
+        if parenthesized:
+            p.skip_nl()
+        if p.kind() != "NAME":
+            break
+        ntok = p.advance()
+        asname: str = ""
+        if p.at_name("as"):
+            p.advance()
+            atok = p.peek()
+            if atok.kind != "NAME":
+                p.fail("expected alias name")
+                return MISSING
+            p.advance()
+            asname = atok.text
+        names.append(N.make_alias(ntok.text, asname))
+        if parenthesized:
+            p.skip_nl()
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    if parenthesized:
+        p.skip_nl()
+        if not p.expect_op(")"):
+            return MISSING
+    return N.make_importfrom(module, names, level)
+
+
 def parse_module_statements(p: Parser) -> int:
-    # slice scope: expression statements and assignments at module level,
-    # NEWLINE-separated, through ENDMARKER.
+    body: list[int] = parse_statements_until(p, "ENDMARKER")
+    if p.error != "":
+        return MISSING
+    return N.make_module(body, [])
+
+
+def parse_statements_until(p: Parser, terminator: str) -> list[int]:
+    # statements up to the terminator token kind (ENDMARKER or DEDENT).
+    # semicolons are plain separators here: each small statement is its own
+    # body entry whether it ended at a newline or a semicolon.
     body: list[int] = []
-    while not p.at_end():
+    while p.kind() != terminator:
         if p.kind() == "NEWLINE" or p.kind() == "NL" or p.kind() == "COMMENT":
             p.advance()
             continue
-        stmt = parse_simple_statement(p)
+        if p.at_op(";"):
+            p.advance()
+            continue
+        if p.at_end():
+            break
+        stmt = parse_statement(p)
         if stmt == MISSING:
-            return MISSING
+            return body
         body.append(stmt)
-    return N.make_module(body, [])
+    return body
+
+
+def parse_statement(p: Parser) -> int:
+    tok = p.peek()
+    if tok.kind == "NAME":
+        if tok.text == "if":
+            return parse_if(p)
+        if tok.text == "while":
+            return parse_while(p)
+        if tok.text == "for":
+            return parse_for(p, 0)
+        if tok.text == "def":
+            return parse_def(p, [], 0)
+        if tok.text == "class":
+            return parse_class(p, [])
+        if tok.text == "with":
+            return parse_with(p, 0)
+        if tok.text == "try":
+            return parse_try(p)
+        if tok.text == "async":
+            return parse_async(p)
+
+    if p.at_op("@"):
+        return parse_decorated(p)
+    return parse_small(p)
+
+
+def parse_small(p: Parser) -> int:
+    tok = p.peek()
+    if tok.kind == "NAME":
+        if tok.text == "pass":
+            p.advance()
+            return N.make_pass()
+        if tok.text == "break":
+            p.advance()
+            return N.make_break()
+        if tok.text == "continue":
+            p.advance()
+            return N.make_continue()
+        if tok.text == "return":
+            p.advance()
+            if p.kind() == "NEWLINE" or p.at_end() or p.kind() == "DEDENT" or p.at_op(";"):
+                return N.make_return(MISSING)
+            return N.make_return(parse_testlist(p))
+        if tok.text == "raise":
+            p.advance()
+            if p.kind() == "NEWLINE" or p.at_end() or p.kind() == "DEDENT" or p.at_op(";"):
+                return N.make_raise(MISSING, MISSING)
+            exc = parse_test(p)
+            if exc == MISSING:
+                return MISSING
+            cause: int = MISSING
+            if p.at_name("from"):
+                p.advance()
+                cause = parse_test(p)
+                if cause == MISSING:
+                    return MISSING
+            return N.make_raise(exc, cause)
+        if tok.text == "assert":
+            p.advance()
+            test = parse_test(p)
+            if test == MISSING:
+                return MISSING
+            msg: int = MISSING
+            if p.at_op(","):
+                p.advance()
+                msg = parse_test(p)
+                if msg == MISSING:
+                    return MISSING
+            return N.make_assert(test, msg)
+        if tok.text == "del":
+            p.advance()
+            targets: list[int] = []
+            while True:
+                t = parse_bitor(p)
+                if t == MISSING:
+                    return MISSING
+                to_del(t)
+                targets.append(t)
+                if p.at_op(","):
+                    p.advance()
+                    if p.kind() == "NEWLINE" or p.at_end() or p.at_op(";"):
+                        break
+                    continue
+                break
+            return N.make_delete(targets)
+        if tok.text == "global":
+            p.advance()
+            names: list[str] = []
+            while p.kind() == "NAME":
+                names.append(p.advance().text)
+                if p.at_op(","):
+                    p.advance()
+                    continue
+                break
+            return N.make_global(names)
+        if tok.text == "nonlocal":
+            p.advance()
+            names = []
+            while p.kind() == "NAME":
+                names.append(p.advance().text)
+                if p.at_op(","):
+                    p.advance()
+                    continue
+                break
+            return N.make_nonlocal(names)
+        if tok.text == "import":
+            p.advance()
+            return parse_import(p)
+        if tok.text == "from":
+            p.advance()
+            return parse_importfrom(p)
+    return parse_simple_statement(p)
 
 
 def parse_simple_statement(p: Parser) -> int:
@@ -1096,9 +1721,7 @@ def parse_simple_statement(p: Parser) -> int:
             stmt = N.make_augassign(expr, aug, value)
         else:
             stmt = N.make_expr(expr)
-    if p.kind() == "NEWLINE":
-        p.advance()
-    elif not p.at_end():
+    if p.kind() != "NEWLINE" and p.kind() != "DEDENT" and not p.at_end() and not p.at_op(";"):
         p.fail("expected newline")
         return MISSING
     return stmt

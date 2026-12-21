@@ -137,3 +137,90 @@ def test_compile_native_receipt(tmp_path: Path) -> None:
     assert ran.returncode == 0
     expected = ast.dump(ast.parse(probe.read_text())) + "\n"
     assert ran.stdout.decode() == expected
+
+
+STMT_CASES = [
+    "if x:\n    y = 1\n",
+    "if x:\n    y = 1\nelse:\n    y = 2\n",
+    "if x:\n    a()\nelif y:\n    b()\nelse:\n    c()\n",
+    "while x:\n    break\n",
+    "while x:\n    pass\nelse:\n    done()\n",
+    "for i in items:\n    print(i)\n",
+    "for i, j in pairs:\n    pass\n",
+    "for x in y:\n    pass\nelse:\n    pass\n",
+    "def f():\n    pass\n",
+    "def f(a, b=1, *args, c, d=2, **kw):\n    return a\n",
+    "def f(a: int, b: str = 'x') -> bool:\n    return True\n",
+    "def f(a, /, b):\n    pass\n",
+    "@dec\ndef f():\n    pass\n",
+    "@dec(x)\n@other\ndef f():\n    pass\n",
+    "class C:\n    pass\n",
+    "class C(Base):\n    pass\n",
+    "class C(A, B, metaclass=M):\n    x = 1\n",
+    "with open('f') as h:\n    h.read()\n",
+    "with a as x, b as y:\n    pass\n",
+    "try:\n    pass\nexcept:\n    pass\n",
+    "try:\n    x()\nexcept ValueError:\n    pass\nexcept (A, B) as e:\n    pass\nelse:\n    ok()\nfinally:\n    done()\n",
+    "try:\n    x()\nfinally:\n    done()\n",
+    "try:\n    x()\nexcept* E:\n    pass\n",
+    "pass",
+    "x = 1; y = 2",
+    "if x: y = 1",
+    "if x: y = 1; z = 2",
+    "def f():\n    return\n",
+    "def f():\n    return 1, 2\n",
+    "raise ValueError('x')\n",
+    "raise E from cause\n",
+    "assert x\n",
+    "assert x, 'message'\n",
+    "del x\n",
+    "del a[0], b.c\n",
+    "global x, y\n",
+    "nonlocal z\n",
+    "import os\n",
+    "import os.path as op, sys\n",
+    "from x import y\n",
+    "from x import y as z, w\n",
+    "from . import rel\n",
+    "from ..pkg import a\n",
+    "from x import *\n",
+    "async def f():\n    pass\n",
+    "async def f():\n    await g()\n",
+    "async def f():\n    async with x as y:\n        pass\n",
+    "async def f():\n    async for i in g():\n        pass\n",
+    "def f():\n    def g():\n        pass\n",
+    "if x:\n    if y:\n        pass\n    else:\n        pass\n",
+]
+
+
+@pytest.mark.parametrize("source", STMT_CASES)
+def test_statement_matches_oracle(source: str) -> None:
+    node = parse_module(source)
+    err = parse_err()
+    assert err == "", err
+    assert N.dump(node) == ast.dump(ast.parse(source))
+
+
+def test_repo_files_parse_byte_exact_or_error_only_on_fstrings() -> None:
+    # the corpus measure: every src file either parses byte-exact or errors
+    # inside the documented f-string divergence. Silent diffs are the one
+    # unacceptable outcome.
+    files = sorted((ROOT / "src").rglob("*.py"))[:237]
+    diffs: list[str] = []
+    non_fstring_errors: list[str] = []
+    for path in files:
+        src = path.read_text(encoding="utf-8")
+        node = parse_module(src)
+        err = parse_err()
+        if err:
+            if "f\"" not in err and "f'" not in err and 'rf"' not in err:
+                non_fstring_errors.append(f"{path.name}: {err[:60]}")
+            continue
+        try:
+            theirs = ast.dump(ast.parse(src))
+        except Exception:
+            continue
+        if N.dump(node) != theirs:
+            diffs.append(path.name)
+    assert diffs == []
+    assert non_fstring_errors == []

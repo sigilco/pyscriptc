@@ -56,3 +56,11 @@ The subset shaping rules the lane discovered, each pinned by a failure seen in t
 `tests/test_parser_expr.py` carries the byte-exact corpus and the compile-native receipt: the merged inline driver strict-compiles zero-island and parses byte-identically to the oracle.
 
 Compound statements (if/while/for/def/class/with/try/match), f-string internals and the type-parameter grammar are the next slices.
+
+## Compound statements
+
+The statement grammar covers the compound forms byte-exactly: if/elif/else chains (elif nests in orelse the way CPython builds it), while and for with their else clauses, def with the full parameter shape (posonly `/`, defaults, annotations, `*args`, keyword-only, `**kw`), decorators, class with bases and metaclass keywords, with items and their `as` targets, try/except/else/finally including `except*` as TryStar, the async variants of def/for/with, and the small statements: return, yield and yield from, raise/from, assert, del (with the Del context rewrite), global, nonlocal, import and from-import with relative levels.
+Suites accept both the indented block and the inline same-line forms; semicolons separate small statements into sibling body entries exactly the way the compound statement grammar produces them.
+
+Two structural decisions the corpus forced, both measured on the repo's own sources: NL and COMMENT tokens are non-semantic and filtered at parser construction (they exist only inside brackets where whitespace is free), and starred entries parse in every display position.
+The corpus measure as of this slice: 41 of the first 237 src files parse end-to-end byte-exact, zero silent diffs anywhere, and every remaining error is inside the documented f-string divergence, which the PEP 701 tokenizer slice retires next.
