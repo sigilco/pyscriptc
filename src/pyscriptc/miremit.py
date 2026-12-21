@@ -476,6 +476,7 @@ class MirEmitter:
         self._dst_index = {}
         self._spans = []
         self._instr_block = []
+        self._used_vids_cache: Dict[str, set[int]] = {}
 
     # ---- module driver ----
 
@@ -697,11 +698,13 @@ class MirEmitter:
                 cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 callee = fn.callees.get(fn.arg1[i], "")
-                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj"):
+                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj", "str.split", "str.rsplit"):
                     # ps_seq_pop_obj is a pseudo-construction: the transfer hands
                     # the caller exactly one owned reference, the same shape a
-                    # construction produces. The copy-chain capture analysis then
-                    # decides whether a store may consume it.
+                    # construction produces. The str split family joins it: the
+                    # runtime builds the result fresh for the caller out of
+                    # freshly copied member strings. The copy-chain capture
+                    # analysis then decides whether a store may consume it.
                     cons_vids.add(fn.dsts[i])
                 elif not fn.helpers.get(i) and self._callee_shell_return(callee):
                     # A user-function call result under the uniform return
@@ -1016,7 +1019,7 @@ class MirEmitter:
                 # shell-returning user-function call joins it under the
                 # uniform return contract.
                 callee = fn.callees.get(fn.arg1[i], "")
-                if callee in ("rt:ps_map_new", "rt:ps_map_new_k"):
+                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "str.split", "str.rsplit"):
                     construction_vids.add(fn.dsts[i])
                 elif not fn.helpers.get(i) and self._callee_shell_return(callee):
                     construction_vids.add(fn.dsts[i])
@@ -1655,6 +1658,13 @@ class MirEmitter:
             return
         if op == MIR_CALL:
             self._emit_call(fn, i, dst, a1, a2)
+            if dst >= 0 and self._dead_counted_result(fn, i, dst):
+                # A counted call result nobody reads: the uniform contract's
+                # incref (or the constructor's own fresh reference) has no
+                # other consumer, so the release must fire right at the drop
+                # or the object leaks once per call - the expression-
+                # statement discard shape (`tag_row(row, j)` as a statement).
+                self._release_obj_value(self.operand(fn, dst))
             return
         if op == MIR_NEWOBJ:
             self._emit_newobj(fn, dst, a1)
@@ -1957,6 +1967,67 @@ class MirEmitter:
         self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
         self._abi_decl("ps_rt_str_release", "void", ["ptr"])
         self.line(f"call void @ps_rt_str_release(ptr {ptr})")
+
+    def _dead_counted_result(self, fn: MirFunction, i: int, dst: int) -> bool:
+        """Whether a `MIR_CALL` result is counted at construction and dead
+        on arrival: nobody reads the value anywhere in the function, so
+        the reference the callee handed over (or the runtime constructor
+        produced) is the only one, and dropping it without a release is
+        the discarded-result leak. The release must fire right at the
+        drop point: the frame's scope-exit teardown never sees the
+        temporary because it is bound to no slot.
+        """
+        if dst in self.slot_vid_set:
+            return False
+        callee = fn.callees.get(fn.arg1[i], "")
+        counted = callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj", "str.split", "str.rsplit")
+        if not counted and not fn.helpers.get(i) and self._callee_shell_return(callee):
+            counted = True
+        if not counted:
+            return False
+        used = self._used_vids_cache.get(fn.name)
+        if used is None:
+            used = self._collect_used_vids(fn)
+            self._used_vids_cache[fn.name] = used
+        return dst not in used
+
+    def _collect_used_vids(self, fn: MirFunction) -> set[int]:
+        """Every value id the function reads, precisely per op encoding.
+
+        The operand slots are not universally value references: `MIR_BR`
+        packs the false-target block id in `arg2`, `MIR_JMP` the target in
+        `arg1`, `MIR_CALL` the result type tag in `arg2`, `MIR_COPY` the
+        type tag in `arg2`, `MIR_RET` the void tag in `arg2` and
+        `MIR_SEQGET` the result tag in `arg3`. A blanket scan reads those
+        small ints as phantom uses of the low value ids they collide
+        with, hiding genuinely dead results; a scan that skips real uses
+        would release live values. Branch block arguments
+        (`br_args_true`/`br_args_false`) are genuine value reads living
+        outside the operand slots, so they are folded in.
+        """
+        skip_a1 = (MIR_JMP,)
+        skip_a2 = (MIR_BR, MIR_CALL, MIR_COPY, MIR_RET)
+        skip_a3 = (MIR_SEQGET,)
+        used: set[int] = set()
+        for j in range(len(fn.ops)):
+            op = fn.ops[j]
+            a1 = fn.arg1[j]
+            a2 = fn.arg2[j]
+            a3 = fn.arg3[j] if j < len(fn.arg3) else -1
+            if a1 >= 0 and op not in skip_a1:
+                used.add(a1)
+            if a2 >= 0 and op not in skip_a2:
+                used.add(a2)
+            if a3 >= 0 and op not in skip_a3:
+                used.add(a3)
+            for arg in fn.call_args.get(j, []):
+                if arg >= 0:
+                    used.add(arg)
+        for block in fn.blocks:
+            for arg in list(block.br_args_true) + list(block.br_args_false):
+                if arg >= 0:
+                    used.add(arg)
+        return used
 
     def _emit_call(self, fn: MirFunction, i: int, dst: int, callee_vid: int, tag: int) -> None:
         """A `MIR_CALL`: the callee's symbol, the args, the result type.

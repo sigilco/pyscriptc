@@ -4541,7 +4541,11 @@ static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
 }
 
 PsSeq *ps_str_split(int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode) {
-    PsSeq *seq = ps_seq_new(sizeof(PsBuf), 0);
+    /* The members are fresh copies owned by their cells (ps_push_view moves
+       a ps_buf_copy product into the sequence), so the result carries the
+       str cell kind: the teardown walk releases each member exactly once. */
+    PsSeq *seq = ps_seq_new_k(sizeof(PsBuf), 0, 1);
+
     if (mode == 0 && sn == 0) {
         ps_raise_cstr(PS_VALUE, "empty separator");
     }
