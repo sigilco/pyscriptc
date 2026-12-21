@@ -2867,7 +2867,7 @@ class MirEmitter:
             self._release_str_value(recv)
             self._release_str_value(arg)
             return
-        if name in ("upper", "lower", "strip", "lstrip", "rstrip"):
+        if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
             # The buf-out case-mappings and whitespace strips: the
             # receiver's buffer parts feed the runtime, the result cell
             # widens the way join's does, and the consumption release
