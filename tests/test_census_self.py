@@ -439,7 +439,9 @@ def test_self_census_ballpark() -> None:
     # The stage-2 ownership insertion wave (#2329) adds the MIR/direct
     # counting hooks, owning container stores and runtime ownership rows,
     # measuring 128,442: the ceiling moves to 129k.
-    assert 11_000 <= census["lines"] <= 129_000
+    # The stage-3 interprocedural borrow kernel (#2330) measures 129,089:
+    # the ceiling moves to 130k.
+    assert 11_000 <= census["lines"] <= 130_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
