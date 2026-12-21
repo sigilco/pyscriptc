@@ -232,6 +232,20 @@ def refuse_windows_host(target: str | None, driver: str = "zig") -> None:
     )
 
 
+def _bundle_target_matches_linux_x86_64(target: str, libc_floor: str) -> bool:
+    """Whether a zig target can run the linux-x86_64 runtime pack."""
+    prefix = "x86_64-linux-gnu"
+    if target == prefix:
+        return True
+    if not target.startswith(f"{prefix}."):
+        return False
+    version = target[len(prefix) + 1 :].split(".")
+    if len(version) != 2 or not all(part.isdigit() for part in version):
+        return False
+    floor = libc_floor.split(".")
+    return tuple(int(part) for part in version) >= tuple(int(part) for part in floor)
+
+
 def link_binary(
     llvm_path: Path,
     output: Path,
@@ -378,11 +392,6 @@ def link_binary(
     defines: list[str] = [*curl_defines, *zlib_defines, *(engine_defines or [])]
     tail: list[str] = san_flags + ["-lm"] + curl_flags + zlib_flags + ["-o", str(output)]
     if thas(text, "ps_island_"):
-        if target is not None:
-            raise IRError(
-                "island fallback embeds the host CPython; "
-                "cross-compiling it needs a cross-built libpython (explain-only)"
-            )
         import sysconfig
 
         include = sysconfig.get_path("include")
@@ -423,11 +432,22 @@ def link_binary(
 
                 embed_mode = embed.resolve_mode(embed_mode)
             if embed_mode == "bundle":
+                bundle_platform = embed.host_platform()
                 if target is not None:
-                    raise IRError(
-                        "--embed-python=bundle links the pinned runtime pack for this host; "
-                        "cross-compiling it is explain-only"
-                    )
+                    if bundle_platform != "linux-x86_64":
+                        raise IRError(
+                            "--embed-python=bundle target support is currently limited to a linux-x86_64 host "
+                            "because the pinned runtime pack is platform-specific"
+                        )
+                    from pyscriptc import bundletarget
+
+                    bundle_target = bundletarget.target_from_lock(embed.read_lock(), bundle_platform)
+                    floor = bundle_target.libc_floor
+                    if floor is None or not _bundle_target_matches_linux_x86_64(target, floor):
+                        raise IRError(
+                            "--embed-python=bundle target support is currently limited to x86_64-linux-gnu[.X.Y] "
+                            f"at or above glibc {floor} because the pinned runtime pack is platform-specific"
+                        )
                 pack = embed.lock_pack()
                 pack_directory = embed.ensure_pack(pack)
                 embed_version = embed.python_version()
@@ -436,6 +456,11 @@ def link_binary(
                 target_flags.extend(["-I", include])
                 tail = embed_flags + tail
             else:
+                if target is not None:
+                    raise IRError(
+                        "island host embedding links the host CPython; "
+                        "cross-compiling it needs a cross-built libpython (explain-only)"
+                    )
                 if include is None or not Path(include).is_dir():
                     raise IRError(
                         f"the island link needs the CPython headers ({include or 'include'}); "

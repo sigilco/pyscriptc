@@ -326,6 +326,14 @@ static void ps_copy_bytes(FILE *in, FILE *out) {
 #elif defined(__linux__) && !defined(__ANDROID__)
         int cfr_failed = 0;
         off_t total_copied = 0;
+#if !defined(__GLIBC__)
+#define PS_HAVE_COPY_FILE_RANGE 1
+#elif defined(__GLIBC_PREREQ) && __GLIBC_PREREQ(2, 27)
+#define PS_HAVE_COPY_FILE_RANGE 1
+#else
+#define PS_HAVE_COPY_FILE_RANGE 0
+#endif
+#if PS_HAVE_COPY_FILE_RANGE
         while (1) {
             ssize_t n = copy_file_range(infd, NULL, outfd, NULL, (size_t)1024 * 1024 * 128, 0);
             if (n == 0) {
@@ -344,6 +352,10 @@ static void ps_copy_bytes(FILE *in, FILE *out) {
             }
             total_copied += n;
         }
+#else
+        cfr_failed = 1;
+#endif
+#undef PS_HAVE_COPY_FILE_RANGE
 
         if (cfr_failed) {
             rewind(in);

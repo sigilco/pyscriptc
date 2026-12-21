@@ -7,8 +7,12 @@ and `lines` fields. Each probe diffs stdout against the CPython oracle.
 
 from __future__ import annotations
 
+import platform
+import re
+import sys
 from pathlib import Path
 
+import pytest
 from tests.test_gates import compile_run, oracle, write_case
 
 
@@ -96,6 +100,44 @@ def test_shutil_copyfile(tmp_path: Path) -> None:
             ]
         ),
     )
+
+
+@pytest.mark.skipif(
+    sys.platform != "linux" or platform.machine() not in ("x86_64", "amd64"), reason="linux x86_64 zig target"
+)
+def test_shutil_copyfile_compiles_for_the_glibc_floor(tmp_path: Path) -> None:
+    path = write_case(
+        tmp_path,
+        "copyfile_glibc_floor.py",
+        "\n".join(
+            [
+                "import os",
+                "import shutil",
+                "import tempfile",
+                "",
+                "def run() -> int:",
+                "    d: str = tempfile.mkdtemp()",
+                "    src: str = os.path.join(d, 'src.txt')",
+                "    with open(src, 'w') as handle:",
+                "        handle.write('fallback payload')",
+                "    dst: str = os.path.join(d, 'dst.txt')",
+                "    copied: str = shutil.copyfile(src, dst)",
+                "    print(copied == dst)",
+                "    with open(dst, 'r') as handle:",
+                "        print(handle.read())",
+                "    return 0",
+                "",
+            ]
+        ),
+    )
+    got = compile_run(tmp_path, path, "run", extra=["--driver", "zig", "--target", "x86_64-linux-gnu.2.17"])
+    assert got.returncode == 0, got.stderr
+    assert got.stdout == oracle(path, "run")
+    versions = {
+        (int(major), int(minor)) for major, minor in re.findall(rb"GLIBC_(\d+)\.(\d+)", (tmp_path / "run").read_bytes())
+    }
+    assert versions
+    assert max(versions) <= (2, 17), sorted(versions)
 
 
 def test_shutil_copy_and_copy2(tmp_path: Path) -> None:
