@@ -791,6 +791,24 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         if _type_kind(tacc(pred_arg, "type")) != "str":
             return False
         return supported_expr(args[0]) and supported_expr(pred_arg)
+    if name in (
+        "isdigit",
+        "isdecimal",
+        "isnumeric",
+        "isprintable",
+        "istitle",
+        "isidentifier",
+        "isalpha",
+        "isalnum",
+        "isspace",
+        "isupper",
+        "islower",
+    ):
+        # The lone-receiver boolean scans: nothing borrows but the
+        # receiver, the answer carries no ownership.
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) != "bool":
+            return False
+        return supported_expr(args[0])
     if name == "count" or name == "index" or name == "rindex":
         # The scalar scans answer an i64 borrowing receiver and needle
         # inside the runtime, the same shape as the searches.
@@ -2977,6 +2995,21 @@ class _FnLowerer:
         elif name in ("find", "rfind", "count", "index", "rindex"):
             callee_name = "str." + name
             tag = MIR_W
+        elif name in (
+            "isdigit",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+            "istitle",
+            "isidentifier",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+        ):
+            callee_name = "str." + name
+            tag = MIR_B
         else:
             callee_name = "str." + name
             tag = MIR_P

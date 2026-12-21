@@ -2922,6 +2922,34 @@ class MirEmitter:
             self._release_str_value(old4)
             self._release_str_value(new4)
             return
+        if name in (
+            "isdigit",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+            "istitle",
+            "isidentifier",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+        ):
+            # The lone-receiver boolean scans: the receiver's buffer
+            # parts feed the i64 query, the i32-style boolean answer
+            # renders through the nonzero compare, and the consumption
+            # release ends the reference the receiver evaluation owned.
+            recv5: str = self.operand(fn, args_i[0])
+            rlen5, rptr5 = self._buf_parts(recv5)
+            sym5 = "ps_str_" + name
+            self._abi_decl(sym5, "i64", ["i64", "ptr"])
+            raw5 = self.tmp_reg()
+            self.line(f"{raw5} = call i64 @{sym5}(i64 {rlen5}, ptr {rptr5})")
+            reg5 = self.tmp_reg()
+            self.line(f"{reg5} = icmp ne i64 {raw5}, 0")
+            tset(self.reg, dst, reg5)
+            self._release_str_value(recv5)
+            return
         raise IRError(f"the MIR lane has no method emission for {name}")
 
     def _emit_format_call(self, fn: MirFunction, i: int, dst: int, args_i: list[int], style: int) -> None:
