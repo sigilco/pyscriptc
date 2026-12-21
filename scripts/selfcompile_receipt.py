@@ -38,6 +38,10 @@ ROOT = Path(__file__).resolve().parents[1]
 # missing probes are skipped so the harness survives corpus reorgs.
 PROBES = [
     "probes/differential/closure_forward_capture.py",
+    "probes/differential/log_pipeline.py",
+    "probes/differential/str_pad_affix_counting.py",
+    "probes/differential/dict_get_counting.py",
+    "probes/differential/list_sort_inplace_counting.py",
 ]
 
 
