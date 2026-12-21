@@ -774,10 +774,26 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
     and an optional int maxsplit, with a `list[str]` result. Every
     other method stays outside.
     """
-    if not thas(callee, "receiver") or tacc(callee, "receiver") != "str":
+    if not thas(callee, "receiver"):
         return False
+    receiver_kind: str = tacc(callee, "receiver")
     name: str = tacc(callee, "name")
     args: list[Dict[str, Any]] = tacc(expr, "args")
+    if receiver_kind in ("int", "float"):
+        # The scalar numeric queries: no ownership anywhere, the answer
+        # is a plain int or bool. Admitting them keeps the containers
+        # around them inside the lane.
+        if receiver_kind == "int" and name in ("bit_count", "bit_length"):
+            if len(args) != 1 or _type_kind(tacc(expr, "type")) != "int":
+                return False
+            return supported_expr(args[0])
+        if name == "is_integer":
+            if len(args) != 1 or _type_kind(tacc(expr, "type")) != "bool":
+                return False
+            return supported_expr(args[0])
+        return False
+    if receiver_kind != "str":
+        return False
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
     if name == "startswith" or name == "endswith":
@@ -3042,13 +3058,35 @@ class _FnLowerer:
         values: list[int] = []
         for arg in args:
             values.append(self.emit_expr(arg))
-        if name == "join":
-            callee_name: str = "str.join"
-            tag: int = MIR_S
+        callee_rkind: str = tacc(callee, "receiver") if thas(callee, "receiver") else ""
+        if callee_rkind in ("int", "float"):
+            callee_name = callee_rkind + "." + name
+            tag = MIR_B if name == "is_integer" else MIR_W
+        elif name == "join":
+            callee_name = "str.join"
+            tag = MIR_S
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "removeprefix", "removesuffix", "zfill", "expandtabs", "ljust", "rjust", "center", "title", "capitalize", "swapcase", "casefold"):
+        elif name in (
+            "upper",
+            "lower",
+            "strip",
+            "lstrip",
+            "rstrip",
+            "replace",
+            "removeprefix",
+            "removesuffix",
+            "zfill",
+            "expandtabs",
+            "ljust",
+            "rjust",
+            "center",
+            "title",
+            "capitalize",
+            "swapcase",
+            "casefold",
+        ):
             callee_name = "str." + name
             tag = MIR_S
         elif name in ("find", "rfind", "count", "index", "rindex"):
@@ -3075,7 +3113,8 @@ class _FnLowerer:
             tag = MIR_P
         callee_vid: int = self.builder.add_callee(callee_name)
         dst: int = self.builder.emit_call(callee_vid, values, tag)
-        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "method:" + name
+        marker_name: str = callee_rkind + "." + name if callee_rkind in ("int", "float") else name
+        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "method:" + marker_name
         return dst
 
     def emit_container_repr(self, expr: Dict[str, Any]) -> int:

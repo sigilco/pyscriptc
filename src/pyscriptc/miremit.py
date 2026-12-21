@@ -2809,6 +2809,27 @@ class MirEmitter:
         `ps_str_split_m` forms. Each spelling matches the direct
         emitter's `values[0]`/`values[1]` order.
         """
+        if name.startswith("int.") or name.startswith("float."):
+            # The scalar numeric queries: no ownership anywhere, the
+            # runtime helper answers a plain i64 or the boolean flag.
+            rk, _, mname = name.partition(".")
+            num: str = self.operand(fn, args_i[0])
+            llvm_num = "i64" if rk == "int" else "double"
+            if mname == "is_integer":
+                sym_num = f"ps_{rk}_is_integer"
+                self._abi_decl(sym_num, "i32", [llvm_num])
+                raw_num = self.tmp_reg()
+                self.line(f"{raw_num} = call i32 @{sym_num}({llvm_num} {num})")
+                reg_num = self.tmp_reg()
+                self.line(f"{reg_num} = icmp ne i32 {raw_num}, 0")
+                tset(self.reg, dst, reg_num)
+                return
+            sym_num = f"ps_{rk}_{mname}"
+            self._abi_decl(sym_num, "i64", [llvm_num])
+            reg_num = self.tmp_reg()
+            self.line(f"{reg_num} = call i64 @{sym_num}({llvm_num} {num})")
+            tset(self.reg, dst, reg_num)
+            return
         if name == "join":
             needed: set[str] = self.needed
             needed.add("str")
