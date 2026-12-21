@@ -1674,7 +1674,7 @@ PsSeq *ps_str_split_m(
     if (mode == 0 && sn == 0) {
         ps_raise_cstr(PS_VALUE, "empty separator");
     }
-    seq = ps_seq_new(sizeof(PsBuf), 0);
+    seq = ps_seq_new_k(sizeof(PsBuf), 0, 1);
     if (mode == 0) {
         /* separator mode */
         if (right == 0) {
