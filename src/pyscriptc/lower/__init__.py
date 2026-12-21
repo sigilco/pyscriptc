@@ -386,6 +386,13 @@ class Lowerer(
         # module when nothing reaches the call site).
         self._tolerated_method_fences: list[Any] = []
         self.prelude: list[dict[str, Any]] = []
+        # The loop-target zero pre-binds one function lowering collects:
+        # drained into the body's first statements at the assembly point,
+        # so a zero-iteration loop leaves the never-bound target readable
+        # without re-zeroing (and leaking a fresh empty container) at every
+        # loop execution.
+        self.entry_zeros: list[dict[str, Any]] = []
+        self._loop_zero_names: set[str] = set()
         # Synthetic zero-argument functions that build one module container
         # inside a scope of their own: a container display whose nested
         # tuples need temporary statements cannot construct at module scope,
@@ -1018,6 +1025,10 @@ class Lowerer(
                 saved_declared = set(self.declared)
                 saved_typevars = dict(self.typevars)
                 saved_bounds = dict(self.typevar_bounds)
+                saved_zeros = self.entry_zeros
+                saved_zero_names = self._loop_zero_names
+                self.entry_zeros = []
+                self._loop_zero_names = set()
                 try:
                     body = self._body(list(fn.body))
                     if self.caught:
@@ -1030,7 +1041,7 @@ class Lowerer(
                         "params": params,
                         "returnType": ret,
                         "locals": [{"name": name, "type": typ} for name, typ in self.locals.items()],
-                        "body": body,
+                        "body": [*self.entry_zeros, *body],
                         "span": span_of(fn, self.filename),
                     }
                     if self.boxed_names:
@@ -1044,6 +1055,8 @@ class Lowerer(
                     self.declared = saved_declared
                     self.typevars = saved_typevars
                     self.typevar_bounds = saved_bounds
+                    self.entry_zeros = saved_zeros
+                    self._loop_zero_names = saved_zero_names
                     self.tv_subst = {}
                     self.inst_sig = None
                     for name, prev in saved_consts.items():
@@ -1107,6 +1120,10 @@ class Lowerer(
             saved_declared = set(self.declared)
             saved_typevars = dict(self.typevars)
             saved_bounds = dict(self.typevar_bounds)
+            saved_zeros = self.entry_zeros
+            saved_zero_names = self._loop_zero_names
+            self.entry_zeros = []
+            self._loop_zero_names = set()
             try:
                 body = self._body(list(fn.body))
                 if self.caught:
@@ -1120,7 +1137,7 @@ class Lowerer(
                         "params": params,
                         "returnType": ret,
                         "locals": [{"name": name, "type": typ} for name, typ in self.locals.items()],
-                        "body": body,
+                        "body": [*self.entry_zeros, *body],
                         "span": span_of(fn, self.filename),
                     }
                 )
@@ -1132,6 +1149,8 @@ class Lowerer(
                 self.declared = saved_declared
                 self.typevars = saved_typevars
                 self.typevar_bounds = saved_bounds
+                self.entry_zeros = saved_zeros
+                self._loop_zero_names = saved_zero_names
                 self.frame_sig = None
 
     def _bind_star(self, module: str, stmt: ast.AST, fences: list[Fence]) -> None:
