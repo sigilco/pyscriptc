@@ -501,8 +501,13 @@ class ModuleDriverMixin:
             saved_declared = set(self.declared)
             saved_typevars = dict(self.typevars)
             saved_bounds = dict(self.typevar_bounds)
+            saved_zeros = self.entry_zeros
+            saved_zero_names = self._loop_zero_names
+            self.entry_zeros = []
+            self._loop_zero_names = set()
             try:
-                body = self._scope_exit_frees(self._body(list(fn.body)), span_of(fn, self.filename))
+                raw_body = self._body(list(fn.body))
+                body = self._scope_exit_frees([*self.entry_zeros, *raw_body], span_of(fn, self.filename))
                 if self.caught:
                     fences.extend(self.caught)
                     # The entry is not a user function: its fences are already
@@ -531,6 +536,8 @@ class ModuleDriverMixin:
                 self.declared = saved_declared
                 self.typevars = saved_typevars
                 self.typevar_bounds = saved_bounds
+                self.entry_zeros = saved_zeros
+                self._loop_zero_names = saved_zero_names
                 # A nested body's plan is its own scope (G3b): the parent's
                 # walk never sees the nested def's plan, and a plan that
                 # stayed set here would rewrite the parent's own body. Only

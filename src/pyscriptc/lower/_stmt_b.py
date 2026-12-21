@@ -343,7 +343,9 @@ class StmtBMixin:
                 ),
             ]
             if fresh:
-                out.insert(0, _assign(target, _zero(elem, span), span))
+                inl = self._loop_zero(target, elem, span)
+                if inl is not None:
+                    out.insert(0, inl)
             return out
         if kind == "class" and tget(tacc(iterable, "type"), "name") in {"TextIO", "BytesIO"}:
             # `for line in f` reads a line at a time until the empty result;
@@ -373,7 +375,9 @@ class StmtBMixin:
                 ),
             ]
             if fresh:
-                out.insert(0, _assign(target, _zero(elem, span), span))
+                inl = self._loop_zero(target, elem, span)
+                if inl is not None:
+                    out.insert(0, inl)
             return out
         if kind == "class" and tget(self.classes.get(tacc(tacc(iterable, "type"), "name"), {}), "iterator"):
             return self._for_iter(stmt, iterable, span)
@@ -442,7 +446,9 @@ class StmtBMixin:
             tacc(elem, "name") not in self.classes or not tget(self.classes[tacc(elem, "name")], "tuple")
         )
         if fresh and not record:
-            prefix.append(_assign(target, _zero(elem, span), span))
+            inl = self._loop_zero(target, elem, span)
+            if inl is not None:
+                prefix.append(inl)
         prefix.extend(
             [
                 _assign(seq, iterable, span),
@@ -500,7 +506,9 @@ class StmtBMixin:
         body = self._loop_body(stmt)
         out = [_assign(itn, iterable, span)]
         if fresh:
-            out.append(_assign(target, _zero(elem, span), span))
+            inl = self._loop_zero(target, elem, span)
+            if inl is not None:
+                out.append(inl)
         out += self._user_while(
             _compare("<", idx_r, _len_call(seq_r, span), span),
             [*bind, advance, *body],
@@ -533,7 +541,9 @@ class StmtBMixin:
         self.break_flag = saved_break
         out = [_assign(itn, iterable, span), _assign(flag, _const_bool(False, span), span)]
         if fresh:
-            out.append(_assign(target, _zero(elem, span), span))
+            inl = self._loop_zero(target, elem, span)
+            if inl is not None:
+                out.append(inl)
         out.append(
             _ir.while_stmt(
                 dict_to_node(_not_bool(flag, span)),
@@ -657,7 +667,9 @@ class StmtBMixin:
         self.break_flag = saved_break
         out = [_assign(itn, iter_assign, span), _assign(flag, _const_bool(False, span), span)]
         if fresh:
-            out.append(_assign(target, _zero(elem, span), span))
+            inl = self._loop_zero(target, elem, span)
+            if inl is not None:
+                out.append(inl)
         out.append(
             _ir.while_stmt(
                 dict_to_node(_not_bool(flag, span)),
@@ -721,7 +733,9 @@ class StmtBMixin:
         down = [_assign(target, _name(cur, int_t, span), span), *body, *advance]
         prefix = []
         if fresh:
-            prefix.append(_assign(target, _const_int(0, span), span))
+            inl = self._loop_zero(target, {"kind": "int"}, span)
+            if inl is not None:
+                prefix.append(inl)
         prefix.extend(
             [
                 *self._break_init(span),
@@ -752,6 +766,30 @@ class StmtBMixin:
             ]
         )
         return prefix
+
+    def _loop_zero(self, target: str, elem: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | None:
+        # The loop target's zero pre-bind, hoisted to the function entry
+        # (the entry_zeros drain): a zero-iteration loop must leave the
+        # target readable as the type's zero when it was never bound, but
+        # re-zeroing at every loop execution both leaks the empty
+        # container per round (the slot later holds borrowed members, so
+        # it never qualifies for teardown) and diverges from CPython,
+        # which keeps the previous round's last binding. One bind at the
+        # entry answers both: the never-bound read still finds the zero,
+        # and the stale binding survives exactly like CPython's.
+        #
+        # The compiler-internal temporaries (the dot-prefixed `.ps_`
+        # names) are the exception: comprehension machinery scopes them
+        # narrower than the function, so their zero has no function-level
+        # slot to hoist into. Those stay inline - the caller emits the
+        # returned statement where the pre-bind always sat.
+        zero = _assign(target, _zero(elem, span), span)
+        if target.startswith("."):
+            return zero
+        if target not in self._loop_zero_names:
+            self._loop_zero_names.add(target)
+            self.entry_zeros.append(zero)
+        return None
 
     def _bind_loop_target(self, name: str, typ: dict[str, Any], node: ast.AST) -> bool:
         if name in self.bindings or name in self.classes:
@@ -1319,7 +1357,9 @@ class StmtBMixin:
         body = self._loop_body(stmt)
         prefix: list[dict[str, Any]] = []
         if fresh:
-            prefix.append(_assign(target, _zero(tacc(value, "type"), span), span))
+            inl = self._loop_zero(target, tacc(value, "type"), span)
+            if inl is not None:
+                prefix.append(inl)
         prefix.extend(
             [
                 _assign(held, value, span),
@@ -1361,7 +1401,9 @@ class StmtBMixin:
         body = self._loop_body(stmt)
         prefix: list[dict[str, Any]] = []
         if fresh:
-            prefix.append(_assign(target, _zero(elem, span), span))
+            inl = self._loop_zero(target, elem, span)
+            if inl is not None:
+                prefix.append(inl)
         prefix.extend(self._break_init(span))
         for item in lists:
             prefix.extend(self._list_loop(target, item, body, span))
