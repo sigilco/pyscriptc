@@ -169,6 +169,10 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_sorted_i64": (0,),
     "rt:ps_sorted_f64": (0,),
     "rt:ps_sorted_buf": (0,),
+    "rt:ps_seq_reverse": (0,),
+    "rt:ps_seq_sort_i64": (0,),
+    "rt:ps_seq_sort_f64": (0,),
+    "rt:ps_seq_sort_buf": (0,),
 }
 
 

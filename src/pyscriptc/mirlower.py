@@ -888,6 +888,24 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
+        # The in-place mutations transfer nothing: the container is a
+        # pure borrow and the result is none. They enter the lane so the
+        # function's other shapes count; sorted(reverse=True) desugars
+        # through exactly this pair.
+        if symbol == "ps_seq_reverse":
+            if len(args) != 1:
+                return False
+        elif symbol.startswith("ps_seq_sort_"):
+            if len(args) != 2:
+                return False
+            desc: Dict[str, Any] = args[1]
+            if _type_kind(tacc(desc, "type")) != "int" or not supported_expr(desc):
+                return False
+        else:
+            return False
+        mut_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(mut_seq, "type")) and supported_expr(mut_seq)
     if cmodule == "builtins" and mname == "sorted":
         # `sorted(xs)` copies through the runtime sort: one argument, the
         # result a fresh list of the input's type whose cells the runtime
@@ -1038,6 +1056,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname == "slice":
         return symbol
     if cmodule == "builtins" and mname == "sorted":
+        return symbol
+    if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol
