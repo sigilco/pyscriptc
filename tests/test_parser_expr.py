@@ -160,7 +160,10 @@ STMT_CASES = [
     "with open('f') as h:\n    h.read()\n",
     "with a as x, b as y:\n    pass\n",
     "try:\n    pass\nexcept:\n    pass\n",
-    "try:\n    x()\nexcept ValueError:\n    pass\nexcept (A, B) as e:\n    pass\nelse:\n    ok()\nfinally:\n    done()\n",
+    (
+        "try:\n    x()\nexcept ValueError:\n    pass\n"
+        "except (A, B) as e:\n    pass\nelse:\n    ok()\nfinally:\n    done()\n"
+    ),
     "try:\n    x()\nfinally:\n    done()\n",
     "try:\n    x()\nexcept* E:\n    pass\n",
     "pass",

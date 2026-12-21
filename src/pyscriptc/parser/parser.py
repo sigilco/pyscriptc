@@ -918,7 +918,17 @@ def parse_yield(p: Parser) -> int:
         return N.make_yieldfrom(inner)
     # a bare yield or one with a testlist value.
     tok = p.peek()
-    if tok.kind == "NEWLINE" or tok.kind == "DEDENT" or tok.kind == "ENDMARKER" or p.at_op(")") or p.at_op("]") or p.at_op("}") or p.at_op(",") or p.at_op(";") or p.at_op("="):
+    if (
+        tok.kind == "NEWLINE"
+        or tok.kind == "DEDENT"
+        or tok.kind == "ENDMARKER"
+        or p.at_op(")")
+        or p.at_op("]")
+        or p.at_op("}")
+        or p.at_op(",")
+        or p.at_op(";")
+        or p.at_op("=")
+    ):
         return N.make_yield(MISSING)
     value = parse_testlist(p)
     if value == MISSING:
@@ -1301,7 +1311,10 @@ def parse_class(p: Parser, decorators: list[int]) -> int:
     if p.at_op("("):
         p.advance()
         while not p.at_op(")"):
-            if p.kind() == "NAME" and p.pos + 1 < len(p.tokens) and p.tokens[p.pos + 1].text == "=" and p.tokens[p.pos + 1].kind == "OP":
+            nxt_is_eq = (
+                p.pos + 1 < len(p.tokens) and p.tokens[p.pos + 1].text == "=" and p.tokens[p.pos + 1].kind == "OP"
+            )
+            if p.kind() == "NAME" and nxt_is_eq:
                 ntok = p.advance()
                 p.advance()
                 value = parse_test(p)
