@@ -636,7 +636,8 @@ ROWS: list[dict[str, Any]] = [
     ),
     _row(
         "D69",
-        "the archive read surface: r:bz2 and r:xz raise RuntimeError at run time (no bzip2 or lzma link), "
+        "the archive read surface: r:bz2 and r:xz read through libbz2/liblzma where the toolchain "
+        "links them and keep the RuntimeError raise on wasm and Windows, "
         "and the extractfile KeyError wording is the runtime's",
         "d69_archive.py",
         docs=f"{DOC}#69",

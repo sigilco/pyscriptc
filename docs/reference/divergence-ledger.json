@@ -1378,7 +1378,7 @@
     },
     {
       "id": "D69",
-      "seam": "the archive read surface: r:bz2 and r:xz raise RuntimeError at run time (no bzip2 or lzma link), and the extractfile KeyError wording is the runtime's",
+      "seam": "the archive read surface: r:bz2 and r:xz read through libbz2/liblzma where the toolchain links them and keep the RuntimeError raise on wasm and Windows, and the extractfile KeyError wording is the runtime's",
       "listed": true,
       "docs": "docs/reference/divergences.md#69",
       "probe": "probes/divergences/d69_archive.py",
