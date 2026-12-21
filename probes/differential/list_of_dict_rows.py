@@ -1,6 +1,6 @@
 def main() -> None:
     acc = 0
-    for rnd in range(2000):
+    for _rnd in range(2000):
         rows: list[dict[str, str]] = []
         row: dict[str, str] = {}
         row["name"] = "x"
