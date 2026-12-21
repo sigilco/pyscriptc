@@ -2124,8 +2124,9 @@ void ps_map_release_objects(PsMap *m) {
        the same for a scalar-valued row as for a shell-valued one - so the
        key release must not sit inside the value-kind guard. */
     int walk_vals = m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *);
+    int walk_str_vals = m->vals != NULL && m->val_kind == 1 && m->val_size == (int64_t)sizeof(PsBuf);
     int walk_keys = m->keys != NULL && m->key_kind != 1 && m->key_kind != 4 && m->key_size == (int64_t)sizeof(PsBuf);
-    if (walk_vals || walk_keys) {
+    if (walk_vals || walk_str_vals || walk_keys) {
         for (int64_t i = 0; i < m->rows; i++) {
             if (m->hashes[i] == PS_DEAD_HASH) {
                 continue;
@@ -2133,6 +2134,14 @@ void ps_map_release_objects(PsMap *m) {
             if (walk_vals) {
                 void *val = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
                 ps_obj_release(val);
+            }
+            if (walk_str_vals) {
+                /* val_kind 1: the cell is a PsBuf whose backing the owning
+                   put retained - the same ownership the str keys carry. */
+                PsBuf *val = (PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size);
+                char *vdata = (char *)val->data;
+                val->data = NULL;
+                ps_rt_str_release(vdata);
             }
             if (walk_keys) {
                 PsBuf *key = (PsBuf *)((char *)m->keys + (size_t)i * (size_t)m->key_size);
