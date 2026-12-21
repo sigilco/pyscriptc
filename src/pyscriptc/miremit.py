@@ -2924,6 +2924,22 @@ class MirEmitter:
             self._release_str_value(old4)
             self._release_str_value(new4)
             return
+        if name in ("removeprefix", "removesuffix"):
+            # The affix removals: receiver and affix buffer parts feed
+            # the buf-out construction; both references end with the call.
+            needed4: set[str] = self.needed
+            needed4.add("str")
+            self.needed = needed4
+            recv6: str = self.operand(fn, args_i[0])
+            rlen6, rptr6 = self._buf_parts(recv6)
+            affix6: str = self.operand(fn, args_i[1])
+            alen6, aptr6 = self._buf_parts(affix6)
+            sym6 = "ps_str_" + name
+            self._abi_decl(sym6, "void", ["i64", "ptr", "i64", "ptr", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym6, [f"i64 {rlen6}", f"ptr {rptr6}", f"i64 {alen6}", f"ptr {aptr6}"]))
+            self._release_str_value(recv6)
+            self._release_str_value(affix6)
+            return
         if name in (
             "isdigit",
             "isdecimal",

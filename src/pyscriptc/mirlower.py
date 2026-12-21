@@ -837,6 +837,16 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
             if _type_kind(tacc(rep_arg, "type")) != "str":
                 return False
         return all(supported_expr(rep_arg) for rep_arg in args)
+    if name in ("removeprefix", "removesuffix"):
+        # The two-str affix removals: a str construction whose counting
+        # mirrors the case-mappings, borrowing receiver and affix inside
+        # the runtime.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for affix_arg in args:
+            if _type_kind(tacc(affix_arg, "type")) != "str":
+                return False
+        return all(supported_expr(affix_arg) for affix_arg in args)
     if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase", "casefold"):
         # The no-argument case-mappings and the whitespace strips: the
         # receiver is the lone argument, the result is a str construction
@@ -3016,7 +3026,7 @@ class _FnLowerer:
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase", "casefold"):
+        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "removeprefix", "removesuffix", "title", "capitalize", "swapcase", "casefold"):
             callee_name = "str." + name
             tag = MIR_S
         elif name in ("find", "rfind", "count", "index", "rindex"):
