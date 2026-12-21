@@ -939,12 +939,12 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         sort_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(sort_arg, "type")) and supported_expr(sort_arg)
-    if cmodule == "builtins" and mname == "slice":
-        # `xs[a:b:c]` is the runtime slice copy: six arguments (value,
-        # start, stop, has_start, has_stop, step), the bounds and step
-        # int-shaped and the value kind keyed by the symbol. The
-        # runtime retains every copied cell, so the result is an
-        # owning construction of exactly the input's type.
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
+        # `xs[a:b:c]` and `xs.copy()` are the runtime slice copy: six
+        # arguments (value, start, stop, has_start, has_stop, step), the
+        # bounds and step int-shaped and the value kind keyed by the
+        # symbol. The runtime retains every copied cell, so the result
+        # is an owning construction of exactly the input's type.
         if len(args) != 6:
             return False
         if symbol == "ps_seq_slice":
@@ -1076,7 +1076,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
         return symbol
-    if cmodule == "builtins" and mname == "slice":
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
         return symbol
     if cmodule == "builtins" and mname == "sorted":
         return symbol
