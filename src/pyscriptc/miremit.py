@@ -749,6 +749,14 @@ class MirEmitter:
             if typ is None or not self._teardown_flavor(typ):
                 continue
             name = self.slot_name.get(vid, "")
+            if name.startswith("_ps_"):
+                # A compiler-generated borrow temporary (the defaultdict
+                # subscript expansion's `_ps_dfd_N` copies and kin): the
+                # value belongs to the user slot it was copied from, the
+                # temporary never retains, and counting it as an owner
+                # releases the container once per copy - the "release of
+                # dead map" double-free.
+                continue
             if name.startswith(".ps_seq_"):
                 hidden.add(vid)
             elif vid not in param_vids:
@@ -955,6 +963,10 @@ class MirEmitter:
                     continue
                 escaped.update(owners)
         proven = accepted - escaped
+        import os as _os
+        if _os.environ.get("PS_MIR_DEBUG"):
+            names = {v: self.slot_name.get(v) for v in sorted(self.slot_vid_set)}
+            print("DBG", fn.name, "accepted", sorted(accepted), "escaped", sorted(escaped), "names", names)
         # Hidden iteration aliases are counted whether or not their source
         # qualifies for teardown. On an escaping source the retain/release
         # pair is balanced and harmless; on a proven source it is what keeps
