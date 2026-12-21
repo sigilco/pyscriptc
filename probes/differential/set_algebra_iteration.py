@@ -21,4 +21,5 @@ def algebra() -> int:
         return 6
     return 0
 
+
 print(algebra())
