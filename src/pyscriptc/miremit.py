@@ -609,16 +609,21 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
                 cons_vids.add(fn.dsts[i])
-            if (
-                fn.ops[i] == MIR_CALL
-                and fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj")
-                and fn.dsts[i] >= 0
-            ):
-                # ps_seq_pop_obj is a pseudo-construction: the transfer hands
-                # the caller exactly one owned reference, the same shape a
-                # construction produces. The copy-chain capture analysis then
-                # decides whether a store may consume it.
-                cons_vids.add(fn.dsts[i])
+            if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
+                callee = fn.callees.get(fn.arg1[i], "")
+                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj"):
+                    # ps_seq_pop_obj is a pseudo-construction: the transfer hands
+                    # the caller exactly one owned reference, the same shape a
+                    # construction produces. The copy-chain capture analysis then
+                    # decides whether a store may consume it.
+                    cons_vids.add(fn.dsts[i])
+                elif not fn.helpers.get(i) and self._callee_shell_return(callee):
+                    # A user-function call result under the uniform return
+                    # contract: the callee increfs every shell it returns, so
+                    # the caller receives exactly one owned reference - the
+                    # construction shape, narrowed to the container shell
+                    # types whose ownership the lane models.
+                    cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_COPY and fn.dsts[i] >= 0:
                 fwd_edges.setdefault(fn.arg1[i], []).append(fn.dsts[i])
                 back_edges.setdefault(fn.dsts[i], []).append(fn.arg1[i])
@@ -743,6 +748,37 @@ class MirEmitter:
             raise IRError(f"no IR function {name} behind the MIR")
         tset(self._ir_fn_cache, name, found)
         return found
+
+    def _ir_fn_or_none(self, name: str) -> Dict[str, Any] | None:
+        try:
+            return self._ir_fn(name)
+        except IRError:
+            return None
+
+    def _callee_shell_return(self, callee: str) -> bool:
+        # Whether a user-function call result is a pseudo-construction of
+        # the ps_seq_pop_obj shape: the callee is a plain module-level
+        # function whose static return type is a container shell, so the
+        # uniform return contract applies - the callee increfs the object
+        # it returns and the caller receives exactly one owned reference.
+        # Class instances, iterators and the resumable machinery stay out:
+        # their ownership is the frame's own, and widening to them needs
+        # the design the stage-3 frontier documents. Methods stay out of
+        # this slice too (their `cls.` spelling) - plain functions first.
+        if callee.startswith("cls.") or callee.startswith("rt:"):
+            return False
+        ir_fn = self._ir_fn_or_none(callee)
+        if ir_fn is None:
+            return False
+        ret: Dict[str, Any] = tacc(ir_fn, "returnType")
+        return tacc(ret, "kind") in ("list", "dict")
+
+    def _fn_returns_shell(self, fn: MirFunction) -> bool:
+        ir_fn = self._ir_fn_or_none(fn.name)
+        if ir_fn is None:
+            return False
+        ret: Dict[str, Any] = tacc(ir_fn, "returnType")
+        return tacc(ret, "kind") in ("list", "dict")
 
     def _slot_vids(self) -> list[int]:
         """The name-slot value ids, in locals order (the alloca order)."""
@@ -890,8 +926,13 @@ class MirEmitter:
             elif fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 # A dict display constructs through the runtime constructor
                 # call rather than a dedicated op: `rt:ps_map_new` is the
-                # same always-fresh uniquely-owned producer class.
-                if fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k"):
+                # same always-fresh uniquely-owned producer class. A
+                # shell-returning user-function call joins it under the
+                # uniform return contract.
+                callee = fn.callees.get(fn.arg1[i], "")
+                if callee in ("rt:ps_map_new", "rt:ps_map_new_k"):
+                    construction_vids.add(fn.dsts[i])
+                elif not fn.helpers.get(i) and self._callee_shell_return(callee):
                     construction_vids.add(fn.dsts[i])
 
         copy_srcs: Dict[int, set[int]] = {}
@@ -1257,14 +1298,16 @@ class MirEmitter:
                 return
             llvm = self.llvm_of(fn, a1)
             value = self.operand(fn, a1)
-            if llvm == "ptr" and self._ret_counted_owner(a1):
-                # The return handoff incref of the escaping-container
-                # discipline: the callee's scope-exit decrefs are about to
-                # end its own reference of a counted owner, so the
-                # reference the caller receives must exist first. The owner
-                # chain is the analysis's own, and it only ever reaches
-                # rc-first container shells - tuple-key records never
-                # qualify as counted owners.
+            if llvm == "ptr" and self._fn_returns_shell(fn):
+                # The return handoff incref of the uniform ownership
+                # contract: a function whose static return type is a
+                # container shell increfs every object it returns, whether
+                # it owned the object or borrowed it - the incref and the
+                # caller's eventual release balance either way. Every ptr
+                # value such a function can return is rc-first: seqs and
+                # maps carry the stage-1 rc word, and tuple-key records
+                # cannot appear because the slice admits only int and str
+                # dict keys.
                 self._retain_obj_value(value)
             self._emit_scope_exit_decrefs_mir()
             self.line(f"ret {llvm} {value}")
