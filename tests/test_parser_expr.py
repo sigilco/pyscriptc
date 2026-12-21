@@ -255,3 +255,53 @@ def test_repo_files_all_parse_byte_exact() -> None:
             diffs.append(path.name)
     assert diffs == []
     assert errors == []
+
+
+MATCH_CASES = [
+    "match x:\n    case 1:\n        pass\n",
+    "match x:\n    case [a, b]:\n        pass\n",
+    'match x:\n    case {"k": v, **rest}:\n        pass\n',
+    "match x:\n    case Point(x=0, y=y):\n        pass\n",
+    "match x:\n    case _:\n        pass\n",
+    "match x:\n    case a | b:\n        pass\n",
+    "match x:\n    case None:\n        pass\n",
+    "match x:\n    case [first, *rest]:\n        pass\n",
+    "match x:\n    case int() | str():\n        pass\n",
+    "match x:\n    case (1, 2):\n        pass\n",
+    "match x:\n    case a if a > 0:\n        pass\n",
+    "match x:\n    case Colors.RED:\n        pass\n",
+    "match x:\n    case str() as s:\n        pass\n",
+    "match x:\n    case -5:\n        pass\n",
+    "match x, y:\n    case (1, 2):\n        pass\n",
+    "match = 5\n",
+    "match(x)\n",
+]
+
+TYPE_PARAM_CASES = [
+    "type X = int\n",
+    "type X[T] = list[T]\n",
+    "def f[T](x: T) -> T:\n    return x\n",
+    "class C[T]:\n    pass\n",
+    "def f[*Ts]():\n    pass\n",
+    "def f[**P]():\n    pass\n",
+    "def f[T: int]():\n    pass\n",
+    "def f[T = int]():\n    pass\n",
+    "type = 5\n",
+    "x = type(a)\n",
+]
+
+
+@pytest.mark.parametrize("source", MATCH_CASES)
+def test_match_matches_oracle(source: str) -> None:
+    node = parse_module(source)
+    err = parse_err()
+    assert err == "", err
+    assert N.dump(node) == ast.dump(ast.parse(source))
+
+
+@pytest.mark.parametrize("source", TYPE_PARAM_CASES)
+def test_type_params_match_oracle(source: str) -> None:
+    node = parse_module(source)
+    err = parse_err()
+    assert err == "", err
+    assert N.dump(node) == ast.dump(ast.parse(source))

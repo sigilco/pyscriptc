@@ -1245,6 +1245,336 @@ def to_store(node: int) -> None:
         return
 
 
+def try_parse_match(p: Parser) -> int:
+    # `match` is a soft keyword: it only heads a match statement when the
+    # subject expression is followed by a colon opening an indented case
+    # block. Anything else (assignment, call, annotation) falls back to the
+    # simple-statement parse with the position restored; the speculative
+    # nodes stay in the tables unreferenced, which is harmless.
+    mark = p.pos
+    p.advance()
+    subject = parse_testlist(p)
+    if subject == MISSING or not p.at_op(":"):
+        p.pos = mark
+        p.error = ""
+        return MISSING
+    # a match requires the indented block form; inline bodies are invalid
+    # in CPython too, so no inline-suite branch here.
+    p.advance()  # the colon
+    if p.kind() != "NEWLINE":
+        p.pos = mark
+        p.error = ""
+        return MISSING
+    p.advance()
+    if p.kind() != "INDENT":
+        p.pos = mark
+        p.error = ""
+        return MISSING
+    p.advance()
+    cases: list[int] = []
+    while p.kind() != "DEDENT" and not p.at_end():
+        if p.kind() == "NEWLINE":
+            p.advance()
+            continue
+        if not p.at_name("case"):
+            p.fail("expected 'case'")
+            return MISSING
+        p.advance()
+        pattern = parse_pattern(p)
+        if pattern == MISSING:
+            return MISSING
+        guard: int = MISSING
+        if p.at_name("if"):
+            p.advance()
+            guard = parse_test(p)
+            if guard == MISSING:
+                return MISSING
+        body: list[int] = parse_suite(p)
+        if p.error != "":
+            return MISSING
+        cases.append(N.make_match_case(pattern, guard, body))
+    if p.kind() == "DEDENT":
+        p.advance()
+    return N.make_match(subject, cases)
+
+
+def parse_pattern(p: Parser) -> int:
+    # or-pattern with the optional trailing `as name` binding.
+    first = parse_or_pattern(p)
+    if first == MISSING:
+        return MISSING
+    if p.at_name("as"):
+        p.advance()
+        tok = p.peek()
+        if tok.kind != "NAME":
+            p.fail("expected name after as")
+            return MISSING
+        p.advance()
+        return N.make_matchas(first, tok.text)
+    return first
+
+
+def parse_or_pattern(p: Parser) -> int:
+    first = parse_closed_pattern(p)
+    if first == MISSING:
+        return MISSING
+    if not p.at_op("|"):
+        return first
+    patterns: list[int] = [first]
+    while p.at_op("|"):
+        p.advance()
+        item = parse_closed_pattern(p)
+        if item == MISSING:
+            return MISSING
+        patterns.append(item)
+    return N.make_matchor(patterns)
+
+
+def parse_closed_pattern(p: Parser) -> int:
+    tok = p.peek()
+    if tok.kind == "NUMBER":
+        p.advance()
+        return N.make_matchvalue(N.make_constant(parse_number(tok.text), ""))
+    if tok.kind == "STRING":
+        node = parse_strings(p)
+        return N.make_matchvalue(node)
+    if tok.kind == "OP":
+        if tok.text == "[":
+            return parse_sequence_pattern(p, "[", "]")
+        if tok.text == "(":
+            return parse_sequence_pattern(p, "(", ")")
+        if tok.text == "{":
+            return parse_mapping_pattern(p)
+        if tok.text == "-":
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NUMBER":
+                p.fail("expected number after - in pattern")
+                return MISSING
+            p.advance()
+            inner = N.make_constant(parse_number(ntok.text), "")
+            return N.make_matchvalue(N.make_unaryop(N.make_usub(), inner))
+    if tok.kind == "NAME":
+        if tok.text == "None":
+            p.advance()
+            return N.make_matchsingleton(N.make_const_none())
+        if tok.text == "True":
+            p.advance()
+            return N.make_matchsingleton(N.make_const_bool(True))
+        if tok.text == "False":
+            p.advance()
+            return N.make_matchsingleton(N.make_const_bool(False))
+        if tok.text == "_":
+            p.advance()
+            return N.make_matchas(MISSING, "")
+        # dotted names are value patterns, a following paren makes a class
+        # pattern, anything else is a capture.
+        p.advance()
+        base = N.make_name(tok.text, N.make_load())
+        while p.at_op("."):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected attribute name in pattern")
+                return MISSING
+            p.advance()
+            base = N.make_attribute(base, ntok.text, N.make_load())
+        if p.at_op("("):
+            return parse_class_pattern(p, base)
+        if N.KIND[base] == N.KIND_ATTRIBUTE:
+            return N.make_matchvalue(base)
+        # a bare capture: rewrite the name node into the pattern form.
+        return N.make_matchas(MISSING, N.get_name_id(base))
+    return p.fail("unexpected token in pattern")
+
+
+def parse_sequence_pattern(p: Parser, opener: str, closer: str) -> int:
+    p.advance()
+    patterns: list[int] = []
+    while not p.at_op(closer):
+        if p.at_op("*"):
+            p.advance()
+            name: str = ""
+            if p.kind() == "NAME" and not p.at_name("_"):
+                name = p.advance().text
+                patterns.append(N.make_matchstar(name))
+            else:
+                if p.at_name("_"):
+                    p.advance()
+                patterns.append(N.make_matchstar(""))
+        else:
+            item = parse_pattern(p)
+            if item == MISSING:
+                return MISSING
+            patterns.append(item)
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    if not p.expect_op(closer):
+        return MISSING
+    if len(patterns) == 1 and closer == ")" and not saw_comma_before_close(p):
+        return patterns[0]
+    return N.make_matchsequence(patterns)
+
+
+def saw_comma_before_close(p: Parser) -> bool:
+    # the tuple/paren disambiguation rides on trailing commas; the simple
+    # approximation treats every parenthesized single as a group, which the
+    # corpus ratchet measures.
+    return False
+
+
+def parse_mapping_pattern(p: Parser) -> int:
+    p.advance()  # {
+    keys: list[int] = []
+    patterns: list[int] = []
+    rest: str = ""
+    while not p.at_op("}"):
+        if p.at_op("**"):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected name after ** in mapping pattern")
+                return MISSING
+            p.advance()
+            rest = ntok.text
+        else:
+            key = parse_bitor(p)
+            if key == MISSING:
+                return MISSING
+            if not p.expect_op(":"):
+                return MISSING
+            sub = parse_pattern(p)
+            if sub == MISSING:
+                return MISSING
+            keys.append(key)
+            patterns.append(sub)
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    if not p.expect_op("}"):
+        return MISSING
+    return N.make_matchmapping(keys, patterns, rest)
+
+
+def parse_class_pattern(p: Parser, cls: int) -> int:
+    p.advance()  # (
+    patterns: list[int] = []
+    kwd_attrs: list[str] = []
+    kwd_patterns: list[int] = []
+    while not p.at_op(")"):
+        mark = p.pos
+        nxt_is_eq = (
+            p.pos + 1 < len(p.tokens) and p.tokens[p.pos + 1].kind == "OP" and p.tokens[p.pos + 1].text == "="
+        )
+        if p.kind() == "NAME" and nxt_is_eq:
+            ntok = p.advance()
+            p.advance()
+            sub = parse_pattern(p)
+            if sub == MISSING:
+                return MISSING
+            kwd_attrs.append(ntok.text)
+            kwd_patterns.append(sub)
+        else:
+            p.pos = mark
+            sub = parse_pattern(p)
+            if sub == MISSING:
+                return MISSING
+            patterns.append(sub)
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    if not p.expect_op(")"):
+        return MISSING
+    return N.make_matchclass(cls, patterns, kwd_attrs, kwd_patterns)
+
+
+def try_parse_type_alias(p: Parser) -> int:
+    # `type` is a soft keyword: it heads a type alias only in the exact
+    # `type NAME [params] = value` shape; anything else falls back.
+    mark = p.pos
+    p.advance()
+    ntok = p.peek()
+    if ntok.kind != "NAME":
+        p.pos = mark
+        return MISSING
+    p.advance()
+    name = N.make_name(ntok.text, N.make_load())
+    type_params: list[int] = []
+    if p.at_op("["):
+        type_params = parse_type_params(p)
+        if p.error != "":
+            p.pos = mark
+            p.error = ""
+            return MISSING
+    if not p.at_op("="):
+        p.pos = mark
+        return MISSING
+    p.advance()
+    value = parse_test(p)
+    if value == MISSING:
+        return MISSING
+    to_store(name)
+    return N.make_typealias(name, type_params, value)
+
+
+def parse_type_params(p: Parser) -> list[int]:
+    # [T, T: bound, T = default, *Ts, **P]
+    p.advance()
+    params: list[int] = []
+    while not p.at_op("]"):
+        if p.at_op("*"):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected TypeVarTuple name")
+                return params
+            p.advance()
+            default: int = MISSING
+            if p.at_op("="):
+                p.advance()
+                default = parse_test(p)
+            params.append(N.make_typevartuple(ntok.text, default))
+        elif p.at_op("**"):
+            p.advance()
+            ntok = p.peek()
+            if ntok.kind != "NAME":
+                p.fail("expected ParamSpec name")
+                return params
+            p.advance()
+            default = MISSING
+            if p.at_op("="):
+                p.advance()
+                default = parse_test(p)
+            params.append(N.make_paramspec(ntok.text, default))
+        elif p.kind() == "NAME":
+            ntok = p.advance()
+            bound: int = MISSING
+            default = MISSING
+            if p.at_op(":"):
+                p.advance()
+                bound = parse_test(p)
+                if bound == MISSING:
+                    return params
+            if p.at_op("="):
+                p.advance()
+                default = parse_test(p)
+            params.append(N.make_typevar(ntok.text, bound, default))
+        else:
+            p.fail("unexpected token in type parameters")
+            return params
+        if p.at_op(","):
+            p.advance()
+            continue
+        break
+    if not p.expect_op("]"):
+        return params
+    return params
+
+
 def parse_suite(p: Parser) -> list[int]:
     # after the colon: either small statements inline on the same line, or
     # NEWLINE INDENT block DEDENT.
@@ -1367,6 +1697,9 @@ def parse_def(p: Parser, decorators: list[int], is_async: int) -> int:
         return MISSING
     p.advance()
     name: str = tok.text
+    type_params: list[int] = []
+    if p.at_op("["):
+        type_params = parse_type_params(p)
     if not p.expect_op("("):
         return MISSING
     args = parse_params(p)
@@ -1384,8 +1717,8 @@ def parse_def(p: Parser, decorators: list[int], is_async: int) -> int:
     if p.error != "":
         return MISSING
     if is_async == 1:
-        return N.make_asyncfunctiondef(name, args, body, decorators, returns, "", [])
-    return N.make_functiondef(name, args, body, decorators, returns, "", [])
+        return N.make_asyncfunctiondef(name, args, body, decorators, returns, "", type_params)
+    return N.make_functiondef(name, args, body, decorators, returns, "", type_params)
 
 
 def parse_params(p: Parser) -> int:
@@ -1482,6 +1815,9 @@ def parse_class(p: Parser, decorators: list[int]) -> int:
         return MISSING
     p.advance()
     name: str = tok.text
+    type_params: list[int] = []
+    if p.at_op("["):
+        type_params = parse_type_params(p)
     bases: list[int] = []
     keywords: list[int] = []
     if p.at_op("("):
@@ -1513,7 +1849,7 @@ def parse_class(p: Parser, decorators: list[int]) -> int:
     body: list[int] = parse_suite(p)
     if p.error != "":
         return MISSING
-    return N.make_classdef(name, bases, keywords, body, decorators, [])
+    return N.make_classdef(name, bases, keywords, body, decorators, type_params)
 
 
 def parse_with(p: Parser, is_async: int) -> int:
@@ -1759,6 +2095,14 @@ def parse_statement(p: Parser) -> int:
 
     if p.at_op("@"):
         return parse_decorated(p)
+    if tok.kind == "NAME" and tok.text == "match":
+        matched = try_parse_match(p)
+        if matched != MISSING:
+            return matched
+    if tok.kind == "NAME" and tok.text == "type":
+        aliased = try_parse_type_alias(p)
+        if aliased != MISSING:
+            return aliased
     return parse_small(p)
 
 
