@@ -188,6 +188,41 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_remove_f64": (0,),
     "rt:ps_map_del_owning": (0, 1),
     "rt:ps_map_update": (0, 1),
+    "seq_repr": (0,),
+    "map_repr": (0,),
+}
+
+# The lane callees that need no borrow-table entry, with the reason each is
+# safe without one, so the completeness test in tests/test_borrow_positions.py
+# can tell a deliberate exclusion from a forgotten one. The rot this guards
+# is the silent kind: an admission lands in mirlower, the container argument
+# escapes through the unlisted call, and the function's whole teardown walk
+# vanishes - the leak only surfaces when someone measures the right shape.
+# Every key here is the MIR callee spelling, the same key the borrow table
+# carries.
+_RT_BORROW_EXEMPT: Dict[str, str] = {
+    # Constructors: they receive no container argument at all - the map or
+    # sequence they build is the result, not an input.
+    "rt:ps_map_new": "constructor: no container argument",
+    "rt:ps_map_new_k": "constructor: no container argument",
+    # Scalar-shape calls whose arguments are never containers.
+    "rt:ps_global_get_i64": "scalar global read: no container argument",
+    "rt:ps_global_get_ptr": "scalar global read: no container argument",
+    "rt:ps_int_from_base": "scalar conversion: no container argument",
+    "rt:ps_int_from_bytes": "scalar conversion: no container argument",
+    "rt:ps_math_sqrt": "scalar math: no container argument",
+    "rt:ps_str_format": "str formatting: the container never reaches the call",
+    # Structural lowerings: these symbols name the IR-level callee the
+    # admission tests match, but the MIR the lane emits is the structural op
+    # (seqpush, seqget) the escape scan already handles positionally - no
+    # MIR_CALL exists to borrow against.
+    "rt:ps_list_push": "lowers to structural seqpush, never an rt call",
+    # repr/spec helpers whose only lane presence is the print admission;
+    # the container they read is borrowed, and they ARE in the borrow table
+    # under the bare callee spelling the lowering emits - the rt: spelling
+    # never appears in a MIR.
+    "rt:ps_seq_repr": "the MIR callee is the bare seq_repr spelling",
+    "rt:ps_map_repr": "the MIR callee is the bare map_repr spelling",
 }
 
 
