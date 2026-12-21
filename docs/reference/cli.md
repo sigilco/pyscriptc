@@ -25,7 +25,7 @@ pyscriptc compile SOURCE [options]
 | `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
-| `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn WARN`, `--no-warn WARN` |  | print the human warning lines of a compile (default); --no-warn silences them - the report stream is machine data, not warnings, and stays complete either way |
 | `--strict-modules NAMES` | `NAMES` | comma-separated module names whose compile notes promote to errors while everything else keeps the tiered default: the migration-funnel spelling - pin strict on the modules already migrated, the rest rides the island loudly but uncharged (issue #2233). Mutually exclusive with --strict |
@@ -36,13 +36,13 @@ pyscriptc compile SOURCE [options]
 | `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle: a bundle that is itself a compiler (the self-compiled pyscriptc) needs Python.h to compile island programs at run time |
 | `--onefile` |  | write the bundle as one executable: the payload travels appended to a small stub, which extracts it into the cache (keyed by the payload's sha256) on the first run and execs it on every run. Needs --embed-python=bundle |
 | `--strip-runtime` |  | strip the staged libpython of a bundle: the dynamic symbols the interpreter exports stay, the debug and static symbols go (about 12 MB on Linux) |
-| `--allow-host-libpython` |  | accept a binary that links the build host's libpython: the post-link audit warns instead of refusing (issue #1247). The binary then runs only where that exact interpreter library exists |
+| `--allow-host-libpython` |  | deprecated spelling of `--embed-python host` (issue #2369), which is the acceptance itself: the post-link audit warns instead of refusing (issue #1247). The binary then runs only where that exact interpreter library exists |
 | `--call FUNC` | `FUNC` | function the generated main calls |
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
 | `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
-| `--linker LINKER` | `clang\|zig` | driver for the final link step only; env PYSC_LINKER, defaults to --driver |
+| `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
 | `--specializations` |  | print the specialization report after lowering: per @specialize-marked definition, the concrete copies the compiler emitted and the TypeVar substitution each copy took; exits 0 without linking |
@@ -52,7 +52,7 @@ pyscriptc compile SOURCE [options]
 | `--bridge BRIDGE` | `mypy\|pyrefly` | feed the checker's inferred-type map to the compiler so unannotated code compiles; needs mypy installed, or pyrefly for --bridge pyrefly |
 | `--debug[=WHAT]` | `WHAT` | print a compact stage table to stderr; WHAT is a comma list of stages,fences,cc,paths,all (also via PYSC_DEBUG) |
 | `--debug-dir DIR` | `DIR` | write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR |
-| `--timings` |  | print per-stage wall times (parse, check, lower, emit, cc/link) to stderr |
+| `--timings` |  | deprecated spelling of `--debug timings` (issue #2369): print per-stage wall times (parse, check, lower, emit, cc/link) to stderr |
 
 ### `check`
 
@@ -69,7 +69,7 @@ pyscriptc check SOURCE [options]
 | `--delegate NAME|DESCRIPTOR.toml` | `NAME|DESCRIPTOR.toml` | hand compilation to a foreign target descriptor (builtin: codon, micropython, mojo) |
 | `--kernel NAME[.loop]=DECORATOR` | `NAME[.loop]=DECORATOR` | inject a delegate kernel marker into the handoff source; repeatable |
 | `--fallback TIER` | `cpython` | route a function pyscriptc cannot compile to embedded CPython (fallback mode); the only tier is cpython. Needs libpython and the packages on the host |
-| `--island` |  | alias of --fallback=cpython: route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
+| `--island` |  | deprecated alias of --fallback=cpython (the tiers vocabulary wins, issue #2369): route every import outside the closed table and every function pyscriptc cannot compile to embedded CPython (fallback mode) |
 | `--strict STRICT`, `--no-strict STRICT` |  | promote every compile note to an error: a construct pyscriptc cannot lower natively refuses the compile (the pre-0.13 behavior) instead of routing to the embedded-CPython island with a note in the audit stream (issue #2231); defaults to the PYSC_STRICT environment variable |
 | `--warn WARN`, `--no-warn WARN` |  | print the human warning lines of a compile (default); --no-warn silences them - the report stream is machine data, not warnings, and stays complete either way |
 | `--strict-modules NAMES` | `NAMES` | comma-separated module names whose compile notes promote to errors while everything else keeps the tiered default: the migration-funnel spelling - pin strict on the modules already migrated, the rest rides the island loudly but uncharged (issue #2233). Mutually exclusive with --strict |
@@ -80,13 +80,13 @@ pyscriptc check SOURCE [options]
 | `--embed-headers` |  | stage the runtime pack's CPython headers into a bundle: a bundle that is itself a compiler (the self-compiled pyscriptc) needs Python.h to compile island programs at run time |
 | `--onefile` |  | write the bundle as one executable: the payload travels appended to a small stub, which extracts it into the cache (keyed by the payload's sha256) on the first run and execs it on every run. Needs --embed-python=bundle |
 | `--strip-runtime` |  | strip the staged libpython of a bundle: the dynamic symbols the interpreter exports stay, the debug and static symbols go (about 12 MB on Linux) |
-| `--allow-host-libpython` |  | accept a binary that links the build host's libpython: the post-link audit warns instead of refusing (issue #1247). The binary then runs only where that exact interpreter library exists |
+| `--allow-host-libpython` |  | deprecated spelling of `--embed-python host` (issue #2369), which is the acceptance itself: the post-link audit warns instead of refusing (issue #1247). The binary then runs only where that exact interpreter library exists |
 | `--call FUNC` | `FUNC` | function the generated main calls |
 | `--args ARGS` | `ARGS` | Python literal list of arguments for --call, parsed with ast.literal_eval (default `[]`) |
 | `--run` |  | compile a binary and run it; arguments after `--` go to the binary |
 | `--driver DRIVER` | `clang\|zig` | C toolchain driver; zig means `zig cc` (preferred, required for --target); env PYSC_CC, defaults to zig if found, else clang |
 | `--target TRIPLE` | `TRIPLE` | cross-compilation triple for `zig cc`, e.g. aarch64-linux-gnu.2.39; `wasm32-wasi-musl` emits a WASI preview1 module and `wasm32-wasi-p2` wraps it into a WASI 0.2 component (needs `wasm-tools` on PATH); `wasm32-wasip2` and `wasm32-wasip3` link components directly through the pinned wasi-sdk, no wrapper step (env PYSC_TARGET) |
-| `--linker LINKER` | `clang\|zig` | driver for the final link step only; env PYSC_LINKER, defaults to --driver |
+| `--linker LINKER` | `clang\|zig` | deprecated override of --driver for the final link step (issue #2369: zig cc drives both steps, so one vocabulary wins); env PYSC_LINKER, defaults to --driver |
 | `--sanitize LIST` | `LIST` | comma list of sanitizers for the C runtime and the emitted code, e.g. address,undefined (env PYSC_SANITIZE); needs a binary, so --emit bin only |
 | `--debug-info` |  | emit DWARF debug metadata (source file and line per function and statement) so lldb/gdb can step in the Python source (env PYSC_DEBUG_INFO) |
 | `--specializations` |  | print the specialization report after lowering: per @specialize-marked definition, the concrete copies the compiler emitted and the TypeVar substitution each copy took; exits 0 without linking |
@@ -96,7 +96,7 @@ pyscriptc check SOURCE [options]
 | `--bridge BRIDGE` | `mypy\|pyrefly` | feed the checker's inferred-type map to the compiler so unannotated code compiles; needs mypy installed, or pyrefly for --bridge pyrefly |
 | `--debug[=WHAT]` | `WHAT` | print a compact stage table to stderr; WHAT is a comma list of stages,fences,cc,paths,all (also via PYSC_DEBUG) |
 | `--debug-dir DIR` | `DIR` | write debug artifacts (ir.json, out.ll, cc.sh, summary.json) to DIR |
-| `--timings` |  | print per-stage wall times (parse, check, lower, emit, cc/link) to stderr |
+| `--timings` |  | deprecated spelling of `--debug timings` (issue #2369): print per-stage wall times (parse, check, lower, emit, cc/link) to stderr |
 | `--json` |  | print the verdict report as JSON |
 
 ### `run`

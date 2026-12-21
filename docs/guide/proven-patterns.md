@@ -19,12 +19,12 @@ The support state of every construct lives on the [compat site]({{PYSC_COMPAT_UR
 ```bash
 uv pip install --target ./ytpkg yt-dlp
 rm -rf ./ytpkg/yt_dlp/__pyinstaller
-uv run pyscriptc compile ./ytpkg/yt_dlp --program --island --embed-python host \
+uv run pyscriptc compile ./ytpkg/yt_dlp --program --fallback=cpython --embed-python host \
   --emit bin --skip-check -o ./ytdlp
 ```
 
 The `--program` flag treats the directory as a program (`python -m pkg` parity) and embeds every module in the binary, so the result runs with no `PYTHONPATH` and no source tree next to it.
-The `--island` flag (alias of `--fallback=cpython`) routes the definitions the typed subset refuses to the embedded CPython, which is what makes an untyped package compile at all.
+The `--fallback=cpython` flag routes the definitions the typed subset refuses to the embedded CPython, which is what makes an untyped package compile at all.
 Non-Python files in the program directory (data files, JavaScript assets) are staged beside the binary under `pyscriptc-data/<program name>/`.
 The `rm -rf` line removes `yt_dlp/__pyinstaller/hook-yt_dlp.py`, a packaging hook that is not an importable module; the compiler refuses a program directory that holds one, because the file name is not a chain of identifiers.
 
@@ -53,7 +53,7 @@ The binary links one shared library, the host `libpython3.14.dylib`; the whole p
 
 The binary is 1.5 to 3.4x slower than CPython on the same work, and the reason is measurable: the island recompiles the embedded sources at every start (`exec(compile(source, path, "exec"), module.__dict__)`), while CPython reads cached `.pyc` files. Importing `yt_dlp.extractor` costs 994 ms with a cold bytecode cache and 151 ms with a warm one, so roughly 0.84 s of every cold start is source compilation that CPython does not pay.
 The binary also does not remove the Python requirement: it links the host `libpython` by absolute path, so it runs only where that library exists.
-That build now says so itself: the compile ends with `PS4304` naming the dylib path, and `--allow-host-libpython` accepts the host link for a build that never leaves this machine (divergence 64).
+That build now says so itself: the compile ends with `PS4304` naming the dylib path, and `--embed-python host` accepts the host link for a build that never leaves this machine (divergence 64).
 The honest summary is one binary, one command, byte-identical output, and no interpreter install for the user, at the price of startup time.
 
 ## Pattern 2: profile first, then compile only the hot module

@@ -1,7 +1,8 @@
 """Compiler debug mode.
 
 `--debug` (or `PYSC_DEBUG`) prints a compact per-stage table to stderr.
-`--timings` prints only that table. `--debug-dir DIR` additionally writes the
+`--debug timings` prints only that table (the retired `--timings` flag's
+shape). `--debug-dir DIR` additionally writes the
 intermediate artifacts the agent needs to inspect a compile: the lowered
 module (`ir.json`), the emitted LLVM text (`out.ll`), the exact cc command
 lines (`cc.sh`), and a machine-readable `summary.json` (which always carries
@@ -42,7 +43,7 @@ from pyscriptc.tirserde import node_to_dict
 # `.agents/docs/design/inference-default-on-and-debug-switch.md`).
 _NOINFER_TOPIC = "noinfer"
 
-_TOPICS = {"stages", "fences", "cc", "paths", "verify", "mir", "all", _NOINFER_TOPIC}
+_TOPICS = {"stages", "timings", "fences", "cc", "paths", "verify", "mir", "all", _NOINFER_TOPIC}
 
 
 def parse_topics(value: str | None) -> set[str]:
@@ -53,6 +54,10 @@ def parse_topics(value: str | None) -> set[str]:
     unknown = topics - _TOPICS
     if unknown:
         raise ValueError(f"unknown debug topic(s): {', '.join(sorted(unknown))}")
+    # Issue #2369: `timings` is the user spelling of the stages table, the
+    # fold of the retired `--timings` flag into the --debug forms.
+    if "timings" in topics:
+        topics = (topics - {"timings"}) | {"stages"}
     return topics
 
 

@@ -7,7 +7,7 @@ saw, what it decided, and how long each stage took.
 
 - `pyscriptc compile FILE --debug` — compact per-stage timing table on stderr,
   plus the IR structural verification.
-- `--timings` — that stage table on its own, without the other debug topics.
+- `--debug timings` — that stage table on its own, without the other debug topics (the `--timings` flag is deprecated, issue #2369).
 - `--debug=WHAT` — comma list of topics: `stages`, `fences`, `cc`, `paths`,
   `verify`, `all`.
 - `PYSC_DEBUG=1` — same as bare `--debug`; `PYSC_DEBUG=fences,cc` selects topics.
