@@ -741,6 +741,24 @@ PsHash *ps_hash_new(int64_t alg) {
 static void ps_hash_fold(PsHash *h, const uint8_t *p, int64_t n) {
     if (h->alg == 1 || h->alg == 2 || h->alg == 3) {
         int64_t bs = 64;
+        if (h->filled == 0 && n >= bs) {
+            int64_t blocks = n / bs;
+            if (h->alg == 1) {
+                for (int64_t i = 0; i < blocks; i++) {
+                    ps_md5_block(h->st32, p + i * 64);
+                }
+            } else if (h->alg == 2) {
+                for (int64_t i = 0; i < blocks; i++) {
+                    ps_sha1_block(h->st32, p + i * 64);
+                }
+            } else {
+                ps_sha256_blocks_active(h->st32, p, (size_t)blocks);
+            }
+            int64_t ate = blocks * bs;
+            h->total += (uint64_t)ate;
+            p += ate;
+            n -= ate;
+        }
         while (n > 0) {
             int64_t take = bs - h->filled;
             if (take > n) {
@@ -757,12 +775,22 @@ static void ps_hash_fold(PsHash *h, const uint8_t *p, int64_t n) {
                 } else if (h->alg == 2) {
                     ps_sha1_block(h->st32, h->block);
                 } else {
-                    ps_sha256_blocks_dispatch(h->st32, h->block, 1);
+                    ps_sha256_blocks_active(h->st32, h->block, 1);
                 }
                 h->filled = 0;
             }
         }
         return;
+    }
+    if (h->filled == 0 && n >= 128) {
+        int64_t blocks = n / 128;
+        for (int64_t i = 0; i < blocks; i++) {
+            ps_sha512_block(h->st64, p + i * 128);
+        }
+        int64_t ate = blocks * 128;
+        h->total += (uint64_t)ate;
+        p += ate;
+        n -= ate;
     }
     while (n > 0) {
         int64_t take = 128 - h->filled;
@@ -804,7 +832,7 @@ static void ps_hash_finish32(PsHash *h, int md5) {
         } else if (h->alg == 2) {
             ps_sha1_block(h->st32, block);
         } else {
-            ps_sha256_blocks_dispatch(h->st32, block, 1);
+            ps_sha256_blocks_active(h->st32, block, 1);
         }
         memset(block, 0, 64);
     }
@@ -821,7 +849,7 @@ static void ps_hash_finish32(PsHash *h, int md5) {
         if (h->alg == 2) {
             ps_sha1_block(h->st32, block);
         } else {
-            ps_sha256_blocks_dispatch(h->st32, block, 1);
+            ps_sha256_blocks_active(h->st32, block, 1);
         }
     }
 }
