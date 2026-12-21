@@ -24,7 +24,7 @@ def main() -> None:
     print(rows["r1"])
 
     n = 0
-    for i in range(50):
+    for _i in range(50):
         tmp = dict(sd)
         n += len(tmp)
     print(n)
