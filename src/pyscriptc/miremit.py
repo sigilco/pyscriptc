@@ -216,6 +216,87 @@ def _param_reg(name: str) -> str:
     return _safe("pv_" + name)
 
 
+def _param_borrow_summary(module: MirModule) -> Dict[str, set[int]]:
+    """The callee parameter positions whose uses are borrow-only.
+
+    The interprocedural kernel of the escaping-container discipline: a
+    call argument in a borrow-only position never outlives the call, so
+    passing a counted owner there cannot move its ownership - the escape
+    stays benign and the owner's scope-exit release is sound. The kernel
+    is deliberately the simple sound core: container-position borrows and
+    plain reads qualify, anything else (stores, returns, passing the value
+    on, unknown ops) escapes. Pass-through chains and param returns are
+    later widenings documented on the stage-3 frontier, and the fixpoint
+    they need is unnecessary while both stay disqualifying.
+    """
+    out: Dict[str, set[int]] = {}
+    for fn in module.functions:
+        copy_dst_src: Dict[int, int] = {}
+        fwd: Dict[int, set[int]] = {}
+        for i in range(len(fn.ops)):
+            if fn.ops[i] != MIR_COPY:
+                continue
+            dst = fn.dsts[i]
+            src = fn.arg1[i]
+            if dst < 0 or src < 0:
+                continue
+            copy_dst_src[dst] = src
+            edges = fwd.get(src)
+            if edges is None:
+                edges = set()
+                fwd[src] = edges
+            edges.add(dst)
+        borrows: set[int] = set()
+        for position, param in enumerate(fn.params):
+            closure: set[int] = set()
+            stack = [param.vid]
+            while stack:
+                cur = stack.pop()
+                if cur in closure:
+                    continue
+                closure.add(cur)
+                stack.extend(fwd.get(cur, set()))
+            escaped = False
+            for i in range(len(fn.ops)):
+                op = fn.ops[i]
+                if op == MIR_COPY:
+                    continue
+                operands: list[int] = []
+                if op == MIR_CALL or op == MIR_INITCALL:
+                    pass
+                elif op == MIR_SEQGET or op == MIR_MAP_GET:
+                    operands.extend((fn.arg1[i], fn.arg2[i]))
+                elif op == MIR_GETATTR:
+                    operands.append(fn.arg1[i])
+                elif op == MIR_SEQSET or op == MIR_SETATTR or op == MIR_MAP_PUT:
+                    operands.extend((fn.arg1[i], fn.arg2[i], fn.arg3[i] if i < len(fn.arg3) else -1))
+                elif op == MIR_JMP:
+                    pass
+                elif op == MIR_BR:
+                    operands.append(fn.arg1[i])
+                elif op == MIR_NEWSEQ or op == MIR_RETLOD or op == MIR_FLOWLD or op == MIR_EXCCODE or op == MIR_EXCCUR:
+                    pass
+                else:
+                    operands.extend((fn.arg1[i], fn.arg2[i]))
+                for arg in fn.call_args.get(i, []):
+                    operands.append(arg)
+                for operand in operands:
+                    if operand < 0 or operand not in closure:
+                        continue
+                    seq_container = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
+                    map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
+                    if (seq_container or map_container) and operand == fn.arg1[i]:
+                        continue
+                    escaped = True
+                    break
+                if escaped:
+                    break
+            if not escaped:
+                borrows.add(position)
+        out[fn.name] = borrows
+    return out
+
+
 class MirEmitter:
     """One module's MIR-to-LLVM walk. The MIR was verified before this runs.
 
@@ -358,6 +439,7 @@ class MirEmitter:
         header, the entry point and the trailing shims the direct path
         produces stay untouched.
         """
+        self._param_borrows = _param_borrow_summary(mir_module)
         lines = direct.split("\n")
         out: list[str] = []
         i = 0
@@ -1003,13 +1085,22 @@ class MirEmitter:
                     # alive across them, so the caller receives exactly one
                     # owned reference and the callee's own counting closes.
                     continue
-                # A call argument stays disqualifying for now: the borrow
-                # ends with the call only when every keeping site the value
-                # can reach retains, and that audit is interprocedural -
-                # the callee may fall out of MIR coverage into the
-                # count-free direct lane, and even inside it tuple packing
-                # and attribute stores are not yet proven retaining.
-                # Widening this class is the interprocedural slice.
+                if op == MIR_CALL and operand in fn.call_args.get(i, []):
+                    # The interprocedural borrow kernel: an argument in a
+                    # position the callee's summary proves borrow-only
+                    # cannot outlive the call, so the escape is benign.
+                    # Everything else stays disqualifying - a direct-lane
+                    # callee counts nothing, and even inside the lane tuple
+                    # packing and attribute stores are not yet proven
+                    # retaining.
+                    callee = fn.callees.get(fn.arg1[i])
+                    positions = [k for k, v in enumerate(fn.call_args.get(i, [])) if v == operand]
+                    borrows = getattr(self, "_param_borrows", {}).get(callee or "", set())
+                    if callee is not None and positions and all(k in borrows for k in positions):
+                        # Every position the value occupies is borrow-only:
+                        # one escaping twin would move the ownership no
+                        # matter what the others prove.
+                        continue
                 if op == MIR_SEQPUSH and operand == fn.arg2[i] and self._shell_elem_container(fn.arg1[i]):
                     # An owning store: the incref the store emission places
                     # counts the reference the container keeps, so the
