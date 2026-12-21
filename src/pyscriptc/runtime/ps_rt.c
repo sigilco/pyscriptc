@@ -2118,14 +2118,23 @@ void ps_map_release_objects(PsMap *m) {
             abort();
         }
     }
-    if (m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+    /* The row walk ends the container's references: shell values when
+       val_kind tags them, str keys whenever the rows carry them. Keys are
+       container-owned for every value kind - the owning put retains them
+       the same for a scalar-valued row as for a shell-valued one - so the
+       key release must not sit inside the value-kind guard. */
+    int walk_vals = m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *);
+    int walk_keys = m->keys != NULL && m->key_kind != 1 && m->key_kind != 4 && m->key_size == (int64_t)sizeof(PsBuf);
+    if (walk_vals || walk_keys) {
         for (int64_t i = 0; i < m->rows; i++) {
             if (m->hashes[i] == PS_DEAD_HASH) {
                 continue;
             }
-            void *val = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
-            ps_obj_release(val);
-            if (m->key_kind != 1 && m->key_kind != 4) {
+            if (walk_vals) {
+                void *val = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
+                ps_obj_release(val);
+            }
+            if (walk_keys) {
                 PsBuf *key = (PsBuf *)((char *)m->keys + (size_t)i * (size_t)m->key_size);
                 char *data = (char *)key->data;
                 key->data = NULL;
@@ -4541,7 +4550,11 @@ static void ps_push_view(PsSeq *seq, const char *p, int64_t n) {
 }
 
 PsSeq *ps_str_split(int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode) {
-    PsSeq *seq = ps_seq_new(sizeof(PsBuf), 0);
+    /* The members are fresh copies owned by their cells (ps_push_view moves
+       a ps_buf_copy product into the sequence), so the result carries the
+       str cell kind: the teardown walk releases each member exactly once. */
+    PsSeq *seq = ps_seq_new_k(sizeof(PsBuf), 0, 1);
+
     if (mode == 0 && sn == 0) {
         ps_raise_cstr(PS_VALUE, "empty separator");
     }
