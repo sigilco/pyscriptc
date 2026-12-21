@@ -27,7 +27,9 @@ PsSeq *ps_copy_seq(PsSeq *s) {
 }
 
 PsMap *ps_copy_map(PsMap *m) {
-    PsMap *out = ps_map_new(m->key_kind, m->key_size, m->val_size, m->len);
+    /* The kind tag carries over: a shell-valued copy whose val_kind stays
+       0 is invisible to the teardown walk and every member leaks. */
+    PsMap *out = ps_map_new_k(m->key_kind, m->key_size, m->val_size, m->len, m->val_kind);
     char *kbuf = malloc((size_t)m->key_size);
     char *vbuf = malloc((size_t)m->val_size);
     int64_t i;
@@ -43,7 +45,17 @@ PsMap *ps_copy_map(PsMap *m) {
         if (m->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_retain((char *)((PsBuf *)vbuf)->data);
         }
-        ps_map_put_owning(out, kbuf, vbuf);
+        if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
+            /* Shell values need the destination's own reference, the same
+               composite-operation counting ps_map_update carries. */
+            void *shell = *(void **)vbuf;
+            if (shell != NULL) {
+                ps_obj_retain(shell);
+            }
+            ps_map_put_owning_obj(out, kbuf, vbuf);
+        } else {
+            ps_map_put_owning(out, kbuf, vbuf);
+        }
     }
     free(kbuf);
     free(vbuf);
@@ -64,7 +76,7 @@ static PsSeq *cp_seq(const PsSeq *s, const PsCpType *t, int32_t elem) {
 }
 
 static PsMap *cp_map(const PsMap *m, const PsCpType *t, int32_t vidx) {
-    PsMap *out = ps_map_new(m->key_kind, m->key_size, m->val_size, m->len);
+    PsMap *out = ps_map_new_k(m->key_kind, m->key_size, m->val_size, m->len, m->val_kind);
     char *kbuf = malloc((size_t)m->key_size);
     char *vbuf = malloc((size_t)m->val_size);
     char *vout = malloc((size_t)m->val_size);
