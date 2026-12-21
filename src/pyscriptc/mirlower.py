@@ -365,12 +365,16 @@ def supported_type(typ: Dict[str, Any]) -> bool:
 
 def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
     """The element types a sequence value may carry: int, float and str
-    at the leaves, and lists of those recursively (the ABI is one pointer
-    tag either way; the element semantics stay in HIR)."""
+    at the leaves, and the rc-first shell kinds recursively (the ABI is
+    one pointer tag either way; the element semantics stay in HIR). tuple
+    elements stay out: their records carry no rc word."""
     ekind: str = tacc(elem, "kind")
     if ekind in ("int", "float", "str", "bool"):
         return True
-    if ekind == "list":
+    if ekind in ("list", "dict", "set"):
+        # The shell element kinds ride the same rc-first object-member
+        # discipline the emitter keys on `_shell_elem_container`: tuple
+        # elements stay out because their records carry no rc word.
         return supported_type(elem)
     return False
 
