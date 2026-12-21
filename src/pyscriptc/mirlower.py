@@ -897,6 +897,16 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         mm_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(mm_arg, "type")) and supported_expr(mm_arg)
+    if cmodule == "builtins" and mname in ("list.index", "list.count"):
+        # The scalar scans borrow the container and answer a scalar:
+        # nothing constructs, nothing transfers. The buf spellings need
+        # the str counting audit, so they stay outside.
+        if symbol not in ("ps_seq_index_i64", "ps_seq_index_f64", "ps_seq_count_i64", "ps_seq_count_f64"):
+            return False
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        scan_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(scan_seq, "type")) and supported_expr(scan_seq) and supported_expr(args[1])
     if cmodule == "builtins" and mname == "list.extend":
         # extend copies the argument's members into the receiver with
         # retains inside the runtime composite: both containers are pure
@@ -1082,7 +1092,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
-    if cmodule == "builtins" and mname in ("min", "max", "list.extend"):
+    if cmodule == "builtins" and mname in ("min", "max", "list.extend", "list.index", "list.count"):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol

@@ -178,6 +178,10 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_min_f64": (0,),
     "rt:ps_max_f64": (0,),
     "rt:ps_seq_extend": (0, 1),
+    "rt:ps_seq_index_i64": (0,),
+    "rt:ps_seq_index_f64": (0,),
+    "rt:ps_seq_count_i64": (0,),
+    "rt:ps_seq_count_f64": (0,),
 }
 
 
