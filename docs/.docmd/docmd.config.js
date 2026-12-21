@@ -131,6 +131,7 @@ export default {
         { title: "Serving Flask and FastAPI", path: "/guide/web-frameworks/" },
         { title: "Debugging and logs", path: "/guide/debugging/" },
         { title: "Mobile apps", path: "/guide/mobile/" },
+        { title: "Desktop embedding", path: "/guide/desktop-library/" },
         { title: "Examples", path: "/examples/" },
       ],
     },

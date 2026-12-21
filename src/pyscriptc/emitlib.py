@@ -152,6 +152,34 @@ def toolchain_for(target: MobileTarget) -> MobileToolchain:
     )
 
 
+def desktop_toolchain(target: str | None, driver: str) -> MobileToolchain:
+    """The toolchain a desktop `--emit lib` compiles with.
+
+    The driver is the same one the binary link would use: `zig cc` by
+    default (the project's desktop driver, the only one that cross-compiles
+    and the only cc Windows carries), or the explicit `--driver` cc. The
+    archiver follows the driver: `zig ar` is the llvm-ar zig bundles, so a
+    zig-driven build needs no second toolchain anywhere, Windows included;
+    a cc-driven build uses the system `ar`. Both take the llvm-ar positional
+    form (`ar rcs archive objects...`).
+    """
+
+    target_flags: tuple[str, ...] = ("-target", target) if target else ()
+    if driver == "zig":
+        return MobileToolchain(
+            cc=("zig", "cc"),
+            target_flags=target_flags,
+            archive=("zig", "ar", "rcs"),
+            archive_output_style="positional",
+        )
+    return MobileToolchain(
+        cc=(driver,),
+        target_flags=target_flags,
+        archive=("ar", "rcs"),
+        archive_output_style="positional",
+    )
+
+
 def library_flags(sanitize: list[str] | None = None) -> list[str]:
     """The cc flags every mobile object carries: optimization and visibility.
 
@@ -164,6 +192,22 @@ def library_flags(sanitize: list[str] | None = None) -> list[str]:
     # carries (emit/llvm/_driver.py): contraction would re-round float
     # arithmetic away from the oracle by ulps.
     return ["-O2", "-ffp-contract=off", "-fvisibility=hidden", *sanitize_flags(sanitize)]
+
+
+def desktop_runtime_sources(include_island: bool) -> list[Path]:
+    """The runtime `.c` files a desktop library compiles: the same set the
+    binary link uses, sorted. `ps_island.c` joins only when the module
+    references the island; the consumer of an island-carrying archive links
+    libpython themselves (the archive cannot run the linker). Static
+    archives drop unreferenced members, so the full set costs nothing when
+    a surface goes unused.
+    """
+
+    runtime = runtime_dir()
+    out = sorted(runtime.glob("*.c"))
+    if not include_island:
+        out = [path for path in out if path.name != "ps_island.c"]
+    return out
 
 
 def runtime_sources(target: MobileTarget) -> list[Path]:
@@ -181,7 +225,7 @@ def runtime_sources(target: MobileTarget) -> list[Path]:
 def build_library(
     llvm_path: Path,
     output: Path,
-    target: MobileTarget,
+    target: MobileTarget | None,
     driver: str = "clang",
     sanitize: list[str] | None = None,
     record: list[list[str]] | None = None,
@@ -192,6 +236,8 @@ def build_library(
     extra_units: list[Path] | None = None,
     export_block: str = "",
     version: str = "",
+    desktop: bool = False,
+    include_island: bool = False,
 ) -> dict[str, Path]:
     """Compile `.ll` plus the runtime into `output` (a directory) of artifacts.
 
@@ -201,24 +247,44 @@ def build_library(
     library's visibility flags, so a stale cached object cannot mis-link a
     mobile build. `use_cache=False` forces a rebuild (tests and debugging).
     """
-    if driver == "zig":
+    if driver == "zig" and not desktop:
         raise IRError(
-            "--emit lib compiles through clang with an explicit sysroot "
+            "--emit lib for a mobile target compiles through clang with an explicit sysroot "
             "(Xcode SDK or NDK); zig bundles neither bionic nor the Apple SDKs"
         )
     output.mkdir(parents=True, exist_ok=True)
     archive = output / LIB_NAME
     header = output / HEADER_NAME
     modulemap = output / MODULEMAP_NAME
-    chain = toolchain if toolchain is not None else toolchain_for(target)
+    if toolchain is not None:
+        chain = toolchain
+    elif desktop:
+        chain = desktop_toolchain(None, driver)
+    else:
+        chain = toolchain_for(target)
     flags = [*chain.target_flags, *library_flags(sanitize)]
+    if include_island:
+        # ps_island.c embeds CPython: the object needs the host headers,
+        # the same include the binary island link adds (sysconfig). The
+        # consumer links libpython itself; the archive cannot carry it.
+        import sysconfig
+
+        include = sysconfig.get_path("include")
+        if include is None or not Path(include).is_dir():
+            raise IRError(
+                "an island-carrying library needs the CPython headers "
+                f"({include or 'include'}); this interpreter has no usable header directory"
+            )
+        flags = [*flags, "-I", include]
     dbg_flags = ["-g"] if debug_info else []
     cc_argv = [*chain.cc, *flags, *dbg_flags]
 
     jobs: list[tuple[list[str], Path | None]] = []
     objects: list[Path] = []
     ll_obj = output / f"{llvm_path.stem}.o"
-    ll_kind = ["-x", "ir"]
+    # clang needs the IR kind spelled out; zig cc recognizes the .ll
+    # extension on its own and refuses `-x ir` outright.
+    ll_kind = ["-x", "ir"] if chain.cc[0] != "zig" else []
     jobs.append(([*cc_argv, *ll_kind, "-c", str(llvm_path), "-o", str(ll_obj)], None))
     objects.append(ll_obj)
 
@@ -236,7 +302,8 @@ def build_library(
         use_cache = rtcache.prepare()
     runtime = runtime_dir()
     hits = 0
-    for source in runtime_sources(target):
+    sources = desktop_runtime_sources(include_island) if desktop else runtime_sources(target)
+    for source in sources:
         if use_cache:
             final = rtcache.object_path(source, runtime, chain.cc, cc_argv)
             if final.exists():
@@ -301,7 +368,7 @@ def build_library(
         tset(timings, "cc_compile", round((time.perf_counter() - cc_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
         detail = (proc.stderr or proc.stdout).strip()
-        raise IRError(f"{chain.cc[0]} failed to build a mobile object: {detail}")
+        raise IRError(f"{chain.cc[0]} failed to build a library object: {detail}")
 
     if chain.archive_output_style == "o":
         argv = [*chain.archive, "-o", str(archive), *[str(obj) for obj in objects]]
