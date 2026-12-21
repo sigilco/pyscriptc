@@ -1118,16 +1118,40 @@ def _reachable_modules(
     """
 
     trees: dict[str, Any] = {}
+    unit_paths: dict[str, Path] = {}
     package_names: set[str] = set()
     for name, path, is_package in units:
-        tset(trees, name, ast.parse(path.read_text(encoding="utf-8"), filename=str(path)))
+        tset(unit_paths, name, path)
         if is_package:
             package_names.add(name)
+
+    def tree_of(name: str) -> Any:
+        """The parse of one unit, on demand.
+
+        The walk parses only the modules it reaches: a sibling scan can
+        enumerate hundreds of files the program never imports, and the
+        interpreter never reads them either. A file that does not parse
+        answers an empty tree here — when the program truly reaches it the
+        lowering parses it again and the syntax error refuses the compile
+        with its span, exactly where the diagnostic belongs.
+        """
+
+        tree = tget(trees, name)
+        if tree is not None:
+            return tree
+        path = unit_paths[name]
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+        except (OSError, SyntaxError, UnicodeDecodeError):
+            tree = ast.parse("", filename=str(path))
+        tset(trees, name, tree)
+        return tree
+
     # The reach walk needs the module names, not their exports: an empty
     # bucket per module is enough for the import resolvers to resolve a
     # name against the unit table.
     exports: dict[str, dict[str, dict[str, Any]]] = {}
-    for name in trees:
+    for name in unit_paths:
         tset(exports, name, {})
 
     def parents_of(name: str) -> list[str]:
@@ -1147,7 +1171,7 @@ def _reachable_modules(
         return found
 
     def edges_of(name: str) -> list[str]:
-        found: list[str] = _program_imports(trees[name], exports, name, name in package_names, dead_aware=dead_aware)
+        found: list[str] = _program_imports(tree_of(name), exports, name, name in package_names, dead_aware=dead_aware)
         edges: list[str] = []
         for target in found:
             if target not in exports:
@@ -2668,6 +2692,46 @@ def _entry_module_file(root: Path, module: str) -> Path:
     if package.is_file():
         return package
     raise IRError(f"entry module {module} not found in {root}")
+
+
+def _discover_sibling_units(script: Path) -> list[tuple[str, Path, bool]]:
+    """The importable sibling modules beside one script file.
+
+    `python main.py` puts the script's own directory at the head of
+    `sys.path`, so the modules and packages beside the script resolve as
+    plain imports. A single-file compile closes over the same set: the
+    units are discovered structurally exactly like a dependency root, and
+    the reach prune keeps the files the program never imports out of the
+    graph. Two differences from the wheel rule, both parity with the
+    interpreter: a file whose stem is not an identifier is not importable,
+    so it is skipped rather than refused, and the script itself never
+    joins (it lowers as `__main__`, never under its own stem).
+    """
+
+    units: list[tuple[str, Path, bool]] = []
+    directory = script.parent
+    if not directory.is_dir():
+        return units
+    script_resolved = script.resolve()
+    for path in sorted(directory.iterdir()):
+        if path.name.startswith(".") or path.name == "__pycache__":
+            continue
+        if path.suffix == ".py":
+            if path.resolve() == script_resolved:
+                continue
+            if not path.stem.isidentifier():
+                continue
+            if path.stem in ("__init__", "__main__"):
+                # Package machinery, not an importable sibling: `__init__`
+                # names the package body and `__main__` collides with the
+                # entry module the script itself lowers as.
+                continue
+            units.append((path.stem, path, False))
+        elif (path / "__init__.py").is_file():
+            if not path.name.isidentifier():
+                continue
+            units.extend(_discover_dep_package(path, path.name))
+    return units
 
 
 def _discover_dep_roots(roots: list[Path]) -> tuple[list[tuple[str, Path, bool]], list[dict[str, Any]]]:
