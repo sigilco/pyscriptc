@@ -3,11 +3,11 @@ def main() -> None:
     for _r in range(2000):
         u = "abc".upper()
         acc += len(u)
-        l = u.lower()
-        acc += len(l)
+        lo = u.lower()
+        acc += len(lo)
         t = "  ab  ".strip()
         acc += len(t)
-        if u.startswith("AB") and l.endswith("c"):
+        if u.startswith("AB") and lo.endswith("c"):
             acc += 1
     print(acc)
 
