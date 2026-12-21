@@ -2880,6 +2880,48 @@ class MirEmitter:
             tset(self.reg, dst, self._buf_out(sym2, [f"i64 {rlen2}", f"ptr {rptr2}"]))
             self._release_str_value(recv2)
             return
+        if name == "find" or name == "rfind":
+            # The scalar search: both operands' buffer parts feed the
+            # i64 query, and the consumption release ends the references
+            # the evaluations owned once the answer exists.
+            recv3: str = self.operand(fn, args_i[0])
+            rlen3, rptr3 = self._buf_parts(recv3)
+            arg3: str = self.operand(fn, args_i[1])
+            alen3, aptr3 = self._buf_parts(arg3)
+            sym3 = "ps_str_" + name
+            self._abi_decl(sym3, "i64", ["i64", "ptr", "i64", "ptr"])
+            reg3 = self.tmp_reg()
+            self.line(f"{reg3} = call i64 @{sym3}(i64 {rlen3}, ptr {rptr3}, i64 {alen3}, ptr {aptr3})")
+            tset(self.reg, dst, reg3)
+            self._release_str_value(recv3)
+            self._release_str_value(arg3)
+            return
+        if name == "replace":
+            # The three-str buf-out substitution: a str construction the
+            # slot machinery counts the way the case-mappings' results
+            # count; every operand's reference ends with the call.
+            needed3: set[str] = self.needed
+            needed3.add("str")
+            self.needed = needed3
+            recv4: str = self.operand(fn, args_i[0])
+            rlen4, rptr4 = self._buf_parts(recv4)
+            old4: str = self.operand(fn, args_i[1])
+            olen4, optr4 = self._buf_parts(old4)
+            new4: str = self.operand(fn, args_i[2])
+            nlen4, nptr4 = self._buf_parts(new4)
+            self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
+            tset(
+                self.reg,
+                dst,
+                self._buf_out(
+                    "ps_str_replace",
+                    [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
+                ),
+            )
+            self._release_str_value(recv4)
+            self._release_str_value(old4)
+            self._release_str_value(new4)
+            return
         raise IRError(f"the MIR lane has no method emission for {name}")
 
     def _emit_format_call(self, fn: MirFunction, i: int, dst: int, args_i: list[int], style: int) -> None:

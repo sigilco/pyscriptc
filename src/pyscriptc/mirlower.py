@@ -791,6 +791,24 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         if _type_kind(tacc(pred_arg, "type")) != "str":
             return False
         return supported_expr(args[0]) and supported_expr(pred_arg)
+    if name == "find" or name == "rfind":
+        # The scalar search: receiver and needle borrow inside the
+        # runtime, the i64 answer carries no ownership.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        needle: Dict[str, Any] = args[1]
+        if _type_kind(tacc(needle, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(needle)
+    if name == "replace":
+        # The three-str buf-out substitution: a str construction whose
+        # counting mirrors the case-mappings.
+        if len(args) != 3 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for rep_arg in args:
+            if _type_kind(tacc(rep_arg, "type")) != "str":
+                return False
+        return all(supported_expr(rep_arg) for rep_arg in args)
     if name == "upper" or name == "lower" or name == "strip":
         # The no-argument case-mappings and the whitespace strip: the
         # receiver is the lone argument, the result is a str construction
@@ -2944,9 +2962,12 @@ class _FnLowerer:
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name == "upper" or name == "lower" or name == "strip":
+        elif name == "upper" or name == "lower" or name == "strip" or name == "replace":
             callee_name = "str." + name
             tag = MIR_S
+        elif name == "find" or name == "rfind":
+            callee_name = "str." + name
+            tag = MIR_W
         else:
             callee_name = "str." + name
             tag = MIR_P
