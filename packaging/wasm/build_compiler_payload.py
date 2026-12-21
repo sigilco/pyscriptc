@@ -14,7 +14,10 @@ from pathlib import Path
 from zstd_compress import compress_zstd
 
 INCLUDE_SUFFIXES = {".py", ".json", ".c", ".h", ".toml"}
-EXCLUDE_DIRS = {"__pycache__", "_typeshed", "_pyright_stubs", "cli"}
+# `parser` is the native-parser lane (#2366): the future kernel frontend,
+# but slice 1 ships no kernel consumer of it, so the payload does not carry
+# it yet. It joins the inventory when the browser compile path imports it.
+EXCLUDE_DIRS = {"__pycache__", "_typeshed", "_pyright_stubs", "cli", "parser"}
 
 # Host-only planes are not part of the browser compiler kernel: CLI/project
 # discovery, package dependency solving, checker subprocess adapters, host

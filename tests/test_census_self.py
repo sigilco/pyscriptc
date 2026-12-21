@@ -441,7 +441,10 @@ def test_self_census_ballpark() -> None:
     # measuring 128,442: the ceiling moves to 129k.
     # The stage-3 interprocedural borrow kernel (#2330) measures 129,089:
     # the ceiling moves to 130k.
-    assert 11_000 <= census["lines"] <= 130_000
+    # The native-parser tokenizer slice (#2366): the pyscriptc.parser
+    # subpackage (tokens, tokenizer, fstrings, oracle) measures 130,419,
+    # so the ceiling moves to 131k.
+    assert 11_000 <= census["lines"] <= 131_000
     # Relocated program data files (#665): the staged-data plumbing in
     # cli.py and package.py and the rebasing bootstrap in boxed.py add
     # about 200 lines and 2 self-host fences.
