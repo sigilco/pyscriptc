@@ -116,7 +116,7 @@ static int ps_cmp_buf(const void *a, const void *b) {
 }
 
 static PsSeq *ps_sorted(PsSeq *src, int (*cmp)(const void *, const void *)) {
-    PsSeq *out = ps_seq_new(src->elem, src->len);
+    PsSeq *out = ps_seq_new_k(src->elem, src->len, src->cell_kind);
     if (src->len > 0) {
         memcpy(out->data, src->data, (size_t)src->len * (size_t)src->elem);
         for (int64_t i = 0; i < out->len; i++) {

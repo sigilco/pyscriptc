@@ -16,7 +16,7 @@ typedef struct {
 } PsCpType;
 
 PsSeq *ps_copy_seq(PsSeq *s) {
-    PsSeq *out = ps_seq_new(s->elem, s->len);
+    PsSeq *out = ps_seq_new_k(s->elem, s->len, s->cell_kind);
     if (s->len > 0) {
         memcpy(out->data, s->data, (size_t)(s->elem * s->len));
         for (int64_t i = 0; i < out->len; i++) {
@@ -53,7 +53,7 @@ PsMap *ps_copy_map(PsMap *m) {
 static void cp_val(const PsCpType *t, int32_t idx, const void *src, void *out);
 
 static PsSeq *cp_seq(const PsSeq *s, const PsCpType *t, int32_t elem) {
-    PsSeq *out = ps_seq_new(s->elem, s->len);
+    PsSeq *out = ps_seq_new_k(s->elem, s->len, s->cell_kind);
     const char *sp = (const char *)s->data;
     char *dp = (char *)out->data;
     int64_t i;
