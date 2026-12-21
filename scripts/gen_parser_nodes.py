@@ -71,11 +71,17 @@ def parse_asdl(text: str) -> list[tuple[str, str, list[tuple[str, str, str]]]]:
             if product:
                 pm = re.match(r"^\s*\((.*)\)\s*$", part)
                 if pm:
-                    ctors.append((tname, tname, [
-                        (fm.group(1), fm.group(2), fm.group(3))
-                        for spec in pm.group(1).split(",")
-                        if (fm := re.match(r"^(\w+)([?*]{0,2})\s+(\w+)\s*$", spec.strip()))
-                    ]))
+                    ctors.append(
+                        (
+                            tname,
+                            tname,
+                            [
+                                (fm.group(1), fm.group(2), fm.group(3))
+                                for spec in pm.group(1).split(",")
+                                if (fm := re.match(r"^(\w+)([?*]{0,2})\s+(\w+)\s*$", spec.strip()))
+                            ],
+                        )
+                    )
                 continue
             cm = re.match(r"^([A-Z]\w*)\s*(?:\((.*)\))?$", part)
             if not cm:
@@ -230,6 +236,7 @@ def main() -> int:
     emit("        i += 1")
     emit("")
     emit("")
+
     # constant constructors: ids index the constant area rows.
     def constfn(name: str, tag: int, intv: str, floatv: str, imagv: str, strv: str, params: str) -> None:
         emit(f"def {name}({params}) -> int:" if params else f"def {name}() -> int:")
@@ -242,11 +249,11 @@ def main() -> int:
         emit("")
         emit("")
 
-    constfn("make_const_none", 0, "0", "0.0", "0.0", '\"\"', "")
-    constfn("make_const_bool", 1, "1 if value else 0", "0.0", "0.0", '\"\"', "value: bool")
-    constfn("make_const_int", 2, "value", "0.0", "0.0", '\"\"', "value: int")
-    constfn("make_const_float", 3, "0", "value", "0.0", '\"\"', "value: float")
-    constfn("make_const_complex", 4, "0", "real", "imag", '\"\"', "real: float, imag: float")
+    constfn("make_const_none", 0, "0", "0.0", "0.0", '""', "")
+    constfn("make_const_bool", 1, "1 if value else 0", "0.0", "0.0", '""', "value: bool")
+    constfn("make_const_int", 2, "value", "0.0", "0.0", '""', "value: int")
+    constfn("make_const_float", 3, "0", "value", "0.0", '""', "value: float")
+    constfn("make_const_complex", 4, "0", "real", "imag", '""', "real: float, imag: float")
     constfn("make_const_str", 5, "0", "0.0", "0.0", "value", "value: str")
     emit("def make_const_bytes(value: str) -> int:")
     emit("    # bytes travel through the str table latin-1-encoded; the tag")
@@ -259,7 +266,7 @@ def main() -> int:
     emit(f"    return len(TABLES_INT[{const_tag}]) - 1")
     emit("")
     emit("")
-    constfn("make_const_ellipsis", 7, "0", "0.0", "0.0", '\"\"', "")
+    constfn("make_const_ellipsis", 7, "0", "0.0", "0.0", '""', "")
 
     # node constructors.
     meta_by_ctor: dict[str, list[tuple[str, str, int, int]]] = {}
@@ -287,7 +294,7 @@ def main() -> int:
             for fname, cls, tid, pid in metas:
                 home = CLASS_HOME[cls]
                 if cls == "optscalar":
-                    emit(f"    TABLES_INT[{pid}].append(1 if {fname} != \"\" else 0)")
+                    emit(f'    TABLES_INT[{pid}].append(1 if {fname} != "" else 0)')
                     emit(f"    TABLES_STR[{tid}].append({fname})")
                 elif cls == "optint":
                     emit(f"    TABLES_INT[{pid}].append(1 if {fname} != MISSING else 0)")
@@ -300,9 +307,16 @@ def main() -> int:
     # accessors: a getter per field (uniform, generation-cost only) plus
     # ctx setters so assignment targets can rewrite their context in place.
     RET = {
-        "id": "int", "int": "int", "const": "int", "optid": "int", "optint": "int",
-        "str": "str", "optscalar": "str",
-        "idlist": "list[int]", "optidlist": "list[int]", "scalarlist": "list[str]",
+        "id": "int",
+        "int": "int",
+        "const": "int",
+        "optid": "int",
+        "optint": "int",
+        "str": "str",
+        "optscalar": "str",
+        "idlist": "list[int]",
+        "optidlist": "list[int]",
+        "scalarlist": "list[str]",
     }
     for _t, cname, fields in ctors:
         for ftype, qual, fname in fields:
@@ -356,7 +370,7 @@ def main() -> int:
     emit(f"        real: float = TABLES_FLOAT[{const_float}][cid]")
     emit(f"        imag: float = TABLES_FLOAT[{const_imag}][cid]")
     emit("        if real == 0.0:")
-    emit("            return complex_part_repr(imag) + \"j\"")
+    emit('            return complex_part_repr(imag) + "j"')
     emit('        return "(" + complex_part_repr(real) + ("+" if imag >= 0.0 else "") + complex_part_repr(imag) + "j)"')
     emit("    if tag == 5:")
     emit(f"        return repr(TABLES_STR[{const_str}][cid])")

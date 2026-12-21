@@ -115,9 +115,7 @@ def build_parse_driver() -> str:
     # parser.py, with the nodes module namespace rewritten away (the
     # modules become one file, so make_*/KIND_* are plain module names).
     merged = build().split(DRIVER)[0]
-    merged = merged.replace(
-        "def dump(tokens: list[Tok]) -> str:", "def dump_tokens(tokens: list[Tok]) -> str:"
-    )
+    merged = merged.replace("def dump(tokens: list[Tok]) -> str:", "def dump_tokens(tokens: list[Tok]) -> str:")
     nodes_lines = (PARSER / "nodes.py").read_text(encoding="utf-8").splitlines()
     parser_lines = (PARSER / "parser.py").read_text(encoding="utf-8").splitlines()
     keep: list[str] = []
@@ -134,8 +132,19 @@ def build_parse_driver() -> str:
         out.append(stripped)
     text = "\n".join(out)
     prefixes = (
-        "N.make_", "N.get_", "N.set_", "N.TABLES_", "N.init_tables", "N.reset_tables",
-        "N.parse_err", "N.parse_module", "N.KIND", "N.ROW", "N.dump", "N.const_repr", "N.MISSING",
+        "N.make_",
+        "N.get_",
+        "N.set_",
+        "N.TABLES_",
+        "N.init_tables",
+        "N.reset_tables",
+        "N.parse_err",
+        "N.parse_module",
+        "N.KIND",
+        "N.ROW",
+        "N.dump",
+        "N.const_repr",
+        "N.MISSING",
     )
     for prefix in prefixes:
         text = text.replace(prefix, prefix[2:])
