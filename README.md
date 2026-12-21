@@ -103,24 +103,87 @@ The shorter editorial version of that comparison, with the measured baseline and
 
 For agents: [llms.txt](https://pyscriptc.dev/llms.txt) and [llms-full.txt](https://pyscriptc.dev/llms-full.txt).
 
-## Hello world
+## Try it in five minutes
+
+One real script, one command to turn it into a native binary, one benchmark against CPython.
+
+Install pyscriptc, then save this as `log_tally.py` (it is also [examples/log_tally.py](https://github.com/sigilco/pyscriptc/blob/master/examples/log_tally.py)):
 
 ```python
-# hello.py
+# SPDX-License-Identifier: Apache-2.0
+"""Tally HTTP status codes in a generated JSON-lines access log.
+
+Usage: log_tally [RECORDS]   (default 1000000)
+"""
+
+import json
+import sys
+
+
+def build_log(n: int) -> list[str]:
+    lines: list[str] = []
+    state: int = 99
+    paths: list[str] = ["/api/health", "/api/users", "/static/app.js", "/login"]
+    for _ in range(n):
+        state = (state * 1103515245 + 12345) % 2147483648
+        rec: dict[str, str] = {
+            "method": "GET",
+            "path": paths[state % len(paths)],
+            "status": str(200 + (state % 5)),
+        }
+        lines.append(json.dumps(rec))
+    return lines
+
+
+def tally(lines: list[str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for line in lines:
+        rec: dict[str, str] = json.loads(line)
+        status: str = rec["status"]
+        if status in counts:
+            counts[status] = counts[status] + 1
+        else:
+            counts[status] = 1
+    return counts
+
+
 def main() -> None:
-    print("hello from a native binary")
+    n: int = 1000000
+    if len(sys.argv) > 1:
+        n = int(sys.argv[1])
+    counts: dict[str, int] = tally(build_log(n))
+    for status in sorted(counts.keys()):
+        print(status, counts[status])
 
 
 if __name__ == "__main__":
     main()
 ```
 
-Run it directly, or build a binary:
+Compile it to a native binary and run it:
 
 ```bash
-pyscriptc run hello.py
-pyscriptc build hello.py --emit bin -o hello && ./hello
+pyscriptc compile log_tally.py --emit bin -o log_tally && ./log_tally
 ```
+
+On master the same command is `pyscriptc build log_tally.py --emit bin -o log_tally`; the 0.12.0 wheel's `build` accepts only a project directory, so `compile` is the spelling that works on both the release and master. (This exact gap is why the trial matters: the command this section used to print failed with exit 2 on the released wheel.)
+
+The same script under CPython 3.14.9 and as the pyscriptc binary, measured 2026-12-21:
+
+| Records | CPython wall | pyscriptc wall | Wall speedup | CPython peak RSS | pyscriptc peak RSS | Memory ratio |
+| --- | --- | --- | --- | --- | --- | --- |
+| 100,000 | 0.166 s | 0.077 s | 2.17x | 30.4 MB | 99.6 MB | 3.3x |
+| 500,000 | 0.786 s | 0.377 s | 2.09x | 79.2 MB | 491.4 MB | 6.2x |
+| 1,000,000 | 1.588 s | 0.772 s | 2.06x | 137.8 MB | 978.3 MB | 7.1x |
+
+Apple M4 (10 CPU, 24 GB), macOS 27.2.1, pyscriptc built from master at `91640500`, CPython 3.14.9, `zig 0.17.1` driver, arm64-darwin. Wall time is the median of 7 runs; peak RSS is the median of 3 via `/usr/bin/time -l`. The released 0.12.0 wheel measures within noise of master on this script. To reproduce, time `./log_tally N` against `python3.14 log_tally.py N` for each N; the script's output is byte-identical under both.
+
+Two readings of that table, stated plainly because they are the point of measuring a real script instead of a kernel:
+
+- String, dict and JSON work spends its time in allocation and hashing, where CPython is already good, so the speedup on scripting-shaped work is around 2x, not the kernel-group numbers in the [benchmarks](#benchmarks) section. A compute-bound loop fed the same argv way (sum of squares up to 2e8) runs ~25x faster (0.21 s vs 5.32 s), which is the ceiling those group numbers describe.
+- The native binary currently uses 3 to 7 times CPython's peak memory on this workload. Container reclamation past the current runtime is active design work (#2330); re-measure before quoting memory figures anywhere.
+
+One benchmarking caveat the script is written around: a loop over constants can be evaluated at compile time, so a fixed-size workload prints its answer without doing the work at run time. The record count here comes from `argv`, which keeps the work in the measured run.
 
 ## Benchmarks
 
@@ -133,6 +196,18 @@ pyscriptc build hello.py --emit bin -o hello && ./hello
 Compiled binary versus the same call under CPython 3.14.9, geometric mean per workload group, higher is better. Reference recorded 2026-10-15 on one Linux x86_64 host (8 CPUs, 5 runs per sample).
 
 Source: [benchmarks/baseline/reference.json](https://github.com/sigilco/pyscriptc/blob/master/benchmarks/baseline/reference.json). Fresh numbers are in the job summary of the latest [nightly run](https://github.com/sigilco/pyscriptc/actions/workflows/nightly.yml). Reproduce with `uv run python -m benchmarks.baseline.run --check`.
+
+## Known limitations
+
+Everything in this section was hit by running the [trial](#try-it-in-five-minutes) above against the 0.12.0 wheel and against master on 2026-12-21, not estimated. The [compat site](https://pyscriptc.dev/compat/) carries the live per-module and per-library status.
+
+- Everyday scripting compiles. f-strings, comprehensions, classes, file I/O, `json`, `re`, `urllib` and `asyncio` all compiled native and ran byte-identical to CPython 3.14.9. The items below are what actually stopped a build or broke an expectation; they are not the common case.
+- Dynamic code does not compile. `eval("1 + 1")` stops the build with `PS2002: call to eval is not lowered`, naming the line. A pure-native binary carries no interpreter, so there is nothing to evaluate against at run time.
+- Threads are not there yet. `threading.Thread(...)` fails the checker's preflight with `No attribute Thread in module threading`, and with `--skip-check` the build stops at `PS2002: threading.Thread args needs a tuple, even when it is empty`.
+- Untyped third-party packages route to the island, and the island is not self-contained. With `requests` or `numpy` imported, the build notes `PS2002 ... routes to the island lane (requires libpython)` and the binary dynamically links the build host's libpython (`PS4304`), so it runs only where that exact interpreter library exists. Imports resolve against the host interpreter at run time: a package present in the build venv but absent from the host environment is a run-time `ModuleNotFoundError`. `--embed-python=bundle` does not help for these: `PS4302: the dependency ... cannot be bundled: the installed distribution carries a compiled extension; a bundle carries pure Python only`. Island code runs at interpreter speed plus a marshalling cost per boundary call, so an island-heavy program is not faster than CPython, only packaged differently.
+- Performance and memory on real scripting work are the trial table, not the kernel group numbers: about 2x faster and 3 to 7 times the peak memory there. Reproduce before quoting either figure; both move release to release.
+- These numbers are one machine (Apple M4, macOS 27.2.1). The project's own reference numbers come from a Linux x86_64 host, and the nightly job tracks drift; a number without its host attached is not meaningful.
+- Native Windows compiles are not supported, and cross-built Windows binaries run unverified: CI builds them but no job executes them.
 
 ## What it does not do yet
 
