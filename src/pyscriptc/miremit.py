@@ -490,10 +490,64 @@ class MirEmitter:
                 dst = fn.dsts[i]
                 if dst < 0:
                     continue
+                # Gap-fill only, never overwrite: copy edges in a cycle
+                # otherwise ping-pong distinct type objects forever. The
+                # edge types both ways because a display construction
+                # feeds its stores directly (`seqpush v2` reads the
+                # constructor result, not the slot copy), so the
+                # construction vid carries the slot's type backward too.
                 typ = self.slot_type.get(src)
-                if typ is not None and self.slot_type.get(dst) is not typ:
+                if typ is not None and self.slot_type.get(dst) is None:
                     tset(self.slot_type, dst, typ)
                     changed = True
+                back = self.slot_type.get(dst)
+                if back is not None and self.slot_type.get(src) is None:
+                    tset(self.slot_type, src, back)
+                    changed = True
+        # Ownership provenance for the object-member store discipline.
+        # The container's reference is always created (retain at the
+        # store), but the post-store consume is only correct when the
+        # operand is a genuine construction temporary: the evaluator's
+        # reference exists exactly once per construction, and when the
+        # construction is copied into a slot the SLOT owns it. Consuming
+        # then would end the variable's own reference - the premature
+        # free behind the CI shard corruption. Reads (seqget results)
+        # are borrowed and never appear in either set, so they are never
+        # consumed.
+        cons_vids: set[int] = set()
+        fwd_edges: Dict[int, list[int]] = {}
+        back_edges: Dict[int, list[int]] = {}
+        for i in range(len(fn.ops)):
+            if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
+                cons_vids.add(fn.dsts[i])
+            if (
+                fn.ops[i] == MIR_CALL
+                and fn.callees.get(fn.arg1[i]) in ("rt:ps_map_new", "rt:ps_map_new_k")
+                and fn.dsts[i] >= 0
+            ):
+                cons_vids.add(fn.dsts[i])
+            if fn.ops[i] == MIR_COPY and fn.dsts[i] >= 0:
+                fwd_edges.setdefault(fn.arg1[i], []).append(fn.dsts[i])
+                back_edges.setdefault(fn.dsts[i], []).append(fn.arg1[i])
+        temp_prov: set[int] = set()
+        stack = list(cons_vids)
+        while stack:
+            cur = stack.pop()
+            if cur in temp_prov:
+                continue
+            if cur in self.slot_vid_set and cur not in cons_vids:
+                continue
+            temp_prov.add(cur)
+            stack.extend(fwd_edges.get(cur, ()))
+        captured: set[int] = set()
+        stack = list(self.slot_vid_set)
+        while stack:
+            cur = stack.pop()
+            for src in back_edges.get(cur, ()):
+                if src not in captured:
+                    captured.add(src)
+                    stack.append(src)
+        self._obj_consumable = temp_prov - captured
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # One alloca per name slot, in the locals order the direct walk
@@ -1195,7 +1249,7 @@ class MirEmitter:
                 if shell_member:
                     self._retain_obj_value(value)
                 self.line(f"call void @ps_seq_set(ptr {self.operand(fn, a1)}, i64 {self.operand(fn, a2)}, ptr {slot})")
-                if shell_member:
+                if shell_member and a3 in self._obj_consumable:
                     self._release_obj_value(value)
             return
         if op == MIR_SEQPUSH:
@@ -1211,7 +1265,7 @@ class MirEmitter:
             self.line(f"call void @ps_seq_push(ptr {self.operand(fn, a1)}, ptr {slot})")
             if value_tag == MIR_S:
                 self._release_str_value(value)
-            if shell_member:
+            if shell_member and a2 in self._obj_consumable:
                 self._release_obj_value(value)
             return
         if op == MIR_MAP_PUT:
@@ -1236,7 +1290,7 @@ class MirEmitter:
                 self._release_str_value(key)
             if val_tag == MIR_S:
                 self._release_str_value(val)
-            if shell_val:
+            if shell_val and a3 in self._obj_consumable:
                 self._release_obj_value(val)
             return
         if op == MIR_MAP_GET:
