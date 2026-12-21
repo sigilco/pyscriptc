@@ -235,7 +235,7 @@ def run_jobs(jobs: list[tuple[list[str], Path | None]]) -> subprocess.CompletedP
             else:
                 for arg in argv:
                     if arg.startswith("-femit-bin="):
-                        tmp = Path(arg[len("-femit-bin="):])
+                        tmp = Path(arg[len("-femit-bin=") :])
                         break
             assert tmp is not None
             if proc.returncode == 0:
