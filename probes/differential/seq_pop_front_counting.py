@@ -5,4 +5,6 @@ def main() -> None:
         v = xs.pop(0)
         acc += v + len(xs)
     print(acc)
+
+
 main()
