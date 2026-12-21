@@ -1117,6 +1117,19 @@ def _supported_contains(expr: Dict[str, Any]) -> bool:
         if nkind != _type_kind(tacc(haytype, "key")):
             return False
         return supported_expr(hay) and supported_expr(needle)
+    if haykind == "list":
+        # A sequence membership test (the set shapes included: sets are
+        # list-typed with the set flag): the runtime scan/index helpers
+        # cover scalar and str elements.
+        elem: Dict[str, Any] = tacc(haytype, "elem")
+        if elem is None:
+            return False
+        ekind: str = tacc(elem, "kind")
+        if ekind not in ("int", "float", "str", "bytes"):
+            return False
+        if nkind != ekind:
+            return False
+        return supported_expr(hay) and supported_expr(needle)
     if haykind != "str" or nkind != "str":
         return False
     return supported_expr(hay) and supported_expr(needle)
@@ -2953,11 +2966,14 @@ class _FnLowerer:
         needle: int = self.emit_expr(tacc(expr, "needle"))
         hay: int = self.emit_expr(tacc(expr, "hay"))
         negated: bool = tacc(expr, "negated")
-        if _type_kind(tacc(tacc(expr, "hay"), "type")) == "dict":
+        hay_kind: str = _type_kind(tacc(tacc(expr, "hay"), "type"))
+        if hay_kind == "dict":
             # A dict membership test: `MIR_MAP_HAS` reads (hay, needle)
             # and produces the bool flag; `not in` folds through
             # `MIR_NOTB`, the direct path's `xor i1` tail.
             return self._emit_map_contains(hay, needle, negated)
+        if hay_kind == "list":
+            return self._emit_seq_contains(expr, hay, needle, negated)
         helper: str = "str_ncontains" if negated else "str_contains"
         return self.emit_helper(helper, MIR_B, hay, needle)
 
@@ -2969,6 +2985,28 @@ class _FnLowerer:
         produces the un-negated flag and a `MIR_NOTB` folds the
         negation, rendering the same `xor i1 flag, true` line."""
         flag: int = self.builder.emit_val(MIR_MAP_HAS, hay, needle, MIR_B)
+        if not negated:
+            return flag
+        return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)
+
+    def _emit_seq_contains(self, expr: Dict[str, Any], hay: int, needle: int, negated: bool) -> int:
+        """A sequence `in`/`not in`: the runtime scan/index helper the
+        direct path calls, carried as an `rt:` call. The element kind
+        picks the helper exactly like the direct path: i64 for the
+        int-shaped cells, f64 for float, the buffer scan for str/bytes -
+        the str argument's (length, data) render order is the helper's
+        parameter order. The i32 result renders the flag through the
+        bool tag's `icmp ne`; `not in` folds through `MIR_NOTB`.
+        """
+        elem_t: Dict[str, Any] = tacc(tacc(tacc(expr, "hay"), "type"), "elem")
+        ekind: str = _type_kind(elem_t)
+        symbol: str = "ps_seq_has_buf"
+        if ekind == "int":
+            symbol = "ps_seq_has_i64"
+        elif ekind == "float":
+            symbol = "ps_seq_has_f64"
+        callee: int = self.builder.add_callee("rt:" + symbol)
+        flag: int = self.builder.emit_call(callee, [hay, needle], MIR_B)
         if not negated:
             return flag
         return self.builder.emit_val(MIR_NOTB, flag, -1, MIR_B)

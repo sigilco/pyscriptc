@@ -327,8 +327,25 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 if op == MIR_CALL:
                     callee = fn.callees.get(fn.arg1[i], "")
                     target = by_name.get(callee)
+                    rt_borrows = (
+                        "rt:ps_seq_insert_obj",
+                        "rt:ps_seq_pop_obj",
+                        "rt:ps_dict_keys",
+                        "rt:ps_seq_repeat",
+                        "rt:ps_sum_i64",
+                        "rt:ps_sum_f64",
+                        "rt:ps_seq_has_i64",
+                        "rt:ps_seq_has_f64",
+                        "rt:ps_seq_has_buf",
+                    )
                     for arg_position, arg in enumerate(fn.call_args.get(i, [])):
                         if arg < 0 or arg not in closure:
+                            continue
+                        if callee in rt_borrows and arg_position == 0:
+                            # The container position of the borrowing runtime
+                            # composites: the scan or mutation never keeps the
+                            # container past the call, the same exemption the
+                            # escape scan applies.
                             continue
                         if (
                             target is not None
@@ -698,7 +715,14 @@ class MirEmitter:
                 cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 callee = fn.callees.get(fn.arg1[i], "")
-                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj", "str.split", "str.rsplit"):
+                if callee in (
+                    "rt:ps_map_new",
+                    "rt:ps_map_new_k",
+                    "rt:ps_seq_pop_obj",
+                    "rt:ps_dict_keys",
+                    "str.split",
+                    "str.rsplit",
+                ):
                     # ps_seq_pop_obj is a pseudo-construction: the transfer hands
                     # the caller exactly one owned reference, the same shape a
                     # construction produces. The str split family joins it: the
@@ -727,10 +751,20 @@ class MirEmitter:
             temp_prov.add(cur)
             stack.extend(fwd_edges.get(cur, ()))
         captured: set[int] = set()
-        stack = list(self.slot_vid_set)
+        # A capture through the compiler's `.ps_seq_` iteration temp is not
+        # an ownership transfer: the hidden store retains its value (the
+        # temp aliases a source that lives on), so the construction's own
+        # reference survives independently and must stay consumable - the
+        # dict_keys materialization feeding `for k in d` leaks otherwise.
+        # The hidden set is computed in `_find_nonescaping_str_seqs` after
+        # this walk; the name prefix is the same test it applies.
+        hidden_slots = {vid for vid in self.slot_vid_set if self.slot_name.get(vid, "").startswith(".ps_seq_")}
+        stack = list(self.slot_vid_set - hidden_slots)
         while stack:
             cur = stack.pop()
             for src in back_edges.get(cur, ()):
+                if src in hidden_slots:
+                    continue
                 if src not in captured:
                     captured.add(src)
                     stack.append(src)
@@ -987,12 +1021,18 @@ class MirEmitter:
                 # releases the container once per copy - the "release of
                 # dead map" double-free.
                 continue
-            if name.startswith(".ps_seq_"):
+            if name.startswith(".ps_seq_") or name.startswith(".ps_src_") or name.startswith(".ps_oth_"):
+                # The compiler's iteration aliases, whatever the desugar
+                # family: `.ps_seq_` is the plain loop temp, `.ps_src_` and
+                # `.ps_oth_` are the union/intersection desugar's operand
+                # copies. All three are borrow aliases of a source that
+                # lives on - the store must retain (the hidden discipline)
+                # or the scope-exit release eats the owner's reference.
                 hidden.add(vid)
             elif vid not in param_vids:
                 strseqs.add(vid)
         if not strseqs:
-            return set(), set()
+            return set(), set(hidden)
         copy_src: Dict[int, int] = {}
         copies: list[tuple[int, int]] = []
         for i in range(len(fn.ops)):
@@ -1031,7 +1071,14 @@ class MirEmitter:
                 # shell-returning user-function call joins it under the
                 # uniform return contract.
                 callee = fn.callees.get(fn.arg1[i], "")
-                if callee in ("rt:ps_map_new", "rt:ps_map_new_k", "str.split", "str.rsplit"):
+                if callee in (
+                    "rt:ps_map_new",
+                    "rt:ps_map_new_k",
+                    "rt:ps_dict_keys",
+                    "rt:ps_dict_vals",
+                    "str.split",
+                    "str.rsplit",
+                ):
                     construction_vids.add(fn.dsts[i])
                 elif not fn.helpers.get(i) and self._callee_shell_return(callee):
                     construction_vids.add(fn.dsts[i])
@@ -1165,7 +1212,7 @@ class MirEmitter:
         if captured:
             accepted = {owner for owner in accepted if owner not in captured}
         if not accepted:
-            return set(), set()
+            return set(), set(hidden)
         escaped: set[int] = set()
         for i in range(len(fn.ops)):
             op = fn.ops[i]
@@ -1199,10 +1246,14 @@ class MirEmitter:
                 "rt:ps_seq_repeat",
                 "rt:ps_sum_i64",
                 "rt:ps_sum_f64",
+                "rt:ps_seq_has_i64",
+                "rt:ps_seq_has_f64",
+                "rt:ps_seq_has_buf",
             ):
                 # The mutation composites borrow their container argument:
                 # insert retains the value, pop transfers a member out, and
-                # neither keeps the sequence itself past the call.
+                # neither keeps the sequence itself past the call. The
+                # membership scans are pure reads of the same shape.
                 call0 = fn.call_args.get(i, [])
                 if call0:
                     borrowed_container = call0[0]
@@ -1511,9 +1562,14 @@ class MirEmitter:
                     if dst in self._hidden_str_seqs:
                         # The compiler's iteration alias is an owning reference:
                         # rebinding the source list inside the loop must leave
-                        # the sequence the loop is reading alive.
-                        self._abi_decl("ps_seq_retain", "void", ["ptr"])
-                        self.line(f"call void @ps_seq_retain(ptr {value})")
+                        # the sequence the loop is reading alive. A consumable
+                        # construction temporary instead transfers: nothing
+                        # owns the register past the store, so the retain
+                        # would leave the construction reference orphaned -
+                        # the dict_keys materialization feeding `for k in d`.
+                        if a1 not in self._obj_consumable:
+                            self._abi_decl("ps_seq_retain", "void", ["ptr"])
+                            self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
                         self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
                         self._abi_decl(release, "void", ["ptr"])
