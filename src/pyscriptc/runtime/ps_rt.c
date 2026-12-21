@@ -2338,7 +2338,11 @@ void ps_map_key_at(PsMap *m, int64_t i, void *out) {
 }
 
 PsSeq *ps_dict_keys(PsMap *m) {
-    PsSeq *seq = ps_seq_new(m->key_size, m->len);
+    /* The kind tag rides with the key width: str keys are the counted
+       members the teardown walk releases (the ps_sorted lesson of #2330);
+       int keys stay kind 0. */
+    int32_t kkind = m->key_size == (int64_t)sizeof(PsBuf) ? 1 : 0;
+    PsSeq *seq = ps_seq_new_k(m->key_size, m->len, kkind);
     for (int64_t p = 0; p < m->len; p++) {
         int64_t r = ps_map_row_at(m, p);
         char *cell = (char *)m->keys + (size_t)r * (size_t)m->key_size;
