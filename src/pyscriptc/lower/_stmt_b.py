@@ -472,7 +472,12 @@ class StmtBMixin:
                 _assign(seq, iterable, span),
                 _assign(idx, _const_int(0, span), span),
                 *self._user_while(
-                    _compare("<", _name(idx, int_t, span), _len_call(_name(seq, tacc(iterable, "type"), span), span), span),
+                    _compare(
+                        "<",
+                        _name(idx, int_t, span),
+                        _len_call(_name(seq, tacc(iterable, "type"), span), span),
+                        span,
+                    ),
                     step,
                     span,
                 ),
