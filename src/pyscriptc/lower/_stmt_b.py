@@ -204,6 +204,26 @@ def _is_docstring(stmt: ast.stmt) -> bool:
     return isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str)
 
 
+def _name_read_outside(stmts: list[ast.stmt], name: str, inner: set[int]) -> bool:
+    """Whether `name` is read anywhere in `stmts` outside the nodes in
+    `inner` (the bodies of the loops binding it)."""
+
+    class Reads(ast.NodeVisitor):
+        hits: int
+
+        def __init__(self) -> None:
+            self.hits = 0
+
+        def visit_Name(self, node: ast.Name) -> None:
+            if node.id == name and isinstance(node.ctx, ast.Load) and id(node) not in inner:
+                self.hits = 1
+
+    visitor = Reads()
+    for top in stmts:
+        visitor.visit(top)
+    return visitor.hits == 1
+
+
 class StmtBMixin:
     def _for(self, stmt: ast.For, span: dict[str, Any]) -> list[dict[str, Any]]:
         if isinstance(stmt.target, (ast.Tuple, ast.List)):
@@ -446,7 +466,7 @@ class StmtBMixin:
             tacc(elem, "name") not in self.classes or not tget(self.classes[tacc(elem, "name")], "tuple")
         )
         if fresh and not record:
-            inl = self._loop_zero(target, elem, span)
+            inl = self._loop_zero(target, elem, span, allow_skip=True)
             if inl is not None:
                 prefix.append(inl)
         prefix.extend(
@@ -767,7 +787,45 @@ class StmtBMixin:
         )
         return prefix
 
-    def _loop_zero(self, target: str, elem: dict[str, Any], span: dict[str, Any]) -> dict[str, Any] | None:
+    @staticmethod
+    def _unobservable_loop_zeros(stmts: list[ast.stmt]) -> set[str]:
+        """The single-name for-targets whose zero pre-bind nobody can
+        observe. The zero exists for exactly one case: a zero-iteration
+        loop leaves the target readable when it was never bound. If the
+        only reads of the name sit inside the bodies of the loops that
+        bind it, the target is always iteration-fed at every read, the
+        zero can never be observed, and the pre-bind is a pure leak - one
+        empty container per call in any callee with a container loop
+        target. Reads inside nested function definitions count as
+        external (conservative), as do reads in the iterable expression
+        of any loop. Tuple targets are never collected, so they keep
+        their zeros by construction.
+        """
+        binders: dict[str, list[ast.For]] = {}
+
+        class Collect(ast.NodeVisitor):
+            def visit_For(self, node: ast.For) -> None:
+                if isinstance(node.target, ast.Name):
+                    binders.setdefault(node.target.id, []).append(node)
+                self.generic_visit(node)
+
+        for top in stmts:
+            Collect().visit(top)
+        skip: set[str] = set()
+        for name, loops in binders.items():
+            inner: set[int] = set()
+            for loop in loops:
+                for piece in list(loop.body) + list(loop.orelse):
+                    for sub in ast.walk(piece):
+                        inner.add(id(sub))
+            read = _name_read_outside(stmts, name, inner)
+            if not read:
+                skip.add(name)
+        return skip
+
+    def _loop_zero(
+        self, target: str, elem: dict[str, Any], span: dict[str, Any], allow_skip: bool = False
+    ) -> dict[str, Any] | None:
         # The loop target's zero pre-bind, hoisted to the function entry
         # (the entry_zeros drain): a zero-iteration loop must leave the
         # target readable as the type's zero when it was never bound, but
@@ -783,6 +841,13 @@ class StmtBMixin:
         # narrower than the function, so their zero has no function-level
         # slot to hoist into. Those stay inline - the caller emits the
         # returned statement where the pre-bind always sat.
+        if allow_skip and target in self._loop_zero_skip:
+            # The elimination is sound only where the desugared loop never
+            # packs the target into a try outline: the sequence index form
+            # binds the target through a plain seqget assign. The iterator
+            # forms capture it into the trypack environment - a mechanical
+            # slot read invisible to the AST scan - so their zeros stay.
+            return None
         zero = _assign(target, _zero(elem, span), span)
         if target.startswith("."):
             return zero

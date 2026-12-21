@@ -393,6 +393,7 @@ class Lowerer(
         # loop execution.
         self.entry_zeros: list[dict[str, Any]] = []
         self._loop_zero_names: set[str] = set()
+        self._loop_zero_skip: set[str] = set()
         # Synthetic zero-argument functions that build one module container
         # inside a scope of their own: a container display whose nested
         # tuples need temporary statements cannot construct at module scope,
@@ -1027,8 +1028,10 @@ class Lowerer(
                 saved_bounds = dict(self.typevar_bounds)
                 saved_zeros = self.entry_zeros
                 saved_zero_names = self._loop_zero_names
+                saved_zero_skip = self._loop_zero_skip
                 self.entry_zeros = []
                 self._loop_zero_names = set()
+                self._loop_zero_skip = self._unobservable_loop_zeros(list(fn.body))
                 try:
                     body = self._body(list(fn.body))
                     if self.caught:
@@ -1057,6 +1060,7 @@ class Lowerer(
                     self.typevar_bounds = saved_bounds
                     self.entry_zeros = saved_zeros
                     self._loop_zero_names = saved_zero_names
+                    self._loop_zero_skip = saved_zero_skip
                     self.tv_subst = {}
                     self.inst_sig = None
                     for name, prev in saved_consts.items():
@@ -1122,8 +1126,10 @@ class Lowerer(
             saved_bounds = dict(self.typevar_bounds)
             saved_zeros = self.entry_zeros
             saved_zero_names = self._loop_zero_names
+            saved_zero_skip = self._loop_zero_skip
             self.entry_zeros = []
             self._loop_zero_names = set()
+            self._loop_zero_skip = self._unobservable_loop_zeros(list(fn.body))
             try:
                 body = self._body(list(fn.body))
                 if self.caught:
@@ -1151,6 +1157,7 @@ class Lowerer(
                 self.typevar_bounds = saved_bounds
                 self.entry_zeros = saved_zeros
                 self._loop_zero_names = saved_zero_names
+                self._loop_zero_skip = saved_zero_skip
                 self.frame_sig = None
 
     def _bind_star(self, module: str, stmt: ast.AST, fences: list[Fence]) -> None:
