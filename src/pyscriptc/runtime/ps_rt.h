@@ -299,6 +299,9 @@ typedef struct PsMap {
     int64_t rows; /* dense rows written so far; len is the live subset */
 } PsMap;
 
+/* Row-death sentinel of the dense-row hash cache. */
+#define PS_DEAD_HASH ((int64_t)INT64_MIN)
+
 typedef struct PsType {
     int32_t kind;
     int32_t child;
@@ -536,6 +539,14 @@ void ps_obj_release(void *obj);
 void ps_seq_release_objects(PsSeq *s);
 void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
 void ps_obj_retain(void *obj);
+
+/* The reference-cycle collector (stage 4 of #2337), in ps_cycle.c. Buffer:
+ * a release left rc > 0, so the object may root a cycle. Unbuffer: the
+ * object is about to be torn down - its candidate entry must go before
+ * member releases can cascade into a pass. Both no-op for untraced
+ * layouts, immortals and threaded programs. */
+void ps_cyc_buffer(void *obj);
+void ps_cyc_unbuffer(void *obj);
 void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
