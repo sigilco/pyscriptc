@@ -297,6 +297,50 @@ def main() -> int:
         emit("    return len(KIND) - 1")
         emit("")
         emit("")
+    # accessors: a getter per field (uniform, generation-cost only) plus
+    # ctx setters so assignment targets can rewrite their context in place.
+    RET = {
+        "id": "int", "int": "int", "const": "int", "optid": "int", "optint": "int",
+        "str": "str", "optscalar": "str",
+        "idlist": "list[int]", "optidlist": "list[int]", "scalarlist": "list[str]",
+    }
+    for _t, cname, fields in ctors:
+        for ftype, qual, fname in fields:
+            cls = classify(ftype, qual)
+            tid = table_ids[(cname, fname, cls)]
+            home = CLASS_HOME[cls]
+            emit(f"def get_{cname.lower()}_{fname}(node: int) -> {RET[cls]}:")
+            emit(f"    return TABLES_{home}[{tid}][ROW[node]]")
+            emit("")
+            emit("")
+            if fname == "ctx":
+                emit(f"def set_{cname.lower()}_ctx(node: int, ctx: int) -> None:")
+                emit(f"    TABLES_INT[{tid}][ROW[node]] = ctx")
+                emit("")
+                emit("")
+
+    emit("def complex_part_repr(value: float) -> str:")
+    emit("    # complex repr drops the trailing .0 of integral parts, unlike")
+    emit("    # the float repr: repr(3j) is '3j' where repr(3.0) is '3.0'.")
+    emit("    text: str = repr(value)")
+    emit('    if text.endswith(".0"):')
+    emit("        return text[: len(text) - 2]")
+    emit("    return text")
+    emit("")
+    emit("")
+    emit("def reset_tables() -> None:")
+    emit("    # a fresh parse starts from empty tables; list.clear does not")
+    emit("    # lower on module globals, so the reset rebinds instead.")
+    emit("    global KIND, ROW, TABLES_INT, TABLES_STR, TABLES_ROWS, TABLES_STRROWS, TABLES_FLOAT")
+    emit("    KIND = []")
+    emit("    ROW = []")
+    emit("    TABLES_INT = []")
+    emit("    TABLES_STR = []")
+    emit("    TABLES_ROWS = []")
+    emit("    TABLES_STRROWS = []")
+    emit("    TABLES_FLOAT = []")
+    emit("")
+    emit("")
     # const repr
     emit("def const_repr(cid: int) -> str:")
     emit(f"    tag: int = TABLES_INT[{const_tag}][cid]")
@@ -312,8 +356,8 @@ def main() -> int:
     emit(f"        real: float = TABLES_FLOAT[{const_float}][cid]")
     emit(f"        imag: float = TABLES_FLOAT[{const_imag}][cid]")
     emit("        if real == 0.0:")
-    emit("            return repr(imag) + \"j\"")
-    emit('        return "(" + repr(real) + ("+" if imag >= 0.0 else "") + repr(imag) + "j)"')
+    emit("            return complex_part_repr(imag) + \"j\"")
+    emit('        return "(" + complex_part_repr(real) + ("+" if imag >= 0.0 else "") + complex_part_repr(imag) + "j)"')
     emit("    if tag == 5:")
     emit(f"        return repr(TABLES_STR[{const_str}][cid])")
     emit("    if tag == 6:")

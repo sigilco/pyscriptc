@@ -1158,6 +1158,836 @@ def make_typevartuple(name: str, default_value: int) -> int:
     return len(KIND) - 1
 
 
+def get_module_body(node: int) -> list[int]:
+    return TABLES_ROWS[0][ROW[node]]
+
+
+def get_module_type_ignores(node: int) -> list[int]:
+    return TABLES_ROWS[1][ROW[node]]
+
+
+def get_interactive_body(node: int) -> list[int]:
+    return TABLES_ROWS[2][ROW[node]]
+
+
+def get_expression_body(node: int) -> int:
+    return TABLES_INT[2][ROW[node]]
+
+
+def get_functiontype_argtypes(node: int) -> list[int]:
+    return TABLES_ROWS[3][ROW[node]]
+
+
+def get_functiontype_returns(node: int) -> int:
+    return TABLES_INT[3][ROW[node]]
+
+
+def get_functiondef_name(node: int) -> str:
+    return TABLES_STR[1][ROW[node]]
+
+
+def get_functiondef_args(node: int) -> int:
+    return TABLES_INT[4][ROW[node]]
+
+
+def get_functiondef_body(node: int) -> list[int]:
+    return TABLES_ROWS[4][ROW[node]]
+
+
+def get_functiondef_decorator_list(node: int) -> list[int]:
+    return TABLES_ROWS[5][ROW[node]]
+
+
+def get_functiondef_returns(node: int) -> int:
+    return TABLES_INT[5][ROW[node]]
+
+
+def get_functiondef_type_comment(node: int) -> str:
+    return TABLES_STR[2][ROW[node]]
+
+
+def get_functiondef_type_params(node: int) -> list[int]:
+    return TABLES_ROWS[6][ROW[node]]
+
+
+def get_asyncfunctiondef_name(node: int) -> str:
+    return TABLES_STR[3][ROW[node]]
+
+
+def get_asyncfunctiondef_args(node: int) -> int:
+    return TABLES_INT[7][ROW[node]]
+
+
+def get_asyncfunctiondef_body(node: int) -> list[int]:
+    return TABLES_ROWS[7][ROW[node]]
+
+
+def get_asyncfunctiondef_decorator_list(node: int) -> list[int]:
+    return TABLES_ROWS[8][ROW[node]]
+
+
+def get_asyncfunctiondef_returns(node: int) -> int:
+    return TABLES_INT[8][ROW[node]]
+
+
+def get_asyncfunctiondef_type_comment(node: int) -> str:
+    return TABLES_STR[4][ROW[node]]
+
+
+def get_asyncfunctiondef_type_params(node: int) -> list[int]:
+    return TABLES_ROWS[9][ROW[node]]
+
+
+def get_classdef_name(node: int) -> str:
+    return TABLES_STR[5][ROW[node]]
+
+
+def get_classdef_bases(node: int) -> list[int]:
+    return TABLES_ROWS[10][ROW[node]]
+
+
+def get_classdef_keywords(node: int) -> list[int]:
+    return TABLES_ROWS[11][ROW[node]]
+
+
+def get_classdef_body(node: int) -> list[int]:
+    return TABLES_ROWS[12][ROW[node]]
+
+
+def get_classdef_decorator_list(node: int) -> list[int]:
+    return TABLES_ROWS[13][ROW[node]]
+
+
+def get_classdef_type_params(node: int) -> list[int]:
+    return TABLES_ROWS[14][ROW[node]]
+
+
+def get_return_value(node: int) -> int:
+    return TABLES_INT[10][ROW[node]]
+
+
+def get_delete_targets(node: int) -> list[int]:
+    return TABLES_ROWS[15][ROW[node]]
+
+
+def get_assign_targets(node: int) -> list[int]:
+    return TABLES_ROWS[16][ROW[node]]
+
+
+def get_assign_value(node: int) -> int:
+    return TABLES_INT[11][ROW[node]]
+
+
+def get_assign_type_comment(node: int) -> str:
+    return TABLES_STR[6][ROW[node]]
+
+
+def get_typealias_name(node: int) -> int:
+    return TABLES_INT[13][ROW[node]]
+
+
+def get_typealias_type_params(node: int) -> list[int]:
+    return TABLES_ROWS[17][ROW[node]]
+
+
+def get_typealias_value(node: int) -> int:
+    return TABLES_INT[14][ROW[node]]
+
+
+def get_augassign_target(node: int) -> int:
+    return TABLES_INT[15][ROW[node]]
+
+
+def get_augassign_op(node: int) -> int:
+    return TABLES_INT[16][ROW[node]]
+
+
+def get_augassign_value(node: int) -> int:
+    return TABLES_INT[17][ROW[node]]
+
+
+def get_annassign_target(node: int) -> int:
+    return TABLES_INT[18][ROW[node]]
+
+
+def get_annassign_annotation(node: int) -> int:
+    return TABLES_INT[19][ROW[node]]
+
+
+def get_annassign_value(node: int) -> int:
+    return TABLES_INT[20][ROW[node]]
+
+
+def get_annassign_simple(node: int) -> int:
+    return TABLES_INT[21][ROW[node]]
+
+
+def get_for_target(node: int) -> int:
+    return TABLES_INT[22][ROW[node]]
+
+
+def get_for_iter(node: int) -> int:
+    return TABLES_INT[23][ROW[node]]
+
+
+def get_for_body(node: int) -> list[int]:
+    return TABLES_ROWS[18][ROW[node]]
+
+
+def get_for_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[19][ROW[node]]
+
+
+def get_for_type_comment(node: int) -> str:
+    return TABLES_STR[7][ROW[node]]
+
+
+def get_asyncfor_target(node: int) -> int:
+    return TABLES_INT[25][ROW[node]]
+
+
+def get_asyncfor_iter(node: int) -> int:
+    return TABLES_INT[26][ROW[node]]
+
+
+def get_asyncfor_body(node: int) -> list[int]:
+    return TABLES_ROWS[20][ROW[node]]
+
+
+def get_asyncfor_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[21][ROW[node]]
+
+
+def get_asyncfor_type_comment(node: int) -> str:
+    return TABLES_STR[8][ROW[node]]
+
+
+def get_while_test(node: int) -> int:
+    return TABLES_INT[28][ROW[node]]
+
+
+def get_while_body(node: int) -> list[int]:
+    return TABLES_ROWS[22][ROW[node]]
+
+
+def get_while_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[23][ROW[node]]
+
+
+def get_if_test(node: int) -> int:
+    return TABLES_INT[29][ROW[node]]
+
+
+def get_if_body(node: int) -> list[int]:
+    return TABLES_ROWS[24][ROW[node]]
+
+
+def get_if_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[25][ROW[node]]
+
+
+def get_with_items(node: int) -> list[int]:
+    return TABLES_ROWS[26][ROW[node]]
+
+
+def get_with_body(node: int) -> list[int]:
+    return TABLES_ROWS[27][ROW[node]]
+
+
+def get_with_type_comment(node: int) -> str:
+    return TABLES_STR[9][ROW[node]]
+
+
+def get_asyncwith_items(node: int) -> list[int]:
+    return TABLES_ROWS[28][ROW[node]]
+
+
+def get_asyncwith_body(node: int) -> list[int]:
+    return TABLES_ROWS[29][ROW[node]]
+
+
+def get_asyncwith_type_comment(node: int) -> str:
+    return TABLES_STR[10][ROW[node]]
+
+
+def get_match_subject(node: int) -> int:
+    return TABLES_INT[32][ROW[node]]
+
+
+def get_match_cases(node: int) -> list[int]:
+    return TABLES_ROWS[30][ROW[node]]
+
+
+def get_raise_exc(node: int) -> int:
+    return TABLES_INT[33][ROW[node]]
+
+
+def get_raise_cause(node: int) -> int:
+    return TABLES_INT[34][ROW[node]]
+
+
+def get_try_body(node: int) -> list[int]:
+    return TABLES_ROWS[31][ROW[node]]
+
+
+def get_try_handlers(node: int) -> list[int]:
+    return TABLES_ROWS[32][ROW[node]]
+
+
+def get_try_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[33][ROW[node]]
+
+
+def get_try_finalbody(node: int) -> list[int]:
+    return TABLES_ROWS[34][ROW[node]]
+
+
+def get_trystar_body(node: int) -> list[int]:
+    return TABLES_ROWS[35][ROW[node]]
+
+
+def get_trystar_handlers(node: int) -> list[int]:
+    return TABLES_ROWS[36][ROW[node]]
+
+
+def get_trystar_orelse(node: int) -> list[int]:
+    return TABLES_ROWS[37][ROW[node]]
+
+
+def get_trystar_finalbody(node: int) -> list[int]:
+    return TABLES_ROWS[38][ROW[node]]
+
+
+def get_assert_test(node: int) -> int:
+    return TABLES_INT[35][ROW[node]]
+
+
+def get_assert_msg(node: int) -> int:
+    return TABLES_INT[36][ROW[node]]
+
+
+def get_import_names(node: int) -> list[int]:
+    return TABLES_ROWS[39][ROW[node]]
+
+
+def get_importfrom_module(node: int) -> str:
+    return TABLES_STR[11][ROW[node]]
+
+
+def get_importfrom_names(node: int) -> list[int]:
+    return TABLES_ROWS[40][ROW[node]]
+
+
+def get_importfrom_level(node: int) -> int:
+    return TABLES_INT[38][ROW[node]]
+
+
+def get_global_names(node: int) -> list[str]:
+    return TABLES_STRROWS[0][ROW[node]]
+
+
+def get_nonlocal_names(node: int) -> list[str]:
+    return TABLES_STRROWS[1][ROW[node]]
+
+
+def get_expr_value(node: int) -> int:
+    return TABLES_INT[40][ROW[node]]
+
+
+def get_boolop_op(node: int) -> int:
+    return TABLES_INT[41][ROW[node]]
+
+
+def get_boolop_values(node: int) -> list[int]:
+    return TABLES_ROWS[41][ROW[node]]
+
+
+def get_namedexpr_target(node: int) -> int:
+    return TABLES_INT[42][ROW[node]]
+
+
+def get_namedexpr_value(node: int) -> int:
+    return TABLES_INT[43][ROW[node]]
+
+
+def get_binop_left(node: int) -> int:
+    return TABLES_INT[44][ROW[node]]
+
+
+def get_binop_op(node: int) -> int:
+    return TABLES_INT[45][ROW[node]]
+
+
+def get_binop_right(node: int) -> int:
+    return TABLES_INT[46][ROW[node]]
+
+
+def get_unaryop_op(node: int) -> int:
+    return TABLES_INT[47][ROW[node]]
+
+
+def get_unaryop_operand(node: int) -> int:
+    return TABLES_INT[48][ROW[node]]
+
+
+def get_lambda_args(node: int) -> int:
+    return TABLES_INT[49][ROW[node]]
+
+
+def get_lambda_body(node: int) -> int:
+    return TABLES_INT[50][ROW[node]]
+
+
+def get_ifexp_test(node: int) -> int:
+    return TABLES_INT[51][ROW[node]]
+
+
+def get_ifexp_body(node: int) -> int:
+    return TABLES_INT[52][ROW[node]]
+
+
+def get_ifexp_orelse(node: int) -> int:
+    return TABLES_INT[53][ROW[node]]
+
+
+def get_dict_keys(node: int) -> list[int]:
+    return TABLES_ROWS[42][ROW[node]]
+
+
+def get_dict_values(node: int) -> list[int]:
+    return TABLES_ROWS[43][ROW[node]]
+
+
+def get_set_elts(node: int) -> list[int]:
+    return TABLES_ROWS[44][ROW[node]]
+
+
+def get_listcomp_elt(node: int) -> int:
+    return TABLES_INT[54][ROW[node]]
+
+
+def get_listcomp_generators(node: int) -> list[int]:
+    return TABLES_ROWS[45][ROW[node]]
+
+
+def get_setcomp_elt(node: int) -> int:
+    return TABLES_INT[55][ROW[node]]
+
+
+def get_setcomp_generators(node: int) -> list[int]:
+    return TABLES_ROWS[46][ROW[node]]
+
+
+def get_dictcomp_key(node: int) -> int:
+    return TABLES_INT[56][ROW[node]]
+
+
+def get_dictcomp_value(node: int) -> int:
+    return TABLES_INT[57][ROW[node]]
+
+
+def get_dictcomp_generators(node: int) -> list[int]:
+    return TABLES_ROWS[47][ROW[node]]
+
+
+def get_generatorexp_elt(node: int) -> int:
+    return TABLES_INT[58][ROW[node]]
+
+
+def get_generatorexp_generators(node: int) -> list[int]:
+    return TABLES_ROWS[48][ROW[node]]
+
+
+def get_await_value(node: int) -> int:
+    return TABLES_INT[59][ROW[node]]
+
+
+def get_yield_value(node: int) -> int:
+    return TABLES_INT[60][ROW[node]]
+
+
+def get_yieldfrom_value(node: int) -> int:
+    return TABLES_INT[61][ROW[node]]
+
+
+def get_compare_left(node: int) -> int:
+    return TABLES_INT[62][ROW[node]]
+
+
+def get_compare_ops(node: int) -> list[int]:
+    return TABLES_ROWS[49][ROW[node]]
+
+
+def get_compare_comparators(node: int) -> list[int]:
+    return TABLES_ROWS[50][ROW[node]]
+
+
+def get_call_func(node: int) -> int:
+    return TABLES_INT[63][ROW[node]]
+
+
+def get_call_args(node: int) -> list[int]:
+    return TABLES_ROWS[51][ROW[node]]
+
+
+def get_call_keywords(node: int) -> list[int]:
+    return TABLES_ROWS[52][ROW[node]]
+
+
+def get_formattedvalue_value(node: int) -> int:
+    return TABLES_INT[64][ROW[node]]
+
+
+def get_formattedvalue_conversion(node: int) -> int:
+    return TABLES_INT[65][ROW[node]]
+
+
+def get_formattedvalue_format_spec(node: int) -> int:
+    return TABLES_INT[66][ROW[node]]
+
+
+def get_interpolation_value(node: int) -> int:
+    return TABLES_INT[67][ROW[node]]
+
+
+def get_interpolation_str(node: int) -> int:
+    return TABLES_INT[68][ROW[node]]
+
+
+def get_interpolation_conversion(node: int) -> int:
+    return TABLES_INT[69][ROW[node]]
+
+
+def get_interpolation_format_spec(node: int) -> int:
+    return TABLES_INT[70][ROW[node]]
+
+
+def get_joinedstr_values(node: int) -> list[int]:
+    return TABLES_ROWS[53][ROW[node]]
+
+
+def get_templatestr_values(node: int) -> list[int]:
+    return TABLES_ROWS[54][ROW[node]]
+
+
+def get_constant_value(node: int) -> int:
+    return TABLES_INT[71][ROW[node]]
+
+
+def get_constant_kind(node: int) -> str:
+    return TABLES_STR[12][ROW[node]]
+
+
+def get_attribute_value(node: int) -> int:
+    return TABLES_INT[73][ROW[node]]
+
+
+def get_attribute_attr(node: int) -> str:
+    return TABLES_STR[13][ROW[node]]
+
+
+def get_attribute_ctx(node: int) -> int:
+    return TABLES_INT[74][ROW[node]]
+
+
+def set_attribute_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[74][ROW[node]] = ctx
+
+
+def get_subscript_value(node: int) -> int:
+    return TABLES_INT[75][ROW[node]]
+
+
+def get_subscript_slice(node: int) -> int:
+    return TABLES_INT[76][ROW[node]]
+
+
+def get_subscript_ctx(node: int) -> int:
+    return TABLES_INT[77][ROW[node]]
+
+
+def set_subscript_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[77][ROW[node]] = ctx
+
+
+def get_starred_value(node: int) -> int:
+    return TABLES_INT[78][ROW[node]]
+
+
+def get_starred_ctx(node: int) -> int:
+    return TABLES_INT[79][ROW[node]]
+
+
+def set_starred_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[79][ROW[node]] = ctx
+
+
+def get_name_id(node: int) -> str:
+    return TABLES_STR[14][ROW[node]]
+
+
+def get_name_ctx(node: int) -> int:
+    return TABLES_INT[80][ROW[node]]
+
+
+def set_name_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[80][ROW[node]] = ctx
+
+
+def get_list_elts(node: int) -> list[int]:
+    return TABLES_ROWS[55][ROW[node]]
+
+
+def get_list_ctx(node: int) -> int:
+    return TABLES_INT[81][ROW[node]]
+
+
+def set_list_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[81][ROW[node]] = ctx
+
+
+def get_tuple_elts(node: int) -> list[int]:
+    return TABLES_ROWS[56][ROW[node]]
+
+
+def get_tuple_ctx(node: int) -> int:
+    return TABLES_INT[82][ROW[node]]
+
+
+def set_tuple_ctx(node: int, ctx: int) -> None:
+    TABLES_INT[82][ROW[node]] = ctx
+
+
+def get_slice_lower(node: int) -> int:
+    return TABLES_INT[83][ROW[node]]
+
+
+def get_slice_upper(node: int) -> int:
+    return TABLES_INT[84][ROW[node]]
+
+
+def get_slice_step(node: int) -> int:
+    return TABLES_INT[85][ROW[node]]
+
+
+def get_comprehension_target(node: int) -> int:
+    return TABLES_INT[86][ROW[node]]
+
+
+def get_comprehension_iter(node: int) -> int:
+    return TABLES_INT[87][ROW[node]]
+
+
+def get_comprehension_ifs(node: int) -> list[int]:
+    return TABLES_ROWS[57][ROW[node]]
+
+
+def get_comprehension_is_async(node: int) -> int:
+    return TABLES_INT[88][ROW[node]]
+
+
+def get_excepthandler_type(node: int) -> int:
+    return TABLES_INT[89][ROW[node]]
+
+
+def get_excepthandler_name(node: int) -> str:
+    return TABLES_STR[15][ROW[node]]
+
+
+def get_excepthandler_body(node: int) -> list[int]:
+    return TABLES_ROWS[58][ROW[node]]
+
+
+def get_arguments_posonlyargs(node: int) -> list[int]:
+    return TABLES_ROWS[59][ROW[node]]
+
+
+def get_arguments_args(node: int) -> list[int]:
+    return TABLES_ROWS[60][ROW[node]]
+
+
+def get_arguments_vararg(node: int) -> int:
+    return TABLES_INT[91][ROW[node]]
+
+
+def get_arguments_kwonlyargs(node: int) -> list[int]:
+    return TABLES_ROWS[61][ROW[node]]
+
+
+def get_arguments_kw_defaults(node: int) -> list[int]:
+    return TABLES_ROWS[62][ROW[node]]
+
+
+def get_arguments_kwarg(node: int) -> int:
+    return TABLES_INT[92][ROW[node]]
+
+
+def get_arguments_defaults(node: int) -> list[int]:
+    return TABLES_ROWS[63][ROW[node]]
+
+
+def get_arg_arg(node: int) -> str:
+    return TABLES_STR[16][ROW[node]]
+
+
+def get_arg_annotation(node: int) -> int:
+    return TABLES_INT[93][ROW[node]]
+
+
+def get_arg_type_comment(node: int) -> str:
+    return TABLES_STR[17][ROW[node]]
+
+
+def get_keyword_arg(node: int) -> str:
+    return TABLES_STR[18][ROW[node]]
+
+
+def get_keyword_value(node: int) -> int:
+    return TABLES_INT[96][ROW[node]]
+
+
+def get_alias_name(node: int) -> str:
+    return TABLES_STR[19][ROW[node]]
+
+
+def get_alias_asname(node: int) -> str:
+    return TABLES_STR[20][ROW[node]]
+
+
+def get_withitem_context_expr(node: int) -> int:
+    return TABLES_INT[98][ROW[node]]
+
+
+def get_withitem_optional_vars(node: int) -> int:
+    return TABLES_INT[99][ROW[node]]
+
+
+def get_match_case_pattern(node: int) -> int:
+    return TABLES_INT[100][ROW[node]]
+
+
+def get_match_case_guard(node: int) -> int:
+    return TABLES_INT[101][ROW[node]]
+
+
+def get_match_case_body(node: int) -> list[int]:
+    return TABLES_ROWS[64][ROW[node]]
+
+
+def get_matchvalue_value(node: int) -> int:
+    return TABLES_INT[102][ROW[node]]
+
+
+def get_matchsingleton_value(node: int) -> int:
+    return TABLES_INT[103][ROW[node]]
+
+
+def get_matchsequence_patterns(node: int) -> list[int]:
+    return TABLES_ROWS[65][ROW[node]]
+
+
+def get_matchmapping_keys(node: int) -> list[int]:
+    return TABLES_ROWS[66][ROW[node]]
+
+
+def get_matchmapping_patterns(node: int) -> list[int]:
+    return TABLES_ROWS[67][ROW[node]]
+
+
+def get_matchmapping_rest(node: int) -> str:
+    return TABLES_STR[21][ROW[node]]
+
+
+def get_matchclass_cls(node: int) -> int:
+    return TABLES_INT[105][ROW[node]]
+
+
+def get_matchclass_patterns(node: int) -> list[int]:
+    return TABLES_ROWS[68][ROW[node]]
+
+
+def get_matchclass_kwd_attrs(node: int) -> list[str]:
+    return TABLES_STRROWS[2][ROW[node]]
+
+
+def get_matchclass_kwd_patterns(node: int) -> list[int]:
+    return TABLES_ROWS[69][ROW[node]]
+
+
+def get_matchstar_name(node: int) -> str:
+    return TABLES_STR[22][ROW[node]]
+
+
+def get_matchas_pattern(node: int) -> int:
+    return TABLES_INT[107][ROW[node]]
+
+
+def get_matchas_name(node: int) -> str:
+    return TABLES_STR[23][ROW[node]]
+
+
+def get_matchor_patterns(node: int) -> list[int]:
+    return TABLES_ROWS[70][ROW[node]]
+
+
+def get_typeignore_lineno(node: int) -> int:
+    return TABLES_INT[109][ROW[node]]
+
+
+def get_typeignore_tag(node: int) -> str:
+    return TABLES_STR[24][ROW[node]]
+
+
+def get_typevar_name(node: int) -> str:
+    return TABLES_STR[25][ROW[node]]
+
+
+def get_typevar_bound(node: int) -> int:
+    return TABLES_INT[110][ROW[node]]
+
+
+def get_typevar_default_value(node: int) -> int:
+    return TABLES_INT[111][ROW[node]]
+
+
+def get_paramspec_name(node: int) -> str:
+    return TABLES_STR[26][ROW[node]]
+
+
+def get_paramspec_default_value(node: int) -> int:
+    return TABLES_INT[112][ROW[node]]
+
+
+def get_typevartuple_name(node: int) -> str:
+    return TABLES_STR[27][ROW[node]]
+
+
+def get_typevartuple_default_value(node: int) -> int:
+    return TABLES_INT[113][ROW[node]]
+
+
+def complex_part_repr(value: float) -> str:
+    # complex repr drops the trailing .0 of integral parts, unlike
+    # the float repr: repr(3j) is '3j' where repr(3.0) is '3.0'.
+    text: str = repr(value)
+    if text.endswith(".0"):
+        return text[: len(text) - 2]
+    return text
+
+
+def reset_tables() -> None:
+    # a fresh parse starts from empty tables; list.clear does not
+    # lower on module globals, so the reset rebinds instead.
+    global KIND, ROW, TABLES_INT, TABLES_STR, TABLES_ROWS, TABLES_STRROWS, TABLES_FLOAT
+    KIND = []
+    ROW = []
+    TABLES_INT = []
+    TABLES_STR = []
+    TABLES_ROWS = []
+    TABLES_STRROWS = []
+    TABLES_FLOAT = []
+
+
 def const_repr(cid: int) -> str:
     tag: int = TABLES_INT[0][cid]
     if tag == 0:
@@ -1172,8 +2002,8 @@ def const_repr(cid: int) -> str:
         real: float = TABLES_FLOAT[0][cid]
         imag: float = TABLES_FLOAT[1][cid]
         if real == 0.0:
-            return repr(imag) + "j"
-        return "(" + repr(real) + ("+" if imag >= 0.0 else "") + repr(imag) + "j)"
+            return complex_part_repr(imag) + "j"
+        return "(" + complex_part_repr(real) + ("+" if imag >= 0.0 else "") + complex_part_repr(imag) + "j)"
     if tag == 5:
         return repr(TABLES_STR[0][cid])
     if tag == 6:

@@ -45,3 +45,14 @@ The generated dump walker reproduces `ast.dump` byte-for-byte, including the two
 
 The store is compilable subset end to end: the same file runs under `python3` for development and strict-compiles to a zero-island static binary whose dumps are byte-identical to the oracle.
 The differential harness the parser proper is validated against is exactly this surface: construct or parse with both implementations, compare dumps.
+
+## The expression parser
+
+`pyscriptc/parser/parser.py` is the recursive-descent expression grammar plus the simple statements needed to host it: expression statements, assign chains, annassign and augassign.
+The precedence ladder follows CPython exactly (lambda, conditional, or/and/not, comparison chains, the bitwise and arithmetic tiers, unary, power right-associative with the unary-on-the-left case, await, the trailer chain), because the differential instrument is byte-exact `ast.dump` equality and nothing less.
+Atoms cover the full literal zoo, all three comprehensions plus generator expressions, starred call arguments, keyword arguments, subscript slices and the tuple/displays disambiguation; assignment targets rewrite their context to Store in place through the generated setters, comprehension targets included.
+
+The subset shaping rules the lane discovered, each pinned by a failure seen in the compile-native receipt: tuple membership (`x in (a, b)`) does not lower, so membership helpers chain equality; tuple-valued returns do not unpack at call sites, so `parse_module` returns the node id and the error rides a module global read through `parse_err()`; `list.clear` does not lower on module globals, so the store resets rebind under a `global` declaration.
+`tests/test_parser_expr.py` carries the byte-exact corpus and the compile-native receipt: the merged inline driver strict-compiles zero-island and parses byte-identically to the oracle.
+
+Compound statements (if/while/for/def/class/with/try/match), f-string internals and the type-parameter grammar are the next slices.
