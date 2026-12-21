@@ -39,6 +39,17 @@ Call `pyscriptc_init()` yourself when the host drives the runtime without the mo
 A Swift app imports the same pair through the `module.modulemap` beside the archive.
 Link the archive into the app target, add the header search path, and `import pyscriptc` gives both functions.
 
+## Exported functions
+
+Top-level functions annotated with the scalar types (`int`, `float`, `bool`, `str`, `bytes`) export as flat `ps_export_<name>` symbols beside the entry pair, with their prototypes in `pyscriptc.h`.
+The scalar calling convention is the one `--emit binding` already documents: strings and bytes cross as `ps_bind_str` pointer-length pairs, `int` as `int64_t`, `float` as `double`, `bool` as `int32_t`.
+
+Input buffers are copied into runtime-owned storage because the compiled code may retain a value; result buffers are copied into caller-owned storage and released with `ps_bind_free`.
+Every exported call runs inside a runtime exception guard: a raising call parks the exception instead of crashing the host, and the host reads it through `ps_bind_pending()`, `ps_bind_name()` and `ps_bind_message()`, clearing it with `ps_bind_clear()`.
+
+The header also stamps the compiler release as `PYSCRIPTC_VERSION` so a consumer can pin its contract — there is no compatibility promise across releases (#2368).
+A function routed to the island plane cannot cross the boundary, so it drops out of the export list with a note instead of refusing the archive.
+
 ## What a mobile target refuses
 
 - `--emit bin` and `--run` fail on every mobile triple with `PS4101` (see `pyscriptc explain PS4101`), and `--emit lib` fails on a desktop triple the same way.
