@@ -112,6 +112,11 @@ def decode_escapes(text: str) -> str:
             i += 1
             continue
         nxt = text[i + 1]
+        if nxt == "\n":
+            # a backslash-newline is a line continuation even inside a
+            # triple-quoted string: both characters vanish.
+            i += 2
+            continue
         if nxt == "n":
             out.append("\n")
         elif nxt == "t":
@@ -305,6 +310,177 @@ def parse_target(p: Parser) -> int:
     return MISSING
 
 
+def decode_fstring_middle(text: str, raw: int) -> str:
+    # doubled braces collapse to singles in every f-string middle; escapes
+    # decode unless the string is raw.
+    collapsed: list[str] = []
+    i: int = 0
+    n: int = len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "{" and i + 1 < n and text[i + 1] == "{":
+            collapsed.append("{")
+            i += 2
+            continue
+        if ch == "}" and i + 1 < n and text[i + 1] == "}":
+            collapsed.append("}")
+            i += 2
+            continue
+        collapsed.append(ch)
+        i += 1
+    if raw == 1:
+        return "".join(collapsed)
+    return decode_escapes("".join(collapsed))
+
+
+def fstring_is_raw(start_text: str) -> int:
+    if start_text.lower().startswith("rf") or start_text.lower().startswith("fr"):
+        return 1
+    return 0
+
+
+def parse_fstring(p: Parser) -> int:
+    # one lone f-string; the concatenating entry handles mixed sequences.
+    start_tok = p.advance()
+    raw: int = fstring_is_raw(start_tok.text)
+    values: list[int] = []
+    pending: str = ""
+    while p.kind() != "FSTRING_END":
+        if p.at_end():
+            p.fail("unterminated f-string")
+            return MISSING
+        if p.kind() == "FSTRING_MIDDLE":
+            mid = p.advance()
+            pending += decode_fstring_middle(mid.text, raw)
+            continue
+        if p.at_op("{"):
+            if pending != "":
+                values.append(N.make_constant(N.make_const_str(pending), ""))
+                pending = ""
+            if parse_replacement_field(p, raw, values) == MISSING:
+                return MISSING
+            continue
+        p.fail("unexpected token in f-string")
+        return MISSING
+    p.advance()  # FSTRING_END
+    if pending != "":
+        values.append(N.make_constant(N.make_const_str(pending), ""))
+    return N.make_joinedstr(values)
+
+
+def parse_replacement_field(p: Parser, raw: int, values: list[int]) -> int:
+    start = p.advance()  # the opening brace
+    expr = parse_test(p)
+    if expr == MISSING:
+        return MISSING
+    conversion: int = -1
+    debug_text: str = ""
+    if p.at_op("="):
+        # the debug form: the source text of the expression plus '=' becomes
+        # a middle constant, and the conversion defaults to repr. The text
+        # reconstructs from the token positions, single-line only.
+        eq_tok = p.advance()
+        debug_text = slice_debug_text(start, eq_tok)
+        conversion = 114
+    if p.at_op("!"):
+        p.advance()
+        conv_tok = p.peek()
+        if conv_tok.kind != "NAME":
+            p.fail("expected conversion after !")
+            return MISSING
+        p.advance()
+        conversion = ord(conv_tok.text[0])
+    format_spec: int = MISSING
+    if p.at_op(":"):
+        p.advance()
+        format_spec = parse_format_spec(p, raw)
+        if format_spec == MISSING:
+            return MISSING
+    if not p.expect_op("}"):
+        return MISSING
+    if debug_text != "":
+        values.append(N.make_constant(N.make_const_str(debug_text), ""))
+    values.append(N.make_formattedvalue(expr, conversion, format_spec))
+    return 1
+
+
+def slice_debug_text(start: Tok, eq_tok: Tok) -> str:
+    # the debug middle is the exact source text between the braces plus the
+    # equals sign; single-line slices cover the common shape.
+    if start.srow != eq_tok.erow:
+        return ""
+    line: str = start.line
+    return line[start.scol + 1 : eq_tok.scol] + "="
+
+
+def parse_format_spec(p: Parser, raw: int) -> int:
+    # a format spec is itself a joined string: middles and nested
+    # replacement fields up to the closing brace of the outer field.
+    values: list[int] = []
+    while not p.at_op("}"):
+        if p.at_end():
+            p.fail("unterminated format spec")
+            return MISSING
+        if p.kind() == "FSTRING_MIDDLE":
+            mid = p.advance()
+            text = decode_fstring_middle(mid.text, raw)
+            if text != "":
+                values.append(N.make_constant(N.make_const_str(text), ""))
+            continue
+        if p.at_op("{"):
+            if parse_replacement_field(p, raw, values) == MISSING:
+                return MISSING
+            continue
+        p.fail("unexpected token in format spec")
+        return MISSING
+    return N.make_joinedstr(values)
+
+
+def parse_string_or_fstring_concat(p: Parser) -> int:
+    # implicit concatenation mixing plain strings and f-strings: pieces
+    # concatenate in order, adjacent constants merge, and any f-string
+    # piece turns the whole into a JoinedStr.
+    values: list[int] = []
+    pending: str = ""
+    any_fstring = False
+    plain_is_bytes = 0
+    while p.kind() == "STRING" or p.kind() == "FSTRING_START":
+        if p.kind() == "FSTRING_START":
+            any_fstring = True
+            start_tok = p.advance()
+            raw: int = fstring_is_raw(start_tok.text)
+            while p.kind() != "FSTRING_END":
+                if p.at_end():
+                    p.fail("unterminated f-string")
+                    return MISSING
+                if p.kind() == "FSTRING_MIDDLE":
+                    mid = p.advance()
+                    pending += decode_fstring_middle(mid.text, raw)
+                    continue
+                if p.at_op("{"):
+                    if pending != "":
+                        values.append(N.make_constant(N.make_const_str(pending), ""))
+                        pending = ""
+                    if parse_replacement_field(p, raw, values) == MISSING:
+                        return MISSING
+                    continue
+                p.fail("unexpected token in f-string")
+                return MISSING
+            p.advance()  # FSTRING_END
+            continue
+        tok = p.advance()
+        if string_token_is_bytes(tok.text) == 1:
+            plain_is_bytes = 1
+        pending += parse_string_token(tok.text)
+    if not any_fstring:
+        if plain_is_bytes == 1:
+            return N.make_constant(N.make_const_bytes(pending), "")
+        return N.make_constant(N.make_const_str(pending), "")
+    if pending != "":
+        values.append(N.make_constant(N.make_const_str(pending), ""))
+    return N.make_joinedstr(values)
+
+
 def parse_atom(p: Parser) -> int:
     tok = p.peek()
     if tok.kind == "NAME":
@@ -319,8 +495,8 @@ def parse_atom(p: Parser) -> int:
     if tok.kind == "NUMBER":
         p.advance()
         return N.make_constant(parse_number(tok.text), "")
-    if tok.kind == "STRING":
-        return parse_strings(p)
+    if tok.kind == "STRING" or tok.kind == "FSTRING_START":
+        return parse_string_or_fstring_concat(p)
     if tok.kind == "OP":
         if tok.text == "...":
             p.advance()

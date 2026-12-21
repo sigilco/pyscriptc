@@ -64,3 +64,9 @@ Suites accept both the indented block and the inline same-line forms; semicolons
 
 Two structural decisions the corpus forced, both measured on the repo's own sources: NL and COMMENT tokens are non-semantic and filtered at parser construction (they exist only inside brackets where whitespace is free), and starred entries parse in every display position.
 The corpus measure as of this slice: 41 of the first 237 src files parse end-to-end byte-exact, zero silent diffs anywhere, and every remaining error is inside the documented f-string divergence, which the PEP 701 tokenizer slice retires next.
+
+## F-strings (PEP 701)
+
+The tokenizer scans f-strings in the full PEP 701 shape byte-exactly (FSTRING_START, the middle and replacement-field stream, FSTRING_END), and the parser builds them into JoinedStr and FormattedValue: conversions (`!r`/`!s`/`!a` as their codepoints), nested format specs as inner JoinedStr values, the `=` debug form (source-text middle plus a repr conversion, single-line slice), doubled-brace collapsing, and escape decoding with raw-string awareness.
+Implicit concatenation merges pieces in order with adjacent constants coalescing, exactly the way CPython builds mixed plain-and-f sequences.
+With this slice the corpus measure reached full parity: all 237 measured src files parse end-to-end byte-exact, zero errors, zero diffs, and the compile-native receipt parses a 108KB-dump real compiler module byte-identically.

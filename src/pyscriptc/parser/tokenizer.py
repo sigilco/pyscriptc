@@ -10,9 +10,8 @@ one at a time, a position cursor scans each line, and the continuation state
 (paren depth, multi-line string, backslash) decides whether an end of line
 is a NEWLINE, an NL, or nothing at all.
 
-Slice-one scope: f-strings scan as one STRING token rather than the PEP 701
-FSTRING_START/MIDDLE/END sequence; the harness records that as the known
-divergence family and the parity ratchet measures everything else.
+F-strings scan in the full PEP 701 shape: FSTRING_START, the middle and
+replacement-field token stream, FSTRING_END, byte-exact with the oracle.
 """
 
 from dataclasses import dataclass

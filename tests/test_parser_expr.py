@@ -204,20 +204,48 @@ def test_statement_matches_oracle(source: str) -> None:
     assert N.dump(node) == ast.dump(ast.parse(source))
 
 
-def test_repo_files_parse_byte_exact_or_error_only_on_fstrings() -> None:
-    # the corpus measure: every src file either parses byte-exact or errors
-    # inside the documented f-string divergence. Silent diffs are the one
-    # unacceptable outcome.
+FSTRING_CASES = [
+    'x = f"a{b}c"',
+    'x = f"{b}"',
+    'x = f""',
+    'x = f"{d!r}"',
+    'x = f"{d:>{w}}"',
+    'x = f"{x=}"',
+    'x = f"a" "b"',
+    'x = "a" f"{b}"',
+    'x = f"{{}}"',
+    'x = f"{x:{y}}"',
+    'x = f"{a}" "x"',
+    'x = f"{a}" "x" f"{b}"',
+    'x = f"a{b}" "c"',
+    'x = "a" "b" f"{c}"',
+    'x = f"{d!s:10}"',
+    'x = f"{x!a}"',
+    'x = f"nested{f"inner{i}"}end"',
+]
+
+
+@pytest.mark.parametrize("source", FSTRING_CASES)
+def test_fstring_matches_oracle(source: str) -> None:
+    node = parse_module(source)
+    err = parse_err()
+    assert err == "", err
+    assert N.dump(node) == ast.dump(ast.parse(source))
+
+
+def test_repo_files_all_parse_byte_exact() -> None:
+    # the corpus measure: every src file parses end-to-end byte-exact.
+    # Silent diffs are the one unacceptable outcome, and since the PEP 701
+    # slice landed there is no accepted error family either.
     files = sorted((ROOT / "src").rglob("*.py"))[:237]
     diffs: list[str] = []
-    non_fstring_errors: list[str] = []
+    errors: list[str] = []
     for path in files:
         src = path.read_text(encoding="utf-8")
         node = parse_module(src)
         err = parse_err()
         if err:
-            if "f\"" not in err and "f'" not in err and 'rf"' not in err:
-                non_fstring_errors.append(f"{path.name}: {err[:60]}")
+            errors.append(f"{path.name}: {err[:60]}")
             continue
         try:
             theirs = ast.dump(ast.parse(src))
@@ -226,4 +254,4 @@ def test_repo_files_parse_byte_exact_or_error_only_on_fstrings() -> None:
         if N.dump(node) != theirs:
             diffs.append(path.name)
     assert diffs == []
-    assert non_fstring_errors == []
+    assert errors == []
