@@ -8,6 +8,7 @@ def main() -> None:
         d2["k"] = "v"
         del d2["k"]
         acc += len(d2)
+        acc += d.pop("b", 0)
     print(acc)
 
 
