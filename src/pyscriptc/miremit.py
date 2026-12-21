@@ -950,7 +950,14 @@ class MirEmitter:
             else:
                 operands.extend((fn.arg1[i], fn.arg2[i]))
             borrowed_container: int = -1
-            if op == MIR_CALL and fn.callees.get(fn.arg1[i]) in ("rt:ps_seq_insert_obj", "rt:ps_seq_pop_obj"):
+            if op == MIR_CALL and fn.callees.get(fn.arg1[i]) in (
+                "rt:ps_seq_insert_obj",
+                "rt:ps_seq_pop_obj",
+                "rt:ps_dict_keys",
+                "rt:ps_seq_repeat",
+                "rt:ps_sum_i64",
+                "rt:ps_sum_f64",
+            ):
                 # The mutation composites borrow their container argument:
                 # insert retains the value, pop transfers a member out, and
                 # neither keeps the sequence itself past the call.

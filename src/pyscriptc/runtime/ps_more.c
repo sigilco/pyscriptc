@@ -47,7 +47,7 @@ PsSeq *ps_seq_concat(PsSeq *a, PsSeq *b) {
     if (a->elem != b->elem) {
         ps_raise_cstr(PS_VALUE, "list concat element size mismatch");
     }
-    out = ps_seq_new(a->elem, a->len + b->len);
+    out = ps_seq_new_k(a->elem, a->len + b->len, a->cell_kind);
     if (a->len > 0) {
         memcpy(out->data, a->data, (size_t)a->len * (size_t)a->elem);
     }
@@ -65,10 +65,10 @@ PsSeq *ps_seq_repeat(PsSeq *s, int64_t n) {
     int64_t total;
     PsSeq *out;
     if (n <= 0) {
-        return ps_seq_new(s->elem, 0);
+        return ps_seq_new_k(s->elem, 0, s->cell_kind);
     }
     total = s->len * n;
-    out = ps_seq_new(s->elem, total);
+    out = ps_seq_new_k(s->elem, total, s->cell_kind);
     if (s->len == 0) {
         return out;
     }

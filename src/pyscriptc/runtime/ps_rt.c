@@ -1332,6 +1332,11 @@ int64_t ps_seq_len(PsSeq *s) { return s->len; }
 void ps_seq_cell_retain(PsSeq *s, void *cell) {
     if (s->elem == (int64_t)sizeof(PsBuf)) {
         ps_rt_str_retain((char *)((PsBuf *)cell)->data);
+    } else if (s->cell_kind == 2 && s->elem == (int64_t)sizeof(void *)) {
+        void *shell = *(void **)cell;
+        if (shell != NULL) {
+            ps_obj_retain(shell);
+        }
     }
 }
 
@@ -4292,7 +4297,7 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
     }
     if (step == 1) {
         int64_t count = hi - lo;
-        PsSeq *out = ps_seq_new(s->elem, count);
+        PsSeq *out = ps_seq_new_k(s->elem, count, s->cell_kind);
         if (count > 0 && s->data != NULL) {
             memcpy(out->data, (char *)s->data + (size_t)lo * (size_t)s->elem, (size_t)count * (size_t)s->elem);
             for (int64_t w = 0; w < count; w++) {
@@ -4302,7 +4307,7 @@ PsSeq *ps_seq_slice(PsSeq *s, int64_t start, int64_t stop, int64_t has_start, in
         return out;
     }
     int64_t count = step < 0 ? ps_slice_count_neg(lo, hi, step) : ps_slice_count(lo, hi, step);
-    PsSeq *out = ps_seq_new(s->elem, count);
+    PsSeq *out = ps_seq_new_k(s->elem, count, s->cell_kind);
     if (count > 0 && s->data != NULL) {
         int64_t i = lo;
         for (int64_t w = 0; w < count; w++) {
