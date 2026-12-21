@@ -503,8 +503,10 @@ class ModuleDriverMixin:
             saved_bounds = dict(self.typevar_bounds)
             saved_zeros = self.entry_zeros
             saved_zero_names = self._loop_zero_names
+            saved_zero_skip = self._loop_zero_skip
             self.entry_zeros = []
             self._loop_zero_names = set()
+            self._loop_zero_skip = self._unobservable_loop_zeros(list(fn.body))
             try:
                 raw_body = self._body(list(fn.body))
                 body = self._scope_exit_frees([*self.entry_zeros, *raw_body], span_of(fn, self.filename))
@@ -538,6 +540,7 @@ class ModuleDriverMixin:
                 self.typevar_bounds = saved_bounds
                 self.entry_zeros = saved_zeros
                 self._loop_zero_names = saved_zero_names
+                self._loop_zero_skip = saved_zero_skip
                 # A nested body's plan is its own scope (G3b): the parent's
                 # walk never sees the nested def's plan, and a plan that
                 # stayed set here would rewrite the parent's own body. Only
