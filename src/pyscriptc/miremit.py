@@ -761,6 +761,7 @@ class MirEmitter:
                     "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
+                    "str.splitlines",
                 ):
                     # ps_seq_pop_obj is a pseudo-construction: the transfer hands
                     # the caller exactly one owned reference, the same shape a
@@ -1159,6 +1160,7 @@ class MirEmitter:
                     "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
+                    "str.splitlines",
                 ):
                     construction_vids.add(fn.dsts[i])
                 elif not fn.helpers.get(i) and self._callee_shell_return(callee):
@@ -2151,7 +2153,14 @@ class MirEmitter:
         if dst in self.slot_vid_set:
             return False
         callee = fn.callees.get(fn.arg1[i], "")
-        counted = callee in ("rt:ps_map_new", "rt:ps_map_new_k", "rt:ps_seq_pop_obj", "str.split", "str.rsplit")
+        counted = callee in (
+            "rt:ps_map_new",
+            "rt:ps_map_new_k",
+            "rt:ps_seq_pop_obj",
+            "str.split",
+            "str.rsplit",
+            "str.splitlines",
+        )
         if not counted and not fn.helpers.get(i) and self._callee_shell_return(callee):
             counted = True
         if not counted:
@@ -2226,6 +2235,7 @@ class MirEmitter:
             "rt:ps_sorted_buf",
             "str.split",
             "str.rsplit",
+            "str.splitlines",
         )
 
         def is_read_op(op: int) -> bool:
@@ -2868,6 +2878,26 @@ class MirEmitter:
                 f"i64 {mode}, i64 {maxsplit}, i64 {right})"
             )
             tset(self.reg, dst, reg)
+            return
+        if name == "splitlines":
+            # The line split: the receiver's buffer parts and the
+            # keepends flag feed the one ps_str_splitlines construction,
+            # the same borrowing contract the split arm documents.
+            neededsl: set[str] = self.needed
+            neededsl.add("str")
+            self.needed = neededsl
+            recvsl: str = self.operand(fn, args_i[0])
+            slen, sptr = self._buf_parts(recvsl)
+            if len(args_i) == 2:
+                kraw: str = self.operand(fn, args_i[1])
+                kwide = self.tmp_reg()
+                self.line(f"{kwide} = zext i1 {kraw} to i64")
+            else:
+                kwide = "0"
+            self._abi_decl("ps_str_splitlines", "ptr", ["i64", "ptr", "i64"])
+            regsl = self.tmp_reg()
+            self.line(f"{regsl} = call ptr @ps_str_splitlines(i64 {slen}, ptr {sptr}, i64 {kwide})")
+            tset(self.reg, dst, regsl)
             return
         if name == "startswith" or name == "endswith":
             # The scalar predicates: both operands' buffer parts feed the

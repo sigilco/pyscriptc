@@ -1838,7 +1838,10 @@ PsSeq *ps_str_split_m(
 
 /* splitlines: \n \r \r\n \v \f \x1c-\x1e \x85; keepends flag. */
 PsSeq *ps_str_splitlines(int64_t n, const char *p, int64_t keepends) {
-    PsSeq *seq = ps_seq_new(sizeof(PsBuf), 0);
+    /* The members are fresh copies owned by their cells (ps_push_view moves
+       a ps_buf_copy product into the sequence), so the result carries the
+       str cell kind: the teardown walk releases each member exactly once. */
+    PsSeq *seq = ps_seq_new_k(sizeof(PsBuf), 0, 1);
     int64_t i = 0, start = 0;
     while (i < n) {
         unsigned char c = (unsigned char)p[i];

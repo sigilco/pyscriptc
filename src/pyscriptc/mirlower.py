@@ -796,6 +796,22 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         return False
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
+    if name == "splitlines":
+        # The line split: the receiver borrows inside the runtime, the
+        # optional keepends flag is a plain bool, the result counts the
+        # way split's `list[str]` counts.
+        if len(args) not in (1, 2):
+            return False
+        sltype: Dict[str, Any] = tacc(expr, "type")
+        if _type_kind(sltype) != "list" or _type_kind(tacc(sltype, "elem")) != "str":
+            return False
+        if _type_kind(tacc(args[0], "type")) != "str" or not supported_expr(args[0]):
+            return False
+        if len(args) == 2:
+            keepends_arg: Dict[str, Any] = args[1]
+            if _type_kind(tacc(keepends_arg, "type")) != "bool" or not supported_expr(keepends_arg):
+                return False
+        return True
     if name == "startswith" or name == "endswith":
         # The scalar predicates borrow receiver and argument inside the
         # runtime and answer a bool; the consumption release of the
@@ -3065,6 +3081,9 @@ class _FnLowerer:
         elif name == "join":
             callee_name = "str.join"
             tag = MIR_S
+        elif name == "splitlines":
+            callee_name = "str.splitlines"
+            tag = MIR_P
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
