@@ -166,6 +166,9 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_has_buf": (0,),
     "str.join": (0, 1),
     "rt:ps_seq_slice": (0,),
+    "rt:ps_sorted_i64": (0,),
+    "rt:ps_sorted_f64": (0,),
+    "rt:ps_sorted_buf": (0,),
 }
 
 
@@ -734,6 +737,9 @@ class MirEmitter:
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
                     "rt:ps_seq_slice",
+                    "rt:ps_sorted_i64",
+                    "rt:ps_sorted_f64",
+                    "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
                 ):
@@ -1124,6 +1130,9 @@ class MirEmitter:
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
                     "rt:ps_seq_slice",
+                    "rt:ps_sorted_i64",
+                    "rt:ps_sorted_f64",
+                    "rt:ps_sorted_buf",
                     "str.split",
                     "str.rsplit",
                 ):
