@@ -1160,7 +1160,17 @@ class MirEmitter:
                     aliases[owner].add(dst)
         accepted: set[int] = set()
         for owner in strseqs:
-            user_aliases = {vid for vid in aliases[owner] if vid != owner and vid not in hidden}
+            # The `_ps_` desugar temporaries (the dict.get expansion's
+            # `_ps_getd_N` and kin) are borrow aliases of exactly the same
+            # shape as the hidden iteration family: the compiler emits the
+            # copy for a read that ends inside the expression, the source
+            # lives on, and the temporary itself is already excluded from
+            # teardown ownership. Its presence cannot disqualify the owner.
+            user_aliases = {
+                vid
+                for vid in aliases[owner]
+                if vid != owner and vid not in hidden and not self.slot_name.get(vid, "").startswith("_ps_")
+            }
             if not user_aliases:
                 accepted.add(owner)
 
