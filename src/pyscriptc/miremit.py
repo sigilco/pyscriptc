@@ -2865,8 +2865,8 @@ class MirEmitter:
             self._release_str_value(recv)
             self._release_str_value(arg)
             return
-        if name == "upper" or name == "lower" or name == "strip":
-            # The buf-out case-mappings and whitespace strip: the
+        if name in ("upper", "lower", "strip", "lstrip", "rstrip"):
+            # The buf-out case-mappings and whitespace strips: the
             # receiver's buffer parts feed the runtime, the result cell
             # widens the way join's does, and the consumption release
             # ends the reference the receiver evaluation owned.
@@ -2880,7 +2880,7 @@ class MirEmitter:
             tset(self.reg, dst, self._buf_out(sym2, [f"i64 {rlen2}", f"ptr {rptr2}"]))
             self._release_str_value(recv2)
             return
-        if name == "find" or name == "rfind":
+        if name in ("find", "rfind", "count", "index", "rindex"):
             # The scalar search: both operands' buffer parts feed the
             # i64 query, and the consumption release ends the references
             # the evaluations owned once the answer exists.

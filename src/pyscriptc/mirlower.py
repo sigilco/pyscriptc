@@ -791,6 +791,15 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
         if _type_kind(tacc(pred_arg, "type")) != "str":
             return False
         return supported_expr(args[0]) and supported_expr(pred_arg)
+    if name == "count" or name == "index" or name == "rindex":
+        # The scalar scans answer an i64 borrowing receiver and needle
+        # inside the runtime, the same shape as the searches.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        scan_arg: Dict[str, Any] = args[1]
+        if _type_kind(tacc(scan_arg, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(scan_arg)
     if name == "find" or name == "rfind":
         # The scalar search: receiver and needle borrow inside the
         # runtime, the i64 answer carries no ownership.
@@ -809,8 +818,8 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
             if _type_kind(tacc(rep_arg, "type")) != "str":
                 return False
         return all(supported_expr(rep_arg) for rep_arg in args)
-    if name == "upper" or name == "lower" or name == "strip":
-        # The no-argument case-mappings and the whitespace strip: the
+    if name in ("upper", "lower", "strip", "lstrip", "rstrip"):
+        # The no-argument case-mappings and the whitespace strips: the
         # receiver is the lone argument, the result is a str construction
         # the slot and consumer machinery counts the way join's result
         # counts.
@@ -2962,10 +2971,10 @@ class _FnLowerer:
         elif name == "startswith" or name == "endswith":
             callee_name = "str." + name
             tag = MIR_B
-        elif name == "upper" or name == "lower" or name == "strip" or name == "replace":
+        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace"):
             callee_name = "str." + name
             tag = MIR_S
-        elif name == "find" or name == "rfind":
+        elif name in ("find", "rfind", "count", "index", "rindex"):
             callee_name = "str." + name
             tag = MIR_W
         else:
