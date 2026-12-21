@@ -793,6 +793,13 @@ class MirEmitter:
                     owners = set()
                     slot_sources[src] = owners
                 owners.add(dst)
+        # Cached for the return-handoff walk: the incref ahead of the
+        # scope-exit decrefs must fire exactly when the returned value's
+        # chain reaches a counted owner, and the proof's own edges are the
+        # only walk that agrees with the ownership analysis by
+        # construction.
+        self._esc_copy_src = copy_src
+        self._esc_slot_sources = slot_sources
 
         construction_vids: set[int] = set()
         for i in range(len(fn.ops)):
@@ -989,12 +996,33 @@ class MirEmitter:
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
                     continue
+                if op == MIR_RET:
+                    # The return handoff is an ownership transfer, not an
+                    # escape: the incref the ret emission places ahead of
+                    # the scope-exit decrefs keeps the returned reference
+                    # alive across them, so the caller receives exactly one
+                    # owned reference and the callee's own counting closes.
+                    continue
+                # A call argument stays disqualifying for now: the borrow
+                # ends with the call only when every keeping site the value
+                # can reach retains, and that audit is interprocedural -
+                # the callee may fall out of MIR coverage into the
+                # count-free direct lane, and even inside it tuple packing
+                # and attribute stores are not yet proven retaining.
+                # Widening this class is the interprocedural slice.
+                if op == MIR_SEQPUSH and operand == fn.arg2[i] and self._shell_elem_container(fn.arg1[i]):
+                    # An owning store: the incref the store emission places
+                    # counts the reference the container keeps, so the
+                    # owner's own reference still ends at scope exit. The
+                    # predicate is the store emission's own - a store that
+                    # would not retain keeps its escape disqualifying.
+                    continue
+                if op == MIR_SEQSET and operand == fn.arg3[i] and self._shell_elem_container(fn.arg1[i]):
+                    continue
+                if op == MIR_MAP_PUT and operand == fn.arg3[i] and self._shell_val_container(fn.arg1[i]):
+                    continue
                 escaped.update(owners)
         proven = accepted - escaped
-        import os as _os
-        if _os.environ.get("PS_MIR_DEBUG"):
-            names = {v: self.slot_name.get(v) for v in sorted(self.slot_vid_set)}
-            print("DBG", fn.name, "accepted", sorted(accepted), "escaped", sorted(escaped), "names", names)
         # Hidden iteration aliases are counted whether or not their source
         # qualifies for teardown. On an escaping source the retain/release
         # pair is balanced and harmless; on a proven source it is what keeps
@@ -1138,6 +1166,15 @@ class MirEmitter:
                 return
             llvm = self.llvm_of(fn, a1)
             value = self.operand(fn, a1)
+            if llvm == "ptr" and self._ret_counted_owner(a1):
+                # The return handoff incref of the escaping-container
+                # discipline: the callee's scope-exit decrefs are about to
+                # end its own reference of a counted owner, so the
+                # reference the caller receives must exist first. The owner
+                # chain is the analysis's own, and it only ever reaches
+                # rc-first container shells - tuple-key records never
+                # qualify as counted owners.
+                self._retain_obj_value(value)
             self._emit_scope_exit_decrefs_mir()
             self.line(f"ret {llvm} {value}")
             return
@@ -1636,6 +1673,30 @@ class MirEmitter:
         if val is None:
             return False
         return tacc(val, "kind") in ("list", "dict", "set")
+
+    def _ret_counted_owner(self, vid: int) -> bool:
+        # Whether the returned value's copy/store chain reaches a counted
+        # teardown owner. The walk mirrors the escape analysis's `classes`
+        # exactly - the singlemap copy edges plus the reverse slot-store
+        # edges - because the incref must exist precisely where the
+        # scope-exit release will fire: a miss frees the caller's result,
+        # an extra is a leak in the safe direction.
+        copy_src: Dict[int, int] = getattr(self, "_esc_copy_src", {})
+        slot_sources: Dict[int, set[int]] = getattr(self, "_esc_slot_sources", {})
+        seen: set[int] = set()
+        stack = [vid]
+        while stack:
+            cur = stack.pop()
+            if cur in seen:
+                continue
+            seen.add(cur)
+            if cur in self._counted_str_seqs:
+                return True
+            src = copy_src.get(cur)
+            if src is not None:
+                stack.append(src)
+            stack.extend(slot_sources.get(cur, set()))
+        return False
 
     def _retain_obj_value(self, value: str) -> None:
         # The owning-store incref of the object slice: emitted only where
