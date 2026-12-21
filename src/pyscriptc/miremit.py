@@ -178,6 +178,16 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_min_f64": (0,),
     "rt:ps_max_f64": (0,),
     "rt:ps_seq_extend": (0, 1),
+    "rt:ps_seq_index_i64": (0,),
+    "rt:ps_seq_index_f64": (0,),
+    "rt:ps_seq_count_i64": (0,),
+    "rt:ps_seq_count_f64": (0,),
+    "rt:ps_seq_insert_i64": (0,),
+    "rt:ps_seq_insert_f64": (0,),
+    "rt:ps_seq_remove_i64": (0,),
+    "rt:ps_seq_remove_f64": (0,),
+    "rt:ps_map_del_owning": (0, 1),
+    "rt:ps_map_update": (0, 1),
 }
 
 
@@ -2837,6 +2847,110 @@ class MirEmitter:
                 f"i64 {mode}, i64 {maxsplit}, i64 {right})"
             )
             tset(self.reg, dst, reg)
+            return
+        if name == "startswith" or name == "endswith":
+            # The scalar predicates: both operands' buffer parts feed the
+            # i32 query, and the consumption rule of the rc-word
+            # discipline - the one the compare helper documents - ends
+            # the references the evaluation owned once the answer exists.
+            recv = self.operand(fn, args_i[0])
+            rlen, rptr = self._buf_parts(recv)
+            arg = self.operand(fn, args_i[1])
+            alen, aptr = self._buf_parts(arg)
+            symbol = "ps_str_" + name
+            self._abi_decl(symbol, "i32", ["i64", "ptr", "i64", "ptr"])
+            raw = self.tmp_reg()
+            self.line(f"{raw} = call i32 @{symbol}(i64 {rlen}, ptr {rptr}, i64 {alen}, ptr {aptr})")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = icmp ne i32 {raw}, 0")
+            tset(self.reg, dst, reg)
+            self._release_str_value(recv)
+            self._release_str_value(arg)
+            return
+        if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
+            # The buf-out case-mappings and whitespace strips: the
+            # receiver's buffer parts feed the runtime, the result cell
+            # widens the way join's does, and the consumption release
+            # ends the reference the receiver evaluation owned.
+            needed2: set[str] = self.needed
+            needed2.add("str")
+            self.needed = needed2
+            recv2: str = self.operand(fn, args_i[0])
+            rlen2, rptr2 = self._buf_parts(recv2)
+            sym2 = "ps_str_" + name
+            self._abi_decl(sym2, "void", ["i64", "ptr", "ptr"])
+            tset(self.reg, dst, self._buf_out(sym2, [f"i64 {rlen2}", f"ptr {rptr2}"]))
+            self._release_str_value(recv2)
+            return
+        if name in ("find", "rfind", "count", "index", "rindex"):
+            # The scalar search: both operands' buffer parts feed the
+            # i64 query, and the consumption release ends the references
+            # the evaluations owned once the answer exists.
+            recv3: str = self.operand(fn, args_i[0])
+            rlen3, rptr3 = self._buf_parts(recv3)
+            arg3: str = self.operand(fn, args_i[1])
+            alen3, aptr3 = self._buf_parts(arg3)
+            sym3 = "ps_str_" + name
+            self._abi_decl(sym3, "i64", ["i64", "ptr", "i64", "ptr"])
+            reg3 = self.tmp_reg()
+            self.line(f"{reg3} = call i64 @{sym3}(i64 {rlen3}, ptr {rptr3}, i64 {alen3}, ptr {aptr3})")
+            tset(self.reg, dst, reg3)
+            self._release_str_value(recv3)
+            self._release_str_value(arg3)
+            return
+        if name == "replace":
+            # The three-str buf-out substitution: a str construction the
+            # slot machinery counts the way the case-mappings' results
+            # count; every operand's reference ends with the call.
+            needed3: set[str] = self.needed
+            needed3.add("str")
+            self.needed = needed3
+            recv4: str = self.operand(fn, args_i[0])
+            rlen4, rptr4 = self._buf_parts(recv4)
+            old4: str = self.operand(fn, args_i[1])
+            olen4, optr4 = self._buf_parts(old4)
+            new4: str = self.operand(fn, args_i[2])
+            nlen4, nptr4 = self._buf_parts(new4)
+            self._abi_decl("ps_str_replace", "void", ["i64", "ptr", "i64", "ptr", "i64", "ptr", "ptr"])
+            tset(
+                self.reg,
+                dst,
+                self._buf_out(
+                    "ps_str_replace",
+                    [f"i64 {rlen4}", f"ptr {rptr4}", f"i64 {olen4}", f"ptr {optr4}", f"i64 {nlen4}", f"ptr {nptr4}"],
+                ),
+            )
+            self._release_str_value(recv4)
+            self._release_str_value(old4)
+            self._release_str_value(new4)
+            return
+        if name in (
+            "isdigit",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+            "istitle",
+            "isidentifier",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+        ):
+            # The lone-receiver boolean scans: the receiver's buffer
+            # parts feed the i64 query, the i32-style boolean answer
+            # renders through the nonzero compare, and the consumption
+            # release ends the reference the receiver evaluation owned.
+            recv5: str = self.operand(fn, args_i[0])
+            rlen5, rptr5 = self._buf_parts(recv5)
+            sym5 = "ps_str_" + name
+            self._abi_decl(sym5, "i64", ["i64", "ptr"])
+            raw5 = self.tmp_reg()
+            self.line(f"{raw5} = call i64 @{sym5}(i64 {rlen5}, ptr {rptr5})")
+            reg5 = self.tmp_reg()
+            self.line(f"{reg5} = icmp ne i64 {raw5}, 0")
+            tset(self.reg, dst, reg5)
+            self._release_str_value(recv5)
             return
         raise IRError(f"the MIR lane has no method emission for {name}")
 

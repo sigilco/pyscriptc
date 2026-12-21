@@ -780,6 +780,70 @@ def _supported_method_call(callee: Dict[str, Any], expr: Dict[str, Any]) -> bool
     args: list[Dict[str, Any]] = tacc(expr, "args")
     if name == "split" or name == "rsplit":
         return _supported_str_split(expr)
+    if name == "startswith" or name == "endswith":
+        # The scalar predicates borrow receiver and argument inside the
+        # runtime and answer a bool; the consumption release of the
+        # operands is the emission's, the same contract the compare
+        # helper documents.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "bool":
+            return False
+        pred_arg: Dict[str, Any] = args[1]
+        if _type_kind(tacc(pred_arg, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(pred_arg)
+    if name in (
+        "isdigit",
+        "isdecimal",
+        "isnumeric",
+        "isprintable",
+        "istitle",
+        "isidentifier",
+        "isalpha",
+        "isalnum",
+        "isspace",
+        "isupper",
+        "islower",
+    ):
+        # The lone-receiver boolean scans: nothing borrows but the
+        # receiver, the answer carries no ownership.
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) != "bool":
+            return False
+        return supported_expr(args[0])
+    if name == "count" or name == "index" or name == "rindex":
+        # The scalar scans answer an i64 borrowing receiver and needle
+        # inside the runtime, the same shape as the searches.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        scan_arg: Dict[str, Any] = args[1]
+        if _type_kind(tacc(scan_arg, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(scan_arg)
+    if name == "find" or name == "rfind":
+        # The scalar search: receiver and needle borrow inside the
+        # runtime, the i64 answer carries no ownership.
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        needle: Dict[str, Any] = args[1]
+        if _type_kind(tacc(needle, "type")) != "str":
+            return False
+        return supported_expr(args[0]) and supported_expr(needle)
+    if name == "replace":
+        # The three-str buf-out substitution: a str construction whose
+        # counting mirrors the case-mappings.
+        if len(args) != 3 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        for rep_arg in args:
+            if _type_kind(tacc(rep_arg, "type")) != "str":
+                return False
+        return all(supported_expr(rep_arg) for rep_arg in args)
+    if name in ("upper", "lower", "strip", "lstrip", "rstrip", "title", "capitalize", "swapcase"):
+        # The no-argument case-mappings and the whitespace strips: the
+        # receiver is the lone argument, the result is a str construction
+        # the slot and consumer machinery counts the way join's result
+        # counts.
+        if len(args) != 1 or _type_kind(tacc(expr, "type")) != "str":
+            return False
+        return supported_expr(args[0])
     if name != "join":
         return False
     if len(args) != 2:
@@ -897,6 +961,34 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         mm_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(mm_arg, "type")) and supported_expr(mm_arg)
+    if cmodule == "builtins" and mname in ("list.index", "list.count"):
+        # The scalar scans borrow the container and answer a scalar:
+        # nothing constructs, nothing transfers. The buf spellings need
+        # the str counting audit, so they stay outside.
+        if symbol not in ("ps_seq_index_i64", "ps_seq_index_f64", "ps_seq_count_i64", "ps_seq_count_f64"):
+            return False
+        if len(args) != 2 or _type_kind(tacc(expr, "type")) != "int":
+            return False
+        scan_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(scan_seq, "type")) and supported_expr(scan_seq) and supported_expr(args[1])
+    if cmodule == "builtins" and mname in ("list.insert", "list.remove"):
+        # Scalar in-place mutations: the container is a pure borrow, the
+        # scalar operands carry no ownership, and the result is none.
+        # The buf spellings stay outside with the str counting audit.
+        if symbol not in ("ps_seq_insert_i64", "ps_seq_insert_f64", "ps_seq_remove_i64", "ps_seq_remove_f64"):
+            return False
+        if len(args) not in (2, 3):
+            return False
+        imut_seq: Dict[str, Any] = args[0]
+        if not (_is_supported_list(tacc(imut_seq, "type")) and supported_expr(imut_seq)):
+            return False
+        for extra in args[1:]:
+            ekind: str = _type_kind(tacc(extra, "type"))
+            if ekind != "int" and ekind != "float":
+                return False
+            if not supported_expr(extra):
+                return False
+        return True
     if cmodule == "builtins" and mname == "list.extend":
         # extend copies the argument's members into the receiver with
         # retains inside the runtime composite: both containers are pure
@@ -911,6 +1003,28 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(ext_seq)
             and supported_expr(ext_oth)
         )
+    if cmodule == "builtins" and mname == "dict.update":
+        # The bulk copy retains every str key, str value and object shell
+        # it moves inside the runtime; both maps are pure borrows and the
+        # result is none.
+        if symbol != "ps_map_update" or len(args) != 2:
+            return False
+        upd_dst: Dict[str, Any] = args[0]
+        upd_src: Dict[str, Any] = args[1]
+        if _type_kind(tacc(upd_dst, "type")) != "dict" or _type_kind(tacc(upd_src, "type")) != "dict":
+            return False
+        return supported_expr(upd_dst) and supported_expr(upd_src)
+    if cmodule == "builtins" and mname == "dict.delitem":
+        # The owning deletion releases the key and value references
+        # inside the runtime; the caller's own key reference ends with
+        # the call, which the emission's ps_map_del arm already renders.
+        if symbol != "ps_map_del_owning" or len(args) != 2:
+            return False
+        del_map: Dict[str, Any] = args[0]
+        del_key: Dict[str, Any] = args[1]
+        if _type_kind(tacc(del_map, "type")) != "dict":
+            return False
+        return supported_expr(del_map) and supported_expr(del_key)
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         # The in-place mutations transfer nothing: the container is a
         # pure borrow and the result is none. They enter the lane so the
@@ -939,12 +1053,12 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         sort_arg: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(sort_arg, "type")) and supported_expr(sort_arg)
-    if cmodule == "builtins" and mname == "slice":
-        # `xs[a:b:c]` is the runtime slice copy: six arguments (value,
-        # start, stop, has_start, has_stop, step), the bounds and step
-        # int-shaped and the value kind keyed by the symbol. The
-        # runtime retains every copied cell, so the result is an
-        # owning construction of exactly the input's type.
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
+        # `xs[a:b:c]` and `xs.copy()` are the runtime slice copy: six
+        # arguments (value, start, stop, has_start, has_stop, step), the
+        # bounds and step int-shaped and the value kind keyed by the
+        # symbol. The runtime retains every copied cell, so the result
+        # is an owning construction of exactly the input's type.
         if len(args) != 6:
             return False
         if symbol == "ps_seq_slice":
@@ -1076,13 +1190,25 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
         return symbol
-    if cmodule == "builtins" and mname == "slice":
+    if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
         return symbol
     if cmodule == "builtins" and mname == "sorted":
         return symbol
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
-    if cmodule == "builtins" and mname in ("min", "max", "list.extend"):
+    if cmodule == "builtins" and mname == "dict.delitem":
+        return symbol
+    if cmodule == "builtins" and mname == "dict.update":
+        return symbol
+    if cmodule == "builtins" and mname in (
+        "min",
+        "max",
+        "list.extend",
+        "list.index",
+        "list.count",
+        "list.insert",
+        "list.remove",
+    ):
         return symbol
     if cmodule == "builtins" and mname == "global_get":
         return symbol
@@ -2886,6 +3012,30 @@ class _FnLowerer:
         if name == "join":
             callee_name: str = "str.join"
             tag: int = MIR_S
+        elif name == "startswith" or name == "endswith":
+            callee_name = "str." + name
+            tag = MIR_B
+        elif name in ("upper", "lower", "strip", "lstrip", "rstrip", "replace", "title", "capitalize", "swapcase"):
+            callee_name = "str." + name
+            tag = MIR_S
+        elif name in ("find", "rfind", "count", "index", "rindex"):
+            callee_name = "str." + name
+            tag = MIR_W
+        elif name in (
+            "isdigit",
+            "isdecimal",
+            "isnumeric",
+            "isprintable",
+            "istitle",
+            "isidentifier",
+            "isalpha",
+            "isalnum",
+            "isspace",
+            "isupper",
+            "islower",
+        ):
+            callee_name = "str." + name
+            tag = MIR_B
         else:
             callee_name = "str." + name
             tag = MIR_P
