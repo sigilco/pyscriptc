@@ -241,7 +241,16 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
     """
     if shell_fns is None:
         shell_fns = set()
-    out: Dict[str, set[int]] = {}
+    by_name: Dict[str, Any] = {}
+    for fn in module.functions:
+        by_name[fn.name] = fn
+    # First pass: per position, the disqualifying uses that are not
+    # pass-throughs (hard escapes) and the pass-through edges into other
+    # MIR-lane user functions. A pass-through into a qualifying position
+    # is itself benign: the chain bottoms out in a borrow, a retained
+    # store or a shell return, and every link is balanced.
+    hard: Dict[str, Dict[int, bool]] = {}
+    chains: Dict[str, Dict[int, list[tuple[str, int]]]] = {}
     for fn in module.functions:
         copy_dst_src: Dict[int, int] = {}
         fwd: Dict[int, set[int]] = {}
@@ -258,7 +267,8 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 edges = set()
                 fwd[src] = edges
             edges.add(dst)
-        borrows: set[int] = set()
+        hard[fn.name] = {}
+        chains[fn.name] = {}
         for position, param in enumerate(fn.params):
             closure: set[int] = set()
             stack = [param.vid]
@@ -269,6 +279,7 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 closure.add(cur)
                 stack.extend(fwd.get(cur, set()))
             escaped = False
+            pass_edges: list[tuple[str, int]] = []
             for i in range(len(fn.ops)):
                 op = fn.ops[i]
                 if op == MIR_COPY:
@@ -290,8 +301,6 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                     pass
                 else:
                     operands.extend((fn.arg1[i], fn.arg2[i]))
-                for arg in fn.call_args.get(i, []):
-                    operands.append(arg)
                 for operand in operands:
                     if operand < 0 or operand not in closure:
                         continue
@@ -315,9 +324,54 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                     break
                 if escaped:
                     break
-            if not escaped:
-                borrows.add(position)
-        out[fn.name] = borrows
+                if op == MIR_CALL:
+                    callee = fn.callees.get(fn.arg1[i], "")
+                    target = by_name.get(callee)
+                    for arg_position, arg in enumerate(fn.call_args.get(i, [])):
+                        if arg < 0 or arg not in closure:
+                            continue
+                        if (
+                            target is not None
+                            and not callee.startswith("cls.")
+                            and not callee.startswith("rt:")
+                            and arg_position < len(target.params)
+                        ):
+                            pass_edges.append((callee, arg_position))
+                        else:
+                            escaped = True
+                            break
+                elif fn.call_args.get(i):
+                    for arg in fn.call_args.get(i, []):
+                        if arg < 0 or arg not in closure:
+                            continue
+                        escaped = True
+                        break
+                if escaped:
+                    break
+            hard[fn.name][position] = escaped
+            chains[fn.name][position] = pass_edges
+    # The pass-through fixpoint: a position qualifies when it has no hard
+    # escape and every chain target qualifies. Seeds are the chain-free
+    # positions; each round propagates one link up the chain. Pure cyclic
+    # chains with no terminal use stay unqualified (the leak-safe
+    # direction); landing them soundly is the greatest-fixpoint refinement
+    # the frontier can revisit if real programs need it.
+    out: Dict[str, set[int]] = {}
+    for fn in module.functions:
+        out[fn.name] = set()
+    changed = True
+    rounds = len(module.functions) + 1
+    while changed and rounds > 0:
+        changed = False
+        rounds -= 1
+        for fn in module.functions:
+            for position in range(len(fn.params)):
+                if position in out[fn.name] or hard[fn.name][position]:
+                    continue
+                edges = chains[fn.name][position]
+                if all(eposition in out.get(ecallee, set()) for ecallee, eposition in edges):
+                    out[fn.name].add(position)
+                    changed = True
     return out
 
 
