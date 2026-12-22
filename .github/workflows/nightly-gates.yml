@@ -27,7 +27,11 @@ jobs:
         with:
           version: ">=0.13.4"
           enable-cache: true
-          python-version: "3.14"
+          # The patch version pins the cache key as well as the provisioned
+          # interpreter: a venv cached under plain "3.14" keeps whatever
+          # patch built it, and uv sync accepts it since requires-python is
+          # a range - the oracle pin below then mismatches the runner.
+          python-version: "3.14.10"
 
       - run: uv python install 3.14.10
       - run: uv sync --frozen
