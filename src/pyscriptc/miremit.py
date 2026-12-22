@@ -1756,7 +1756,8 @@ class MirEmitter:
                         # member reads feeding loop targets, copies of other
                         # slots, iteration members. The rebind release then
                         # ends exactly the slot's own previous reference.
-                        if (a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance) or i in self._obj_retain_override:
+                        unowned = a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance
+                        if unowned or i in self._obj_retain_override:
                             self._abi_decl("ps_seq_retain", "void", ["ptr"])
                             self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
