@@ -1181,6 +1181,24 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             pop_idx_s: Dict[str, Any] = args[1]
             return _type_kind(tacc(pop_idx_s, "type")) == "int" and supported_expr(pop_idx_s)
         return True
+    if (
+        cmodule == "builtins"
+        and mname == "list.clear"
+        and symbol
+        in (
+            "ps_seq_clear_i64",
+            "ps_seq_clear_f64",
+            "ps_seq_clear_buf",
+            "ps_seq_clear_obj",
+        )
+    ):
+        # In-place drain: the container is a pure borrow, nothing returns,
+        # and the runtime walk ends exactly the references the container
+        # owned. The scalar spellings release nothing at all.
+        if len(args) != 1:
+            return False
+        clear_seq: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(clear_seq, "type")) and supported_expr(clear_seq)
     if cmodule == "builtins" and mname == "list.pop" and symbol == "ps_seq_pop_obj":
         if len(args) not in (1, 2):
             return False
@@ -1265,7 +1283,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
         return symbol
-    if cmodule == "builtins" and mname in ("list.insert", "list.pop"):
+    if cmodule == "builtins" and mname in ("list.insert", "list.pop", "list.clear"):
         return symbol
     if cmodule == "builtins" and (mname == "slice" or mname == "list.copy"):
         return symbol

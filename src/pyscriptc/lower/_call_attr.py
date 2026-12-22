@@ -1975,9 +1975,20 @@ class CallAttrMixin:
         if attr == "clear":
             if node.args:
                 self.fail(node, "PS2003", "list.clear expects 0 argument(s)")
-            if tacc(receiver, "kind") != "name":
-                self.fail(node, "PS2002", "list.clear needs a name")
-            self.prelude.append(_assign(str(tacc(receiver, "id")), _list_node([], tacc(receiver, "type"), span), span))
+            # In place, exactly like CPython: aliases keep watching the same
+            # object drain. The element kind picks the release walk; kinds
+            # outside the ownership system (tuples, class instances) drain
+            # with the scalar len-only clear, matching every other mutation
+            # shim's ownership discipline today.
+            clear_sym = "ps_seq_clear_i64"
+            if suffix == "f64":
+                clear_sym = "ps_seq_clear_f64"
+            elif suffix == "buf":
+                clear_sym = "ps_seq_clear_buf"
+            elif suffix == "obj":
+                clear_sym = "ps_seq_clear_obj"
+            call = self._abi_call("builtins", "list.clear", [receiver], {"kind": "none"}, clear_sym, span)
+            self.prelude.append(_expr_node(call, span))
             return _const_none(span)
         if attr == "copy":
             if node.args:
