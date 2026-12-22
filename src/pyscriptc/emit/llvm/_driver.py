@@ -692,7 +692,16 @@ def link_binary(
             # neither accepts -fsanitize nor ships the runtimes) and the
             # probe symbol is undefined there. The C units probe nothing
             # either, so the drop is posture-neutral.
-            zig_flags: list[str] = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check"] + pic_flags + zig_target_flags
+            # -mcpu=baseline: a host compile with no -target detects the
+            # build machine's cpu, and compiler-rt's memset reaches the
+            # AVX-512 shapes - the binary then SIGILLs on anything older
+            # than the build host, and valgrind cannot even lift the EVEX
+            # encodings (the memcheck lane dies inside memset). Baseline is
+            # the honest contract for a runtime object: the C units already
+            # behave this way because their memset is glibc's ifunc.
+            zig_flags: list[str] = (
+                ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-mcpu=baseline"] + pic_flags + zig_target_flags
+            )
             unit_cc = [zig_unit_bin or "zig", "build-obj"]
         else:
             flags_c: list[str] = (

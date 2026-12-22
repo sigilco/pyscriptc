@@ -20,6 +20,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from tests.zigobjects import compile_zig_units
 
 ROOT = Path(__file__).resolve().parents[1]
 PACK = ROOT / "packaging" / "adapters" / "pyscriptc-orjson"
@@ -43,6 +44,7 @@ def _harness_stdout() -> str:
             )
             assert done.returncode == 0, f"{src.name}: {done.stderr}"
             objects.append(str(obj))
+        objects += compile_zig_units(RUNTIME, Path(tmp))
         binary = Path(tmp) / "host_orjson"
         link = subprocess.run([cc, *objects, "-lm", "-o", str(binary)], capture_output=True, text=True, check=False)
         assert link.returncode == 0, link.stderr

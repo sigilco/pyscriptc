@@ -38,17 +38,40 @@ extern fn fprintf(stream: ?*anyopaque, fmt: [*:0]const u8, ...) c_int;
 extern fn fwrite(ptr: ?*const anyopaque, size: usize, nmemb: usize, stream: ?*anyopaque) usize;
 extern fn fputc(c: c_int, stream: ?*anyopaque) c_int;
 extern var stderr: ?*anyopaque;
+extern var __stderrp: ?*anyopaque;
+extern fn __acrt_iob_func(idx: c_int) ?*anyopaque;
+
+// stderr is not a real global on two of the three desktop ABIs: Darwin's
+// stdio spells it __stderrp and mingw's is __acrt_iob_func(2) behind a
+// macro no extern declaration can see. Only glibc and wasi-libc export the
+// bare name. The comptime fold keeps exactly one extern referenced per
+// target, so the dead spellings never reach the linker.
+inline fn stderrPtr() ?*anyopaque {
+    const tag = @import("builtin").os.tag;
+    if (tag == .windows) return __acrt_iob_func(2);
+    if (tag.isDarwin()) return __stderrp;
+    return stderr;
+}
+
 extern fn ps_try_top_buf() ?*anyopaque;
 extern fn ps_exc_catch(fnptr: *const fn (?*anyopaque) callconv(.c) i32, env: ?*anyopaque, status: *i32, out: *?*ps.PsExc) c_int;
 
-// The unwind crossing: siglongjmp on POSIX, plain longjmp where the
-// compat header spells it (windows, wasi) - the savemask-0 form makes them
-// the same thing there, exactly as ps_compat.h specifies.
+// The unwind crossing: siglongjmp on POSIX, plain longjmp on windows - the
+// savemask-0 form makes them the same thing there, exactly as ps_compat.h
+// specifies. wasm is neither: libc longjmp does not exist as a plain symbol
+// there at all. clang compiles the C units with the sjlj lowering, which
+// rewrites every setjmp/longjmp call into the __wasm_setjmp/__wasm_longjmp
+// protocol rt_wasm.c implements; a zig extern cannot ride that rewriting, so
+// the wasm arm calls rt_wasm.c's entry directly - it stores the value into
+// the frame buffer and throws the __c_longjmp tag the lowering catches.
 extern fn siglongjmp(env: ?*anyopaque, val: c_int) noreturn;
 extern fn longjmp(env: ?*anyopaque, val: c_int) noreturn;
+extern fn __wasm_longjmp(env: ?*anyopaque, val: c_int) noreturn;
 
 inline fn ps_unwind(buf: ?*anyopaque, val: c_int) noreturn {
-    if (comptime builtin.os.tag == .windows or builtin.cpu.arch.isWasm()) {
+    if (comptime builtin.cpu.arch.isWasm()) {
+        __wasm_longjmp(buf, val);
+    } else if (comptime builtin.os.tag == .windows) {
         longjmp(buf, val);
     } else {
         siglongjmp(buf, val);
@@ -337,7 +360,7 @@ pub export fn ps_repr_quoted(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.
 
 fn psReportOne(e: ?*ps.PsExc) void {
     if (e == null) {
-        _ = fprintf(stderr, "RuntimeError\n");
+        _ = fprintf(stderrPtr(), "RuntimeError\n");
         return;
     }
     const rec = e.?;
@@ -345,24 +368,24 @@ fn psReportOne(e: ?*ps.PsExc) void {
         if (ps_exc_isa(rec.code, PS_KEY) != 0 and (rec.flags & PS_EXC_FLAG_PREQUOTED) == 0) {
             // CPython prints a KeyError message as its repr: quoted.
             const quoted = psExcQuoted(&rec.message);
-            _ = fprintf(stderr, "%s: %s\n", psExcName(rec.code), quoted.data);
+            _ = fprintf(stderrPtr(), "%s: %s\n", psExcName(rec.code), quoted.data);
             ps.ps_rt_str_release(quoted.data);
         } else {
-            _ = fprintf(stderr, "%s: %s\n", psExcName(rec.code), rec.message.data);
+            _ = fprintf(stderrPtr(), "%s: %s\n", psExcName(rec.code), rec.message.data);
         }
     } else {
-        _ = fprintf(stderr, "%s\n", psExcName(rec.code));
+        _ = fprintf(stderrPtr(), "%s\n", psExcName(rec.code));
     }
 }
 
 pub export fn ps_report_current(prefix: ?[*:0]const u8) callconv(.c) void {
     const e = ps_current;
     if (prefix != null and prefix.?[0] != 0) {
-        _ = fprintf(stderr, "%s\n", prefix);
+        _ = fprintf(stderrPtr(), "%s\n", prefix);
     }
     if (e != null and e.?.cause != null) {
         psReportOne(e.?.cause);
-        _ = fprintf(stderr, "The above exception was the direct cause of the following exception.\n");
+        _ = fprintf(stderrPtr(), "The above exception was the direct cause of the following exception.\n");
     }
     psReportOne(e);
 }
@@ -378,9 +401,9 @@ fn psExitSystemExit() noreturn {
     }
     if (e != null and (e.?.flags & PS_EXC_FLAG_EXIT_MSG) != 0) {
         if (e.?.message.len > 0) {
-            _ = fwrite(e.?.message.data, 1, @intCast(e.?.message.len), stderr);
+            _ = fwrite(e.?.message.data, 1, @intCast(e.?.message.len), stderrPtr());
         }
-        _ = fputc('\n', stderr);
+        _ = fputc('\n', stderrPtr());
         ps_thread_join_nondaemon();
         exit(1);
     }
