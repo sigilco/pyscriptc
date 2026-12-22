@@ -170,7 +170,7 @@ The `rm` is there because the compile also drops three files next to the binary:
 
 `build` is the current spelling on master, which is what this README describes. The released 0.12.0 wheel is the other way round: its `build` accepts a project directory only and exits 2 with `unrecognized arguments: --emit bin -o log_tally`, so on that wheel the command is `pyscriptc compile log_tally.py --emit bin -o log_tally`. (`compile` still works on master as a deprecated alias that retires next release, so it is the spelling that runs on both, but the current one is `build`.)
 
-The same script under CPython 3.14.9 and as the pyscriptc binary, measured 2026-12-22:
+The same script under CPython 3.14.9 and as the pyscriptc binary, measured on this host on 2026-12-22:
 
 | Records | CPython wall | pyscriptc wall | Wall speedup | CPython peak RSS | pyscriptc peak RSS | Memory ratio |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -178,9 +178,9 @@ The same script under CPython 3.14.9 and as the pyscriptc binary, measured 2026-
 | 500,000 | 1.470 s | 0.733 s | 2.00x | 79.1 MB | 491.3 MB | 6.2x |
 | 1,000,000 | 2.894 s | 1.448 s | 2.00x | 137.7 MB | 978.3 MB | 7.1x |
 
-Apple M4 (10 CPU, 24 GB), macOS 27.2.1, pyscriptc built from master at `91640500`, CPython 3.14.9, `zig 0.17.1` driver, arm64-darwin. Wall time is the median of 7 runs; peak RSS is the median of 3 via `/usr/bin/time -l`. The released 0.12.0 wheel measures within noise of master on this script. To reproduce, time `./log_tally N` against `python3.14 log_tally.py N` for each N; the script's output is byte-identical under both.
+Apple M4 (10 CPU, 24 GB), macOS 27.2.1, pyscriptc built from master at `91640500`, CPython 3.14.9, `zig 0.17.1` driver, arm64-darwin. Wall time is the median of 7 runs; peak RSS is the median of 3 via `/usr/bin/time -l`. The released 0.12.0 wheel measures within noise of master on this script (0.147 s against 0.153 s at 100,000 records, same output). To reproduce, time `./log_tally N` against `python3.14 log_tally.py N` for each N; the script's output is byte-identical under both.
 
-The ratios in that table are the reproducible part; the seconds are not. An independent re-run of the same commands on a machine of the same model landed within 1 percent of the run above (CPython 2.923 s against 2.894 s at 1,000,000 records, speedups 2.16x, 2.04x, 2.02x), while an earlier run of these commands on this host under lighter load measured the same ratios with the absolute times about 1.9x smaller (1.588 s against 0.772 s at 1,000,000 records, speedups 2.17x, 2.09x, 2.06x). The memory ratios (3.3x, 6.2x, 7.1x) held in every run. Quote the speedup and the ratio; attach a host and a load to any number in seconds.
+The ratios in that table are the reproducible part; the seconds are not. Three readings of the same commands on this one host say so. An earlier session on 2026-12-21, under lighter load, measured the same ratios with the absolute times about 1.9x smaller (CPython 1.588 s against 0.772 s at 1,000,000 records, speedups 2.17x, 2.09x, 2.06x). The table above is the second session, on 2026-12-22. A second run of the same commands on this machine on 2026-12-22, taken during the verification pass over this README, landed within 1 percent of that table (CPython 2.923 s against 1.444 s at 1,000,000 records, speedups 2.16x, 2.04x, 2.02x). The memory ratios (3.3x, 6.2x, 7.1x) held in every run. Quote the speedup and the ratio; attach a host and a load to any number in seconds.
 
 Two readings of that table, stated plainly because they are the point of measuring a real script instead of a kernel:
 
