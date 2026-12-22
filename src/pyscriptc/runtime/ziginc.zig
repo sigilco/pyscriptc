@@ -75,7 +75,88 @@ pub extern fn ps_map_val_at(m: ?*PsMap, i: i64, out: ?*anyopaque) void;
 pub extern fn ps_str_backing(n: i64) ?[*]u8;
 
 pub extern fn memcpy(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) ?*anyopaque;
+pub extern fn memset(dst: ?*anyopaque, c: c_int, n: usize) ?*anyopaque;
 pub extern fn malloc(n: usize) ?*anyopaque;
 pub extern fn calloc(n: usize, size: usize) ?*anyopaque;
 pub extern fn free(p: ?*anyopaque) void;
 pub extern fn abort() noreturn;
+
+// The object-core extension: the refcount word contract of ps_rc.h as zig
+// inlines (pure bit arithmetic, so the port spells the same operations the
+// C statics inline), the exception structs the KeyError path builds
+// against, and the wider libc surface the container cores use.
+pub const PS_KEY: i32 = 20;
+
+pub const PS_LAYOUT_LIST: u32 = 4;
+pub const PS_LAYOUT_DICT: u32 = 5;
+
+pub const RC_COUNT_MASK: u64 = 0xFFFFFFFF;
+pub const RC_PROGRAM: u64 = @as(u64, 1) << 63;
+pub const RC_IMMORTAL: u64 = RC_PROGRAM | RC_COUNT_MASK;
+
+pub inline fn rcNew(layout: u32) u64 {
+    return 1 | (@as(u64, layout) << 32);
+}
+
+pub inline fn rcCount(rc: u64) u32 {
+    return @intCast(rc & RC_COUNT_MASK);
+}
+
+pub inline fn rcIsImmortal(rc: u64) bool {
+    return (rc & RC_PROGRAM) != 0;
+}
+
+// The thread-escalation flag of ps_rc.h: while zero the owner-thread
+// non-atomic fast path stands; the first thread start publishes one and
+// every later pair escalates to atomic RMWs.
+pub extern var ps_rc_threads_live: c_int;
+
+pub inline fn rcThreaded() bool {
+    return @atomicLoad(c_int, &ps_rc_threads_live, .acquire) != 0;
+}
+
+pub const PsExc = extern struct {
+    code: i32,
+    flags: i32,
+    name: PsBuf,
+    message: PsBuf,
+    cause: ?*PsExc,
+    args: ?*PsSeq,
+    payload: ?*anyopaque,
+    exit_status: i64,
+};
+
+pub const PS_EXC_FLAG_PREQUOTED: i32 = 1;
+
+pub const PsGrow = extern struct {
+    data: ?[*]u8,
+    len: i64,
+    cap: i64,
+};
+
+// The exception-machinery surface the KeyError path of ps_map_get builds
+// with; ps_current/ps_exc_new/ps_deliver were file-statics of ps_rt.c
+// until the zig extraction, exported now exactly because the map core
+// lives across the boundary.
+pub extern threadlocal var ps_current: ?*PsExc;
+pub extern fn ps_exc_new(code: i32) *PsExc;
+pub extern fn ps_deliver() noreturn;
+pub extern fn ps_report_quoted(g: *PsGrow, msg: *const PsBuf) void;
+pub extern fn ps_grow_init(g: *PsGrow) void;
+pub extern fn ps_grow_finish(g: *PsGrow, out: *PsBuf) void;
+
+// The tuple-key machinery of issue #1368, living outside the ported zone.
+pub extern fn ps_tuple_key_hash(key: ?*anyopaque) i64;
+pub extern fn ps_tuple_key_eq(a: ?*anyopaque, b: ?*anyopaque) i32;
+pub extern fn ps_tuple_key_repr(key: ?*anyopaque, out: *PsBuf) void;
+
+// Both allocation worlds the container cores use: ps_alloc/ps_free for the
+// counted shells, the system pair for the dense arrays.
+pub extern fn ps_alloc(n: i64) ?*anyopaque;
+pub extern fn ps_free(p: ?*anyopaque) void;
+
+pub extern fn memcmp(a: ?*const anyopaque, b: ?*const anyopaque, n: usize) c_int;
+pub extern fn realloc(p: ?*anyopaque, n: usize) ?*anyopaque;
+pub extern fn strlen(s: ?[*:0]const u8) usize;
+pub extern fn write(fd: c_int, buf: ?*const anyopaque, n: usize) isize;
+pub extern fn snprintf(buf: ?[*]u8, size: usize, fmt: [*:0]const u8, ...) c_int;

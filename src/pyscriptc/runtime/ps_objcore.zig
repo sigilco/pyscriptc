@@ -1,0 +1,431 @@
+// The object core - the zig port of ps_rt.c's ownership machinery: the
+// arena, the LSan root set (ps_own/ps_disown), the sequence constructors,
+// the generic object retain/release dispatch and the container teardown
+// walks. Line-for-line faithful to the C, with these language-mechanics
+// divergences:
+//
+// - std.Thread.Mutex in place of pthread_mutex_t (same pthreads under
+//   the hood on the posix targets, correct shapes on every target zig
+//   compiles for).
+// - zig atomics for the escalated counting path, same seq_cst ordering;
+//   add_fetch/sub_fetch return conventions adjusted (zig's atomicRmw
+//   returns the OLD value).
+// - ReleaseSafe overflow traps are semantics here: the hash mixing uses
+//   wrapping operators exactly where the C relies on unsigned wraparound.
+
+const ps = @import("ziginc.zig");
+const builtin = @import("builtin");
+
+// 32-bit targets (wasm32) have no zig-codegen u64 atomics; the compiler-rt
+// libcalls are exactly what the C's __atomic builtins lower to there.
+const rc_atomics_native = @bitSizeOf(usize) == 64;
+extern fn __atomic_fetch_add_8(ptr: *u64, val: u64, model: c_int) u64;
+extern fn __atomic_fetch_sub_8(ptr: *u64, val: u64, model: c_int) u64;
+
+pub export fn ps_rc_atomic_add(word: *u64) callconv(.c) void {
+    if (rc_atomics_native) {
+        _ = @atomicRmw(u64, word, .Add, 1, .seq_cst);
+    } else {
+        _ = __atomic_fetch_add_8(word, 1, 5);
+    }
+}
+
+// Returns the count after the decrement.
+pub export fn ps_rc_atomic_sub(word: *u64) callconv(.c) u64 {
+    if (rc_atomics_native) {
+        const old = @atomicRmw(u64, word, .Sub, 1, .seq_cst);
+        return old -% 1;
+    }
+    return __atomic_fetch_sub_8(word, 1, 5);
+}
+
+// pthread_mutex_lock/unlock through the libc the targets already link
+// (winpthreads on windows, the wasi stubs on wasm), matching the C's
+// PTHREAD_MUTEX_INITIALIZER discipline: zeroed storage, never destroyed.
+// 64 bytes covers every target's pthread_mutex_t here (glibc 40, musl 40,
+// macOS 64); the overhang is unused padding in a static allocation.
+const PthreadMutex = extern struct {
+    data: [64]u8 align(16) = [_]u8{0} ** 64,
+};
+extern fn pthread_mutex_lock(m: *PthreadMutex) c_int;
+extern fn pthread_mutex_unlock(m: *PthreadMutex) c_int;
+
+// The arena: a per-thread bump frontier over process-wide chunks, for
+// runtime-internal memory that is never freed per object.
+const ARENA_CHUNK: i64 = 1 << 16;
+
+var arena_head: ?*anyopaque = null;
+var arena_lock: PthreadMutex = .{};
+
+threadlocal var arena_cur: ?[*]u8 = null;
+threadlocal var arena_left: i64 = 0;
+
+pub export fn ps_arena(n_in: i64) callconv(.c) ?*anyopaque {
+    var n = n_in;
+    if (n < 1) {
+        n = 1;
+    }
+    n = (n + 15) & ~@as(i64, 15);
+    if (n > @divTrunc(ARENA_CHUNK, 4)) {
+        return ps.ps_alloc(n);
+    }
+    if (n > arena_left) {
+        const chunk: [*]u8 = @ptrCast(ps.ps_alloc(ARENA_CHUNK).?);
+        _ = pthread_mutex_lock(&arena_lock);
+        const head_slot: *?*anyopaque = @ptrCast(@alignCast(chunk));
+        head_slot.* = arena_head;
+        arena_head = @ptrCast(chunk);
+        _ = pthread_mutex_unlock(&arena_lock);
+        arena_cur = chunk + 16;
+        arena_left = ARENA_CHUNK - 16;
+    }
+    const p = arena_cur.?;
+    arena_cur = p + @as(usize, @intCast(n));
+    arena_left -= n;
+    return @ptrCast(p);
+}
+
+// The LSan root set of intentionally live heap objects. Unlike the first
+// arena-only registry this set supports removal: a counted object that
+// dies leaves the root set before its memory returns to the allocator.
+const OWNED_TOMBSTONE: usize = 1;
+
+var owned_slots: ?[*]?*anyopaque = null;
+var owned_cap: usize = 0;
+var owned_len: usize = 0;
+var owned_tombs: usize = 0;
+var owned_lock: PthreadMutex = .{};
+
+inline fn ownedHash(obj: ?*anyopaque) usize {
+    // u64 regardless of pointer width: the C's uintptr_t shift-by-33 is
+    // only meaningful on 64-bit, and the hash needs no cross-platform
+    // agreement - it keys a process-local probe table.
+    var x: u64 = @intFromPtr(obj);
+    x ^= x >> 33;
+    x *%= 0xff51afd7ed558ccd;
+    x ^= x >> 33;
+    return @intCast(x & 0xffffffff);
+}
+
+fn ownedProbe(obj: ?*anyopaque, for_insert: bool) usize {
+    const slots = owned_slots.?;
+    var at = ownedHash(obj) & (owned_cap - 1);
+    var first_tomb: usize = ~@as(usize, 0);
+    while (true) {
+        const cur = slots[at];
+        if (cur == null) {
+            return if (for_insert and first_tomb != ~@as(usize, 0)) first_tomb else at;
+        }
+        if (cur == obj) {
+            return at;
+        }
+        if (@intFromPtr(cur) == OWNED_TOMBSTONE and first_tomb == ~@as(usize, 0)) {
+            first_tomb = at;
+        }
+        at = (at + 1) & (owned_cap - 1);
+    }
+}
+
+fn ownedGrow() void {
+    const old_cap = owned_cap;
+    const old = owned_slots;
+    const cap: usize = if (old_cap == 0) 128 else old_cap * 2;
+    const raw = ps.calloc(cap, @sizeOf(?*anyopaque)) orelse ps.abort();
+    const slots: [*]?*anyopaque = @ptrCast(@alignCast(raw));
+    owned_slots = slots;
+    owned_cap = cap;
+    owned_len = 0;
+    owned_tombs = 0;
+    var i: usize = 0;
+    while (i < old_cap) : (i += 1) {
+        const obj = old.?[i];
+        if (obj != null and @intFromPtr(obj) != OWNED_TOMBSTONE) {
+            const at = ownedProbe(obj, true);
+            slots[at] = obj;
+            owned_len += 1;
+        }
+    }
+    ps.free(@ptrCast(old));
+}
+
+// The anchoring entry the runtime modules that allocate their own heap
+// objects call. Nothing is freed; the anchor keeps LSan silent.
+pub export fn ps_own(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    _ = pthread_mutex_lock(&owned_lock);
+    defer _ = pthread_mutex_unlock(&owned_lock);
+    if (owned_cap == 0 or (owned_len + owned_tombs + 1) * 4 >= owned_cap * 3) {
+        ownedGrow();
+    }
+    const at = ownedProbe(obj, true);
+    const slots = owned_slots.?;
+    if (slots[at] != obj) {
+        if (slots[at] != null and @intFromPtr(slots[at]) == OWNED_TOMBSTONE) {
+            owned_tombs -= 1;
+        }
+        slots[at] = obj;
+        owned_len += 1;
+    }
+}
+
+pub export fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    _ = pthread_mutex_lock(&owned_lock);
+    defer _ = pthread_mutex_unlock(&owned_lock);
+    if (owned_cap != 0) {
+        const at = ownedProbe(obj, false);
+        const slots = owned_slots.?;
+        if (slots[at] == obj) {
+            slots[at] = @ptrFromInt(OWNED_TOMBSTONE);
+            owned_len -= 1;
+            owned_tombs += 1;
+        }
+    }
+}
+
+pub export fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq {
+    if (elem <= 0 or n < 0) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    if (n > 0 and @as(u64, @intCast(n)) > ~@as(u64, 0) / @as(u64, @intCast(elem))) {
+        ps.ps_raise_code(ps.PS_OVERFLOW);
+    }
+    const s: *ps.PsSeq = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(ps.PsSeq)).?));
+    ps_own(s);
+    s.rc = ps.rcNew(ps.PS_LAYOUT_LIST);
+    s.len = n;
+    s.elem = elem;
+    s.cap = n;
+    s.idx_slots = null;
+    s.idx_mask = 0;
+    s.idx_count = 0;
+    s.idx_hashes = null;
+    s.idx_kind = 0;
+    s.cell_kind = cell_kind;
+    if (n == 0) {
+        s.data = null;
+        return s;
+    }
+    s.data = ps.calloc(@intCast(n), @intCast(elem));
+    if (s.data == null) {
+        ps.abort();
+    }
+    return s;
+}
+
+pub export fn ps_seq_new(elem: i64, n: i64) callconv(.c) ?*ps.PsSeq {
+    // The untagged legacy entry: scalar cells are the safe default, since
+    // a missing tag leaks members rather than releasing memory it
+    // misreads.
+    return ps_seq_new_k(elem, n, 0);
+}
+
+pub export fn ps_seq_len(s: *ps.PsSeq) callconv(.c) i64 {
+    return s.len;
+}
+
+// Retain the backing of one str/bytes cell copied into a second owning
+// container.
+pub export fn ps_seq_cell_retain(s: *ps.PsSeq, cell: ?*anyopaque) callconv(.c) void {
+    if (s.elem == @sizeOf(ps.PsBuf)) {
+        const buf: *ps.PsBuf = @ptrCast(@alignCast(cell));
+        ps.ps_rt_str_retain(buf.data);
+    } else if (s.cell_kind == 2 and s.elem == @sizeOf(?*anyopaque)) {
+        const shell = @as(*?*anyopaque, @ptrCast(@alignCast(cell))).*;
+        if (shell != null) {
+            ps_obj_retain(shell);
+        }
+    }
+}
+
+// The generic object retain: half of the container-store rule - a
+// container increfs what it stores. The increment needs no layout
+// dispatch: every heap object's rc word is the first member.
+pub export fn ps_obj_retain(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    const word: *u64 = @ptrCast(@alignCast(obj));
+    if (ps.rcIsImmortal(word.*)) {
+        return;
+    }
+    if (ps.rcThreaded()) {
+        ps_rc_atomic_add(word);
+        return;
+    }
+    word.* += 1;
+}
+
+pub export fn ps_seq_retain(s: ?*ps.PsSeq) callconv(.c) void {
+    if (s == null or ps.rcIsImmortal(s.?.rc)) {
+        return;
+    }
+    if (ps.rcThreaded()) {
+        ps_rc_atomic_add(&s.?.rc);
+        return;
+    }
+    s.?.rc += 1;
+}
+
+// The countdown shared by every container release: returns true when the
+// object dies on this call. The double-release guard writes to stderr and
+// aborts, exactly as the C.
+inline fn releaseCountdown(rc: *u64, comptime what: []const u8) bool {
+    if (ps.rcThreaded()) {
+        const next = ps_rc_atomic_sub(rc);
+        if (ps.rcCount(next) != 0) {
+            return false;
+        }
+        return true;
+    }
+    const count = ps.rcCount(rc.*);
+    if (count > 1) {
+        rc.* -= 1;
+        return false;
+    }
+    if (count == 0) {
+        const msg = "release of dead " ++ what ++ "\n";
+        _ = ps.write(2, msg.ptr, msg.len);
+        ps.abort();
+    }
+    return true;
+}
+
+// Stage 2's proven-nonescaping list[str] teardown.
+pub export fn ps_seq_release_strs(s: ?*ps.PsSeq) callconv(.c) void {
+    if (s == null) {
+        return;
+    }
+    const seq = s.?;
+    if (ps.rcIsImmortal(seq.rc)) {
+        return;
+    }
+    if (!releaseCountdown(&seq.rc, "sequence")) {
+        return;
+    }
+    if (seq.elem == @sizeOf(ps.PsBuf)) {
+        if (seq.data != null) {
+            const base: [*]u8 = @ptrCast(seq.data.?);
+            const stride: usize = @intCast(seq.elem);
+            var i: i64 = 0;
+            while (i < seq.len) : (i += 1) {
+                const cell: *ps.PsBuf = @ptrCast(@alignCast(base + @as(usize, @intCast(i)) * stride));
+                const data = cell.data;
+                cell.data = null;
+                ps.ps_rt_str_release(data);
+            }
+        }
+    }
+    ps.free(@ptrCast(seq.idx_slots));
+    ps.free(@ptrCast(seq.idx_hashes));
+    ps.free(seq.data);
+    ps_disown(seq);
+    ps.ps_free(seq);
+}
+
+pub export fn ps_seq_release_strs_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+    if (s != next) {
+        ps_seq_release_strs(s);
+    }
+}
+
+// Stage 3's scalar-element variant: no member walk.
+pub export fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void {
+    if (s == null) {
+        return;
+    }
+    const seq = s.?;
+    if (ps.rcIsImmortal(seq.rc)) {
+        return;
+    }
+    if (!releaseCountdown(&seq.rc, "sequence")) {
+        return;
+    }
+    ps.free(@ptrCast(seq.idx_slots));
+    ps.free(@ptrCast(seq.idx_hashes));
+    ps.free(seq.data);
+    ps_disown(seq);
+    ps.ps_free(seq);
+}
+
+pub export fn ps_seq_release_scalars_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+    if (s != next) {
+        ps_seq_release_scalars(s);
+    }
+}
+
+// Stage 3's generalized teardown: the member walk is driven by the
+// cell_kind tag.
+pub export fn ps_seq_release_objects(s: ?*ps.PsSeq) callconv(.c) void {
+    if (s == null) {
+        return;
+    }
+    const seq = s.?;
+    if (ps.rcIsImmortal(seq.rc)) {
+        return;
+    }
+    if (!releaseCountdown(&seq.rc, "sequence")) {
+        return;
+    }
+    if (seq.data != null) {
+        const base: [*]u8 = @ptrCast(seq.data.?);
+        const stride: usize = @intCast(seq.elem);
+        if (seq.cell_kind == 1 and seq.elem == @sizeOf(ps.PsBuf)) {
+            var i: i64 = 0;
+            while (i < seq.len) : (i += 1) {
+                const cell: *ps.PsBuf = @ptrCast(@alignCast(base + @as(usize, @intCast(i)) * stride));
+                const data = cell.data;
+                cell.data = null;
+                ps.ps_rt_str_release(data);
+            }
+        } else if (seq.cell_kind == 2 and seq.elem == @sizeOf(?*anyopaque)) {
+            const cells: [*]?*anyopaque = @ptrCast(@alignCast(seq.data.?));
+            var i: i64 = 0;
+            while (i < seq.len) : (i += 1) {
+                const idx: usize = @intCast(i);
+                const member = cells[idx];
+                cells[idx] = null;
+                ps_obj_release(member);
+            }
+        }
+    }
+    ps.free(@ptrCast(seq.idx_slots));
+    ps.free(@ptrCast(seq.idx_hashes));
+    ps.free(seq.data);
+    ps_disown(seq);
+    ps.ps_free(seq);
+}
+
+pub export fn ps_seq_release_objects_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+    if (s != next) {
+        ps_seq_release_objects(s);
+    }
+}
+
+pub extern fn ps_map_release_objects(m: ?*ps.PsMap) void;
+
+// The generic object release: dispatch on the rc word's layout id.
+// Layouts without a teardown row yet leak rather than misrelease - the
+// safe direction until their increment lands.
+pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
+    if (obj == null) {
+        return;
+    }
+    const word = @as(*u64, @ptrCast(@alignCast(obj))).*;
+    if (ps.rcIsImmortal(word)) {
+        return;
+    }
+    const layout = (word >> 32) & 0x3FFFFFFF;
+    if (layout == ps.PS_LAYOUT_LIST) {
+        ps_seq_release_objects(@ptrCast(@alignCast(obj)));
+        return;
+    }
+    if (layout == ps.PS_LAYOUT_DICT) {
+        ps_map_release_objects(@ptrCast(@alignCast(obj)));
+        return;
+    }
+}

@@ -16,7 +16,6 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 #include <pthread.h>
 #include <errno.h>
 #include <setjmp.h>
-#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -28,7 +27,7 @@ typedef struct PsJmp {
 } PsJmp;
 
 static _Thread_local PsJmp *ps_top;
-static _Thread_local PsExc *ps_current;
+_Thread_local PsExc *ps_current;
 /* The empty backing is an immortal heap object like the compile-time
    constants: the rc word leads, the NUL byte answers at data - 8 + 8. */
 char ps_empty_backing[16] = {'\xff', '\xff', '\xff', '\xff', 1, 0, 0, 0x80, 0};
@@ -239,7 +238,7 @@ static const char *ps_exc_name(int code) {
     return "RuntimeError";
 }
 
-static PsExc *ps_exc_new(int32_t code) {
+PsExc *ps_exc_new(int32_t code) {
     PsExc *e = calloc(1, sizeof(PsExc));
     if (e == NULL) {
         abort();
@@ -355,7 +354,7 @@ __attribute__((noinline, noreturn)) static void ps_exit_system_exit(void) {
 }
 
 /* Deliver ps_current: unwind to the innermost handler, or report and exit. */
-__attribute__((noinline, noreturn)) static void ps_deliver(void) {
+__attribute__((noinline, noreturn)) void ps_deliver(void) {
     if (ps_top == NULL) {
         if (ps_current != NULL && ps_exc_isa(ps_current->code, PS_SYSTEMEXIT)) {
             ps_exit_system_exit();
@@ -1081,39 +1080,11 @@ __attribute__((noinline, noreturn)) void ps_raise_system_exit(int32_t code, int6
    chain is anchored start to start through the global head, so every chunk
    stays reachable at the exit fence by construction and the per-object
    ps_own entry is not owed. Large requests pass through to calloc. */
-#define PS_ARENA_CHUNK (1 << 16)
-static void *ps_arena_head = NULL;
-static pthread_mutex_t ps_arena_lock = PTHREAD_MUTEX_INITIALIZER;
 /* Threads share the memory but never the bump state: each thread bumps its
    own cursor, so the per-object allocation stays a plain pointer bump with
    no atomics. The chunk chain links under the lock; a chunk is rare (one
    per 64KiB per thread) and objects inside chunks move freely between
    threads afterwards since nothing is ever freed. */
-static _Thread_local char *ps_arena_cur = NULL;
-static _Thread_local int64_t ps_arena_left = 0;
-
-void *ps_arena(int64_t n) {
-    if (n < 1) {
-        n = 1;
-    }
-    n = (n + 15) & ~(int64_t)15;
-    if (n > PS_ARENA_CHUNK / 4) {
-        return ps_alloc(n);
-    }
-    if (n > ps_arena_left) {
-        char *chunk = ps_alloc(PS_ARENA_CHUNK);
-        pthread_mutex_lock(&ps_arena_lock);
-        *(void **)chunk = ps_arena_head;
-        ps_arena_head = chunk;
-        pthread_mutex_unlock(&ps_arena_lock);
-        ps_arena_cur = chunk + 16;
-        ps_arena_left = PS_ARENA_CHUNK - 16;
-    }
-    void *p = ps_arena_cur;
-    ps_arena_cur += n;
-    ps_arena_left -= n;
-    return p;
-}
 
 /* The exit registry. The runtime has no refcounts and no GC and the emitted
    IR has no free op, so every sequence and map a program builds lives until
@@ -1192,513 +1163,42 @@ static int64_t ps_index(int64_t len, int64_t i, const char *what) {
    first arena-only registry this set also supports removal: a counted
    object that dies leaves the root set before its memory returns to the
    allocator, so the root cannot go stale or grow with churn. */
-#define PS_OWNED_TOMBSTONE ((void *)(uintptr_t)1)
 
-static void **ps_owned_slots;
-static size_t ps_owned_cap;
-static size_t ps_owned_len;
-static size_t ps_owned_tombs;
-static pthread_mutex_t ps_owned_lock = PTHREAD_MUTEX_INITIALIZER;
-
-static inline size_t ps_owned_hash(void *obj) {
-    uintptr_t x = (uintptr_t)obj;
-    x ^= x >> 33;
-    x *= (uintptr_t)0xff51afd7ed558ccdull;
-    x ^= x >> 33;
-    return (size_t)x;
-}
-
-static size_t ps_owned_probe(void *obj, int for_insert) {
-    size_t at = ps_owned_hash(obj) & (ps_owned_cap - 1);
-    size_t first_tomb = SIZE_MAX;
-    while (1) {
-        void *cur = ps_owned_slots[at];
-        if (cur == NULL) {
-            return for_insert && first_tomb != SIZE_MAX ? first_tomb : at;
-        }
-        if (cur == obj) {
-            return at;
-        }
-        if (cur == PS_OWNED_TOMBSTONE && first_tomb == SIZE_MAX) {
-            first_tomb = at;
-        }
-        at = (at + 1) & (ps_owned_cap - 1);
-    }
-}
-
-static void ps_owned_grow(void) {
-    size_t old_cap = ps_owned_cap;
-    void **old = ps_owned_slots;
-    size_t cap = old_cap == 0 ? 128 : old_cap * 2;
-    void **slots = calloc(cap, sizeof(void *));
-    if (slots == NULL) {
-        abort();
-    }
-    ps_owned_slots = slots;
-    ps_owned_cap = cap;
-    ps_owned_len = 0;
-    ps_owned_tombs = 0;
-    for (size_t i = 0; i < old_cap; i++) {
-        void *obj = old[i];
-        if (obj != NULL && obj != PS_OWNED_TOMBSTONE) {
-            size_t at = ps_owned_probe(obj, 1);
-            ps_owned_slots[at] = obj;
-            ps_owned_len += 1;
-        }
-    }
-    free(old);
-}
 
 /* The anchoring entry the runtime modules that allocate their own heap
    objects call (ps_dyn.c: the dynamic value's cell). Same rule as the
    registry comment above: nothing is freed, the anchor keeps LSan silent. */
-void ps_own(void *obj) {
-    if (obj == NULL) {
-        return;
-    }
-    pthread_mutex_lock(&ps_owned_lock);
-    if (ps_owned_cap == 0 || (ps_owned_len + ps_owned_tombs + 1) * 4 >= ps_owned_cap * 3) {
-        ps_owned_grow();
-    }
-    size_t at = ps_owned_probe(obj, 1);
-    if (ps_owned_slots[at] != obj) {
-        if (ps_owned_slots[at] == PS_OWNED_TOMBSTONE) {
-            ps_owned_tombs -= 1;
-        }
-        ps_owned_slots[at] = obj;
-        ps_owned_len += 1;
-    }
-    pthread_mutex_unlock(&ps_owned_lock);
-}
-
-void ps_disown(void *obj) {
-    if (obj == NULL) {
-        return;
-    }
-    pthread_mutex_lock(&ps_owned_lock);
-    if (ps_owned_cap != 0) {
-        size_t at = ps_owned_probe(obj, 0);
-        if (ps_owned_slots[at] == obj) {
-            ps_owned_slots[at] = PS_OWNED_TOMBSTONE;
-            ps_owned_len -= 1;
-            ps_owned_tombs += 1;
-        }
-    }
-    pthread_mutex_unlock(&ps_owned_lock);
-}
-
-PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind) {
-    if (elem <= 0 || n < 0) {
-        ps_raise_code(PS_OVERFLOW);
-    }
-    if (n > 0 && (uint64_t)n > UINT64_MAX / (uint64_t)elem) {
-        ps_raise_code(PS_OVERFLOW);
-    }
-    PsSeq *s = ps_alloc((int64_t)sizeof(PsSeq));
-    ps_own(s);
-    s->rc = ps_rc_new(PS_LAYOUT_LIST);
-    s->len = n;
-    s->elem = elem;
-    s->cap = n;
-    s->idx_slots = NULL;
-    s->idx_mask = 0;
-    s->idx_count = 0;
-    s->idx_hashes = NULL;
-    s->idx_kind = 0;
-    s->cell_kind = cell_kind;
-    if (n == 0) {
-        s->data = NULL;
-        return s;
-    }
-    s->data = calloc((size_t)n, (size_t)elem);
-    if (s->data == NULL) {
-        abort();
-    }
-    return s;
-}
-
-PsSeq *ps_seq_new(int64_t elem, int64_t n) {
-    /* The untagged legacy entry: scalar cells are the safe default, since
-       a missing tag leaks members rather than releasing memory it
-       misreads. Emitted code calls ps_seq_new_k with the static element
-       kind; runtime-internal creators tag through it as they convert. */
-    return ps_seq_new_k(elem, n, 0);
-}
-
-int64_t ps_seq_len(PsSeq *s) { return s->len; }
-
 /* Retain the backing of one str/bytes cell copied into a second owning
    container. Scalar cells carry no object reference, so the size test is
    the whole type test the runtime layout has. */
-void ps_seq_cell_retain(PsSeq *s, void *cell) {
-    if (s->elem == (int64_t)sizeof(PsBuf)) {
-        ps_rt_str_retain((char *)((PsBuf *)cell)->data);
-    } else if (s->cell_kind == 2 && s->elem == (int64_t)sizeof(void *)) {
-        void *shell = *(void **)cell;
-        if (shell != NULL) {
-            ps_obj_retain(shell);
-        }
-    }
-}
-
 /* The generic object retain: half of the container-store rule for object
    members (arc-port-design.md section 5) - a container increfs what it
    stores. Unlike the release the increment needs no layout dispatch:
    every heap object's rc word is the first member, so the bump is the
    same shape for all of them. */
-void ps_obj_retain(void *obj) {
-    if (obj == NULL) {
-        return;
-    }
-    uint64_t *word = (uint64_t *)obj;
-    if (ps_rc_is_immortal(*word)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        (void)__atomic_add_fetch(word, 1, __ATOMIC_SEQ_CST);
-        return;
-    }
-    *word += 1;
-}
-
-/* The identity-guarded retain for the rebind store: re-storing the same
-   object into the slot it already occupies is a semantic no-op - the slot
-   owns exactly that reference already, so neither the retain nor the
-   release may fire. The release half of the pair guards internally (the
-   rebind variants); this helper gives the retain half the same guard, so
-   a loop re-executing the same store op on an unchanged object stays
-   balanced instead of leaking one reference per iteration. The object is
-   a shell whose rc word leads the record, family-agnostic here exactly
-   like ps_seq_retain on the shared-layout shells. */
-void ps_shell_retain_if_neq(void *old, void *value) {
-    if (old != value) {
-        ps_obj_retain(value);
-    }
-}
-
-void ps_seq_retain(PsSeq *s) {
-    if (s == NULL || ps_rc_is_immortal(s->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        (void)__atomic_add_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
-        return;
-    }
-    s->rc += 1;
-}
-
 /* Stage 2's proven-nonescaping list[str] teardown: release one counted
    shell reference. At zero, release the container-owned reference of every
    str/bytes cell, then free the shell and its arrays. The compiler-owned
    iteration alias is counted too: rebinding the source list inside a for
    loop must leave the loop's original sequence alive. */
-void ps_seq_release_strs(PsSeq *s) {
-    if (s == NULL) {
-        return;
-    }
-    if (ps_rc_is_immortal(s->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
-        if (ps_rc_count(next) != 0) {
-            return;
-        }
-    } else {
-        uint32_t count = ps_rc_count(s->rc);
-        if (count > 1) {
-            s->rc -= 1;
-            return;
-        }
-        if (count == 0) {
-            (void)write(2, "release of dead sequence\n", 25);
-            abort();
-        }
-    }
-    if (s->elem == (int64_t)sizeof(PsBuf)) {
-        char *base = (char *)s->data;
-        if (base != NULL) {
-            for (int64_t i = 0; i < s->len; i++) {
-                PsBuf *cell = (PsBuf *)(base + i * s->elem);
-                char *data = (char *)cell->data;
-                cell->data = NULL;
-                ps_rt_str_release(data);
-            }
-        }
-    }
-    free(s->idx_slots);
-    free(s->idx_hashes);
-    free(s->data);
-    ps_disown(s);
-    ps_free(s);
-}
-
 /* The rebind form: a self-assignment keeps the same container alive, so the
    teardown is a no-op when the old and new sequence pointers agree. */
-void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next) {
-    if (s != next) {
-        ps_seq_release_strs(s);
-    }
-}
-
 /* Stage 3's scalar-element variant: the members are inline ints, floats or
    bools, so there is no member walk - the counting discipline is identical
    and the teardown frees the shell and its arrays directly. The compiler
    picks the entry point from the sequence's static element type; mixing
    them up is exactly the unshaped-memory class the layout canary exists to
    catch. */
-void ps_seq_release_scalars(PsSeq *s) {
-    if (s == NULL) {
-        return;
-    }
-    if (ps_rc_is_immortal(s->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
-        if (ps_rc_count(next) != 0) {
-            return;
-        }
-    } else {
-        uint32_t count = ps_rc_count(s->rc);
-        if (count > 1) {
-            s->rc -= 1;
-            return;
-        }
-        if (count == 0) {
-            (void)write(2, "release of dead sequence\n", 25);
-            abort();
-        }
-    }
-    free(s->idx_slots);
-    free(s->idx_hashes);
-    free(s->data);
-    ps_disown(s);
-    ps_free(s);
-}
-
-void ps_seq_release_scalars_rebind(PsSeq *s, PsSeq *next) {
-    if (s != next) {
-        ps_seq_release_scalars(s);
-    }
-}
-
 /* Stage 3's generalized teardown: one counted shell reference ends; at
    zero the member walk is driven by the cell_kind tag - scalar cells
    inline, buf cells release their backing, object cells release the
    object recursively through ps_obj_release. */
-void ps_seq_release_objects(PsSeq *s) {
-    if (s == NULL) {
-        return;
-    }
-    if (ps_rc_is_immortal(s->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(&s->rc, 1, __ATOMIC_SEQ_CST);
-        if (ps_rc_count(next) != 0) {
-            return;
-        }
-    } else {
-        uint32_t count = ps_rc_count(s->rc);
-        if (count > 1) {
-            s->rc -= 1;
-            return;
-        }
-        if (count == 0) {
-            (void)write(2, "release of dead sequence\n", 25);
-            abort();
-        }
-    }
-    char *base = (char *)s->data;
-    if (base != NULL) {
-        if (s->cell_kind == 1 && s->elem == (int64_t)sizeof(PsBuf)) {
-            for (int64_t i = 0; i < s->len; i++) {
-                PsBuf *cell = (PsBuf *)(base + i * s->elem);
-                char *data = (char *)cell->data;
-                cell->data = NULL;
-                ps_rt_str_release(data);
-            }
-        } else if (s->cell_kind == 2 && s->elem == (int64_t)sizeof(void *)) {
-            for (int64_t i = 0; i < s->len; i++) {
-                void *member = ((void **)base)[i];
-                ((void **)base)[i] = NULL;
-                ps_obj_release(member);
-            }
-        }
-    }
-    free(s->idx_slots);
-    free(s->idx_hashes);
-    free(s->data);
-    ps_disown(s);
-    ps_free(s);
-}
-
-void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next) {
-    if (s != next) {
-        ps_seq_release_objects(s);
-    }
-}
-
 /* The generic object release: dispatch on the rc word's layout id. Every
    refcounted object carries its type identity there (arc-port-design.md
    section 1), which is what makes container-member recursion possible
    without the container knowing the member's static type. Layouts without
    a teardown row yet leak rather than misrelease - the safe direction
    until their increment lands. */
-/* The layout descriptor table (step 2 of the layout-descriptor spike):
-   one entry per layout id, either a custom walker for the variable-length
-   families (seq and map cell arrays are not a fixed field layout) or a
-   field descriptor the universal record walker interprets. The table is
-   the single dispatch point ps_obj_release consults, so a family joins
-   the teardown discipline by registration alone - compiler-emitted user
-   class descriptors plug into the same row shape. */
-typedef struct {
-    uint16_t offset;
-    uint8_t kind; /* 0 scalar, 1 str backing, 2 object pointer, 3 borrowed */
-    uint8_t pad;
-} PsFieldDesc;
-
-typedef struct {
-    uint8_t field_count;
-    const PsFieldDesc *fields;
-} PsLayoutDesc;
-
-typedef void (*PsWalker)(void *);
-
-typedef struct {
-    PsWalker custom;
-    const PsLayoutDesc *desc;
-} PsLayoutEntry;
-
-static const PsFieldDesc ps_iter_fields[] = {
-    { (uint16_t)offsetof(PsIter, seq), 2, 0 },
-    { (uint16_t)offsetof(PsIter, idx), 0, 0 },
-};
-static const PsLayoutDesc ps_iter_desc = { 2, ps_iter_fields };
-
-#define PS_LAYOUT_TABLE_SIZE 64
-static PsLayoutEntry ps_layouts[PS_LAYOUT_TABLE_SIZE] = {
-    [PS_LAYOUT_LIST] = { (PsWalker)ps_seq_release_objects, NULL },
-    [PS_LAYOUT_DICT] = { (PsWalker)ps_map_release_objects, NULL },
-    [PS_LAYOUT_ITER] = { NULL, &ps_iter_desc },
-};
-
-/* The countdown prologue every shell release shares: decrement the count,
-   answer whether the object dies on this release. Immortals never count
-   down; a zero count is a double-release and trips the dead write. */
-static int ps_rc_countdown(uint64_t *word) {
-    uint64_t rc = *word;
-    if (ps_rc_is_immortal(rc)) {
-        return 0;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(word, 1, __ATOMIC_SEQ_CST);
-        return ps_rc_count(next) == 0;
-    }
-    uint32_t count = ps_rc_count(rc);
-    if (count > 1) {
-        *word = rc - 1;
-        return 0;
-    }
-    if (count == 0) {
-        (void)write(2, "release of dead object\n", 23);
-        abort();
-    }
-    return 1;
-}
-
-static void ps_walk_record(void *obj, const PsLayoutDesc *desc) {
-    for (int i = 0; i < desc->field_count; i++) {
-        const PsFieldDesc *f = &desc->fields[i];
-        char *slot = (char *)obj + f->offset;
-        if (f->kind == 1) {
-            char *data = *(char **)slot;
-            *(char **)slot = NULL;
-            ps_rt_str_release(data);
-        } else if (f->kind == 2) {
-            void *member = *(void **)slot;
-            *(void **)slot = NULL;
-            ps_obj_release(member);
-        }
-    }
-}
-
-void ps_obj_release(void *obj) {
-    if (obj == NULL) {
-        return;
-    }
-    uint64_t word = *(uint64_t *)((char *)obj);
-    if (ps_rc_is_immortal(word)) {
-        return;
-    }
-    /* Object members are shells - their rc word is the first member, so
-       the dispatch reads it at the object pointer. str/bytes backing is
-       never a direct object member (the backing's rc word leads the
-       bytes at data - 8 instead); buf cells release through the cell
-       walk, not here. Layouts without a registered row leak rather than
-       misrelease - the safe direction until their increment lands. */
-    uint64_t layout = (word >> 32) & 0x3FFFFFFF;
-    if (layout >= PS_LAYOUT_TABLE_SIZE) {
-        return;
-    }
-    PsLayoutEntry *entry = &ps_layouts[layout];
-    if (entry->custom != NULL) {
-        entry->custom(obj);
-        return;
-    }
-    if (entry->desc != NULL) {
-        /* A record family: the rc word is the first member, so the
-           countdown acts on the object pointer itself. */
-        if (!ps_rc_countdown((uint64_t *)obj)) {
-            return;
-        }
-        ps_walk_record(obj, entry->desc);
-        ps_disown(obj);
-        ps_free(obj);
-        return;
-    }
-}
-
-/* The iterator shell: construction retains the source shell, so the
-   iterator keeps its sequence alive for its own lifetime exactly like
-   CPython's iterator objects; the release ends that retain and frees the
-   record. The cursor is plain scalar state the accessors expose so the
-   emission keeps using the typed sequence ops it already has. */
-PsIter *ps_iter_new(void *seq) {
-    PsIter *it = ps_alloc((int64_t)sizeof(PsIter));
-    it->rc = ps_rc_new(PS_LAYOUT_ITER);
-    it->seq = seq;
-    it->idx = 0;
-    if (seq != NULL) {
-        ps_obj_retain(seq);
-    }
-    return it;
-}
-
-void *ps_iter_seq(PsIter *it) { return it->seq; }
-
-int64_t ps_iter_idx(PsIter *it) { return it->idx; }
-
-void ps_iter_set_idx(PsIter *it, int64_t idx) { it->idx = idx; }
-
-void ps_iter_release_objects(PsIter *it) {
-    /* The iterator rides the descriptor table: the release is the
-       universal countdown plus the field walk of ps_iter_desc. */
-    ps_obj_release(it);
-}
-
-void ps_iter_release_objects_rebind(PsIter *it, PsIter *next) {
-    if (it != next) {
-        ps_iter_release_objects(it);
-    }
-}
-
-void ps_seq_get(PsSeq *s, int64_t i, void *out) {
-    i = ps_index(s->len, i, "list");
-    memcpy(out, (char *)s->data + (size_t)i * (size_t)s->elem, (size_t)s->elem);
-}
-
 /* The membership index of a sequence used as a set (#382). A set is a
    sequence, and `s.add(x)` lowers to a containment test plus a push, so
    the linear `ps_seq_has_*` scan made every add O(n). The index is a
@@ -1706,217 +1206,27 @@ void ps_seq_get(PsSeq *s, int64_t i, void *out) {
    the linear scan to dominate (PS_IDX_MIN, so short sequences never pay
    for it), and dropped by any mutation that moves cells around. */
 
-#define PS_IDX_MIN 32
-static uint64_t ps_seq_mix64(uint64_t x) {
-    x += 0x9E3779B97F4A7C15ULL;
-    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
-    return x ^ (x >> 31);
-}
-
-static int64_t ps_seq_cell_hash(PsSeq *s, int32_t kind, const void *cell) {
-    if (kind == 1) {
-        int64_t k = 0;
-        memcpy(&k, cell, 8);
-        return (int64_t)ps_seq_mix64((uint64_t)k);
-    }
-    PsBuf b;
-    memcpy(&b, cell, sizeof b);
-    uint64_t h = 0xCBF29CE484222325ULL;
-    for (int64_t i = 0; i < b.len; i++) {
-        h ^= (unsigned char)b.data[i];
-        h *= 0x100000001B3ULL;
-    }
-    return (int64_t)ps_seq_mix64(h);
-}
-
-static int ps_seq_cell_eq(PsSeq *s, int32_t kind, const void *cell, const void *key) {
-    if (kind == 1) {
-        return memcmp(cell, key, 8) == 0;
-    }
-    PsBuf a;
-    PsBuf b;
-    memcpy(&a, cell, sizeof a);
-    memcpy(&b, key, sizeof b);
-    return a.len == b.len && (a.len == 0 || memcmp(a.data, b.data, (size_t)a.len) == 0);
-}
-
-static int64_t ps_seq_idx_count_for(int64_t len) {
-    int64_t want = len * 2;
-    int64_t n = 64;
-    while (n < want) {
-        n *= 2;
-    }
-    return n;
-}
-
 /* Build a fresh probe table of `n` slots (a power of two) from the cells.
    An indexed push grows the table by doubling it rather than re-deriving its
    size from the length: deriving it from the length lands the new table at
    exactly load one half, so the next push overflows it again and rebuilds a
    second time, which doubles the rehash work of every doubling. */
-static void ps_seq_index_build_n(PsSeq *s, int64_t n) {
-    int64_t cells = s->cap > s->len ? s->cap : (s->len > 0 ? s->len : 1);
-    int32_t *slots = calloc((size_t)n, sizeof(int32_t));
-    int64_t *hashes = malloc((size_t)cells * sizeof(int64_t));
-    if (slots == NULL || hashes == NULL) {
-        abort();
-    }
-    free(s->idx_slots);
-    free(s->idx_hashes);
-    s->idx_slots = slots;
-    s->idx_hashes = hashes;
-    s->idx_mask = (int32_t)(n - 1);
-    s->idx_count = n;
-    s->idx_kind = 0;
-    for (int64_t i = 0; i < s->len; i++) {
-        void *cell = (char *)s->data + (size_t)i * (size_t)s->elem;
-        int32_t kind = s->elem == 8 ? 1 : 2;
-        int64_t h = ps_seq_cell_hash(s, kind, cell);
-        s->idx_hashes[i] = h;
-        int64_t at = (uint64_t)h & (uint64_t)s->idx_mask;
-        while (s->idx_slots[at] != 0) {
-            at = (at + 1) & s->idx_mask;
-        }
-        s->idx_slots[at] = (int32_t)(i + 1);
-        if (s->idx_kind == 0) {
-            s->idx_kind = kind;
-        }
-    }
-    if (s->idx_kind == 0) {
-        s->idx_kind = s->elem == 8 ? 1 : 2;
-    }
-}
-
-static void ps_seq_index_build(PsSeq *s) {
-    ps_seq_index_build_n(s, ps_seq_idx_count_for(s->len > 0 ? s->len : 1));
-}
-
 /* Build the index when the caller asks for the kind the cells carry and the
    sequence is long enough to pay for it. Returns 1 when the index is live. */
-static int ps_seq_index_load(PsSeq *s, int32_t kind) {
-    if (s->idx_slots != NULL) {
-        return s->idx_kind == kind;
-    }
-    if (s->len < PS_IDX_MIN || (s->elem != 8 && s->elem != 16)) {
-        return 0;
-    }
-    ps_seq_index_build(s);
-    return s->idx_kind == kind;
-}
-
 /* The cell holding key, or -1 when it is absent. */
-static int64_t ps_seq_index_hit(PsSeq *s, const void *key) {
-    if (s->idx_slots == NULL || s->len == 0) {
-        return -1;
-    }
-    int64_t h = ps_seq_cell_hash(s, s->idx_kind, key);
-    int64_t at = (uint64_t)h & (uint64_t)s->idx_mask;
-    while (s->idx_slots[at] != 0) {
-        int32_t cell = s->idx_slots[at];
-        if (cell > 0 && cell <= s->len) {
-            void *p = (char *)s->data + (size_t)(cell - 1) * (size_t)s->elem;
-            if (s->idx_hashes[cell - 1] == h && ps_seq_cell_eq(s, s->idx_kind, p, key)) {
-                return cell - 1;
-            }
-        }
-        at = (at + 1) & s->idx_mask;
-    }
-    return -1;
-}
-
-static void ps_seq_index_drop(PsSeq *s) {
-    free(s->idx_slots);
-    free(s->idx_hashes);
-    s->idx_slots = NULL;
-    s->idx_hashes = NULL;
-    s->idx_mask = 0;
-    s->idx_count = 0;
-    s->idx_kind = 0;
-}
-
 /* Drop the membership index: a mutation that moves cells around (an
    insert, a remove, a splice, a sort, a reverse) invalidates it. The next
    containment test rebuilds it from the cells. */
-void ps_seq_index_invalidate(PsSeq *s) { ps_seq_index_drop(s); }
-
 /* Grow the hash cache along with the data array, so a push into a live
    index never writes past the cache. */
-void ps_seq_index_reserve(PsSeq *s, int64_t cap) {
-    if (s->idx_slots == NULL || s->idx_hashes == NULL) {
-        return;
-    }
-    int64_t *hashes = realloc(s->idx_hashes, (size_t)cap * sizeof(int64_t));
-    if (hashes == NULL) {
-        abort();
-    }
-    s->idx_hashes = hashes;
-}
-
 /* A push keeps a live index in sync when the table still has room; the
    table grows through a rebuild like the map index does. The hash cache
    rides the same capacity as the data array (ps_seq_gap grows it). */
-static void ps_seq_index_add(PsSeq *s) {
-    if (s->idx_slots == NULL || s->idx_hashes == NULL) {
-        return;
-    }
-    if ((s->len + 1) * 2 > s->idx_count) {
-        ps_seq_index_build_n(s, s->idx_count > 0 ? s->idx_count * 2 : 64);
-        return;
-    }
-    void *cell = (char *)s->data + (size_t)(s->len - 1) * (size_t)s->elem;
-    int64_t h = ps_seq_cell_hash(s, s->idx_kind, cell);
-    s->idx_hashes[s->len - 1] = h;
-    int64_t at = (uint64_t)h & (uint64_t)s->idx_mask;
-    while (s->idx_slots[at] != 0) {
-        at = (at + 1) & s->idx_mask;
-    }
-    s->idx_slots[at] = (int32_t)s->len;
-}
-
-void ps_seq_push(PsSeq *s, const void *src) {
-    if (s->len == s->cap) {
-        int64_t cap = s->cap == 0 ? 4 : s->cap * 2;
-        if (cap < s->len + 1) {
-            ps_raise_code(PS_OVERFLOW);
-        }
-        if ((uint64_t)cap > UINT64_MAX / (uint64_t)s->elem) {
-            ps_raise_code(PS_OVERFLOW);
-        }
-        void *data = realloc(s->data, (size_t)cap * (size_t)s->elem);
-        if (data == NULL) {
-            abort();
-        }
-        s->data = data;
-        s->cap = cap;
-        ps_seq_index_reserve(s, cap);
-    }
-    memcpy((char *)s->data + (size_t)s->len * (size_t)s->elem, src, (size_t)s->elem);
-    s->len += 1;
-    ps_seq_index_add(s);
-}
-
-void ps_seq_set(PsSeq *s, int64_t i, void *src) {
-    i = ps_index(s->len, i, "list");
-    void *cell = (char *)s->data + (size_t)i * (size_t)s->elem;
-    memcpy(cell, src, (size_t)s->elem);
-    ps_seq_index_invalidate(s);
-}
-
 /* Emitted-code replacement of a str/bytes element. The caller has already
    acquired the container-owned reference of the incoming value, so the old
    cell's reference can end after the copy even when old and new are the
    same object. Runtime-internal sequence construction keeps using the
    plain ps_seq_set move primitive. */
-void ps_seq_set_str(PsSeq *s, int64_t i, void *src) {
-    i = ps_index(s->len, i, "list");
-    PsBuf *cell = (PsBuf *)((char *)s->data + (size_t)i * (size_t)s->elem);
-    char *old = (char *)cell->data;
-    memcpy(cell, src, (size_t)s->elem);
-    ps_seq_index_invalidate(s);
-    ps_rt_str_release(old);
-}
-
 static int ps_buf_eq(PsBuf a, PsBuf b) {
     if (a.len != b.len) {
         return 0;
@@ -1927,306 +1237,26 @@ static int ps_buf_eq(PsBuf a, PsBuf b) {
     return memcmp(a.data, b.data, (size_t)a.len) == 0;
 }
 
-int32_t ps_seq_has_i64(PsSeq *s, int64_t needle) {
-    if (ps_seq_index_load(s, 1) == 0) {
-        for (int64_t i = 0; i < s->len; i++) {
-            int64_t cur = 0;
-            memcpy(&cur, (char *)s->data + (size_t)i * (size_t)s->elem, 8);
-            if (cur == needle) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    return ps_seq_index_hit(s, &needle) >= 0;
-}
-
-int32_t ps_seq_has_f64(PsSeq *s, double needle) {
-    for (int64_t i = 0; i < s->len; i++) {
-        double cur = 0;
-        memcpy(&cur, (char *)s->data + (size_t)i * (size_t)s->elem, 8);
-        if (cur == needle) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-int32_t ps_seq_has_buf(PsSeq *s, int64_t n, char *p) {
-    PsBuf needle = {n, p};
-    if (ps_seq_index_load(s, 2) == 0) {
-        for (int64_t i = 0; i < s->len; i++) {
-            PsBuf cur;
-            memcpy(&cur, (char *)s->data + (size_t)i * (size_t)s->elem, 16);
-            if (ps_buf_eq(cur, needle)) {
-                return 1;
-            }
-        }
-        return 0;
-    }
-    return ps_seq_index_hit(s, &needle) >= 0;
-}
-
 /* Splitmix64 for int keys and FNV-1a for str keys: the map's key hashes.
    Both mix all input bits, so sequential int keys land on scattered slots
    and a str key uses every byte. */
-static uint64_t ps_mix64(uint64_t x) {
-    x += 0x9E3779B97F4A7C15ULL;
-    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ULL;
-    x = (x ^ (x >> 27)) * 0x94D049BB133111EBULL;
-    return x ^ (x >> 31);
-}
-
-static int64_t ps_key_hash(PsMap *m, const void *key) {
-    if (m->key_kind == 1) {
-        int64_t k = 0;
-        memcpy(&k, key, 8);
-        return (int64_t)ps_mix64((uint64_t)k);
-    }
-    if (m->key_kind == 4) {
-        /* The tuple key (issue #1368): the cell holds the record's pointer
-           and the record hashes field-wise, the way CPython hashes a
-           tuple. */
-        void *rec = NULL;
-        memcpy(&rec, key, sizeof rec);
-        return ps_tuple_key_hash(rec);
-    }
-    PsBuf b;
-    memcpy(&b, key, sizeof b);
-    uint64_t h = 0xCBF29CE484222325ULL;
-    for (int64_t i = 0; i < b.len; i++) {
-        h ^= (unsigned char)b.data[i];
-        h *= 0x100000001B3ULL;
-    }
-    return (int64_t)ps_mix64(h);
-}
-
-#define PS_DEAD_HASH ((int64_t)INT64_MIN)
 
 /* The probe table is a power of two with two slots per dense row, so the
    load never passes one half and a probe always ends on an empty slot. */
-static int64_t ps_slot_count(int64_t cap) {
-    int64_t want = cap * 2;
-    int64_t n = 16;
-    while (n < want) {
-        n *= 2;
-    }
-    return n;
-}
-
 /* Rebuild the probe table from the cached hashes. The hashes live in their
    own array, so a rebuild (a bigger table, or a table full of tombstones)
    never re-hashes a string. */
-static void ps_index_build(PsMap *m) {
-    int64_t n = ps_slot_count(m->cap);
-    int32_t *slots = calloc((size_t)n, sizeof(int32_t));
-    if (slots == NULL) {
-        abort();
-    }
-    free(m->slots);
-    m->slots = slots;
-    m->slot_count = n;
-    m->slot_mask = (int32_t)(n - 1);
-    m->tombs = 0;
-    for (int64_t i = 0; i < m->rows; i++) {
-        if (m->hashes[i] == PS_DEAD_HASH) {
-            continue;
-        }
-        int64_t at = (uint64_t)m->hashes[i] & (uint64_t)m->slot_mask;
-        while (m->slots[at] != 0) {
-            at = (at + 1) & m->slot_mask;
-        }
-        m->slots[at] = (int32_t)(i + 1);
-    }
-}
-
-PsMap *ps_map_new_k(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap, int32_t val_kind) {
-    if (cap < 0 || key_size <= 0 || val_size <= 0) {
-        ps_raise_code(PS_OVERFLOW);
-    }
-    /* ps_alloc, not the arena: the teardown discipline frees map shells
-       individually, and the bump-allocated arena memory is never freed
-       per object. */
-    PsMap *m = ps_alloc((int64_t)sizeof(PsMap));
-    m->rc = ps_rc_new(PS_LAYOUT_DICT);
-    m->key_kind = key_kind;
-    m->val_kind = val_kind;
-    m->key_size = key_size;
-    m->val_size = val_size;
-    m->cap = cap;
-    m->len = 0;
-    m->rows = 0;
-    if (cap > 0) {
-        m->keys = calloc((size_t)cap, (size_t)key_size);
-        m->vals = calloc((size_t)cap, (size_t)val_size);
-        m->hashes = calloc((size_t)cap, sizeof(int64_t));
-        m->order = calloc((size_t)cap, sizeof(int32_t));
-        m->orderpos = calloc((size_t)cap, sizeof(int32_t));
-        if (m->keys == NULL || m->vals == NULL || m->hashes == NULL || m->order == NULL || m->orderpos == NULL) {
-            abort();
-        }
-        ps_index_build(m);
-    }
-    return m;
-}
-
 /* The untagged legacy entry point: kind 0, the leak-safe default. */
-PsMap *ps_map_new(int32_t key_kind, int64_t key_size, int64_t val_size, int64_t cap) {
-    return ps_map_new_k(key_kind, key_size, val_size, cap, 0);
-}
-
-int64_t ps_map_len(PsMap *m) { return m->len; }
-
-static int ps_key_eq(PsMap *m, const void *a, const void *b) {
-    if (m->key_kind == 1) {
-        int64_t ka = 0;
-        int64_t kb = 0;
-        memcpy(&ka, a, 8);
-        memcpy(&kb, b, 8);
-        return ka == kb;
-    }
-    if (m->key_kind == 4) {
-        /* The tuple key (issue #1368): the cells hold the records' pointers
-           and the records compare field-wise. */
-        void *ra = NULL;
-        void *rb = NULL;
-        memcpy(&ra, a, sizeof ra);
-        memcpy(&rb, b, sizeof rb);
-        return ps_tuple_key_eq(ra, rb) != 0;
-    }
-    PsBuf ba;
-    PsBuf bb;
-    memcpy(&ba, a, 16);
-    memcpy(&bb, b, 16);
-    return ps_buf_eq(ba, bb);
-}
-
 /* The dense row holding key, or -1 when it is absent. The probe walks live
    keys and tombstones until an empty slot ends the chain; a hit compares
    the cached hash first, then the key bytes, so a miss on a str key never
    re-reads the string. */
-static int64_t ps_map_find(PsMap *m, const void *key) {
-    if (m->slot_mask == 0 || m->len == 0) {
-        return -1;
-    }
-    int64_t h = ps_key_hash(m, key);
-    int64_t at = (uint64_t)h & (uint64_t)m->slot_mask;
-    while (m->slots[at] != 0) {
-        int32_t cell = m->slots[at];
-        if (cell > 0) {
-            int64_t i = cell - 1;
-            if (m->hashes[i] == h && ps_key_eq(m, (char *)m->keys + (size_t)i * (size_t)m->key_size, key)) {
-                return i;
-            }
-        }
-        at = (at + 1) & m->slot_mask;
-    }
-    return -1;
-}
-
-static void ps_map_grow(PsMap *m) {
-    int64_t cap = m->cap == 0 ? 4 : m->cap * 2;
-    if (cap < m->rows + 1) {
-        ps_raise_code(PS_OVERFLOW);
-    }
-    if ((uint64_t)cap > UINT64_MAX / (uint64_t)m->key_size || (uint64_t)cap > UINT64_MAX / (uint64_t)m->val_size) {
-        ps_raise_code(PS_OVERFLOW);
-    }
-    void *keys = realloc(m->keys, (size_t)cap * (size_t)m->key_size);
-    void *vals = realloc(m->vals, (size_t)cap * (size_t)m->val_size);
-    int64_t *hashes = realloc(m->hashes, (size_t)cap * sizeof(int64_t));
-    int32_t *order = realloc(m->order, (size_t)cap * sizeof(int32_t));
-    int32_t *orderpos = realloc(m->orderpos, (size_t)cap * sizeof(int32_t));
-    if (keys == NULL || vals == NULL || hashes == NULL || order == NULL || orderpos == NULL) {
-        abort();
-    }
-    m->keys = keys;
-    m->vals = vals;
-    m->hashes = hashes;
-    m->order = order;
-    m->orderpos = orderpos;
-    m->cap = cap;
-    ps_index_build(m);
-}
-
-static void ps_map_put_impl(PsMap *m, void *key, void *val, int owning) {
-    if (m->slot_mask == 0) {
-        ps_index_build(m);
-    }
-    int64_t h = ps_key_hash(m, key);
-    int64_t at = (uint64_t)h & (uint64_t)m->slot_mask;
-    while (m->slots[at] != 0) {
-        int32_t cell = m->slots[at];
-        if (cell > 0) {
-            int64_t i = cell - 1;
-            if (m->hashes[i] == h && ps_key_eq(m, (char *)m->keys + (size_t)i * (size_t)m->key_size, key)) {
-                char *old_val = NULL;
-                void *old_obj = NULL;
-                if (owning == 1 && m->val_size == (int64_t)sizeof(PsBuf)) {
-                    old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size))->data;
-                }
-                if (owning == 2 && m->val_size == (int64_t)sizeof(void *)) {
-                    old_obj = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
-                }
-                memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
-                if (owning) {
-                    if (m->key_size == (int64_t)sizeof(PsBuf)) {
-                        /* CPython keeps the first equal key object. The
-                           incoming key's container reference was speculative. */
-                        ps_rt_str_release((char *)((PsBuf *)key)->data);
-                    }
-                    ps_rt_str_release(old_val);
-                    if (old_obj != NULL) {
-                        ps_obj_release(old_obj);
-                    }
-                }
-                return;
-            }
-        }
-        at = (at + 1) & m->slot_mask;
-    }
-    if (m->rows == m->cap) {
-        ps_map_grow(m);
-    }
-    /* Delete-heavy workloads fill the table with tombstones; rebuild when
-       they pass a quarter of the table so the probes stay short. */
-    if (m->tombs * 4 >= m->slot_count) {
-        ps_index_build(m);
-    }
-    at = (uint64_t)h & (uint64_t)m->slot_mask;
-    while (m->slots[at] != 0) {
-        at = (at + 1) & m->slot_mask;
-    }
-    int64_t i = m->rows;
-    m->rows += 1;
-    m->len += 1;
-    memcpy((char *)m->keys + (size_t)i * (size_t)m->key_size, key, (size_t)m->key_size);
-    m->hashes[i] = h;
-    m->slots[at] = (int32_t)(i + 1);
-    /* The order cache holds the live rows in insertion order. It is
-       appendable while it is in sync; a delete leaves a hole in it, so the
-       next iteration rebuilds it from the dense rows. */
-    if (!m->order_dirty && m->order_len < m->cap) {
-        m->order[m->order_len] = (int32_t)i;
-        m->orderpos[i] = (int32_t)m->order_len;
-        m->order_len += 1;
-    } else {
-        m->order_dirty = 1;
-    }
-    memcpy((char *)m->vals + (size_t)i * (size_t)m->val_size, val, (size_t)m->val_size);
-}
-
-void ps_map_put(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 0); }
-
 /* Emitted-code owning put: the caller has already acquired any str/bytes
    key/value references it is offering to the container. On replacement the
    old value reference ends, and the speculative incoming key reference ends
    because the first equal key stays in the map. */
-void ps_map_put_owning(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 1); }
 /* The object-valued twin: the overwrite path ends the container reference
    of the replaced shell, where the str twin releases the backing. */
-void ps_map_put_owning_obj(PsMap *m, void *key, void *val) { ps_map_put_impl(m, key, val, 2); }
-
 /* The map twin of ps_seq_release_objects: the teardown a proven
    nonescaping dict with shell values gets at scope exit. The entry point
    is a static emission choice - vals must be pointer-sized shells, and
@@ -2235,273 +1265,18 @@ void ps_map_put_owning_obj(PsMap *m, void *key, void *val) { ps_map_put_impl(m, 
    walk ends that reference per live row; int keys carry no memory and
    tuple keys stay out of the counting discipline entirely (their records
    have no rc word). */
-void ps_map_release_objects(PsMap *m) {
-    if (m == NULL) {
-        return;
-    }
-    if (ps_rc_is_immortal(m->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(&m->rc, 1, __ATOMIC_SEQ_CST);
-        if (ps_rc_count(next) != 0) {
-            return;
-        }
-    } else {
-        uint32_t count = ps_rc_count(m->rc);
-        if (count > 1) {
-            m->rc -= 1;
-            return;
-        }
-        if (count == 0) {
-            (void)write(2, "release of dead map\n", 20);
-            abort();
-        }
-    }
-    /* The row walk ends the container's references: shell values when
-       val_kind tags them, str keys whenever the rows carry them. Keys are
-       container-owned for every value kind - the owning put retains them
-       the same for a scalar-valued row as for a shell-valued one - so the
-       key release must not sit inside the value-kind guard. */
-    int walk_vals = m->vals != NULL && m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *);
-    int walk_str_vals = m->vals != NULL && m->val_kind == 1 && m->val_size == (int64_t)sizeof(PsBuf);
-    int walk_keys = m->keys != NULL && m->key_kind != 1 && m->key_kind != 4 && m->key_size == (int64_t)sizeof(PsBuf);
-    if (walk_vals || walk_str_vals || walk_keys) {
-        for (int64_t i = 0; i < m->rows; i++) {
-            if (m->hashes[i] == PS_DEAD_HASH) {
-                continue;
-            }
-            if (walk_vals) {
-                void *val = *(void **)((char *)m->vals + (size_t)i * (size_t)m->val_size);
-                ps_obj_release(val);
-            }
-            if (walk_str_vals) {
-                /* val_kind 1: the cell is a PsBuf whose backing the owning
-                   put retained - the same ownership the str keys carry. */
-                PsBuf *val = (PsBuf *)((char *)m->vals + (size_t)i * (size_t)m->val_size);
-                char *vdata = (char *)val->data;
-                val->data = NULL;
-                ps_rt_str_release(vdata);
-            }
-            if (walk_keys) {
-                PsBuf *key = (PsBuf *)((char *)m->keys + (size_t)i * (size_t)m->key_size);
-                char *data = (char *)key->data;
-                key->data = NULL;
-                ps_rt_str_release(data);
-            }
-        }
-    }
-    free(m->slots);
-    free(m->hashes);
-    free(m->order);
-    free(m->orderpos);
-    free(m->keys);
-    free(m->vals);
-    ps_disown(m);
-    ps_free(m);
-}
-
-void ps_map_release_objects_rebind(PsMap *m, PsMap *next) {
-    if (m != next) {
-        ps_map_release_objects(m);
-    }
-}
-
-void ps_map_get(PsMap *m, void *key, void *out) {
-    int64_t at = ps_map_find(m, key);
-    if (at < 0) {
-        /* CPython's KeyError message is the key's repr: 'missing' or 42. */
-        char msg[280];
-        if (m->key_kind == 1) {
-            snprintf(msg, sizeof msg, "%lld", (long long)*(int64_t *)key);
-        } else if (m->key_kind == 4) {
-            /* The tuple key (issue #1368): the message is the tuple's
-               repr, the way a str key's message is the str's repr. */
-            void *rec = NULL;
-            memcpy(&rec, key, sizeof rec);
-            PsBuf repr;
-            ps_tuple_key_repr(rec, &repr);
-            snprintf(msg, sizeof msg, "%.*s", (int)(repr.len < 250 ? repr.len : 250), repr.data);
-            ps_str_release(repr.data);
-        } else {
-            PsBuf *k = key;
-            PsGrow g;
-            PsBuf quoted;
-            ps_grow_init(&g);
-            ps_report_quoted(&g, k);
-            ps_grow_finish(&g, &quoted);
-            snprintf(msg, sizeof msg, "%.*s", (int)(quoted.len < 250 ? quoted.len : 250), quoted.data);
-            free(quoted.data);
-        }
-        PsExc *e = ps_exc_new(PS_KEY);
-        snprintf(e->message.data, 256, "%s", msg);
-        e->message.len = (int64_t)strlen(e->message.data);
-        e->flags = PS_EXC_FLAG_PREQUOTED;
-        ps_current = e;
-        ps_deliver();
-    }
-    memcpy(out, (char *)m->vals + (size_t)at * (size_t)m->val_size, (size_t)m->val_size);
-}
-
-int32_t ps_map_has(PsMap *m, void *key) { return ps_map_find(m, key) >= 0; }
-
 /* Delete the key the probe finds: the dense row is marked dead and its slot
    becomes a tombstone, so the probe chain of the other keys stays intact and
    the survivors keep their insertion order. The order cache is stale after
    this, and ps_map_row_at rebuilds it on the next iteration. */
-int64_t ps_map_delete(PsMap *m, void *key) {
-    int64_t at = ps_map_find(m, key);
-    if (at < 0) {
-        return -1;
-    }
-    int64_t h = m->hashes[at];
-    int64_t slot = (uint64_t)h & (uint64_t)m->slot_mask;
-    while (m->slots[slot] != 0) {
-        if (m->slots[slot] > 0 && m->slots[slot] - 1 == at) {
-            m->slots[slot] = -1;
-            m->tombs += 1;
-            break;
-        }
-        slot = (slot + 1) & m->slot_mask;
-    }
-    m->hashes[at] = PS_DEAD_HASH;
-    m->len -= 1;
-    /* The order cache holds the live rows in insertion order. A delete
-       leaves a hole at the dead row's position; while the cache is in sync
-       that hole is closed in place (the survivors keep their order), so a
-       pop-heavy LRU workload does not force a full rebuild on the next
-       iteration. A stale cache is left to the on-demand rebuild. */
-    if (!m->order_dirty && m->order != NULL) {
-        int64_t p = m->orderpos[at];
-        if (0 <= p && p < m->order_len) {
-            for (int64_t i = p; i < m->order_len - 1; i++) {
-                m->order[i] = m->order[i + 1];
-                m->orderpos[m->order[i]] = (int32_t)i;
-            }
-            m->order_len -= 1;
-        }
-    } else {
-        m->order_dirty = 1;
-    }
-    return at;
-}
-
 /* Owning-delete twin for emitted str/bytes dictionaries. Capture the row's
    owned references before the dense row is marked dead, then end them after
    removal; caller-held references to the same objects stay independent. */
-void ps_map_del_owning(PsMap *m, void *key) {
-    int64_t at = ps_map_find(m, key);
-    if (at < 0) {
-        ps_raise_code(PS_KEY);
-    }
-    char *old_key = NULL;
-    char *old_val = NULL;
-    if (m->key_size == (int64_t)sizeof(PsBuf)) {
-        old_key = (char *)((PsBuf *)((char *)m->keys + (size_t)at * (size_t)m->key_size))->data;
-    }
-    if (m->val_size == (int64_t)sizeof(PsBuf)) {
-        old_val = (char *)((PsBuf *)((char *)m->vals + (size_t)at * (size_t)m->val_size))->data;
-    }
-    void *old_obj = NULL;
-    if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
-        old_obj = *(void **)((char *)m->vals + (size_t)at * (size_t)m->val_size);
-    }
-    (void)ps_map_delete(m, key);
-    ps_rt_str_release(old_key);
-    ps_rt_str_release(old_val);
-    if (old_obj != NULL) {
-        ps_obj_release(old_obj);
-    }
-}
-
 /* Drop every key: the probe table is emptied and the dense rows are
    released, so the map is empty but keeps its capacity. */
-void ps_map_reset(PsMap *m) {
-    for (int64_t r = 0; r < m->rows; r++) {
-        if (m->hashes[r] == PS_DEAD_HASH) {
-            continue;
-        }
-        if (m->key_size == (int64_t)sizeof(PsBuf)) {
-            ps_rt_str_release((char *)((PsBuf *)((char *)m->keys + (size_t)r * (size_t)m->key_size))->data);
-        }
-        if (m->val_size == (int64_t)sizeof(PsBuf)) {
-            ps_rt_str_release((char *)((PsBuf *)((char *)m->vals + (size_t)r * (size_t)m->val_size))->data);
-        }
-        if (m->val_kind == 2 && m->val_size == (int64_t)sizeof(void *)) {
-            void *member = *(void **)((char *)m->vals + (size_t)r * (size_t)m->val_size);
-            if (member != NULL) {
-                ps_obj_release(member);
-            }
-        }
-    }
-    if (m->slot_count > 0) {
-        memset(m->slots, 0, (size_t)m->slot_count * sizeof(int32_t));
-    }
-    m->tombs = 0;
-    m->len = 0;
-    m->rows = 0;
-    m->order_len = 0;
-    m->order_dirty = 0;
-}
-
 /* The dense row of the live key at iteration position p: order[p] when the
    order cache is current, else a rebuild first. Callers walk positions 0
    .. len-1, so one rebuild serves a whole iteration. */
-static int64_t ps_map_row_at(PsMap *m, int64_t p) {
-    if (p < 0 || p >= m->len) {
-        return -1;
-    }
-    if (m->order == NULL || m->order_len < m->len) {
-        m->order_dirty = 1;
-    }
-    if (m->order_dirty) {
-        int64_t live = 0;
-        for (int64_t r = 0; r < m->rows && live < m->len; r++) {
-            if (m->hashes[r] != PS_DEAD_HASH) {
-                m->order[live] = (int32_t)r;
-                m->orderpos[r] = (int32_t)live;
-                live += 1;
-            }
-        }
-        m->order_len = live;
-        m->order_dirty = 0;
-    }
-    return m->order[p];
-}
-
-void ps_map_key_at(PsMap *m, int64_t i, void *out) {
-    int64_t r = ps_map_row_at(m, i);
-    if (r < 0) {
-        ps_raise_code(PS_INDEX);
-    }
-    memcpy(out, (char *)m->keys + (size_t)r * (size_t)m->key_size, (size_t)m->key_size);
-}
-
-PsSeq *ps_dict_keys(PsMap *m) {
-    /* The kind tag rides with the key width: str keys are the counted
-       members the teardown walk releases (the ps_sorted lesson of #2330);
-       int keys stay kind 0. */
-    int32_t kkind = m->key_size == (int64_t)sizeof(PsBuf) ? 1 : 0;
-    PsSeq *seq = ps_seq_new_k(m->key_size, m->len, kkind);
-    for (int64_t p = 0; p < m->len; p++) {
-        int64_t r = ps_map_row_at(m, p);
-        char *cell = (char *)m->keys + (size_t)r * (size_t)m->key_size;
-        if (m->key_size == (int64_t)sizeof(PsBuf)) {
-            ps_rt_str_retain((char *)((PsBuf *)cell)->data);
-        }
-        ps_seq_set(seq, p, cell);
-    }
-    return seq;
-}
-
-void ps_map_val_at(PsMap *m, int64_t i, void *out) {
-    int64_t r = ps_map_row_at(m, i);
-    if (r < 0) {
-        ps_raise_code(PS_INDEX);
-    }
-    memcpy(out, (char *)m->vals + (size_t)r * (size_t)m->val_size, (size_t)m->val_size);
-}
-
 static int ps_space(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f' || c == 0x1c ||
            c == 0x1d || c == 0x1e || c == 0x1f;
