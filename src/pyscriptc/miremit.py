@@ -191,6 +191,8 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_insert_f64": (0,),
     "rt:ps_seq_remove_i64": (0,),
     "rt:ps_seq_remove_f64": (0,),
+    "rt:ps_map_del": (0, 1),
+    "rt:ps_seq_del": (0,),
     "rt:ps_map_del_owning": (0, 1),
     "rt:ps_map_update": (0, 1),
     "seq_repr": (0,),

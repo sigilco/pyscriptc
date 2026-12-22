@@ -1057,6 +1057,17 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             return False
         scan_seq: Dict[str, Any] = args[0]
         return _is_supported_list(tacc(scan_seq, "type")) and supported_expr(scan_seq) and supported_expr(args[1])
+    if cmodule == "builtins" and mname == "list.delitem":
+        # The scalar deletion drops a row that carries no reference: the
+        # plain ps_seq_del is memory-complete for scalar elements, the
+        # same rule the dict twin follows. The str/obj spellings stay
+        # outside with the str counting audit, as insert/remove do.
+        if symbol != "ps_seq_del" or len(args) != 2:
+            return False
+        del_seq: Dict[str, Any] = args[0]
+        if not _is_supported_list(tacc(del_seq, "type")):
+            return False
+        return supported_expr(del_seq) and supported_expr(args[1])
     if cmodule == "builtins" and mname in ("list.insert", "list.remove"):
         # Scalar in-place mutations: the container is a pure borrow, the
         # scalar operands carry no ownership, and the result is none.
@@ -1104,11 +1115,23 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         # The owning deletion releases the key and value references
         # inside the runtime; the caller's own key reference ends with
         # the call, which the emission's ps_map_del arm already renders.
-        if symbol != "ps_map_del_owning" or len(args) != 2:
+        # The plain deletion counts exactly when there is nothing to
+        # release: key and value both scalar, so the dead row carries no
+        # reference and the dense row memory dies with the map shell.
+        if len(args) != 2:
             return False
         del_map: Dict[str, Any] = args[0]
         del_key: Dict[str, Any] = args[1]
         if _type_kind(tacc(del_map, "type")) != "dict":
+            return False
+        if symbol == "ps_map_del_owning":
+            return supported_expr(del_map) and supported_expr(del_key)
+        if symbol != "ps_map_del":
+            return False
+        dtype: Dict[str, Any] = tacc(del_map, "type")
+        if _type_kind(tacc(dtype, "key")) in {"str", "bytes"}:
+            return False
+        if _type_kind(tacc(dtype, "value")) in {"str", "bytes", "list", "dict", "set"}:
             return False
         return supported_expr(del_map) and supported_expr(del_key)
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
@@ -1301,6 +1324,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
         return symbol
     if cmodule == "builtins" and mname == "dict.delitem":
+        return symbol
+    if cmodule == "builtins" and mname == "list.delitem":
         return symbol
     if cmodule == "builtins" and mname == "dict.update":
         return symbol
