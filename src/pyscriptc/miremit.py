@@ -163,6 +163,8 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_pop_f64": (0,),
     "rt:ps_dict_keys": (0,),
     "rt:ps_dict_values": (0,),
+    "rt:ps_dict_items": (0,),
+    "dict.items": (0,),
     "rt:ps_iter_new": (0,),
     "rt:ps_iter_seq": (0,),
     "rt:ps_iter_idx": (0,),
@@ -174,6 +176,14 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_has_f64": (0,),
     "rt:ps_seq_has_buf": (0,),
     "str.join": (0, 1),
+    # The tuple row accessors of slice (d): each reads a field off the row
+    # at position 0 and never escapes the row itself - what the read
+    # produces carries its own counting (the str/object field reads
+    # retain in the emission exactly like a getattr).
+    "head.int": (0,),
+    "head.str": (0,),
+    "rows.int": (0,),
+    "wide.int": (0,),
     "rt:ps_seq_slice": (0,),
     "rt:ps_copy_map": (0,),
     "rt:ps_sorted_i64": (0,),
@@ -812,6 +822,8 @@ class MirEmitter:
                     "rt:ps_seq_pop_obj",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_dict_items",
+                    "dict.items",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
@@ -1279,6 +1291,8 @@ class MirEmitter:
                     "rt:ps_map_new_k",
                     "rt:ps_dict_keys",
                     "rt:ps_dict_values",
+                    "rt:ps_dict_items",
+                    "dict.items",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
                     "rt:ps_iter_new",
@@ -2230,17 +2244,25 @@ class MirEmitter:
 
     def _shell_elem_container(self, vid: int) -> bool:
         # Whether the container vid's static type is a list whose elements
-        # are rc-first shells (list/dict/set). tuple elements are excluded:
-        # their records carry no rc word. Only slot types are available in
-        # the MIR - a temporary container carries no type and falls back to
-        # the leak-safe uncounted default.
+        # are rc-first objects (list/dict/set shells, and tuple classes
+        # since slice (d) of the step-3 layout program - their records are
+        # rc-first since slice (a) and the items rows are born counted).
+        # Only slot types are available in the MIR - a temporary container
+        # carries no type and falls back to the leak-safe uncounted
+        # default.
         typ = self.slot_type.get(vid)
         if typ is None or tacc(typ, "kind") != "list":
             return False
         elem = tacc(typ, "elem")
         if elem is None:
             return False
-        return tacc(elem, "kind") in ("list", "dict", "set")
+        ekind = tacc(elem, "kind")
+        if ekind in ("list", "dict", "set"):
+            return True
+        if ekind == "class":
+            name = tacc(elem, "name")
+            return isinstance(name, str) and name.startswith("tuple_")
+        return False
 
     def _shell_val_container(self, vid: int) -> bool:
         # The dict twin: values that are rc-first shells.
