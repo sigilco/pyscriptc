@@ -56,6 +56,7 @@ typedef struct {
    aware arithmetic reads the datetime's own tzoff copy, so the object only
    carries the construction value. */
 typedef struct {
+    uint64_t rc;
     int64_t offset;
 } PsTimeZone;
 
