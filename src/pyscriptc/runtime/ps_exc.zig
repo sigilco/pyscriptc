@@ -451,7 +451,7 @@ pub export fn ps_exc_make_group(code: i32, mn: i64, mdata: ?[*]const u8, excs: ?
     while (i < n) : (i += 1) {
         var cell: ?*anyopaque = null;
         ps_seq_get(excs, i, @ptrCast(&cell));
-        slots[@intCast(i + 1)] = @bitCast(@intFromPtr(cell));
+        slots[@intCast(i + 1)] = ps.ptrAsSlot(cell);
     }
     e.payload = slots;
     return e;
@@ -475,7 +475,7 @@ fn psExcGroupCopy(orig: *ps.PsExc, items: [*]*ps.PsExc, n: i64) *ps.PsExc {
     slots[0] = n;
     var i: i64 = 0;
     while (i < n) : (i += 1) {
-        slots[@intCast(i + 1)] = @bitCast(@intFromPtr(items[@intCast(i)]));
+        slots[@intCast(i + 1)] = ps.ptrAsSlot(items[@intCast(i)]);
     }
     copy.payload = slots;
     return copy;
@@ -510,7 +510,7 @@ fn psExcStarSplitRec(e: *ps.PsExc, codes: [*]const i32, ncodes: i64, remainder: 
     var i: i64 = 0;
     while (i < n) : (i += 1) {
         var child_rem: ?*ps.PsExc = null;
-        const child: *ps.PsExc = @ptrFromInt(@as(usize, @bitCast(slots.?[@intCast(i + 1)])));
+        const child: *ps.PsExc = ps.slotAsPtr(*ps.PsExc, slots.?[@intCast(i + 1)]);
         if (psExcStarSplitRec(child, codes, ncodes, &child_rem)) |child_match| {
             mitems[@intCast(nm)] = child_match;
             nm += 1;
@@ -549,7 +549,7 @@ pub export fn ps_exc_star_split(e: ?*ps.PsExc, codes: ?[*]const i32, ncodes: i64
         const wrap = ps_exc_make(wcode, 0, null);
         const slots: [*]i64 = @ptrCast(@alignCast(ps.malloc(2 * @sizeOf(i64)) orelse ps.abort()));
         slots[0] = 1;
-        slots[1] = @bitCast(@intFromPtr(m.?));
+        slots[1] = ps.ptrAsSlot(m.?);
         wrap.payload = slots;
         m = wrap;
     }
@@ -572,7 +572,7 @@ pub export fn ps_exc_group_items(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
     var i: i64 = 0;
     while (i < n) : (i += 1) {
         const base: [*]?*anyopaque = @ptrCast(@alignCast(s.data.?));
-        base[@intCast(i)] = @ptrFromInt(@as(usize, @bitCast(slots[@intCast(i + 1)])));
+        base[@intCast(i)] = ps.slotAsPtr(*anyopaque, slots[@intCast(i + 1)]);
     }
     return s;
 }

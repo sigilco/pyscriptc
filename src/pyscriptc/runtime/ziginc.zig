@@ -5,6 +5,21 @@
 // matching layout. Nothing here emits symbols; the module is type and
 // declaration glue only.
 
+// Pointer slots ride i64 cells in the tables the zig units share with the C
+// outlines. The casts are width-correct on every target: widening a pointer
+// into a slot goes through u64 (a no-op where usize already is 64 bits,
+// zero-extension where it is 32), and narrowing a slot back truncates
+// through u64 (a no-op on 64-bit targets). A plain @bitCast between the two
+// is a compile error wherever the widths differ - wasm32 is the one that
+// surfaces it.
+pub inline fn ptrAsSlot(p: anytype) i64 {
+    return @as(i64, @bitCast(@as(u64, @intFromPtr(p))));
+}
+
+pub inline fn slotAsPtr(comptime T: type, slot: i64) T {
+    return @ptrFromInt(@as(usize, @truncate(@as(u64, @bitCast(slot)))));
+}
+
 pub const PsBuf = extern struct {
     len: i64,
     data: ?[*]u8,

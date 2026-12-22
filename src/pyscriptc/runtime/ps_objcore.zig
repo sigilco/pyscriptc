@@ -504,7 +504,10 @@ pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     // never a direct object member (the backing's rc word leads the
     // bytes at data - 8 instead); buf cells release through the cell
     // walk, not here.
-    const layout = (word >> 32) & 0x3FFFFFFF;
+    // The index cast is width-exact: the mask bounds the value at 30
+    // bits, so it fits usize even on 32-bit targets (wasm32 surfaces the
+    // mismatch a plain index expression hides on 64-bit hosts).
+    const layout: usize = @intCast((word >> 32) & 0x3FFFFFFF);
     if (layout >= PS_LAYOUT_TABLE_SIZE) {
         return;
     }
