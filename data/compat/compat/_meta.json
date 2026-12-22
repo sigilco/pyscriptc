@@ -27,8 +27,8 @@
         "label": "Single-file script",
         "corpus": "benchmarks/scripts_corpus/scripts",
         "total": 45,
-        "compiled": 23,
-        "passed": 19,
+        "compiled": 43,
+        "passed": 42,
         "measured": true
       },
       {
@@ -36,7 +36,7 @@
         "label": "Multi-module tree",
         "corpus": "benchmarks/scripts_corpus/trees",
         "total": 5,
-        "compiled": 4,
+        "compiled": 5,
         "passed": 4,
         "measured": true
       }
@@ -75,26 +75,38 @@
       "label": "Vendored real script",
       "corpus": "benchmarks/real_scripts/scripts",
       "total": 39,
-      "passed": 3,
-      "rate": 0.0769,
-      "fences": 273,
-      "date": "2026-11-28",
+      "passed": 7,
+      "rate": 0.1795,
+      "fences": 223,
+      "date": "2026-12-22",
       "blockers": [
         {
-          "family": "keyword-args",
+          "family": "param-inference",
+          "rootCause": "inference",
+          "scriptsBlocked": 13,
+          "scriptsAlone": 3
+        },
+        {
+          "family": "call-arity",
           "rootCause": "call-table",
-          "scriptsBlocked": 2,
+          "scriptsBlocked": 10,
           "scriptsAlone": 2
         },
         {
-          "family": "module-assign",
-          "rootCause": "statements",
-          "scriptsBlocked": 2,
+          "family": "type-mismatch",
+          "rootCause": "checker",
+          "scriptsBlocked": 9,
+          "scriptsAlone": 2
+        },
+        {
+          "family": "local-inference",
+          "rootCause": "inference",
+          "scriptsBlocked": 4,
           "scriptsAlone": 1
         },
         {
-          "family": "dynamic-annotation",
-          "rootCause": "inference",
+          "family": "keyword-args",
+          "rootCause": "call-table",
           "scriptsBlocked": 1,
           "scriptsAlone": 1
         },
@@ -107,13 +119,7 @@
         {
           "family": "annotation-other",
           "rootCause": "inference",
-          "scriptsBlocked": 3,
-          "scriptsAlone": 0
-        },
-        {
-          "family": "call-arity",
-          "rootCause": "call-table",
-          "scriptsBlocked": 17,
+          "scriptsBlocked": 1,
           "scriptsAlone": 0
         },
         {
@@ -129,29 +135,27 @@
           "scriptsAlone": 0
         },
         {
-          "family": "local-inference",
-          "rootCause": "inference",
-          "scriptsBlocked": 10,
-          "scriptsAlone": 0
-        },
-        {
-          "family": "name-resolution",
-          "rootCause": "inference",
-          "scriptsBlocked": 21,
+          "family": "module-assign",
+          "rootCause": "statements",
+          "scriptsBlocked": 1,
           "scriptsAlone": 0
         }
       ],
       "rootCauses": [
         {
-          "cause": "statements",
-          "scriptsReleased": 3
+          "cause": "inference",
+          "scriptsReleased": 7
         },
         {
           "cause": "call-table",
+          "scriptsReleased": 3
+        },
+        {
+          "cause": "checker",
           "scriptsReleased": 2
         },
         {
-          "cause": "inference",
+          "cause": "statements",
           "scriptsReleased": 2
         }
       ],
@@ -185,9 +189,15 @@
           "passed": 3,
           "total": 39,
           "rate": 0.0769
+        },
+        {
+          "date": "2026-12-22",
+          "passed": 7,
+          "total": 39,
+          "rate": 0.1795
         }
       ]
     }
   },
-  "weighted_pass": 958.1
+  "weighted_pass": 1964.5
 }

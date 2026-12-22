@@ -4,17 +4,16 @@
   "probes": 403,
   "outcomes": {
     "excluded": 2,
-    "fence": 233,
-    "pass": 168
+    "fence": 204,
+    "pass": 197
   },
-  "weighted_pass": 165.3,
+  "weighted_pass": 194.3,
   "fence_codes": {
     "PS1106": 108,
-    "PS2001": 56,
-    "PS2002": 33,
-    "PS2003": 23,
+    "PS2001": 45,
+    "PS2002": 24,
+    "PS2003": 14,
     "PS1103": 9,
-    "PS1003": 3,
-    "PS1104": 1
+    "PS1003": 4
   }
 }

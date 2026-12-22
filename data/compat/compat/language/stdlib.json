@@ -1,22 +1,24 @@
 {
   "id": "stdlib",
   "label": "stdlib modules",
-  "probes": 12849,
+  "probes": 12861,
   "outcomes": {
     "build-error": 1,
-    "excluded": 1395,
-    "fence": 10314,
-    "pass": 1139
+    "crash": 18,
+    "excluded": 1439,
+    "fence": 9371,
+    "pass": 1998,
+    "wrong-output": 34
   },
-  "weighted_pass": 402.8,
+  "weighted_pass": 1258.2,
   "fence_codes": {
-    "PS2002": 6489,
-    "PS1106": 2720,
-    "PS2001": 966,
-    "PS2003": 55,
-    "PS1001": 37,
-    "PS1003": 33,
-    "PS1104": 12,
-    "PS1103": 2
+    "PS1106": 5261,
+    "PS2001": 2808,
+    "PS2002": 1085,
+    "PS1003": 80,
+    "PS2003": 68,
+    "PS1001": 48,
+    "PS1104": 14,
+    "PS1103": 7
   }
 }
