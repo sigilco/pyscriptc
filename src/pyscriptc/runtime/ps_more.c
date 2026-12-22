@@ -615,14 +615,17 @@ void ps_dict_first_key(PsMap *m, void *out) {
        rebuild at most, then O(1) reads); the empty map clears the present
        flag so the lowering raises StopIteration. Layout: the optional
        record is {i1 tag, key} and an int or str key (the only key kinds
-       the subset lowers) is 8-aligned, so the value sits at byte 8. */
+       the subset lowers) is 8-aligned, so the value sits one word behind
+       the tag. The record is a class cell now: the rc word heads it
+       (slice (a) of the step-3 layout program), so the tag sits at byte 8
+       and the key at byte 16. */
     unsigned char *cells = (unsigned char *)out;
     if (m->len == 0) {
-        memset(cells, 0, 9);
+        memset(cells, 0, 9 + 8);
         return;
     }
-    cells[0] = 1;
-    ps_map_key_at(m, 0, cells + 8);
+    cells[8] = 1;
+    ps_map_key_at(m, 0, cells + 16);
 }
 
 void ps_map_clear(PsMap *m) { ps_map_reset(m); }
@@ -684,17 +687,17 @@ PsSeq *ps_dict_values(PsMap *m) {
 /* seq of {key, val} tuple objects: each cell is a pointer to a heap tuple
    (key at offset 0, val at voff, object size csize), matching the pointer
    layout ps_re_findall_groups uses for list[tuple]. */
-PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t csize) {
+PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t csize, int64_t koff) {
     PsSeq *seq = ps_seq_new((int64_t)sizeof(void *), m->len);
     for (int64_t i = 0; i < m->len; i++) {
         char *tup = malloc((size_t)csize);
         if (tup == NULL) {
             abort();
         }
-        ps_map_key_at(m, i, tup);
+        ps_map_key_at(m, i, tup + koff);
         ps_map_val_at(m, i, tup + voff);
         if (m->key_size == (int64_t)sizeof(PsBuf)) {
-            ps_rt_str_retain((char *)((PsBuf *)tup)->data);
+            ps_rt_str_retain((char *)((PsBuf *)(tup + koff))->data);
         }
         if (m->val_size == (int64_t)sizeof(PsBuf)) {
             ps_rt_str_retain((char *)((PsBuf *)(tup + voff))->data);

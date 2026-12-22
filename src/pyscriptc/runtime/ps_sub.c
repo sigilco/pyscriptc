@@ -38,6 +38,7 @@ and the run raises TimeoutExpired, the way CPython's does (issue #1223).
    stdmore.CLASS_FIELDS uses. The field order is returncode, stdout, stderr,
    and a PsBuf is two words, so this matches the emitted class layout. */
 typedef struct {
+    uint64_t rc;
     int64_t returncode;
     PsBuf stdout_buf;
     PsBuf stderr_buf;

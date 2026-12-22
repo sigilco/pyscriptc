@@ -158,7 +158,12 @@ class CoreMixin(EmitterBase):
         for cls in _items(self.module, "classes"):
             cls_name: str = _opt_str(cls, "name")
             fields: list[dict[str, Any]] = _items(cls, "fields")
-            body = "i8" if not fields else ", ".join(_llvm_field_type(_field_type(field)) for field in fields)
+            # The rc word heads every class record (slice (a) of the step-3
+            # layout program): field indices shift one position and the
+            # construction store writes the layout-tagged count.
+            body = "i64"
+            if fields:
+                body = "i64, " + ", ".join(_llvm_field_type(_field_type(field)) for field in fields)
             self.globals.append(f"%cls.{cls_name} = type {{ {body} }}")
             for method in _items(cls, "methods"):
                 symbol = f"cls.{cls_name}.{_opt_str(method, 'name')}"
@@ -271,7 +276,7 @@ class CoreMixin(EmitterBase):
 
     def _field_ptr(self, class_name: str, obj: str, field: dict[str, Any]) -> str:
         reg = self.tmp()
-        self.line(f"{reg} = getelementptr %cls.{class_name}, ptr {obj}, i32 0, i32 {_field_index(field)}")
+        self.line(f"{reg} = getelementptr %cls.{class_name}, ptr {obj}, i32 0, i32 {_field_index(field) + 1}")
         return reg
 
     def _stash(self, typ: dict[str, Any], value: str) -> str:

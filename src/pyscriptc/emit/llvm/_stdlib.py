@@ -159,8 +159,9 @@ class StdlibMixin(EmitterBase):
         self.line(f"{size_ptr} = getelementptr %cls.Pattern, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        self.line(f"store i64 {self._class_rc_word('Pattern')}, ptr {mem}")
         slot = self.tmp()
-        self.line(f"{slot} = getelementptr %cls.Pattern, ptr {mem}, i32 0, i32 0")
+        self.line(f"{slot} = getelementptr %cls.Pattern, ptr {mem}, i32 0, i32 1")
         length = self.tmp()
         ptr = self.tmp()
         self.line(f"{length} = extractvalue %ps.str {values[0]}, 0")
@@ -173,7 +174,7 @@ class StdlibMixin(EmitterBase):
         self.line(f"store ptr {ptr}, ptr {data_ptr}")
         flags = values[1] if len(values) > 1 else "0"
         fslot = self.tmp()
-        self.line(f"{fslot} = getelementptr %cls.Pattern, ptr {mem}, i32 0, i32 1")
+        self.line(f"{fslot} = getelementptr %cls.Pattern, ptr {mem}, i32 0, i32 2")
         self.line(f"store i64 {flags}, ptr {fslot}")
         return mem
 
@@ -242,6 +243,7 @@ class StdlibMixin(EmitterBase):
         self.line(f"{size_ptr} = getelementptr %cls.{cls}, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        self.line(f"store i64 {self._class_rc_word(cls)}, ptr {mem}")
         parts: tuple[str, str] = self._buf_parts(value)
         length = parts[0]
         ptr = parts[1]
@@ -630,16 +632,18 @@ class StdlibMixin(EmitterBase):
                 # and walks the matching arm's struct - the other arms are
                 # a different document's business.
                 boxslot = self.tmp()
-                self.line(f"{boxslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                self.line(f"{boxslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index + 1}")
                 boxptr = self._load("ptr", boxslot)
-                utag = self._load("i64", boxptr)
+                utag = self.tmp()
+                self.line(f"{utag} = getelementptr i8, ptr {boxptr}, i64 8")
+                utagv = self._load("i64", utag)
                 payslot = self.tmp()
-                self.line(f"{payslot} = getelementptr i8, ptr {boxptr}, i64 8")
+                self.line(f"{payslot} = getelementptr i8, ptr {boxptr}, i64 16")
                 payload = self._load("ptr", payslot)
                 uend = self.fresh("jc.uend")
                 for armindex, arm in enumerate(_items(frecord0, "arms")):
                     isarm = self.tmp()
-                    self.line(f"{isarm} = icmp eq i64 {utag}, {armindex}")
+                    self.line(f"{isarm} = icmp eq i64 {utagv}, {armindex}")
                     arml = self.fresh("jc.uarm")
                     nextl = self.fresh("jc.unext")
                     self.line(f"br i1 {isarm}, label %{arml}, label %{nextl}")
@@ -659,7 +663,7 @@ class StdlibMixin(EmitterBase):
                 # child parse happens inside the runtime recursion, so the
                 # checks walk the child after the root object is back.
                 childptrslot = self.tmp()
-                self.line(f"{childptrslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                self.line(f"{childptrslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index + 1}")
                 childptr = self._load("ptr", childptrslot)
                 childfields = self._json_model_fields(ftype0) or []
                 self._emit_json_constraint_checks(tacc(ftype0, "name"), childfields, childptr)
@@ -672,10 +676,12 @@ class StdlibMixin(EmitterBase):
                 # check only behind the tag - an absent value is the None
                 # the annotation allows. The payload is the child pointer.
                 optslot = self.tmp()
-                self.line(f"{optslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+                self.line(f"{optslot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index + 1}")
                 cell = self._load("ptr", optslot)
                 otag = self.tmp()
-                self.line(f"{otag} = load i8, ptr {cell}")
+                otagp = self.tmp()
+                self.line(f"{otagp} = getelementptr i8, ptr {cell}, i64 8")
+                self.line(f"{otag} = load i8, ptr {otagp}")
                 has = self.tmp()
                 self.line(f"{has} = icmp ne i8 {otag}, 0")
                 check_l = self.fresh("jc.optnest")
@@ -684,7 +690,7 @@ class StdlibMixin(EmitterBase):
                 self.terminated = 1
                 self.block(check_l)
                 payl = self.tmp()
-                self.line(f"{payl} = getelementptr i8, ptr {cell}, i64 8")
+                self.line(f"{payl} = getelementptr i8, ptr {cell}, i64 16")
                 childptr = self._load("ptr", payl)
                 childfields = self._json_model_fields(tacc(ftype0, "elem")) or []
                 self._emit_json_constraint_checks(tacc(tacc(ftype0, "elem"), "name"), childfields, childptr)
@@ -701,11 +707,13 @@ class StdlibMixin(EmitterBase):
             elemtyp = tacc(ftype, "elem") if isopt else ftype
             ekind = self._t_kind(elemtyp)
             slot = self.tmp()
-            self.line(f"{slot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index}")
+            self.line(f"{slot} = getelementptr %cls.{name}, ptr {objptr}, i32 0, i32 {index + 1}")
             if isopt:
                 cell = self._load("ptr", slot)
                 tag = self.tmp()
-                self.line(f"{tag} = load i8, ptr {cell}")
+                tagp = self.tmp()
+                self.line(f"{tagp} = getelementptr i8, ptr {cell}, i64 8")
+                self.line(f"{tag} = load i8, ptr {tagp}")
                 has = self.tmp()
                 self.line(f"{has} = icmp ne i8 {tag}, 0")
                 check_l = self.fresh("jc.opt")
@@ -714,7 +722,7 @@ class StdlibMixin(EmitterBase):
                 self.terminated = 1
                 self.block(check_l)
                 payload = self.tmp()
-                self.line(f"{payload} = getelementptr i8, ptr {cell}, i64 8")
+                self.line(f"{payload} = getelementptr i8, ptr {cell}, i64 16")
                 value = self._json_constraint_value(ekind, payload)
                 self._emit_json_compares(field, constraints, ekind, value, fails, payload)
                 self._emit_json_literal_check(field, ekind, payload, fails)
@@ -870,7 +878,7 @@ class StdlibMixin(EmitterBase):
             wire_len = len(data)
             nsym = f"@ps.json.fname.{n}.{index}"
             self.globals.append(f'{nsym} = private unnamed_addr constant [{len(data) + 1} x i8] c"{_llvm_bytes(data)}"')
-            off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index}) to i32)"
+            off = f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {index + 1}) to i32)"
             defbits = "0"
             hasdef = 0
             factory = tget(field, "factory")

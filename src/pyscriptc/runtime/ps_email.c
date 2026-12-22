@@ -684,7 +684,7 @@ PsSeq *ps_email_keys(void *handle) {
 /* items(): the (name, decoded value) pairs as tuple records at the class
    layout the emitter passes (the value offset and the record size). The
    order is the wire order, CPython's items() order. */
-PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize) {
+PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize, int64_t koff) {
     PsEmailPart *part = handle;
     PsSeq *seq = ps_seq_new((int64_t)sizeof(void *), 0);
     for (int64_t i = 0; i < part->names->len; i++) {
@@ -701,7 +701,7 @@ PsSeq *ps_email_items(void *handle, int64_t voff, int64_t csize) {
            the wire name and the decode both live in the plain economy. */
         PsBuf keycopy;
         ps_buf_copy(&keycopy, wire.data, wire.len);
-        memcpy(tuple, &keycopy, sizeof keycopy);
+        memcpy(tuple + koff, &keycopy, sizeof keycopy);
         char *decoded = ps_email_decode_value(raw.data, raw.len);
         PsBuf value;
         ps_buf_copy(&value, decoded, (int64_t)strlen(decoded));
