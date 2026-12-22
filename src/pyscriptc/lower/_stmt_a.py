@@ -743,13 +743,26 @@ class StmtAMixin:
             target = stmt.target.id
             bare = stmt.annotation.id
         else:
-            if not isinstance(stmt.value, (ast.List, ast.Dict, ast.Set)):
+            nullary = (
+                isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name)
+                and not stmt.value.args
+                and not stmt.value.keywords
+                and stmt.value.func.id in _BARE_CONTAINER_NAMES
+            )
+            if nullary:
+                # The constructor spelling `x = list()`/`dict()`/`set()` is
+                # the same empty container the display spells: the writes
+                # pin its type exactly as they do for the bare annotation,
+                # so the constructor name plays the annotation's role.
+                bare = stmt.value.func.id
+            elif not isinstance(stmt.value, (ast.List, ast.Dict, ast.Set)):
                 return None
-            if isinstance(stmt.value, ast.List) and stmt.value.elts:
+            elif isinstance(stmt.value, ast.List) and stmt.value.elts:
                 return None
-            if isinstance(stmt.value, ast.Set) and stmt.value.elts:
+            elif isinstance(stmt.value, ast.Set) and stmt.value.elts:
                 return None
-            if isinstance(stmt.value, ast.Dict) and stmt.value.keys:
+            elif isinstance(stmt.value, ast.Dict) and stmt.value.keys:
                 return None
             target = stmt.targets[0].id
         if self.function is None or self.inf_peek:

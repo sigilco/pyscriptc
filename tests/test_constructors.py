@@ -92,7 +92,10 @@ def test_bool_and_list_refuse_the_closed_cases(tmp_path: Path) -> None:
             "def f() -> int:\n    b: bool = bool(1, 2)\n    return 0\n",
             "bool expects 1 argument(s)",
         ),
-        ("def f() -> int:\n    return len(list())\n", "list expects 1 argument"),
+        # A nullary constructor in expression position carries no type
+        # evidence at all: the writes-and-annotation proof cannot reach it,
+        # so the refusal stands with the constructor spelling admitted.
+        ("def f() -> int:\n    return len(list())\n", "an empty list() needs the type"),
     ]
     for source, needle in cases:
         path = write_case(tmp_path, "no.py", source)
