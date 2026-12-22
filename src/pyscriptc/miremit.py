@@ -2524,7 +2524,21 @@ class MirEmitter:
                     # value position is not exempted: pushing the container
                     # into itself is an ownership event, caught by the
                     # first-operand test.
-                    if not (is_read_op(op_j) or op_j in mutation_ops) or fn.arg1[j] != vid:
+                    if op_j == MIR_CALL:
+                        # A borrow-position call argument dies at the call
+                        # exactly like a read-op use: the callee never keeps
+                        # the container past the return, which is what the
+                        # borrow-position table certifies. The sorted(keys())
+                        # list feeding str.join is the shape - any position
+                        # the table does not name stays an ownership event.
+                        callee = fn.callees.get(fn.arg1[j], "")
+                        borrow_positions = _RT_BORROW_POSITIONS.get(callee, ())
+                        call0 = fn.call_args.get(j, [])
+                        borrow_vids = {call0[pos] for pos in borrow_positions if pos < len(call0)}
+                        if vid not in borrow_vids:
+                            ok = False
+                            break
+                    elif not (is_read_op(op_j) or op_j in mutation_ops) or fn.arg1[j] != vid:
                         ok = False
                         break
                 derived_uses = [u for u in uses if u != vid]
