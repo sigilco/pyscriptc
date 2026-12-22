@@ -71,6 +71,11 @@ from pyscriptc.mir import (
     MIR_SEQSET,
     MIR_SEQPUSH,
     MIR_SEQLEN,
+    MIR_MAP_PUT,
+    MIR_MAP_GET,
+    MIR_MAP_HAS,
+    MIR_MAP_LEN,
+    MIR_CALL,
 )
 from pyscriptc.mirlower import lower_module
 
@@ -110,6 +115,11 @@ _SCALAR_OPS = {
     MIR_SEQSET,
     MIR_SEQPUSH,
     MIR_SEQLEN,
+    MIR_CALL,
+    MIR_MAP_PUT,
+    MIR_MAP_GET,
+    MIR_MAP_HAS,
+    MIR_MAP_LEN,
 }
 
 _OP_NAMES = {
@@ -119,6 +129,11 @@ _OP_NAMES = {
     MIR_SEQSET: "seqset",
     MIR_SEQPUSH: "seqpush",
     MIR_SEQLEN: "seqlen",
+    MIR_CALL: "call",
+    MIR_MAP_PUT: "map_put",
+    MIR_MAP_GET: "mapget",
+    MIR_MAP_HAS: "maphas",
+    MIR_MAP_LEN: "maplen",
     MIR_ADDW: "addw",
     MIR_SUBW: "subw",
     MIR_MULW: "mulw",
@@ -222,6 +237,10 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                 return Verdict(fn.name, "unsupported", f"runtime helper {helpers[i]} outside the modeled division lane")
         if op == MIR_SEQGET and fn.arg3[i] != 0:
             return Verdict(fn.name, "unsupported", "seqget over non-int elements - the container slice models list[int] only")
+        if op == MIR_MAP_GET and fn.arg3[i] != 0:
+            return Verdict(fn.name, "unsupported", "mapget over non-int values - the dict slice models dict[int, int] only")
+        if op == MIR_CALL and fn.callees.get(fn.arg1[i]) != "rt:ps_map_new_k":
+            return Verdict(fn.name, "unsupported", f"call @{fn.callees.get(fn.arg1[i], '?')} outside the dict-construction lane")
 
     spans = _block_spans(fn)
     block_index = {}
@@ -233,11 +252,22 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
     cell_counter = [0]
     cell_lens: dict[int, Any] = {}
 
-    def fresh_cell(length: Any, label: str) -> tuple[int, Any, Any]:
+    def fresh_cell(length: Any, label: str, kind: str = "seq") -> tuple[int, Any, Any]:
+        # The "open" kind exists because mir parameters carry only the
+        # pointer tag - whether a p-typed parameter is a list or a dict is
+        # invisible until the first container op. An open cell carries both
+        # arrays and pins to seq or map at first use; mixed use is a loud
+        # refusal. Constructions (newseq, map_new) know their kind directly.
         cell_counter[0] += 1
         cid = cell_counter[0]
         arr = z3.Array(f"{fn.name}.c{cid}.{label}", z3.BitVecSort(64), z3.BitVecSort(64))
-        return cid, length, arr
+        if kind == "open":
+            present = z3.Array(f"{fn.name}.c{cid}.p{label}", z3.BitVecSort(64), z3.BoolSort())
+            return cid, (kind, length, arr, present)
+        if kind == "map":
+            present = z3.K(z3.BitVecSort(64), z3.BoolVal(False))
+            return cid, (kind, length, arr, present)
+        return cid, (kind, length, arr, None)
 
     initial_state: dict[int, Any] = {}
     initial_cells: dict[int, tuple[Any, Any]] = {}
@@ -249,9 +279,9 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
             # over every possible list of every length - no bound needed,
             # because array theory quantifies over contents lazily.
             length = z3.BitVec(f"{fn.name}.len{position}", 64)
-            cid, len_e, arr = fresh_cell(length, "param")
+            cid, cellval = fresh_cell(length, "param", kind="open")
             initial_state[param.vid] = ("cell", cid)
-            initial_cells[cid] = (len_e, arr)
+            initial_cells[cid] = cellval
             cell_lens[cid] = length
             param_len_by_pos[position] = length
         else:
@@ -406,8 +436,8 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                 # because the construction is immediately followed by the
                 # seqset writes that fill it.
                 length = read(state, a2)
-                cid, len_e, arr = fresh_cell(length, "new")
-                cells[cid] = (len_e, arr)
+                cid, cellval = fresh_cell(length, "new")
+                cells[cid] = cellval
                 state[dst] = ("cell", cid)
                 continue
             if op in (MIR_SEQGET, MIR_SEQSET, MIR_SEQPUSH, MIR_SEQLEN):
@@ -418,13 +448,19 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                 cid = binding[1]
                 if cid not in cells:
                     return Verdict(fn.name, "unsupported", "seq op on a cell that never materialized")
-                len_e, arr = cells[cid]
+                cellval = cells[cid]
+                if cellval[0] == "open":
+                    cellval = ("seq", cellval[1], cellval[2], None)
+                    cells[cid] = cellval
+                if cellval[0] != "seq":
+                    return Verdict(fn.name, "unsupported", "seq op applied to a dict cell - mixed container types outside the slice")
+                _, len_e, arr, _present = cellval
                 if op == MIR_SEQLEN:
                     state[dst] = len_e
                     continue
                 if op == MIR_SEQPUSH:
                     value = read(state, a2)
-                    cells[cid] = (len_e + 1, z3.Store(arr, len_e, value))
+                    cells[cid] = ("seq", len_e + 1, z3.Store(arr, len_e, value), None)
                     continue
                 index = read(state, a2)
                 # Python indexing: a negative index counts back from the
@@ -449,7 +485,62 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tup
                     state[dst] = arr[effective]
                 else:
                     value = read(state, fn.arg3[i])
-                    cells[cid] = (len_e, z3.Store(arr, effective, value))
+                    cells[cid] = ("seq", len_e, z3.Store(arr, effective, value), None)
+                continue
+            if op == MIR_CALL:
+                # The only admitted call: rt:ps_map_new_k, an empty dict
+                # construction. Keys and values both model as i64 words -
+                # the gates in the pre-scan keep non-int values out, and
+                # the key-type gap is documented in the module docstring.
+                cid, cellval = fresh_cell(z3.BitVecVal(0, 64), "map", kind="map")
+                cells[cid] = cellval
+                state[dst] = ("cell", cid)
+                continue
+            if op in (MIR_MAP_PUT, MIR_MAP_GET, MIR_MAP_HAS, MIR_MAP_LEN):
+                kind, mapvid = _const_operand(fn, a1)
+                binding = state.get(mapvid) if kind != "const" else None
+                if not (isinstance(binding, tuple) and binding[0] == "cell"):
+                    return Verdict(fn.name, "unsupported", "map op on a value with no cell - construction shape outside the slice")
+                cid = binding[1]
+                if cid not in cells:
+                    return Verdict(fn.name, "unsupported", "map op on a cell that never materialized")
+                cellval = cells[cid]
+                if cellval[0] == "open":
+                    cellval = ("map", cellval[1], cellval[2], cellval[3])
+                    cells[cid] = cellval
+                if cellval[0] != "map":
+                    return Verdict(fn.name, "unsupported", "map op applied to a list cell - mixed container types outside the slice")
+                _, len_e, contents, present = cellval
+                if op == MIR_MAP_LEN:
+                    state[dst] = len_e
+                    continue
+                key = read(state, a2)
+                if op == MIR_MAP_HAS:
+                    state[dst] = z3.Select(present, key)
+                    continue
+                if op == MIR_MAP_PUT:
+                    value = read(state, fn.arg3[i])
+                    was_present = z3.Select(present, key)
+                    one = z3.BitVecVal(1, 64)
+                    zero = z3.BitVecVal(0, 64)
+                    cells[cid] = (
+                        "map",
+                        len_e + z3.If(was_present, zero, one),
+                        z3.Store(contents, key, value),
+                        z3.Store(present, key, z3.BoolVal(True)),
+                    )
+                    continue
+                # MAP_GET: a missing key is the runtime's KeyError crash,
+                # modeled exactly like the IndexError lane.
+                missing = z3.Not(z3.Select(present, key))
+                probe = z3.Solver()
+                probe.add(conditions + [missing])
+                if probe.check() == z3.sat:
+                    model = probe.model()
+                    concrete = concrete_inputs(model)
+                    guard_raises.setdefault(20, []).append((list(conditions), concrete))
+                conditions = conditions + [z3.Select(present, key)]
+                state[dst] = z3.Select(contents, key)
                 continue
             if op in (MIR_ADDW, MIR_SUBW, MIR_MULW, MIR_ANDW, MIR_ORW, MIR_XORW):
                 left = read(state, a1)

@@ -11,3 +11,4 @@ Each probe exercises one verdict shape of the evidence toolchain. Run:
 - vprobe6: requires+ensures close the verify-and-fix loop (absdone)
 - vprobe7: the container slice - aliasing, construction, unguarded-index crash
 - vprobe8: loops over containers - findfirst verified exhaustively, accumulation overflow found
+- vprobe9: the dict slice - write-read roundtrip, conditional insert length, unguarded KeyError
