@@ -65,6 +65,13 @@ _HOST_ATOM = re.compile(
 _ALWAYS = 'python_version >= "0"'
 _NEVER = 'python_version < "0"'
 
+#: The compiler's own build toolchain. ziglang only ever runs on the compile
+#: host (the zig units are compiled into the runtime objects before a bundle
+#: exists); it is never part of an application's runtime closure, and its
+#: wheels carry their own platform floor (macosx_13_0) that would otherwise
+#: fail target selection or bloat every island bundle by hundreds of MB.
+_HOST_TOOLCHAIN = frozenset({"ziglang"})
+
 
 class ArtifactError(SpikeError):
     def __init__(self, message: str) -> None:
@@ -241,6 +248,11 @@ def select_wheels(
         raise ArtifactError(f"invalid pylock TOML: {exc}") from exc
     # An empty resolution (`pyscriptc deps` with no requirement) writes no table.
     data.setdefault("packages", [])
+    # The compile host's toolchain never rides in a bundle: zig only runs at
+    # compile time, its wheels carry their own platform floor (macosx_13_0)
+    # that would fail target selection, and shipping it would bloat every
+    # island bundle by hundreds of megabytes.
+    data["packages"] = [row for row in tacc(data, "packages") if row.get("name") not in _HOST_TOOLCHAIN]
     written = _parse_lock(data)
     environment = target.marker_environment()
     groups = (written.default_groups or []) if dependency_groups is None else dependency_groups

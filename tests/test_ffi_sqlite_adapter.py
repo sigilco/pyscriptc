@@ -180,6 +180,9 @@ def test_thunk_matches_cpython_sqlite3(tmp_path: Path) -> None:
         done = subprocess.run([cc, *flags, "-c", str(src), "-o", str(obj)], capture_output=True, text=True, check=False)
         assert done.returncode == 0, f"{src.name}: {done.stderr}"
         objects.append(str(obj))
+    from tests.zigobjects import compile_zig_units
+
+    objects += compile_zig_units(RUNTIME, tmp_path)
     binary = tmp_path / "host_sqlite"
     link = subprocess.run([cc, *objects, "-lm", "-o", str(binary)], capture_output=True, text=True, check=False)
     assert link.returncode == 0, link.stderr

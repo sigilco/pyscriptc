@@ -91,6 +91,16 @@ def verify_module_text(
         argv = _opt_command(ll_path, opt)
         tool = f"opt -verify ({Path(opt).name})"
     else:
+        if driver == "zig":
+            # The verify runs ahead of the driver link stage, so an
+            # emit-llvm compile never otherwise puts zig on PATH: the
+            # spawn would fail with the tool missing and the artifacts
+            # would record a false verification failure (ok=False with
+            # skipped=True) on exactly the hosts where zig only resolves
+            # through the wheel.
+            from pyscriptc import zigshim
+
+            zigshim.ensure_on_path()
         argv = _driver_command(ll_path, driver, target)
         tool = f"{driver} module verifier"
     message: str = ""

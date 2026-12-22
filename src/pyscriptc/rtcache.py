@@ -214,6 +214,28 @@ def prebuilt_for(
     return candidate if candidate.is_file() else None
 
 
+def tool_env() -> dict[str, str]:
+    """The environment toolchain subprocesses inherit.
+
+    zig resolves its global cache through XDG_CACHE_HOME, falling back to
+    HOME, and dies with AppDataDirUnavailable where neither exists - cron
+    shells, scrubbed test environments, systemd units, minimal containers.
+    When both are absent the compile supplies a stable directory inside the
+    object cache (a per-invocation temp when the cache is unwritable), so a
+    $HOME-less compile works the same as any other. When either variable is
+    present zig's own resolution already works and nothing changes.
+    """
+    env = dict(os.environ)
+    if "XDG_CACHE_HOME" not in env and "HOME" not in env:
+        try:
+            root = cache_dir() / "zig-global"
+            root.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            root = Path(tempfile.mkdtemp(prefix="pysc-zig-cache-"))
+        env["XDG_CACHE_HOME"] = str(root)
+    return env
+
+
 def run_jobs(jobs: list[tuple[list[str], Path | None]]) -> subprocess.CompletedProcess[str] | None:
     """Run compile jobs in parallel. Each is (argv, final_path). Output of each argv is `-o <tmp>`
     where argv already points at tmp; when final_path is set the tmp is renamed onto it.
@@ -224,9 +246,20 @@ def run_jobs(jobs: list[tuple[list[str], Path | None]]) -> subprocess.CompletedP
 
     def one(job: tuple[list[str], Path | None]) -> subprocess.CompletedProcess[str]:
         argv, final = job
-        proc = subprocess.run(argv, capture_output=True, text=True)
+        proc = subprocess.run(argv, capture_output=True, text=True, env=tool_env())
         if final is not None:
-            tmp = Path(argv[argv.index("-o") + 1])
+            # cc jobs write `-o <tmp>`; zig build-obj jobs write
+            # `-femit-bin=<tmp>` (the runtime's zig units - they have no
+            # `-o` spelling). Both rename onto the cache key when done.
+            tmp: Path | None = None
+            if "-o" in argv:
+                tmp = Path(argv[argv.index("-o") + 1])
+            else:
+                for arg in argv:
+                    if arg.startswith("-femit-bin="):
+                        tmp = Path(arg[len("-femit-bin=") :])
+                        break
+            assert tmp is not None
             if proc.returncode == 0:
                 os.replace(tmp, final)
             else:

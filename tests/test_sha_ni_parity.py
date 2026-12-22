@@ -86,8 +86,14 @@ def test_sha_ni_matches_the_portable_block_function(tmp_path: Path) -> None:
     # object list; the island and mix units embed the host CPython and are
     # not part of this probe either.
     sources = sorted(p for p in runtime.glob("*.c") if p.name not in ("ps_hash.c", "ps_island.c", "ps_mix.c"))
+    # The ported units are zig sources no C compiler parses: compile them
+    # with zig build-obj exactly as the driver does and add the objects to
+    # the clang link, which takes them like any target object.
+    from tests.zigobjects import compile_zig_units
+
+    zig_objects = compile_zig_units(runtime, tmp_path)
     built = subprocess.run(
-        [cc, "-O1", *includes, str(probe_c), *(str(p) for p in sources), "-o", str(probe), "-lm"],
+        [cc, "-O1", *includes, str(probe_c), *(str(p) for p in sources), *zig_objects, "-o", str(probe), "-lm"],
         capture_output=True,
         text=True,
         timeout=300,

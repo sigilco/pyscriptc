@@ -130,7 +130,19 @@ def test_the_self_built_compiler_is_one_file_that_compiles_hello(tmp_path: Path)
     work.mkdir()
     hello = work / "hello.py"
     hello.write_text(HELLO, encoding="utf-8")
-    env = {"PATH": "/usr/bin:/bin", "HOME": str(work)}
+    # zig joins the stripped PATH through the wheel's own binary: the
+    # runtime carries zig units now, so the self-built compiler needs a zig
+    # toolchain at compile time exactly like it needs clang. The wheel
+    # ships the real binary inside the ziglang package; a python-level
+    # shim would not resolve here since the selfc binary is not a python
+    # interpreter.
+    import ziglang
+
+    zig_bin = Path(ziglang.__file__).resolve().parent / "zig"
+    bindir = work / "tc"
+    bindir.mkdir()
+    (bindir / "zig").symlink_to(zig_bin)
+    env = {"PATH": f"{bindir}:/usr/bin:/bin", "HOME": str(work)}
     built = subprocess.run(
         [str(binary), "compile", str(hello), "--skip-check", "--emit", "bin", "-o", str(work / "hello")],
         capture_output=True,

@@ -12,10 +12,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
+from pyscriptc import rtcache as rtcache
 from pyscriptc.emit.llvm._emitter import Emitter as Emitter
 from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
@@ -205,7 +207,6 @@ def cc_has_header(cc: str, header: str, target: str | None) -> bool:
     cached = _HEADER_PROBE_CACHE.get(key)
     if cached is not None:
         return cached
-    import tempfile
 
     ok = False
     try:
@@ -345,6 +346,12 @@ def link_binary(
     # cannot run threads on the target should not reach the compiler at all.
     refuse_unsupported_target(text, target)
     sources: list[str] = sorted([str(path) for path in runtime.glob("*.c")])
+    # The runtime's zig units (the ps_*.zig ports) join the same per-unit
+    # compile loop; each compiles through `zig build-obj` instead of the cc
+    # driver - see the loop below. A zig unit has no `.c` twin: the port
+    # replaces the C unit it carries.
+    zig_sources: list[str] = sorted([str(path) for path in runtime.glob("ps_*.zig")])
+    sources.extend(zig_sources)
     is_wasm = target is not None and target.startswith("wasm32")
     # wasm32-wasi-p2: the same p1 core module, wrapped into a WASI 0.2
     # component by wasm-tools after the link. The core build is identical
@@ -646,22 +653,102 @@ def link_binary(
     # 1.3293403881791372. Byte-exactness is the contract, so contraction
     # stays off even though the fused form is faster.
     fp_flags: list[str] = ["-ffp-contract=off"]
+    # The runtime's zig units compile through `zig build-obj` whatever the
+    # cc driver is: no C compiler parses zig source, and the objects are
+    # plain target objects any linker takes. zig carries no fp contraction
+    # (strict IEEE by construction), so the contract the C units pin with
+    # -ffp-contract=off is the zig default. Sanitizer builds compile the
+    # zig units unsanitized - zig neither accepts -fsanitize nor ships a
+    # sanitizer runtime; the ported units' bounds/overflow checking posture
+    # is documented in the zig-port spike PR.
+    zig_unit_bin: str | None = None
+    if zig_sources:
+        from pyscriptc import zigshim
+
+        zigshim.ensure_on_path()
+        zig_unit_bin = zigshim.resolve_zig()
+        if zig_unit_bin is None:
+            raise IRError(
+                "the pyscriptc runtime carries zig units (ps_*.zig), so a zig toolchain is "
+                "required even under --driver clang: `pip install ziglang` or a system zig "
+                "(packaging/TOOLCHAIN.md). The objects zig produces link through the cc driver unchanged."
+            )
     for source in sources:
         src = Path(source)
-        flags: list[str] = (
-            ["-O2"] + fp_flags + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
-        )
+        is_zig_unit = source.endswith(".zig")
+        unit_cc = cc.split()
+        if is_zig_unit:
+            # zig does not know the wasip2/p3 triples the wasi-sdk lane
+            # uses; the units only reference libc externs, so they compile
+            # for the preview1 core target every wasm lane shares.
+            if is_wasm or is_wasi_p2:
+                # -fsingle-threaded: the wasm lanes are single-threaded, and
+                # zig's default threaded model compiles the units expecting
+                # the thread-context globals (__stack_pointer as an import,
+                # the thread-local machinery) that wasm-component-ld's
+                # cooperative threading rejects outright.
+                zig_target_flags = ["-target", "wasm32-wasi", "-fsingle-threaded"]
+            else:
+                zig_target_flags = ["-target", target] if target is not None else []
+            # -fno-stack-check: ReleaseSafe's stack probing references
+            # __zig_probe_stack, which only zig's own compiler-rt provides -
+            # zig cc links it implicitly, so the objects link fine under the
+            # zig driver, but the sanitizer lanes link through clang (zig
+            # neither accepts -fsanitize nor ships the runtimes) and the
+            # probe symbol is undefined there. The C units probe nothing
+            # either, so the drop is posture-neutral.
+            # -mcpu=baseline: a host compile with no -target detects the
+            # build machine's cpu, and compiler-rt's memset reaches the
+            # AVX-512 shapes - the binary then SIGILLs on anything older
+            # than the build host, and valgrind cannot even lift the EVEX
+            # encodings (the memcheck lane dies inside memset). Baseline is
+            # the honest contract for a runtime object: the C units already
+            # behave this way because their memset is glibc's ifunc.
+            zig_flags: list[str] = (
+                ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-mcpu=baseline"] + pic_flags + zig_target_flags
+            )
+            unit_cc = [zig_unit_bin or "zig", "build-obj"]
+        else:
+            # Host x86_64 runtime units pin x86_64_v2: a no-pin zig cc compile
+            # detects the build machine, and clang's vectorizer then reaches
+            # the AVX-512 shapes - mask-register VEX encodings valgrind cannot
+            # lift (the memcheck lane died inside ps_str_scan) and instructions
+            # that SIGILL anything older than the build host. v2 is the
+            # Nehalem-class floor: SSE4.2 without any AVX, safe under every
+            # valgrind. Cross compiles carry their target cpu already.
+            unit_mcpu: list[str] = []
+            if target is None:
+                import platform as _platform
+
+                if _platform.machine() in ("x86_64", "AMD64"):
+                    zig_spelling = cc == "zig cc"
+                    unit_mcpu = ["-mcpu=x86_64_v2"] if zig_spelling else ["-march=x86-64-v2"]
+            flags_c: list[str] = (
+                ["-O2"]
+                + fp_flags
+                + unit_mcpu
+                + pic_flags
+                + wasm_flags
+                + san_flags
+                + section_flags
+                + defines
+                + target_flags
+            )
         extra_dirs: list[Path] = []
         if source in ffi_sources:
-            flags.extend(ffi_include_flags)
+            flags_c.extend(ffi_include_flags)
             extra_dirs = [runtime] + (include_dirs or no_units)
+        if is_zig_unit:
+            flags = zig_flags
+        else:
+            flags = flags_c
         if use_cache:
-            final = rtcache.object_path(src, runtime, cc.split(), flags, extra_dirs)
+            final = rtcache.object_path(src, runtime, unit_cc, flags, extra_dirs)
             if final.exists():
                 objects.append(final)
                 hits += 1
                 continue
-            prebuilt = rtcache.prebuilt_for(src, runtime, cc.split(), flags, extra_dirs)
+            prebuilt = rtcache.prebuilt_for(src, runtime, unit_cc, flags, extra_dirs)
             if prebuilt is not None:
                 # The prebuilt tier (issue #2291): the object is immutable
                 # content keyed identically to the cache, so the link line
@@ -671,11 +758,17 @@ def link_binary(
                 continue
             objects.append(final)
             tmp = rtcache.temp_for(final)
-            jobs.append((_cc_argv(cc) + flags + ["-c", source, "-o", str(tmp)], final))
+            if is_zig_unit:
+                jobs.append(([*unit_cc, source, *flags, f"-femit-bin={tmp}"], final))
+            else:
+                jobs.append((_cc_argv(cc) + flags + ["-c", source, "-o", str(tmp)], final))
         else:
             obj = output.with_name(f"{output.name}.{src.stem}.o")
             objects.append(obj)
-            jobs.append((_cc_argv(cc) + flags + ["-c", source, "-o", str(obj)], None))
+            if is_zig_unit:
+                jobs.append(([*unit_cc, source, *flags, f"-femit-bin={obj}"], None))
+            else:
+                jobs.append((_cc_argv(cc) + flags + ["-c", source, "-o", str(obj)], None))
     if record is not None:
         state = f"on dir={rtcache.cache_dir()}" if use_cache else "off"
         record.append(["#", f"rtcache {state} hit={hits} miss={len(jobs) - 1}"])
@@ -691,9 +784,19 @@ def link_binary(
         # driver crashes on it (0.16.0)
         link_cc = ("zig cc" if link_driver == "zig" else link_driver) if link_driver else cc
         link_mode: list[str] = ["-shared"] if shared else []
+        # compiler-rt (memset and friends) builds at link time with the
+        # invocation's cpu target: a host zig cc link with no -mcpu detects
+        # the build machine, and on AVX-512 hardware the memset shapes go
+        # EVEX - the binary SIGILLs on anything older than the build host,
+        # and valgrind cannot lift the encodings at all (the memcheck lane
+        # dies inside memset). The program object is already compiled by
+        # this point, so the pin costs user codegen nothing; cross compiles
+        # carry their target cpu through target_flags instead.
+        mcpu_link: list[str] = ["-mcpu=baseline"] if link_cc == "zig cc" and target is None else []
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
+            *mcpu_link,
             gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
@@ -704,7 +807,7 @@ def link_binary(
         if record is not None:
             record.append([str(arg) for arg in argv])
         link_started = time.perf_counter()
-        proc = subprocess.run(argv, capture_output=True, text=True)
+        proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
         if timings is not None:
             tset(timings, "cc_link", round((time.perf_counter() - link_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
@@ -746,7 +849,7 @@ def _wrap_wasi_p2(core: Path, record: list[list[str]] | None) -> None:
     ]
     if record is not None:
         record.append(argv)
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if proc.returncode != 0:
         detail: str = (proc.stderr or proc.stdout).strip()
         raise IRError(f"wasm-tools failed to wrap the core module into a WASI 0.2 component: {detail}")
@@ -787,7 +890,7 @@ def _write_debug_symbols(output: Path, record: list[list[str]] | None) -> None:
     argv = ["xcrun", "dsymutil", str(output), "-o", str(bundle)]
     if record is not None:
         record.append(argv)
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if proc.returncode != 0:
         detail: str = (proc.stderr or proc.stdout).strip()
         raise IRError(f"dsymutil failed to write the debug symbols: {detail}")
@@ -822,7 +925,7 @@ def compile_unit(
     if record is not None:
         record.append(argv)
     started = time.perf_counter()
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if timings is not None:
         tset(timings, "cc_compile", round((time.perf_counter() - started) * 1000.0, 3))
     if proc.returncode != 0:
