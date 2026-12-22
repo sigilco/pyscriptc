@@ -2419,7 +2419,7 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             self.fail(node, "PS2003", "list expects 1 argument(s)")
         source = self._expr(node.args[0])
         src_t = tacc(source, "type")
-        if _type_kind(src_t) == "class" and tget(self.classes.get(_type_name(src_t), {}), "iterator"):
+        if _type_kind(src_t) == "iter":
             # list(it): drain the remaining elements and move the cursor to
             # the end, like CPython's consuming list(iterator).
             elem = tacc(src_t, "elem")
@@ -2431,8 +2431,8 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             itn = self._pin(source, self.prelude, span)
             int_t = _t_leaf("int")
             seq_t = _t_list(elem)
-            seq_r = _attr(itn, "seq", seq_t, span)
-            idx_r = _attr(itn, "idx", int_t, span)
+            seq_r = self._abi_call("builtins", "iter.seq", [itn], seq_t, "ps_iter_seq", span)
+            idx_r = self._abi_call("builtins", "iter.idx", [itn], int_t, "ps_iter_idx", span)
             out = self._temp("dr")
             tset(self.locals, out, typ)
             self.prelude.extend(
@@ -2456,7 +2456,19 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
                         ),
                         span,
                     ),
-                    _ir.setattr_stmt(dict_to_node(itn), "idx", dict_to_node(_len_call(seq_r, span)), _mk_span(span)),
+                    _ir.expr_stmt(
+                        dict_to_node(
+                            self._abi_call(
+                                "builtins",
+                                "iter.set_idx",
+                                [itn, _len_call(seq_r, span)],
+                                _t_leaf("none"),
+                                "ps_iter_set_idx",
+                                span,
+                            )
+                        ),
+                        _mk_span(span),
+                    ),
                 ]
             )
             return _name(out, typ, span)

@@ -540,6 +540,26 @@ void ps_obj_release(void *obj);
 void ps_seq_release_objects(PsSeq *s);
 void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
 void ps_obj_retain(void *obj);
+
+/* The iterator shell (the layout spike's retype): the iter state {seq, idx}
+   as a first-class runtime object instead of a compiler-synthetic class
+   instance. The shell retains the sequence it walks, so an iterator keeps
+   its source alive exactly like CPython's iterator objects do; the cursor
+   is plain scalar state. Construction transfers nothing - the caller keeps
+   its own reference to the source - and the release ends the shell's own
+   retain. */
+typedef struct PsIter {
+    uint64_t rc;
+    void *seq;
+    int64_t idx;
+} PsIter;
+
+PsIter *ps_iter_new(void *seq);
+void *ps_iter_seq(PsIter *it);
+int64_t ps_iter_idx(PsIter *it);
+void ps_iter_set_idx(PsIter *it, int64_t idx);
+void ps_iter_release_objects(PsIter *it);
+void ps_iter_release_objects_rebind(PsIter *it, PsIter *next);
 void ps_seq_retain(PsSeq *s);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
