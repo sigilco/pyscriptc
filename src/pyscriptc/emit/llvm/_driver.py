@@ -801,7 +801,14 @@ def link_binary(
         # lanes flaked on. Non-PIE pins the base at 0x400000, permanently
         # outside every fixed region ASan reserves, at zero runtime cost.
         pie_flags: list[str] = []
-        if san_flags and not shared and (target is None or target.startswith(("x86_64-linux", "aarch64-linux", "x86_64-unknown-linux", "aarch64-unknown-linux"))):
+        if (
+            san_flags
+            and not shared
+            and (
+                target is None
+                or target.startswith(("x86_64-linux", "aarch64-linux", "x86_64-unknown-linux", "aarch64-unknown-linux"))
+            )
+        ):
             pie_flags = ["-no-pie"]
         argv: list[Any] = [
             *_cc_argv(link_cc),
