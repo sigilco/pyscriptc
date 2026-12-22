@@ -1,0 +1,462 @@
+// The small-object allocator - the zig port of ps_alloc.c (stage 1 of
+// #2337), line-for-line faithful to the C: same class table, same chunk
+// geometry, same ownership tagging. The design notes in the C header
+// comment apply verbatim; the port's divergences are language mechanics
+// only:
+//
+// - zig atomics (@atomicLoad/@atomicStore/@atomicRmw/@cmpxchgStrong) in
+//   place of the __atomic builtins, same orderings (unordered = relaxed).
+// - threadlocal container vars in place of _Thread_local statics.
+// - extern libc mmap/clock_gettime/sched_yield with comptime per-os
+//   constants in place of the preprocessor's MAP_* selection; the
+//   windows/wasm fallback compiles the window machinery away entirely.
+// - ReleaseSafe adds bounds and overflow checks the C never had; the hot
+//   paths are arithmetic on many-item pointers, which carry no bounds
+//   state, so the checks land where they belong (array indexing, int
+//   casts) rather than on every pointer step.
+
+const ps = @import("ziginc.zig");
+const builtin = @import("builtin");
+
+// The window reservation needs POSIX mmap semantics. Windows and WASI
+// keep the system-malloc fallback for the whole allocator in v1, exactly
+// as the C's fallback clause specifies.
+const SA_SUPPORTED = builtin.os.tag != .windows and !builtin.cpu.arch.isWasm();
+
+const MAP_PRIVATE: c_int = 0x02;
+// MAP_ANON: 0x20 on linux and the BSDs-as-linux-like elf targets, 0x1000
+// on macOS. MAP_NORESERVE (linux 0x4000) and MAP_FIXED_NOREPLACE (linux
+// 0x100000) have no macOS equivalent; the C compiles them out with ifdef
+// and the port gates the usages by os tag the same way.
+const MAP_ANON: c_int = if (builtin.os.tag == .macos) 0x1000 else 0x20;
+const MAP_NORESERVE: c_int = if (builtin.os.tag == .linux) 0x4000 else 0;
+const MAP_FIXED_NOREPLACE: c_int = if (builtin.os.tag == .linux) 0x100000 else 0;
+const PROT_READ_WRITE: c_int = 0x3; // PROT_READ | PROT_WRITE on every POSIX target here.
+const CLOCK_MONOTONIC: c_int = 1;
+
+extern fn mmap(addr: ?*anyopaque, len: usize, prot: c_int, flags: c_int, fd: c_int, offset: i64) ?*anyopaque;
+extern fn clock_gettime(clk: c_int, ts: *CTimespec) c_int;
+extern fn sched_yield() c_int;
+extern fn memset(s: ?*anyopaque, c: c_int, n: usize) ?*anyopaque;
+
+const CTimespec = extern struct {
+    tv_sec: i64,
+    tv_nsec: i64,
+};
+
+const SA_FINE_MAX: u32 = 128;
+const SA_WIDE: u32 = 6;
+const SA_NCLASS: usize = 40;
+const SA_MAX: usize = 512;
+
+inline fn saClass(n: usize) usize {
+    const k = (n - 1) >> 3;
+    return if (k < SA_FINE_MAX / 8) k else (k + SA_FINE_MAX / 8) >> 1;
+}
+
+inline fn saClassSize(c: usize) usize {
+    if (c < SA_FINE_MAX / 8) {
+        return (c + 1 + @intFromBool(c == SA_WIDE)) * 8;
+    }
+    return (c + 1 - SA_FINE_MAX / 16) * 16;
+}
+
+const PsSaBlock = extern struct {
+    next: ?*PsSaBlock,
+};
+
+// The window: one process-wide reservation handed out in 4 MiB chunks.
+// The chunk table records each chunk's owner as (tag << 0) | class in one
+// uint16 - the tag in the high byte, the class in the low - or 0 for a
+// chunk that holds no small blocks.
+const SA_CHUNK_SHIFT: u6 = 22;
+const SA_CHUNK: usize = @as(usize, 1) << SA_CHUNK_SHIFT;
+const SA_WINDOW_CHUNKS: usize = 7168;
+const SA_MAP_CHUNKS: usize = 8192;
+
+var sa_chunks: [SA_WINDOW_CHUNKS]u16 = [_]u16{0} ** SA_WINDOW_CHUNKS;
+var sa_chunk_map: [SA_MAP_CHUNKS]u16 = [_]u16{0} ** SA_MAP_CHUNKS;
+var sa_map_first: usize = std_max;
+
+const std_max: usize = ~@as(usize, 0);
+
+var sa_window: ?[*]u8 = null;
+var sa_window_chunks: usize = 0;
+var sa_window_top: usize = 0;
+var sa_window_refused: bool = false;
+var sa_window_lock: u8 = 0;
+
+fn saSpinTake(lock: *u8) void {
+    while (@atomicRmw(u8, lock, .Xchg, 1, .acquire) != 0) {
+        _ = sched_yield();
+    }
+}
+
+fn saWindowLockTake() void {
+    saSpinTake(&sa_window_lock);
+}
+
+fn saWindowLockDrop() void {
+    @atomicStore(u8, &sa_window_lock, 0, .release);
+}
+
+inline fn saChunkSet(i: usize, v: u16) void {
+    @atomicStore(u16, &sa_chunks[i], v, .unordered);
+    if (sa_map_first != std_max) {
+        @atomicStore(u16, &sa_chunk_map[sa_map_first + i], v, .unordered);
+    }
+}
+
+fn saMap(span: usize) ?[*]u8 {
+    const flags = MAP_PRIVATE | MAP_ANON | MAP_NORESERVE;
+    const p = mmap(null, span, PROT_READ_WRITE, flags, -1, 0);
+    // MAP_FAILED is (void*)-1; a null return is not POSIX but costs nothing
+    // to refuse alongside it.
+    if (p == null or @intFromPtr(p) == std_max) {
+        return null;
+    }
+    return @ptrCast(p);
+}
+
+// The window slides within [4 GiB, 32 GiB): the fixed low range keeps the
+// chunk map indexed by absolute address over exactly the first 32 GiB,
+// keeps every window block inside the range the sanitizers shadow, and
+// leaves the C library's own arena the room it expects.
+const SA_WINDOW_LOW: usize = @as(usize, 4) << 30;
+const SA_WINDOW_HIGH: usize = @as(usize, 32) << 30;
+
+fn saMapFixed(at: usize, span: usize) ?[*]u8 {
+    if (builtin.os.tag != .linux) {
+        // Pre-4.17 kernels and non-linux POSIX have no exact-placement
+        // primitive without clobber risk; the caller's fallback applies.
+        return null;
+    }
+    const flags = MAP_PRIVATE | MAP_ANON | MAP_NORESERVE | MAP_FIXED_NOREPLACE;
+    const p = mmap(@ptrFromInt(at), span, PROT_READ_WRITE, flags, -1, 0);
+    if (p == null or @intFromPtr(p) == std_max) {
+        return null;
+    }
+    return @ptrCast(p);
+}
+
+fn saWindowReserve() bool {
+    if (@atomicLoad(?[*]u8, &sa_window, .acquire) != null) {
+        return true;
+    }
+    saWindowLockTake();
+    if (sa_window == null and !sa_window_refused) {
+        var p: ?[*]u8 = null;
+        const want: usize = SA_WINDOW_CHUNKS << SA_CHUNK_SHIFT;
+        const minimum: usize = @as(usize, 1) << 30;
+        var size: usize = want;
+        var base: usize = SA_WINDOW_LOW;
+        while (true) {
+            if (builtin.os.tag != .linux) {
+                // macOS and the other POSIX targets: the window goes
+                // wherever the system puts it - correct through the
+                // chunk-table lookup regardless.
+                if (saMap(size)) |got| {
+                    p = got;
+                    break;
+                }
+                size /= 2;
+                if (size < minimum) {
+                    break;
+                }
+                continue;
+            }
+            // A slide candidate within the low range, whole chunks.
+            const room: usize = SA_WINDOW_HIGH - SA_WINDOW_LOW - size;
+            var slide: usize = 0;
+            if (room != 0) {
+                const slide_chunks = room >> SA_CHUNK_SHIFT;
+                var r: usize = 0;
+                if (builtin.os.tag == .linux) {
+                    var tspec: CTimespec = undefined;
+                    _ = clock_gettime(CLOCK_MONOTONIC, &tspec);
+                    r = @as(usize, @bitCast(tspec.tv_nsec)) ^ (@as(usize, @bitCast(tspec.tv_sec)) << 20) ^ @intFromPtr(&r);
+                } else {
+                    r = @intFromPtr(&r);
+                }
+                if (slide_chunks != 0) {
+                    slide = (r % (slide_chunks + 1)) << SA_CHUNK_SHIFT;
+                }
+            }
+            if (saMapFixed(base + slide, size)) |got| {
+                p = got;
+                break;
+            }
+            // The candidate was occupied: slide forward a chunk at a time,
+            // halve the window at the range end.
+            base += SA_CHUNK;
+            if (base + size > SA_WINDOW_HIGH) {
+                base = SA_WINDOW_LOW;
+                size /= 2;
+                if (size < minimum) {
+                    break;
+                }
+            }
+        }
+        if (p != null and size >= minimum) {
+            sa_window_chunks = size >> SA_CHUNK_SHIFT;
+            if (@intFromPtr(p.?) + size <= @as(usize, SA_MAP_CHUNKS) << SA_CHUNK_SHIFT) {
+                sa_map_first = @intFromPtr(p.?) >> SA_CHUNK_SHIFT;
+            }
+            @atomicStore(?[*]u8, &sa_window, p, .release);
+        } else {
+            sa_window_refused = true;
+        }
+    }
+    saWindowLockDrop();
+    return @atomicLoad(?[*]u8, &sa_window, .acquire) != null;
+}
+
+// Takes one chunk for `owner` from the window's top with one atomic add;
+// null when the window has no room left.
+fn saChunkTake(owner: u16) ?[*]u8 {
+    const w = @atomicLoad(?[*]u8, &sa_window, .acquire) orelse return null;
+    const i = @atomicRmw(usize, &sa_window_top, .Add, 1, .monotonic);
+    if (i >= sa_window_chunks) {
+        return null;
+    }
+    saChunkSet(i, owner);
+    return w + (i << SA_CHUNK_SHIFT);
+}
+
+// Per-thread arenas: each thread carves its size classes from chunks of
+// its own, so the common case never touches an atomic. The arena
+// registers a tag at first use.
+const SA_MAX_ARENAS: usize = 128;
+const SA_TAG_NONE = 0x7f00;
+
+const PsSaState = struct {
+    tag: u64, // (index + 1) << 8 while registered
+    free: [SA_NCLASS]?*PsSaBlock,
+    bump: [SA_NCLASS]?[*]u8,
+    lim: [SA_NCLASS]?[*]u8,
+};
+
+threadlocal var sa: PsSaState = .{
+    .tag = SA_TAG_NONE,
+    .free = [_]?*PsSaBlock{null} ** SA_NCLASS,
+    .bump = [_]?[*]u8{null} ** SA_NCLASS,
+    .lim = [_]?[*]u8{null} ** SA_NCLASS,
+};
+
+// The remote-free inboxes, one per registered arena: a lock-free Treiber
+// stack of blocks other threads freed.
+const PsSaRemote = struct {
+    head: ?*PsSaBlock,
+};
+
+var sa_remotes: [SA_MAX_ARENAS]PsSaRemote = [_]PsSaRemote{.{ .head = null }} ** SA_MAX_ARENAS;
+var sa_arena_count: usize = 0;
+threadlocal var sa_arena_index: usize = idx_none;
+
+const idx_none: usize = ~@as(usize, 0);
+
+fn saRegister() usize {
+    if (sa_arena_index != idx_none) {
+        return sa_arena_index;
+    }
+    const i = @atomicRmw(usize, &sa_arena_count, .Add, 1, .acq_rel);
+    if (i >= SA_MAX_ARENAS) {
+        // More threads than arenas: the arena stays unregistered, the tag
+        // matches nothing, and every alloc falls to the slow path, which
+        // uses the system allocator. Correct, only slower.
+        sa_arena_index = idx_none - 1;
+        return sa_arena_index;
+    }
+    sa_arena_index = i;
+    sa.tag = @as(u64, i + 1) << 8;
+    return i;
+}
+
+// Carves one block of class c from the bump frontier, or null when the
+// chunk is full. The frontier is zeroed pages on first touch, so a fresh
+// carve needs no memset - the reuse path zeroes instead.
+inline fn saCarve(c: usize, sz: usize) ?*anyopaque {
+    const p = sa.bump[c] orelse return null;
+    const next = p + sz;
+    const lim = sa.lim[c] orelse return null;
+    if (@intFromPtr(next) > @intFromPtr(lim)) {
+        return null;
+    }
+    sa.bump[c] = next;
+    return @ptrCast(p);
+}
+
+fn saRefill(c: usize, sz: usize) ?*anyopaque {
+    // Drain the remote inbox first: blocks other threads freed become this
+    // arena's again, class by class. Cheap because refills are rare.
+    const idx = sa_arena_index;
+    if (idx < SA_MAX_ARENAS) {
+        var inbox = @atomicRmw(?*PsSaBlock, &sa_remotes[idx].head, .Xchg, null, .acquire);
+        while (inbox) |blk| {
+            const next = blk.next;
+            // The inbox chain is classless: each block's class comes from
+            // its chunk-table entry.
+            const w = @atomicLoad(?[*]u8, &sa_window, .unordered);
+            const off = (@intFromPtr(blk) -% @intFromPtr(w.?)) >> SA_CHUNK_SHIFT;
+            const bc: usize = sa_chunks[off] & 0xff;
+            blk.next = sa.free[bc];
+            sa.free[bc] = blk;
+            inbox = next;
+        }
+        if (sa.free[c]) |head| {
+            sa.free[c] = head.next;
+            _ = memset(head, 0, sz);
+            return head;
+        }
+    }
+    const chunk = saChunkTake(@truncate(sa.tag | @as(u64, c)));
+    if (chunk == null) {
+        // The window is exhausted or refused: small blocks fall to the
+        // system allocator.
+        const p = ps.calloc(1, sz);
+        if (p == null) {
+            ps.abort();
+        }
+        return p;
+    }
+    const bytes = SA_CHUNK / sz * sz;
+    sa.bump[c] = chunk.? + sz;
+    sa.lim[c] = chunk.? + bytes;
+    return @ptrCast(chunk.?);
+}
+
+// The fast path: free-list pop, then bump carve, then the slow refill.
+inline fn saAllocSmall(n: usize, zeroed: bool) ?*anyopaque {
+    const c: usize = saClass(n);
+    const sz = saClassSize(c);
+    if (sa.free[c]) |head| {
+        sa.free[c] = head.next;
+        if (zeroed) {
+            _ = memset(head, 0, sz);
+        }
+        return head;
+    }
+    if (saCarve(c, sz)) |p| {
+        return p;
+    }
+    return saRefill(c, sz);
+}
+
+// Whether p is a small block of the calling thread's arena: the chunk
+// map's entry xors with the thread's tag to below 256, and the low byte
+// is the class.
+inline fn saOwn(p: ?*const anyopaque, class_out: *u32) bool {
+    const idx = @intFromPtr(p) >> SA_CHUNK_SHIFT;
+    if (idx >= SA_MAP_CHUNKS) {
+        return false;
+    }
+    const entry: u32 = sa_chunk_map[idx];
+    const x = entry ^ @as(u32, @intCast(sa.tag & 0xffffffff));
+    if (x < 256) {
+        class_out.* = x;
+        return true;
+    }
+    return false;
+}
+
+// The arena index of the tag in a chunk-table entry, or idx_none for the
+// empty tag.
+inline fn saEntryArena(entry: u32) usize {
+    const t = entry & 0xff00;
+    if (t == 0 or t == SA_TAG_NONE) {
+        return idx_none;
+    }
+    return (t >> 8) - 1;
+}
+
+fn saFreeForeign(p: ?*anyopaque, entry: u32) void {
+    const idx = saEntryArena(entry);
+    if (idx < SA_MAX_ARENAS) {
+        // Lock-free push onto the owner's inbox. The owner drains on
+        // refill; if the owner thread has exited, the blocks strand with
+        // its arena (the v1 leak, documented).
+        const r = &sa_remotes[idx];
+        const blk: *PsSaBlock = @ptrCast(@alignCast(p));
+        while (true) {
+            const head = @atomicLoad(?*PsSaBlock, &r.head, .unordered);
+            blk.next = head;
+            if (@cmpxchgStrong(?*PsSaBlock, &r.head, head, blk, .release, .monotonic) == null) {
+                break;
+            }
+        }
+        return;
+    }
+    // A chunk-table entry of 0: not a small block at all.
+    ps.free(p);
+}
+
+// The chunk-table entry of the chunk holding p, by the window base: the
+// fallback when the chunk map does not answer. 0 outside the window.
+fn saOwner(p: ?*const anyopaque) u32 {
+    const w = @atomicLoad(?[*]u8, &sa_window, .acquire) orelse return 0;
+    const off = @intFromPtr(p) -% @intFromPtr(w);
+    if (off >= sa_window_chunks << SA_CHUNK_SHIFT) {
+        return 0;
+    }
+    return sa_chunks[off >> SA_CHUNK_SHIFT];
+}
+
+inline fn saFreeSmall(p: ?*anyopaque) void {
+    var c: u32 = 0;
+    if (saOwn(p, &c)) {
+        const blk: *PsSaBlock = @ptrCast(@alignCast(p));
+        blk.next = sa.free[c];
+        sa.free[c] = blk;
+        return;
+    }
+    // The map may be empty or miss: the table answers by the window base.
+    // Another arena's block goes to its owner's inbox; a non-window block
+    // is the system allocator's.
+    const entry = saOwner(p);
+    if (entry != 0) {
+        const x = entry ^ @as(u32, @intCast(sa.tag & 0xffffffff));
+        if (x < 256) {
+            const blk: *PsSaBlock = @ptrCast(@alignCast(p));
+            blk.next = sa.free[x];
+            sa.free[x] = blk;
+            return;
+        }
+    }
+    saFreeForeign(p, entry);
+}
+
+// The entry points keep the exact contract: zeroed memory, abort on
+// failure. Memory from ps_alloc must be freed with ps_free - never the
+// system free - and memory from the system malloc must never reach
+// ps_free.
+pub export fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
+    var size: i64 = n;
+    if (size < 1) {
+        size = 1;
+    }
+    if (SA_SUPPORTED) {
+        const usize_size: usize = @intCast(size);
+        if (usize_size <= SA_MAX and saWindowReserve()) {
+            _ = saRegister();
+            if (sa_arena_index < SA_MAX_ARENAS) {
+                return saAllocSmall(usize_size, true);
+            }
+        }
+    }
+    const p = ps.calloc(1, @intCast(size));
+    if (p == null) {
+        ps.abort();
+    }
+    return p;
+}
+
+pub export fn ps_free(p: ?*anyopaque) callconv(.c) void {
+    if (p == null) {
+        return;
+    }
+    if (SA_SUPPORTED) {
+        saFreeSmall(p);
+    } else {
+        ps.free(p);
+    }
+}
