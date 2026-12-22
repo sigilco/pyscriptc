@@ -76,3 +76,31 @@ jobs:
             echo "Nightly gate failed: gate=${{ steps.gate.outcome }} fixpoint=${{ steps.fixpoint.outcome }}" >&2
             exit 1
           fi
+
+  selfcompile-receipt:
+    name: self-compile receipt (both shapes)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: master
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ">=0.13.4"
+          enable-cache: true
+          python-version: "3.14"
+
+      - run: uv sync --frozen
+
+      - name: self-compile receipt, host and bundle legs
+        run: uv run python scripts/selfcompile_receipt.py --json --bundle --out receipt.json
+
+      - name: upload the receipt json
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selfcompile-receipt
+          path: receipt.json
+          retention-days: 30
