@@ -1780,11 +1780,18 @@ class MirEmitter:
                         # slots, iteration members. The rebind release then
                         # ends exactly the slot's own previous reference.
                         unowned = a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance
-                        if unowned or i in self._obj_retain_override:
-                            self._abi_decl("ps_seq_retain", "void", ["ptr"])
-                            self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
                         self.line(f"{old_container} = load ptr, ptr {self.reg[dst]}")
+                        if unowned or i in self._obj_retain_override:
+                            # The rebind store of an unchanged object is a
+                            # semantic no-op: the slot already owns exactly
+                            # that reference, so the retain takes the same
+                            # identity guard the release carries. A loop
+                            # re-executing the store op on an unchanged
+                            # object otherwise leaks one reference per
+                            # iteration - the consume-in-inner-loop shape.
+                            self._abi_decl("ps_shell_retain_if_neq", "void", ["ptr", "ptr"])
+                            self.line(f"call void @ps_shell_retain_if_neq(ptr {old_container}, ptr {value})")
                         self._abi_decl(rebind_release, "void", ["ptr", "ptr"])
                         self.line(f"call void @{rebind_release}(ptr {old_container}, ptr {value})")
                     self.line(f"store ptr {value}, ptr {self.reg[dst]}")

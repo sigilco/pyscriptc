@@ -1361,6 +1361,21 @@ void ps_obj_retain(void *obj) {
     *word += 1;
 }
 
+/* The identity-guarded retain for the rebind store: re-storing the same
+   object into the slot it already occupies is a semantic no-op - the slot
+   owns exactly that reference already, so neither the retain nor the
+   release may fire. The release half of the pair guards internally (the
+   rebind variants); this helper gives the retain half the same guard, so
+   a loop re-executing the same store op on an unchanged object stays
+   balanced instead of leaking one reference per iteration. The object is
+   a shell whose rc word leads the record, family-agnostic here exactly
+   like ps_seq_retain on the shared-layout shells. */
+void ps_shell_retain_if_neq(void *old, void *value) {
+    if (old != value) {
+        ps_obj_retain(value);
+    }
+}
+
 void ps_seq_retain(PsSeq *s) {
     if (s == NULL || ps_rc_is_immortal(s->rc)) {
         return;
