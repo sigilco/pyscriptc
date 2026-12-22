@@ -128,7 +128,7 @@ class TypeInferMixin:
 
         class _Peek:
             def __enter__(s) -> bool:
-                if self.inf_peek or self.function is None:
+                if self.inf_peek:
                     return False
                 s.saved_prelude = self.prelude
                 s.saved_temp_n = self.temp_n

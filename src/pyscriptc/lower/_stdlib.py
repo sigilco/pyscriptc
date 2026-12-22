@@ -1993,6 +1993,23 @@ class StdlibDispatchMixin(StdlibBindMixin):
                         f"{target} = {name} copies the module-scope constant {name}: a copy-on-alias "
                         f"is not representable — {_one_identity_note(name, typ)}",
                     )
+                if isinstance(stmt.value, (ast.List, ast.Dict, ast.Set)) and not self._deferring:
+                    # An unannotated empty container display types from the
+                    # item writes the module's functions make - the same
+                    # accumulated scan a function-local display gets. A
+                    # proven type routes the binding through the slot path
+                    # exactly like the annotated spelling: the container
+                    # keeps one identity for the process instead of fencing
+                    # every function reader with the script-body verdict.
+                    from pyscriptc.lower._stmt_a import _empty_container_expr
+
+                    if _empty_container_expr(stmt.value):
+                        accumulated = self._infer_accumulated_type(stmt)
+                        if accumulated is not None:
+                            value = self._expr(stmt.value, accumulated)
+                            if module_needs_slot(value) and (_module_closed(value) or self.prelude):
+                                self._bind_threading_global(target, value, accumulated, stmt)
+                                return
                 shape2 = stmt.value.func if isinstance(stmt.value, ast.Call) else None
                 is_pattern_call2 = (
                     shape2 is not None

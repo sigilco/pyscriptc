@@ -2159,7 +2159,13 @@ class Lowerer(
                     value = self._expr(stmt.value, expect)
                     self._expect(stmt, tacc(value, "type"), expect, target)
                 else:
-                    value = self._expr(stmt.value)
+                    # An unannotated empty container display types from the
+                    # item writes the module's functions make, the same
+                    # accumulated scan a function-local display gets: without
+                    # it the untyped value falls to the script-body constant
+                    # replay and every function reader fences PS2002.
+                    accumulated = self._infer_accumulated_type(stmt)
+                    value = self._expr(stmt.value, accumulated)
                 if (
                     isinstance(stmt, (ast.Assign, ast.AnnAssign))
                     and isinstance(stmt.value, ast.Call)
