@@ -894,33 +894,6 @@ class MirEmitter:
                     stack.append(src)
         self._obj_consumable = temp_prov - captured
         self._obj_provenance = temp_prov
-        # The borrow-death table for owned object-field reads: a read
-        # result consumed only by borrow positions dies at its last use,
-        # and nothing else in the lane ends the reference the read's
-        # retain took. The release fires after the final borrow use when
-        # the temp is used exactly once and never copied - every other
-        # shape stays the documented leak-safe residual.
-        objfield_reads: set[int] = set()
-        for i in range(len(fn.ops)):
-            if fn.ops[i] != MIR_GETATTR or fn.dsts[i] < 0:
-                continue
-            try:
-                cls_name, field_name = self._class_field_key(fn, fn.arg2[i])
-                field, _findex = self._mir_field(cls_name, field_name)
-                if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
-                    objfield_reads.add(fn.dsts[i])
-            except IRError:
-                continue
-        use_count: Dict[int, int] = {}
-        for i in range(len(fn.ops)):
-            for operand in (fn.arg1[i], fn.arg2[i]):
-                if operand in objfield_reads:
-                    use_count[operand] = use_count.get(operand, 0) + 1
-            for operand in fn.call_args.get(i, []):
-                if operand in objfield_reads:
-                    use_count[operand] = use_count.get(operand, 0) + 1
-        self._objfield_reads = objfield_reads
-        self._objfield_use_count = use_count
         self._nonescape_str_seqs, self._hidden_str_seqs = self._find_nonescaping_str_seqs(fn)
         self._counted_str_seqs = self._nonescape_str_seqs | self._hidden_str_seqs
         # The store-transfer lineage walk: a value reaches its store
@@ -1948,14 +1921,6 @@ class MirEmitter:
             reg = self.tmp_reg()
             self.line(f"{reg} = call i64 @ps_seq_len(ptr {self.operand(fn, a1)})")
             tset(self.reg, dst, reg)
-            if a1 in self._objfield_reads and self._objfield_use_count.get(a1) == 1:
-                # The object-field read owned a reference and seqlen only
-                # borrowed it: the temporary dies here, so its release
-                # fires at the drop point exactly like the counted-call
-                # dead results. Multi-use shapes stay the leak-safe
-                # residual of the borrow-death table's comment.
-                self._abi_decl("ps_obj_release", "void", ["ptr"])
-                self.line(f"call void @ps_obj_release(ptr {self.operand(fn, a1)})")
             return
         if op == MIR_SEQGET:
             needed = self.needed
@@ -2505,6 +2470,20 @@ class MirEmitter:
             if vid < 0 or vid in self.slot_vid_set:
                 continue
             is_cons = fn.ops[d] == MIR_NEWSEQ
+            if fn.ops[d] == MIR_GETATTR:
+                # The object-field read owns exactly one reference (the
+                # emission's retain) and the result is a temporary - the
+                # same ownership shape a construction carries, so the
+                # borrow-death release applies with the same soundness
+                # rules: len(rec.tags) and kin end the reference at the
+                # last borrow use instead of leaking it per round.
+                try:
+                    cls_name, field_name = self._class_field_key(fn, fn.arg2[d])
+                    field, _findex = self._mir_field(cls_name, field_name)
+                    if tacc(_field_type(field), "kind") in ("list", "dict", "class"):
+                        is_cons = True
+                except IRError:
+                    pass
             if fn.ops[d] == MIR_CALL:
                 callee = fn.callees.get(fn.arg1[d], "")
                 if callee in counted_calls or (not fn.helpers.get(d) and self._callee_shell_return(callee)):
