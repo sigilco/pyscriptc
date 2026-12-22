@@ -29,11 +29,11 @@ jobs:
           enable-cache: true
           python-version: "3.14"
 
-      - run: uv python install 3.14.9
+      - run: uv python install 3.14.10
       - run: uv sync --frozen
 
-      - name: oracle is CPython 3.14.9
-        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 9), sys.version"
+      - name: oracle is CPython 3.14.10
+        run: uv run python -c "import sys; assert sys.version_info[:3] == (3, 14, 10), sys.version"
 
       - name: TIR gate
         id: gate
