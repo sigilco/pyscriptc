@@ -709,8 +709,30 @@ def link_binary(
             )
             unit_cc = [zig_unit_bin or "zig", "build-obj"]
         else:
+            # Host x86_64 runtime units pin x86_64_v2: a no-pin zig cc compile
+            # detects the build machine, and clang's vectorizer then reaches
+            # the AVX-512 shapes - mask-register VEX encodings valgrind cannot
+            # lift (the memcheck lane died inside ps_str_scan) and instructions
+            # that SIGILL anything older than the build host. v2 is the
+            # Nehalem-class floor: SSE4.2 without any AVX, safe under every
+            # valgrind. Cross compiles carry their target cpu already.
+            unit_mcpu: list[str] = []
+            if target is None:
+                import platform as _platform
+
+                if _platform.machine() in ("x86_64", "AMD64"):
+                    zig_spelling = cc == "zig cc"
+                    unit_mcpu = ["-mcpu=x86_64_v2"] if zig_spelling else ["-march=x86-64-v2"]
             flags_c: list[str] = (
-                ["-O2"] + fp_flags + pic_flags + wasm_flags + san_flags + section_flags + defines + target_flags
+                ["-O2"]
+                + fp_flags
+                + unit_mcpu
+                + pic_flags
+                + wasm_flags
+                + san_flags
+                + section_flags
+                + defines
+                + target_flags
             )
         extra_dirs: list[Path] = []
         if source in ffi_sources:
