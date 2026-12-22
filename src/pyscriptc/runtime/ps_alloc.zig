@@ -523,7 +523,7 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
 // failure. Memory from ps_alloc must be freed with ps_free - never the
 // system free - and memory from the system malloc must never reach
 // ps_free.
-fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
+pub fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     var size: i64 = n;
     if (size < 1) {
         size = 1;
@@ -544,7 +544,7 @@ fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     return p;
 }
 
-fn ps_free(p: ?*anyopaque) callconv(.c) void {
+pub fn ps_free(p: ?*anyopaque) callconv(.c) void {
     if (p == null) {
         return;
     }

@@ -59,11 +59,11 @@ fn newDeque(elem: i64) *PsDeque {
     return d;
 }
 
-fn ps_deque_empty(elem: i64) callconv(.c) *PsDeque {
+pub fn ps_deque_empty(elem: i64) callconv(.c) *PsDeque {
     return newDeque(elem);
 }
 
-fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
+pub fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
     const d = newDeque(elem);
     if (src.elem != elem) {
         ps.ps_raise_cstr(ps.PS_VALUE, "deque element size does not match");
@@ -87,11 +87,11 @@ fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
     return d;
 }
 
-fn ps_deque_len(d: *PsDeque) callconv(.c) i64 {
+pub fn ps_deque_len(d: *PsDeque) callconv(.c) i64 {
     return d.len;
 }
 
-fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
+pub fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
     if (d.len == d.cap) {
         grow(d);
     }
@@ -99,7 +99,7 @@ fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
     d.len += 1;
 }
 
-fn ps_deque_appendleft(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
+pub fn ps_deque_appendleft(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
     if (d.len == d.cap) {
         grow(d);
     }
@@ -119,12 +119,12 @@ fn index(len: i64, i_in: i64) i64 {
     return i;
 }
 
-fn ps_deque_get(d: *PsDeque, i: i64, out: ?*anyopaque) callconv(.c) void {
+pub fn ps_deque_get(d: *PsDeque, i: i64, out: ?*anyopaque) callconv(.c) void {
     const at_i = index(d.len, i);
     _ = ps.memcpy(out, at(d, at_i), @intCast(d.elem));
 }
 
-fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
+pub fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     if (d.len == 0) {
         ps.ps_raise_code(ps.PS_INDEX);
     }
@@ -132,7 +132,7 @@ fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     _ = ps.memcpy(out, at(d, d.len), @intCast(d.elem));
 }
 
-fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
+pub fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     if (d.len == 0) {
         ps.ps_raise_code(ps.PS_INDEX);
     }
@@ -149,7 +149,7 @@ fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
 // collections.Counter. A Counter is a PsMap of int counts; a read of a
 // missing key reports 0 in the lowerer, so the runtime only counts.
 
-fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
+pub fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     var n: i64 = 0;
     if (ps.ps_map_has(m, key) != 0) {
         ps.ps_map_get(m, key, &n);
@@ -162,7 +162,7 @@ fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     ps.ps_map_put_owning(m, key, &n);
 }
 
-fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsMap {
+pub fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsMap {
     const m = ps.ps_map_new(2, 16, 8, if (len < 16) len else 16).?;
     var key: ps.PsBuf = undefined;
     key.len = 1;
@@ -179,7 +179,7 @@ fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsMap {
     return m;
 }
 
-fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
+pub fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
     const kind: i32 = if (s.elem == 8) 1 else 2;
     const m = ps.ps_map_new(kind, s.elem, 8, if (s.len < 16) s.len else 16).?;
     var cell: [16]u8 = undefined;
@@ -191,7 +191,7 @@ fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
     return m;
 }
 
-fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
+pub fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     var cell: [16]u8 = undefined;
     var i: i64 = 0;
     while (i < src.len) : (i += 1) {
@@ -211,7 +211,7 @@ fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     }
 }
 
-fn ps_counter_from_map(src: *ps.PsMap) callconv(.c) *ps.PsMap {
+pub fn ps_counter_from_map(src: *ps.PsMap) callconv(.c) *ps.PsMap {
     const m = ps.ps_map_new(src.key_kind, src.key_size, src.val_size, src.len).?;
     ps_counter_update(m, src);
     return m;
