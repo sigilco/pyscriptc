@@ -45,7 +45,7 @@ pub export fn ps_rc_atomic_sub(word: *u64) callconv(.c) u64 {
 // 64 bytes covers every target's pthread_mutex_t here (glibc 40, musl 40,
 // macOS 64); the overhang is unused padding in a static allocation.
 const PthreadMutex = extern struct {
-    data: [64]u8 align(16) = [_]u8{0} ** 64,
+    data: [64]u8 align(16) = @splat(0),
 };
 extern fn pthread_mutex_lock(m: *PthreadMutex) c_int;
 extern fn pthread_mutex_unlock(m: *PthreadMutex) c_int;
@@ -461,7 +461,7 @@ fn mapWalk(obj: ?*anyopaque) callconv(.c) void {
 
 const PS_LAYOUT_TABLE_SIZE = 64;
 var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
-    var table = [_]PsLayoutEntry{.{ .custom = null, .desc = null }} ** PS_LAYOUT_TABLE_SIZE;
+    var table: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = @splat(.{ .custom = null, .desc = null });
     table[ps.PS_LAYOUT_LIST] = .{ .custom = seqWalk, .desc = null };
     table[ps.PS_LAYOUT_DICT] = .{ .custom = mapWalk, .desc = null };
     table[ps.PS_LAYOUT_ITER] = .{ .custom = null, .desc = &ps_iter_desc };

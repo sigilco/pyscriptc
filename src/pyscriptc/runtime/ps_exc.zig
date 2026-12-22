@@ -184,7 +184,7 @@ const ps_exc_parent_head = [_]i32{
     PS_WARNING, // UnicodeWarning
     PS_WARNING, // UserWarning
 };
-const ps_exc_parent = ps_exc_parent_head ++ [_]i32{0} ** (256 - 68);
+const ps_exc_parent = ps_exc_parent_head ++ @as([256 - 68]i32, @splat(0));
 
 // Class names for the builtin codes, indexed by code. Index 0 is unused.
 const ps_exc_names_head = [_]?[*:0]const u8{
@@ -257,7 +257,7 @@ const ps_exc_names_head = [_]?[*:0]const u8{
     "UnicodeWarning",
     "UserWarning",
 };
-const ps_exc_names = ps_exc_names_head ++ [_]?[*:0]const u8{null} ** (256 - 68);
+const ps_exc_names = ps_exc_names_head ++ @as([256 - 68]?[*:0]const u8, @splat(null));
 
 fn psExcName(code: i32) [*:0]const u8 {
     if (code > 0 and code < PS_USER_BASE) {

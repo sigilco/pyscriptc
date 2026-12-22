@@ -150,8 +150,8 @@ const SA_CHUNK: usize = @as(usize, 1) << SA_CHUNK_SHIFT;
 const SA_WINDOW_CHUNKS: usize = 7168;
 const SA_MAP_CHUNKS: usize = 8192;
 
-var sa_chunks: [SA_WINDOW_CHUNKS]u16 = [_]u16{0} ** SA_WINDOW_CHUNKS;
-var sa_chunk_map: [SA_MAP_CHUNKS]u16 = [_]u16{0} ** SA_MAP_CHUNKS;
+var sa_chunks: [SA_WINDOW_CHUNKS]u16 = @splat(0);
+var sa_chunk_map: [SA_MAP_CHUNKS]u16 = @splat(0);
 var sa_map_first: usize = std_max;
 
 const std_max: usize = ~@as(usize, 0);
@@ -319,9 +319,9 @@ const PsSaState = struct {
 
 threadlocal var sa: PsSaState = .{
     .tag = SA_TAG_NONE,
-    .free = [_]?*PsSaBlock{null} ** SA_NCLASS,
-    .bump = [_]?[*]u8{null} ** SA_NCLASS,
-    .lim = [_]?[*]u8{null} ** SA_NCLASS,
+    .free = @splat(null),
+    .bump = @splat(null),
+    .lim = @splat(null),
 };
 
 // The remote-free inboxes, one per registered arena: a lock-free Treiber
@@ -330,7 +330,7 @@ const PsSaRemote = struct {
     head: ?*PsSaBlock,
 };
 
-var sa_remotes: [SA_MAX_ARENAS]PsSaRemote = [_]PsSaRemote{.{ .head = null }} ** SA_MAX_ARENAS;
+var sa_remotes: [SA_MAX_ARENAS]PsSaRemote = @splat(.{ .head = null });
 var sa_arena_count: usize = 0;
 threadlocal var sa_arena_index: usize = idx_none;
 

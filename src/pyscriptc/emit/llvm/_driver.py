@@ -12,10 +12,12 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any
 
+from pyscriptc import rtcache as rtcache
 from pyscriptc.emit.llvm._emitter import Emitter as Emitter
 from pyscriptc.emit.llvm._emitter import emit_llvm as emit_llvm
 from pyscriptc.errors import IRError
@@ -205,7 +207,6 @@ def cc_has_header(cc: str, header: str, target: str | None) -> bool:
     cached = _HEADER_PROBE_CACHE.get(key)
     if cached is not None:
         return cached
-    import tempfile
 
     ok = False
     try:
@@ -753,7 +754,7 @@ def link_binary(
         if record is not None:
             record.append([str(arg) for arg in argv])
         link_started = time.perf_counter()
-        proc = subprocess.run(argv, capture_output=True, text=True)
+        proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
         if timings is not None:
             tset(timings, "cc_link", round((time.perf_counter() - link_started) * 1000.0, 3))
     if proc is not None and proc.returncode != 0:
@@ -795,7 +796,7 @@ def _wrap_wasi_p2(core: Path, record: list[list[str]] | None) -> None:
     ]
     if record is not None:
         record.append(argv)
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if proc.returncode != 0:
         detail: str = (proc.stderr or proc.stdout).strip()
         raise IRError(f"wasm-tools failed to wrap the core module into a WASI 0.2 component: {detail}")
@@ -836,7 +837,7 @@ def _write_debug_symbols(output: Path, record: list[list[str]] | None) -> None:
     argv = ["xcrun", "dsymutil", str(output), "-o", str(bundle)]
     if record is not None:
         record.append(argv)
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if proc.returncode != 0:
         detail: str = (proc.stderr or proc.stdout).strip()
         raise IRError(f"dsymutil failed to write the debug symbols: {detail}")
@@ -871,7 +872,7 @@ def compile_unit(
     if record is not None:
         record.append(argv)
     started = time.perf_counter()
-    proc = subprocess.run(argv, capture_output=True, text=True)
+    proc = subprocess.run(argv, capture_output=True, text=True, env=rtcache.tool_env())
     if timings is not None:
         tset(timings, "cc_compile", round((time.perf_counter() - started) * 1000.0, 3))
     if proc.returncode != 0:
