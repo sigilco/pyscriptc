@@ -45,12 +45,17 @@ __attribute__((noreturn)) static void ps_name_up_fail(const char *name, int64_t 
 }
 
 typedef struct {
+    /* The rc word heads the record: the compiler's class layout prepends
+       it uniformly (slice (a) of the step-3 layout program) and the two
+       sides must agree byte-for-byte. */
+    uint64_t rc;
     PsBuf path;
 } PsPath;
 
 /* Field names avoid the st_mtime macro from <sys/stat.h>. Layout is still
 mode, size, mtime, which is what the Stat class stores. */
 typedef struct {
+    uint64_t rc;
     int64_t mode;
     int64_t size;
     double mtime;
@@ -608,6 +613,7 @@ PsSeq *ps_os_listdir(int64_t n, const char *s) {
    triple at the synthetic tuple class layout. The path is a str cell (the
    16-byte PsBuf prefix) and the two name lists are pointers. */
 typedef struct PsWalkRow {
+    uint64_t rc;
     PsBuf path;
     void *dirs;
     void *files;

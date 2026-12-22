@@ -777,9 +777,19 @@ class StmtsMixin(EmitterBase):
             len_ptr = self.tmp()
             data_ptr = self.tmp()
             self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
-            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            # The overwrite ends the field's reference to the backing it
+            # held: the walker releases the field at teardown exactly once
+            # (slice (c) of the step-3 layout program), so a rebind that
+            # skipped this release would leak the old backing for the
+            # instance's life. The load precedes the store, the release
+            # follows it.
+            old_data = self.tmp()
+            self.line(f"{old_data} = load ptr, ptr {data_ptr}")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
             self.line(f"store ptr {ptr}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_data})")
             return
         self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
 

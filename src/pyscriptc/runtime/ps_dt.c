@@ -13,6 +13,7 @@ microseconds, normalized the way CPython normalizes them.
 #include <time.h>
 
 typedef struct {
+    uint64_t rc;
     int64_t year;
     int64_t month;
     int64_t day;
@@ -25,6 +26,7 @@ typedef struct {
 #define PS_TZ_NAIVE (-10000)
 
 typedef struct {
+    uint64_t rc;
     int64_t year;
     int64_t month;
     int64_t day;
@@ -36,6 +38,7 @@ typedef struct {
 } PsDateTime;
 
 typedef struct {
+    uint64_t rc;
     int64_t hour;
     int64_t minute;
     int64_t second;
@@ -43,6 +46,7 @@ typedef struct {
 } PsTod;
 
 typedef struct {
+    uint64_t rc;
     int64_t days;
     int64_t seconds;
     int64_t microseconds;
@@ -52,6 +56,7 @@ typedef struct {
    aware arithmetic reads the datetime's own tzoff copy, so the object only
    carries the construction value. */
 typedef struct {
+    uint64_t rc;
     int64_t offset;
 } PsTimeZone;
 

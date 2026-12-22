@@ -451,13 +451,19 @@ class CallsMixin(EmitterBase):
                 self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
                 voff_ptr = self.tmp()
                 voff = self.tmp()
-                self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+                self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 2")
                 self.line(f"{voff} = ptrtoint ptr {voff_ptr} to i64")
-                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64"])
+                koff_ptr = self.tmp()
+                koff = self.tmp()
+                self.line(f"{koff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+                self.line(f"{koff} = ptrtoint ptr {koff_ptr} to i64")
+                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64"])
                 # The elem type reads through the `T` record: `tname` is the
                 # class name, and the element record the `_elem_of` walk
                 # spells is the same one `dict_to_type` returns.
-                return self._call_ret("ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}"])
+                return self._call_ret(
+                    "ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}"]
+                )
             if symbol == "ps_email_items":
                 # The element is the synthetic (str, str) tuple class; the
                 # C side packs the pair cells at the class layout, the shape
@@ -469,10 +475,16 @@ class CallsMixin(EmitterBase):
                 self.line(f"{size2} = ptrtoint ptr {size2_ptr} to i64")
                 voff2_ptr = self.tmp()
                 voff2 = self.tmp()
-                self.line(f"{voff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 1")
+                self.line(f"{voff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 2")
                 self.line(f"{voff2} = ptrtoint ptr {voff2_ptr} to i64")
-                self._abi_decl("ps_email_items", "ptr", ["ptr", "i64", "i64"])
-                return self._call_ret("ptr", "ps_email_items", [f"ptr {values[0]}", f"i64 {voff2}", f"i64 {size2}"])
+                koff2_ptr = self.tmp()
+                koff2 = self.tmp()
+                self.line(f"{koff2_ptr} = getelementptr %cls.{tname2}, ptr null, i32 0, i32 1")
+                self.line(f"{koff2} = ptrtoint ptr {koff2_ptr} to i64")
+                self._abi_decl("ps_email_items", "ptr", ["ptr", "i64", "i64", "i64"])
+                return self._call_ret(
+                    "ptr", "ps_email_items", [f"ptr {values[0]}", f"i64 {voff2}", f"i64 {size2}", f"i64 {koff2}"]
+                )
             if symbol == "ps_os_walk":
                 # The element is the synthetic (str, list[str], list[str]) tuple
                 # class; the C side builds one heap record per walk row at the
@@ -904,6 +916,7 @@ class CallsMixin(EmitterBase):
         self.line(f"{size_ptr} = getelementptr %cls.{name}, ptr null, i64 1")
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem = self._call_ret("ptr", "ps_alloc", [f"i64 {size}"])
+        self.line(f"store i64 {self._class_rc_word(name)}, ptr {mem}")
         init = f"cls.{name}.__init__"
         if init in self.functions:
             fn = self.functions[init]

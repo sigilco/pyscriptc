@@ -398,12 +398,19 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
     """The field types an `attr`/`setattr` pair may carry.
 
     Scalars and nested tuple classes load and store as plain LLVM
-    values; `str`/`bytes` fields need the `%ps.buf` narrow/widen the
-    slice does not emit here, `none` fields are placeholder bytes, and
-    the pointer containers stay out until their own slice lands.
+    values; `str`/`bytes` fields ride the narrow/widen pair both lanes
+    emit, `none` fields are placeholder bytes, and the pointer
+    containers stay out until their own slice lands.
     """
     fkind: str = tacc(typ, "kind")
     if fkind in ("int", "float", "bool"):
+        return True
+    if fkind in ("str", "bytes"):
+        # The narrow/widen pair exists in both lanes now (slice (c) of the
+        # step-3 layout program): the read widens with a retain, the store
+        # narrows with retain-new/release-old, and the teardown walker's
+        # kind-1 entry ends the field's own reference at the instance's
+        # death.
         return True
     if fkind == "class":
         return supported_type(typ)

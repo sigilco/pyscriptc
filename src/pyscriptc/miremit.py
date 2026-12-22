@@ -37,6 +37,7 @@ from typing import Any, Dict
 from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import (
     _class_fields,
+    _counted_class_fields,
     _field_name,
     _field_type,
     _fn_symbol,
@@ -397,6 +398,11 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                     seq_container = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
                     map_container = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                     if (seq_container or map_container) and operand == fn.arg1[i]:
+                        continue
+                    if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                        # The object position of an attribute op is a pure
+                        # use of the parameter, the same shape the escape
+                        # scan exempts: the record is borrowed, never moved.
                         continue
                     if op == MIR_SEQPUSH and operand == fn.arg2[i]:
                         # Value-position store: retain-at-store always
@@ -793,6 +799,11 @@ class MirEmitter:
         for i in range(len(fn.ops)):
             if fn.ops[i] == MIR_NEWSEQ and fn.dsts[i] >= 0:
                 cons_vids.add(fn.dsts[i])
+            if fn.ops[i] in (MIR_NEWOBJ, MIR_INITCALL) and fn.dsts[i] >= 0:
+                # Class constructions are the same ownership shape: the
+                # fresh record carries count 1 from the construction
+                # store, and the evaluator's reference is exactly one.
+                cons_vids.add(fn.dsts[i])
             if fn.ops[i] == MIR_CALL and fn.dsts[i] >= 0:
                 callee = fn.callees.get(fn.arg1[i], "")
                 if callee in (
@@ -1067,14 +1078,21 @@ class MirEmitter:
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        # Scalar-only class returns join the contract in slice (b) of the
+        # step-3 layout program: the callee increfs exactly as it does for
+        # the container shells, so the caller receives one owned reference.
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _fn_returns_shell(self, fn: MirFunction) -> bool:
         ir_fn = self._ir_fn_or_none(fn.name)
         if ir_fn is None:
             return False
         ret: Dict[str, Any] = tacc(ir_fn, "returnType")
-        return tacc(ret, "kind") in ("list", "dict")
+        if tacc(ret, "kind") in ("list", "dict"):
+            return True
+        return tacc(ret, "kind") == "class" and self._scalar_only_class(tacc(ret, "name"))
 
     def _slot_vids(self) -> list[int]:
         """The name-slot value ids, in locals order (the alloca order)."""
@@ -1105,12 +1123,28 @@ class MirEmitter:
             return "ps_map_release_objects", "ps_map_release_objects_rebind"
         if flavor == "iter_objects":
             return "ps_iter_release_objects", "ps_iter_release_objects_rebind"
+        if flavor == "class_objects":
+            return "ps_obj_release", "ps_obj_release_rebind"
         return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
 
     def _teardown_flavor(self, typ: Any) -> str:
         flavor = self._seq_release_flavor(typ)
         if flavor:
             return flavor
+        if tacc(typ, "kind") == "class" and self._scalar_only_class(tacc(typ, "name")):
+            # Scalar-only class instances (slice (b) of the step-3 layout
+            # program): every field is int/float/bool, so no member memory
+            # is owed and the release is the bare countdown plus free the
+            # runtime's user-layout fallback performs. The counting is the
+            # shells' own discipline unchanged - construction provenance,
+            # retain at the store, reads borrowed - sound here because no
+            # container or object-field path admits class values yet:
+            # `_shell_val_container`/`_shell_elem_container` exclude the
+            # class kind and a class-typed field disqualifies the owner
+            # from this admission, so the instance only ever lives in
+            # slots. json model instances stay out regardless: the json
+            # surface keeps the whole function out of the mir lane.
+            return "class_objects"
         if tacc(typ, "kind") == "iter":
             # The iterator shell: ps_iter_release_objects ends the retain
             # the constructor took on the source sequence and frees the
@@ -1466,6 +1500,17 @@ class MirEmitter:
                 seq_container_op = op == MIR_SEQLEN or op == MIR_SEQGET or op == MIR_SEQSET or op == MIR_SEQPUSH
                 map_container_op = op == MIR_MAP_GET or op == MIR_MAP_PUT or op == MIR_MAP_LEN or op == MIR_MAP_HAS
                 if (seq_container_op or map_container_op) and operand == fn.arg1[i]:
+                    continue
+                if (op == MIR_GETATTR or op == MIR_SETATTR) and operand == fn.arg1[i]:
+                    # The object position of an attribute op is a pure use:
+                    # the read borrows the record and the write borrows it
+                    # too - neither moves the instance's ownership anywhere.
+                    # The stored value (arg3 of setattr) is NOT exempted:
+                    # attribute stores are not proven retaining, so a shell
+                    # or instance written into a field still escapes. Methods
+                    # stay escaping in slice (b): they emit direct-lane,
+                    # where no ownership counting exists to audit, so a
+                    # stashed self would dangle past the scope-exit free.
                     continue
                 if op == MIR_RET:
                     # The return handoff is an ownership transfer, not an
@@ -3293,6 +3338,45 @@ class MirEmitter:
                 return cls
         raise IRError(f"the MIR lane has no class record for {name}")
 
+    def _scalar_only_class(self, name: Any) -> bool:
+        """Whether every field of the named class is a scalar the
+        counting discipline never walks: int, float or bool. Cached per
+        module - the class table is frozen at emission time.
+        """
+        if not isinstance(name, str) or not name:
+            return False
+        cache = getattr(self, "_scalar_class_cache", None)
+        if cache is None:
+            cache = {}
+            self._scalar_class_cache = cache
+        if name in cache:
+            return cache[name]
+        answer = False
+        for cls in _items(self.module, "classes"):
+            if _opt_str(cls, "name") != name:
+                continue
+            answer = _counted_class_fields(cls) is not None
+            break
+        cache[name] = answer
+        return answer
+
+    def _mir_class_rc_word(self, name: str) -> int:
+        """The ps_rc_new word of one class: count 1 and the layout id the
+        declaration order assigns from PS_LAYOUT_USER_BASE (16) - the same
+        numbering the direct lane's `_class_rc_word` uses, since both walk
+        the same module class table. Nothing reads the word back yet."""
+        if not hasattr(self, "_mir_layout_ids"):
+            ids: Dict[str, int] = {}
+            next_id = 16
+            for cls in _items(self.module, "classes"):
+                cls_name = _opt_str(cls, "name")
+                if cls_name and cls_name not in ids:
+                    ids[cls_name] = next_id if next_id < 64 else 0
+                    next_id += 1
+            self._mir_layout_ids = ids
+        layout = self._mir_layout_ids.get(name, 0)
+        return 1 | (layout << 32)
+
     def _mir_field(self, cls_name: str, field_name: str) -> tuple[Dict[str, Any], int]:
         """One class field record and its struct index, the direct
         `_field`'s enumerate order."""
@@ -3344,6 +3428,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         reg: str = self.tmp_reg()
         self.line(f"{reg} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {reg}")
         tset(self.reg, dst, reg)
 
     def _emit_initcall(self, fn: MirFunction, i: int, dst: int, a1: int) -> None:
@@ -3373,6 +3458,7 @@ class MirEmitter:
         self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
         mem: str = self.tmp_reg()
         self.line(f"{mem} = call ptr @ps_alloc(i64 {size})")
+        self.line(f"store i64 {self._mir_class_rc_word(name)}, ptr {mem}")
         if init is not None:
             params: list[Dict[str, Any]] = tacc(init, "params")
             parts: list[str] = []
@@ -3401,8 +3487,28 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
-        owns = tacc(field_type, "kind") == "str"
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        owns = tacc(field_type, "kind") in ("str", "bytes")
+        owns_obj = tacc(field_type, "kind") in ("list", "dict", "class")
+        old_data = ""
+        if owns_obj:
+            # The object-field twin of the str backing store: the field
+            # keeps the object past the statement, so the store retains
+            # like every owning container store, and the overwrite ends
+            # the field's reference to the object it held - released after
+            # the store so the object stays counted across the swap no
+            # matter how the two alias. The value itself is inside the
+            # mir lane's counting discipline already, so nothing here
+            # consumes it: retain-at-store always fires and the lane's
+            # own bookkeeping carries the consume half.
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {value})")
+            old_obj = self.tmp_reg()
+            self.line(f"{old_obj} = load ptr, ptr {slot}")
+            self.line(f"store ptr {value}, ptr {slot}")
+            self._abi_decl("ps_obj_release", "void", ["ptr"])
+            self.line(f"call void @ps_obj_release(ptr {old_obj})")
+            return
         if owns:
             # The object keeps the field past the statement: the store
             # retains like every owning container store (stage 2 of #2337).
@@ -3410,9 +3516,33 @@ class MirEmitter:
             self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
-        self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
+            # The overwrite ends the field's reference to the backing it
+            # held: the walker releases the field at teardown exactly
+            # once, so a rebind that skipped this release would leak the
+            # old backing for the instance's life (slice (c) of the
+            # step-3 layout program). The load precedes the store, the
+            # release follows it - the backing stays counted across the
+            # swap no matter how the two alias.
+            old_ptr = self.tmp_reg()
+            old_data = self.tmp_reg()
+            self.line(f"{old_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"{old_data} = load ptr, ptr {old_ptr}")
         if owns:
+            length = self.tmp_reg()
+            ptr = self.tmp_reg()
+            self.line(f"{length} = extractvalue %ps.str {value}, 0")
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            len_ptr = self.tmp_reg()
+            self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"store ptr {ptr}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_data})")
             self._release_str_value(value)
+        else:
+            self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
 
     def _emit_getattr(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
         """A field load: the direct `emit_attr`'s field gep and `_load`,
@@ -3422,15 +3552,57 @@ class MirEmitter:
         field, index = self._mir_field(cls_name, field_name)
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
-        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index}")
-        reg: str = self.tmp_reg()
-        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
-        if tacc(field_type, "kind") == "str":
-            # The read owns a reference, the same rule as the cell reads.
+        self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
+        fkind: str = tacc(field_type, "kind")
+        if fkind in ("str", "bytes"):
+            # The cell stores only the 16-byte %ps.buf prefix: the widen
+            # reloads len and data, refills count and flags from the bytes
+            # (`ps_str_counts`, the direct `_widen_cell`'s own recipe), and
+            # retains - the read owns a reference, the same rule as the
+            # cell reads.
+            length = self.tmp_reg()
+            self.line(f"{length} = load i64, ptr {slot}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
             ptr = self.tmp_reg()
-            self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+            self.line(f"{ptr} = load ptr, ptr {data_ptr}")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            first = self.tmp_reg()
+            second = self.tmp_reg()
+            third = self.tmp_reg()
+            self.line(f"{first} = insertvalue %ps.str poison, i64 {length}, 0")
+            self.line(f"{second} = insertvalue %ps.str {first}, ptr {ptr}, 1")
+            self.line(f"{third} = insertvalue %ps.str {second}, i64 0, 2")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = insertvalue %ps.str {third}, i32 0, 3")
+            if fkind == "str":
+                slot_ptr = self._mir_alloca("%ps.str")
+                count_ptr = self.tmp_reg()
+                flags_ptr = self.tmp_reg()
+                self.line(f"store %ps.str {reg}, ptr {slot_ptr}")
+                self.line(f"{count_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 2")
+                self.line(f"{flags_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 3")
+                self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
+                reg = self.tmp_reg()
+                self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
+            tset(self.reg, dst, reg)
+            return
+        if fkind in ("list", "dict", "class"):
+            # The object-field read owns a reference, the same rule as
+            # the cell reads and the str backing reads: the register the
+            # lane fills outlives the statement, and a rebind of the
+            # field before the consume would otherwise drop the object
+            # under the reader.
+            reg: str = self.tmp_reg()
+            self.line(f"{reg} = load ptr, ptr {slot}")
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {reg})")
+            tset(self.reg, dst, reg)
+            return
+        reg: str = self.tmp_reg()
+        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
         tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:

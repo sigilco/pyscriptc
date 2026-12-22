@@ -537,6 +537,8 @@ int64_t ps_seq_len(PsSeq *s);
 void ps_seq_cell_retain(PsSeq *s, void *cell);
 PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind);
 void ps_obj_release(void *obj);
+void ps_obj_release_rebind(void *obj, void *next);
+void ps_layout_register(int32_t layout, int32_t count, const int64_t *offsets, const int32_t *kinds);
 void ps_seq_release_objects(PsSeq *s);
 void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
 void ps_obj_retain(void *obj);
@@ -863,7 +865,7 @@ void ps_map_clear(PsMap *m);
 void ps_map_update(PsMap *dst, PsMap *src);
 void ps_dict_first_key(PsMap *m, void *out);
 PsSeq *ps_dict_values(PsMap *m);
-PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz);
+PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz, int64_t koff);
 PsSeq *ps_str_split_m(
     int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode, int64_t maxsplit, int64_t right
 );

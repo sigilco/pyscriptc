@@ -491,7 +491,10 @@ fn walkRecord(obj: ?*anyopaque, desc: *const PsLayoutDesc) void {
         const f = desc.fields.?[i];
         const slot = base + @as(usize, f.offset);
         if (f.kind == 1) {
-            const word: *?[*]u8 = @ptrCast(@alignCast(@as(*anyopaque, @ptrFromInt(slot))));
+            // A str/bytes backing field: the slot is the field base - the
+            // inline buf whose data word is the second member, eight bytes
+            // in.
+            const word: *?[*]u8 = @ptrCast(@alignCast(@as(*anyopaque, @ptrFromInt(slot + 8))));
             const data = word.*;
             word.* = null;
             ps.ps_rt_str_release(data);
@@ -502,6 +505,39 @@ fn walkRecord(obj: ?*anyopaque, desc: *const PsLayoutDesc) void {
             ps_obj_release(member);
         }
     }
+}
+
+// User-layout registration (slice (c) of the step-3 layout program): the
+// compiler emits one call per counted class at module init, carrying the
+// object's field offsets and kinds as parallel arrays it computed from
+// the LLVM struct layout itself. The descriptor lands in the static
+// table before any instance exists - registration is module-init
+// single-threaded by construction, so the table needs no synchronization.
+// kind 1 slots point at the backing field's base (the inline buf -
+// the walker reads the data word eight bytes in); kind 2 slots point at
+// the object pointer field itself.
+pub fn ps_layout_register(layout: i32, count: i32, offsets: ?[*]const i64, kinds: ?[*]const i32) callconv(.c) void {
+    if (layout < ps.PS_LAYOUT_USER_BASE or layout >= PS_LAYOUT_TABLE_SIZE or count < 0) {
+        return;
+    }
+    var fields: ?[*]PsFieldDesc = null;
+    if (count > 0) {
+        const n: usize = @intCast(count);
+        const fmem: [*]PsFieldDesc = @ptrCast(@alignCast(ps.ps_alloc(@intCast(@sizeOf(PsFieldDesc) * n)).?));
+        var i: usize = 0;
+        while (i < n) : (i += 1) {
+            fmem[i] = .{
+                .offset = @intCast(offsets.?[i]),
+                .kind = @intCast(kinds.?[i]),
+                .pad = 0,
+            };
+        }
+        fields = fmem;
+    }
+    const desc: *PsLayoutDesc = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(PsLayoutDesc)).?));
+    desc.field_count = @intCast(count);
+    desc.fields = fields;
+    ps_layouts[@intCast(layout)].desc = desc;
 }
 
 // The generic object release: one table dispatch on the rc word's
@@ -542,6 +578,35 @@ fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
         ps_disown(obj);
         ps.ps_free(obj);
         return;
+    }
+    if (layout >= ps.PS_LAYOUT_USER_BASE) {
+        // The scalar-class fallback (slice (b) of the step-3 layout
+        // program): a user layout with no registered row is a record
+        // whose fields carry no counted memory, so the release is the
+        // bare countdown and free. A class with str or object fields
+        // must register its descriptor row before its instances join
+        // the counting discipline - the walk the row carries is what
+        // ends the member references the field stores retain. Until
+        // then the unrowed release is exact for scalar classes and
+        // leak-safe for everything else, never corrupt: members are
+        // owned by the slots and containers the counting discipline
+        // already covers, so nothing is owed here.
+        if (!releaseCountdown(@ptrCast(@alignCast(obj)), "object")) {
+            return;
+        }
+        ps_disown(obj);
+        ps.ps_free(obj);
+        return;
+    }
+}
+
+// The rebind twin of the generic object release: the identity guard the
+// shell release pairs carry, so re-storing an unchanged object neither
+// releases nor retains - the two guards are what keep a rebind balanced
+// when old and new alias.
+fn ps_obj_release_rebind(obj: ?*anyopaque, next: ?*anyopaque) callconv(.c) void {
+    if (obj != next) {
+        ps_obj_release(obj);
     }
 }
 
@@ -627,6 +692,8 @@ comptime {
     @export(&ps_seq_release_objects, .{ .name = "ps_seq_release_objects", .visibility = .hidden });
     @export(&ps_seq_release_objects_rebind, .{ .name = "ps_seq_release_objects_rebind", .visibility = .hidden });
     @export(&ps_obj_release, .{ .name = "ps_obj_release", .visibility = .hidden });
+    @export(&ps_obj_release_rebind, .{ .name = "ps_obj_release_rebind", .visibility = .hidden });
+    @export(&ps_layout_register, .{ .name = "ps_layout_register", .visibility = .hidden });
     @export(&ps_iter_new, .{ .name = "ps_iter_new", .visibility = .hidden });
     @export(&ps_iter_seq, .{ .name = "ps_iter_seq", .visibility = .hidden });
     @export(&ps_iter_idx, .{ .name = "ps_iter_idx", .visibility = .hidden });

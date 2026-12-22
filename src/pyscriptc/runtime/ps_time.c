@@ -14,6 +14,7 @@ tm_yday is 1-366. C's tm_* is converted at the boundary.
 #include <time.h>
 
 typedef struct {
+    uint64_t rc;
     int64_t year;
     int64_t month;
     int64_t day;
@@ -22,6 +23,7 @@ typedef struct {
 #define PS_TZ_NAIVE (-10000)
 
 typedef struct {
+    uint64_t rc;
     int64_t year;
     int64_t month;
     int64_t day;
@@ -33,6 +35,7 @@ typedef struct {
 } PsDateTime;
 
 typedef struct {
+    uint64_t rc;
     int64_t tm_year;
     int64_t tm_mon;
     int64_t tm_mday;
