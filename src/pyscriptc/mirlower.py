@@ -422,6 +422,15 @@ def _supported_field_type(typ: Dict[str, Any]) -> bool:
         return True
     if fkind == "class":
         return supported_type(typ)
+    if fkind in ("list", "dict"):
+        # The object-field read/write pair exists in the mir emission
+        # (slice (c) second half): the read retains - it owns a
+        # reference, the same rule the str backing reads follow - and
+        # the store retains the new and releases the old. The lane's
+        # consume machinery carries the reader's reference exactly like
+        # a construction's, so the admission is the element discipline
+        # of the container type itself.
+        return supported_type(typ)
     return False
 
 
