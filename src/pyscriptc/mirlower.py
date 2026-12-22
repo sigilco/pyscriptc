@@ -655,6 +655,15 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
                     and supported_expr(seq_arg)
                     and supported_expr(elem_arg)
                 )
+        if cmodule == "builtins" and mname == "dict" and len(args) == 1 and _expr_symbol(expr) == "ps_copy_map":
+            # dict(d) copies the map: keys and values arrive retained per
+            # the kind tags inside the runtime composite (shell values
+            # included since the obj-put fix), so the result is an owning
+            # construction of exactly the input's type.
+            copy_arg: Dict[str, Any] = args[0]
+            copy_atype: Dict[str, Any] = tacc(copy_arg, "type")
+            if _type_kind(copy_atype) == "dict" and supported_type(copy_atype) and supported_expr(copy_arg):
+                return True
         if cmodule == "builtins" and mname in ("dict.keys", "dict.values") and len(args) == 1:
             arg: Dict[str, Any] = args[0]
             atype: Dict[str, Any] = tacc(arg, "type")
@@ -1281,7 +1290,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
-    if cmodule == "builtins" and mname in ("dict.keys", "dict.values"):
+    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop", "list.clear"):
         return symbol
