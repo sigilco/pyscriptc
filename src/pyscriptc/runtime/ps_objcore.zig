@@ -408,9 +408,89 @@ pub export fn ps_seq_release_objects_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) cal
 
 pub extern fn ps_map_release_objects(m: ?*ps.PsMap) void;
 
-// The generic object release: dispatch on the rc word's layout id.
-// Layouts without a teardown row yet leak rather than misrelease - the
-// safe direction until their increment lands.
+// The layout descriptor table (step 2 of the layout-descriptor spike,
+// ported from the C dispatch): one entry per layout id, either a custom
+// walker for the variable-length families (seq and map cell arrays are
+// not a fixed field layout) or a field descriptor the universal record
+// walker interprets. The table is the single dispatch point
+// ps_obj_release consults, so a family joins the teardown discipline by
+// registration alone - compiler-emitted user class descriptors plug into
+// the same row shape.
+const PsFieldDesc = extern struct {
+    offset: u16,
+    kind: u8, // 0 scalar, 1 str backing, 2 object pointer, 3 borrowed
+    pad: u8,
+};
+
+const PsLayoutDesc = extern struct {
+    field_count: u8,
+    fields: ?[*]const PsFieldDesc,
+};
+
+const PsWalker = *const fn (?*anyopaque) callconv(.c) void;
+
+const PsLayoutEntry = extern struct {
+    custom: ?PsWalker,
+    desc: ?*const PsLayoutDesc,
+};
+
+// The iterator shell (the layout spike's retype): the iter state
+// {seq, idx} as a first-class runtime object instead of a
+// compiler-synthetic class instance. The shell retains the sequence it
+// walks, so an iterator keeps its source alive exactly like CPython's
+// iterator objects do; the cursor is plain scalar state.
+pub const PsIter = extern struct {
+    rc: u64,
+    seq: ?*anyopaque,
+    idx: i64,
+};
+
+const ps_iter_fields = [_]PsFieldDesc{
+    .{ .offset = @intCast(@offsetOf(PsIter, "seq")), .kind = 2, .pad = 0 },
+    .{ .offset = @intCast(@offsetOf(PsIter, "idx")), .kind = 0, .pad = 0 },
+};
+const ps_iter_desc = PsLayoutDesc{ .field_count = 2, .fields = &ps_iter_fields };
+
+fn seqWalk(obj: ?*anyopaque) callconv(.c) void {
+    ps_seq_release_objects(@ptrCast(@alignCast(obj)));
+}
+
+fn mapWalk(obj: ?*anyopaque) callconv(.c) void {
+    ps_map_release_objects(@ptrCast(@alignCast(obj)));
+}
+
+const PS_LAYOUT_TABLE_SIZE = 64;
+var ps_layouts: [PS_LAYOUT_TABLE_SIZE]PsLayoutEntry = blk: {
+    var table = [_]PsLayoutEntry{.{ .custom = null, .desc = null }} ** PS_LAYOUT_TABLE_SIZE;
+    table[ps.PS_LAYOUT_LIST] = .{ .custom = seqWalk, .desc = null };
+    table[ps.PS_LAYOUT_DICT] = .{ .custom = mapWalk, .desc = null };
+    table[ps.PS_LAYOUT_ITER] = .{ .custom = null, .desc = &ps_iter_desc };
+    break :blk table;
+};
+
+fn walkRecord(obj: ?*anyopaque, desc: *const PsLayoutDesc) void {
+    const base: usize = @intFromPtr(obj);
+    var i: u8 = 0;
+    while (i < desc.field_count) : (i += 1) {
+        const f = desc.fields.?[i];
+        const slot = base + @as(usize, f.offset);
+        if (f.kind == 1) {
+            const word: *?[*]u8 = @ptrCast(@alignCast(@as(*anyopaque, @ptrFromInt(slot))));
+            const data = word.*;
+            word.* = null;
+            ps.ps_rt_str_release(data);
+        } else if (f.kind == 2) {
+            const word: *?*anyopaque = @ptrCast(@alignCast(@as(*anyopaque, @ptrFromInt(slot))));
+            const member = word.*;
+            word.* = null;
+            ps_obj_release(member);
+        }
+    }
+}
+
+// The generic object release: one table dispatch on the rc word's
+// layout id. Layouts without a registered row leak rather than
+// misrelease - the safe direction until their increment lands.
 pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
@@ -419,14 +499,78 @@ pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     if (ps.rcIsImmortal(word)) {
         return;
     }
+    // Object members are shells - their rc word is the first member, so
+    // the dispatch reads it at the object pointer. str/bytes backing is
+    // never a direct object member (the backing's rc word leads the
+    // bytes at data - 8 instead); buf cells release through the cell
+    // walk, not here.
     const layout = (word >> 32) & 0x3FFFFFFF;
-    if (layout == ps.PS_LAYOUT_LIST) {
-        ps_seq_release_objects(@ptrCast(@alignCast(obj)));
+    if (layout >= PS_LAYOUT_TABLE_SIZE) {
         return;
     }
-    if (layout == ps.PS_LAYOUT_DICT) {
-        ps_map_release_objects(@ptrCast(@alignCast(obj)));
+    const entry = &ps_layouts[layout];
+    if (entry.custom) |walker| {
+        walker(obj);
         return;
+    }
+    if (entry.desc) |desc| {
+        // A record family: the rc word is the first member, so the
+        // countdown acts on the object pointer itself.
+        if (!releaseCountdown(@ptrCast(@alignCast(obj)), "object")) {
+            return;
+        }
+        walkRecord(obj, desc);
+        ps_disown(obj);
+        ps.ps_free(obj);
+        return;
+    }
+}
+
+pub export fn ps_iter_new(seq: ?*anyopaque) callconv(.c) ?*PsIter {
+    const it: *PsIter = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(PsIter)).?));
+    it.rc = ps.rcNew(ps.PS_LAYOUT_ITER);
+    it.seq = seq;
+    it.idx = 0;
+    if (seq != null) {
+        ps_obj_retain(seq);
+    }
+    return it;
+}
+
+pub export fn ps_iter_seq(it: *PsIter) callconv(.c) ?*anyopaque {
+    return it.seq;
+}
+
+pub export fn ps_iter_idx(it: *PsIter) callconv(.c) i64 {
+    return it.idx;
+}
+
+pub export fn ps_iter_set_idx(it: *PsIter, idx: i64) callconv(.c) void {
+    it.idx = idx;
+}
+
+pub export fn ps_iter_release_objects(it: ?*PsIter) callconv(.c) void {
+    // The iterator rides the descriptor table: the release is the
+    // universal countdown plus the field walk of ps_iter_desc.
+    ps_obj_release(it);
+}
+
+pub export fn ps_iter_release_objects_rebind(it: ?*PsIter, next: ?*PsIter) callconv(.c) void {
+    if (it != next) {
+        ps_iter_release_objects(it);
+    }
+}
+
+// The identity-guarded retain for the rebind store: re-storing the same
+// object into the slot it already occupies is a semantic no-op - the slot
+// owns exactly that reference already, so neither the retain nor the
+// release may fire. The release half of the pair guards internally (the
+// rebind variants); this helper gives the retain half the same guard, so
+// a loop re-executing the same store op on an unchanged object stays
+// balanced instead of leaking one reference per iteration.
+pub export fn ps_shell_retain_if_neq(old: ?*anyopaque, value: ?*anyopaque) callconv(.c) void {
+    if (old != value) {
+        ps_obj_retain(value);
     }
 }
 

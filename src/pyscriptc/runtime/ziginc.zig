@@ -89,6 +89,8 @@ pub const PS_KEY: i32 = 20;
 
 pub const PS_LAYOUT_LIST: u32 = 4;
 pub const PS_LAYOUT_DICT: u32 = 5;
+pub const PS_LAYOUT_ITER: u32 = 10;
+pub const PS_LAYOUT_USER_BASE: u32 = 16;
 
 pub const RC_COUNT_MASK: u64 = 0xFFFFFFFF;
 pub const RC_PROGRAM: u64 = @as(u64, 1) << 63;
