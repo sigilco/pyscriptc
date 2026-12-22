@@ -356,10 +356,18 @@ class StmtMixin(StmtAMixin, StmtBMixin):
                         value = self._expr(stmt.value, ftype)
                         self._expect(stmt, tacc(value, "type"), ftype, target)
                         return [_assign(target, value, span)]
-                if isinstance(stmt.value, ast.Call):
+                if isinstance(stmt.value, ast.Call) and not (
+                    isinstance(stmt.value.func, ast.Name)
+                    and not stmt.value.args
+                    and not stmt.value.keywords
+                    and stmt.value.func.id in {"list", "dict", "set"}
+                ):
                     # `p = functools.partial(f, 1)` / `p = dec()`: a call
                     # whose result is a callable binds like a Callable
-                    # annotation.
+                    # annotation. A nullary container constructor is never
+                    # one of those shapes: it is the empty display spelled
+                    # as a call, and the accumulated-type pass below types
+                    # it from the body's writes.
                     # The shape test is speculative: when no shape matches,
                     # the inference peek below lowers the same call again.
                     # A value with a side effect (a comprehension that

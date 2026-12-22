@@ -195,6 +195,13 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             copied_t = tacc(copied_src, "type")
             if _type_kind(copied_t) == "dict":
                 return self._abi_call("builtins", "dict", [copied_src], copied_t, "ps_copy_map", span)
+        if name == "dict" and not node.args and not node.keywords:
+            # dict(): the empty display spelled as a call. The type comes
+            # from the expect channel only - the accumulated-type pass or
+            # an annotation - since the constructor itself says nothing.
+            if expect is None or _type_kind(expect) != "dict":
+                self.fail(node, "PS1001", "an empty dict() needs the type its writes or annotation prove")
+            return _dict_node([], expect, span)
         if name == "dict" and not node.args and node.keywords and all(kw.arg is not None for kw in node.keywords):
             # dict(k=v, ...): the keyword constructor is exactly the dict
             # display {"k": v} - string keys in written order, one entry per
@@ -2402,6 +2409,12 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
 
     def _list_call(self, node: ast.Call, span: dict[str, Any], expect: dict[str, Any] | None) -> dict[str, Any]:
         self._reject_keywords(node)
+        if not node.args:
+            # list(): the empty display spelled as a call, typed through
+            # the expect channel exactly like the set() nullary form.
+            if expect is None or _type_kind(expect) != "list" or tget(expect, "set"):
+                self.fail(node, "PS1001", "an empty list() needs the type its writes or annotation prove")
+            return _list_node([], expect, span)
         if len(node.args) != 1:
             self.fail(node, "PS2003", "list expects 1 argument(s)")
         source = self._expr(node.args[0])
