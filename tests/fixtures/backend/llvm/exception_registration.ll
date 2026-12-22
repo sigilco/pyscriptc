@@ -1,7 +1,7 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-%cls.MyError = type { i8 }
+%cls.MyError = type { i64 }
 @ps.str.0 = private unnamed_addr constant [16 x i8] c"\FF\FF\FF\FF\01\00\00\80MyError\00", align 8
 
 declare i32 @ps_try_call(ptr, ptr, ptr)

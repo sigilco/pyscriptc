@@ -51,7 +51,7 @@ int32_t ps_aproc_pending(void) { return 0; }
 #include "ps_poller.h"
 
 /* Offsets into every coroutine frame (coro.py guarantees this layout). */
-#define PS_TASK_OFF 8
+#define PS_TASK_OFF 16
 
 /* --- runtime invariant assertions -----------------------------------------
 
@@ -133,7 +133,7 @@ static void ps_rt_complete_means_terminal(void *frame, int32_t status) {
     if (!ps_rt_on() || status != 1) {
         return;
     }
-    int64_t state = *(int64_t *)frame;
+    int64_t state = *(int64_t *)((char *)frame + 8);
     if (state != -1) {
         ps_rt_violate("a poll reported COMPLETE but the frame's state is not terminal "
                       "(completion without the terminal write — the #1737 zombie class)", frame);
@@ -1405,7 +1405,7 @@ void ps_task_result(void *task, int64_t size, void *out) {
         return;
     }
     PsTask *t = (PsTask *)task;
-    memcpy(out, (char *)t->frame + 16, (size_t)size);
+    memcpy(out, (char *)t->frame + 24, (size_t)size);
 }
 
 /* --- gather (issue #1812) ------------------------------------------------- */

@@ -1,7 +1,7 @@
 %ps.str = type { i64, ptr, i64, i32 }
 %ps.buf = type { i64, ptr }
 
-%cls.tuple_2_int_int = type { i64, i64 }
+%cls.tuple_2_int_int = type { i64, i64, i64 }
 
 declare ptr @ps_alloc(i64)
 declare ptr @ps_seq_new(i64, i64)
@@ -20,16 +20,18 @@ entry:
   %t3 = getelementptr %cls.tuple_2_int_int, ptr null, i64 1
   %t4 = ptrtoint ptr %t3 to i64
   %t5 = call ptr @ps_alloc(i64 %t4)
-  %t6 = getelementptr %cls.tuple_2_int_int, ptr %t5, i32 0, i32 0
+  store i64 68719476737, ptr %t5
+  %t6 = getelementptr %cls.tuple_2_int_int, ptr %t5, i32 0, i32 1
   store i64 1, ptr %t6
-  %t7 = getelementptr %cls.tuple_2_int_int, ptr %t5, i32 0, i32 1
+  %t7 = getelementptr %cls.tuple_2_int_int, ptr %t5, i32 0, i32 2
   store i64 2, ptr %t7
   %t8 = getelementptr %cls.tuple_2_int_int, ptr null, i64 1
   %t9 = ptrtoint ptr %t8 to i64
   %t10 = call ptr @ps_alloc(i64 %t9)
-  %t11 = getelementptr %cls.tuple_2_int_int, ptr %t10, i32 0, i32 0
+  store i64 68719476737, ptr %t10
+  %t11 = getelementptr %cls.tuple_2_int_int, ptr %t10, i32 0, i32 1
   store i64 3, ptr %t11
-  %t12 = getelementptr %cls.tuple_2_int_int, ptr %t10, i32 0, i32 1
+  %t12 = getelementptr %cls.tuple_2_int_int, ptr %t10, i32 0, i32 2
   store i64 4, ptr %t12
   %t13 = call ptr @ps_seq_new(i64 8, i64 2)
   %t14 = alloca ptr
