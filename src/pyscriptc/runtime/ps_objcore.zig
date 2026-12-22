@@ -33,7 +33,7 @@ const rc_plain = builtin.cpu.arch.isWasm();
 extern fn __atomic_fetch_add_8(ptr: *u64, val: u64, model: c_int) u64;
 extern fn __atomic_fetch_sub_8(ptr: *u64, val: u64, model: c_int) u64;
 
-pub export fn ps_rc_atomic_add(word: *u64) callconv(.c) void {
+fn ps_rc_atomic_add(word: *u64) callconv(.c) void {
     if (rc_atomics_native) {
         _ = @atomicRmw(u64, word, .Add, 1, .seq_cst);
     } else if (comptime rc_plain) {
@@ -44,7 +44,7 @@ pub export fn ps_rc_atomic_add(word: *u64) callconv(.c) void {
 }
 
 // Returns the count after the decrement.
-pub export fn ps_rc_atomic_sub(word: *u64) callconv(.c) u64 {
+fn ps_rc_atomic_sub(word: *u64) callconv(.c) u64 {
     if (rc_atomics_native) {
         const old = @atomicRmw(u64, word, .Sub, 1, .seq_cst);
         return old -% 1;
@@ -76,7 +76,7 @@ var arena_lock: PthreadMutex = .{};
 threadlocal var arena_cur: ?[*]u8 = null;
 threadlocal var arena_left: i64 = 0;
 
-pub export fn ps_arena(n_in: i64) callconv(.c) ?*anyopaque {
+fn ps_arena(n_in: i64) callconv(.c) ?*anyopaque {
     var n = n_in;
     if (n < 1) {
         n = 1;
@@ -166,7 +166,7 @@ fn ownedGrow() void {
 
 // The anchoring entry the runtime modules that allocate their own heap
 // objects call. Nothing is freed; the anchor keeps LSan silent.
-pub export fn ps_own(obj: ?*anyopaque) callconv(.c) void {
+fn ps_own(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
     }
@@ -186,7 +186,7 @@ pub export fn ps_own(obj: ?*anyopaque) callconv(.c) void {
     }
 }
 
-pub export fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
+fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
     }
@@ -203,7 +203,7 @@ pub export fn ps_disown(obj: ?*anyopaque) callconv(.c) void {
     }
 }
 
-pub export fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq {
+fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.PsSeq {
     if (elem <= 0 or n < 0) {
         ps.ps_raise_code(ps.PS_OVERFLOW);
     }
@@ -233,20 +233,20 @@ pub export fn ps_seq_new_k(elem: i64, n: i64, cell_kind: i32) callconv(.c) ?*ps.
     return s;
 }
 
-pub export fn ps_seq_new(elem: i64, n: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_seq_new(elem: i64, n: i64) callconv(.c) ?*ps.PsSeq {
     // The untagged legacy entry: scalar cells are the safe default, since
     // a missing tag leaks members rather than releasing memory it
     // misreads.
     return ps_seq_new_k(elem, n, 0);
 }
 
-pub export fn ps_seq_len(s: *ps.PsSeq) callconv(.c) i64 {
+fn ps_seq_len(s: *ps.PsSeq) callconv(.c) i64 {
     return s.len;
 }
 
 // Retain the backing of one str/bytes cell copied into a second owning
 // container.
-pub export fn ps_seq_cell_retain(s: *ps.PsSeq, cell: ?*anyopaque) callconv(.c) void {
+fn ps_seq_cell_retain(s: *ps.PsSeq, cell: ?*anyopaque) callconv(.c) void {
     if (s.elem == @sizeOf(ps.PsBuf)) {
         const buf: *ps.PsBuf = @ptrCast(@alignCast(cell));
         ps.ps_rt_str_retain(buf.data);
@@ -261,7 +261,7 @@ pub export fn ps_seq_cell_retain(s: *ps.PsSeq, cell: ?*anyopaque) callconv(.c) v
 // The generic object retain: half of the container-store rule - a
 // container increfs what it stores. The increment needs no layout
 // dispatch: every heap object's rc word is the first member.
-pub export fn ps_obj_retain(obj: ?*anyopaque) callconv(.c) void {
+fn ps_obj_retain(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
     }
@@ -276,7 +276,7 @@ pub export fn ps_obj_retain(obj: ?*anyopaque) callconv(.c) void {
     word.* += 1;
 }
 
-pub export fn ps_seq_retain(s: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_retain(s: ?*ps.PsSeq) callconv(.c) void {
     if (s == null or ps.rcIsImmortal(s.?.rc)) {
         return;
     }
@@ -312,7 +312,7 @@ inline fn releaseCountdown(rc: *u64, comptime what: []const u8) bool {
 }
 
 // Stage 2's proven-nonescaping list[str] teardown.
-pub export fn ps_seq_release_strs(s: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_strs(s: ?*ps.PsSeq) callconv(.c) void {
     if (s == null) {
         return;
     }
@@ -343,14 +343,14 @@ pub export fn ps_seq_release_strs(s: ?*ps.PsSeq) callconv(.c) void {
     ps.ps_free(seq);
 }
 
-pub export fn ps_seq_release_strs_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_strs_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
     if (s != next) {
         ps_seq_release_strs(s);
     }
 }
 
 // Stage 3's scalar-element variant: no member walk.
-pub export fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void {
     if (s == null) {
         return;
     }
@@ -368,7 +368,7 @@ pub export fn ps_seq_release_scalars(s: ?*ps.PsSeq) callconv(.c) void {
     ps.ps_free(seq);
 }
 
-pub export fn ps_seq_release_scalars_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_scalars_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
     if (s != next) {
         ps_seq_release_scalars(s);
     }
@@ -376,7 +376,7 @@ pub export fn ps_seq_release_scalars_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) cal
 
 // Stage 3's generalized teardown: the member walk is driven by the
 // cell_kind tag.
-pub export fn ps_seq_release_objects(s: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_objects(s: ?*ps.PsSeq) callconv(.c) void {
     if (s == null) {
         return;
     }
@@ -416,7 +416,7 @@ pub export fn ps_seq_release_objects(s: ?*ps.PsSeq) callconv(.c) void {
     ps.ps_free(seq);
 }
 
-pub export fn ps_seq_release_objects_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
+fn ps_seq_release_objects_rebind(s: ?*ps.PsSeq, next: ?*ps.PsSeq) callconv(.c) void {
     if (s != next) {
         ps_seq_release_objects(s);
     }
@@ -507,7 +507,7 @@ fn walkRecord(obj: ?*anyopaque, desc: *const PsLayoutDesc) void {
 // The generic object release: one table dispatch on the rc word's
 // layout id. Layouts without a registered row leak rather than
 // misrelease - the safe direction until their increment lands.
-pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
+fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     if (obj == null) {
         return;
     }
@@ -545,7 +545,7 @@ pub export fn ps_obj_release(obj: ?*anyopaque) callconv(.c) void {
     }
 }
 
-pub export fn ps_iter_new(seq: ?*anyopaque) callconv(.c) ?*PsIter {
+fn ps_iter_new(seq: ?*anyopaque) callconv(.c) ?*PsIter {
     const it: *PsIter = @ptrCast(@alignCast(ps.ps_alloc(@sizeOf(PsIter)).?));
     it.rc = ps.rcNew(ps.PS_LAYOUT_ITER);
     it.seq = seq;
@@ -556,25 +556,25 @@ pub export fn ps_iter_new(seq: ?*anyopaque) callconv(.c) ?*PsIter {
     return it;
 }
 
-pub export fn ps_iter_seq(it: *PsIter) callconv(.c) ?*anyopaque {
+fn ps_iter_seq(it: *PsIter) callconv(.c) ?*anyopaque {
     return it.seq;
 }
 
-pub export fn ps_iter_idx(it: *PsIter) callconv(.c) i64 {
+fn ps_iter_idx(it: *PsIter) callconv(.c) i64 {
     return it.idx;
 }
 
-pub export fn ps_iter_set_idx(it: *PsIter, idx: i64) callconv(.c) void {
+fn ps_iter_set_idx(it: *PsIter, idx: i64) callconv(.c) void {
     it.idx = idx;
 }
 
-pub export fn ps_iter_release_objects(it: ?*PsIter) callconv(.c) void {
+fn ps_iter_release_objects(it: ?*PsIter) callconv(.c) void {
     // The iterator rides the descriptor table: the release is the
     // universal countdown plus the field walk of ps_iter_desc.
     ps_obj_release(it);
 }
 
-pub export fn ps_iter_release_objects_rebind(it: ?*PsIter, next: ?*PsIter) callconv(.c) void {
+fn ps_iter_release_objects_rebind(it: ?*PsIter, next: ?*PsIter) callconv(.c) void {
     if (it != next) {
         ps_iter_release_objects(it);
     }
@@ -587,7 +587,7 @@ pub export fn ps_iter_release_objects_rebind(it: ?*PsIter, next: ?*PsIter) callc
 // rebind variants); this helper gives the retain half the same guard, so
 // a loop re-executing the same store op on an unchanged object stays
 // balanced instead of leaking one reference per iteration.
-pub export fn ps_shell_retain_if_neq(old: ?*anyopaque, value: ?*anyopaque) callconv(.c) void {
+fn ps_shell_retain_if_neq(old: ?*anyopaque, value: ?*anyopaque) callconv(.c) void {
     if (old != value) {
         ps_obj_retain(value);
     }
@@ -602,3 +602,36 @@ pub export fn ps_shell_retain_if_neq(old: ?*anyopaque, value: ?*anyopaque) callc
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_rc_atomic_add, .{ .name = "ps_rc_atomic_add", .visibility = .hidden });
+    @export(&ps_rc_atomic_sub, .{ .name = "ps_rc_atomic_sub", .visibility = .hidden });
+    @export(&ps_arena, .{ .name = "ps_arena", .visibility = .hidden });
+    @export(&ps_own, .{ .name = "ps_own", .visibility = .hidden });
+    @export(&ps_disown, .{ .name = "ps_disown", .visibility = .hidden });
+    @export(&ps_seq_new_k, .{ .name = "ps_seq_new_k", .visibility = .hidden });
+    @export(&ps_seq_new, .{ .name = "ps_seq_new", .visibility = .hidden });
+    @export(&ps_seq_len, .{ .name = "ps_seq_len", .visibility = .hidden });
+    @export(&ps_seq_cell_retain, .{ .name = "ps_seq_cell_retain", .visibility = .hidden });
+    @export(&ps_obj_retain, .{ .name = "ps_obj_retain", .visibility = .hidden });
+    @export(&ps_seq_retain, .{ .name = "ps_seq_retain", .visibility = .hidden });
+    @export(&ps_seq_release_strs, .{ .name = "ps_seq_release_strs", .visibility = .hidden });
+    @export(&ps_seq_release_strs_rebind, .{ .name = "ps_seq_release_strs_rebind", .visibility = .hidden });
+    @export(&ps_seq_release_scalars, .{ .name = "ps_seq_release_scalars", .visibility = .hidden });
+    @export(&ps_seq_release_scalars_rebind, .{ .name = "ps_seq_release_scalars_rebind", .visibility = .hidden });
+    @export(&ps_seq_release_objects, .{ .name = "ps_seq_release_objects", .visibility = .hidden });
+    @export(&ps_seq_release_objects_rebind, .{ .name = "ps_seq_release_objects_rebind", .visibility = .hidden });
+    @export(&ps_obj_release, .{ .name = "ps_obj_release", .visibility = .hidden });
+    @export(&ps_iter_new, .{ .name = "ps_iter_new", .visibility = .hidden });
+    @export(&ps_iter_seq, .{ .name = "ps_iter_seq", .visibility = .hidden });
+    @export(&ps_iter_idx, .{ .name = "ps_iter_idx", .visibility = .hidden });
+    @export(&ps_iter_set_idx, .{ .name = "ps_iter_set_idx", .visibility = .hidden });
+    @export(&ps_iter_release_objects, .{ .name = "ps_iter_release_objects", .visibility = .hidden });
+    @export(&ps_iter_release_objects_rebind, .{ .name = "ps_iter_release_objects_rebind", .visibility = .hidden });
+    @export(&ps_shell_retain_if_neq, .{ .name = "ps_shell_retain_if_neq", .visibility = .hidden });
+}

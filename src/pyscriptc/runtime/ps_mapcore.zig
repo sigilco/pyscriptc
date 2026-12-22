@@ -88,7 +88,7 @@ fn indexBuild(m: *ps.PsMap) void {
     }
 }
 
-pub export fn ps_map_new_k(key_kind: i32, key_size: i64, val_size: i64, cap: i64, val_kind: i32) callconv(.c) ?*ps.PsMap {
+fn ps_map_new_k(key_kind: i32, key_size: i64, val_size: i64, cap: i64, val_kind: i32) callconv(.c) ?*ps.PsMap {
     if (cap < 0 or key_size <= 0 or val_size <= 0) {
         ps.ps_raise_code(ps.PS_OVERFLOW);
     }
@@ -119,11 +119,11 @@ pub export fn ps_map_new_k(key_kind: i32, key_size: i64, val_size: i64, cap: i64
 }
 
 // The untagged legacy entry point: kind 0, the leak-safe default.
-pub export fn ps_map_new(key_kind: i32, key_size: i64, val_size: i64, cap: i64) callconv(.c) ?*ps.PsMap {
+fn ps_map_new(key_kind: i32, key_size: i64, val_size: i64, cap: i64) callconv(.c) ?*ps.PsMap {
     return ps_map_new_k(key_kind, key_size, val_size, cap, 0);
 }
 
-pub export fn ps_map_len(m: *ps.PsMap) callconv(.c) i64 {
+fn ps_map_len(m: *ps.PsMap) callconv(.c) i64 {
     return m.len;
 }
 
@@ -294,15 +294,15 @@ fn mapPutImpl(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque, owning: i32) voi
     _ = ps.memcpy(vbase2 + i * vstride, val, vstride);
 }
 
-pub export fn ps_map_put(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
+fn ps_map_put(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
     mapPutImpl(m, key, val, 0);
 }
 
-pub export fn ps_map_put_owning(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
+fn ps_map_put_owning(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
     mapPutImpl(m, key, val, 1);
 }
 
-pub export fn ps_map_put_owning_obj(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
+fn ps_map_put_owning_obj(m: *ps.PsMap, key: ?*anyopaque, val: ?*anyopaque) callconv(.c) void {
     mapPutImpl(m, key, val, 2);
 }
 
@@ -312,7 +312,7 @@ pub extern fn ps_seq_set(s: *ps.PsSeq, i: i64, src: ?*anyopaque) void;
 
 // The map twin of ps_seq_release_objects: the teardown a proven
 // nonescaping dict with shell values gets at scope exit.
-pub export fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
+fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
     if (m_in == null) {
         return;
     }
@@ -385,13 +385,13 @@ pub export fn ps_map_release_objects(m_in: ?*ps.PsMap) callconv(.c) void {
 
 pub extern fn ps_disown(obj: ?*anyopaque) void;
 
-pub export fn ps_map_release_objects_rebind(m: ?*ps.PsMap, next: ?*ps.PsMap) callconv(.c) void {
+fn ps_map_release_objects_rebind(m: ?*ps.PsMap, next: ?*ps.PsMap) callconv(.c) void {
     if (m != next) {
         ps_map_release_objects(m);
     }
 }
 
-pub export fn ps_map_get(m: *ps.PsMap, key: ?*anyopaque, out: ?*anyopaque) callconv(.c) void {
+fn ps_map_get(m: *ps.PsMap, key: ?*anyopaque, out: ?*anyopaque) callconv(.c) void {
     const at = mapFind(m, key);
     if (at < 0) {
         // CPython's KeyError message is the key's repr: 'missing' or 42.
@@ -430,14 +430,14 @@ pub export fn ps_map_get(m: *ps.PsMap, key: ?*anyopaque, out: ?*anyopaque) callc
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(m.vals.?)) + @as(usize, @intCast(at)) * @as(usize, @intCast(m.val_size)), @intCast(m.val_size));
 }
 
-pub export fn ps_map_has(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i32 {
+fn ps_map_has(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i32 {
     return @intFromBool(mapFind(m, key) >= 0);
 }
 
 // Delete the key the probe finds: the dense row is marked dead and its
 // slot becomes a tombstone, so the probe chain of the other keys stays
 // intact and the survivors keep their insertion order.
-pub export fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
+fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
     const at = mapFind(m, key);
     if (at < 0) {
         return -1;
@@ -476,7 +476,7 @@ pub export fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) i64 {
 }
 
 // Owning-delete twin for emitted str/bytes dictionaries.
-pub export fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
+fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     const at = mapFind(m, key);
     if (at < 0) {
         ps.ps_raise_code(ps.PS_KEY);
@@ -510,7 +510,7 @@ pub export fn ps_map_del_owning(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) voi
 
 // Drop every key: the probe table is emptied and the dense rows are
 // released, so the map is empty but keeps its capacity.
-pub export fn ps_map_reset(m: *ps.PsMap) callconv(.c) void {
+fn ps_map_reset(m: *ps.PsMap) callconv(.c) void {
     const kstride: usize = @intCast(m.key_size);
     const vstride: usize = @intCast(m.val_size);
     const buf_size: usize = @sizeOf(ps.PsBuf);
@@ -569,7 +569,7 @@ fn mapRowAt(m: *ps.PsMap, p: i64) i64 {
     return m.order.?[@intCast(p)];
 }
 
-pub export fn ps_map_key_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c) void {
+fn ps_map_key_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c) void {
     const r = mapRowAt(m, i);
     if (r < 0) {
         ps.ps_raise_code(ps.PS_INDEX);
@@ -577,7 +577,7 @@ pub export fn ps_map_key_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c)
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(m.keys.?)) + @as(usize, @intCast(r)) * @as(usize, @intCast(m.key_size)), @intCast(m.key_size));
 }
 
-pub export fn ps_dict_keys(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
+fn ps_dict_keys(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
     // The kind tag rides with the key width: str keys are the counted
     // members the teardown walk releases; int keys stay kind 0.
     const kkind: i32 = if (m.key_size == @sizeOf(ps.PsBuf)) 1 else 0;
@@ -596,7 +596,7 @@ pub export fn ps_dict_keys(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
     return seq;
 }
 
-pub export fn ps_map_val_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c) void {
+fn ps_map_val_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c) void {
     const r = mapRowAt(m, i);
     if (r < 0) {
         ps.ps_raise_code(ps.PS_INDEX);
@@ -613,3 +613,27 @@ pub export fn ps_map_val_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c)
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_map_new_k, .{ .name = "ps_map_new_k", .visibility = .hidden });
+    @export(&ps_map_new, .{ .name = "ps_map_new", .visibility = .hidden });
+    @export(&ps_map_len, .{ .name = "ps_map_len", .visibility = .hidden });
+    @export(&ps_map_put, .{ .name = "ps_map_put", .visibility = .hidden });
+    @export(&ps_map_put_owning, .{ .name = "ps_map_put_owning", .visibility = .hidden });
+    @export(&ps_map_put_owning_obj, .{ .name = "ps_map_put_owning_obj", .visibility = .hidden });
+    @export(&ps_map_release_objects, .{ .name = "ps_map_release_objects", .visibility = .hidden });
+    @export(&ps_map_release_objects_rebind, .{ .name = "ps_map_release_objects_rebind", .visibility = .hidden });
+    @export(&ps_map_get, .{ .name = "ps_map_get", .visibility = .hidden });
+    @export(&ps_map_has, .{ .name = "ps_map_has", .visibility = .hidden });
+    @export(&ps_map_delete, .{ .name = "ps_map_delete", .visibility = .hidden });
+    @export(&ps_map_del_owning, .{ .name = "ps_map_del_owning", .visibility = .hidden });
+    @export(&ps_map_reset, .{ .name = "ps_map_reset", .visibility = .hidden });
+    @export(&ps_map_key_at, .{ .name = "ps_map_key_at", .visibility = .hidden });
+    @export(&ps_dict_keys, .{ .name = "ps_dict_keys", .visibility = .hidden });
+    @export(&ps_map_val_at, .{ .name = "ps_map_val_at", .visibility = .hidden });
+}

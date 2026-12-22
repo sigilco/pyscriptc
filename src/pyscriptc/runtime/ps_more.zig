@@ -68,7 +68,7 @@ fn ps_push_view(seq: *ps.PsSeq, p: ?*const anyopaque, n: i64) void {
 
 // list core (R2)
 
-pub export fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
+fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq {
     if (a.elem != b.elem) {
         ps.ps_raise_cstr(ps.PS_VALUE, "list concat element size mismatch");
     }
@@ -86,7 +86,7 @@ pub export fn ps_seq_concat(a: *ps.PsSeq, b: *ps.PsSeq) callconv(.c) ?*ps.PsSeq 
     return out;
 }
 
-pub export fn ps_seq_repeat(s: *ps.PsSeq, n: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_seq_repeat(s: *ps.PsSeq, n: i64) callconv(.c) ?*ps.PsSeq {
     if (n <= 0) {
         return ps.ps_seq_new_k(s.elem, 0, s.cell_kind);
     }
@@ -117,7 +117,7 @@ pub export fn ps_seq_repeat(s: *ps.PsSeq, n: i64) callconv(.c) ?*ps.PsSeq {
     return out;
 }
 
-pub export fn ps_seq_extend(dst: *ps.PsSeq, src: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_extend(dst: *ps.PsSeq, src: *ps.PsSeq) callconv(.c) void {
     if (dst.elem != src.elem) {
         ps.ps_raise_cstr(ps.PS_VALUE, "list extend element size mismatch");
     }
@@ -129,7 +129,7 @@ pub export fn ps_seq_extend(dst: *ps.PsSeq, src: *ps.PsSeq) callconv(.c) void {
     }
 }
 
-pub export fn ps_seq_insert(s: *ps.PsSeq, i_in: i64, src: ?*const anyopaque) callconv(.c) void {
+fn ps_seq_insert(s: *ps.PsSeq, i_in: i64, src: ?*const anyopaque) callconv(.c) void {
     var i = i_in;
     if (i < 0) {
         i += s.len;
@@ -147,7 +147,7 @@ pub export fn ps_seq_insert(s: *ps.PsSeq, i_in: i64, src: ?*const anyopaque) cal
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_reverse(s: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_reverse(s: *ps.PsSeq) callconv(.c) void {
     const tmp = ps.malloc(@intCast(s.elem));
     if (tmp == null) {
         ps.abort();
@@ -191,7 +191,7 @@ fn ps_cmp_buf(a: ?*const anyopaque, b: ?*const anyopaque) callconv(.c) c_int {
     return if (x.len < y.len) -1 else if (x.len > y.len) 1 else 0;
 }
 
-pub export fn ps_seq_sort_i64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
+fn ps_seq_sort_i64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
     qsort(s.data, @intCast(s.len), @intCast(s.elem), ps_cmp_i64);
     if (desc != 0) {
         ps_seq_reverse(s);
@@ -199,7 +199,7 @@ pub export fn ps_seq_sort_i64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_sort_f64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
+fn ps_seq_sort_f64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
     qsort(s.data, @intCast(s.len), @intCast(s.elem), ps_cmp_f64);
     if (desc != 0) {
         ps_seq_reverse(s);
@@ -207,7 +207,7 @@ pub export fn ps_seq_sort_f64(s: *ps.PsSeq, desc: i64) callconv(.c) void {
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_sort_buf(s: *ps.PsSeq, desc: i64) callconv(.c) void {
+fn ps_seq_sort_buf(s: *ps.PsSeq, desc: i64) callconv(.c) void {
     qsort(s.data, @intCast(s.len), @intCast(s.elem), ps_cmp_buf);
     if (desc != 0) {
         ps_seq_reverse(s);
@@ -217,7 +217,7 @@ pub export fn ps_seq_sort_buf(s: *ps.PsSeq, desc: i64) callconv(.c) void {
 
 // int.bit_count counts the ones of the absolute value; the unsigned
 // negation keeps INT64_MIN correct.
-pub export fn ps_int_bit_count(v: i64) callconv(.c) i64 {
+fn ps_int_bit_count(v: i64) callconv(.c) i64 {
     var x: u64 = if (v < 0) 0 -% @as(u64, @bitCast(v)) else @bitCast(v);
     var count: i64 = 0;
     while (x != 0) {
@@ -228,7 +228,7 @@ pub export fn ps_int_bit_count(v: i64) callconv(.c) i64 {
 }
 
 // int.bit_length is the bit length of the absolute value, zero for zero.
-pub export fn ps_int_bit_length(v: i64) callconv(.c) i64 {
+fn ps_int_bit_length(v: i64) callconv(.c) i64 {
     var x: u64 = if (v < 0) 0 -% @as(u64, @bitCast(v)) else @bitCast(v);
     var length: i64 = 0;
     while (x != 0) {
@@ -239,7 +239,7 @@ pub export fn ps_int_bit_length(v: i64) callconv(.c) i64 {
 }
 
 // bytes.hex is two lowercase digits per byte, no separator.
-pub export fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     const digits = "0123456789abcdef";
     const q: [*]u8 = @ptrCast(ps.malloc(@as(usize, @intCast(n * 2)) + 1).?);
     var i: i64 = 0;
@@ -255,7 +255,7 @@ pub export fn ps_buf_hex(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) v
 // float.hex is the exact binary decomposition: the leading digit is the
 // implicit bit, thirteen hex digits are the raw mantissa field, and the
 // exponent is the unbiased power. inf and nan print bare.
-pub export fn ps_float_hex(x: f64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_float_hex(x: f64, out: *ps.PsBuf) callconv(.c) void {
     const digits = "0123456789abcdef";
     var buf: [64]u8 = undefined;
     const bits: u64 = @bitCast(x);
@@ -324,7 +324,7 @@ const std = @import("std");
 
 // float.as_integer_ratio: exact binary decomposition reduced by the
 // trailing zeros. int64 bounds the outcome (the ledgered divergence).
-pub export fn ps_float_ratio(x: f64, out: ?[*]i64) callconv(.c) void {
+fn ps_float_ratio(x: f64, out: ?[*]i64) callconv(.c) void {
     if (x != x) {
         ps.ps_raise_cstr(ps.PS_VALUE, "cannot convert NaN to integer ratio");
     }
@@ -376,12 +376,12 @@ pub export fn ps_float_ratio(x: f64, out: ?[*]i64) callconv(.c) void {
     out.?[1] = @as(i64, 1) << @intCast(shift);
 }
 
-pub export fn ps_int_ratio(v: i64, out: ?[*]i64) callconv(.c) void {
+fn ps_int_ratio(v: i64, out: ?[*]i64) callconv(.c) void {
     out.?[0] = v;
     out.?[1] = 1;
 }
 
-pub export fn ps_int_to_bytes(value: i64, length: i64, blen: i64, bp: ?[*]const u8, sgn: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_int_to_bytes(value: i64, length: i64, blen: i64, bp: ?[*]const u8, sgn: i64, out: *ps.PsBuf) callconv(.c) void {
     if (length < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "length argument must be non-negative");
     }
@@ -424,7 +424,7 @@ pub export fn ps_int_to_bytes(value: i64, length: i64, blen: i64, bp: ?[*]const 
     ps.free(q);
 }
 
-pub export fn ps_int_frombytes(blen: i64, b: ?[*]const u8, olen: i64, order: ?[*]const u8, sgn: i64) callconv(.c) i64 {
+fn ps_int_frombytes(blen: i64, b: ?[*]const u8, olen: i64, order: ?[*]const u8, sgn: i64) callconv(.c) i64 {
     var big: bool = undefined;
     if (olen == 3 and ps.memcmp(order, "big", 3) == 0) {
         big = true;
@@ -451,7 +451,7 @@ pub export fn ps_int_frombytes(blen: i64, b: ?[*]const u8, olen: i64, order: ?[*
 // zip(strict=True): the post-loop length verification. The message table
 // is positional, compressing the consecutive equal-length run into the
 // hyphenated range CPython spells.
-pub export fn ps_zip_strict_verify(lens: *ps.PsSeq, flag: i64) callconv(.c) void {
+fn ps_zip_strict_verify(lens: *ps.PsSeq, flag: i64) callconv(.c) void {
     if (flag == 0) {
         return;
     }
@@ -511,14 +511,14 @@ pub export fn ps_zip_strict_verify(lens: *ps.PsSeq, flag: i64) callconv(.c) void
     }
 }
 
-pub export fn ps_int_is_integer(v: i64) callconv(.c) i64 {
+fn ps_int_is_integer(v: i64) callconv(.c) i64 {
     _ = v;
     return 1;
 }
 
 // float.is_integer answers false for inf and nan; past 2^53 every double
 // is integral by construction, and below it the truncation decides.
-pub export fn ps_float_is_integer(x: f64) callconv(.c) i64 {
+fn ps_float_is_integer(x: f64) callconv(.c) i64 {
     if (x != x or x == std.math.inf(f64) or x == -std.math.inf(f64)) {
         return 0;
     }
@@ -528,7 +528,7 @@ pub export fn ps_float_is_integer(x: f64) callconv(.c) i64 {
     return if (x == @trunc(x)) 1 else 0;
 }
 
-pub export fn ps_seq_index_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
+fn ps_seq_index_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
         if (@as(*const i64, @ptrCast(@alignCast(ps_cell(s, i)))).* == needle) {
@@ -538,7 +538,7 @@ pub export fn ps_seq_index_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
     ps.ps_raise_code(ps.PS_VALUE);
 }
 
-pub export fn ps_seq_index_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
+fn ps_seq_index_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
         if (@as(*const f64, @ptrCast(@alignCast(ps_cell(s, i)))).* == needle) {
@@ -548,7 +548,7 @@ pub export fn ps_seq_index_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
     ps.ps_raise_code(ps.PS_VALUE);
 }
 
-pub export fn ps_seq_index_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i64 {
+fn ps_seq_index_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i64 {
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
         const cell: *const ps.PsBuf = @ptrCast(@alignCast(ps_cell(s, i)));
@@ -559,7 +559,7 @@ pub export fn ps_seq_index_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i64
     ps.ps_raise_code(ps.PS_VALUE);
 }
 
-pub export fn ps_seq_count_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
+fn ps_seq_count_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
     var hits: i64 = 0;
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
@@ -570,7 +570,7 @@ pub export fn ps_seq_count_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i64 {
     return hits;
 }
 
-pub export fn ps_seq_count_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
+fn ps_seq_count_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
     var hits: i64 = 0;
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
@@ -581,7 +581,7 @@ pub export fn ps_seq_count_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i64 {
     return hits;
 }
 
-pub export fn ps_seq_count_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i64 {
+fn ps_seq_count_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i64 {
     var hits: i64 = 0;
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
@@ -599,15 +599,15 @@ fn ps_seq_drop(s: *ps.PsSeq, i: i64) void {
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_remove_i64(s: *ps.PsSeq, needle: i64) callconv(.c) void {
+fn ps_seq_remove_i64(s: *ps.PsSeq, needle: i64) callconv(.c) void {
     ps_seq_drop(s, ps_seq_index_i64(s, needle));
 }
 
-pub export fn ps_seq_remove_f64(s: *ps.PsSeq, needle: f64) callconv(.c) void {
+fn ps_seq_remove_f64(s: *ps.PsSeq, needle: f64) callconv(.c) void {
     ps_seq_drop(s, ps_seq_index_f64(s, needle));
 }
 
-pub export fn ps_seq_remove_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) void {
+fn ps_seq_remove_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) void {
     const i = ps_seq_index_buf(s, n, p);
     const old = @as(*const ps.PsBuf, @ptrCast(@alignCast(ps_cell(s, i)))).data;
     ps_seq_drop(s, i);
@@ -616,13 +616,13 @@ pub export fn ps_seq_remove_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) vo
 
 // dict core (R1)
 
-pub export fn ps_map_del(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
+fn ps_map_del(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     if (ps_map_delete(m, key) < 0) {
         ps.ps_raise_code(ps.PS_KEY);
     }
 }
 
-pub export fn ps_dict_first_key(m: *ps.PsMap, out: ?[*]u8) callconv(.c) void {
+fn ps_dict_first_key(m: *ps.PsMap, out: ?[*]u8) callconv(.c) void {
     // Layout: the optional record is {i1 tag, key}; the key sits at byte 8.
     const cells = out.?;
     if (m.len == 0) {
@@ -633,11 +633,11 @@ pub export fn ps_dict_first_key(m: *ps.PsMap, out: ?[*]u8) callconv(.c) void {
     ps.ps_map_key_at(m, 0, cells + 8);
 }
 
-pub export fn ps_map_clear(m: *ps.PsMap) callconv(.c) void {
+fn ps_map_clear(m: *ps.PsMap) callconv(.c) void {
     ps_map_reset(m);
 }
 
-pub export fn ps_map_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
+fn ps_map_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     if (dst.key_kind != src.key_kind or dst.key_size != src.key_size or dst.val_size != src.val_size) {
         ps.ps_raise_cstr(ps.PS_VALUE, "dict update layout mismatch");
     }
@@ -669,7 +669,7 @@ pub export fn ps_map_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     ps.free(val);
 }
 
-pub export fn ps_dict_values(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
+fn ps_dict_values(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
     const vkind: i32 = if (m.val_size == @sizeOf(ps.PsBuf)) 1 else 0;
     const seq = ps.ps_seq_new_k(m.val_size, m.len, vkind).?;
     var i: i64 = 0;
@@ -685,7 +685,7 @@ pub export fn ps_dict_values(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
 
 // seq of {key, val} tuple objects: each cell is a pointer to a heap tuple
 // (key at offset 0, val at voff, object size csize).
-pub export fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64) callconv(.c) ?*ps.PsSeq {
     const seq = ps_seq_new(@sizeOf(?*anyopaque), m.len).?;
     var i: i64 = 0;
     while (i < m.len) : (i += 1) {
@@ -867,15 +867,15 @@ fn ps_pred_run(n: i64, p: ?[*]const u8, step: *const fn (u32) callconv(.c) i64, 
     return 1;
 }
 
-pub export fn ps_str_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_digit_step, false);
 }
 
-pub export fn ps_str_isdecimal(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isdecimal(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_decimal_step, false);
 }
 
-pub export fn ps_str_isnumeric(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isnumeric(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_numeric_step, false);
 }
 
@@ -893,7 +893,7 @@ fn ps_pred_printable_step(cp: u32) callconv(.c) i64 {
     return if (group == 'C' or group == 'Z') 0 else 1;
 }
 
-pub export fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     if (n == 0) {
         return 1;
     }
@@ -904,7 +904,7 @@ pub export fn ps_str_isprintable(n: i64, p: ?[*]const u8) callconv(.c) i64 {
 // Titlecase is a positional question: an uppercase or titlecase letter
 // must start a word, a lowercase letter must continue one, and at least
 // one cased code point must appear at all.
-pub export fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     var previous_is_cased = false;
     var cased = false;
     var i: i64 = 0;
@@ -934,19 +934,19 @@ pub export fn ps_str_istitle(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub export fn ps_str_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_alpha_step, false);
 }
 
-pub export fn ps_str_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_alnum_step, false);
 }
 
-pub export fn ps_str_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_pred_run(n, p, ps_pred_space_step, false);
 }
 
-pub export fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     var cased = false;
     var i: i64 = 0;
     while (i < n) {
@@ -963,7 +963,7 @@ pub export fn ps_str_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub export fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     var cased = false;
     var i: i64 = 0;
     while (i < n) {
@@ -980,7 +980,7 @@ pub export fn ps_str_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return @intFromBool(cased);
 }
 
-pub export fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     var i: i64 = 0;
     while (i < n) : (i += 1) {
         if (p.?[@intCast(i)] >= 0x80) {
@@ -990,7 +990,7 @@ pub export fn ps_str_isascii(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return 1;
 }
 
-pub export fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     var i: i64 = 0;
     var hits: i64 = 0;
     if (sn == 0) {
@@ -1007,7 +1007,7 @@ pub export fn ps_str_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) c
     return hits;
 }
 
-pub export fn ps_str_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     var i: i64 = 0;
     while (i + sn <= n) {
         if (ps.memcmp(p.? + @as(usize, @intCast(i)), sp, @intCast(sn)) == 0) {
@@ -1018,7 +1018,7 @@ pub export fn ps_str_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) c
     ps.ps_raise_cstr(ps.PS_VALUE, "substring not found");
 }
 
-pub export fn ps_str_rfind(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_rfind(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return ps_str_nchars(n, p);
     }
@@ -1067,7 +1067,7 @@ fn ps_cp_byte_offset(n: i64, p: ?[*]const u8, i: i64) i64 {
     }
     return at;
 }
-pub export fn ps_str_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_str_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const chars = ps_str_nchars(n, p);
     const start = ps_slice_start(start_in, chars);
     const end = ps_slice_end(end_in, chars);
@@ -1087,7 +1087,7 @@ pub export fn ps_str_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const 
     }
     return -1;
 }
-pub export fn ps_str_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_str_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const chars = ps_str_nchars(n, p);
     const start = ps_slice_start(start_in, chars);
     const end = ps_slice_end(end_in, chars);
@@ -1110,7 +1110,7 @@ pub export fn ps_str_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const
     }
     return -1;
 }
-pub export fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const chars = ps_str_nchars(n, p);
     const start = ps_slice_start(start_in, chars);
     const end = ps_slice_end(end_in, chars);
@@ -1134,35 +1134,35 @@ pub export fn ps_str_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const
     }
     return hits;
 }
-pub export fn ps_str_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+fn ps_str_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_str_find_range(n, p, sn, sp, start, end);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "substring not found");
     }
     return at;
 }
-pub export fn ps_str_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+fn ps_str_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_str_rfind_range(n, p, sn, sp, start, end);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "substring not found");
     }
     return at;
 }
-pub export fn ps_buf_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+fn ps_buf_index_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_buf_find_range(n, p, sn, sp, start, end);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "subsection not found");
     }
     return at;
 }
-pub export fn ps_buf_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
+fn ps_buf_rindex_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start: i64, end: i64) callconv(.c) i64 {
     const at = ps_buf_rfind_range(n, p, sn, sp, start, end);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "subsection not found");
     }
     return at;
 }
-pub export fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const start = ps_slice_start(start_in, n);
     const end = ps_slice_end(end_in, n);
     if (start > end) {
@@ -1179,7 +1179,7 @@ pub export fn ps_buf_find_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const 
     }
     return -1;
 }
-pub export fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const start = ps_slice_start(start_in, n);
     const end = ps_slice_end(end_in, n);
     if (start > end) {
@@ -1199,7 +1199,7 @@ pub export fn ps_buf_rfind_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const
     }
     return -1;
 }
-pub export fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
+fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64, end_in: i64) callconv(.c) i64 {
     const start = ps_slice_start(start_in, n);
     const end = ps_slice_end(end_in, n);
     if (start > end) {
@@ -1223,7 +1223,7 @@ pub export fn ps_buf_count_range(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const
 
 // str.replace/bytes.replace with the count argument: at most maxcount
 // replacements, the empty needle's insertions included.
-pub export fn ps_str_replace_count(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_replace_count(n: i64, p: ?[*]const u8, on: i64, op: ?[*]const u8, nn: i64, np: ?[*]const u8, maxcount: i64, out: *ps.PsBuf) callconv(.c) void {
     if (maxcount == 0) {
         ps_buf_copy(out, p, n);
         return;
@@ -1331,7 +1331,7 @@ fn ps_chars_has_cp(cn: i64, cp: ?[*]const u8, want: u32) bool {
     return false;
 }
 
-pub export fn ps_str_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
     var i: i64 = 0;
     var j: i64 = n;
     if (which != 2) {
@@ -1377,7 +1377,7 @@ pub export fn ps_str_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const
     ps_buf_copy(out, p.? + @as(usize, @intCast(i)), j - i);
 }
 
-pub export fn ps_buf_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
     var i: i64 = 0;
     var j: i64 = n;
     if (which != 2) {
@@ -1394,7 +1394,7 @@ pub export fn ps_buf_strip_chars(n: i64, p: ?[*]const u8, cn: i64, cp: ?[*]const
 }
 
 // bytes forms of the search helpers (#1424): one index is one byte.
-pub export fn ps_buf_find_from(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64) callconv(.c) i64 {
+fn ps_buf_find_from(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, start_in: i64) callconv(.c) i64 {
     var start = start_in;
     if (start < 0) {
         start += n;
@@ -1420,7 +1420,7 @@ pub export fn ps_buf_find_from(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u
     return -1;
 }
 
-pub export fn ps_buf_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     const at = ps_buf_find_from(n, p, sn, sp, 0);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "subsection not found");
@@ -1428,7 +1428,7 @@ pub export fn ps_buf_index(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) c
     return at;
 }
 
-pub export fn ps_buf_rfind(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_rfind(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return n;
     }
@@ -1441,7 +1441,7 @@ pub export fn ps_buf_rfind(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) c
     return -1;
 }
 
-pub export fn ps_buf_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     const at = ps_buf_rfind(n, p, sn, sp);
     if (at < 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "subsection not found");
@@ -1449,7 +1449,7 @@ pub export fn ps_buf_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) 
     return at;
 }
 
-pub export fn ps_str_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_str_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return ps_str_nchars(n, p);
     }
@@ -1462,7 +1462,7 @@ pub export fn ps_str_rindex(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) 
     ps.ps_raise_cstr(ps.PS_VALUE, "substring not found");
 }
 
-pub export fn ps_buf_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_count(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8) callconv(.c) i64 {
     if (sn == 0) {
         return n + 1;
     }
@@ -1514,31 +1514,31 @@ fn ps_buf_pred(n: i64, p: ?[*]const u8, kind: c_int) i64 {
     return 1;
 }
 
-pub export fn ps_buf_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_isdigit(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 5);
 }
 
-pub export fn ps_buf_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_isalpha(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 0);
 }
 
-pub export fn ps_buf_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_isalnum(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 1);
 }
 
-pub export fn ps_buf_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_isspace(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 2);
 }
 
-pub export fn ps_buf_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_isupper(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 3);
 }
 
-pub export fn ps_buf_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
+fn ps_buf_islower(n: i64, p: ?[*]const u8) callconv(.c) i64 {
     return ps_buf_pred(n, p, 4);
 }
 
-pub export fn ps_buf_upper(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_upper(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     const q = ps.ps_str_backing(n) orelse {
         ps.abort();
     };
@@ -1552,7 +1552,7 @@ pub export fn ps_buf_upper(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c)
     out.data = q;
 }
 
-pub export fn ps_buf_lower(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_lower(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     const q = ps.ps_str_backing(n) orelse {
         ps.abort();
     };
@@ -1597,7 +1597,7 @@ fn ps_scan_words(n: i64, p: ?[*]const u8, lo: [*]i64, hi: [*]i64, ascii: bool) i
 
 // generic split driver. mode 0 = separator (str/bytes same), 1 = str
 // whitespace, 2 = bytes whitespace. right = rsplit. maxsplit < 0 unlimited.
-pub export fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, mode: i64, maxsplit: i64, right: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, mode: i64, maxsplit: i64, right: i64) callconv(.c) ?*ps.PsSeq {
     if (mode == 0 and sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
     }
@@ -1745,7 +1745,7 @@ pub export fn ps_str_split_m(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8,
 }
 
 // splitlines: \n \r \r\n \v \f \x1c-\x1e \x85; keepends flag.
-pub export fn ps_str_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_str_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv(.c) ?*ps.PsSeq {
     const seq = ps.ps_seq_new_k(@sizeOf(ps.PsBuf), 0, 1).?;
     var i: i64 = 0;
     var start: i64 = 0;
@@ -1775,7 +1775,7 @@ pub export fn ps_str_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv
     return seq;
 }
 
-pub export fn ps_str_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) callconv(.c) void {
     const chars = ps_str_nchars(n, p);
     if (width <= chars) {
         ps_buf_copy(out, p, n);
@@ -1796,7 +1796,7 @@ pub export fn ps_str_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) 
 
 // pad side: 0 = ljust, 1 = rjust, 2 = center. Width counts code points;
 // the fill copies byte-wise so a multi-byte fill extends the buffer.
-pub export fn ps_str_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc_in: ?[*]const u8, side: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc_in: ?[*]const u8, side: i64, out: *ps.PsBuf) callconv(.c) void {
     const chars = ps_str_nchars(n, p);
     if (width <= chars) {
         ps_buf_copy(out, p, n);
@@ -1826,7 +1826,7 @@ pub export fn ps_str_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc
     out.data = q;
 }
 
-pub export fn ps_str_removeprefix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_removeprefix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     if (sn <= n and ps.memcmp(p, sp, @intCast(sn)) == 0) {
         ps_buf_copy(out, p.? + @as(usize, @intCast(sn)), n - sn);
         return;
@@ -1834,7 +1834,7 @@ pub export fn ps_str_removeprefix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]cons
     ps_buf_copy(out, p, n);
 }
 
-pub export fn ps_str_removesuffix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_removesuffix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     if (sn <= n and sn > 0 and ps.memcmp(p.? + @as(usize, @intCast(n - sn)), sp, @intCast(sn)) == 0) {
         ps_buf_copy(out, p, n - sn);
         return;
@@ -1843,7 +1843,7 @@ pub export fn ps_str_removesuffix(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]cons
 }
 
 // expandtabs: the tab stops count code points, the bytes copy verbatim.
-pub export fn ps_str_expandtabs(n: i64, p: ?[*]const u8, tabsize: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_str_expandtabs(n: i64, p: ?[*]const u8, tabsize: i64, out: *ps.PsBuf) callconv(.c) void {
     var i: i64 = 0;
     var col: i64 = 0;
     var total: i64 = 0;
@@ -1889,7 +1889,7 @@ pub export fn ps_str_expandtabs(n: i64, p: ?[*]const u8, tabsize: i64, out: *ps.
 
 // partition: writes three PsBufs into out (16 bytes each, contiguous).
 // right = rpartition. Empty sep raises ValueError.
-pub export fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
+fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
     var at: i64 = -1;
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
@@ -1929,7 +1929,7 @@ pub export fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u
     ps_buf_copy(&outs[2], p.? + @as(usize, @intCast(at + sn)), n - at - sn);
 }
 
-pub export fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
+fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
     var at: i64 = -1;
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
@@ -1971,7 +1971,7 @@ pub export fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u
 
 // bytes.strip family (#1424): the six ASCII whitespace bytes only.
 // which: 0 both, 1 left, 2 right.
-pub export fn ps_buf_strip(n: i64, p: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_strip(n: i64, p: ?[*]const u8, which: i64, out: *ps.PsBuf) callconv(.c) void {
     var i: i64 = 0;
     var j: i64 = n;
     while (which != 2 and i < j and ps_isspace_ascii(p.?[@intCast(i)])) {
@@ -1988,7 +1988,7 @@ pub export fn ps_buf_strip(n: i64, p: ?[*]const u8, which: i64, out: *ps.PsBuf) 
 }
 
 // bytes.splitlines (#1424): \n \r \r\n only.
-pub export fn ps_buf_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv(.c) ?*ps.PsSeq {
+fn ps_buf_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv(.c) ?*ps.PsSeq {
     const seq = ps_seq_new(@sizeOf(ps.PsBuf), 0).?;
     var i: i64 = 0;
     var start: i64 = 0;
@@ -2019,7 +2019,7 @@ pub export fn ps_buf_splitlines(n: i64, p: ?[*]const u8, keepends: i64) callconv
 }
 
 // bytes.zfill (#1424): the width counts bytes.
-pub export fn ps_buf_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) callconv(.c) void {
     if (width <= n) {
         ps_buf_copy(out, p, n);
         return;
@@ -2038,7 +2038,7 @@ pub export fn ps_buf_zfill(n: i64, p: ?[*]const u8, width: i64, out: *ps.PsBuf) 
 }
 
 // bytes.ljust / rjust / center (#1424): the width counts bytes.
-pub export fn ps_buf_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc_in: ?[*]const u8, side: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_buf_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc_in: ?[*]const u8, side: i64, out: *ps.PsBuf) callconv(.c) void {
     if (width <= n) {
         ps_buf_copy(out, p, n);
         return;
@@ -2062,7 +2062,7 @@ pub export fn ps_buf_justify(n: i64, p: ?[*]const u8, width: i64, fn_in: i64, fc
 }
 
 // R4/R5: repr of a bytes value (b'...' with escapes) and float(str).
-pub export fn ps_repr_bytes(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_repr_bytes(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     const q = ps.ps_str_backing(n * 4 + 3).?;
     var w: usize = 0;
     var quote: u8 = '\'';
@@ -2116,7 +2116,7 @@ pub export fn ps_repr_bytes(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c
 
 // strict float(str): [ws] sign (digits [.digits] | inf | nan) [e sign
 // digits] [ws]; underscores and trailing junk raise ValueError.
-pub export fn ps_float_from_str(n: i64, p: ?[*]const u8) callconv(.c) f64 {
+fn ps_float_from_str(n: i64, p: ?[*]const u8) callconv(.c) f64 {
     var i: i64 = 0;
     var e: i64 = n;
     var sign: i64 = 1;
@@ -2215,13 +2215,13 @@ pub export fn ps_float_from_str(n: i64, p: ?[*]const u8) callconv(.c) f64 {
 }
 
 // by-kind list.insert/pop wrappers (generic _c_pieces arg marshaling)
-pub export fn ps_seq_insert_i64(s: *ps.PsSeq, i: i64, v: i64) callconv(.c) void {
+fn ps_seq_insert_i64(s: *ps.PsSeq, i: i64, v: i64) callconv(.c) void {
     ps_seq_insert(s, i, &v);
 }
-pub export fn ps_seq_insert_f64(s: *ps.PsSeq, i: i64, v: f64) callconv(.c) void {
+fn ps_seq_insert_f64(s: *ps.PsSeq, i: i64, v: f64) callconv(.c) void {
     ps_seq_insert(s, i, &v);
 }
-pub export fn ps_seq_insert_buf(s: *ps.PsSeq, i: i64, n: i64, p: ?[*]u8) callconv(.c) void {
+fn ps_seq_insert_buf(s: *ps.PsSeq, i: i64, n: i64, p: ?[*]u8) callconv(.c) void {
     var b: ps.PsBuf = undefined;
     b.len = n;
     b.data = p;
@@ -2240,71 +2240,71 @@ fn ps_pop_index(s: *ps.PsSeq, i_in: i64) i64 {
     return i;
 }
 
-pub export fn ps_seq_pop_i64(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
+fn ps_seq_pop_i64(s: *ps.PsSeq, i_in: i64) callconv(.c) i64 {
     const i = ps_pop_index(s, i_in);
     const v = @as(*const i64, @ptrCast(@alignCast(ps_cell(s, i)))).*;
     ps_seq_drop(s, i);
     return v;
 }
 
-pub export fn ps_seq_pop_f64(s: *ps.PsSeq, i_in: i64) callconv(.c) f64 {
+fn ps_seq_pop_f64(s: *ps.PsSeq, i_in: i64) callconv(.c) f64 {
     const i = ps_pop_index(s, i_in);
     const v = @as(*const f64, @ptrCast(@alignCast(ps_cell(s, i)))).*;
     ps_seq_drop(s, i);
     return v;
 }
 
-pub export fn ps_seq_pop_buf(s: *ps.PsSeq, i_in: i64, out: *ps.PsBuf) callconv(.c) void {
+fn ps_seq_pop_buf(s: *ps.PsSeq, i_in: i64, out: *ps.PsBuf) callconv(.c) void {
     const i = ps_pop_index(s, i_in);
     out.* = @as(*const ps.PsBuf, @ptrCast(@alignCast(ps_cell(s, i)))).*;
     ps_seq_drop(s, i);
 }
 
-pub export fn ps_seq_del(s: *ps.PsSeq, i: i64) callconv(.c) void {
+fn ps_seq_del(s: *ps.PsSeq, i: i64) callconv(.c) void {
     ps_seq_drop(s, ps_pop_index(s, i));
 }
 
 // Object-member variants count inside the composite: insert gains the
 // container's reference, remove ends it, pop transfers it untouched.
-pub export fn ps_seq_insert_obj(s: *ps.PsSeq, i: i64, shell: ?*anyopaque) callconv(.c) void {
+fn ps_seq_insert_obj(s: *ps.PsSeq, i: i64, shell: ?*anyopaque) callconv(.c) void {
     if (shell != null) {
         ps.ps_obj_retain(shell);
     }
     ps_seq_insert(s, i, @ptrCast(&shell));
 }
 
-pub export fn ps_seq_pop_obj(s: *ps.PsSeq, i_in: i64) callconv(.c) ?*anyopaque {
+fn ps_seq_pop_obj(s: *ps.PsSeq, i_in: i64) callconv(.c) ?*anyopaque {
     const i = ps_pop_index(s, i_in);
     const v = @as(*const ?*anyopaque, @ptrCast(@alignCast(ps_cell(s, i)))).*;
     ps_seq_drop(s, i);
     return v;
 }
 
-pub export fn ps_seq_del_str(s: *ps.PsSeq, i_in: i64) callconv(.c) void {
+fn ps_seq_del_str(s: *ps.PsSeq, i_in: i64) callconv(.c) void {
     const i = ps_pop_index(s, i_in);
     const old = @as(*const ps.PsBuf, @ptrCast(@alignCast(ps_cell(s, i)))).data;
     ps_seq_drop(s, i);
     ps.ps_rt_str_release(old);
 }
 
-pub export fn ps_seq_del_obj(s: *ps.PsSeq, i_in: i64) callconv(.c) void {
+fn ps_seq_del_obj(s: *ps.PsSeq, i_in: i64) callconv(.c) void {
     const i = ps_pop_index(s, i_in);
     const old = @as(*const ?*anyopaque, @ptrCast(@alignCast(ps_cell(s, i)))).*;
     ps_seq_drop(s, i);
     ps_obj_release(old);
 }
 
-pub export fn ps_seq_clear_i64(s: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_clear_i64(s: *ps.PsSeq) callconv(.c) void {
     s.len = 0;
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_clear_f64(s: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_clear_f64(s: *ps.PsSeq) callconv(.c) void {
     s.len = 0;
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_clear_buf(s: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_clear_buf(s: *ps.PsSeq) callconv(.c) void {
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
         ps.ps_rt_str_release(@as(*const ps.PsBuf, @ptrCast(@alignCast(ps_cell(s, i)))).data);
@@ -2313,7 +2313,7 @@ pub export fn ps_seq_clear_buf(s: *ps.PsSeq) callconv(.c) void {
     ps_seq_index_invalidate(s);
 }
 
-pub export fn ps_seq_clear_obj(s: *ps.PsSeq) callconv(.c) void {
+fn ps_seq_clear_obj(s: *ps.PsSeq) callconv(.c) void {
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
         ps_obj_release(@as(*const ?*anyopaque, @ptrCast(@alignCast(ps_cell(s, i)))).*);
@@ -2331,3 +2331,116 @@ pub export fn ps_seq_clear_obj(s: *ps.PsSeq) callconv(.c) void {
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_seq_concat, .{ .name = "ps_seq_concat", .visibility = .hidden });
+    @export(&ps_seq_repeat, .{ .name = "ps_seq_repeat", .visibility = .hidden });
+    @export(&ps_seq_extend, .{ .name = "ps_seq_extend", .visibility = .hidden });
+    @export(&ps_seq_insert, .{ .name = "ps_seq_insert", .visibility = .hidden });
+    @export(&ps_seq_reverse, .{ .name = "ps_seq_reverse", .visibility = .hidden });
+    @export(&ps_seq_sort_i64, .{ .name = "ps_seq_sort_i64", .visibility = .hidden });
+    @export(&ps_seq_sort_f64, .{ .name = "ps_seq_sort_f64", .visibility = .hidden });
+    @export(&ps_seq_sort_buf, .{ .name = "ps_seq_sort_buf", .visibility = .hidden });
+    @export(&ps_int_bit_count, .{ .name = "ps_int_bit_count", .visibility = .hidden });
+    @export(&ps_int_bit_length, .{ .name = "ps_int_bit_length", .visibility = .hidden });
+    @export(&ps_buf_hex, .{ .name = "ps_buf_hex", .visibility = .hidden });
+    @export(&ps_float_hex, .{ .name = "ps_float_hex", .visibility = .hidden });
+    @export(&ps_float_ratio, .{ .name = "ps_float_ratio", .visibility = .hidden });
+    @export(&ps_int_ratio, .{ .name = "ps_int_ratio", .visibility = .hidden });
+    @export(&ps_int_to_bytes, .{ .name = "ps_int_to_bytes", .visibility = .hidden });
+    @export(&ps_int_frombytes, .{ .name = "ps_int_frombytes", .visibility = .hidden });
+    @export(&ps_zip_strict_verify, .{ .name = "ps_zip_strict_verify", .visibility = .hidden });
+    @export(&ps_int_is_integer, .{ .name = "ps_int_is_integer", .visibility = .hidden });
+    @export(&ps_float_is_integer, .{ .name = "ps_float_is_integer", .visibility = .hidden });
+    @export(&ps_seq_index_i64, .{ .name = "ps_seq_index_i64", .visibility = .hidden });
+    @export(&ps_seq_index_f64, .{ .name = "ps_seq_index_f64", .visibility = .hidden });
+    @export(&ps_seq_index_buf, .{ .name = "ps_seq_index_buf", .visibility = .hidden });
+    @export(&ps_seq_count_i64, .{ .name = "ps_seq_count_i64", .visibility = .hidden });
+    @export(&ps_seq_count_f64, .{ .name = "ps_seq_count_f64", .visibility = .hidden });
+    @export(&ps_seq_count_buf, .{ .name = "ps_seq_count_buf", .visibility = .hidden });
+    @export(&ps_seq_remove_i64, .{ .name = "ps_seq_remove_i64", .visibility = .hidden });
+    @export(&ps_seq_remove_f64, .{ .name = "ps_seq_remove_f64", .visibility = .hidden });
+    @export(&ps_seq_remove_buf, .{ .name = "ps_seq_remove_buf", .visibility = .hidden });
+    @export(&ps_map_del, .{ .name = "ps_map_del", .visibility = .hidden });
+    @export(&ps_dict_first_key, .{ .name = "ps_dict_first_key", .visibility = .hidden });
+    @export(&ps_map_clear, .{ .name = "ps_map_clear", .visibility = .hidden });
+    @export(&ps_map_update, .{ .name = "ps_map_update", .visibility = .hidden });
+    @export(&ps_dict_values, .{ .name = "ps_dict_values", .visibility = .hidden });
+    @export(&ps_dict_items, .{ .name = "ps_dict_items", .visibility = .hidden });
+    @export(&ps_str_isdigit, .{ .name = "ps_str_isdigit", .visibility = .hidden });
+    @export(&ps_str_isdecimal, .{ .name = "ps_str_isdecimal", .visibility = .hidden });
+    @export(&ps_str_isnumeric, .{ .name = "ps_str_isnumeric", .visibility = .hidden });
+    @export(&ps_str_isprintable, .{ .name = "ps_str_isprintable", .visibility = .hidden });
+    @export(&ps_str_istitle, .{ .name = "ps_str_istitle", .visibility = .hidden });
+    @export(&ps_str_isalpha, .{ .name = "ps_str_isalpha", .visibility = .hidden });
+    @export(&ps_str_isalnum, .{ .name = "ps_str_isalnum", .visibility = .hidden });
+    @export(&ps_str_isspace, .{ .name = "ps_str_isspace", .visibility = .hidden });
+    @export(&ps_str_isupper, .{ .name = "ps_str_isupper", .visibility = .hidden });
+    @export(&ps_str_islower, .{ .name = "ps_str_islower", .visibility = .hidden });
+    @export(&ps_str_isascii, .{ .name = "ps_str_isascii", .visibility = .hidden });
+    @export(&ps_str_count, .{ .name = "ps_str_count", .visibility = .hidden });
+    @export(&ps_str_index, .{ .name = "ps_str_index", .visibility = .hidden });
+    @export(&ps_str_rfind, .{ .name = "ps_str_rfind", .visibility = .hidden });
+    @export(&ps_str_find_range, .{ .name = "ps_str_find_range", .visibility = .hidden });
+    @export(&ps_str_rfind_range, .{ .name = "ps_str_rfind_range", .visibility = .hidden });
+    @export(&ps_str_count_range, .{ .name = "ps_str_count_range", .visibility = .hidden });
+    @export(&ps_str_index_range, .{ .name = "ps_str_index_range", .visibility = .hidden });
+    @export(&ps_str_rindex_range, .{ .name = "ps_str_rindex_range", .visibility = .hidden });
+    @export(&ps_buf_index_range, .{ .name = "ps_buf_index_range", .visibility = .hidden });
+    @export(&ps_buf_rindex_range, .{ .name = "ps_buf_rindex_range", .visibility = .hidden });
+    @export(&ps_buf_find_range, .{ .name = "ps_buf_find_range", .visibility = .hidden });
+    @export(&ps_buf_rfind_range, .{ .name = "ps_buf_rfind_range", .visibility = .hidden });
+    @export(&ps_buf_count_range, .{ .name = "ps_buf_count_range", .visibility = .hidden });
+    @export(&ps_str_replace_count, .{ .name = "ps_str_replace_count", .visibility = .hidden });
+    @export(&ps_str_strip_chars, .{ .name = "ps_str_strip_chars", .visibility = .hidden });
+    @export(&ps_buf_strip_chars, .{ .name = "ps_buf_strip_chars", .visibility = .hidden });
+    @export(&ps_buf_find_from, .{ .name = "ps_buf_find_from", .visibility = .hidden });
+    @export(&ps_buf_index, .{ .name = "ps_buf_index", .visibility = .hidden });
+    @export(&ps_buf_rfind, .{ .name = "ps_buf_rfind", .visibility = .hidden });
+    @export(&ps_buf_rindex, .{ .name = "ps_buf_rindex", .visibility = .hidden });
+    @export(&ps_str_rindex, .{ .name = "ps_str_rindex", .visibility = .hidden });
+    @export(&ps_buf_count, .{ .name = "ps_buf_count", .visibility = .hidden });
+    @export(&ps_buf_isdigit, .{ .name = "ps_buf_isdigit", .visibility = .hidden });
+    @export(&ps_buf_isalpha, .{ .name = "ps_buf_isalpha", .visibility = .hidden });
+    @export(&ps_buf_isalnum, .{ .name = "ps_buf_isalnum", .visibility = .hidden });
+    @export(&ps_buf_isspace, .{ .name = "ps_buf_isspace", .visibility = .hidden });
+    @export(&ps_buf_isupper, .{ .name = "ps_buf_isupper", .visibility = .hidden });
+    @export(&ps_buf_islower, .{ .name = "ps_buf_islower", .visibility = .hidden });
+    @export(&ps_buf_upper, .{ .name = "ps_buf_upper", .visibility = .hidden });
+    @export(&ps_buf_lower, .{ .name = "ps_buf_lower", .visibility = .hidden });
+    @export(&ps_str_split_m, .{ .name = "ps_str_split_m", .visibility = .hidden });
+    @export(&ps_str_splitlines, .{ .name = "ps_str_splitlines", .visibility = .hidden });
+    @export(&ps_str_zfill, .{ .name = "ps_str_zfill", .visibility = .hidden });
+    @export(&ps_str_justify, .{ .name = "ps_str_justify", .visibility = .hidden });
+    @export(&ps_str_removeprefix, .{ .name = "ps_str_removeprefix", .visibility = .hidden });
+    @export(&ps_str_removesuffix, .{ .name = "ps_str_removesuffix", .visibility = .hidden });
+    @export(&ps_str_expandtabs, .{ .name = "ps_str_expandtabs", .visibility = .hidden });
+    @export(&ps_str_partition, .{ .name = "ps_str_partition", .visibility = .hidden });
+    @export(&ps_buf_partition, .{ .name = "ps_buf_partition", .visibility = .hidden });
+    @export(&ps_buf_strip, .{ .name = "ps_buf_strip", .visibility = .hidden });
+    @export(&ps_buf_splitlines, .{ .name = "ps_buf_splitlines", .visibility = .hidden });
+    @export(&ps_buf_zfill, .{ .name = "ps_buf_zfill", .visibility = .hidden });
+    @export(&ps_buf_justify, .{ .name = "ps_buf_justify", .visibility = .hidden });
+    @export(&ps_repr_bytes, .{ .name = "ps_repr_bytes", .visibility = .hidden });
+    @export(&ps_float_from_str, .{ .name = "ps_float_from_str", .visibility = .hidden });
+    @export(&ps_seq_insert_i64, .{ .name = "ps_seq_insert_i64", .visibility = .hidden });
+    @export(&ps_seq_insert_f64, .{ .name = "ps_seq_insert_f64", .visibility = .hidden });
+    @export(&ps_seq_insert_buf, .{ .name = "ps_seq_insert_buf", .visibility = .hidden });
+    @export(&ps_seq_pop_i64, .{ .name = "ps_seq_pop_i64", .visibility = .hidden });
+    @export(&ps_seq_pop_f64, .{ .name = "ps_seq_pop_f64", .visibility = .hidden });
+    @export(&ps_seq_pop_buf, .{ .name = "ps_seq_pop_buf", .visibility = .hidden });
+    @export(&ps_seq_del, .{ .name = "ps_seq_del", .visibility = .hidden });
+    @export(&ps_seq_insert_obj, .{ .name = "ps_seq_insert_obj", .visibility = .hidden });
+    @export(&ps_seq_pop_obj, .{ .name = "ps_seq_pop_obj", .visibility = .hidden });
+    @export(&ps_seq_del_str, .{ .name = "ps_seq_del_str", .visibility = .hidden });
+    @export(&ps_seq_del_obj, .{ .name = "ps_seq_del_obj", .visibility = .hidden });
+    @export(&ps_seq_clear_i64, .{ .name = "ps_seq_clear_i64", .visibility = .hidden });
+    @export(&ps_seq_clear_f64, .{ .name = "ps_seq_clear_f64", .visibility = .hidden });
+    @export(&ps_seq_clear_buf, .{ .name = "ps_seq_clear_buf", .visibility = .hidden });
+    @export(&ps_seq_clear_obj, .{ .name = "ps_seq_clear_obj", .visibility = .hidden });
+}

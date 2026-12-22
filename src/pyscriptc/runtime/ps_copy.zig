@@ -29,7 +29,7 @@ fn retainBufCell(cell: *ps.PsBuf) void {
     ps.ps_rt_str_retain(cell.data);
 }
 
-pub export fn ps_copy_seq(s: *ps.PsSeq) callconv(.c) *ps.PsSeq {
+fn ps_copy_seq(s: *ps.PsSeq) callconv(.c) *ps.PsSeq {
     const out = ps.ps_seq_new_k(s.elem, s.len, s.cell_kind).?;
     if (s.len > 0) {
         const nbytes: usize = @intCast(s.elem * s.len);
@@ -44,7 +44,7 @@ pub export fn ps_copy_seq(s: *ps.PsSeq) callconv(.c) *ps.PsSeq {
     return out;
 }
 
-pub export fn ps_copy_map(m: *ps.PsMap) callconv(.c) *ps.PsMap {
+fn ps_copy_map(m: *ps.PsMap) callconv(.c) *ps.PsMap {
     // The kind tag carries over: a shell-valued copy whose val_kind stays
     // 0 is invisible to the teardown walk and every member leaks.
     const out = ps.ps_map_new_k(m.key_kind, m.key_size, m.val_size, m.len, m.val_kind).?;
@@ -141,7 +141,7 @@ fn cpVal(t: [*]const PsCpType, idx: i32, src: ?*const anyopaque, out: ?*anyopaqu
     }
 }
 
-pub export fn ps_copy_deep(t: [*]const PsCpType, root: i32, src: ?*const anyopaque) callconv(.c) ?*anyopaque {
+fn ps_copy_deep(t: [*]const PsCpType, root: i32, src: ?*const anyopaque) callconv(.c) ?*anyopaque {
     const uroot: usize = @intCast(root);
     if (t[uroot].kind == 5) {
         return cpSeq(@ptrCast(@alignCast(src)), t, t[uroot].child);
@@ -161,3 +161,14 @@ pub export fn ps_copy_deep(t: [*]const PsCpType, root: i32, src: ?*const anyopaq
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_copy_seq, .{ .name = "ps_copy_seq", .visibility = .hidden });
+    @export(&ps_copy_map, .{ .name = "ps_copy_map", .visibility = .hidden });
+    @export(&ps_copy_deep, .{ .name = "ps_copy_deep", .visibility = .hidden });
+}

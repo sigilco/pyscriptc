@@ -10,6 +10,14 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 #include "ps_rc.h"
 #include "ps_case.c"
 
+/* The in-flight exception cell. ps_exc.zig owns the machinery around it
+   but the storage lives here: zig cannot export a threadlocal with
+   hidden visibility (@export needs a comptime-resolvable target), and
+   the embed archive contract (#2368) keeps this out of the consumer's
+   dynamic table through the C units' -fvisibility=hidden. Type-punned
+   as void: only the zig exception core dereferences it. */
+_Thread_local void *ps_current;
+
 #include <float.h>
 #include <limits.h>
 #include <math.h>

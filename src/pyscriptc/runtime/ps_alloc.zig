@@ -523,7 +523,7 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
 // failure. Memory from ps_alloc must be freed with ps_free - never the
 // system free - and memory from the system malloc must never reach
 // ps_free.
-pub export fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
+fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     var size: i64 = n;
     if (size < 1) {
         size = 1;
@@ -544,7 +544,7 @@ pub export fn ps_alloc(n: i64) callconv(.c) ?*anyopaque {
     return p;
 }
 
-pub export fn ps_free(p: ?*anyopaque) callconv(.c) void {
+fn ps_free(p: ?*anyopaque) callconv(.c) void {
     if (p == null) {
         return;
     }
@@ -564,3 +564,13 @@ pub export fn ps_free(p: ?*anyopaque) callconv(.c) void {
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_alloc, .{ .name = "ps_alloc", .visibility = .hidden });
+    @export(&ps_free, .{ .name = "ps_free", .visibility = .hidden });
+}

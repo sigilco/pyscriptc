@@ -129,7 +129,6 @@ const PS_TIMEOUTERROR: i32 = 39;
 const PS_PROCESSLOOKUPERROR: i32 = 38;
 const PS_CHILDPROCESSERROR: i32 = 26;
 
-pub export threadlocal var ps_current: ?*ps.PsExc = null;
 
 const PsUserExc = extern struct {
     code: i32,
@@ -313,7 +312,7 @@ fn psExcName(code: i32) [*:0]const u8 {
     return "RuntimeError";
 }
 
-pub export fn ps_exc_new(code: i32) callconv(.c) *ps.PsExc {
+fn ps_exc_new(code: i32) callconv(.c) *ps.PsExc {
     const e: *ps.PsExc = @ptrCast(@alignCast(ps.calloc(1, @sizeOf(ps.PsExc)).?));
     e.code = code;
     const name = psExcName(code);
@@ -332,7 +331,7 @@ pub export fn ps_exc_new(code: i32) callconv(.c) *ps.PsExc {
 }
 
 // CPython prints a str message as its repr: quoted, with the escapes.
-pub export fn ps_report_quoted(g: *ps.PsGrow, msg: *const ps.PsBuf) callconv(.c) void {
+fn ps_report_quoted(g: *ps.PsGrow, msg: *const ps.PsBuf) callconv(.c) void {
     var quoted: ps.PsBuf = undefined;
     ps_repr_str(msg.len, msg.data, &quoted);
     ps_grow_add(g, quoted.data, quoted.len);
@@ -348,7 +347,7 @@ fn psExcQuoted(msg: *const ps.PsBuf) ps.PsBuf {
     return out;
 }
 
-pub export fn ps_repr_quoted(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
+fn ps_repr_quoted(n: i64, p: ?[*]const u8, out: *ps.PsBuf) callconv(.c) void {
     var g: ps.PsGrow = undefined;
     var msg: ps.PsBuf = undefined;
     msg.len = n;
@@ -378,8 +377,8 @@ fn psReportOne(e: ?*ps.PsExc) void {
     }
 }
 
-pub export fn ps_report_current(prefix: ?[*:0]const u8) callconv(.c) void {
-    const e = ps_current;
+fn ps_report_current(prefix: ?[*:0]const u8) callconv(.c) void {
+    const e = ps.ps_current;
     if (prefix != null and prefix.?[0] != 0) {
         _ = fprintf(stderrPtr(), "%s\n", prefix);
     }
@@ -394,7 +393,7 @@ pub export fn ps_report_current(prefix: ?[*:0]const u8) callconv(.c) void {
 // process status, a str value is written to stderr and the process exits
 // 1, and no value exits 0.
 fn psExitSystemExit() noreturn {
-    const e = ps_current;
+    const e = ps.ps_current;
     if (e != null and (e.?.flags & PS_EXC_FLAG_EXIT_STATUS) != 0) {
         ps_thread_join_nondaemon();
         exit(@intCast(e.?.exit_status));
@@ -411,11 +410,11 @@ fn psExitSystemExit() noreturn {
     exit(0);
 }
 
-// Deliver ps_current: unwind to the innermost handler, or report and exit.
-pub export fn ps_deliver() callconv(.c) noreturn {
+// Deliver ps.ps_current: unwind to the innermost handler, or report and exit.
+fn ps_deliver() callconv(.c) noreturn {
     const buf = ps_try_top_buf();
     if (buf == null) {
-        if (ps_current != null and ps_exc_isa(ps_current.?.code, PS_SYSTEMEXIT) != 0) {
+        if (ps.ps_current != null and ps_exc_isa(ps.ps_current.?.code, PS_SYSTEMEXIT) != 0) {
             psExitSystemExit();
         }
         ps_report_current(null);
@@ -425,15 +424,15 @@ pub export fn ps_deliver() callconv(.c) noreturn {
     ps_unwind(buf, PS_RAISED);
 }
 
-pub export fn ps_exc_current() callconv(.c) ?*ps.PsExc {
-    return ps_current;
+fn ps_exc_current() callconv(.c) ?*ps.PsExc {
+    return ps.ps_current;
 }
 
-pub export fn ps_exc_restore(e: ?*ps.PsExc) callconv(.c) void {
-    ps_current = e;
+fn ps_exc_restore(e: ?*ps.PsExc) callconv(.c) void {
+    ps.ps_current = e;
 }
 
-pub export fn ps_exc_make(code_in: i32, n_in: i64, data: ?[*]const u8) callconv(.c) *ps.PsExc {
+fn ps_exc_make(code_in: i32, n_in: i64, data: ?[*]const u8) callconv(.c) *ps.PsExc {
     var code = code_in;
     var n = n_in;
     if (code == 0) {
@@ -460,7 +459,7 @@ pub export fn ps_exc_make(code_in: i32, n_in: i64, data: ?[*]const u8) callconv(
     return e;
 }
 
-pub export fn ps_exc_set_cause(e: ?*ps.PsExc, cause: ?*ps.PsExc) callconv(.c) void {
+fn ps_exc_set_cause(e: ?*ps.PsExc, cause: ?*ps.PsExc) callconv(.c) void {
     if (e != null) {
         e.?.cause = cause;
     }
@@ -468,7 +467,7 @@ pub export fn ps_exc_set_cause(e: ?*ps.PsExc, cause: ?*ps.PsExc) callconv(.c) vo
 
 // ExceptionGroup: the payload is a copy of the sub-exception list - a flat
 // array of PsExc* with the count in the first slot.
-pub export fn ps_exc_make_group(code: i32, mn: i64, mdata: ?[*]const u8, excs: ?*ps.PsSeq) callconv(.c) *ps.PsExc {
+fn ps_exc_make_group(code: i32, mn: i64, mdata: ?[*]const u8, excs: ?*ps.PsSeq) callconv(.c) *ps.PsExc {
     const n: i64 = if (excs != null) excs.?.len else 0;
     if (n == 0) {
         const msg = "second argument (exceptions) must be a non-empty sequence";
@@ -563,7 +562,7 @@ fn psExcStarSplitRec(e: *ps.PsExc, codes: [*]const i32, ncodes: i64, remainder: 
     return matched;
 }
 
-pub export fn ps_exc_star_split(e: ?*ps.PsExc, codes: ?[*]const i32, ncodes: i64, matched: *?*ps.PsExc, remainder: *?*ps.PsExc) callconv(.c) void {
+fn ps_exc_star_split(e: ?*ps.PsExc, codes: ?[*]const i32, ncodes: i64, matched: *?*ps.PsExc, remainder: *?*ps.PsExc) callconv(.c) void {
     matched.* = null;
     remainder.* = null;
     if (e == null) {
@@ -589,7 +588,7 @@ pub export fn ps_exc_star_split(e: ?*ps.PsExc, codes: ?[*]const i32, ncodes: i64
 
 // `.exceptions` on a group reads the copied payload back as a fresh list
 // of the same records. A non-group receiver raises AttributeError.
-pub export fn ps_exc_group_items(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
+fn ps_exc_group_items(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
     if (e == null or e.?.payload == null or ps_exc_isa(e.?.code, PS_BASEEXCEPTIONGROUP) == 0) {
         const ename: [*:0]const u8 = if (e != null) @ptrCast(e.?.name.data.?) else "Exception";
         var msg: [128]u8 = undefined;
@@ -607,22 +606,22 @@ pub export fn ps_exc_group_items(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
     return s;
 }
 
-pub export fn ps_exc_set_payload(e: ?*ps.PsExc, payload: ?*anyopaque) callconv(.c) void {
+fn ps_exc_set_payload(e: ?*ps.PsExc, payload: ?*anyopaque) callconv(.c) void {
     if (e != null) {
         e.?.payload = payload;
     }
 }
 
-pub export fn ps_exc_payload(e: ?*ps.PsExc) callconv(.c) ?*anyopaque {
+fn ps_exc_payload(e: ?*ps.PsExc) callconv(.c) ?*anyopaque {
     return if (e != null) e.?.payload else null;
 }
 
-pub export fn ps_raise_exc(e_in: ?*ps.PsExc) callconv(.c) noreturn {
+fn ps_raise_exc(e_in: ?*ps.PsExc) callconv(.c) noreturn {
     var e = e_in;
     if (e == null) {
         e = ps_exc_new(PS_RUNTIME);
     }
-    ps_current = e;
+    ps.ps_current = e;
     ps_deliver();
 }
 
@@ -632,7 +631,7 @@ inline fn psEmptyByte() [*]u8 {
     return @ptrCast(&ps_empty_backing[8]);
 }
 
-pub export fn ps_exc_str(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
+fn ps_exc_str(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
     if (e == null) {
         out.len = 0;
         out.data = psEmptyByte();
@@ -660,7 +659,7 @@ pub export fn ps_exc_str(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
     ps_buf_copy(out, rec.message.data, rec.message.len);
 }
 
-pub export fn ps_exc_class(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
+fn ps_exc_class(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
     if (e == null) {
         out.len = 0;
         out.data = psEmptyByte();
@@ -670,7 +669,7 @@ pub export fn ps_exc_class(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
 }
 
 // CPython repr: Name('message') or Name() when raised without one.
-pub export fn ps_exc_repr(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
+fn ps_exc_repr(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
     if (e == null) {
         out.len = 0;
         out.data = psEmptyByte();
@@ -700,11 +699,11 @@ pub export fn ps_exc_repr(e: ?*ps.PsExc, out: *ps.PsBuf) callconv(.c) void {
     out.data = q;
 }
 
-pub export fn ps_exc_isa_value(e: ?*ps.PsExc, wanted: i32) callconv(.c) i32 {
+fn ps_exc_isa_value(e: ?*ps.PsExc, wanted: i32) callconv(.c) i32 {
     return if (e != null) ps_exc_isa(e.?.code, wanted) else 0;
 }
 
-pub export fn ps_exc_args(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
+fn ps_exc_args(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
     const has: i64 = if (e != null and e.?.message.len > 0) 1 else 0;
     const s = ps_seq_new(@sizeOf(ps.PsBuf), has) orelse ps.abort();
     if (has != 0) {
@@ -715,36 +714,36 @@ pub export fn ps_exc_args(e: ?*ps.PsExc) callconv(.c) ?*ps.PsSeq {
     return s;
 }
 
-pub export fn ps_raise(code_in: i32) callconv(.c) noreturn {
+fn ps_raise(code_in: i32) callconv(.c) noreturn {
     var code = code_in;
     if (code == 0) {
         code = PS_RUNTIME;
     }
-    ps_current = ps_exc_new(code);
+    ps.ps_current = ps_exc_new(code);
     ps_deliver();
 }
 
-pub export fn ps_raise_code(code_in: i32) callconv(.c) noreturn {
+fn ps_raise_code(code_in: i32) callconv(.c) noreturn {
     var code = code_in;
     if (code == 0) {
         code = PS_RUNTIME;
     }
-    ps_current = ps_exc_new(code);
+    ps.ps_current = ps_exc_new(code);
     ps_deliver();
 }
 
-pub export fn ps_reraise() callconv(.c) noreturn {
-    if (ps_current == null) {
-        ps_current = ps_exc_new(PS_RUNTIME);
+fn ps_reraise() callconv(.c) noreturn {
+    if (ps.ps_current == null) {
+        ps.ps_current = ps_exc_new(PS_RUNTIME);
     }
     ps_deliver();
 }
 
-pub export fn ps_exc_code() callconv(.c) i32 {
-    return if (ps_current != null) ps_current.?.code else 0;
+fn ps_exc_code() callconv(.c) i32 {
+    return if (ps.ps_current != null) ps.ps_current.?.code else 0;
 }
 
-pub export fn ps_exc_isa(raised: i32, wanted: i32) callconv(.c) i32 {
+fn ps_exc_isa(raised: i32, wanted: i32) callconv(.c) i32 {
     var code = raised;
     // The chain is short, but a malformed table must not spin: the walk is
     // bounded by the code space.
@@ -794,7 +793,7 @@ fn psExcSyntheticPayloadSize(name: [*:0]const u8) i32 {
     return 0;
 }
 
-pub export fn ps_exc_register(code: i32, parent: i32, name: ?[*:0]const u8) callconv(.c) void {
+fn ps_exc_register(code: i32, parent: i32, name: ?[*:0]const u8) callconv(.c) void {
     if (code < PS_USER_BASE or name == null) {
         return;
     }
@@ -811,7 +810,7 @@ pub export fn ps_exc_register(code: i32, parent: i32, name: ?[*:0]const u8) call
     ps_user_exc[@intCast(index)].payload_size = psExcSyntheticPayloadSize(name.?);
 }
 
-pub export fn ps_exc_code_by_name(name: ?[*:0]const u8) callconv(.c) i32 {
+fn ps_exc_code_by_name(name: ?[*:0]const u8) callconv(.c) i32 {
     var i: i32 = 0;
     while (i < ps_user_exc_n) : (i += 1) {
         if (ps_user_exc[@intCast(i)].name != null and strcmp(ps_user_exc[@intCast(i)].name.?, name.?) == 0) {
@@ -846,7 +845,7 @@ fn psOsErrorCode(err: c_int) i32 {
 
 // The OSError raise of a failed syscall: `[Errno N] strerror` plus
 // `: 'path'` when the operation named a file.
-pub export fn ps_raise_os_path(err: c_int, n: i64, path: ?[*]const u8) callconv(.c) noreturn {
+fn ps_raise_os_path(err: c_int, n: i64, path: ?[*]const u8) callconv(.c) noreturn {
     var msg: [240]u8 = undefined;
     if (path != null) {
         _ = ps.snprintf(&msg, 240, "[Errno %d] %s: '%.*s'", err, strerror(err), @as(c_int, @intCast(n)), path);
@@ -856,13 +855,13 @@ pub export fn ps_raise_os_path(err: c_int, n: i64, path: ?[*]const u8) callconv(
     ps_raise_cstr(psOsErrorCode(err), @ptrCast(&msg));
 }
 
-pub export fn ps_raise_os_connect(err: c_int, n: i64, host: ?[*]const u8, port: i64) callconv(.c) noreturn {
+fn ps_raise_os_connect(err: c_int, n: i64, host: ?[*]const u8, port: i64) callconv(.c) noreturn {
     var msg: [240]u8 = undefined;
     _ = ps.snprintf(&msg, 240, "[Errno %d] Connect call failed ('%.*s', %d)", err, @as(c_int, @intCast(n)), host, @as(c_int, @intCast(port)));
     ps_raise_cstr(psOsErrorCode(err), @ptrCast(&msg));
 }
 
-pub export fn ps_raise_os_path2(err: c_int, an: i64, a: ?[*]const u8, bn: i64, b: ?[*]const u8) callconv(.c) noreturn {
+fn ps_raise_os_path2(err: c_int, an: i64, a: ?[*]const u8, bn: i64, b: ?[*]const u8) callconv(.c) noreturn {
     var msg: [240]u8 = undefined;
     _ = ps.snprintf(&msg, 240, "[Errno %d] %s: '%.*s' -> '%.*s'", err, strerror(err), @as(c_int, @intCast(an)), a, @as(c_int, @intCast(bn)), b);
     ps_raise_cstr(psOsErrorCode(err), @ptrCast(&msg));
@@ -870,7 +869,7 @@ pub export fn ps_raise_os_path2(err: c_int, an: i64, a: ?[*]const u8, bn: i64, b
 
 // The construction half of ps_raise_cstr, exposed so a raise site that
 // knows exception fields can fill the payload before delivering (#1896).
-pub export fn ps_exc_make_cstr(code_in: i32, msg: ?[*:0]const u8) callconv(.c) *ps.PsExc {
+fn ps_exc_make_cstr(code_in: i32, msg: ?[*:0]const u8) callconv(.c) *ps.PsExc {
     const code = if (code_in == 0) PS_RUNTIME else code_in;
     const e = ps_exc_new(code);
     _ = ps.snprintf(e.message.data, 256, "%s", msg);
@@ -878,13 +877,13 @@ pub export fn ps_exc_make_cstr(code_in: i32, msg: ?[*:0]const u8) callconv(.c) *
     return e;
 }
 
-pub export fn ps_raise_cstr(code: i32, msg: ?[*:0]const u8) callconv(.c) noreturn {
-    ps_current = ps_exc_make_cstr(code, msg);
+fn ps_raise_cstr(code: i32, msg: ?[*:0]const u8) callconv(.c) noreturn {
+    ps.ps_current = ps_exc_make_cstr(code, msg);
     ps_deliver();
 }
 
 // --emit binding: the record a raise left at the C ABI edge, waiting for
-// the host to translate it. Per thread, like ps_current and the jump stack.
+// the host to translate it. Per thread, like ps.ps_current and the jump stack.
 threadlocal var ps_bind_parked: ?*ps.PsExc = null;
 
 fn psBindDrop() void {
@@ -897,7 +896,7 @@ fn psBindDrop() void {
     ps.free(e);
 }
 
-pub export fn ps_bind_guard(fnptr: *const fn (?*anyopaque) callconv(.c) i32, env: ?*anyopaque) callconv(.c) i32 {
+fn ps_bind_guard(fnptr: *const fn (?*anyopaque) callconv(.c) i32, env: ?*anyopaque) callconv(.c) i32 {
     var status: i32 = 0;
     var e: ?*ps.PsExc = null;
     // A record the host never picked up belongs to a call that ran outside
@@ -907,29 +906,29 @@ pub export fn ps_bind_guard(fnptr: *const fn (?*anyopaque) callconv(.c) i32, env
         ps_bind_parked = e;
         // The frame that handled the raise is gone with the call, so the
         // thread is not inside an exception any more.
-        ps_current = null;
+        ps.ps_current = null;
         return 1;
     }
     return 0;
 }
 
-pub export fn ps_bind_pending() callconv(.c) i32 {
+fn ps_bind_pending() callconv(.c) i32 {
     return @intFromBool(ps_bind_parked != null);
 }
 
-pub export fn ps_bind_name() callconv(.c) ?[*]u8 {
+fn ps_bind_name() callconv(.c) ?[*]u8 {
     return if (ps_bind_parked != null) ps_bind_parked.?.name.data else null;
 }
 
-pub export fn ps_bind_message() callconv(.c) ?[*]u8 {
+fn ps_bind_message() callconv(.c) ?[*]u8 {
     return if (ps_bind_parked != null) ps_bind_parked.?.message.data else null;
 }
 
-pub export fn ps_bind_clear() callconv(.c) void {
+fn ps_bind_clear() callconv(.c) void {
     psBindDrop();
 }
 
-pub export fn ps_raise_msg(code_in: i32, n_in: i64, data: ?[*]const u8) callconv(.c) noreturn {
+fn ps_raise_msg(code_in: i32, n_in: i64, data: ?[*]const u8) callconv(.c) noreturn {
     var n = n_in;
     if (n < 0) {
         n = 0;
@@ -947,25 +946,25 @@ pub export fn ps_raise_msg(code_in: i32, n_in: i64, data: ?[*]const u8) callconv
     if (ps_exc_isa(e.code, PS_SYSTEMEXIT) != 0) {
         e.flags |= PS_EXC_FLAG_EXIT_MSG;
     }
-    ps_current = e;
+    ps.ps_current = e;
     ps_deliver();
 }
 
 // `raise SystemExit(<int>)` (#603): the record keeps the value as its
 // message and as the status the uncaught handler exits with.
-pub export fn ps_raise_system_exit(code_in: i32, status: i64) callconv(.c) noreturn {
+fn ps_raise_system_exit(code_in: i32, status: i64) callconv(.c) noreturn {
     const e = ps_exc_new(if (code_in == 0) PS_SYSTEMEXIT else code_in);
     _ = ps.snprintf(e.message.data, 256, "%lld", @as(c_longlong, status));
     e.message.len = @intCast(ps.strlen(@ptrCast(e.message.data.?)));
     e.flags |= PS_EXC_FLAG_EXIT_STATUS;
     e.exit_status = status;
-    ps_current = e;
+    ps.ps_current = e;
     ps_deliver();
 }
 
 // CPython's ZeroDivisionError message names the operation up to 3.13;
 // 3.14 unified them all into "division by zero".
-pub export fn ps_raise_zdi(variant: i32) callconv(.c) noreturn {
+fn ps_raise_zdi(variant: i32) callconv(.c) noreturn {
     var msg: ?[*:0]const u8 = null;
     switch (variant) {
         1 => msg = "integer division or modulo by zero",
@@ -993,3 +992,51 @@ pub export fn ps_raise_zdi(variant: i32) callconv(.c) noreturn {
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_exc_new, .{ .name = "ps_exc_new", .visibility = .hidden });
+    @export(&ps_report_quoted, .{ .name = "ps_report_quoted", .visibility = .hidden });
+    @export(&ps_repr_quoted, .{ .name = "ps_repr_quoted", .visibility = .hidden });
+    @export(&ps_report_current, .{ .name = "ps_report_current", .visibility = .hidden });
+    @export(&ps_deliver, .{ .name = "ps_deliver", .visibility = .hidden });
+    @export(&ps_exc_current, .{ .name = "ps_exc_current", .visibility = .hidden });
+    @export(&ps_exc_restore, .{ .name = "ps_exc_restore", .visibility = .hidden });
+    @export(&ps_exc_make, .{ .name = "ps_exc_make", .visibility = .hidden });
+    @export(&ps_exc_set_cause, .{ .name = "ps_exc_set_cause", .visibility = .hidden });
+    @export(&ps_exc_make_group, .{ .name = "ps_exc_make_group", .visibility = .hidden });
+    @export(&ps_exc_star_split, .{ .name = "ps_exc_star_split", .visibility = .hidden });
+    @export(&ps_exc_group_items, .{ .name = "ps_exc_group_items", .visibility = .hidden });
+    @export(&ps_exc_set_payload, .{ .name = "ps_exc_set_payload", .visibility = .hidden });
+    @export(&ps_exc_payload, .{ .name = "ps_exc_payload", .visibility = .hidden });
+    @export(&ps_raise_exc, .{ .name = "ps_raise_exc", .visibility = .hidden });
+    @export(&ps_exc_str, .{ .name = "ps_exc_str", .visibility = .hidden });
+    @export(&ps_exc_class, .{ .name = "ps_exc_class", .visibility = .hidden });
+    @export(&ps_exc_repr, .{ .name = "ps_exc_repr", .visibility = .hidden });
+    @export(&ps_exc_isa_value, .{ .name = "ps_exc_isa_value", .visibility = .hidden });
+    @export(&ps_exc_args, .{ .name = "ps_exc_args", .visibility = .hidden });
+    @export(&ps_raise, .{ .name = "ps_raise", .visibility = .hidden });
+    @export(&ps_raise_code, .{ .name = "ps_raise_code", .visibility = .hidden });
+    @export(&ps_reraise, .{ .name = "ps_reraise", .visibility = .hidden });
+    @export(&ps_exc_code, .{ .name = "ps_exc_code", .visibility = .hidden });
+    @export(&ps_exc_isa, .{ .name = "ps_exc_isa", .visibility = .hidden });
+    @export(&ps_exc_register, .{ .name = "ps_exc_register", .visibility = .hidden });
+    @export(&ps_exc_code_by_name, .{ .name = "ps_exc_code_by_name", .visibility = .hidden });
+    @export(&ps_raise_os_path, .{ .name = "ps_raise_os_path", .visibility = .hidden });
+    @export(&ps_raise_os_connect, .{ .name = "ps_raise_os_connect", .visibility = .hidden });
+    @export(&ps_raise_os_path2, .{ .name = "ps_raise_os_path2", .visibility = .hidden });
+    @export(&ps_exc_make_cstr, .{ .name = "ps_exc_make_cstr", .visibility = .hidden });
+    @export(&ps_raise_cstr, .{ .name = "ps_raise_cstr", .visibility = .hidden });
+    @export(&ps_bind_guard, .{ .name = "ps_bind_guard", .visibility = .hidden });
+    @export(&ps_bind_pending, .{ .name = "ps_bind_pending", .visibility = .hidden });
+    @export(&ps_bind_name, .{ .name = "ps_bind_name", .visibility = .hidden });
+    @export(&ps_bind_message, .{ .name = "ps_bind_message", .visibility = .hidden });
+    @export(&ps_bind_clear, .{ .name = "ps_bind_clear", .visibility = .hidden });
+    @export(&ps_raise_msg, .{ .name = "ps_raise_msg", .visibility = .hidden });
+    @export(&ps_raise_system_exit, .{ .name = "ps_raise_system_exit", .visibility = .hidden });
+    @export(&ps_raise_zdi, .{ .name = "ps_raise_zdi", .visibility = .hidden });
+}

@@ -1466,7 +1466,7 @@ jobs:
           # zig imports resolve inside the root module only, so the fixture
           # compiles from a copy beside the allocator sources.
           cp tests/fixtures/vgtest.zig src/pyscriptc/runtime/vgtest_build.zig
-          (cd src/pyscriptc/runtime && "$zig_bin" build-exe -O ReleaseSafe -lc -femit-bin="$WORK/vgtest" vgtest_build.zig)
+          (cd src/pyscriptc/runtime && "$zig_bin" build-exe -O ReleaseSafe -lc -mcpu=baseline -femit-bin="$WORK/vgtest" vgtest_build.zig)
           rm src/pyscriptc/runtime/vgtest_build.zig
           set +e
           valgrind --tool=memcheck --error-exitcode=99 --errors-for-leak-kinds=none \

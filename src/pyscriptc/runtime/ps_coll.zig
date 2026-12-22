@@ -59,11 +59,11 @@ fn newDeque(elem: i64) *PsDeque {
     return d;
 }
 
-pub export fn ps_deque_empty(elem: i64) callconv(.c) *PsDeque {
+fn ps_deque_empty(elem: i64) callconv(.c) *PsDeque {
     return newDeque(elem);
 }
 
-pub export fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
+fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
     const d = newDeque(elem);
     if (src.elem != elem) {
         ps.ps_raise_cstr(ps.PS_VALUE, "deque element size does not match");
@@ -87,11 +87,11 @@ pub export fn ps_deque_from(elem: i64, src: *ps.PsSeq) callconv(.c) *PsDeque {
     return d;
 }
 
-pub export fn ps_deque_len(d: *PsDeque) callconv(.c) i64 {
+fn ps_deque_len(d: *PsDeque) callconv(.c) i64 {
     return d.len;
 }
 
-pub export fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
+fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
     if (d.len == d.cap) {
         grow(d);
     }
@@ -99,7 +99,7 @@ pub export fn ps_deque_append(d: *PsDeque, src: ?*const anyopaque) callconv(.c) 
     d.len += 1;
 }
 
-pub export fn ps_deque_appendleft(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
+fn ps_deque_appendleft(d: *PsDeque, src: ?*const anyopaque) callconv(.c) void {
     if (d.len == d.cap) {
         grow(d);
     }
@@ -119,12 +119,12 @@ fn index(len: i64, i_in: i64) i64 {
     return i;
 }
 
-pub export fn ps_deque_get(d: *PsDeque, i: i64, out: ?*anyopaque) callconv(.c) void {
+fn ps_deque_get(d: *PsDeque, i: i64, out: ?*anyopaque) callconv(.c) void {
     const at_i = index(d.len, i);
     _ = ps.memcpy(out, at(d, at_i), @intCast(d.elem));
 }
 
-pub export fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
+fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     if (d.len == 0) {
         ps.ps_raise_code(ps.PS_INDEX);
     }
@@ -132,7 +132,7 @@ pub export fn ps_deque_pop(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     _ = ps.memcpy(out, at(d, d.len), @intCast(d.elem));
 }
 
-pub export fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
+fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void {
     if (d.len == 0) {
         ps.ps_raise_code(ps.PS_INDEX);
     }
@@ -149,7 +149,7 @@ pub export fn ps_deque_popleft(d: *PsDeque, out: ?*anyopaque) callconv(.c) void 
 // collections.Counter. A Counter is a PsMap of int counts; a read of a
 // missing key reports 0 in the lowerer, so the runtime only counts.
 
-pub export fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
+fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     var n: i64 = 0;
     if (ps.ps_map_has(m, key) != 0) {
         ps.ps_map_get(m, key, &n);
@@ -162,7 +162,7 @@ pub export fn ps_counter_add(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
     ps.ps_map_put_owning(m, key, &n);
 }
 
-pub export fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsMap {
+fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsMap {
     const m = ps.ps_map_new(2, 16, 8, if (len < 16) len else 16).?;
     var key: ps.PsBuf = undefined;
     key.len = 1;
@@ -179,7 +179,7 @@ pub export fn ps_counter_from_buf(len: i64, p: [*]const u8) callconv(.c) *ps.PsM
     return m;
 }
 
-pub export fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
+fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
     const kind: i32 = if (s.elem == 8) 1 else 2;
     const m = ps.ps_map_new(kind, s.elem, 8, if (s.len < 16) s.len else 16).?;
     var cell: [16]u8 = undefined;
@@ -191,7 +191,7 @@ pub export fn ps_counter_from_seq(s: *ps.PsSeq) callconv(.c) *ps.PsMap {
     return m;
 }
 
-pub export fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
+fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) void {
     var cell: [16]u8 = undefined;
     var i: i64 = 0;
     while (i < src.len) : (i += 1) {
@@ -211,7 +211,7 @@ pub export fn ps_counter_update(dst: *ps.PsMap, src: *ps.PsMap) callconv(.c) voi
     }
 }
 
-pub export fn ps_counter_from_map(src: *ps.PsMap) callconv(.c) *ps.PsMap {
+fn ps_counter_from_map(src: *ps.PsMap) callconv(.c) *ps.PsMap {
     const m = ps.ps_map_new(src.key_kind, src.key_size, src.val_size, src.len).?;
     ps_counter_update(m, src);
     return m;
@@ -226,3 +226,24 @@ pub export fn ps_counter_from_map(src: *ps.PsMap) callconv(.c) *ps.PsMap {
 pub const std_options: @import("std").Options = .{
     .signal_stack_size = null,
 };
+
+// The archive contract (#2368) keeps every runtime symbol out of the
+// consumer's dynamic table: Mach-O private extern is the object-level form
+// of the C units' -fvisibility=hidden, and zig grants it only through
+// @export's visibility option, not `pub export`. Static linking is
+// unaffected - the symbols stay cross-object visible inside the link.
+comptime {
+    @export(&ps_deque_empty, .{ .name = "ps_deque_empty", .visibility = .hidden });
+    @export(&ps_deque_from, .{ .name = "ps_deque_from", .visibility = .hidden });
+    @export(&ps_deque_len, .{ .name = "ps_deque_len", .visibility = .hidden });
+    @export(&ps_deque_append, .{ .name = "ps_deque_append", .visibility = .hidden });
+    @export(&ps_deque_appendleft, .{ .name = "ps_deque_appendleft", .visibility = .hidden });
+    @export(&ps_deque_get, .{ .name = "ps_deque_get", .visibility = .hidden });
+    @export(&ps_deque_pop, .{ .name = "ps_deque_pop", .visibility = .hidden });
+    @export(&ps_deque_popleft, .{ .name = "ps_deque_popleft", .visibility = .hidden });
+    @export(&ps_counter_add, .{ .name = "ps_counter_add", .visibility = .hidden });
+    @export(&ps_counter_from_buf, .{ .name = "ps_counter_from_buf", .visibility = .hidden });
+    @export(&ps_counter_from_seq, .{ .name = "ps_counter_from_seq", .visibility = .hidden });
+    @export(&ps_counter_update, .{ .name = "ps_counter_update", .visibility = .hidden });
+    @export(&ps_counter_from_map, .{ .name = "ps_counter_from_map", .visibility = .hidden });
+}
