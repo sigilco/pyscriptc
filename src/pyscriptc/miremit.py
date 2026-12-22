@@ -2514,9 +2514,17 @@ class MirEmitter:
                     continue
                 op_j = fn.ops[j]
                 if vid in uses:
-                    # The container itself only feeds the read ops, and
-                    # only in its first operand position.
-                    if not is_read_op(op_j) or fn.arg1[j] != vid:
+                    # The container itself only feeds the read ops and the
+                    # mutation container positions, and only in its first
+                    # operand position. The mutation ops borrow the
+                    # container exactly like the reads: seqpush/seqset/
+                    # map_put never keep the container past the op, so the
+                    # owned reference the object-field read took still dies
+                    # at the last use - the rec.tags.append shape. The
+                    # value position is not exempted: pushing the container
+                    # into itself is an ownership event, caught by the
+                    # first-operand test.
+                    if not (is_read_op(op_j) or op_j in mutation_ops) or fn.arg1[j] != vid:
                         ok = False
                         break
                 derived_uses = [u for u in uses if u != vid]
