@@ -90,6 +90,12 @@ def validate_module(path: Path, errors: list[str]) -> None:
     runtime_text = ""
     for unit in runtime_units:
         runtime_source = RUNTIME / str(unit)
+        if not runtime_source.exists() and str(unit).endswith(".c"):
+            # The zig runtime ports replace a C unit with its same-named
+            # zig twin; a row naming the C spelling still means that unit.
+            zig_twin = runtime_source.with_suffix(".zig")
+            if zig_twin.exists():
+                runtime_source = zig_twin
         if runtime_source.exists():
             runtime_text += runtime_source.read_text()
         else:

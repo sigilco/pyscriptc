@@ -31,7 +31,7 @@ fn psIndex(len: i64, i_in: i64, what: [*:0]const u8) i64 {
     return i;
 }
 
-fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
+pub fn ps_seq_get(s: *ps.PsSeq, i_in: i64, out: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(s.data.?)) + @as(usize, @intCast(i)) * @as(usize, @intCast(s.elem)), @intCast(s.elem));
 }
@@ -179,13 +179,13 @@ fn seqIndexDrop(s: *ps.PsSeq) void {
 
 // Drop the membership index: a mutation that moves cells around
 // invalidates it.
-fn ps_seq_index_invalidate(s: *ps.PsSeq) callconv(.c) void {
+pub fn ps_seq_index_invalidate(s: *ps.PsSeq) callconv(.c) void {
     seqIndexDrop(s);
 }
 
 // Grow the hash cache along with the data array, so a push into a live
 // index never writes past the cache.
-fn ps_seq_index_reserve(s: *ps.PsSeq, cap: i64) callconv(.c) void {
+pub fn ps_seq_index_reserve(s: *ps.PsSeq, cap: i64) callconv(.c) void {
     if (s.idx_slots == null or s.idx_hashes == null) {
         return;
     }
@@ -218,7 +218,7 @@ fn seqIndexAdd(s: *ps.PsSeq) void {
     s.idx_slots.?[at] = @intCast(s.len);
 }
 
-fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
+pub fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     if (s.len == s.cap) {
         const cap: i64 = if (s.cap == 0) 4 else s.cap * 2;
         if (cap < s.len + 1) {
@@ -242,7 +242,7 @@ fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) callconv(.c) void {
     seqIndexAdd(s);
 }
 
-fn ps_seq_set(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
+pub fn ps_seq_set(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     const stride: usize = @intCast(s.elem);
     const base: [*]u8 = @ptrCast(s.data.?);
@@ -255,7 +255,7 @@ fn ps_seq_set(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
 // acquired the container-owned reference of the incoming value, so the
 // old cell's reference can end after the copy even when old and new are
 // the same object.
-fn ps_seq_set_str(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
+pub fn ps_seq_set_str(s: *ps.PsSeq, i_in: i64, src: ?*anyopaque) callconv(.c) void {
     const i = psIndex(s.len, i_in, "list");
     const stride: usize = @intCast(s.elem);
     const base: [*]u8 = @ptrCast(s.data.?);
@@ -276,7 +276,7 @@ fn bufEq(a: ps.PsBuf, b: ps.PsBuf) bool {
     return ps.memcmp(a.data, b.data, @intCast(a.len)) == 0;
 }
 
-fn ps_seq_has_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i32 {
+pub fn ps_seq_has_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i32 {
     if (!seqIndexLoad(s, 1)) {
         const stride: usize = @intCast(s.elem);
         var i: i64 = 0;
@@ -295,7 +295,7 @@ fn ps_seq_has_i64(s: *ps.PsSeq, needle: i64) callconv(.c) i32 {
     return @intFromBool(seqIndexHit(s, &needle) >= 0);
 }
 
-fn ps_seq_has_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i32 {
+pub fn ps_seq_has_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i32 {
     const stride: usize = @intCast(s.elem);
     var i: i64 = 0;
     while (i < s.len) : (i += 1) {
@@ -309,7 +309,7 @@ fn ps_seq_has_f64(s: *ps.PsSeq, needle: f64) callconv(.c) i32 {
     return 0;
 }
 
-fn ps_seq_has_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i32 {
+pub fn ps_seq_has_buf(s: *ps.PsSeq, n: i64, p: ?[*]u8) callconv(.c) i32 {
     const needle = ps.PsBuf{ .len = n, .data = p };
     if (!seqIndexLoad(s, 2)) {
         const stride: usize = @intCast(s.elem);

@@ -558,6 +558,16 @@ jobs:
           # tests then skip and the feature ships untested).
           sudo apt-get install -y -qq libbz2-dev liblzma-dev || true
       - run: uv sync --frozen
+      # Warm the runtime-object cache before the xdist stampede: a cold
+      # compile costs ~30s of zig unit builds, and every worker paying it
+      # simultaneously on the first wave stretched individual compiles past
+      # the 120s test timeouts on these runners. One warm compile here and
+      # every test reads the cache instead.
+      - name: Warm the runtime-object cache
+        run: |
+          set -euo pipefail
+          echo 'print("warm")' > /tmp/rtwarm.py
+          uv run python -m pyscriptc compile /tmp/rtwarm.py --skip-check --emit bin -o /tmp/rtwarm-bin
       # pytest-split shards by recorded durations (tests/.test_durations), xdist parallelises inside a shard.
       # Refresh with: uv run pytest -n 6 -m "not linux_container" --store-durations --durations-path tests/.test_durations
       - run: uv run pytest -q tests --ignore=tests/compat2 -m "not linux_container" -n auto --splits 3 --group ${{ matrix.group }} --durations-path tests/.test_durations
