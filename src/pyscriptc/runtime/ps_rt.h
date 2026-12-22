@@ -537,6 +537,7 @@ int64_t ps_seq_len(PsSeq *s);
 void ps_seq_cell_retain(PsSeq *s, void *cell);
 PsSeq *ps_seq_new_k(int64_t elem, int64_t n, int32_t cell_kind);
 void ps_obj_release(void *obj);
+void ps_obj_release_rebind(void *obj, void *next);
 void ps_seq_release_objects(PsSeq *s);
 void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next);
 void ps_obj_retain(void *obj);
