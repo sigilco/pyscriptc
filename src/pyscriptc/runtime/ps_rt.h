@@ -561,6 +561,7 @@ void ps_iter_set_idx(PsIter *it, int64_t idx);
 void ps_iter_release_objects(PsIter *it);
 void ps_iter_release_objects_rebind(PsIter *it, PsIter *next);
 void ps_seq_retain(PsSeq *s);
+void ps_shell_retain_if_neq(void *old, void *value);
 void ps_seq_release_strs(PsSeq *s);
 void ps_seq_release_strs_rebind(PsSeq *s, PsSeq *next);
 void ps_seq_release_scalars(PsSeq *s);
