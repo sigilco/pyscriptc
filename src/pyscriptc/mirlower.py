@@ -378,9 +378,17 @@ def _supported_seq_elem(elem: Dict[str, Any]) -> bool:
         return True
     if ekind in ("list", "dict", "set"):
         # The shell element kinds ride the same rc-first object-member
-        # discipline the emitter keys on `_shell_elem_container`: tuple
-        # elements stay out because their records carry no rc word.
+        # discipline the emitter keys on `_shell_elem_container`.
         return supported_type(elem)
+    if ekind == "class":
+        # Slice (d) of the step-3 layout program: tuple classes are
+        # rc-first records since slice (a), and the items rows are born
+        # counted - the historical exclusion's rationale ("their records
+        # carry no rc word") is exactly what the layout program retired.
+        # User classes as elements stay out: their member discipline is
+        # the slice (c) surface, a separate admission.
+        name: str = tacc(elem, "name")
+        return name.startswith("tuple_")
     return False
 
 
@@ -675,6 +683,26 @@ def _supported_call(expr: Dict[str, Any]) -> bool:
             copy_arg: Dict[str, Any] = args[0]
             copy_atype: Dict[str, Any] = tacc(copy_arg, "type")
             if _type_kind(copy_atype) == "dict" and supported_type(copy_atype) and supported_expr(copy_arg):
+                return True
+        if cmodule == "builtins" and mname == "dict.items" and len(args) == 1:
+            # Slice (d) of the step-3 layout program: the rows are born
+            # counted (the runtime writes the tuple class's rc word and
+            # retains the members the row references), and the seq owns
+            # them through its object cell kind - the teardown ends the
+            # rows exactly like class instances. Scalar/str member dicts
+            # only for now: the object-member retain path in the packing
+            # is written, but the tuple-class registration the member
+            # walk needs lands with the class admission audit.
+            items_arg: Dict[str, Any] = args[0]
+            items_atype: Dict[str, Any] = tacc(items_arg, "type")
+            if (
+                _type_kind(items_atype) == "dict"
+                and supported_type(items_atype)
+                and _is_supported_list(tacc(expr, "type"))
+                and thas(expr, "symbol")
+                and _expr_symbol(expr) == "ps_dict_items"
+                and supported_expr(items_arg)
+            ):
                 return True
         if cmodule == "builtins" and mname in ("dict.keys", "dict.values") and len(args) == 1:
             arg: Dict[str, Any] = args[0]

@@ -457,12 +457,16 @@ class CallsMixin(EmitterBase):
                 koff = self.tmp()
                 self.line(f"{koff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
                 self.line(f"{koff} = ptrtoint ptr {koff_ptr} to i64")
-                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64"])
+                self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64", "i64"])
                 # The elem type reads through the `T` record: `tname` is the
                 # class name, and the element record the `_elem_of` walk
                 # spells is the same one `dict_to_type` returns.
+                # Slice (d): the rows are born counted - the rc word of the
+                # synthetic tuple class rides as the fifth argument, and the
+                # seq owns them through its object cell kind.
+                rcword = self._class_rc_word(tname)
                 return self._call_ret(
-                    "ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}"]
+                    "ptr", "ps_dict_items", [f"ptr {values[0]}", f"i64 {voff}", f"i64 {size}", f"i64 {koff}", f"i64 {rcword}"]
                 )
             if symbol == "ps_email_items":
                 # The element is the synthetic (str, str) tuple class; the

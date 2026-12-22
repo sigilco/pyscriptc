@@ -693,11 +693,18 @@ fn ps_dict_values(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
 
 // seq of {key, val} tuple objects: each cell is a pointer to a heap tuple
 // (key at offset 0, val at voff, object size csize).
-fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64, koff: i64) callconv(.c) ?*ps.PsSeq {
-    const seq = ps_seq_new(@sizeOf(?*anyopaque), m.len).?;
+fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64, koff: i64, rcword: i64) callconv(.c) ?*ps.PsSeq {
+    // The rows are counted objects now (slice (d) of the step-3 layout
+    // program): born with the tuple class's rc word, owned by the seq
+    // through its object cell kind, so the seq teardown ends them exactly
+    // like class instances. The packing retains what the row references:
+    // str backing as before, object members new - the map's own reference
+    // is independent of the row's.
+    const seq = ps.ps_seq_new_k(@sizeOf(?*anyopaque), m.len, 2).?;
     var i: i64 = 0;
     while (i < m.len) : (i += 1) {
         const tup: [*]u8 = @ptrCast(ps.malloc(@intCast(csize)).?);
+        @as(*u64, @ptrCast(@alignCast(tup))).* = @intCast(rcword);
         ps.ps_map_key_at(m, i, tup + @as(usize, @intCast(koff)));
         ps.ps_map_val_at(m, i, tup + @as(usize, @intCast(voff)));
         if (m.key_size == @sizeOf(ps.PsBuf)) {
@@ -705,6 +712,12 @@ fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64, koff: i64) callconv(.c) ?*
         }
         if (m.val_size == @sizeOf(ps.PsBuf)) {
             ps.ps_rt_str_retain(@as(*const ps.PsBuf, @ptrCast(@alignCast(tup + @as(usize, @intCast(voff))))).data);
+        }
+        if (m.key_kind == 2 and m.key_size == @sizeOf(?*anyopaque)) {
+            ps.ps_obj_retain(@as(*const ?*anyopaque, @ptrCast(@alignCast(tup + @as(usize, @intCast(koff))))).*);
+        }
+        if (m.val_kind == 2 and m.val_size == @sizeOf(?*anyopaque)) {
+            ps.ps_obj_retain(@as(*const ?*anyopaque, @ptrCast(@alignCast(tup + @as(usize, @intCast(voff))))).*);
         }
         @as(*?*anyopaque, @ptrCast(@alignCast(ps_cell(seq, i)))).* = tup;
     }

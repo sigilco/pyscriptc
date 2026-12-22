@@ -865,7 +865,7 @@ void ps_map_clear(PsMap *m);
 void ps_map_update(PsMap *dst, PsMap *src);
 void ps_dict_first_key(PsMap *m, void *out);
 PsSeq *ps_dict_values(PsMap *m);
-PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz, int64_t koff);
+PsSeq *ps_dict_items(PsMap *m, int64_t voff, int64_t esz, int64_t koff, int64_t rcword);
 PsSeq *ps_str_split_m(
     int64_t n, const char *p, int64_t sn, const char *sp, int64_t mode, int64_t maxsplit, int64_t right
 );
