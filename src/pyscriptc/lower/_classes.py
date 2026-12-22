@@ -25,8 +25,8 @@ from pyscriptc.lower._annotations import (
 from pyscriptc.lower._class_attrs import ClassAttrsMixin
 from pyscriptc.lower._classes_more import ClassesMoreMixin
 from pyscriptc.lower._core import (
-    Fence,
     _UNRESOLVED_KIND,
+    Fence,
     _assign,
     _binary_int,
     _compare,
