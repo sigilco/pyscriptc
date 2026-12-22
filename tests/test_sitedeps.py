@@ -285,12 +285,7 @@ def test_optional_roots_module_level_unguarded_stays_required(tmp_path: Path) ->
     # sites it also has.
     src = _program_text(
         tmp_path,
-        "import mixedmod\n"
-        "def f():\n"
-        "    try:\n"
-        "        import mixedmod.extra\n"
-        "    except ImportError:\n"
-        "        pass\n",
+        "import mixedmod\ndef f():\n    try:\n        import mixedmod.extra\n    except ImportError:\n        pass\n",
     )
     assert sitedeps.optional_third_party_roots(src) == set()
 
