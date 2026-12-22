@@ -1104,11 +1104,23 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
         # The owning deletion releases the key and value references
         # inside the runtime; the caller's own key reference ends with
         # the call, which the emission's ps_map_del arm already renders.
-        if symbol != "ps_map_del_owning" or len(args) != 2:
+        # The plain deletion counts exactly when there is nothing to
+        # release: key and value both scalar, so the dead row carries no
+        # reference and the dense row memory dies with the map shell.
+        if len(args) != 2:
             return False
         del_map: Dict[str, Any] = args[0]
         del_key: Dict[str, Any] = args[1]
         if _type_kind(tacc(del_map, "type")) != "dict":
+            return False
+        if symbol == "ps_map_del_owning":
+            return supported_expr(del_map) and supported_expr(del_key)
+        if symbol != "ps_map_del":
+            return False
+        dtype: Dict[str, Any] = tacc(del_map, "type")
+        if _type_kind(tacc(dtype, "key")) in {"str", "bytes"}:
+            return False
+        if _type_kind(tacc(dtype, "value")) in {"str", "bytes", "list", "dict", "set"}:
             return False
         return supported_expr(del_map) and supported_expr(del_key)
     if cmodule == "builtins" and mname in ("list.reverse", "list.sort"):
