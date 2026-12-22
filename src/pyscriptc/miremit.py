@@ -1197,9 +1197,20 @@ class MirEmitter:
             # teardown walk ends exactly the container's reference, and reads stay
             # borrowed end to end - sound because zero-init, rebind and
             # scope-exit releases only ever touch construction-provenance
-            # slots, never read-fed ones. tuple elements are excluded:
-            # their records carry no rc word.
+            # slots, never read-fed ones.
             return "objects"
+        if kind == "class":
+            # Slice (d) of the step-3 layout program: tuple classes are
+            # rc-first records since slice (a) and the items rows are born
+            # counted, so the object teardown walk ends each row's own
+            # reference exactly like a container element's. The historical
+            # exclusion's rationale ("their records carry no rc word") is
+            # what the layout program retired. User classes as elements
+            # stay out: their member discipline is the slice (c) surface.
+            name: str = tacc(elem, "name")
+            if name.startswith("tuple_"):
+                return "objects"
+            return ""
         return ""
 
     def _find_nonescaping_str_seqs(self, fn: MirFunction) -> tuple[set[int], set[int]]:
@@ -2908,6 +2919,38 @@ class MirEmitter:
                 parts.append(f"i64 {value}")
             else:
                 raise IRError(f"cannot pass MIR tag {otag} to a runtime call")
+        if symbol == "ps_dict_items":
+            # Slice (d) of the step-3 layout program: the rows pack at
+            # byte offsets read off the element tuple class's LLVM layout,
+            # the direct lane's null-GEP recipe mirrored exactly. The
+            # class name rides the helper marker (`items <name>`) because
+            # the mir carries no type information of its own. The fifth
+            # argument is the class's rc word: the rows are born counted
+            # and the seq owns them through its object cell kind.
+            marker: str = fn.helpers.get(i, "")
+            tname: str = marker[len("items ") :] if marker.startswith("items ") else ""
+            if not tname:
+                raise IRError("ps_dict_items without the tuple-class marker")
+            size_ptr = self.tmp_reg()
+            size = self.tmp_reg()
+            self.line(f"{size_ptr} = getelementptr %cls.{tname}, ptr null, i64 1")
+            self.line(f"{size} = ptrtoint ptr {size_ptr} to i64")
+            voff_ptr = self.tmp_reg()
+            voff = self.tmp_reg()
+            self.line(f"{voff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 2")
+            self.line(f"{voff} = ptrtoint ptr {voff_ptr} to i64")
+            koff_ptr = self.tmp_reg()
+            koff = self.tmp_reg()
+            self.line(f"{koff_ptr} = getelementptr %cls.{tname}, ptr null, i32 0, i32 1")
+            self.line(f"{koff} = ptrtoint ptr {koff_ptr} to i64")
+            rcword: int = self._mir_class_rc_word(tname)
+            self._abi_decl("ps_dict_items", "ptr", ["ptr", "i64", "i64", "i64", "i64"])
+            reg_items = self.tmp_reg()
+            self.line(
+                f"{reg_items} = call ptr @ps_dict_items(ptr {values[0]}, i64 {voff}, i64 {size}, i64 {koff}, i64 {rcword})"
+            )
+            tset(self.reg, dst, reg_items)
+            return
         if symbol in {"ps_map_del", "ps_map_del_owning"}:
             key_slot = self._stash_cell_tag(tags[1], values[1])
             self._abi_decl(symbol, "void", ["ptr", "ptr"])

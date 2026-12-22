@@ -1389,7 +1389,7 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
         return symbol
     if cmodule == "builtins" and mname == "int":
         return symbol
-    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict"):
+    if cmodule == "builtins" and mname in ("dict.keys", "dict.values", "dict", "dict.items"):
         return symbol
     if cmodule == "builtins" and mname in ("list.insert", "list.pop", "list.clear"):
         return symbol
@@ -2978,7 +2978,17 @@ class _FnLowerer:
                 if rkind != "none":
                     rtag = _param_tag(rkind)
                 rt_vid: int = self.builder.add_callee("rt:" + rt_symbol)
-                return self.builder.emit_call(rt_vid, rargs, rtag)
+                dst: int = self.builder.emit_call(rt_vid, rargs, rtag)
+                if rt_symbol == "ps_dict_items":
+                    # The emission needs the element tuple class's layout:
+                    # the byte offsets are compile-time constants of the
+                    # class type, which the mir does not carry - the
+                    # direct lane reads them off the LLVM type with
+                    # null-GEPs, and the marker carries the class name so
+                    # the mir emission renders the same recipe.
+                    elem: Dict[str, Any] = tacc(tacc(expr, "type"), "elem")
+                    self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "items " + tacc(elem, "name")
+                return dst
         name: str = tacc(callee, "name")
         ckind: str = tacc(callee, "kind")
         if ckind == "builtin" and name == "print":
