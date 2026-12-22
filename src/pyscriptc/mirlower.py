@@ -1982,6 +1982,52 @@ def _mir_used_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
     return names
 
 
+def _mir_written_names(body: list[Dict[str, Any]]) -> Dict[str, int]:
+    """Every local name an IR fragment writes, as a set-dict.
+
+    The write-only twin of `_mir_used_names`: assignment targets, loop
+    and with targets, and handler excslots. The try env capture analysis
+    needs the distinction because the outline's writes are invisible
+    bare stores to the parent's counting while its reads are harmless
+    borrows. The walk is deliberately conservative — comprehension and
+    nested-scope targets count as writes of a same-named outer slot —
+    because over-exclusion leaks where under-exclusion corrupts.
+    """
+    names: Dict[str, int] = {}
+    stack: list[Any] = list(body)
+    while stack:
+        node: Any = stack.pop()
+        if isinstance(node, list):
+            stack.extend(node)
+            continue
+        if not isinstance(node, dict) and not hasattr(node, "__dataclass_fields__"):
+            continue
+        kind: str | None = None
+        if thas(node, "kind"):
+            kind = tacc(node, "kind")
+        if kind == "assign" or kind == "annassign" or kind == "augassign":
+            names[tacc(node, "target")] = 1
+        elif kind == "for" or kind == "with":
+            target_name: str = ""
+            if thas(node, "target"):
+                target_name = tacc(node, "target")
+            tset(names, target_name, 1)
+        elif kind is None and thas(node, "excslot"):
+            slot: str | None = None
+            if tacc(node, "excslot") is not None:
+                slot = tacc(node, "excslot")
+            if slot is not None:
+                tset(names, slot, 1)
+        for key, value in titems(node):
+            if (key == "target" or key == "id" or key == "excslot") and isinstance(value, str):
+                continue
+            if tisnode(value) or isinstance(value, list):
+                stack.append(value)
+    if thas(names, ""):
+        del names[""]
+    return names
+
+
 def _mir_node_cost(node: Any) -> int:
     """Outline count one IR node contributes, recursing lists and dicts."""
     if isinstance(node, list):
@@ -2487,9 +2533,19 @@ class _FnLowerer:
                 touched.append(name)
         return touched
 
-    def _try_pack(self, names: list[str]) -> int:
+    def _try_pack(self, names: list[str], written: list[str] | None = None) -> int:
         vid: int = self.builder.emit_val(MIR_TRYPACK, -1, -1, MIR_P)
-        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = "trypack " + " ".join(names)
+        entry = "trypack " + " ".join(names)
+        if written:
+            # The write-captures trail the env names behind the `;w`
+            # separator: the outline's stores through the env pointers
+            # are bare memory writes the parent's ownership counting
+            # cannot see, so a slot the body writes must stay out of the
+            # teardown discipline. A slot it only reads is a borrowed
+            # alias the counting tolerates - the read-only capture is
+            # what lets try-region containers count at all.
+            entry += " ;w " + " ".join(written)
+        self.builder.fn.helpers[len(self.builder.fn.ops) - 1] = entry
         return vid
 
     def _try_call(self, env: int, outline: str) -> int:
@@ -2529,7 +2585,8 @@ class _FnLowerer:
         outline: str = self._outline_name(stmt)
         body: list[Dict[str, Any]] = _mir_items(stmt, "body")
         env_names: list[str] = self._try_env_names(body)
-        env: int = self._try_pack(env_names)
+        written_names: list[str] = sorted(name for name in _mir_written_names(body) if name in env_names)
+        env: int = self._try_pack(env_names, written_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.
@@ -2627,7 +2684,8 @@ class _FnLowerer:
             if thas(stmt, flag) and tacc(stmt, flag) is not None:
                 tset(inner, flag, tacc(stmt, flag))
         env_names: list[str] = self._try_env_names([inner])
-        env: int = self._try_pack(env_names)
+        written_names: list[str] = sorted(name for name in _mir_written_names([inner]) if name in env_names)
+        env: int = self._try_pack(env_names, written_names)
         code: int = self._try_call(env, outline)
         # The outline writes the packed names' slots through the env
         # pointers, invisible to the MIR: their cached values are stale.

@@ -1372,25 +1372,32 @@ class MirEmitter:
                 keep.add(owner)
         accepted = keep
 
-        # A slot captured into a try outline's env is out of the counting
-        # discipline entirely: the trypack packs the slot's own alloca by
-        # NAME (the operands never reach the value scan above), and the
-        # outline reads and writes through that pointer. Most reads are
-        # borrowed under the counting contract, but the starred-call
-        # splat binding consumes the sequence it spreads: a captured
-        # list that reaches `probe(*xs)` inside the outline dies there,
-        # and the scope-exit release then releases dead memory (the
-        # test_t2_kwargs starred-spread oracle, measured 2026-12-22).
-        # Until the splat packing discriminates construction provenance
-        # from borrowed reads the way the slot stores do, the exclusion
-        # is the leak-safe posture. The capture is invisible to every
-        # vid-based walk, so it reads the helpers entries directly.
+        # A slot captured into a try outline's env is packed by NAME (the
+        # operands never reach the value scan above), so the capture is
+        # invisible to every vid-based walk and the exclusion reads the
+        # helpers entries directly. Two capture classes stay out of the
+        # counting discipline: the compiler's `.ps_` machinery temporaries
+        # (the spread temp the splat packing bare-copies the sequence
+        # into - a second counted owner of the same object is the
+        # double-release), and every slot the body writes, because the
+        # outline's stores through the env pointers are bare memory
+        # writes the parent's ownership counting cannot see. A slot the
+        # body only reads is a borrowed alias the counting tolerates:
+        # the outline's reads never consume, so the parent's transfer,
+        # rebind and scope-exit releases stay balanced - the read-only
+        # capture is what lets try-region containers count at all.
         captured: set[int] = set()
         for entry in fn.helpers.values():
             parts = entry.strip().split(" ")
             if not parts or parts[0] != "trypack":
                 continue
+            written = False
             for name in parts[1:]:
+                if name == ";w":
+                    written = True
+                    continue
+                if not written and not name.startswith(".ps_"):
+                    continue
                 vid = self.slot_vid.get(name)
                 if vid is not None:
                     captured.add(vid)
@@ -2101,7 +2108,10 @@ class MirEmitter:
         entry = fn.helpers.get(self._instr_index(fn, dst))
         names: list[str] = []
         if entry is not None:
-            names = entry.strip().split(" ")[1:]
+            for token in entry.strip().split(" ")[1:]:
+                if token == ";w":
+                    break
+                names.append(token)
         ptrs: list[str] = []
         for name in names:
             slot_vid = self.slot_vid.get(name)
