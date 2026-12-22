@@ -2524,7 +2524,18 @@ class MirEmitter:
                     # value position is not exempted: pushing the container
                     # into itself is an ownership event, caught by the
                     # first-operand test.
-                    if op_j == MIR_CALL:
+                    if op_j == MIR_INITCALL:
+                        # The constructor's init call is a user method: it
+                        # borrows every argument by the same contract the
+                        # plain user-call arm certifies below. The list
+                        # display passed into `Rec(tags=[...])` is the
+                        # shape - the field store inside retains, so the
+                        # construction reference dies at the call.
+                        call0 = fn.call_args.get(j, [])
+                        if vid not in call0:
+                            ok = False
+                            break
+                    elif op_j == MIR_CALL:
                         # A borrow-position call argument dies at the call
                         # exactly like a read-op use: the callee never keeps
                         # the container past the return, which is what the
@@ -2535,6 +2546,25 @@ class MirEmitter:
                         borrow_positions = _RT_BORROW_POSITIONS.get(callee, ())
                         call0 = fn.call_args.get(j, [])
                         borrow_vids = {call0[pos] for pos in borrow_positions if pos < len(call0)}
+                        if (
+                            vid not in borrow_vids
+                            and vid in call0
+                            and not callee.startswith("rt:")
+                            and fn.helpers.get(j) is None
+                            and self._ir_fn_or_none(callee) is not None
+                        ):
+                            # A user-function or user-method call borrows
+                            # every object argument: the callee never
+                            # consumes a parameter - a field store retains,
+                            # a read borrows, a return handoff increfs -
+                            # so the construction temporary dies at the call
+                            # exactly like a borrow-position runtime use.
+                            # The list display passed into a constructor and
+                            # the instance passed as a method's self are the
+                            # shapes: without the borrow the caller's owned
+                            # reference leaks one per round even when the
+                            # callee's own discipline is exact.
+                            borrow_vids = borrow_vids | {vid}
                         if vid not in borrow_vids:
                             ok = False
                             break

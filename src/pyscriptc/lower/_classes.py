@@ -26,6 +26,7 @@ from pyscriptc.lower._class_attrs import ClassAttrsMixin
 from pyscriptc.lower._classes_more import ClassesMoreMixin
 from pyscriptc.lower._core import (
     Fence,
+    _UNRESOLVED_KIND,
     _assign,
     _binary_int,
     _compare,
@@ -2062,6 +2063,38 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             name = target.attr
             if name in seen:
                 continue
+            if typ is not None and not isinstance(typ, (str, int, bool, list)):
+                # A bare container annotation (`tags: list` on the
+                # constructor parameter) types the field with an `any`
+                # element, which the object-field admission cannot count.
+                # The same mutation-write proof the empty display gets
+                # narrows the element type when the class's uses agree;
+                # anything the proof cannot read keeps the bare spelling.
+                tkind = tget(typ, "kind")
+                elem = tget(typ, "elem")
+                elem_kind = (
+                    tget(elem, "kind") if elem is not None and not isinstance(elem, (str, int, bool, list)) else None
+                )
+                value_slot = tget(typ, "value")
+                value_kind = (
+                    tget(value_slot, "kind")
+                    if value_slot is not None and not isinstance(value_slot, (str, int, bool, list))
+                    else None
+                )
+                bare = (tkind in ("list",) and elem_kind in ("any", _UNRESOLVED_KIND)) or (
+                    tkind == "dict" and value_kind in ("any", _UNRESOLVED_KIND)
+                )
+                if bare and methods is not None:
+                    refined = self._field_container_write_type(
+                        stmt.value,
+                        name,
+                        methods,
+                        method_sigs,
+                        class_name,
+                        kind_override="set" if tget(typ, "set") else tkind,
+                    )
+                    if refined is not None:
+                        typ = refined
             seen.add(name)
             found.append({"name": name, "type": copy.deepcopy(typ)})
         return found
@@ -2073,6 +2106,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         methods: list[tuple[ast.FunctionDef, str]] | None,
         method_sigs: dict[str, Any] | None,
         class_name: str | None = None,
+        kind_override: str | None = None,
     ) -> dict[str, Any] | None:
         """The container type a field's empty display accumulates in-class.
 
@@ -2088,7 +2122,7 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         Writes through instances outside the class's own methods stay out
         of the proof entirely.
         """
-        kind = _container_value_kind(value)
+        kind = kind_override or _container_value_kind(value)
         if kind is None or not methods:
             return None
         method_sigs = method_sigs or {}
