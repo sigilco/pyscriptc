@@ -168,7 +168,7 @@ class Unsupported(Exception):
         self.what = what
 
 
-def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000) -> Verdict:
+def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000, requires: tuple = ()) -> Verdict:
     """Bounded assertion verification of one mir function.
 
     Explores the block graph from the entry, tracking symbolic bitvector
@@ -193,7 +193,9 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000) -> Verdict:
             name = _OP_NAMES.get(op, f"op{op}")
             return Verdict(fn.name, "unsupported", f"{name} is outside the scalar slice")
         if i in helpers:
-            return Verdict(fn.name, "unsupported", f"runtime helper {helpers[i]} (division/modulo lane)")
+            name = helpers[i].split(" ")[0]
+            if name not in ("floordiv", "mod", "imod"):
+                return Verdict(fn.name, "unsupported", f"runtime helper {helpers[i]} outside the modeled division lane")
 
     spans = _block_spans(fn)
     block_index = {}
@@ -201,8 +203,19 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000) -> Verdict:
         block_index[block.bid] = position
 
     inputs: dict[int, Any] = {}
+    input_list: list[Any] = []
     for position, param in enumerate(fn.params):
         inputs[param.vid] = z3.BitVec(f"{fn.name}.p{position}", 64)
+        input_list.append(inputs[param.vid])
+
+    # The requires assumptions: contract expressions are written against
+    # the source parameter names, and the caller passes them as a
+    # (param_names, expressions) pair. They seed every path's conditions.
+    seed: list[Any] = []
+    param_names, expressions = requires
+    for expression in expressions:
+        env = {name: input_list[pos] for pos, name in enumerate(param_names) if pos < len(input_list)}
+        seed.append(eval_contract(expression, env, fn.name))
 
     def read(state: dict[int, Any], operand: int) -> Any:
         kind, value = _const_operand(fn, operand)
@@ -220,7 +233,7 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000) -> Verdict:
 
     # Worklist items: (bid, state, conditions, visits)
     entry_bid = fn.entry
-    work: list[tuple[int, dict[int, Any], list[Any], dict[int, int]]] = [(entry_bid, dict(), [], {})]
+    work: list[tuple[int, dict[int, Any], list[Any], dict[int, int]]] = [(entry_bid, dict(), list(seed), {})]
     paths = 0
     incomplete = False
     violations: list[tuple[list[Any], int]] = []
@@ -252,6 +265,43 @@ def verify_function(fn: Any, bound: int = 8, path_cap: int = 4000) -> Verdict:
             a1 = fn.arg1[i]
             a2 = fn.arg2[i]
 
+            if op == MIR_COPY and i in fn.helpers and dst >= 0:
+                name = fn.helpers[i].split(" ")[0]
+                left = read(state, a1)
+                right = read(state, a2)
+                # Runtime contract of the division lane: zero divisor is the
+                # ZeroDivisionError crash, and the i64-min/-1 pair is the
+                # OverflowError crash - both modeled as guard raises exactly
+                # like checked arithmetic, never as silent wraparound.
+                for probe_conditions, code in (
+                    ([right == 0], 11),
+                    ([right != 0, z3.And(left == z3.BitVecVal(-(1 << 63), 64), right == z3.BitVecVal(-1, 64))], 10),
+                ):
+                    probe = z3.Solver()
+                    probe.add(conditions + probe_conditions)
+                    if probe.check() == z3.sat:
+                        model = probe.model()
+                        concrete = {}
+                        for position, param in enumerate(fn.params):
+                            zv = inputs[param.vid]
+                            concrete[f"arg{position}"] = model.evaluate(zv, model_completion=True).as_signed_long()
+                        guard_raises.setdefault(code, []).append((list(conditions), concrete))
+                conditions = conditions + [
+                    right != 0,
+                    z3.Not(z3.And(left == z3.BitVecVal(-(1 << 63), 64), right == z3.BitVecVal(-1, 64))),
+                ]
+                # Python floors toward negative infinity; z3 sdiv truncates
+                # toward zero. The correction subtracts one when the
+                # truncated remainder is nonzero and the signs differ.
+                quot = left / right
+                rem = z3.SRem(left, right)
+                signs_differ = (left < 0) != (right < 0)
+                floored = quot - z3.If(z3.And(rem != 0, signs_differ), z3.BitVecVal(1, 64), z3.BitVecVal(0, 64))
+                if name == "floordiv":
+                    state[dst] = floored
+                else:
+                    state[dst] = left - right * floored
+                continue
             if op == MIR_COPY:
                 if dst >= 0:
                     # Copies move whatever the source carries; bool vs
@@ -414,13 +464,147 @@ def _bind_block_args(fn: Any, block: Any, args: list[int], state: dict[int, Any]
             state[argument.vid] = read(state, args[position])
 
 
+def extract_requires(src: str) -> tuple[str, dict[str, list[Any]]]:
+    """Split leading `requires(...)` statements out of every function body.
+
+    The contract spelling is valid executable Python: under CPython a
+    contracts library enforces it at runtime, and here the verifier reads
+    it as an assumption. The mir lane cannot lower the call (it names a
+    library function outside the scalar slice), so extraction rewrites the
+    source through the AST: unparse keeps the rest of the program
+    byte-semantics-identical while the requires expressions ride the
+    verifier's own channel. Only leading contiguous requires statements
+    count - a requires anywhere else is a loud refusal at evaluation.
+    """
+    import ast
+
+    tree = ast.parse(src)
+    contracts: dict[str, list[Any]] = {}
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef):
+            continue
+        exprs: list[Any] = []
+        body = list(node.body)
+        # Skip the docstring position.
+        start = 0
+        if body and isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant):
+            start = 1
+        index = start
+        while index < len(body):
+            stmt = body[index]
+            if (
+                isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name)
+                and stmt.value.func.id == "requires"
+            ):
+                if len(stmt.value.args) != 1:
+                    raise Unsupported(f"{node.name}: requires takes exactly one condition")
+                exprs.append(stmt.value.args[0])
+                index += 1
+                continue
+            break
+        if exprs:
+            contracts[node.name] = exprs
+            del body[start:index]
+            if not body:
+                body.append(ast.Expr(value=ast.Constant(value=0)))
+            node.body = body
+    return ast.unparse(tree), contracts
+
+
+def eval_contract(expr: Any, env: dict[str, Any], fname: str) -> Any:
+    """Translate one requires expression AST into a z3 constraint.
+
+    The vocabulary is deliberately small and loud: names bound to the
+    function's parameters, int constants, arithmetic, comparisons
+    including chains, boolean operators. Anything else is a refusal, not
+    a silent weakening of the contract.
+    """
+    import ast
+
+    if isinstance(expr, ast.BoolOp):
+        values = [eval_contract(v, env, fname) for v in expr.values]
+        if isinstance(expr.op, ast.And):
+            return z3.And(*values)
+        if isinstance(expr.op, ast.Or):
+            return z3.Or(*values)
+        raise Unsupported(f"{fname}: boolean operator in requires")
+    if isinstance(expr, ast.UnaryOp):
+        if isinstance(expr.op, ast.Not):
+            return z3.Not(eval_contract(expr.operand, env, fname))
+        if isinstance(expr.op, ast.USub):
+            return -eval_contract(expr.operand, env, fname)
+        raise Unsupported(f"{fname}: unary operator in requires")
+    if isinstance(expr, ast.BinOp):
+        left = eval_contract(expr.left, env, fname)
+        right = eval_contract(expr.right, env, fname)
+        if isinstance(expr.op, ast.Add):
+            return left + right
+        if isinstance(expr.op, ast.Sub):
+            return left - right
+        if isinstance(expr.op, ast.Mult):
+            return left * right
+        if isinstance(expr.op, ast.Mod):
+            raise Unsupported(f"{fname}: modulo in requires needs the division lane")
+        if isinstance(expr.op, ast.FloorDiv):
+            raise Unsupported(f"{fname}: floordiv in requires needs the division lane")
+        raise Unsupported(f"{fname}: operator in requires")
+    if isinstance(expr, ast.Compare):
+        if len(expr.ops) != len(expr.comparators):
+            raise Unsupported(f"{fname}: malformed comparison")
+        left = eval_contract(expr.left, env, fname)
+        clauses = []
+        for op, comparator in zip(expr.ops, expr.comparators):
+            right = eval_contract(comparator, env, fname)
+            if isinstance(op, ast.Lt):
+                clauses.append(left < right)
+            elif isinstance(op, ast.LtE):
+                clauses.append(left <= right)
+            elif isinstance(op, ast.Gt):
+                clauses.append(left > right)
+            elif isinstance(op, ast.GtE):
+                clauses.append(left >= right)
+            elif isinstance(op, ast.Eq):
+                clauses.append(left == right)
+            elif isinstance(op, ast.NotEq):
+                clauses.append(left != right)
+            else:
+                raise Unsupported(f"{fname}: comparison in requires")
+            left = right
+        return z3.And(*clauses)
+    if isinstance(expr, ast.Name):
+        if expr.id not in env:
+            raise Unsupported(f"{fname}: requires names '{expr.id}', not a parameter")
+        return env[expr.id]
+    if isinstance(expr, ast.Constant):
+        if isinstance(expr.value, bool):
+            return z3.BoolVal(expr.value)
+        if isinstance(expr.value, int):
+            return z3.BitVecVal(expr.value, 64)
+        raise Unsupported(f"{fname}: constant of type {type(expr.value).__name__} in requires")
+    raise Unsupported(f"{fname}: {type(expr).__name__} in requires")
+
+
 def verify_file(path: str, bound: int = 8) -> list[Verdict]:
     src = open(path, encoding="utf-8").read()
-    module = lower_source(src, path, None, None, None, None, None)
+    try:
+        rewritten, contracts = extract_requires(src)
+    except Unsupported as refusal:
+        return [Verdict(path, "unsupported", refusal.what)]
+    module = lower_source(rewritten, path, None, None, None, None, None)
     fences = module.get("fences") or []
     if fences:
         return [Verdict(path, "unsupported", f"{len(fences)} fence(s) in the module; the lane needs a clean lower")]
     mir = lower_module(module)
+    # The IR carries the source parameter names the contract expressions
+    # reference; the mir param list only carries value ids.
+    ir_params: dict[str, list[str]] = {}
+    from pyscriptc.tacc import tacc
+
+    for ir_fn in tacc(module, "functions"):
+        names = [tacc(param, "name") for param in tacc(ir_fn, "params")]
+        ir_params[tacc(ir_fn, "name")] = names
     verdicts = []
     skipped = getattr(mir, "skipped", None) or []
     for name in skipped:
@@ -428,7 +612,12 @@ def verify_file(path: str, bound: int = 8) -> list[Verdict]:
     for fn in mir.functions:
         if fn.name in ("__entry__",):
             continue
-        verdicts.append(verify_function(fn, bound=bound))
+        expressions = contracts.get(fn.name, [])
+        names = ir_params.get(fn.name, [])
+        try:
+            verdicts.append(verify_function(fn, bound=bound, requires=(names, expressions)))
+        except Unsupported as refusal:
+            verdicts.append(Verdict(fn.name, "unsupported", refusal.what))
     return verdicts
 
 
