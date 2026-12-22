@@ -304,6 +304,19 @@ class StmtsMixin(EmitterBase):
                     self.line(f"store ptr {current}, ptr {self.slots[slot][0]}")
                 self.emit_body(_items(handler, "body"))
                 if not self.terminated:
+                    if slot is None:
+                        # The exception spike, stage 1: the record dies with
+                        # the handler. A bound handler (`except E as e`, or
+                        # the bare-raise temp slot) can carry the record past
+                        # this point and stays out; a handler that re-raises
+                        # terminates the block and never emits it. The clear
+                        # rides the runtime helper: a nested exception caught
+                        # inside the body already ended its own record, so
+                        # the threadlocal no longer names this one and the
+                        # release no-ops - the leak direction, never
+                        # corruption.
+                        self._abi_decl("ps_exc_release_current", "void", [])
+                        self.line("call void @ps_exc_release_current()")
                     self.line(f"br label %{merge_l}")
                     self.terminated = True
                 self.block(miss_l)
