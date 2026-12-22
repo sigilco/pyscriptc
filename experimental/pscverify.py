@@ -522,6 +522,18 @@ def extract_requires(src: str) -> tuple[str, dict[str, list[Any]]]:
             if not body:
                 body.append(ast.Expr(value=ast.Constant(value=0)))
             node.body = body
+        # ensures(cond) before a return is a postcondition spelled as a
+        # statement; under the verifier it is the same target as an assert,
+        # so the rewrite is literal.
+        for position, stmt in enumerate(node.body):
+            if (
+                isinstance(stmt, ast.Expr)
+                and isinstance(stmt.value, ast.Call)
+                and isinstance(stmt.value.func, ast.Name)
+                and stmt.value.func.id == "ensures"
+                and len(stmt.value.args) == 1
+            ):
+                node.body[position] = ast.Assert(test=stmt.value.args[0], msg=None)
     return ast.unparse(tree), contracts
 
 
