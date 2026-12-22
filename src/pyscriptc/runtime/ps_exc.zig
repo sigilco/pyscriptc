@@ -1032,10 +1032,14 @@ comptime {
     @export(&ps_exc_make_cstr, .{ .name = "ps_exc_make_cstr", .visibility = .hidden });
     @export(&ps_raise_cstr, .{ .name = "ps_raise_cstr", .visibility = .hidden });
     @export(&ps_bind_guard, .{ .name = "ps_bind_guard", .visibility = .hidden });
-    @export(&ps_bind_pending, .{ .name = "ps_bind_pending", .visibility = .hidden });
-    @export(&ps_bind_name, .{ .name = "ps_bind_name", .visibility = .hidden });
-    @export(&ps_bind_message, .{ .name = "ps_bind_message", .visibility = .hidden });
-    @export(&ps_bind_clear, .{ .name = "ps_bind_clear", .visibility = .hidden });
+    // ps_bind_pending is part of the documented embed surface (#2368) - default visibility.
+    @export(&ps_bind_pending, .{ .name = "ps_bind_pending" });
+    // ps_bind_name is part of the documented embed surface (#2368) - default visibility.
+    @export(&ps_bind_name, .{ .name = "ps_bind_name" });
+    // ps_bind_message is part of the documented embed surface (#2368) - default visibility.
+    @export(&ps_bind_message, .{ .name = "ps_bind_message" });
+    // ps_bind_clear is part of the documented embed surface (#2368) - default visibility.
+    @export(&ps_bind_clear, .{ .name = "ps_bind_clear" });
     @export(&ps_raise_msg, .{ .name = "ps_raise_msg", .visibility = .hidden });
     @export(&ps_raise_system_exit, .{ .name = "ps_raise_system_exit", .visibility = .hidden });
     @export(&ps_raise_zdi, .{ .name = "ps_raise_zdi", .visibility = .hidden });
