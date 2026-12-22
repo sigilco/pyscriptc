@@ -282,7 +282,11 @@ void ps_float_hex(double x, PsBuf *out) {
    trailing zeros. int64 bounds the outcome: huge magnitudes overflow
    the numerator, tiny ones the denominator, where CPython's bignums
    never fail - the ledgered divergence. */
-void ps_float_ratio(double x, int64_t *out) {
+void ps_float_ratio(double x, int64_t *out_) {
+    /* The pair is the two fields of the synthetic ratio tuple, whose record
+       heads with the rc word (slice (a) of the step-3 layout program):
+       the contiguous int64 fields start one word in. */
+    int64_t *out = (int64_t *)((char *)out_ + 8);
     if (x != x) {
         ps_raise_cstr(PS_VALUEERROR, "cannot convert NaN to integer ratio");
     }
@@ -338,7 +342,9 @@ void ps_float_ratio(double x, int64_t *out) {
     out[1] = 1LL << shift;
 }
 
-void ps_int_ratio(int64_t v, int64_t *out) {
+void ps_int_ratio(int64_t v, int64_t *out_) {
+    /* Same rc-first shift as ps_float_ratio. */
+    int64_t *out = (int64_t *)((char *)out_ + 8);
     out[0] = v;
     out[1] = 1;
 }
@@ -1992,7 +1998,11 @@ void ps_str_expandtabs(int64_t n, const char *p, int64_t tabsize, PsBuf *out) {
 
 /* partition: writes three PsBufs into out (16 bytes each, contiguous).
    right = rpartition. Empty sep raises ValueError. */
-void ps_str_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out) {
+void ps_str_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out_) {
+    /* The three bufs are the fields of the synthetic tuple_3 record, whose
+       rc word heads the allocation (slice (a) of the step-3 layout
+       program): the contiguous buf triple starts one word in. */
+    PsBuf *out = (PsBuf *)((char *)out_ + 8);
     int64_t at = -1, i;
     if (sn == 0) {
         ps_raise_cstr(PS_VALUE, "empty separator");
@@ -2031,7 +2041,9 @@ void ps_str_partition(int64_t n, const char *p, int64_t sn, const char *sp, int6
 
 /* bytes.partition: byte offsets, byte parts (#1424). right = rpartition.
    Empty sep raises ValueError. */
-void ps_buf_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out) {
+void ps_buf_partition(int64_t n, const char *p, int64_t sn, const char *sp, int64_t right, PsBuf *out_) {
+    /* Same rc-first shift as ps_str_partition. */
+    PsBuf *out = (PsBuf *)((char *)out_ + 8);
     int64_t at = -1;
     if (sn == 0) {
         ps_raise_cstr(PS_VALUE, "empty separator");
