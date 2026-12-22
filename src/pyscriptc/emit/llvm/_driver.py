@@ -793,10 +793,21 @@ def link_binary(
         # this point, so the pin costs user codegen nothing; cross compiles
         # carry their target cpu through target_flags instead.
         mcpu_link: list[str] = ["-mcpu=baseline"] if link_cc == "zig cc" and target is None else []
+        # Sanitizer executables link non-PIE on linux: ASan's x86_64
+        # size-class allocator mmaps its ~4 TiB region MAP_FIXED at startup,
+        # and when ASLR happens to place a PIE base inside [0x600000000000,
+        # 0x640000000000) the mmap zeroes the running binary's own code pages
+        # mid-init - the intermittent pre-main segfault the sanitizer CI
+        # lanes flaked on. Non-PIE pins the base at 0x400000, permanently
+        # outside every fixed region ASan reserves, at zero runtime cost.
+        pie_flags: list[str] = []
+        if san_flags and not shared and (target is None or target.startswith(("x86_64-linux", "aarch64-linux", "x86_64-unknown-linux", "aarch64-unknown-linux"))):
+            pie_flags = ["-no-pie"]
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
             *mcpu_link,
+            *pie_flags,
             gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
