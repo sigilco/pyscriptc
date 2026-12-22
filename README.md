@@ -163,25 +163,58 @@ if __name__ == "__main__":
 Compile it to a native binary and run it:
 
 ```bash
-pyscriptc compile log_tally.py --emit bin -o log_tally && ./log_tally
+pyscriptc build log_tally.py --emit bin -o log_tally && rm -f log_tally.ll log_tally.log_tally.o log_tally.report.json && ./log_tally
 ```
 
-On master the same command is `pyscriptc build log_tally.py --emit bin -o log_tally`; the 0.12.0 wheel's `build` accepts only a project directory, so `compile` is the spelling that works on both the release and master. (This exact gap is why the trial matters: the command this section used to print failed with exit 2 on the released wheel.)
+The `rm` is there because the compile also drops three files next to the binary: `log_tally.ll` (the LLVM IR), `log_tally.log_tally.o` (the object file) and `log_tally.report.json` (the compile report). They are the compiler's intermediates, not part of the program, so the directory ends up holding the binary alone. If you do not mind the extra files, drop the `rm` from the command.
 
-The same script under CPython 3.14.9 and as the pyscriptc binary, measured 2026-12-21:
+`build` is the current spelling on master, which is what this README describes. The released 0.12.0 wheel is the other way round: its `build` accepts a project directory only and exits 2 with `unrecognized arguments: --emit bin -o log_tally`, so on that wheel the command is `pyscriptc compile log_tally.py --emit bin -o log_tally`. (`compile` still works on master as a deprecated alias that retires next release, so it is the spelling that runs on both, but the current one is `build`.)
+
+The same script under CPython 3.14.9 and as the pyscriptc binary, measured 2026-12-22:
 
 | Records | CPython wall | pyscriptc wall | Wall speedup | CPython peak RSS | pyscriptc peak RSS | Memory ratio |
 | --- | --- | --- | --- | --- | --- | --- |
-| 100,000 | 0.166 s | 0.077 s | 2.17x | 30.4 MB | 99.6 MB | 3.3x |
-| 500,000 | 0.786 s | 0.377 s | 2.09x | 79.2 MB | 491.4 MB | 6.2x |
-| 1,000,000 | 1.588 s | 0.772 s | 2.06x | 137.8 MB | 978.3 MB | 7.1x |
+| 100,000 | 0.319 s | 0.155 s | 2.06x | 30.4 MB | 99.6 MB | 3.3x |
+| 500,000 | 1.470 s | 0.733 s | 2.00x | 79.1 MB | 491.3 MB | 6.2x |
+| 1,000,000 | 2.894 s | 1.448 s | 2.00x | 137.7 MB | 978.3 MB | 7.1x |
 
 Apple M4 (10 CPU, 24 GB), macOS 27.2.1, pyscriptc built from master at `91640500`, CPython 3.14.9, `zig 0.17.1` driver, arm64-darwin. Wall time is the median of 7 runs; peak RSS is the median of 3 via `/usr/bin/time -l`. The released 0.12.0 wheel measures within noise of master on this script. To reproduce, time `./log_tally N` against `python3.14 log_tally.py N` for each N; the script's output is byte-identical under both.
 
+The ratios in that table are the reproducible part; the seconds are not. An independent re-run of the same commands on a machine of the same model landed within 1 percent of the run above (CPython 2.923 s against 2.894 s at 1,000,000 records, speedups 2.16x, 2.04x, 2.02x), while an earlier run of these commands on this host under lighter load measured the same ratios with the absolute times about 1.9x smaller (1.588 s against 0.772 s at 1,000,000 records, speedups 2.17x, 2.09x, 2.06x). The memory ratios (3.3x, 6.2x, 7.1x) held in every run. Quote the speedup and the ratio; attach a host and a load to any number in seconds.
+
 Two readings of that table, stated plainly because they are the point of measuring a real script instead of a kernel:
 
-- String, dict and JSON work spends its time in allocation and hashing, where CPython is already good, so the speedup on scripting-shaped work is around 2x, not the kernel-group numbers in the [benchmarks](#benchmarks) section. A compute-bound loop fed the same argv way (sum of squares up to 2e8) runs ~25x faster (0.21 s vs 5.32 s), which is the ceiling those group numbers describe.
+- String, dict and JSON work spends its time in allocation and hashing, where CPython is already good, so the speedup on scripting-shaped work is around 2x, not the kernel-group numbers in the [benchmarks](#benchmarks) section. A compute-bound loop of the same shape runs far faster; the program text and the measurement are below.
 - The native binary currently uses 3 to 7 times CPython's peak memory on this workload. Container reclamation past the current runtime is active design work (#2330); re-measure before quoting memory figures anywhere.
+
+The compute-bound loop, same host and commands as the table above, with the count on the command line:
+
+```python
+# sumsq.py
+import sys
+
+MOD: int = 1000000007
+
+
+def sum_squares(n: int) -> int:
+    total: int = 0
+    i: int = 0
+    while i < n:
+        total = (total + i * i) % MOD
+        i = i + 1
+    return total
+
+
+def main() -> None:
+    n: int = int(sys.argv[1])
+    print(sum_squares(n))
+
+
+if __name__ == "__main__":
+    main()
+```
+
+For n = 200,000,000 the native binary takes 1.271 s against 14.042 s for the same program under CPython 3.14.9, an 11.0x speedup, and both print the same value (304000000). The modulo is there because the native lane adds in int64: the plain sum of squares to 2e8 is 2.67e24, above int64, so the native binary raises OverflowError where CPython prints the exact integer. Keep the workload inside the range both sides can hold, or the measurement compares two different programs.
 
 One benchmarking caveat the script is written around: a loop over constants can be evaluated at compile time, so a fixed-size workload prints its answer without doing the work at run time. The record count here comes from `argv`, which keeps the work in the measured run.
 
@@ -199,12 +232,12 @@ Source: [benchmarks/baseline/reference.json](https://github.com/sigilco/pyscript
 
 ## Known limitations
 
-Everything in this section was hit by running the [trial](#try-it-in-five-minutes) above against the 0.12.0 wheel and against master on 2026-12-21, not estimated. The [compat site](https://pyscriptc.dev/compat/) carries the live per-module and per-library status.
+Everything in this section was hit by running the [trial](#try-it-in-five-minutes) above against master and against the 0.12.0 wheel on 2026-12-22, not estimated, and each bullet names the version it describes. The [compat site](https://pyscriptc.dev/compat/) carries the live per-module and per-library status.
 
-- Everyday scripting compiles. f-strings, comprehensions, classes, file I/O, `json`, `re`, `urllib` and `asyncio` all compiled native and ran byte-identical to CPython 3.14.9. The items below are what actually stopped a build or broke an expectation; they are not the common case.
-- Dynamic code does not compile. `eval("1 + 1")` stops the build with `PS2002: call to eval is not lowered`, naming the line. A pure-native binary carries no interpreter, so there is nothing to evaluate against at run time.
-- Threads are not there yet. `threading.Thread(...)` fails the checker's preflight with `No attribute Thread in module threading`, and with `--skip-check` the build stops at `PS2002: threading.Thread args needs a tuple, even when it is empty`.
-- Untyped third-party packages route to the island, and the island is not self-contained. With `requests` or `numpy` imported, the build notes `PS2002 ... routes to the island lane (requires libpython)` and the binary dynamically links the build host's libpython (`PS4304`), so it runs only where that exact interpreter library exists. Imports resolve against the host interpreter at run time: a package present in the build venv but absent from the host environment is a run-time `ModuleNotFoundError`. `--embed-python=bundle` does not help for these: `PS4302: the dependency ... cannot be bundled: the installed distribution carries a compiled extension; a bundle carries pure Python only`. Island code runs at interpreter speed plus a marshalling cost per boundary call, so an island-heavy program is not faster than CPython, only packaged differently.
+- Everyday scripting compiles. On master, each of these compiled native on its own and ran byte-identical to CPython 3.14.9: f-strings, comprehensions, classes, file I/O, `json`, `re`, `urllib.request` and `asyncio` (with the coroutine at module level). A nested `async def` inside another function routes that function to the island lane instead, so it is not native. The items below are what actually stopped a build or broke an expectation; they are not the common case.
+- Dynamic code is not native on master: `eval("1 + 1")` no longer stops the build, it routes to the island lane, so the build ends with `PS4304: the linked binary ... dynamically links the build host's libpython` unless you accept that link with `--embed-python host`, and then the program runs at interpreter speed on the embedded CPython. On the 0.12.0 wheel the same construct stops the build instead: `PS2002: call to eval is not lowered`, naming the line.
+- Threads are not native on master either, and the shape is the same as `eval`: `threading.Thread(...)` routes to the island lane, the build ends with `PS4304`, and with `--embed-python host` it compiles and runs the thread on the embedded CPython. On the 0.12.0 wheel the build stops with `PS2002: threading.Thread args needs a tuple, even when it is empty`.
+- Untyped third-party packages route to the island on master as well, and the island is not self-contained. With `requests` imported, the build notes `PS2002 (requests): requests is not in the closed import table; it routes to the island lane (requires libpython)` and then stops with `PS4304`, so the binary links the build host's libpython and runs only where that exact interpreter library exists. Imports resolve against the host interpreter at run time, so a package present in the build venv but absent from the host environment is a run-time `ModuleNotFoundError: No module named 'requests'` (exit 1). `--embed-python=bundle` does not help for these: `PS4302: the dependency charset-normalizer ... cannot be bundled: the installed distribution carries a compiled extension; a bundle carries pure Python only`. Island code runs at interpreter speed plus a marshalling cost per boundary call, so an island-heavy program is not faster than CPython, only packaged differently.
 - Performance and memory on real scripting work are the trial table, not the kernel group numbers: about 2x faster and 3 to 7 times the peak memory there. Reproduce before quoting either figure; both move release to release.
 - These numbers are one machine (Apple M4, macOS 27.2.1). The project's own reference numbers come from a Linux x86_64 host, and the nightly job tracks drift; a number without its host attached is not meaningful.
 - Native Windows compiles are not supported, and cross-built Windows binaries run unverified: CI builds them but no job executes them.
