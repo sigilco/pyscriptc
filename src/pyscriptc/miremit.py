@@ -37,6 +37,7 @@ from typing import Any, Dict
 from pyscriptc.dwarf import DwarfEmitter
 from pyscriptc.emit._ir import (
     _class_fields,
+    _counted_class_fields,
     _field_name,
     _field_type,
     _fn_symbol,
@@ -3354,18 +3355,7 @@ class MirEmitter:
         for cls in _items(self.module, "classes"):
             if _opt_str(cls, "name") != name:
                 continue
-            fields = _class_fields(cls)
-            if all(
-                tacc(_field_type(field), "kind") in ("int", "float", "bool")
-                and not _field_name(field).startswith(".ps")
-                for field in fields
-            ):
-                # The hidden-field exclusion is what keeps the synthetic
-                # records out: generator frames and the coroutine machinery
-                # carry `.ps_` slots with runtime-owned lifetimes, and an
-                # empty user class vacuously passes - correctly, since a
-                # fieldless instance is the bare record.
-                answer = True
+            answer = _counted_class_fields(cls) is not None
             break
         cache[name] = answer
         return answer
@@ -3498,7 +3488,8 @@ class MirEmitter:
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
-        owns = tacc(field_type, "kind") == "str"
+        owns = tacc(field_type, "kind") in ("str", "bytes")
+        old_data = ""
         if owns:
             # The object keeps the field past the statement: the store
             # retains like every owning container store (stage 2 of #2337).
@@ -3506,9 +3497,33 @@ class MirEmitter:
             self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
-        self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
+            # The overwrite ends the field's reference to the backing it
+            # held: the walker releases the field at teardown exactly
+            # once, so a rebind that skipped this release would leak the
+            # old backing for the instance's life (slice (c) of the
+            # step-3 layout program). The load precedes the store, the
+            # release follows it - the backing stays counted across the
+            # swap no matter how the two alias.
+            old_ptr = self.tmp_reg()
+            old_data = self.tmp_reg()
+            self.line(f"{old_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"{old_data} = load ptr, ptr {old_ptr}")
         if owns:
+            length = self.tmp_reg()
+            ptr = self.tmp_reg()
+            self.line(f"{length} = extractvalue %ps.str {value}, 0")
+            self.line(f"{ptr} = extractvalue %ps.str {value}, 1")
+            len_ptr = self.tmp_reg()
+            self.line(f"{len_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 0")
+            self.line(f"store i64 {length}, ptr {len_ptr}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
+            self.line(f"store ptr {ptr}, ptr {data_ptr}")
+            self._abi_decl("ps_rt_str_release", "void", ["ptr"])
+            self.line(f"call void @ps_rt_str_release(ptr {old_data})")
             self._release_str_value(value)
+        else:
+            self.line(f"store {_llvm_field_type(field_type)} {value}, ptr {slot}")
 
     def _emit_getattr(self, fn: MirFunction, dst: int, a1: int, a2: int) -> None:
         """A field load: the direct `emit_attr`'s field gep and `_load`,
@@ -3519,14 +3534,44 @@ class MirEmitter:
         field_type: Dict[str, Any] = _field_type(field)
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
-        reg: str = self.tmp_reg()
-        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
-        if tacc(field_type, "kind") == "str":
-            # The read owns a reference, the same rule as the cell reads.
+        fkind: str = tacc(field_type, "kind")
+        if fkind in ("str", "bytes"):
+            # The cell stores only the 16-byte %ps.buf prefix: the widen
+            # reloads len and data, refills count and flags from the bytes
+            # (`ps_str_counts`, the direct `_widen_cell`'s own recipe), and
+            # retains - the read owns a reference, the same rule as the
+            # cell reads.
+            length = self.tmp_reg()
+            self.line(f"{length} = load i64, ptr {slot}")
+            data_ptr = self.tmp_reg()
+            self.line(f"{data_ptr} = getelementptr %ps.buf, ptr {slot}, i32 0, i32 1")
             ptr = self.tmp_reg()
-            self.line(f"{ptr} = extractvalue %ps.str {reg}, 1")
+            self.line(f"{ptr} = load ptr, ptr {data_ptr}")
             self._abi_decl("ps_rt_str_retain", "void", ["ptr"])
             self.line(f"call void @ps_rt_str_retain(ptr {ptr})")
+            first = self.tmp_reg()
+            second = self.tmp_reg()
+            third = self.tmp_reg()
+            self.line(f"{first} = insertvalue %ps.str poison, i64 {length}, 0")
+            self.line(f"{second} = insertvalue %ps.str {first}, ptr {ptr}, 1")
+            self.line(f"{third} = insertvalue %ps.str {second}, i64 0, 2")
+            reg = self.tmp_reg()
+            self.line(f"{reg} = insertvalue %ps.str {third}, i32 0, 3")
+            if fkind == "str":
+                slot_ptr = self._mir_alloca("%ps.str")
+                count_ptr = self.tmp_reg()
+                flags_ptr = self.tmp_reg()
+                self.line(f"store %ps.str {reg}, ptr {slot_ptr}")
+                self.line(f"{count_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 2")
+                self.line(f"{flags_ptr} = getelementptr %ps.str, ptr {slot_ptr}, i32 0, i32 3")
+                self._abi_decl("ps_str_counts", "void", ["i64", "ptr", "ptr", "ptr"])
+                self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
+                reg = self.tmp_reg()
+                self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
+            tset(self.reg, dst, reg)
+            return
+        reg: str = self.tmp_reg()
+        self.line(f"{reg} = load {_llvm_type(field_type)}, ptr {slot}")
         tset(self.reg, dst, reg)
 
     def _block_of(self, fn: MirFunction, i: int) -> MirBlock:

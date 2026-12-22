@@ -1613,8 +1613,12 @@ static void ps_walk_record(void *obj, const PsLayoutDesc *desc) {
         const PsFieldDesc *f = &desc->fields[i];
         char *slot = (char *)obj + f->offset;
         if (f->kind == 1) {
-            char *data = *(char **)slot;
-            *(char **)slot = NULL;
+            /* A str/bytes backing field: the slot is the field base - the
+               inline buf whose data word is the second member, eight bytes
+               in. */
+            char **word = (char **)(slot + 8);
+            char *data = *word;
+            *word = NULL;
             ps_rt_str_release(data);
         } else if (f->kind == 2) {
             void *member = *(void **)slot;
@@ -1622,6 +1626,34 @@ static void ps_walk_record(void *obj, const PsLayoutDesc *desc) {
             ps_obj_release(member);
         }
     }
+}
+
+/* User-layout registration (slice (c) of the step-3 layout program): the
+   compiler emits one call per counted class at module init, carrying the
+   object's field offsets and kinds as parallel arrays it computed from
+   the LLVM struct layout itself. The descriptor lands in the static
+   table before any instance exists - registration is module-init
+   single-threaded by construction, so the table needs no synchronization.
+   kind 1 slots point at the backing field's base (the inline buf -
+   the walker reads the data word eight bytes in); kind 2 slots point at
+   the object pointer field itself. */
+void ps_layout_register(int32_t layout, int32_t count, const int64_t *offsets, const int32_t *kinds) {
+    if (layout < PS_LAYOUT_USER_BASE || layout >= PS_LAYOUT_TABLE_SIZE || count < 0) {
+        return;
+    }
+    PsFieldDesc *fields = NULL;
+    if (count > 0) {
+        fields = (PsFieldDesc *)ps_alloc((int64_t)(sizeof(PsFieldDesc) * (size_t)count));
+        for (int32_t i = 0; i < count; i++) {
+            fields[i].offset = (uint16_t)offsets[i];
+            fields[i].kind = (uint8_t)kinds[i];
+            fields[i].pad = 0;
+        }
+    }
+    PsLayoutDesc *desc = (PsLayoutDesc *)ps_alloc((int64_t)sizeof(PsLayoutDesc));
+    desc->field_count = (uint8_t)count;
+    desc->fields = fields;
+    ps_layouts[layout].desc = desc;
 }
 
 void ps_obj_release(void *obj) {

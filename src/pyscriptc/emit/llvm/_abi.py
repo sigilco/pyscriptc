@@ -12,6 +12,7 @@ from pyscriptc.emit._ir import (
     _arg_type,
     _callee_name,
     _class_fields,
+    _counted_class_fields,
     _const_text,
     _elem_of,
     _elem_size,
@@ -797,11 +798,9 @@ class AbiMixin(EmitterBase):
         self.line(f"store i64 {word}, ptr {mem}")
         return mem
 
-    def _class_rc_word(self, name: str) -> int:
-        """The ps_rc_new word of one class: count 1, no bits, the layout id
-        the class declaration order assigns from PS_LAYOUT_USER_BASE (16).
-        Classes past the table's reach carry NONE - slice (b) sorts the
-        admission."""
+    def _layout_ids(self) -> dict[str, int]:
+        """The class-to-layout-id table: declaration order assigns from
+        PS_LAYOUT_USER_BASE (16), the one numbering every consumer shares."""
         if not hasattr(self, "_class_layout_ids"):
             ids: dict[str, int] = {}
             next_id = 16
@@ -811,8 +810,63 @@ class AbiMixin(EmitterBase):
                     ids[cls_name] = next_id if next_id < 64 else 0
                     next_id += 1
             self._class_layout_ids = ids
-        layout = self._class_layout_ids.get(name, 0)
+        ids: dict[str, int] = self._class_layout_ids
+        return ids
+
+    def _class_rc_word(self, name: str) -> int:
+        """The ps_rc_new word of one class: count 1, no bits, the layout id
+        the class declaration order assigns from PS_LAYOUT_USER_BASE (16).
+        Classes past the table's reach carry NONE - slice (b) sorts the
+        admission."""
+        layout = self._layout_ids().get(name, 0)
         return 1 | (layout << 32)
+
+    def _emit_layout_registrations(self) -> None:
+        """The user-layout descriptor registrations of slice (c): one
+        `ps_layout_register` call per admitted class carrying str/bytes
+        fields, emitted at the entry head so the table rows land before
+        any instance exists. The offsets are the LLVM struct's own field
+        addresses, constant-folded through the null-gep spelling the size
+        computation already uses, so the descriptor can never disagree
+        with the layout the record type itself implies. Classes without
+        backing fields need no row: the scalar fallback is exact for
+        them."""
+        if getattr(self, "_layout_regs_done", False):
+            return
+        self._layout_regs_done = True
+        ids = self._layout_ids()
+        self._abi_decl("ps_layout_register", "void", ["i32", "i32", "ptr", "ptr"])
+        for cls in _items(self.module, "classes"):
+            name = _opt_str(cls, "name")
+            if not name:
+                continue
+            backing = _counted_class_fields(cls)
+            if not backing:
+                continue
+            layout = ids.get(name, 0)
+            if layout < 16:
+                continue
+            fields = _class_fields(cls)
+            positions: dict[int, int] = {}
+            for position in range(len(fields)):
+                positions[id(fields[position])] = position
+            offs: list[str] = []
+            kinds: list[str] = []
+            for field in backing:
+                position = positions.get(id(field), 0)
+                offs.append(f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {position + 1}) to i64)")
+                kinds.append("1")
+            count = len(offs)
+            safe = name.replace(".", "_")
+            offs_global = f"@ps.lobj.{safe}.offs"
+            kinds_global = f"@ps.lobj.{safe}.kinds"
+            self.globals.append(
+                f"{offs_global} = private unnamed_addr constant [{count} x i64] [i64 {', i64 '.join(offs)}], align 8"
+            )
+            self.globals.append(
+                f"{kinds_global} = private unnamed_addr constant [{count} x i32] [i32 {', i32 '.join(kinds)}], align 4"
+            )
+            self.line(f"call void @ps_layout_register(i32 {layout}, i32 {count}, ptr {offs_global}, ptr {kinds_global})")
 
     def _c_pieces(self, value: str, typ: dict[str, Any]) -> list[tuple[str, str]]:
         kind: str = self._t_kind(typ)
