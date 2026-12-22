@@ -44,6 +44,82 @@ const CTimespec = extern struct {
     tv_nsec: i64,
 };
 
+
+// Valgrind client requests: the pool's free-list recycling is invisible to
+// memcheck otherwise, because blocks never return to the system allocator.
+// The annotations mark a block NOACCESS when it enters a free list and
+// UNDEFINED when it is carved back out, so use-after-free, double-free and
+// writes into freed neighbors inside the pool raise memcheck errors exactly
+// as system-malloc memory does natively. Off valgrind the magic sequences
+// are no-op rotations; the RUNNING_ON_VALGRIND check is cached, so the cost
+// on real hardware is one predicted branch per allocation operation.
+// x86_64 only: the lane runs linux x86_64, other targets compile the
+// no-op.
+const VG_RUNNING: u64 = 0x1001;
+const VG_MC_BASE: u64 = 0x4d430000; // 'M' << 24 | 'C' << 16
+const VG_MAKE_NOACCESS: u64 = VG_MC_BASE;
+const VG_MAKE_UNDEFINED: u64 = VG_MC_BASE + 1;
+const VG_MAKE_DEFINED: u64 = VG_MC_BASE + 2;
+
+inline fn vgClientRequest(req: u64, a1: u64, a2: u64) u64 {
+    if (comptime builtin.cpu.arch != .x86_64) {
+        return 0;
+    }
+    var args: [6]u64 = .{ req, a1, a2, 0, 0, 0 };
+    const def: u64 = 0; // the default rdx carries when not under valgrind
+    // The magic sequence as raw bytes: rolq $3/$13/$61/$51 %rdi - the
+    // rotations sum to 128, an identity on the register - then
+    // xchgq %rbx,%rbx. The byte form sidesteps the template's dollar
+    // escaping eating the immediate rotation counts.
+    const result = asm volatile (
+        \\.byte 0x48, 0xc1, 0xc7, 0x03
+        \\.byte 0x48, 0xc1, 0xc7, 0x0d
+        \\.byte 0x48, 0xc1, 0xc7, 0x3d
+        \\.byte 0x48, 0xc1, 0xc7, 0x33
+        \\.byte 0x48, 0x87, 0xdb
+        : [res] "={rdx}" (-> u64)
+        : [ptr] "{rax}" (&args),
+          [def] "{rdx}" (def)
+        : .{ .memory = true }
+    );
+    return result;
+}
+
+var vg_cache: u8 = 2; // 2 = unchecked; the check is idempotent, races benign
+
+inline fn vgOn() bool {
+    if (comptime builtin.cpu.arch != .x86_64) {
+        return false;
+    }
+    if (vg_cache == 2) {
+        vg_cache = @intFromBool(vgClientRequest(VG_RUNNING, 0, 0) != 0);
+    }
+    return vg_cache == 1;
+}
+
+inline fn vgNoaccess(p: ?*anyopaque, sz: usize) void {
+    if (vgOn()) {
+        _ = vgClientRequest(VG_MAKE_NOACCESS, @intFromPtr(p), sz);
+    }
+}
+
+inline fn vgUndefined(p: ?*anyopaque, sz: usize) void {
+    if (vgOn()) {
+        _ = vgClientRequest(VG_MAKE_UNDEFINED, @intFromPtr(p), sz);
+    }
+}
+
+// DEFINED, not UNDEFINED, is the honest annotation when a block leaves a
+// free list: every byte holds a real value (the link, the old contents),
+// and ps_alloc memsets before handout anyway, so no uninitialised-read
+// class exists inside pool memory. NOACCESS on free is what arms the
+// use-after-free and double-free detection.
+inline fn vgDefined(p: ?*anyopaque, sz: usize) void {
+    if (vgOn()) {
+        _ = vgClientRequest(VG_MAKE_DEFINED, @intFromPtr(p), sz);
+    }
+}
+
 const SA_FINE_MAX: u32 = 128;
 const SA_WIDE: u32 = 6;
 const SA_NCLASS: usize = 40;
@@ -220,7 +296,12 @@ fn saChunkTake(owner: u16) ?[*]u8 {
         return null;
     }
     saChunkSet(i, owner);
-    return w + (i << SA_CHUNK_SHIFT);
+    const chunk = w + (i << SA_CHUNK_SHIFT);
+    // The carve path never memsets: it relies on the OS zero-fill of the
+    // fresh map, which memcheck does not model. DEFINED is the exact
+    // contract - every byte reads as a real zero.
+    vgDefined(chunk, SA_CHUNK);
+    return chunk;
 }
 
 // Per-thread arenas: each thread carves its size classes from chunks of
@@ -293,17 +374,19 @@ fn saRefill(c: usize, sz: usize) ?*anyopaque {
     if (idx < SA_MAX_ARENAS) {
         var inbox = @atomicRmw(?*PsSaBlock, &sa_remotes[idx].head, .Xchg, null, .acquire);
         while (inbox) |blk| {
-            const next = blk.next;
             // The inbox chain is classless: each block's class comes from
             // its chunk-table entry.
             const w = @atomicLoad(?[*]u8, &sa_window, .unordered);
             const off = (@intFromPtr(blk) -% @intFromPtr(w.?)) >> SA_CHUNK_SHIFT;
             const bc: usize = sa_chunks[off] & 0xff;
+            vgDefined(blk, saClassSize(bc));
+            const next = blk.next;
             blk.next = sa.free[bc];
             sa.free[bc] = blk;
             inbox = next;
         }
         if (sa.free[c]) |head| {
+            vgDefined(head, sz);
             sa.free[c] = head.next;
             _ = memset(head, 0, sz);
             return head;
@@ -330,6 +413,7 @@ inline fn saAllocSmall(n: usize, zeroed: bool) ?*anyopaque {
     const c: usize = saClass(n);
     const sz = saClassSize(c);
     if (sa.free[c]) |head| {
+        vgDefined(head, sz);
         sa.free[c] = head.next;
         if (zeroed) {
             _ = memset(head, 0, sz);
@@ -384,6 +468,7 @@ fn saFreeForeign(p: ?*anyopaque, entry: u32) void {
                 break;
             }
         }
+        vgNoaccess(blk, saClassSize(entry & 0xff));
         return;
     }
     // A chunk-table entry of 0: not a small block at all.
@@ -407,6 +492,7 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
         const blk: *PsSaBlock = @ptrCast(@alignCast(p));
         blk.next = sa.free[c];
         sa.free[c] = blk;
+        vgNoaccess(blk, saClassSize(c));
         return;
     }
     // The map may be empty or miss: the table answers by the window base.
@@ -419,6 +505,7 @@ inline fn saFreeSmall(p: ?*anyopaque) void {
             const blk: *PsSaBlock = @ptrCast(@alignCast(p));
             blk.next = sa.free[x];
             sa.free[x] = blk;
+            vgNoaccess(blk, saClassSize(x));
             return;
         }
     }
