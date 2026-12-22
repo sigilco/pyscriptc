@@ -58,6 +58,7 @@ def _compile_zig_one(zig: str, source: Path, output: Path) -> tuple[str, str]:
         "-O",
         "ReleaseSafe",
         "-lc",
+        "-fno-stack-check",
         "-target",
         "wasm32-wasi",
         str(source),

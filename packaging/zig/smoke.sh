@@ -79,7 +79,7 @@ build() {
     done
     for unit in "${zrt[@]}"; do
         name="$(basename "$unit")"
-        zig build-obj -O ReleaseSafe -lc "$unit" -target "$target" -femit-bin="$work/${name%.zig}.o" 2>/dev/null \
+        zig build-obj -O ReleaseSafe -lc -fno-stack-check "$unit" -target "$target" -femit-bin="$work/${name%.zig}.o" 2>/dev/null \
             || fail "zig build-obj failed on $unit ($target)"
         objects+=("$work/${name%.zig}.o")
     done

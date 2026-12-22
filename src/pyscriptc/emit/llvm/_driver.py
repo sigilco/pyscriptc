@@ -685,7 +685,14 @@ def link_binary(
                 zig_target_flags = ["-target", "wasm32-wasi"]
             else:
                 zig_target_flags = ["-target", target] if target is not None else []
-            zig_flags: list[str] = ["-O", "ReleaseSafe", "-lc"] + pic_flags + zig_target_flags
+            # -fno-stack-check: ReleaseSafe's stack probing references
+            # __zig_probe_stack, which only zig's own compiler-rt provides -
+            # zig cc links it implicitly, so the objects link fine under the
+            # zig driver, but the sanitizer lanes link through clang (zig
+            # neither accepts -fsanitize nor ships the runtimes) and the
+            # probe symbol is undefined there. The C units probe nothing
+            # either, so the drop is posture-neutral.
+            zig_flags: list[str] = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check"] + pic_flags + zig_target_flags
             unit_cc = [zig_unit_bin or "zig", "build-obj"]
         else:
             flags_c: list[str] = (
