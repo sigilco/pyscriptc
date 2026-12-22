@@ -12,10 +12,11 @@ from pyscriptc.emit._ir import (
     _arg_type,
     _callee_name,
     _class_fields,
-    _counted_class_fields,
     _const_text,
+    _counted_class_fields,
     _elem_of,
     _elem_size,
+    _field_type,
     _flag_of,
     _fn_symbol,
     _island_key,
@@ -855,7 +856,8 @@ class AbiMixin(EmitterBase):
             for field in backing:
                 position = positions.get(id(field), 0)
                 offs.append(f"ptrtoint (ptr getelementptr (%cls.{name}, ptr null, i32 0, i32 {position + 1}) to i64)")
-                kinds.append("1")
+                walk_kind = "1" if tacc(_field_type(field), "kind") in ("str", "bytes") else "2"
+                kinds.append(walk_kind)
             count = len(offs)
             safe = name.replace(".", "_")
             offs_global = f"@ps.lobj.{safe}.offs"
@@ -863,10 +865,13 @@ class AbiMixin(EmitterBase):
             self.globals.append(
                 f"{offs_global} = private unnamed_addr constant [{count} x i64] [i64 {', i64 '.join(offs)}], align 8"
             )
+            joined_kinds = ", i32 ".join(kinds)
             self.globals.append(
-                f"{kinds_global} = private unnamed_addr constant [{count} x i32] [i32 {', i32 '.join(kinds)}], align 4"
+                f"{kinds_global} = private unnamed_addr constant [{count} x i32] [i32 {joined_kinds}], align 4"
             )
-            self.line(f"call void @ps_layout_register(i32 {layout}, i32 {count}, ptr {offs_global}, ptr {kinds_global})")
+            self.line(
+                f"call void @ps_layout_register(i32 {layout}, i32 {count}, ptr {offs_global}, ptr {kinds_global})"
+            )
 
     def _c_pieces(self, value: str, typ: dict[str, Any]) -> list[tuple[str, str]]:
         kind: str = self._t_kind(typ)

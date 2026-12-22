@@ -3489,7 +3489,26 @@ class MirEmitter:
         slot: str = self.tmp_reg()
         self.line(f"{slot} = getelementptr %cls.{cls_name}, ptr {obj}, i32 0, i32 {index + 1}")
         owns = tacc(field_type, "kind") in ("str", "bytes")
+        owns_obj = tacc(field_type, "kind") in ("list", "dict", "class")
         old_data = ""
+        if owns_obj:
+            # The object-field twin of the str backing store: the field
+            # keeps the object past the statement, so the store retains
+            # like every owning container store, and the overwrite ends
+            # the field's reference to the object it held - released after
+            # the store so the object stays counted across the swap no
+            # matter how the two alias. The value itself is inside the
+            # mir lane's counting discipline already, so nothing here
+            # consumes it: retain-at-store always fires and the lane's
+            # own bookkeeping carries the consume half.
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {value})")
+            old_obj = self.tmp_reg()
+            self.line(f"{old_obj} = load ptr, ptr {slot}")
+            self.line(f"store ptr {value}, ptr {slot}")
+            self._abi_decl("ps_obj_release", "void", ["ptr"])
+            self.line(f"call void @ps_obj_release(ptr {old_obj})")
+            return
         if owns:
             # The object keeps the field past the statement: the store
             # retains like every owning container store (stage 2 of #2337).
@@ -3568,6 +3587,18 @@ class MirEmitter:
                 self.line(f"call void @ps_str_counts(i64 {length}, ptr {ptr}, ptr {count_ptr}, ptr {flags_ptr})")
                 reg = self.tmp_reg()
                 self.line(f"{reg} = load %ps.str, ptr {slot_ptr}")
+            tset(self.reg, dst, reg)
+            return
+        if fkind in ("list", "dict", "class"):
+            # The object-field read owns a reference, the same rule as
+            # the cell reads and the str backing reads: the register the
+            # lane fills outlives the statement, and a rebind of the
+            # field before the consume would otherwise drop the object
+            # under the reader.
+            reg: str = self.tmp_reg()
+            self.line(f"{reg} = load ptr, ptr {slot}")
+            self._abi_decl("ps_obj_retain", "void", ["ptr"])
+            self.line(f"call void @ps_obj_retain(ptr {reg})")
             tset(self.reg, dst, reg)
             return
         reg: str = self.tmp_reg()
