@@ -1679,10 +1679,15 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
         if (!eng_search(&eng, pos, &a, &b)) {
             break;
         }
-        row = malloc(sizeof(PsBuf) * (size_t)comp.groups);
-        if (row == NULL) {
+        /* The row is a tuple record: the rc word heads it (slice (a) of
+           the step-3 layout program), so the group buffers start one word
+           in. The word itself stays unwritten, the same shape as
+           ps_dict_items - nothing reads a tuple's count yet. */
+        char *raw = malloc(8 + sizeof(PsBuf) * (size_t)comp.groups);
+        if (raw == NULL) {
             abort();
         }
+        row = (PsBuf *)(raw + 8);
         for (g = 0; g < comp.groups; g++) {
             if (eng.cs[g + 1] < 0) {
                 ps_buf_copy(&row[g], "", 0);
@@ -1690,6 +1695,7 @@ PsSeq *ps_re_findall_groups(int64_t pn, char *pat, int64_t tn, char *text, int64
                 row[g] = slice_of(text, eng.cs[g + 1], eng.ce[g + 1]);
             }
         }
+        row = (PsBuf *)raw;
         ps_seq_push(seq, &row);
         if (b > a) {
             pos = b;
