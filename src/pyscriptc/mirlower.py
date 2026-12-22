@@ -2718,6 +2718,18 @@ class _FnLowerer:
             builder.start_block(hint="try.h" + str(index), label_id=take_lid)
             self.emit_body(_mir_items(handler, "body"))
             if not builder.terminated:
+                # The exception spike, stage 1: the record dies with the
+                # handler. Every admitted handler is the safe shape -
+                # `_supported_try_handler` refuses the excslot binding, so
+                # nothing can carry the record past this point, and a
+                # handler that re-raises terminates the block (the release
+                # simply never emits). The clear rides the runtime helper:
+                # a nested exception caught inside the body already ended
+                # its own record, so the threadlocal no longer names this
+                # one and the release no-ops - the leak direction, never
+                # corruption.
+                release_vid: int = builder.add_callee("rt:ps_exc_release_current")
+                builder.emit_call(release_vid, [], MIR_VOID)
                 builder.emit_jmp(-1)
                 self._record_terminator()
                 jmp_bids.append(builder.current_bid())

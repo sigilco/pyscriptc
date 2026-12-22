@@ -478,6 +478,7 @@ __attribute__((noreturn)) void ps_raise_system_exit(int32_t code, int64_t status
 __attribute__((noreturn)) void ps_raise_msg(int32_t code, int64_t n, const char *data);
 void ps_report_current(const char *prefix);
 PsExc *ps_exc_current(void);
+void ps_exc_release_current(void);
 void ps_exc_restore(PsExc *e);
 PsExc *ps_exc_make(int32_t code, int64_t n, const char *data);
 PsExc *ps_exc_make_group(int32_t code, int64_t mn, const char *mdata, PsSeq *excs);

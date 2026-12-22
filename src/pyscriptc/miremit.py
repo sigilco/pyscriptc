@@ -2958,6 +2958,11 @@ class MirEmitter:
             if tags[1] == MIR_S:
                 self._release_str_value(values[1])
             return
+        if symbol == "ps_exc_release_current":
+            # The exception spike stage 1: the nullary void release - the
+            # generic path renders it but only `_abi_decl` writes the
+            # declaration, so it is spelled here.
+            self._abi_decl(symbol, "void", [])
         if symbol == "ps_map_new":
             # ps_map_new's first word is the i32 key-kind selector; the
             # remaining three stay i64.

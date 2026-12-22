@@ -428,6 +428,23 @@ fn ps_exc_current() callconv(.c) ?*ps.PsExc {
     return ps.ps_current;
 }
 
+// End the thread's current exception: the handler that caught it completed,
+// so the record is dead. The free recipe is the binding lane's
+// (psBindDrop): the message buffer and the record itself. The payload and
+// the args sequence stay behind - their ownership is the exception spike's
+// later stage, and leaking them is the safe direction. The threadlocal
+// clears first, so nothing downstream can observe the freed record through
+// ps_exc_current.
+fn ps_exc_release_current() callconv(.c) void {
+    const e = ps.ps_current;
+    if (e == null) {
+        return;
+    }
+    ps.ps_current = null;
+    ps.free(e.?.message.data);
+    ps.free(e);
+}
+
 fn ps_exc_restore(e: ?*ps.PsExc) callconv(.c) void {
     ps.ps_current = e;
 }
@@ -1005,6 +1022,7 @@ comptime {
     @export(&ps_report_current, .{ .name = "ps_report_current", .visibility = .hidden });
     @export(&ps_deliver, .{ .name = "ps_deliver", .visibility = .hidden });
     @export(&ps_exc_current, .{ .name = "ps_exc_current", .visibility = .hidden });
+    @export(&ps_exc_release_current, .{ .name = "ps_exc_release_current", .visibility = .hidden });
     @export(&ps_exc_restore, .{ .name = "ps_exc_restore", .visibility = .hidden });
     @export(&ps_exc_make, .{ .name = "ps_exc_make", .visibility = .hidden });
     @export(&ps_exc_set_cause, .{ .name = "ps_exc_set_cause", .visibility = .hidden });
