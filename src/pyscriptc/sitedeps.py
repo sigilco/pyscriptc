@@ -75,6 +75,41 @@ def third_party_roots(source: Path, exclude: Sequence[str] = ()) -> list[str]:
     return sorted(found)
 
 
+def optional_third_party_roots(source: Path, exclude: Sequence[str] = ()) -> set[str]:
+    """The import roots whose absence the program itself tolerates.
+
+    A root qualifies when every import site of it is optional: inside a
+    `try` whose handlers catch `ImportError` (the guard exists precisely
+    because the module may be absent), inside `if TYPE_CHECKING` (never
+    executed), or function-level in a module that guards the same root
+    elsewhere (the availability-check idiom). One module-level unguarded
+    import makes the root required: that import kills the program at
+    startup when the dependency is absent, which is exactly the case the
+    compile-time refusal protects. See `imports.collect_imports` for the
+    site classification.
+    """
+
+    from pyscriptc.imports import collect_imports
+
+    source = Path(source)
+    own = source.stem if source.is_file() else source.name
+    dropped = set(exclude)
+    required: set[str] = set()
+    seen: set[str] = set()
+    for site in collect_imports(source):
+        level: int = tacc(site, "level")
+        name: str = tacc(site, "name")
+        if level > 0 or not name:
+            continue
+        root: str = name.split(".")[0]
+        if root in sys.stdlib_module_names or root == own or root in dropped:
+            continue
+        seen.add(root)
+        if not site.get("optional"):
+            required.add(root)
+    return seen - required
+
+
 def distributions_of(root: str) -> list[str]:
     """The installed distribution names an import root belongs to.
 
@@ -132,6 +167,40 @@ def check_pure(roots: list[str]) -> None:
                 "a bundle carries pure Python only - compile on the target platform or use "
                 "an extern manifest for the native part"
             )
+
+
+def split_pure_optional(roots: list[str]) -> tuple[list[str], dict[str, str]]:
+    """Split absence-tolerated roots into stageable and unbundleable.
+
+    The twin of `check_pure` for optional imports: instead of refusing on a
+    native-backed distribution, the root drops out of the bundle - exactly
+    what the import guard already encodes, since a missing module raises
+    the ImportError the guard catches. A root also drops when nothing
+    installed provides it (the guard treats that the same way). Returns the
+    roots still worth staging (pure, present) plus the dropped ones with
+    the reason, so the caller can note what stayed behind.
+    """
+
+    from pyscriptc import imports
+
+    stageable: list[str] = []
+    dropped: dict[str, str] = {}
+    for root in roots:
+        if not distributions_of(root):
+            dropped[root] = "no installed distribution provides it"
+            continue
+        closure = _closure([root])
+        native_reason = ""
+        for dist in closure:
+            native, reason = imports.distribution_is_native(dist)
+            if native:
+                native_reason = f"{dist}: {reason}"
+                break
+        if native_reason:
+            dropped[root] = native_reason
+        else:
+            stageable.append(root)
+    return stageable, dropped
 
 
 def stage_site_packages(lib_dir: Path, version: str, roots: list[str]) -> list[str]:
