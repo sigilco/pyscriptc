@@ -132,7 +132,7 @@ from pyscriptc.mir import (
     op_result_type,
 )
 from pyscriptc.mirlower import _param_tag
-from pyscriptc.tacc import tacc, tset
+from pyscriptc.tacc import tacc, tget, tset
 
 # The MIR lane switch. One variable, three values the contract names:
 #   PYSC_MIR=1  (MIR_ON)  force the MIR lane
@@ -317,7 +317,7 @@ def _param_reg(name: str) -> str:
     return _safe("pv_" + name)
 
 
-def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) -> Dict[str, set[int]]:
+def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None, seed: Dict[str, set[int]] | None = None) -> Dict[str, set[int]]:
     """The callee parameter positions whose uses are borrow-or-retained.
 
     The interprocedural kernel of the escaping-container discipline: a
@@ -342,6 +342,8 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
     """
     if shell_fns is None:
         shell_fns = set()
+    if seed is None:
+        seed = {}
     by_name: Dict[str, Any] = {}
     for fn in module.functions:
         by_name[fn.name] = fn
@@ -450,6 +452,15 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                             and arg_position < len(target.params)
                         ):
                             pass_edges.append((callee, arg_position))
+                        elif (
+                            target is None
+                            and callee in seed
+                            and not callee.startswith("rt:")
+                        ):
+                            # A chain into a direct-lane callee whose
+                            # borrow positions the IR scan proved: the edge
+                            # resolves against the seed in the fixpoint.
+                            pass_edges.append((callee, arg_position))
                         else:
                             escaped = True
                             break
@@ -472,6 +483,9 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
     out: Dict[str, set[int]] = {}
     for fn in module.functions:
         out[fn.name] = set()
+    for seed_name, seed_positions in seed.items():
+        if seed_name not in out:
+            out[seed_name] = set(seed_positions)
     changed = True
     rounds = len(module.functions) + 1
     while changed and rounds > 0:
@@ -484,6 +498,270 @@ def _param_borrow_summary(module: MirModule, shell_fns: set[str] | None = None) 
                 edges = chains[fn.name][position]
                 if all(eposition in out.get(ecallee, set()) for ecallee, eposition in edges):
                     out[fn.name].add(position)
+                    changed = True
+    return out
+
+
+_DL_PURE_BUILTINS = frozenset(
+    {
+        "print", "len", "str", "repr", "int", "float", "bool", "type",
+        "isinstance", "hash", "ord", "chr", "abs", "min", "max", "sum",
+        "round", "sorted", "reversed", "enumerate", "range", "any", "all",
+        "zip", "hex", "oct", "bin", "divmod", "pow",
+    }
+)
+
+
+def _dl_each_stmt(stmts: Any, visit: Any) -> None:
+    for stmt in stmts or []:
+        visit(stmt)
+        for key in ("then", "else", "body", "orelse", "finalbody"):
+            sub = tget(stmt, key)
+            if sub:
+                _dl_each_stmt(sub, visit)
+        handlers = tget(stmt, "handlers")
+        if handlers:
+            for handler in handlers:
+                _dl_each_stmt(tget(handler, "body"), visit)
+
+
+def _dl_any_carrier(expr: Any, carriers: set) -> bool:
+    """Whether a carrier name reference appears anywhere in the tree -
+    the unknown-shape fallback, context blind."""
+    if expr is None or isinstance(expr, (str, int, bool)):
+        return False
+    if isinstance(expr, list):
+        for item in expr:
+            if _dl_any_carrier(item, carriers):
+                return True
+        return False
+    if not hasattr(expr, "keys"):
+        return False
+    if tget(expr, "kind") == "name" and tget(expr, "id") in carriers:
+        return True
+    for key in expr.keys():
+        if key in ("kind", "span", "type", "id"):
+            continue
+        if _dl_any_carrier(tget(expr, key), carriers):
+            return True
+    return False
+
+
+def _dl_expr_escape(expr: Any, carriers: set, proven: Dict[str, set], dangerous: bool) -> bool:
+    """Whether a carrier reference in `expr` sits in an ownership-moving
+    position for a direct-lane callee. `dangerous` is the inherited
+    context: the value position of a store, a return, a display element or
+    an unproven call argument. Direct lane stores never retain, so every
+    position that moves the object into memory which outlives the call is
+    disqualifying - only pure reads are benign."""
+    if expr is None or isinstance(expr, (str, int, bool)):
+        return False
+    if not hasattr(expr, "keys"):
+        return False
+    kind = tget(expr, "kind")
+    if kind == "name":
+        return dangerous and tget(expr, "id") in carriers
+    if kind == "const":
+        return False
+    if kind == "call":
+        callee = tget(expr, "callee")
+        args = tget(expr, "args") or []
+        # The callee tree carries the receiver of a builtin-type method:
+        # a pure read of the object, never a move.
+        if _dl_expr_escape(callee, carriers, proven, False):
+            return True
+        ckind = tget(callee, "kind")
+        cname = tget(callee, "name") or ""
+        for pos, arg in enumerate(args):
+            if ckind == "builtin" and cname in _DL_PURE_BUILTINS:
+                pos_dangerous = False
+            elif ckind == "function" and pos in proven.get(cname, set()):
+                pos_dangerous = False
+            else:
+                pos_dangerous = True
+            if _dl_expr_escape(arg, carriers, proven, pos_dangerous):
+                return True
+        return False
+    if kind in ("list", "tuple", "dict", "set"):
+        # Display elements move the object into a fresh container the
+        # direct lane never counts: always a dangerous position.
+        for key in expr.keys():
+            if key in ("kind", "span", "type"):
+                continue
+            child = tget(expr, key)
+            if isinstance(child, list):
+                for item in child:
+                    if _dl_expr_escape(item, carriers, proven, True):
+                        return True
+                    if isinstance(item, list):
+                        for pair in item:
+                            if _dl_expr_escape(pair, carriers, proven, True):
+                                return True
+            elif _dl_expr_escape(child, carriers, proven, True):
+                return True
+        return False
+    if kind in ("binary", "compare", "boolop", "unary", "cast", "contains", "attr", "subscript", "ternary"):
+        # Pure reads: the object is inspected, never moved. Nested
+        # dangerous positions (a call argument inside an operand) still
+        # surface through their own context.
+        for key in expr.keys():
+            if key in ("kind", "span", "type"):
+                continue
+            child = tget(expr, key)
+            if isinstance(child, list):
+                for item in child:
+                    if _dl_expr_escape(item, carriers, proven, False):
+                        return True
+            elif _dl_expr_escape(child, carriers, proven, False):
+                return True
+        return False
+    # Unknown shapes refuse the benefit of the doubt: any carrier
+    # reference at all disqualifies.
+    return _dl_any_carrier(expr, carriers)
+
+
+def _direct_lane_borrow_summary(module: Dict[str, Any], mir_names: set) -> Dict[str, set]:
+    """The borrow positions of user functions and methods the mir lane
+    does not lower - the direct-lane twin of `_param_borrow_summary`.
+
+    Class methods never mir-lower, so the mir kernel's callee summaries
+    never cover them, and every object passed to any method escaped -
+    the dominant real-world memory hole, since `r = Rec(); r.m()` in a
+    mir-lane loop dropped the whole slot out of the counting discipline.
+    The scan here proves the common case directly on the IR body: a
+    parameter whose uses are pure reads (attribute access, comparisons,
+    iteration, passing into already-proven borrow positions) never moves
+    ownership anywhere, because the direct lane neither retains nor
+    consumes - so the caller's teardown of the argument's owner slot is
+    balanced. Positions that move the object into memory which outlives
+    the call stay disqualifying: store values (field, item, display
+    element), returns (the mir caller would treat the alias as owned
+    while the callee never increfs - a double-free), unproven call
+    arguments, and global bindings. The pass-through fixpoint mirrors
+    the mir kernel's: seeds are positions with no escaping use, each
+    round admits positions whose call edges all land in proven ones.
+    """
+    bodies: Dict[str, Any] = {}
+    for fn in tget(module, "functions") or []:
+        fname = tget(fn, "name")
+        if fname not in mir_names:
+            bodies[fname] = fn
+    for cls in _items(module, "classes"):
+        cls_name = _opt_str(cls, "name")
+        for method in _items(cls, "methods"):
+            bodies["cls." + cls_name + "." + _opt_str(method, "name")] = method
+
+    def param_escapes(entry: Any, position: int, proven: Dict[str, set]) -> bool:
+        params = tget(entry, "params") or []
+        if position >= len(params):
+            return True
+        pname = tget(params[position], "name")
+        local_names = set()
+        for local in tget(entry, "locals") or []:
+            local_names.add(tget(local, "name"))
+        for param in params:
+            local_names.add(tget(param, "name"))
+        # Carrier propagation: `x = self` and copies of copies. A bare
+        # name copy is the only shape that carries the object itself -
+        # every other expression produces a borrow or a new object.
+        carriers = {pname}
+        assigns: list[Any] = []
+        _dl_each_stmt(tget(entry, "body"), lambda s: assigns.append(s) if tacc(s, "kind") == "assign" else None)
+        changed = True
+        rounds = len(assigns) + 1
+        while changed and rounds > 0:
+            changed = False
+            rounds -= 1
+            for stmt in assigns:
+                target = tget(stmt, "target")
+                value = tget(stmt, "value")
+                if (
+                    isinstance(target, str)
+                    and target not in carriers
+                    and target in local_names
+                    and tget(value, "kind") == "name"
+                    and tget(value, "id") in carriers
+                ):
+                    carriers.add(target)
+                    changed = True
+        escaped = False
+
+        def visit(stmt: Any) -> None:
+            nonlocal escaped
+            if escaped:
+                return
+            kind = tget(stmt, "kind")
+            if kind == "assign":
+                target = tget(stmt, "target")
+                value = tget(stmt, "value")
+                if tget(value, "kind") == "name" and tget(value, "id") in carriers:
+                    # A bare copy: benign into a local, a stash into
+                    # anything else (a global binding).
+                    if not isinstance(target, str) or target not in local_names:
+                        escaped = True
+                    return
+                if _dl_expr_escape(value, carriers, proven, False):
+                    escaped = True
+                return
+            if kind == "return":
+                value = tget(stmt, "value")
+                if value is not None and _dl_expr_escape(value, carriers, proven, True):
+                    escaped = True
+                return
+            if kind == "setattr":
+                if _dl_expr_escape(tget(stmt, "object"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "value"), carriers, proven, True):
+                    escaped = True
+                return
+            if kind == "setitem":
+                if _dl_expr_escape(tget(stmt, "container"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "index"), carriers, proven, False):
+                    escaped = True
+                    return
+                if _dl_expr_escape(tget(stmt, "value"), carriers, proven, True):
+                    escaped = True
+                return
+            if kind in ("expr", "raise"):
+                sub = tget(stmt, "expr")
+                if sub is None:
+                    sub = tget(stmt, "value")
+                if _dl_expr_escape(sub, carriers, proven, False):
+                    escaped = True
+                return
+            if kind in ("if", "while"):
+                if _dl_expr_escape(tget(stmt, "cond"), carriers, proven, False):
+                    escaped = True
+                return
+            if kind in ("pass", "break", "continue", "try"):
+                return
+            # Unknown statement shapes: context-blind refusal.
+            for key in stmt.keys() if hasattr(stmt, "keys") else []:
+                if key in ("kind", "span"):
+                    continue
+                if _dl_any_carrier(tget(stmt, key), carriers):
+                    escaped = True
+                    return
+
+        _dl_each_stmt(tget(entry, "body"), visit)
+        return escaped
+
+    out: Dict[str, set] = {name: set() for name in bodies}
+    changed = True
+    rounds = len(bodies) + 1
+    while changed and rounds > 0:
+        changed = False
+        rounds -= 1
+        for name, entry in bodies.items():
+            params = tget(entry, "params") or []
+            for position in range(len(params)):
+                if position in out[name]:
+                    continue
+                if not param_escapes(entry, position, out):
+                    out[name].add(position)
                     changed = True
     return out
 
@@ -639,7 +917,12 @@ class MirEmitter:
             ret: Dict[str, Any] = tacc(ir_fn, "returnType")
             if tacc(ret, "kind") in ("list", "dict"):
                 shell_fns.add(mir_fn.name)
-        self._param_borrows = _param_borrow_summary(mir_module, shell_fns)
+        mir_names = {mir_fn.name for mir_fn in mir_module.functions}
+        dl_summary = _direct_lane_borrow_summary(self.module, mir_names)
+        self._param_borrows = _param_borrow_summary(mir_module, shell_fns, seed=dl_summary)
+        for dl_name, dl_positions in dl_summary.items():
+            if dl_name not in self._param_borrows:
+                self._param_borrows[dl_name] = dl_positions
         lines = direct.split("\n")
         out: list[str] = []
         i = 0
@@ -1557,7 +1840,7 @@ class MirEmitter:
                     # alive across them, so the caller receives exactly one
                     # owned reference and the callee's own counting closes.
                     continue
-                if op == MIR_CALL and operand in fn.call_args.get(i, []):
+                if op in (MIR_CALL, MIR_INITCALL) and operand in fn.call_args.get(i, []):
                     # The interprocedural borrow kernel: an argument in a
                     # position the callee's summary proves borrow-only
                     # cannot outlive the call, so the escape is benign.
@@ -2525,14 +2808,19 @@ class MirEmitter:
                     # into itself is an ownership event, caught by the
                     # first-operand test.
                     if op_j == MIR_INITCALL:
-                        # The constructor's init call is a user method: it
-                        # borrows every argument by the same contract the
-                        # plain user-call arm certifies below. The list
-                        # display passed into `Rec(tags=[...])` is the
-                        # shape - the field store inside retains, so the
-                        # construction reference dies at the call.
+                        # The constructor's init call is a user method, and
+                        # the direct lane it emits in does NOT retain at
+                        # field stores: the bare write means a stashed
+                        # argument stays owned by the instance (the layout
+                        # teardown releases it), so releasing the caller's
+                        # construction reference at the call would
+                        # double-free. Only positions the direct-lane
+                        # borrow proof certifies die at the call.
+                        callee = fn.callees.get(fn.arg1[j], "")
                         call0 = fn.call_args.get(j, [])
-                        if vid not in call0:
+                        proven = getattr(self, "_param_borrows", {}).get(callee, set())
+                        positions = [k for k, v in enumerate(call0) if v == vid]
+                        if vid not in call0 or not positions or not all(k in proven for k in positions):
                             ok = False
                             break
                     elif op_j == MIR_CALL:
@@ -2553,18 +2841,21 @@ class MirEmitter:
                             and fn.helpers.get(j) is None
                             and self._ir_fn_or_none(callee) is not None
                         ):
-                            # A user-function or user-method call borrows
-                            # every object argument: the callee never
-                            # consumes a parameter - a field store retains,
-                            # a read borrows, a return handoff increfs -
-                            # so the construction temporary dies at the call
-                            # exactly like a borrow-position runtime use.
-                            # The list display passed into a constructor and
-                            # the instance passed as a method's self are the
-                            # shapes: without the borrow the caller's owned
-                            # reference leaks one per round even when the
-                            # callee's own discipline is exact.
-                            borrow_vids = borrow_vids | {vid}
+                            # A user-function or user-method call argument
+                            # dies at the call only where the callee's
+                            # parameter positions are proven borrows: the
+                            # direct lane never retains at field stores,
+                            # so a stashed argument is owned by the stashing
+                            # object (whose teardown releases it) and
+                            # releasing the construction reference here
+                            # would double-free. Proven-borrow positions
+                            # never move the object anywhere - reads,
+                            # comparisons, iteration - so the construction
+                            # reference dies exactly once, at the call.
+                            proven = getattr(self, "_param_borrows", {}).get(callee, set())
+                            positions = [k for k, v in enumerate(call0) if v == vid]
+                            if positions and all(k in proven for k in positions):
+                                borrow_vids = borrow_vids | {vid}
                         if vid not in borrow_vids:
                             ok = False
                             break
