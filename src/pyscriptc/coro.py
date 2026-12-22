@@ -1258,6 +1258,13 @@ class CoroMixin:
             marker = _call_node(
                 {"kind": "builtin", "name": AWAIT_MARKER}, [_name(slot, child_t, span)], dict(_NONE), span
             )
+            if isinstance(node.value, ast.Call):
+                # Slice (e) of the step-3 layout program: `await worker(...)`
+                # borns the frame inline, so the slot is the only reference
+                # the frame ever has - the consume can end it. An aliased
+                # await (`c = worker(3); await c`) keeps the frame alive in
+                # the user's mental model and stays out.
+                tset(marker, "owned", "1")
             self.prelude.append(_expr_node(marker, span))
             # The awaited value: the child's result field once it completes.
             return _name(result, child_elem, span)
@@ -2779,7 +2786,7 @@ class _Frame:
             if _is_marker(stmt, PROC_MARKER):
                 return self._await_proc(ref, span)
             if self.kind.awaits and _is_marker(stmt, AWAIT_MARKER):
-                return self._await(ref, span)
+                return self._await(ref, span, owned=_call_str(expr, "owned") == "1")
             if self.kind.yields and _is_marker(stmt, YIELD_MARKER):
                 self.points += 1
                 point = self.points
@@ -3077,7 +3084,7 @@ class _Frame:
             self._exc_local = self.temp("exc", _EXC)
         return self._exc_local
 
-    def _await(self, ref: dict[str, Any], span: dict[str, Any]) -> list[dict[str, Any]]:
+    def _await(self, ref: dict[str, Any], span: dict[str, Any], owned: bool = False) -> list[dict[str, Any]]:
         """Expand `__ps_await__(child)` into the child-poll suspension.
 
         The child frame is in the local the lowerer bound (the marker's
@@ -3200,6 +3207,26 @@ class _Frame:
             # clears and the next `__anext__` drive advances the body
             # instead of short-circuiting in the prologue.
             result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
+        if owned and not consume:
+            # Slice (e) of the step-3 layout program: the frame was born
+            # inline in the await expression, so the consume is its death -
+            # singly referenced, never retained anywhere, and this statement
+            # runs exactly once per completion (a pending round parks above,
+            # a failure re-raises before the read). Async generator rounds
+            # keep their frame (consume) and aliased awaits stay out (no
+            # owned stamp) - both documented residuals.
+            result_set.append(
+                _expr_node(
+                    _call_node(
+                        {"kind": "module", "module": "asyncio", "name": "frame_release"},
+                        [_name(slot, child_t, span)],
+                        _NONE,
+                        span,
+                        "ps_coro_frame_release",
+                    ),
+                    span,
+                )
+            )
         return [
             _if(self.fresh(span), leave, arrive, span),
             *result_set,

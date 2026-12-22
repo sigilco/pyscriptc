@@ -915,6 +915,7 @@ void ps_loop_reset(void);
 void ps_loop_run_root(void *frame);
 void ps_loop_sleep(void *frame, double delay);
 void ps_loop_wait(void *child, void *parent);
+void ps_coro_frame_release(void *frame);
 void ps_loop_wait_fd(int fd);
 void ps_loop_wait_fd_write(int fd);
 /* `ps_loop_wait_fd(fd)`: park the running task on a descriptor. The loop

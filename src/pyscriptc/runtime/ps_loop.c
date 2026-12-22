@@ -50,7 +50,10 @@ int32_t ps_aproc_pending(void) { return 0; }
    owns the wait; the poller owns the kernel interface. */
 #include "ps_poller.h"
 
-/* Offsets into every coroutine frame (coro.py guarantees this layout). */
+/* Offsets into every coroutine frame (coro.py guarantees this layout): the
+   rc word heads the record since slice (a) of the step-3 layout program, so
+   `.ps_state` sits at 8, `.ps_task` at 16 and `.ps_result` at 24. */
+#define PS_STATE_OFF 8
 #define PS_TASK_OFF 16
 
 /* --- runtime invariant assertions -----------------------------------------
@@ -106,7 +109,7 @@ static void ps_rt_note(void *frame, int32_t pending) {
     if (!ps_rt_on()) {
         return;
     }
-    int64_t state = *(int64_t *)frame;
+    int64_t state = *(int64_t *)((char *)frame + PS_STATE_OFF);
     int32_t was_done = 0;
     for (int64_t i = 0; i < ps_rt_done_len; i++) {
         if (ps_rt_done[i] == frame) {
@@ -128,12 +131,12 @@ static void ps_rt_note(void *frame, int32_t pending) {
    A poll that reports COMPLETE (1) must mean the frame's state is
    terminal — the async generator's round completion reports ROUND (4)
    instead, so the invariant has no legitimate exception. Reads
-   `.ps_state` (field 0) directly. */
+   `.ps_state` directly. */
 static void ps_rt_complete_means_terminal(void *frame, int32_t status) {
     if (!ps_rt_on() || status != 1) {
         return;
     }
-    int64_t state = *(int64_t *)frame;
+    int64_t state = *(int64_t *)((char *)frame + PS_STATE_OFF);
     if (state != -1) {
         ps_rt_violate("a poll reported COMPLETE but the frame's state is not terminal "
                       "(completion without the terminal write — the #1737 zombie class)", frame);
@@ -710,6 +713,75 @@ void ps_loop_wait(void *child, void *parent) {
         ps_waits[ps_wait_len].parent = parent;
         ps_wait_len++;
     }
+}
+
+/* Release a coroutine frame whose awaited value was just consumed - slice (e)
+   of the step-3 layout program. The compiler emits this only for a child
+   frame born inline in the await expression (`await worker(...)`): the frame
+   is provably singly referenced there, since nothing in the system retains
+   frames and the construction count is the only count the frame ever carries.
+   The `.ps_task` closure cell is a raw allocation the object teardown cannot
+   see, so it frees here alongside. The zombie-watch entry drops with the
+   frame: the memory will recycle, and a new frame at the same address must
+   not read as a resurrection of this one. */
+void ps_coro_frame_release(void *frame) {
+    if (frame == NULL) {
+        return;
+    }
+    for (int64_t i = 0; i < ps_rt_done_len; i++) {
+        if (ps_rt_done[i] == frame) {
+            ps_rt_done_len--;
+            for (int64_t j = i; j < ps_rt_done_len; j++) {
+                ps_rt_done[j] = ps_rt_done[j + 1];
+            }
+            break;
+        }
+    }
+    /* Retire the frame's task wrapper before the memory recycles: the loop
+       keys every table on frame pointers, so a stale row would collide with
+       whoever reuses the address. The task of a consume-released frame is
+       done, handleless and waiterless - it serves no further purpose. The
+       wait/timer/fail rows the frame ever had are transient and provably
+       gone at completion; the deadline rows key on the task, so they scrub
+       with it defensively. */
+    for (int64_t i = 0; i < ps_task_len; i++) {
+        if (ps_tasks[i]->frame != frame) {
+            continue;
+        }
+        PsTask *task = ps_tasks[i];
+        if (task->queued) {
+            PsTask **link = &ps_ready_head;
+            PsTask *prev = NULL;
+            while (*link != NULL) {
+                if (*link == task) {
+                    *link = task->next;
+                    if (ps_ready_tail == task) {
+                        ps_ready_tail = prev;
+                    }
+                    break;
+                }
+                prev = *link;
+                link = &(*link)->next;
+            }
+        }
+        int64_t kept = 0;
+        for (int64_t j = 0; j < ps_deadline_len; j++) {
+            if (ps_deadlines[j].task != task) {
+                ps_deadlines[kept++] = ps_deadlines[j];
+            }
+        }
+        ps_deadline_len = kept;
+        free(task->waiters);
+        free(task->result);
+        free(task->groups);
+        free(task);
+        ps_tasks[i] = ps_tasks[ps_task_len - 1];
+        ps_task_len--;
+        break;
+    }
+    void *cell = *(void **)((char *)frame + PS_TASK_OFF);
+    ps_obj_release(frame);
+    ps_free(cell);
 }
 
 /* --- the child failure channel ------------------------------------------ */
