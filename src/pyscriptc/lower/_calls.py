@@ -841,9 +841,14 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
         if (
             _type_kind(want) == "class"
             and tget(want, "iterator_template") is not None
-            and _type_kind(got) == "class"
-            and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
-            and tget(self.classes.get(tacc(got, "name"), {}), "iterator")
+            and (
+                (_type_kind(got) == "iter" and tget(got, "elem") is not None)
+                or (
+                    _type_kind(got) == "class"
+                    and (tget(got, "elem") is not None and not isinstance(tget(got, "elem"), (str, int, bool, list)))
+                    and tget(self.classes.get(tacc(got, "name"), {}), "iterator")
+                )
+            )
         ):
             # The `Iterator[T]` template (issue #1432): the argument is a
             # concrete cursor, so the TypeVar binds from the cursor's
@@ -1314,9 +1319,15 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             return self._needs_callable_frame_copy(want, got)
         want_name = tget(want, "name") if _type_kind(want) == "class" else None
         got_name = tget(got, "name") if _type_kind(got) == "class" else None
-        if not isinstance(want_name, str) or not isinstance(got_name, str):
+        if not isinstance(got_name, str):
             return False
-        if not tget(self.classes.get(want_name, {}), "iterator"):
+        # The iterator shell retype: the cursor the annotation names is the
+        # shell type now, and the frame crossing is the same shape it was -
+        # the callee must not read the frame through cursor expectations.
+        want_is_cursor = _type_kind(want) == "iter"
+        if not want_is_cursor and isinstance(want_name, str):
+            want_is_cursor = bool(tget(self.classes.get(want_name, {}), "iterator"))
+        if not want_is_cursor:
             return False
         if not got_name.startswith(("gen.", "coro.")):
             return False
@@ -1342,13 +1353,16 @@ class CallsMixin(CallsMoreMixin, CallAttrMixin):
             or isinstance(got_ret, (str, int, bool))
         ):
             return False
-        if _type_kind(want_ret) != "class" or _type_kind(got_ret) != "class":
+        if _type_kind(got_ret) != "class":
             return False
-        want_name = tget(want_ret, "name")
+        want_name = tget(want_ret, "name") if _type_kind(want_ret) == "class" else None
         got_name = tget(got_ret, "name")
-        if not isinstance(want_name, str) or not isinstance(got_name, str):
+        if not isinstance(got_name, str):
             return False
-        if not tget(self.classes.get(want_name, {}), "iterator"):
+        want_is_cursor = _type_kind(want_ret) == "iter"
+        if not want_is_cursor and isinstance(want_name, str):
+            want_is_cursor = bool(tget(self.classes.get(want_name, {}), "iterator"))
+        if not want_is_cursor:
             return False
         if not got_name.startswith(("gen.", "coro.")):
             return False

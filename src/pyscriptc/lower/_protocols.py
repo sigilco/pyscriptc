@@ -434,6 +434,9 @@ class ProtocolsMixin:
         """
         typ = tacc(resolved, "type")
         kind = _node_type_kind(resolved)
+        if kind == "iter":
+            elem = tget(typ, "elem")
+            return elem if elem is not None else None
         if kind == "class":
             cname = str(tget(typ, "name"))
             info = self.classes.get(cname, {})  # type: ignore[attr-defined]

@@ -452,6 +452,8 @@ class TypeInferMixin:
             return {"kind": "str"}
         if kind == "bytes":
             return {"kind": "int"}
+        if kind == "iter" and tget(typ, "elem") is not None:
+            return tacc(typ, "elem")
         if kind == "class":
             name = tget(typ, "name")
             info = self.classes.get(name) if isinstance(name, str) else None

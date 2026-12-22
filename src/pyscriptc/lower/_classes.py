@@ -1617,9 +1617,14 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                 collapsed = (
                     typ is not None
                     and not isinstance(typ, (str, int, bool, list))
-                    and tget(typ, "kind") == "class"
-                    and isinstance(tget(typ, "name"), str)
-                    and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
+                    and (
+                        tget(typ, "kind") == "iter"
+                        or (
+                            tget(typ, "kind") == "class"
+                            and isinstance(tget(typ, "name"), str)
+                            and bool(self.classes.get(tget(typ, "name"), {}).get("iterator"))
+                        )
+                    )
                 )
                 if collapsed:
                     tset(field, "type", {"kind": "class", "name": frame_name})
@@ -1983,9 +1988,15 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     if frame_name is not None:
                         collapsed = (
                             typ is not None
-                            and typ.get("kind") == "class"
-                            and isinstance(typ.get("name"), str)
-                            and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                            and not isinstance(typ, (str, int, bool, list))
+                            and (
+                                typ.get("kind") == "iter"
+                                or (
+                                    typ.get("kind") == "class"
+                                    and isinstance(typ.get("name"), str)
+                                    and bool(self.classes.get(typ["name"], {}).get("iterator"))
+                                )
+                            )
                         )
                         if typ is None or collapsed:
                             typ = {"kind": "class", "name": frame_name}
@@ -3333,6 +3344,12 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             return _class_call(name, [], _class_type(name), span)
         params = [param for param in init[0] if tacc(param, "name") != "self"]
         args = self._fill_args(node, params, name)
+        if args is None:
+            # A generator frame crossed into an iterator-shaped constructor
+            # parameter: the frame-specialized copy machinery covers plain
+            # function and method calls (#441); the constructor shape fences
+            # instead of crashing on the unfilled argument list.
+            self.fail(node, "PS2002", f"a generator frame as {name} constructor argument is not lowered")
         return _class_call(name, args, _class_type(name), span)
 
     def _construct_generic(
