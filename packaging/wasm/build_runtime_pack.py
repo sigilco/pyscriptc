@@ -47,6 +47,28 @@ def _compile_one(zig: str, source: Path, output: Path) -> tuple[str, str]:
     return source.name, _sha256(output.read_bytes())
 
 
+def _compile_zig_one(zig: str, source: Path, output: Path) -> tuple[str, str]:
+    # The ported units (ps_*.zig): no C compiler parses zig source, so they
+    # build through `zig build-obj` exactly like the compiler driver's
+    # per-unit loop - the preview1 core target every wasm lane shares (zig
+    # does not know the wasip2/p3 triples), ReleaseSafe, libc linked.
+    argv = [
+        zig,
+        "build-obj",
+        "-O",
+        "ReleaseSafe",
+        "-lc",
+        "-target",
+        "wasm32-wasi",
+        str(source),
+        f"-femit-bin={output}",
+    ]
+    proc = subprocess.run(argv, capture_output=True, text=True)
+    if proc.returncode:
+        raise RuntimeError(f"{source.name} failed: {proc.stderr[-1000:]}")
+    return source.name, _sha256(output.read_bytes())
+
+
 def build(repo: Path, output: Path, zig: str) -> dict[str, object]:
     runtime = repo / "src" / "pyscriptc" / "runtime"
     sources = sorted(
@@ -61,6 +83,9 @@ def build(repo: Path, output: Path, zig: str) -> dict[str, object]:
             for source in sources:
                 obj = tmp / f"{source.stem}.o"
                 futures.append((obj, pool.submit(_compile_one, zig, source, obj)))
+            for source in sorted(runtime.glob("ps_*.zig")):
+                obj = tmp / f"{source.stem}.o"
+                futures.append((obj, pool.submit(_compile_zig_one, zig, source, obj)))
             for obj, future in futures:
                 name, digest = future.result()
                 objects.append((f"rt/{obj.name}", obj.read_bytes()))
