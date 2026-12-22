@@ -232,6 +232,52 @@ def _fake_ndk(root: Path) -> Path:
     return root / "ndk"
 
 
+def _fake_zig(root: Path) -> Path:
+    """A `zig` shim that drops `-target` so build-obj compiles host objects.
+
+    The fake-NDK illusion links and runs the archive on the host: the clang
+    shim already drops `--target`/`--sysroot` for the C units, but the
+    runtime's zig units compile through `zig build-obj`, which honors the
+    triple honestly - the objects come out aarch64 and the host link rejects
+    them. The shim applies the same illusion to the zig lane. It does not
+    weaken what the receipt proves: the pipeline mechanics (units compile,
+    archive assembles, consumer links and calls) are target-independent, and
+    the real cross-compile is CI's mobile lane with the true NDK.
+    """
+    bin_dir = root / "fakezig" / "bin"
+    bin_dir.mkdir(parents=True, exist_ok=True)
+    shim = "\n".join(
+        [
+            "#!/usr/bin/env python3",
+            "import os, sys",
+            "args = sys.argv[1:]",
+            "clean = []",
+            "skip = False",
+            "for arg in args:",
+            "    if skip:",
+            "        skip = False",
+            "        continue",
+            "    if arg == '-target':",
+            "        skip = True",
+            "        continue",
+            "    clean.append(arg)",
+            f"os.execv({sys.executable!r}, [{sys.executable!r}, '-m', 'ziglang', *clean])",
+        ]
+    )
+    zig = bin_dir / "zig"
+    zig.write_text(shim + "\n", encoding="utf-8")
+    zig.chmod(0o755)
+    return bin_dir
+
+
+def _host_illusion_env(root: Path) -> dict[str, str]:
+    """The fake-NDK environment extended with the host-object zig shim."""
+    return {
+        "PYSC_ANDROID_NDK": str(_fake_ndk(root)),
+        "PATH": f"{_fake_zig(root)}:/usr/bin:/bin",
+    }
+
+
 def test_android_build_prints_the_page_flag_note(tmp_path: Path) -> None:
     path = write_case(tmp_path, "hello.py", HELLO)
     out = tmp_path / "lib"
@@ -865,7 +911,7 @@ def test_exported_scalar_receipt_links_and_runs(tmp_path: Path) -> None:
         "--skip-check",
         "-o",
         str(out),
-        env={"PYSC_ANDROID_NDK": str(_fake_ndk(tmp_path))},
+        env=_host_illusion_env(tmp_path),
     )
     assert got.returncode == 0, got.stderr
     consumer_c = tmp_path / "consumer.c"

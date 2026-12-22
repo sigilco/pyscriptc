@@ -255,6 +255,42 @@ def build_library(
             obj = output / f"{source.stem}.o"
             objects.append(obj)
             jobs.append(([*cc_argv, "-c", str(source), "-o", str(obj)], None))
+    # The ported runtime units (ps_*.zig): no C compiler parses zig source,
+    # so they compile through `zig build-obj` at the target's zig triple, the
+    # same recipe the desktop driver uses. Compile-only needs no sysroot -
+    # the objects reference libc externs the consumer's Xcode or NDK link
+    # resolves, so the Apple SDKs and bionic stay the link's business the
+    # same way they are for the C objects.
+    zig_sources = sorted(runtime.glob("ps_*.zig"))
+    if zig_sources:
+        from pyscriptc import zigshim
+
+        zigshim.ensure_on_path()
+        zig_bin = zigshim.resolve_zig()
+        if zig_bin is None:
+            raise IRError(
+                "the pyscriptc runtime carries zig units (ps_*.zig), so a zig toolchain is "
+                "required for --emit lib: `pip install ziglang` or a system zig (packaging/TOOLCHAIN.md)."
+            )
+        ztriple = "aarch64-linux-android"
+        if target.family == "ios":
+            ztriple = "aarch64-ios-simulator" if target.cc_target.endswith("-simulator") else "aarch64-ios"
+        zflags = ["-O", "ReleaseSafe", "-lc", "-fno-stack-check", "-target", ztriple]
+        zig_cc = [zig_bin, "build-obj"]
+        for source in zig_sources:
+            if use_cache:
+                final = rtcache.object_path(source, runtime, zig_cc, zflags)
+                if final.exists():
+                    objects.append(final)
+                    hits += 1
+                    continue
+                objects.append(final)
+                tmp = rtcache.temp_for(final)
+                jobs.append(([*zig_cc, str(source), *zflags, f"-femit-bin={tmp}"], final))
+            else:
+                obj = output / f"{source.stem}.o"
+                objects.append(obj)
+                jobs.append(([*zig_cc, str(source), *zflags, f"-femit-bin={obj}"], None))
     if record is not None:
         state = f"on dir={rtcache.cache_dir()}" if use_cache else "off"
         record.append(["#", f"rtcache {state} hit={hits} miss={len(jobs) - 1}"])
