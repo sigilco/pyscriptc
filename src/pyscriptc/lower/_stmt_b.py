@@ -404,6 +404,8 @@ class StmtBMixin:
                 if inl is not None:
                     out.insert(0, inl)
             return out
+        if kind == "iter":
+            return self._for_iter(stmt, iterable, span)
         if kind == "class" and tget(self.classes.get(tacc(tacc(iterable, "type"), "name"), {}), "iterator"):
             return self._for_iter(stmt, iterable, span)
         if kind == "class" and self._definer(tacc(tacc(iterable, "type"), "name"), "__next__") is not None:
@@ -591,8 +593,18 @@ class StmtBMixin:
         itn = self._temp("it")
         tset(self.locals, itn, tacc(iterable, "type"))
         itn_n = _name(itn, tacc(iterable, "type"), span)
-        seq_r = _attr(itn_n, "seq", seq_t, span)
-        idx_r = _attr(itn_n, "idx", int_t, span)
+        shell = _type_kind(tacc(iterable, "type")) == "iter"
+        if shell:
+            # The runtime iterator shell carries no user-visible fields:
+            # the cursor reads and writes go through the rt accessors the
+            # shell type exports, exactly like the restlower drains.
+            from pyscriptc.restlower._iterators import _it_idx, _it_seq, _it_set_idx
+
+            seq_r = _it_seq(self, itn_n, seq_t, span)
+            idx_r = _it_idx(self, itn_n, span)
+        else:
+            seq_r = _attr(itn_n, "seq", seq_t, span)
+            idx_r = _attr(itn_n, "idx", int_t, span)
         unpack = not isinstance(stmt.target, ast.Name)
         target = ""
         fresh = False
@@ -616,12 +628,15 @@ class StmtBMixin:
             ]
         else:
             bind = [_assign(target, item, span)]
-        advance = _ir.setattr_stmt(
-            dict_to_node(itn_n),
-            "idx",
-            dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
-            _mk_span_of(span),
-        )
+        if shell:
+            advance = _it_set_idx(self, itn_n, _binary_int("+", idx_r, _const_int(1, span), span), span)
+        else:
+            advance = _ir.setattr_stmt(
+                dict_to_node(itn_n),
+                "idx",
+                dict_to_node(_binary_int("+", idx_r, _const_int(1, span), span)),
+                _mk_span_of(span),
+            )
         body = self._loop_body(stmt)
         out = [_assign(itn, iterable, span)]
         if fresh:

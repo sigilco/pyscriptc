@@ -12,6 +12,7 @@ from pyscriptc.reflection import kwargs_call_note
 from pyscriptc.restlower._shared import (
     _asg,
     _cmp,
+    _expr_stmt,
     _field,
     _flag,
     _if_stmt,
@@ -34,7 +35,7 @@ from pyscriptc.restlower._shared import (
     _type_name,
 )
 from pyscriptc.tacc import tacc, tget, tset
-from pyscriptc.tirserde import dict_to_node, dict_to_type
+from pyscriptc.tirserde import dict_to_node
 
 
 def _try_stop(body: list[dict[str, Any]], handler_body: list[dict[str, Any]], span: dict[str, Any]) -> dict[str, Any]:
@@ -76,23 +77,26 @@ def _mk_iter(lo: Any, seq: dict[str, Any], node: ast.AST, span: dict[str, Any]) 
     it_t = lo._iter_type(tacc(_node_type(seq), "elem"), node)
     itn = lo._temp("it")
     tset(lo.locals, itn, it_t)
-    made = _ir.call(
-        _ir.class_callee(_type_name(it_t)),
-        [],
-        dict_to_type(it_t),
-        _mk_span(span),
-        "",
-        "",
-        -1,
-    )
-    lo.prelude.extend(
-        [
-            _asg(itn, made, span),
-            _set_field(_nm(itn, it_t, span), "seq", seq, span),
-            _set_field(_nm(itn, it_t, span), "idx", _int(0, span), span),
-        ]
-    )
+    # The shell constructor retains the sequence itself, so the iterator
+    # keeps its source alive for its own lifetime exactly like CPython's
+    # iterator objects; the borrow table knows ps_iter_new borrows.
+    made = lo._abi_call("builtins", "iter", [seq], it_t, "ps_iter_new", span)
+    lo.prelude.append(_asg(itn, made, span))
     return _nm(itn, it_t, span)
+
+
+def _it_seq(lo: Any, itn: dict[str, Any], seq_t: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    """The shell's sequence, borrowed: the cursor never owns it separately."""
+    return lo._abi_call("builtins", "iter.seq", [itn], seq_t, "ps_iter_seq", span)
+
+
+def _it_idx(lo: Any, itn: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    return lo._abi_call("builtins", "iter.idx", [itn], _t_leaf("int"), "ps_iter_idx", span)
+
+
+def _it_set_idx(lo: Any, itn: dict[str, Any], val: dict[str, Any], span: dict[str, Any]) -> dict[str, Any]:
+    call = lo._abi_call("builtins", "iter.set_idx", [itn, val], _t_leaf("none"), "ps_iter_set_idx", span)
+    return _expr_stmt(call, span)
 
 
 def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
@@ -105,7 +109,7 @@ def _iter(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
         lo.fail(node, "PS2003", "iter expects 1 argument(s)")
     source = lo._expr(node.args[0])
     src_t = _node_type(source)
-    if _type_kind(src_t) == "class" and tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
+    if _type_kind(src_t) == "iter":
         return source
     if _type_kind(src_t) == "class":
         called = lo._dunder_call(node, source, "__iter__", [], span)
@@ -222,16 +226,15 @@ def _next(lo: Any, node: ast.Call, span: dict[str, Any]) -> dict[str, Any]:
                 )
             )
             return _nm(box_id, opt_t, span)
-    if _type_kind(src_t) != "class" or not tget(lo.classes.get(_type_name(src_t), {}), "iterator"):
+    if _type_kind(src_t) != "iter":
         lo.fail(node.args[0], "PS2002", "next takes an iterator value")
     elem = tacc(src_t, "elem")
     itn = _pin(lo, source, span, "it")
-    int_t = _t_leaf("int")
     seq_t = _t_list(elem)
-    seq_r = _field(itn, "seq", seq_t, span)
-    idx_r = _field(itn, "idx", int_t, span)
+    seq_r = _it_seq(lo, itn, seq_t, span)
+    idx_r = _it_idx(lo, itn, span)
     item = _sub(seq_r, idx_r, elem, span)
-    advance = _set_field(itn, "idx", _incr(idx_r, 1, span), span)
+    advance = _it_set_idx(lo, itn, _incr(idx_r, 1, span), span)
     out = lo._temp("nx")
     tset(lo.locals, out, elem)
     if len(node.args) == 1:

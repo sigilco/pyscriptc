@@ -162,6 +162,10 @@ _RT_BORROW_POSITIONS: Dict[str, tuple[int, ...]] = {
     "rt:ps_seq_pop_f64": (0,),
     "rt:ps_dict_keys": (0,),
     "rt:ps_dict_values": (0,),
+    "rt:ps_iter_new": (0,),
+    "rt:ps_iter_seq": (0,),
+    "rt:ps_iter_idx": (0,),
+    "rt:ps_iter_set_idx": (0,),
     "rt:ps_seq_repeat": (0,),
     "rt:ps_sum_i64": (0,),
     "rt:ps_sum_f64": (0,),
@@ -799,6 +803,7 @@ class MirEmitter:
                     "rt:ps_dict_values",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
+                    "rt:ps_iter_new",
                     "rt:ps_sorted_i64",
                     "rt:ps_sorted_f64",
                     "rt:ps_sorted_buf",
@@ -1098,12 +1103,19 @@ class MirEmitter:
         flavor = self._teardown_flavor(self.slot_type.get(vid))
         if flavor == "map_objects":
             return "ps_map_release_objects", "ps_map_release_objects_rebind"
+        if flavor == "iter_objects":
+            return "ps_iter_release_objects", "ps_iter_release_objects_rebind"
         return f"ps_seq_release_{flavor}", f"ps_seq_release_{flavor}_rebind"
 
     def _teardown_flavor(self, typ: Any) -> str:
         flavor = self._seq_release_flavor(typ)
         if flavor:
             return flavor
+        if tacc(typ, "kind") == "iter":
+            # The iterator shell: ps_iter_release_objects ends the retain
+            # the constructor took on the source sequence and frees the
+            # record. The cursor is scalar state, nothing else walks.
+            return "iter_objects"
         if tacc(typ, "kind") != "dict":
             return ""
         # Every dict admits: ps_map_release_objects keys its row walk off
@@ -1235,6 +1247,7 @@ class MirEmitter:
                     "rt:ps_dict_values",
                     "rt:ps_seq_slice",
                     "rt:ps_copy_map",
+                    "rt:ps_iter_new",
                     "rt:ps_sorted_i64",
                     "rt:ps_sorted_f64",
                     "rt:ps_sorted_buf",
@@ -2324,6 +2337,7 @@ class MirEmitter:
             "rt:ps_dict_values",
             "rt:ps_seq_slice",
             "rt:ps_copy_map",
+            "rt:ps_iter_new",
             "rt:ps_sorted_i64",
             "rt:ps_sorted_f64",
             "rt:ps_sorted_buf",

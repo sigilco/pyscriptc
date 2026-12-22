@@ -280,6 +280,10 @@ def _type_dict(typ: T) -> dict[str, Any]:
         if typ.elem is not None:
             tset(out, "elem", _type_dict(typ.elem))
         return out
+    if typ.kind == "iter":
+        if typ.elem is not None:
+            tset(out, "elem", _type_dict(typ.elem))
+        return out
     if typ.kind == "dict":
         if typ.key is not None:
             tset(out, "key", _type_dict(typ.key))
@@ -625,6 +629,8 @@ def dict_to_type(d: Any) -> Any:
         return T(kind=kind, elem=None, key=None, value=None, params=None, ret=None, name=tacc(d, "name"))
     if kind == "exc":
         return t_exc(tget(d, "name", ""))
+    if kind == "iter":
+        return T(kind="iter", elem=dict_to_type(tget(d, "elem")), key=None, value=None, params=None, ret=None)
     return t_leaf(kind)
 
 

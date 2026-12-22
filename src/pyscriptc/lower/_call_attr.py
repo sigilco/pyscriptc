@@ -961,6 +961,12 @@ class CallAttrMixin:
             return _name(v_t, val_t, span)
         if kind == "class":
             return self._method_call(node, span, receiver)
+        if kind == "iter":
+            # The iterator shell carries no user-visible methods: iteration
+            # goes through the `next()` builtin and `for`, so any attribute
+            # call fences by name exactly like the synthetic cursor class's
+            # method miss did before the retype.
+            self.fail(node, "PS2001", f"{_show(tacc(receiver, 'type'))}.{node.func.attr} is not a method")
         self.fail(node, "PS2001", f"call of attribute is not lowered ({_dotted(node.func)})")
         raise AssertionError("unreachable")
 
