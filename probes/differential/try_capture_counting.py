@@ -23,6 +23,13 @@ def main() -> None:
             n += len(zs)
         except IndexError:
             n += 0
+    for _m in range(50):
+        ws = [3, 1, 2]
+        try:
+            for w in ws:
+                n += w
+        except IndexError:
+            n += 0
     print(n)
 
 

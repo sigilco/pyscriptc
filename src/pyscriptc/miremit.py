@@ -1403,6 +1403,13 @@ class MirEmitter:
                     captured.add(vid)
         if captured:
             accepted = {owner for owner in accepted if owner not in captured}
+            # A hidden iteration alias the outline captures is out of the
+            # counting discipline too: every store into it happens inside
+            # the outline as a bare memory write, so the retain the hidden
+            # discipline expects never fires and the scope-exit release
+            # would end a reference nobody owns. The source's own counting
+            # covers the object; the alias is a borrow end to end.
+            hidden = {vid for vid in hidden if vid not in captured}
         if not accepted:
             return set(), set(hidden)
         escaped: set[int] = set()
