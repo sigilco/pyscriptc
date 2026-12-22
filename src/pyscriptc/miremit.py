@@ -1648,15 +1648,21 @@ class MirEmitter:
             value = self.operand(fn, a1)
             if llvm == "ptr" and self._fn_returns_shell(fn):
                 # The return handoff incref of the uniform ownership
-                # contract: a function whose static return type is a
-                # container shell increfs every object it returns, whether
-                # it owned the object or borrowed it - the incref and the
-                # caller's eventual release balance either way. Every ptr
-                # value such a function can return is rc-first: seqs and
-                # maps carry the stage-1 rc word, and tuple-key records
-                # cannot appear because the slice admits only int and str
-                # dict keys.
-                self._retain_obj_value(value)
+                # contract fires exactly where it has a balancing release:
+                # either the value's chain reaches a counted owner (whose
+                # scope-exit release fires moments later), or the value is
+                # not construction-derived at all (a borrow - the handoff
+                # must manufacture the reference the caller will release).
+                # A construction-derived value with no counted owner in
+                # its chain carries the construction reference itself, and
+                # that reference transfers to the caller bare: increfing
+                # it leaks one reference per call, since no slot release
+                # exists to balance the incref. Every ptr value such a
+                # function can return is rc-first: seqs and maps carry the
+                # stage-1 rc word, and tuple-key records cannot appear
+                # because the slice admits only int and str dict keys.
+                if self._ret_counted_owner(a1) or a1 not in self._obj_provenance:
+                    self._retain_obj_value(value)
             self._emit_scope_exit_decrefs_mir()
             self.line(f"ret {llvm} {value}")
             return
