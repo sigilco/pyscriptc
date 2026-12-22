@@ -324,7 +324,11 @@ const std = @import("std");
 
 // float.as_integer_ratio: exact binary decomposition reduced by the
 // trailing zeros. int64 bounds the outcome (the ledgered divergence).
-pub fn ps_float_ratio(x: f64, out: ?[*]i64) callconv(.c) void {
+pub fn ps_float_ratio(x: f64, out_: ?[*]i64) callconv(.c) void {
+    // The pair is the two fields of the synthetic ratio tuple, whose record
+    // heads with the rc word (slice (a) of the step-3 layout program):
+    // the contiguous int64 fields start one word in.
+    const out: ?[*]i64 = @ptrFromInt(@intFromPtr(out_.?) + 8);
     if (x != x) {
         ps.ps_raise_cstr(ps.PS_VALUE, "cannot convert NaN to integer ratio");
     }
@@ -376,7 +380,9 @@ pub fn ps_float_ratio(x: f64, out: ?[*]i64) callconv(.c) void {
     out.?[1] = @as(i64, 1) << @intCast(shift);
 }
 
-pub fn ps_int_ratio(v: i64, out: ?[*]i64) callconv(.c) void {
+pub fn ps_int_ratio(v: i64, out_: ?[*]i64) callconv(.c) void {
+    // Same rc-first shift as ps_float_ratio.
+    const out: ?[*]i64 = @ptrFromInt(@intFromPtr(out_.?) + 8);
     out.?[0] = v;
     out.?[1] = 1;
 }
@@ -623,14 +629,16 @@ pub fn ps_map_del(m: *ps.PsMap, key: ?*anyopaque) callconv(.c) void {
 }
 
 pub fn ps_dict_first_key(m: *ps.PsMap, out: ?[*]u8) callconv(.c) void {
-    // Layout: the optional record is {i1 tag, key}; the key sits at byte 8.
+    // The record is a class cell now: the rc word heads it (slice (a) of
+    // the step-3 layout program), so the tag sits at byte 8 and the key
+    // at byte 16.
     const cells = out.?;
     if (m.len == 0) {
-        _ = ps.memset(cells, 0, 9);
+        _ = ps.memset(cells, 0, 9 + 8);
         return;
     }
-    cells[0] = 1;
-    ps.ps_map_key_at(m, 0, cells + 8);
+    cells[8] = 1;
+    ps.ps_map_key_at(m, 0, cells + 16);
 }
 
 pub fn ps_map_clear(m: *ps.PsMap) callconv(.c) void {
@@ -685,18 +693,31 @@ pub fn ps_dict_values(m: *ps.PsMap) callconv(.c) ?*ps.PsSeq {
 
 // seq of {key, val} tuple objects: each cell is a pointer to a heap tuple
 // (key at offset 0, val at voff, object size csize).
-pub fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64) callconv(.c) ?*ps.PsSeq {
-    const seq = ps_seq_new(@sizeOf(?*anyopaque), m.len).?;
+pub fn ps_dict_items(m: *ps.PsMap, voff: i64, csize: i64, koff: i64, rcword: i64) callconv(.c) ?*ps.PsSeq {
+    // The rows are counted objects now (slice (d) of the step-3 layout
+    // program): born with the tuple class's rc word, owned by the seq
+    // through its object cell kind, so the seq teardown ends them exactly
+    // like class instances. The packing retains what the row references:
+    // str backing as before, object members new - the map's own reference
+    // is independent of the row's.
+    const seq = ps.ps_seq_new_k(@sizeOf(?*anyopaque), m.len, 2).?;
     var i: i64 = 0;
     while (i < m.len) : (i += 1) {
         const tup: [*]u8 = @ptrCast(ps.malloc(@intCast(csize)).?);
-        ps.ps_map_key_at(m, i, tup);
+        @as(*u64, @ptrCast(@alignCast(tup))).* = @intCast(rcword);
+        ps.ps_map_key_at(m, i, tup + @as(usize, @intCast(koff)));
         ps.ps_map_val_at(m, i, tup + @as(usize, @intCast(voff)));
         if (m.key_size == @sizeOf(ps.PsBuf)) {
-            ps.ps_rt_str_retain(@as(*const ps.PsBuf, @ptrCast(@alignCast(tup))).data);
+            ps.ps_rt_str_retain(@as(*const ps.PsBuf, @ptrCast(@alignCast(tup + @as(usize, @intCast(koff))))).data);
         }
         if (m.val_size == @sizeOf(ps.PsBuf)) {
             ps.ps_rt_str_retain(@as(*const ps.PsBuf, @ptrCast(@alignCast(tup + @as(usize, @intCast(voff))))).data);
+        }
+        if (m.key_kind == 2 and m.key_size == @sizeOf(?*anyopaque)) {
+            ps.ps_obj_retain(@as(*const ?*anyopaque, @ptrCast(@alignCast(tup + @as(usize, @intCast(koff))))).*);
+        }
+        if (m.val_kind == 2 and m.val_size == @sizeOf(?*anyopaque)) {
+            ps.ps_obj_retain(@as(*const ?*anyopaque, @ptrCast(@alignCast(tup + @as(usize, @intCast(voff))))).*);
         }
         @as(*?*anyopaque, @ptrCast(@alignCast(ps_cell(seq, i)))).* = tup;
     }
@@ -1889,7 +1910,11 @@ pub fn ps_str_expandtabs(n: i64, p: ?[*]const u8, tabsize: i64, out: *ps.PsBuf) 
 
 // partition: writes three PsBufs into out (16 bytes each, contiguous).
 // right = rpartition. Empty sep raises ValueError.
-pub fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
+pub fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out_: ?[*]ps.PsBuf) callconv(.c) void {
+    // The three bufs are the fields of the synthetic tuple_3 record, whose
+    // rc word heads the allocation (slice (a) of the step-3 layout
+    // program): the contiguous buf triple starts one word in.
+    const out: ?[*]ps.PsBuf = @ptrFromInt(@intFromPtr(out_.?) + 8);
     var at: i64 = -1;
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
@@ -1929,7 +1954,9 @@ pub fn ps_str_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, righ
     ps_buf_copy(&outs[2], p.? + @as(usize, @intCast(at + sn)), n - at - sn);
 }
 
-pub fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out: ?[*]ps.PsBuf) callconv(.c) void {
+pub fn ps_buf_partition(n: i64, p: ?[*]const u8, sn: i64, sp: ?[*]const u8, right: i64, out_: ?[*]ps.PsBuf) callconv(.c) void {
+    // Same rc-first shift as ps_str_partition.
+    const out: ?[*]ps.PsBuf = @ptrFromInt(@intFromPtr(out_.?) + 8);
     var at: i64 = -1;
     if (sn == 0) {
         ps.ps_raise_cstr(ps.PS_VALUE, "empty separator");
