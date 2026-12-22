@@ -3122,6 +3122,34 @@ class _Frame:
         if result_t is None:
             raise CoroError(f"await of an unknown coroutine frame {child_frame}", self.span)
         read = _attr_expr(_name(slot, child_t, span), RESULT, result_t, span)
+        consume = False
+        for plan in self.plans.values():
+            if plan.frame == child_frame and plan.kind == "async_generator":
+                consume = True
+        if child_frame.startswith(("coro.aiter.", "coro.agen.")):
+            # A frame held through the synthetic protocol type: no plan in
+            # this unit names it, but the pinned prefix puts the round flag
+            # at the same offset the synthetic class declares.
+            consume = True
+        releasable = owned and not consume
+        fail_release: list[dict[str, Any]] = []
+        if releasable:
+            # A failed inline-born frame is exactly as dead as a completed
+            # one - the failure path is where StopAsyncIteration ends every
+            # async-for loop, so this is the hot release. It must fire before
+            # the re-raise: the raise unwinds.
+            fail_release.append(
+                _expr_node(
+                    _call_node(
+                        {"kind": "module", "module": "asyncio", "name": "frame_release"},
+                        [_name(slot, child_t, span)],
+                        _NONE,
+                        span,
+                        "ps_coro_frame_release",
+                    ),
+                    span,
+                )
+            )
         pending = [
             _assign(done, _compare("==", _name(status, _INT, span), _const(COMPLETE, _INT, span), span), span),
             # A hybrid frame's yield answers ROUND: the round produced its
@@ -3138,6 +3166,7 @@ class _Frame:
             _if(
                 _name(failed, _BOOL, span),
                 [
+                    *fail_release,
                     _expr_node(
                         _call_node(
                             {"kind": "module", "module": "asyncio", "name": "raise"},
@@ -3193,21 +3222,12 @@ class _Frame:
             *pending,
         ]
         result_set = [_assign(result, read, span)] if result is not None else []
-        consume = False
-        for plan in self.plans.values():
-            if plan.frame == child_frame and plan.kind == "async_generator":
-                consume = True
-        if child_frame.startswith(("coro.aiter.", "coro.agen.")):
-            # A frame held through the synthetic protocol type: no plan in
-            # this unit names it, but the pinned prefix puts the round flag
-            # at the same offset the synthetic class declares.
-            consume = True
         if consume:
             # Consume the round: the value is read, so the ready flag
             # clears and the next `__anext__` drive advances the body
             # instead of short-circuiting in the prologue.
             result_set.append(_attr_set(_name(slot, child_t, span), YREADY, _const(0, _INT, span), span))
-        if owned and not consume:
+        if releasable:
             # Slice (e) of the step-3 layout program: the frame was born
             # inline in the await expression, so the consume is its death -
             # singly referenced, never retained anywhere, and this statement
