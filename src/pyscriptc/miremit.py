@@ -885,6 +885,53 @@ class MirEmitter:
             if terms == {"cons"}:
                 transfer_lineage.add(start)
         self._obj_transfer_lineage = transfer_lineage
+        # Transfer-once per construction root: two stores sourcing the
+        # same construction with no counted slot between them would each
+        # move the same instance's ownership — the double-transfer the
+        # aliasing gate used to reject whole owners for. The first store
+        # in program order claims the root and transfers; every later
+        # store of the same lineage retains. The claim is static per
+        # store op: a loop re-executes the same op for each round's
+        # fresh construction, so per-op granularity still transfers
+        # every instance exactly once. A store whose root set overlaps
+        # a claimed root retains even when some of its roots are
+        # unclaimed: the instance that arrives may be the claimed one,
+        # and the unclaimed root's register reference stays orphaned —
+        # leak-safe, never corrupt.
+        claimed_roots: set[int] = set()
+        retain_override: set[int] = set()
+        for i in range(len(fn.ops)):
+            if fn.ops[i] != MIR_COPY:
+                continue
+            dst = fn.dsts[i]
+            src = fn.arg1[i]
+            if dst < 0 or src < 0 or dst not in self.slot_vid_set or dst in self._hidden_str_seqs:
+                continue
+            if src not in transfer_lineage and src not in temp_prov:
+                continue
+            roots: set[int] = set()
+            seen3: set[int] = set()
+            stack3 = [src]
+            while stack3:
+                cur = stack3.pop()
+                if cur in seen3:
+                    continue
+                seen3.add(cur)
+                if cur in self._counted_str_seqs and cur != src:
+                    continue
+                srcs = back_edges.get(cur, ())
+                if not srcs:
+                    if cur in cons_vids:
+                        roots.add(cur)
+                else:
+                    stack3.extend(srcs)
+            if not roots:
+                continue
+            if roots & claimed_roots:
+                retain_override.add(i)
+            else:
+                claimed_roots.update(roots)
+        self._obj_retain_override = retain_override
         # One alloca per name slot, in the locals order the direct walk
         # uses, the return slot for a non-void function, then the flow
         # slot: the direct path's allocation sequence, inside the entry
@@ -1241,28 +1288,18 @@ class MirEmitter:
                 stack.extend(slot_sources.get(cur, set()))
             return out
 
-        aliases: Dict[int, set[int]] = {vid: set() for vid in strseqs}
-        for dst, src in copies:
-            if dst not in self.slot_vid_set:
-                continue
-            for owner in classes(src):
-                if owner in strseqs:
-                    aliases[owner].add(dst)
-        accepted: set[int] = set()
-        for owner in strseqs:
-            # The `_ps_` desugar temporaries (the dict.get expansion's
-            # `_ps_getd_N` and kin) are borrow aliases of exactly the same
-            # shape as the hidden iteration family: the compiler emits the
-            # copy for a read that ends inside the expression, the source
-            # lives on, and the temporary itself is already excluded from
-            # teardown ownership. Its presence cannot disqualify the owner.
-            user_aliases = {
-                vid
-                for vid in aliases[owner]
-                if vid != owner and vid not in hidden and not self.slot_name.get(vid, "").startswith("_ps_")
-            }
-            if not user_aliases:
-                accepted.add(owner)
+        # The user-alias rejection the aliasing gate used to apply here is
+        # retired: it existed because two slot copies of the same
+        # construction both transferred the evaluator's one reference —
+        # the double-transfer behind `tmp = [..]; ys = tmp` leaking or
+        # worse. The store emission now discriminates ownership per site
+        # and the transfer-once pass claims each construction root for
+        # exactly one store, so aliased owners balance per slot: the
+        # first copy transfers, later copies retain, and each slot's
+        # rebind and scope-exit releases end exactly what it holds.
+        # Escape through any alias stays disqualifying through the use
+        # scan below, whose classes walk reaches every aliased owner.
+        accepted: set[int] = set(strseqs)
 
         # A slot whose value flows from a parameter is never a teardown
         # candidate either: the sequence the caller passed belongs to the
@@ -1724,7 +1761,8 @@ class MirEmitter:
                         # member reads feeding loop targets, copies of other
                         # slots, iteration members. The rebind release then
                         # ends exactly the slot's own previous reference.
-                        if a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance:
+                        unowned = a1 not in self._obj_transfer_lineage and a1 not in self._obj_provenance
+                        if unowned or i in self._obj_retain_override:
                             self._abi_decl("ps_seq_retain", "void", ["ptr"])
                             self.line(f"call void @ps_seq_retain(ptr {value})")
                         old_container = self.tmp_reg()
