@@ -596,3 +596,13 @@ pub export fn ps_map_val_at(m: *ps.PsMap, i: i64, out: ?*anyopaque) callconv(.c)
     }
     _ = ps.memcpy(out, @as([*]u8, @ptrCast(m.vals.?)) + @as(usize, @intCast(r)) * @as(usize, @intCast(m.val_size)), @intCast(m.val_size));
 }
+
+// The runtime never uses zig's start path and never installs the segfault
+// handler, so the per-thread alternative signal stack is dead weight:
+// 256KB of thread-local storage per thread per zig object file - with one
+// copy of std per build-obj unit this dominated the binary's static TLS
+// block at over a megabyte, all of it resident at startup. Nulling the
+// size drops the threadlocal entirely.
+pub const std_options: @import("std").Options = .{
+    .signal_stack_size = null,
+};
