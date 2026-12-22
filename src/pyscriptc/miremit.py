@@ -3613,6 +3613,13 @@ class MirEmitter:
             self.line(f"store ptr {value}, ptr {slot}")
             self._abi_decl("ps_obj_release", "void", ["ptr"])
             self.line(f"call void @ps_obj_release(ptr {old_obj})")
+            if a2 in self._obj_consumable:
+                # The consume half the comment above owes: a construction
+                # (or owned object-field read) stored into the field dies
+                # at the store exactly like the seqpush value does - the
+                # field's retain is the reference that lives on, and the
+                # evaluator's own reference ends here.
+                self.line(f"call void @ps_obj_release(ptr {value})")
             return
         if owns:
             # The object keeps the field past the statement: the store
