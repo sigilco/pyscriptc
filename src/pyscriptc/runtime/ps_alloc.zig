@@ -16,6 +16,13 @@
 //   casts) rather than on every pointer step.
 
 const ps = @import("ziginc.zig");
+
+// wasi has no getpid, and zig's default panic printing pulls it in through
+// std.debug's thread reporting: every safety check in every unit would make
+// the wasm object unresolvable. no_panic traps instead, which is the right
+// posture for corruption inside a runtime primitive on any target; native
+// targets keep the full diagnostic handler.
+pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 const builtin = @import("builtin");
 
 // The window reservation needs POSIX mmap semantics. Windows and WASI

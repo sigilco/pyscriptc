@@ -11,6 +11,13 @@
 
 const ps = @import("ziginc.zig");
 
+// wasi has no getpid, and zig's default panic printing pulls it in through
+// std.debug's thread reporting: every safety check in every unit would make
+// the wasm object unresolvable. no_panic traps instead, which is the right
+// posture for corruption inside a runtime primitive on any target; native
+// targets keep the full diagnostic handler.
+pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
+
 extern fn memmove(dst: ?*anyopaque, src: ?*const anyopaque, n: usize) ?*anyopaque;
 extern fn memchr(s: ?*const anyopaque, c: c_int, n: usize) ?*const anyopaque;
 extern fn qsort(base: ?*anyopaque, nmemb: usize, size: usize, compar: *const fn (?*const anyopaque, ?*const anyopaque) callconv(.c) c_int) void;
