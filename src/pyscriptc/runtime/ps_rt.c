@@ -16,6 +16,7 @@ frame is still live if the body raises. Arithmetic overflow stays an LLVM trap.
 #include <pthread.h>
 #include <errno.h>
 #include <setjmp.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1530,6 +1531,84 @@ void ps_seq_release_objects_rebind(PsSeq *s, PsSeq *next) {
    without the container knowing the member's static type. Layouts without
    a teardown row yet leak rather than misrelease - the safe direction
    until their increment lands. */
+/* The layout descriptor table (step 2 of the layout-descriptor spike):
+   one entry per layout id, either a custom walker for the variable-length
+   families (seq and map cell arrays are not a fixed field layout) or a
+   field descriptor the universal record walker interprets. The table is
+   the single dispatch point ps_obj_release consults, so a family joins
+   the teardown discipline by registration alone - compiler-emitted user
+   class descriptors plug into the same row shape. */
+typedef struct {
+    uint16_t offset;
+    uint8_t kind; /* 0 scalar, 1 str backing, 2 object pointer, 3 borrowed */
+    uint8_t pad;
+} PsFieldDesc;
+
+typedef struct {
+    uint8_t field_count;
+    const PsFieldDesc *fields;
+} PsLayoutDesc;
+
+typedef void (*PsWalker)(void *);
+
+typedef struct {
+    PsWalker custom;
+    const PsLayoutDesc *desc;
+} PsLayoutEntry;
+
+static const PsFieldDesc ps_iter_fields[] = {
+    { (uint16_t)offsetof(PsIter, seq), 2, 0 },
+    { (uint16_t)offsetof(PsIter, idx), 0, 0 },
+};
+static const PsLayoutDesc ps_iter_desc = { 2, ps_iter_fields };
+
+#define PS_LAYOUT_TABLE_SIZE 64
+static PsLayoutEntry ps_layouts[PS_LAYOUT_TABLE_SIZE] = {
+    [PS_LAYOUT_LIST] = { (PsWalker)ps_seq_release_objects, NULL },
+    [PS_LAYOUT_DICT] = { (PsWalker)ps_map_release_objects, NULL },
+    [PS_LAYOUT_ITER] = { NULL, &ps_iter_desc },
+};
+
+/* The countdown prologue every shell release shares: decrement the count,
+   answer whether the object dies on this release. Immortals never count
+   down; a zero count is a double-release and trips the dead write. */
+static int ps_rc_countdown(uint64_t *word) {
+    uint64_t rc = *word;
+    if (ps_rc_is_immortal(rc)) {
+        return 0;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(word, 1, __ATOMIC_SEQ_CST);
+        return ps_rc_count(next) == 0;
+    }
+    uint32_t count = ps_rc_count(rc);
+    if (count > 1) {
+        *word = rc - 1;
+        return 0;
+    }
+    if (count == 0) {
+        (void)write(2, "release of dead object\n", 23);
+        abort();
+    }
+    return 1;
+}
+
+static void ps_walk_record(void *obj, const PsLayoutDesc *desc) {
+    for (int i = 0; i < desc->field_count; i++) {
+        const PsFieldDesc *f = &desc->fields[i];
+        char *slot = (char *)obj + f->offset;
+        if (f->kind == 1) {
+            char *data = *(char **)slot;
+            *(char **)slot = NULL;
+            ps_rt_str_release(data);
+        } else if (f->kind == 2) {
+            void *member = *(void **)slot;
+            *(void **)slot = NULL;
+            ps_obj_release(member);
+        }
+    }
+}
+
 void ps_obj_release(void *obj) {
     if (obj == NULL) {
         return;
@@ -1542,18 +1621,26 @@ void ps_obj_release(void *obj) {
        the dispatch reads it at the object pointer. str/bytes backing is
        never a direct object member (the backing's rc word leads the
        bytes at data - 8 instead); buf cells release through the cell
-       walk, not here. */
+       walk, not here. Layouts without a registered row leak rather than
+       misrelease - the safe direction until their increment lands. */
     uint64_t layout = (word >> 32) & 0x3FFFFFFF;
-    if (layout == PS_LAYOUT_LIST) {
-        ps_seq_release_objects((PsSeq *)obj);
+    if (layout >= PS_LAYOUT_TABLE_SIZE) {
         return;
     }
-    if (layout == PS_LAYOUT_DICT) {
-        ps_map_release_objects((PsMap *)obj);
+    PsLayoutEntry *entry = &ps_layouts[layout];
+    if (entry->custom != NULL) {
+        entry->custom(obj);
         return;
     }
-    if (layout == PS_LAYOUT_ITER) {
-        ps_iter_release_objects((PsIter *)obj);
+    if (entry->desc != NULL) {
+        /* A record family: the rc word is the first member, so the
+           countdown acts on the object pointer itself. */
+        if (!ps_rc_countdown((uint64_t *)obj)) {
+            return;
+        }
+        ps_walk_record(obj, entry->desc);
+        ps_disown(obj);
+        ps_free(obj);
         return;
     }
 }
@@ -1581,37 +1668,9 @@ int64_t ps_iter_idx(PsIter *it) { return it->idx; }
 void ps_iter_set_idx(PsIter *it, int64_t idx) { it->idx = idx; }
 
 void ps_iter_release_objects(PsIter *it) {
-    if (it == NULL) {
-        return;
-    }
-    if (ps_rc_is_immortal(it->rc)) {
-        return;
-    }
-    if (ps_rc_threaded()) {
-        uint64_t next = __atomic_sub_fetch(&it->rc, 1, __ATOMIC_SEQ_CST);
-        if (ps_rc_count(next) != 0) {
-            return;
-        }
-    } else {
-        uint32_t count = ps_rc_count(it->rc);
-        if (count > 1) {
-            it->rc -= 1;
-            return;
-        }
-        if (count == 0) {
-            (void)write(2, "release of dead iterator\n", 25);
-            abort();
-        }
-    }
-    /* The last reference: the shell's own retain on the source sequence
-       ends here, then the record itself. The cursor is scalar state. */
-    if (it->seq != NULL) {
-        void *seq = it->seq;
-        it->seq = NULL;
-        ps_obj_release(seq);
-    }
-    ps_disown(it);
-    ps_free(it);
+    /* The iterator rides the descriptor table: the release is the
+       universal countdown plus the field walk of ps_iter_desc. */
+    ps_obj_release(it);
 }
 
 void ps_iter_release_objects_rebind(PsIter *it, PsIter *next) {
