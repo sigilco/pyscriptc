@@ -396,6 +396,38 @@ _CONST_FIELD_TYPES: dict[type, dict[str, Any]] = {
     bytes: {"kind": "bytes"},
 }
 
+_CONTAINER_CTOR_NAMES = frozenset({"list", "dict", "set"})
+
+
+def _empty_container_value(node: ast.expr) -> bool:
+    """An empty container display or its nullary constructor spelling."""
+    if isinstance(node, (ast.List, ast.Set)):
+        return not node.elts
+    if isinstance(node, ast.Dict):
+        return not node.keys
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Name)
+        and node.func.id in _CONTAINER_CTOR_NAMES
+        and not node.args
+        and not node.keywords
+    )
+
+
+def _container_value_kind(node: ast.expr) -> str | None:
+    if isinstance(node, ast.List):
+        return "list"
+    if isinstance(node, ast.Dict):
+        return "dict"
+    if isinstance(node, ast.Set):
+        return "set"
+    if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id in _CONTAINER_CTOR_NAMES:
+        return node.func.id
+    return None
+
+
+_SCALAR_WRITE_KINDS = frozenset({"bool", "int", "float", "str", "bytes"})
+
 
 class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
     def _install_class_export(
@@ -1549,6 +1581,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                         {tacc(field, "name") for field in fields} | set(inherited_types),
                         const_types,
                         {method.name for method, _kind in methods if _scan_is_generator(method)},
+                        methods,
+                        method_sigs,
                     )
                 )
         # A method other than `__init__` may write a field the class body
@@ -1845,6 +1879,8 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
         taken: set[str],
         const_types: dict[str, dict[str, Any]] | None = None,
         gen_methods: set[str] | None = None,
+        methods: list[tuple[ast.FunctionDef, str]] | None = None,
+        method_sigs: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
         """Fields a written `__init__` proves by `self.<name>` targets.
 
@@ -1944,6 +1980,19 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
                     # is self-evidently an exception record, the same rule
                     # the literal arm follows (issue #1750).
                     typ = {"kind": "exc"}
+                elif _empty_container_value(stmt.value):
+                    # `self.tags = []` / `self.x = list()`: the empty
+                    # container carries no element type, but the mutation
+                    # writes the class's own methods make on the field do -
+                    # the same accumulated-type proof the function-local
+                    # display gets (#483), scoped to the class boundary:
+                    # `self.x` in a method is self-evidently this class's
+                    # field, no cross-function resolution needed. Writes
+                    # through an instance outside the class stay out of the
+                    # proof; the field keeps the class-body fallback.
+                    typ = self._field_container_write_type(stmt.value, target.attr, methods, method_sigs)
+                    if typ is None:
+                        typ = const_types.get(target.attr)
                 else:
                     # A value that is neither a parameter nor a literal: the
                     # class body's annotation is the only type the field has.
@@ -2014,6 +2063,123 @@ class ClassesMixin(ClassAttrsMixin, ClassesMoreMixin, AnnotationMixin):
             seen.add(name)
             found.append({"name": name, "type": copy.deepcopy(typ)})
         return found
+
+    def _field_container_write_type(
+        self,
+        value: ast.expr,
+        field_name: str,
+        methods: list[tuple[ast.FunctionDef, str]] | None,
+        method_sigs: dict[str, Any] | None,
+    ) -> dict[str, Any] | None:
+        """The container type a field's empty display accumulates in-class.
+
+        The field scan's own proof: `self.x = []` says nothing about the
+        element type, but `self.x.append(v)` in any method of the same
+        class does - `self` is self-evidently this class's instance, so the
+        scan needs no cross-function resolution. Every contributing write
+        must type self-evidently (a constant, or a parameter the method's
+        own signature annotates) and agree on one scalar kind; a write the
+        scan cannot type, a mutation shape that does not match the display
+        (`setdefault` on a list display), a non-scalar element, or mixed
+        kinds all refuse, and the field keeps the class-body fallback.
+        Writes through instances outside the class's own methods stay out
+        of the proof entirely.
+        """
+        kind = _container_value_kind(value)
+        if kind is None or not methods:
+            return None
+        method_sigs = method_sigs or {}
+
+        def _param_types(method: ast.FunctionDef) -> dict[str, dict[str, Any]]:
+            sig = tget(method_sigs, method.name)
+            if not isinstance(sig, tuple) or not sig:
+                return {}
+            params = sig[0]
+            out: dict[str, dict[str, Any]] = {}
+            if isinstance(params, list):
+                for param in params:
+                    ptype = tacc(param, "type")
+                    if (ptype is not None and not isinstance(ptype, (str, int, bool, list))) and tget(ptype, "kind"):
+                        out[str(tacc(param, "name"))] = ptype
+            return out
+
+        def _write_type(node: ast.expr, ptypes: dict[str, dict[str, Any]]) -> dict[str, Any] | None:
+            if isinstance(node, ast.Constant):
+                return _CONST_FIELD_TYPES.get(type(node.value))
+            if (
+                isinstance(node, ast.UnaryOp)
+                and isinstance(node.op, (ast.USub, ast.UAdd))
+                and isinstance(node.operand, ast.Constant)
+            ):
+                return _CONST_FIELD_TYPES.get(type(node.operand.value))
+            if isinstance(node, ast.Name):
+                ptype = ptypes.get(node.id)
+                if ptype is not None:
+                    return ptype
+            return None
+
+        def _self_field(node: ast.expr) -> bool:
+            return (
+                isinstance(node, ast.Attribute)
+                and node.attr == field_name
+                and isinstance(node.value, ast.Name)
+                and node.value.id == "self"
+            )
+
+        elem_kinds: list[str] = []
+        key_kinds: list[str] = []
+        for method, _kind in methods:
+            ptypes = _param_types(method)
+            for node in ast.walk(method):
+                if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and _self_field(node.func.value):
+                    attr = node.func.attr
+                    if attr == "append":
+                        if kind != "list" or len(node.args) != 1:
+                            return None
+                        wtype = _write_type(node.args[0], ptypes)
+                        if wtype is None:
+                            return None
+                        elem_kinds.append(str(tget(wtype, "kind")))
+                    elif attr == "add":
+                        if kind != "set" or len(node.args) != 1:
+                            return None
+                        wtype = _write_type(node.args[0], ptypes)
+                        if wtype is None:
+                            return None
+                        elem_kinds.append(str(tget(wtype, "kind")))
+                    elif attr == "setdefault":
+                        if kind != "dict" or len(node.args) != 2:
+                            return None
+                        ktype = _write_type(node.args[0], ptypes)
+                        vtype = _write_type(node.args[1], ptypes)
+                        if ktype is None or vtype is None:
+                            return None
+                        key_kinds.append(str(tget(ktype, "kind")))
+                        elem_kinds.append(str(tget(vtype, "kind")))
+                elif isinstance(node, ast.Assign) and len(node.targets) == 1:
+                    target0 = node.targets[0]
+                    if isinstance(target0, ast.Subscript) and _self_field(target0.value) and kind in ("list", "dict"):
+                        vtype = _write_type(node.value, ptypes)
+                        if vtype is None:
+                            return None
+                        elem_kinds.append(str(tget(vtype, "kind")))
+                        if kind == "dict":
+                            ktype = _write_type(target0.slice, ptypes)
+                            if ktype is None:
+                                return None
+                            key_kinds.append(str(tget(ktype, "kind")))
+        if not elem_kinds:
+            return None
+        if len(set(elem_kinds)) != 1 or elem_kinds[0] not in _SCALAR_WRITE_KINDS:
+            return None
+        elem = {"kind": elem_kinds[0]}
+        if kind == "list":
+            return {"kind": "list", "elem": elem}
+        if kind == "set":
+            return {"kind": "list", "elem": elem, "set": True}
+        if not key_kinds or len(set(key_kinds)) != 1 or key_kinds[0] not in _SCALAR_WRITE_KINDS:
+            return None
+        return {"kind": "dict", "key": {"kind": key_kinds[0]}, "value": elem}
 
     def _method_const_fields(
         self,
