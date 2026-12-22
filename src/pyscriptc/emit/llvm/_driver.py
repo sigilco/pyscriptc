@@ -762,9 +762,19 @@ def link_binary(
         # driver crashes on it (0.16.0)
         link_cc = ("zig cc" if link_driver == "zig" else link_driver) if link_driver else cc
         link_mode: list[str] = ["-shared"] if shared else []
+        # compiler-rt (memset and friends) builds at link time with the
+        # invocation's cpu target: a host zig cc link with no -mcpu detects
+        # the build machine, and on AVX-512 hardware the memset shapes go
+        # EVEX - the binary SIGILLs on anything older than the build host,
+        # and valgrind cannot lift the encodings at all (the memcheck lane
+        # dies inside memset). The program object is already compiled by
+        # this point, so the pin costs user codegen nothing; cross compiles
+        # carry their target cpu through target_flags instead.
+        mcpu_link: list[str] = ["-mcpu=baseline"] if link_cc == "zig cc" and target is None else []
         argv: list[Any] = [
             *_cc_argv(link_cc),
             *link_mode,
+            *mcpu_link,
             gc_sections_link_flag(target),
             *objects,
             *ffi_archives,
