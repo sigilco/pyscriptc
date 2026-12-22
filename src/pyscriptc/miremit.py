@@ -1104,28 +1104,17 @@ class MirEmitter:
             return flavor
         if tacc(typ, "kind") != "dict":
             return ""
-        val = tacc(typ, "value")
-        if val is None:
-            return ""
-        if tacc(val, "kind") in ("list", "dict", "set"):
-            # The map half of the object slice: shell-valued dicts tear
-            # down through ps_map_release_objects, the runtime walking
-            # the live rows and ending the container's reference of each
-            # member. tuple values are excluded - no rc word.
-            return "map_objects"
-        if tacc(val, "kind") in ("int", "float", "bool", "str", "bytes"):
-            # Scalar values carry no memory, and str values carry exactly
-            # the backing the owning put retains at the store - both walk
-            # clean through the value-kind guard. Str keys are
-            # container-owned for every value kind, so the teardown walk
-            # ends each row's key (and backing str value) reference
-            # instead of leaking them with the shell.
-            key = tacc(typ, "key")
-            if key is not None and tacc(key, "kind") in ("str", "bytes"):
-                return "map_objects"
-            if tacc(val, "kind") in ("str", "bytes"):
-                return "map_objects"
-        return ""
+        # Every dict admits: ps_map_release_objects keys its row walk off
+        # the runtime kind tags, which are leak-safe by construction -
+        # val_kind 2 only walks when the cell really is a shell pointer,
+        # str kinds only when the cell is a PsBuf, and the untagged
+        # legacy constructors default val_kind to 0 so rows written
+        # through untyped paths simply skip the walk. The shell and its
+        # arrays release unconditionally either way, so a fully scalar
+        # or empty map frees exactly its shell: the {1: 2} display and
+        # the d = {} accumulator shapes, ~450 bytes a round each. tuple
+        # values stay excluded by the kind tags - no rc word.
+        return "map_objects"
 
     def _seq_release_flavor(self, typ: Any) -> str:
         # The teardown entry point the element kind implies: str/bytes cells
