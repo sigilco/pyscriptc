@@ -47,6 +47,7 @@ enum { PS_ARG_STR = 0, PS_ARG_INT = 1, PS_ARG_BOOL = 2, PS_ARG_FLOAT = 3, PS_ARG
 /* The parser is `{ PsSeq *specs; PsSeq *subs }`, the same shape as the ArgParser
    class: each list field is a pointer to a sequence. */
 typedef struct {
+    uint64_t rc;
     PsSeq *specs;
     PsSeq *subs;
 } PsArgParser;

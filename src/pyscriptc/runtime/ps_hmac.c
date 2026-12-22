@@ -16,6 +16,7 @@ extern PsBuf *ps_hash_sha384(int64_t n, char *p);
 extern PsBuf *ps_hash_sha512(int64_t n, char *p);
 
 typedef struct PsHmac {
+    uint64_t rc;
     PsBuf key;
     PsBuf msg;
     int64_t alg;

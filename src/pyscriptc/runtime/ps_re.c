@@ -1505,11 +1505,13 @@ int32_t ps_re_fullmatch_hit(int64_t pn, char *pat, int64_t tn, char *text, int64
 }
 
 typedef struct PsMatch {
+    uint64_t rc;
     PsBuf text;
     PsSeq *spans;
 } PsMatch;
 
 typedef struct PsSubN {
+    uint64_t rc;
     PsBuf s;
     int64_t n;
 } PsSubN;
