@@ -358,6 +358,11 @@ def supported_type(typ: Dict[str, Any]) -> bool:
         value: Dict[str, Any] = tacc(typ, "value")
         kkind: str = tacc(key, "kind")
         return kkind in ("int", "str") and supported_type(value)
+    if kind == "iter":
+        # The iterator shell rides MIR_P exactly like the sequence it
+        # wraps: the cursor state is the runtime record's business, mir
+        # sees only the pointer shape.
+        return _supported_seq_elem(tacc(typ, "elem"))
     if kind != "list":
         return False
     return _supported_seq_elem(tacc(typ, "elem"))
@@ -1038,6 +1043,40 @@ def _rt_call_shape(cmodule: str, mname: str, expr: Dict[str, Any]) -> bool:
             and supported_expr(seq_arg)
             and supported_expr(count_arg)
         )
+    if cmodule == "builtins" and mname == "iter":
+        # The iterator shell construction: ps_iter_new retains the source
+        # sequence itself, so the argument is a borrow and the result an
+        # owning construction of the iter kind. Scalar-element sequences
+        # only, the same slice the for-loop cursor already counts.
+        if symbol != "ps_iter_new" or len(args) != 1:
+            return False
+        if _type_kind(tacc(expr, "type")) != "iter":
+            return False
+        it_arg: Dict[str, Any] = args[0]
+        return _is_supported_list(tacc(it_arg, "type")) and supported_expr(it_arg)
+    if cmodule == "builtins" and mname in ("iter.seq", "iter.idx"):
+        # The accessors borrow the shell: the sequence read answers a
+        # borrowed reference the subscript consumer copies or discards,
+        # the cursor read a scalar.
+        if len(args) != 1:
+            return False
+        if symbol not in ("ps_iter_seq", "ps_iter_idx"):
+            return False
+        acc_arg: Dict[str, Any] = args[0]
+        if _type_kind(tacc(acc_arg, "type")) != "iter":
+            return False
+        return supported_expr(acc_arg)
+    if cmodule == "builtins" and mname == "iter.set_idx":
+        if symbol != "ps_iter_set_idx" or len(args) != 2:
+            return False
+        set_arg: Dict[str, Any] = args[0]
+        idx_arg: Dict[str, Any] = args[1]
+        return (
+            _type_kind(tacc(set_arg, "type")) == "iter"
+            and _type_kind(tacc(idx_arg, "type")) == "int"
+            and supported_expr(set_arg)
+            and supported_expr(idx_arg)
+        )
     if cmodule == "builtins" and mname in ("min", "max"):
         # The scan reads the container and answers a scalar; the buf
         # spellings' str result needs its own counting audit.
@@ -1307,6 +1346,8 @@ def _rt_call_symbol(cmodule: str, mname: str, expr: Dict[str, Any]) -> str:
     if not thas(expr, "symbol"):
         return ""
     symbol: str = tacc(expr, "symbol")
+    if cmodule == "builtins" and mname in ("iter", "iter.seq", "iter.idx", "iter.set_idx"):
+        return symbol
     if cmodule == "builtins" and mname == "sum":
         return symbol
     if cmodule == "builtins" and mname == "repeat":
@@ -1943,7 +1984,7 @@ def _param_tag(kind: str) -> int:
         return MIR_B
     if kind == "str":
         return MIR_S
-    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer":
+    if kind == "list" or kind == "dict" or kind == "class" or kind == "buffer" or kind == "iter":
         return MIR_P
     return MIR_W
 

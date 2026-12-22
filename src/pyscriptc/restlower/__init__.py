@@ -330,7 +330,6 @@ _EARLY: dict[tuple[str, str], Handler] = {
     ("os", "write"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("os", "system"): lambda lo, node, span, expect, attr: _os_call(lo, node, span, attr),
     ("zipfile", "is_zipfile"): lambda lo, node, span, expect, attr: _zipfile_call(lo, node, span, attr),
-
 }
 
 # Whole-module handlers, consulted before `fixed_spec`.

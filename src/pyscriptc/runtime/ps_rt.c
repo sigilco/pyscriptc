@@ -1552,6 +1552,72 @@ void ps_obj_release(void *obj) {
         ps_map_release_objects((PsMap *)obj);
         return;
     }
+    if (layout == PS_LAYOUT_ITER) {
+        ps_iter_release_objects((PsIter *)obj);
+        return;
+    }
+}
+
+/* The iterator shell: construction retains the source shell, so the
+   iterator keeps its sequence alive for its own lifetime exactly like
+   CPython's iterator objects; the release ends that retain and frees the
+   record. The cursor is plain scalar state the accessors expose so the
+   emission keeps using the typed sequence ops it already has. */
+PsIter *ps_iter_new(void *seq) {
+    PsIter *it = ps_alloc((int64_t)sizeof(PsIter));
+    it->rc = ps_rc_new(PS_LAYOUT_ITER);
+    it->seq = seq;
+    it->idx = 0;
+    if (seq != NULL) {
+        ps_obj_retain(seq);
+    }
+    return it;
+}
+
+void *ps_iter_seq(PsIter *it) { return it->seq; }
+
+int64_t ps_iter_idx(PsIter *it) { return it->idx; }
+
+void ps_iter_set_idx(PsIter *it, int64_t idx) { it->idx = idx; }
+
+void ps_iter_release_objects(PsIter *it) {
+    if (it == NULL) {
+        return;
+    }
+    if (ps_rc_is_immortal(it->rc)) {
+        return;
+    }
+    if (ps_rc_threaded()) {
+        uint64_t next = __atomic_sub_fetch(&it->rc, 1, __ATOMIC_SEQ_CST);
+        if (ps_rc_count(next) != 0) {
+            return;
+        }
+    } else {
+        uint32_t count = ps_rc_count(it->rc);
+        if (count > 1) {
+            it->rc -= 1;
+            return;
+        }
+        if (count == 0) {
+            (void)write(2, "release of dead iterator\n", 25);
+            abort();
+        }
+    }
+    /* The last reference: the shell's own retain on the source sequence
+       ends here, then the record itself. The cursor is scalar state. */
+    if (it->seq != NULL) {
+        void *seq = it->seq;
+        it->seq = NULL;
+        ps_obj_release(seq);
+    }
+    ps_disown(it);
+    ps_free(it);
+}
+
+void ps_iter_release_objects_rebind(PsIter *it, PsIter *next) {
+    if (it != next) {
+        ps_iter_release_objects(it);
+    }
 }
 
 void ps_seq_get(PsSeq *s, int64_t i, void *out) {

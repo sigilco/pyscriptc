@@ -1270,10 +1270,9 @@ class AnnotationMixin:
         return self._iter_type(self._annotation(node.slice.elts[0]), node)
 
     def _iter_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
-        """`Iterator[T]` / the `iter()` value: a synthetic record
-        {seq: list[T], idx: int} whose cursor `next()`/`for` advance. The
-        sequence materializes eagerly (the R24 model), so the record is a
-        cursor into a list, not a lazy pull."""
+        """`Iterator[T]` / the `iter()` value: the runtime iterator shell
+        over the materialized sequence (the R24 model - the elements are
+        computed up front; the shell only tracks position)."""
         self._reject_banned_type(node, _type({"kind": "list", "elem": elem}))
         name = f"iter_{_type_slug(elem)}"
         if _has_typevar(elem):
@@ -1283,27 +1282,15 @@ class AnnotationMixin:
             # cursor per instantiation. The typevar field would otherwise
             # emit a class record the IR validator refuses (PS0001).
             return _type({"kind": "class", "name": name, "elem": elem, "iterator_template": True})
-        existing = self.classes.get(name)
-        if existing is None:
-            if name in self.declared:
-                self.fail(node, "PS2002", f"{name} clashes with an iterator type")
-            tset(
-                self.classes,
-                name,
-                {
-                    "fields": [
-                        {"name": "seq", "type": _type({"kind": "list", "elem": elem})},
-                        {"name": "idx", "type": _type({"kind": "int"})},
-                    ],
-                    "methods": {},
-                    "synthetic": True,
-                    "iterator": True,
-                },
-            )
-            self.declared.add(name)
-        elif not tget(existing, "iterator"):
-            self.fail(node, "PS2002", f"{name} clashes with an iterator type")
-        return _type({"kind": "class", "name": name, "elem": elem})
+        # The iterator shell retype (the layout spike's step 1): the iter
+        # state is a first-class runtime object - rc word, the retained
+        # sequence, the scalar cursor - instead of a synthetic class
+        # instance. The shell rides the mir lane's shell counting exactly
+        # like a list or dict does: construction provenance, borrow
+        # positions, the type-directed teardown. No user-visible layout
+        # contract exists, so nothing outside the iterator lowering ever
+        # names the fields.
+        return _type({"kind": "iter", "elem": elem})
 
     def _aiter_type(self, elem: dict[str, Any], node: ast.AST) -> dict[str, Any]:
         """`AsyncIterator[T]`/`AsyncIterable[T]`/`AsyncGenerator[T, S]` outside an
