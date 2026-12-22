@@ -23,15 +23,21 @@ const ps = @import("ziginc.zig");
 pub const panic = if (@import("builtin").os.tag == .wasi) @import("std").debug.no_panic else @import("std").debug.FullPanic(@import("std").debug.defaultPanic);
 const builtin = @import("builtin");
 
-// 32-bit targets (wasm32) have no zig-codegen u64 atomics; the compiler-rt
-// libcalls are exactly what the C's __atomic builtins lower to there.
+// 32-bit native targets have no zig-codegen u64 atomics; the compiler-rt
+// libcalls are exactly what the C's __atomic builtins lower to there. wasm32
+// is neither case: nothing in the wasi link provides the libcalls, and the
+// runtime is single-threaded, so the counting falls to plain ops - exactly
+// the C master's discipline on every target.
 const rc_atomics_native = @bitSizeOf(usize) == 64;
+const rc_plain = builtin.cpu.arch.isWasm();
 extern fn __atomic_fetch_add_8(ptr: *u64, val: u64, model: c_int) u64;
 extern fn __atomic_fetch_sub_8(ptr: *u64, val: u64, model: c_int) u64;
 
 pub export fn ps_rc_atomic_add(word: *u64) callconv(.c) void {
     if (rc_atomics_native) {
         _ = @atomicRmw(u64, word, .Add, 1, .seq_cst);
+    } else if (comptime rc_plain) {
+        word.* +%= 1;
     } else {
         _ = __atomic_fetch_add_8(word, 1, 5);
     }
@@ -42,8 +48,11 @@ pub export fn ps_rc_atomic_sub(word: *u64) callconv(.c) u64 {
     if (rc_atomics_native) {
         const old = @atomicRmw(u64, word, .Sub, 1, .seq_cst);
         return old -% 1;
+    } else if (comptime rc_plain) {
+        word.* -%= 1;
+        return word.*;
     }
-    return __atomic_fetch_sub_8(word, 1, 5);
+    return __atomic_fetch_sub_8(word, 1, 5) -% 1;
 }
 
 // pthread_mutex_lock/unlock through the libc the targets already link

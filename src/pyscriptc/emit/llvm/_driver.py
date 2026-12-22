@@ -682,7 +682,12 @@ def link_binary(
             # uses; the units only reference libc externs, so they compile
             # for the preview1 core target every wasm lane shares.
             if is_wasm or is_wasi_p2:
-                zig_target_flags = ["-target", "wasm32-wasi"]
+                # -fsingle-threaded: the wasm lanes are single-threaded, and
+                # zig's default threaded model compiles the units expecting
+                # the thread-context globals (__stack_pointer as an import,
+                # the thread-local machinery) that wasm-component-ld's
+                # cooperative threading rejects outright.
+                zig_target_flags = ["-target", "wasm32-wasi", "-fsingle-threaded"]
             else:
                 zig_target_flags = ["-target", target] if target is not None else []
             # -fno-stack-check: ReleaseSafe's stack probing references

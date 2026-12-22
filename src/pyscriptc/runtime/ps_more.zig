@@ -24,7 +24,7 @@ extern fn qsort(base: ?*anyopaque, nmemb: usize, size: usize, compar: *const fn 
 extern fn ps_seq_new(elem: i64, n: i64) ?*ps.PsSeq;
 extern fn ps_seq_push(s: *ps.PsSeq, src: ?*const anyopaque) void;
 extern fn ps_seq_index_invalidate(s: *ps.PsSeq) void;
-extern fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) c_int;
+extern fn ps_map_delete(m: *ps.PsMap, key: ?*anyopaque) i64;
 extern fn ps_map_reset(m: *ps.PsMap) void;
 extern fn ps_obj_release(obj: ?*anyopaque) void;
 extern fn ps_buf_copy(out: *ps.PsBuf, p: ?*const anyopaque, n: i64) void;

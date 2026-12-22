@@ -153,7 +153,14 @@ fi
 # pinned wasi-sdk's wasm-component-ld — no wasm-tools wrapper step — and
 # run under wasmtime (0.3 needs >= 46; the lane here runs v50). Outputs
 # must byte-match the native build.
-for triple in wasm32-wasip2 wasm32-wasip3; do
+# wasm32-wasip3 is skipped: zig's wasm backend only knows the preview1 object
+# model (the stack pointer as an imported mutable global), and wasip3's
+# cooperative-threading component link accesses it through accessor functions
+# instead - wasm-ld rejects the classic objects outright, and the wasip3
+# sysroot libc itself cannot link outside the cooperative model. No driver
+# workaround exists; restoration waits on a zig release with a wasip3-aware
+# backend. Tracked in issue #2450.
+for triple in wasm32-wasip2; do
     uv run pyscriptc compile "$work/demo.py" --emit bin --skip-check \
         --target "$triple" -o "$work/demo-direct" >/dev/null \
         || fail "$triple compile failed for demo.py"
