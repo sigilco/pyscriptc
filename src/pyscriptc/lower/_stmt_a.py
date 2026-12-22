@@ -909,11 +909,10 @@ class StmtAMixin:
                     val = self._infer_type_of(node.args[1])
                     if key is None or val is None or _type_kind(key) not in {"int", "str"}:
                         return None
-                    if bare == "dict":
-                        if key_t is None:
-                            key_t = key
-                        elif not types_equal(key_t, key):
-                            return None
+                    if key_t is None:
+                        key_t = key
+                    elif not types_equal(key_t, key):
+                        return None
                     if value is None:
                         value = val
                     elif not types_equal(value, val):
@@ -945,11 +944,10 @@ class StmtAMixin:
                         val = _written_value(node.value)
                         if key is None or val is None or _type_kind(key) not in {"int", "str"}:
                             return None
-                        if bare == "dict":
-                            if key_t is None:
-                                key_t = key
-                            elif not types_equal(key_t, key):
-                                return None
+                        if key_t is None:
+                            key_t = key
+                        elif not types_equal(key_t, key):
+                            return None
                         if value is None:
                             value = val
                         elif not types_equal(value, val):
@@ -964,8 +962,12 @@ class StmtAMixin:
             return {"kind": "list", "elem": elem, "set": True} if elem is not None else None
         if elem is not None:
             return {"kind": "list", "elem": elem}
-        if bare is None and value is not None:
-            return {"kind": "dict", "key": {"kind": "str"}, "value": value}
+        if bare is None and value is not None and key_t is not None:
+            # The unannotated empty display takes the key type its writes
+            # prove: hardcoding str keys here sent every int-keyed
+            # accumulator (`d = {}; d[1] = 2`) out of the mir lane on the
+            # write's own key mismatch.
+            return {"kind": "dict", "key": key_t, "value": value}
         return None
 
     def _aug_assign(self, stmt: ast.AugAssign, span: dict[str, Any]) -> list[dict[str, Any]]:
