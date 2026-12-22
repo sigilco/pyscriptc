@@ -479,6 +479,18 @@ def extract_requires(src: str) -> tuple[str, dict[str, list[Any]]]:
     import ast
 
     tree = ast.parse(src)
+    # The contract names import from the runtime module under CPython;
+    # the verifier consumes the statements itself, so the import lines
+    # strip out of the rewritten source - the mir lane has no module to
+    # resolve them against, and they carry no runtime meaning here.
+    tree.body = [
+        stmt
+        for stmt in tree.body
+        if not (
+            isinstance(stmt, ast.ImportFrom)
+            and any(name.name in ("requires", "ensures") for name in stmt.names)
+        )
+    ]
     contracts: dict[str, list[Any]] = {}
     for node in ast.walk(tree):
         if not isinstance(node, ast.FunctionDef):
@@ -594,8 +606,15 @@ def verify_file(path: str, bound: int = 8) -> list[Verdict]:
         return [Verdict(path, "unsupported", refusal.what)]
     module = lower_source(rewritten, path, None, None, None, None, None)
     fences = module.get("fences") or []
-    if fences:
-        return [Verdict(path, "unsupported", f"{len(fences)} fence(s) in the module; the lane needs a clean lower")]
+    # Fences attribute per function: a fence inside one function makes
+    # that function unsupported, but module-level entry fences (the
+    # __main__ printing harness of a probe, say) must not poison the
+    # verification of the clean functions beside it.
+    fences_by_fn: dict[str, str] = {}
+    for fence in fences:
+        fname = fence.get("function", "?") if isinstance(fence, dict) else "?"
+        if fname not in ("main", "?", "__entry__"):
+            fences_by_fn.setdefault(fname, fence.get("message", "fence") if isinstance(fence, dict) else str(fence))
     mir = lower_module(module)
     # The IR carries the source parameter names the contract expressions
     # reference; the mir param list only carries value ids.
@@ -611,6 +630,9 @@ def verify_file(path: str, bound: int = 8) -> list[Verdict]:
         verdicts.append(Verdict(name, "unsupported", "outside the mir lane"))
     for fn in mir.functions:
         if fn.name in ("__entry__",):
+            continue
+        if fn.name in fences_by_fn:
+            verdicts.append(Verdict(fn.name, "unsupported", f"fenced in the lowerer: {fences_by_fn[fn.name]}"))
             continue
         expressions = contracts.get(fn.name, [])
         names = ir_params.get(fn.name, [])
