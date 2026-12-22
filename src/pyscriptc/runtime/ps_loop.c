@@ -51,7 +51,7 @@ int32_t ps_aproc_pending(void) { return 0; }
 #include "ps_poller.h"
 
 /* Offsets into every coroutine frame (coro.py guarantees this layout). */
-#define PS_TASK_OFF 8
+#define PS_TASK_OFF 16
 
 /* --- runtime invariant assertions -----------------------------------------
 
@@ -1405,7 +1405,7 @@ void ps_task_result(void *task, int64_t size, void *out) {
         return;
     }
     PsTask *t = (PsTask *)task;
-    memcpy(out, (char *)t->frame + 16, (size_t)size);
+    memcpy(out, (char *)t->frame + 24, (size_t)size);
 }
 
 /* --- gather (issue #1812) ------------------------------------------------- */
